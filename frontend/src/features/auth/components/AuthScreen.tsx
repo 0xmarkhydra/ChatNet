@@ -202,7 +202,7 @@ export default function AuthScreen({
 
       </aside>
 
-      <section className="auth-content" aria-label={isSetup ? 'Thiết lập ban đầu' : isOTP ? 'Xác thực email' : 'Đăng nhập và đăng ký'}>
+      <section className={`auth-content${emailError || passwordError ? ' min-[1024px]:min-h-0! min-[1024px]:overflow-x-hidden! min-[1024px]:overflow-y-auto! min-[1024px]:[@media(max-height:820px)]:items-start!' : ''}`} aria-label={isSetup ? 'Thiết lập ban đầu' : isOTP ? 'Xác thực email' : 'Đăng nhập và đăng ký'}>
         {isSetup ? (
           <AuthSetup onComplete={finishSetup} />
         ) : isOTP ? (
@@ -241,7 +241,7 @@ export default function AuthScreen({
             <p className="auth-otp-safety"><ShieldCheck size={14} /> Không chia sẻ mã OTP với người khác.</p>
           </form>
         ) : (
-          <form className={`auth-card auth-login-card auth-login-card--${authMode}`} noValidate onSubmit={handleSubmit}>
+          <form className={`auth-card auth-login-card auth-login-card--${authMode}${emailError || passwordError ? ' min-[1024px]:[@media(max-height:820px)]:mx-auto!' : ''}`} noValidate onSubmit={handleSubmit}>
             <div className="auth-form-intro">
               <h2>{authMode === 'login' ? 'Chào mừng trở lại' : 'Tạo tài khoản SocCo'}</h2>
               <p>{authMode === 'login' ? 'Đăng nhập để khám phá cộng đồng SocCo.' : 'Bắt đầu kết nối cùng mọi người qua email.'}</p>
@@ -251,12 +251,12 @@ export default function AuthScreen({
               <button type="button" className={authMode === 'register' ? 'active' : ''} disabled={authLoading} onClick={() => switchMode('register')}>Tạo tài khoản</button>
             </div>
             <label className="auth-field" htmlFor="auth-email">Email
-              <input id="auth-email" type="email" value={authEmail}
+              <input id="auth-email" className="aria-invalid:border-destructive! aria-invalid:ring-3! aria-invalid:ring-destructive/12!" type="email" value={authEmail}
                 onChange={(event) => setAuthEmail(event.target.value)} placeholder="name@example.com"
                 autoComplete="email" maxLength={254} required
                 aria-invalid={emailError ? true : undefined}
                 aria-describedby={emailError ? 'auth-email-error' : undefined} />
-              {emailError && <span id="auth-email-error" className="auth-field-error" role="alert">{emailError}</span>}
+              {emailError && <span id="auth-email-error" className="auth-field-error text-danger! text-[11px]! font-semibold! tracking-normal! normal-case!" role="alert">{emailError}</span>}
             </label>
 
             {usingPassword ? (
@@ -264,7 +264,7 @@ export default function AuthScreen({
                 <div className="auth-field">
                   <label htmlFor="auth-password">Mật khẩu</label>
                   <span className="auth-password-wrap">
-                    <input id="auth-password" type={showPassword ? 'text' : 'password'}
+                    <input id="auth-password" className="aria-invalid:border-destructive! aria-invalid:ring-3! aria-invalid:ring-destructive/12!" type={showPassword ? 'text' : 'password'}
                       value={authPassword} onChange={(event) => setAuthPassword(event.target.value)}
                       autoComplete="current-password" placeholder="Nhập mật khẩu" required
                       aria-invalid={passwordError ? true : undefined}
@@ -274,7 +274,7 @@ export default function AuthScreen({
                       {showPassword ? <EyeOff size={17} /> : <Eye size={17} />} <span>{showPassword ? 'Ẩn' : 'Hiển thị'}</span>
                     </button>
                   </span>
-                  {passwordError && <span id="auth-password-error" className="auth-field-error" role="alert">{passwordError}</span>}
+                  {passwordError && <span id="auth-password-error" className="auth-field-error text-danger! text-[11px]! font-semibold! tracking-normal! normal-case!" role="alert">{passwordError}</span>}
                 </div>
                 <div className="auth-login-options">
                   <label className="auth-remember">
