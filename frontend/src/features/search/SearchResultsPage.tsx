@@ -6,10 +6,11 @@ import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/ui/dialog'
 import { usePostSearch } from '../feed'
 import type { ApiRequest } from '../../shared/types/api'
-import { listRecentProducts, searchCommunities, searchPeople } from './api/search'
+import type { CommunityResult, PersonResult, ProductResult, SearchSort } from './api/search'
+import type { Post } from '../feed'
 import type { SuggestConfig } from './hooks/useSuggestions'
 import { useRailData } from './hooks/useRailData'
-import { useRemoteList } from './hooks/useRemoteList'
+import { useSearchResults } from './hooks/useSearchResults'
 import {
   FILTER_GROUPS, SEARCH_TYPES, activeFilters, foldText, effectiveFilters, filterCommunities, filterPeople, filterPosts, filterProducts,
   parseFilters, parsePrice, parseType, type FilterId, type SearchType,
@@ -75,13 +76,17 @@ export default function SearchResultsPage({ request, sessionId, onOpenProfile, o
 
   const wants = (key: Exclude<SearchType, 'all'>) => Boolean(query) && (type === 'all' || type === key)
   const postScope = type === 'posts' && values.in !== 'all' ? values.in as 'saved' | 'following' : 'all'
-  const posts = usePostSearch({ query, scope: postScope, enabled: wants('posts'), sessionId, request })
-  const people = useRemoteList(wants('people') ? JSON.stringify([sessionId, 'people', query]) : '',
-    signal => searchPeople(request, query, signal), 'Không thể tìm người dùng. Hãy thử lại.')
-  const communities = useRemoteList(wants('communities') ? JSON.stringify([sessionId, 'communities', query]) : '',
-    signal => searchCommunities(request, query, signal), 'Không thể tìm cộng đồng. Hãy thử lại.')
-  const products = useRemoteList(wants('products') ? JSON.stringify([sessionId, 'products']) : '',
-    signal => listRecentProducts(request, signal), 'Không thể tải sản phẩm. Hãy thử lại.')
+  const sort: SearchSort = values.sort === 'newest' ? 'newest' : 'relevance'
+  const days = values.time === 'day' ? 1 : values.time === 'week' ? 7 : values.time === 'month' ? 30 : 0
+  const since = days ? new Date(openedAt - days * 864e5).toISOString() : undefined
+  const common = { query, sort, since, sessionId, request }
+  // The cursor endpoint is public-only; saved/following searches retain their existing authorized scope.
+  const scopedPosts = usePostSearch({ query, scope: postScope, enabled: wants('posts') && postScope !== 'all', sessionId, request })
+  const publicPosts = useSearchResults<Post>({ ...common, endpoint: '/api/posts', enabled: wants('posts') && postScope === 'all' })
+  const posts = postScope === 'all' ? { ...publicPosts, posts: publicPosts.items } : scopedPosts
+  const people = useSearchResults<PersonResult>({ ...common, endpoint: '/api/users/search', enabled: wants('people') })
+  const communities = useSearchResults<CommunityResult>({ ...common, endpoint: '/api/groups/public', enabled: wants('communities') })
+  const products = useSearchResults<ProductResult>({ ...common, sort: type === 'products' ? 'newest' : sort, endpoint: '/api/marketplace/products', enabled: wants('products') })
 
   const foldedQuery = foldText(query)
   const pastQueries = useMemo(() => [...history.saved.map(item => item.query), ...history.recent], [history])
@@ -230,9 +235,9 @@ export default function SearchResultsPage({ request, sessionId, onOpenProfile, o
 
           {query ? (
             <SearchResults type={type} query={query} request={request} sessionId={sessionId} activeFilterCount={activeCount}
-              people={{ ...people, items: filterPeople(people.items, values) }}
-              communities={{ ...communities, items: filterCommunities(communities.items, values) }}
-              products={{ ...products, items: filterProducts(products.items, query, values, parsePrice(minPrice), parsePrice(maxPrice)) }}
+              people={{ ...people, error: people.error ? 'Không thể tìm người dùng. Hãy thử lại.' : '', items: filterPeople(people.items, values) }}
+              communities={{ ...communities, error: communities.error ? 'Không thể tìm cộng đồng. Hãy thử lại.' : '', items: filterCommunities(communities.items, values) }}
+              products={{ ...products, error: products.error ? 'Không thể tải sản phẩm. Hãy thử lại.' : '', items: filterProducts(products.items, query, values, parsePrice(minPrice), parsePrice(maxPrice)) }}
               posts={{
                 items: filterPosts(posts.posts, values, openedAt), loading: posts.loading, error: posts.error, retry: posts.retry,
                 hasMore: posts.hasMore, loadingMore: posts.loadingMore, loadMore: () => void posts.loadMore(),

@@ -13,8 +13,8 @@ import { formatPrice, type SearchType } from '../lib/searchFilters'
 import type { OpenedResult } from '../lib/searchHistory'
 import { avatar, card, cardHead, cardTitle, clamp2, emptyIcon, iconTile, inline, link, plainButton, rowCopy, rowMeta, rowTitle, touchButton } from './ui'
 
-type Remote<T> = { items: T[]; loading: boolean; error: string; retry: () => void }
-type PostRemote = Remote<Post> & { hasMore: boolean; loadingMore: boolean; loadMore: () => void }
+type Remote<T> = { items: T[]; loading: boolean; error: string; retry: () => void; hasMore: boolean; loadingMore: boolean; loadMore: () => void }
+type PostRemote = Remote<Post>
 
 export type SearchResultsProps = {
   type: SearchType
@@ -85,20 +85,20 @@ export default function SearchResults(props: SearchResultsProps) {
     props.onOpenPost(id)
   }
   const limit = <T,>(items: T[], key: keyof typeof PREVIEW) => all ? items.slice(0, PREVIEW[key]) : items
-  const sources: { loading: boolean; error: string; items: unknown[] }[] = []
+  const sources: { loading: boolean; error: string; items: unknown[]; hasMore: boolean }[] = []
   if (show('people')) sources.push(people)
   if (show('posts')) sources.push(posts)
   if (show('communities')) sources.push(communities)
   if (show('products')) sources.push(products)
   const settled = sources.every(source => !source.loading)
   const sectionShown = {
-    people: show('people') && (!all || people.items.length > 0 || people.loading || Boolean(people.error)),
+    people: show('people') && (!all || people.items.length > 0 || people.hasMore || people.loading || Boolean(people.error)),
     posts: show('posts') && (!all || posts.items.length > 0 || posts.hasMore || posts.loading || Boolean(posts.error)),
-    communities: show('communities') && (!all || communities.items.length > 0 || communities.loading || Boolean(communities.error)),
-    products: show('products') && (!all || products.items.length > 0 || products.loading || Boolean(products.error)),
+    communities: show('communities') && (!all || communities.items.length > 0 || communities.hasMore || communities.loading || Boolean(communities.error)),
+    products: show('products') && (!all || products.items.length > 0 || products.hasMore || products.loading || Boolean(products.error)),
   }
   const solo = Object.values(sectionShown).filter(Boolean).length === 1
-  const noResults = settled && !(show('posts') && posts.hasMore) && sources.every(source => !source.error && source.items.length === 0)
+  const noResults = settled && sources.every(source => !source.error && !source.hasMore && source.items.length === 0)
 
   async function join(community: CommunityResult) {
     if (joins[community.id] && joins[community.id] !== 'error') return
@@ -157,8 +157,8 @@ export default function SearchResults(props: SearchResultsProps) {
   return (
     <div className="flex flex-col gap-ui-3">
       {sectionShown.people && (
-        <Section solo={solo} title="Mọi người" count={people.items.length} onSeeAll={all && people.items.length > PREVIEW.people ? () => props.onType('people') : undefined}>
-          <Status source={people} label="người dùng" />
+        <Section solo={solo} title="Mọi người" count={people.items.length} onSeeAll={all && (people.items.length > PREVIEW.people || people.hasMore) ? () => props.onType('people') : undefined}>
+          <Status source={people} label="người dùng" hasMore={people.hasMore} />
           <ul className="m-0 grid list-none p-0">
             {limit(people.items, 'people').map(person => (
               <li key={person.id} className={row}>
@@ -174,6 +174,11 @@ export default function SearchResults(props: SearchResultsProps) {
               </li>
             ))}
           </ul>
+          {!all && people.hasMore && !people.error && (
+            <Button variant="secondary" className="mt-ui-3 h-11 w-full" onClick={people.loadMore} disabled={people.loadingMore}>
+              {people.loadingMore ? 'Đang tải…' : 'Tải thêm người dùng'}
+            </Button>
+          )}
         </Section>
       )}
 
@@ -191,8 +196,8 @@ export default function SearchResults(props: SearchResultsProps) {
 
       {sectionShown.communities && (
         <Section solo={solo} title="Cộng đồng" count={communities.items.length}
-          onSeeAll={all && communities.items.length > PREVIEW.communities ? () => props.onType('communities') : undefined}>
-          <Status source={communities} label="cộng đồng" />
+          onSeeAll={all && (communities.items.length > PREVIEW.communities || communities.hasMore) ? () => props.onType('communities') : undefined}>
+          <Status source={communities} label="cộng đồng" hasMore={communities.hasMore} />
           <ul className="m-0 grid list-none p-0">
             {limit(communities.items, 'communities').map(community => {
               const state = joins[community.id]
@@ -215,13 +220,18 @@ export default function SearchResults(props: SearchResultsProps) {
               )
             })}
           </ul>
+          {!all && communities.hasMore && !communities.error && (
+            <Button variant="secondary" className="mt-ui-3 h-11 w-full" onClick={communities.loadMore} disabled={communities.loadingMore}>
+              {communities.loadingMore ? 'Đang tải…' : 'Tải thêm cộng đồng'}
+            </Button>
+          )}
           {Object.values(joins).includes('error') && <p className={inline} role="alert">Không thể tham gia cộng đồng. Hãy thử lại.</p>}
         </Section>
       )}
 
       {sectionShown.products && (
-        <Section solo={solo} title="Sản phẩm" count={products.items.length} onSeeAll={all && products.items.length > PREVIEW.products ? () => props.onType('products') : undefined}>
-          <Status source={products} label="sản phẩm" />
+        <Section solo={solo} title="Sản phẩm" count={products.items.length} onSeeAll={all && (products.items.length > PREVIEW.products || products.hasMore) ? () => props.onType('products') : undefined}>
+          <Status source={products} label="sản phẩm" hasMore={products.hasMore} />
           <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-ui-3 p-0">
             {limit(products.items, 'products').map(product => (
               <li key={product.id}>
@@ -234,7 +244,11 @@ export default function SearchResults(props: SearchResultsProps) {
               </li>
             ))}
           </ul>
-          {!all && <p className={inline}>Kết quả được lấy từ các sản phẩm mới đăng gần đây trên Marketplace.</p>}
+          {!all && products.hasMore && !products.error && (
+            <Button variant="secondary" className="mt-ui-3 h-11 w-full" onClick={products.loadMore} disabled={products.loadingMore}>
+              {products.loadingMore ? 'Đang tải…' : 'Tải thêm sản phẩm'}
+            </Button>
+          )}
         </Section>
       )}
     </div>

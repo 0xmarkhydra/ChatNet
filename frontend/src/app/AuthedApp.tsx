@@ -231,7 +231,6 @@ import {
 const ProfileQr = lazy(() => import("../features/profile/components/ProfileQr"));
 import {
   defaultBundle,
-  loadAppLocalePreference,
   loadCachedBundle,
   resolveEffectiveLocale,
   saveAppLocalePreference,
@@ -484,6 +483,7 @@ export default function AuthedApp({
     if (friend) openVisitor(friend.username);
     else if (visitorUsername) closeVisitor();
   }
+  const latestOpenVisitor = useLatest(openVisitor);
   const [qrOpen, setQrOpen] = useState<"mine" | "scan" | null>(null);
   const [desktopSectionState, setDesktopSection] = useState<
     "groups" | "calls" | null
@@ -508,27 +508,7 @@ export default function AuthedApp({
       setProfileComposerOpen(false);
       setProfileEditorOpen(false);
     }
-  }, [tab, profileTimelineOpen, desktopProfileOverview]);
-  useEffect(() => {
-    if (
-      (!profileTimelineOpen && !desktopProfileOverview) ||
-      tab !== "profile" ||
-      !session?.sessionId
-    )
-      return;
-    void loadProfilePosts();
-    profileHeadingRef.current?.focus();
-    return () => {
-      ++profileLoadSequence.current;
-      profilePagingBusy.current = false;
-    };
-  }, [
-    profileTimelineOpen,
-    desktopProfileOverview,
-    tab,
-    session?.sessionId,
-    session?.user.username,
-  ]);
+  }, [tab, profileTimelineOpen, desktopProfileOverview, setProfileComposerOpen, setProfileEditorOpen]);
   const feedFiltersPill = useSlidingPill<HTMLDivElement>(feedFilter);
   const { mentions: postMentions, readPostMention, isCurrentVisit: isCurrentMentionVisit } = usePostMentions({
     sessionId: session?.sessionId ?? null,
@@ -548,7 +528,7 @@ export default function AuthedApp({
     const routeId = feedPostIdFromPath(routeLocation.pathname);
     const id = routeId ?? Number(new URLSearchParams(routeLocation.search).get("post"));
     setActivePostId(Number.isSafeInteger(id) && id > 0 ? id : null);
-  }, [tab, routeLocation.pathname, routeLocation.search]);
+  }, [tab, routeLocation.pathname, routeLocation.search, setActivePostId]);
   const [mediaUploading, setMediaUploading] = useState<
     "chat" | "feed" | "story" | "profile" | null
   >(null);
@@ -563,8 +543,7 @@ export default function AuthedApp({
     setConversationTranslationOverrides(
       session?.user.id ? readConversationTranslationSettings(session.user.id) : {},
     );
-    setTranslationSettingsConversationId(null);
-  }, [session?.user.id]);
+  }, [session?.user.id, setConversationTranslationOverrides]);
   const activeChatTranslationSettings = activeConversationId === null
     ? undefined : conversationTranslationOverrides[activeConversationId];
   const effectiveAutoTranslate = activeChatTranslationSettings?.enabled ?? autoTranslate;
@@ -611,8 +590,9 @@ export default function AuthedApp({
   }, [messageSoundEnabledRef]);
   const [pushBusy, setPushBusy] = useState(false);
   const [pushInitFailed, setPushInitFailed] = useState(false);
-  const [pushPrompt, setPushPrompt] = useState(false);
-  const [pushPromptDismissed, setPushPromptDismissed] = useState(false);
+  const pushStateScope = `${session?.sessionId ?? ""}:${session?.token ?? ""}`;
+  const [pushPrompt, setPushPrompt] = useScopedState(pushStateScope, false);
+  const [pushPromptDismissed, setPushPromptDismissed] = useScopedState(pushStateScope, false);
   const bottomRef = useRef<HTMLDivElement>(null);
   const postComposerRef = useRef<HTMLTextAreaElement>(null);
   const { messageInputRef } = useChatComposerSurface({ tab, activeConversationId, desktopSection, messageText });
@@ -713,6 +693,7 @@ export default function AuthedApp({
     setStatus,
     setNotice,
   });
+  const latestRefreshFriendConnections = useLatest(refreshFriendConnections);
 
   const {
     feedRevision,
@@ -1098,6 +1079,32 @@ export default function AuthedApp({
 
   const { removeFeedPost, syncFeedPost } = usePostSync({ feedRevisionRef: feedRevision, followingFeed, postSearch, removeFeedDataPost, setProfilePosts, syncFeedDataPost });
   const { loadProfilePosts } = useProfilePosts({ feedRevisionRef: feedRevision, profileLoadSequenceRef: profileLoadSequence, profilePagingBusyRef: profilePagingBusy, profilePosts, setProfileHasMore, setProfilePosts, setProfilePostsBusy, setProfilePostsError });
+  const latestLoadProfilePosts = useLatest(loadProfilePosts);
+  useEffect(() => {
+    if (
+      (!profileTimelineOpen && !desktopProfileOverview) ||
+      tab !== "profile" ||
+      !session?.sessionId
+    )
+      return;
+    void latestLoadProfilePosts.current();
+    profileHeadingRef.current?.focus();
+    const loadSequence = profileLoadSequence;
+    return () => {
+      ++loadSequence.current;
+      profilePagingBusy.current = false;
+    };
+  }, [
+    profileTimelineOpen,
+    desktopProfileOverview,
+    tab,
+    session?.sessionId,
+    session?.user.username,
+    latestLoadProfilePosts,
+    profileHeadingRef,
+    profileLoadSequence,
+    profilePagingBusy,
+  ]);
   const { createPost, draftBeforeEdit, editingPost, openEditPost, postAttachments, postBackground, postEditBusy, postFeelingId, postTaggedFriends, postText, postVisibility, restoreDraftAfterEdit, setEditingPost, setPostAttachments, setPostBackground, setPostEditBusy, setPostFeelingId, setPostTaggedFriends, setPostText, setPostVisibility, setShowPostBackgrounds, showPostBackgrounds } = usePostComposer({ actionLocks, feedCheckInLocation, feedCheckInOpen, feedRevisionRef: feedRevision, friends, mediaUploading, name, pendingPost, setFeedCheckInLocation, setFeedCheckInOpen, setFeedComposerOpen, setPendingPost, setPosts, setPostSubmitError, setProfileComposerOpen, setProfilePosts, syncFeedPost, tab });
   const { like } = usePostReactions({ actionLocks, feedRevisionRef: feedRevision, followingFeed, postSearch, refreshPosts, setLikePreviews, setPosts, setProfilePosts, setSavedPosts });
   const { addComment, manageFeedComment, reportFeedComment, setCommentLike } = usePostComments({ actionLocks, feedRevisionRef: feedRevision, followingFeed, name, postSearch, setPendingComments, setPosts, setProfilePosts, setSavedPosts, syncFeedPost });
@@ -1109,12 +1116,14 @@ export default function AuthedApp({
   const { createGroup } = useGroupCreation({ actionLocks, membershipEventSequenceRef: membershipEventSequence, membershipSnapshot, refreshConversations, revokedConversationIds, setActiveConversationId: selectRoutedConversation, setChatCreateError, setConversations, setFriendQuery, setNewChatMode, setTab });
 
   const { changeAppLocale, changeAutoTranslate, changeTargetLanguage, saveConversationTranslationSettings, translateMessage } = useTranslationActions({ activeChatTranslationSettings, activeConversationId, activeConversationIdRef, apiFetch, appLocale, autoTranslate, conversationTranslationOverrides, effectiveTargetLanguage, preferenceRevision, advancePreferenceRevision, session, sessionRef, setAppLocale, setAutoTranslate, setConversationTranslationOverrides, setLanguageSearch, setLocalePickerOpen, setLocaleSearch, setManuallyTranslated, setNotice, setTargetLanguage, setTranslationFailures, setTranslationMenuOpen, setTranslationOriginals, setTranslationPending, setTranslationPickerOpen, setTranslations, setTranslationSettingsSearch, targetLanguage, translationAttempted, translationFailures, translationLanguageRef, translations });
+  const latestTranslateMessage = useLatest(translateMessage);
 
   const { addChatFiles, addFeedFiles, setMessageAttachments, uploadMediaFiles } = useMediaUploads({ activeConversationId, apiFetch, channelDraftKey, mediaUploadAbort, mediaUploading, messageAttachments, messageSending, pendingPost, postAttachments, selectedChannelId, session, sessionRef, setChannelDrafts, setMediaUploading, setMediaUploadProgress, setMessageDrafts, setNotice, setPostAttachments });
 
   const { copyMessageContent } = useMessageClipboard({ setMessageActionId, setNotice });
 
   const { installApp, previewMessageSound, sendTestPush, syncPushState, toggleMessageSound, togglePush } = usePushSettings({ apiFetch, installPrompt, isStandalone, messageSound, messageSoundEnabledRef, pushAppId, pushBusy, pushConfigured, pushEnabled, pushInitFailed, session, setInstallPrompt, setMessageSoundEnabled, setNotice, setPushBusy, setPushEnabled, setPushInitFailed, setPushPrompt });
+  const latestSyncPushState = useLatest(syncPushState);
 
   const { findNearby, stopNearby } = useNearbyDiscovery({ apiFetch, nearbyBusy, nearbyRadiusKm, nearbyRequest, session, sessionRef, setNearbyBusy, setNearbyResultRadiusKm, setNearbyScanning, setNearbyUntil, setNearbyUsers, setNotice });
 
@@ -1126,9 +1135,9 @@ export default function AuthedApp({
     navigate(target.to, { replace: true, state: routeLocation.state });
     if (target.username.toLocaleLowerCase("vi-VN") !==
         session.user.username.toLocaleLowerCase("vi-VN")) {
-      openVisitor(target.username, returnTo);
+      latestOpenVisitor.current(target.username, returnTo);
     }
-  }, [session?.token, routeLocation.pathname, routeLocation.search, routeLocation.hash, navigate]);
+  }, [session?.token, routeLocation.pathname, routeLocation.search, routeLocation.hash, routeLocation, navigate, session?.user.username, latestOpenVisitor]);
 
   useConversationViewReset(activeConversationId, {
     activeConversationIdRef,
@@ -1155,6 +1164,7 @@ export default function AuthedApp({
     setProfileCityDraft(profile.city ?? "");
     setProfilePublicDetailsDraft({ workplace: profile.workplace ?? "", school: profile.school ?? "" });
   }
+  const latestLoadProfileMedia = useLatest(loadProfileMedia);
 
   async function saveProfileIdentity(event: FormEvent) {
     event.preventDefault();
@@ -1291,15 +1301,11 @@ export default function AuthedApp({
       setProfileMedia(null);
       return;
     }
-    void loadProfileMedia().catch(() => setStatus("Đang kết nối lại..."));
-  }, [session?.sessionId]);
+    void latestLoadProfileMedia.current().catch(() => setStatus("Đang kết nối lại..."));
+  }, [session?.sessionId, session?.token, latestLoadProfileMedia, setProfileMedia]);
 
   useEffect(() => {
     if (!session?.token) {
-      setTranslationPreferencesLoaded(false);
-      setAutoTranslate(true);
-      setTargetLanguage("en");
-      setAppLocale(loadAppLocalePreference());
       return;
     }
 
@@ -1406,7 +1412,15 @@ export default function AuthedApp({
     return () => {
       cancelled = true;
     };
-  }, [session?.sessionId]);
+  }, [
+    session?.sessionId,
+    session?.token,
+    session?.user.id,
+    apiFetch,
+    setAppLocale,
+    setAutoTranslate,
+    setTargetLanguage,
+  ]);
 
   useEffect(() => {
     document.documentElement.lang = effectiveAppLocale;
@@ -1464,7 +1478,15 @@ export default function AuthedApp({
     return () => {
       cancelled = true;
     };
-  }, [effectiveAppLocale, session?.token]);
+  }, [
+    effectiveAppLocale,
+    session?.token,
+    session?.sessionId,
+    apiFetch,
+    sessionRef,
+    setUiBundle,
+    setUiLocaleLoading,
+  ]);
 
   useEffect(() => {
     if (!session?.token) return;
@@ -1489,16 +1511,10 @@ export default function AuthedApp({
       navigate(target.to, { replace: true, state: routeLocation.state });
     };
     openNotificationTarget();
-  }, [session?.token, routeLocation.pathname, routeLocation.search, routeLocation.hash, navigate]);
+  }, [session?.token, routeLocation.pathname, routeLocation.search, routeLocation.hash, routeLocation, navigate]);
 
   useEffect(() => {
-    setPushPrompt(false);
-    setPushPromptDismissed(false);
     if (!session?.token) {
-      setPushConfigured(false);
-      setPushAppId("");
-      setPushEnabled(false);
-      setPushInitFailed(false);
       return;
     }
 
@@ -1535,7 +1551,7 @@ export default function AuthedApp({
                   nextState.permission === "default" &&
                   !isPushDisabled(),
               );
-              await syncPushState(nextState);
+              await latestSyncPushState.current(nextState);
             },
           );
 
@@ -1546,7 +1562,7 @@ export default function AuthedApp({
                 state.permission === "default" &&
                 !isPushDisabled(),
             );
-            await syncPushState(state);
+            await latestSyncPushState.current(state);
           }
         } catch (error) {
           if (!cancelled) {
@@ -1565,7 +1581,13 @@ export default function AuthedApp({
     return () => {
       cancelled = true;
     };
-  }, [session?.sessionId]);
+  }, [
+    session?.sessionId,
+    session?.token,
+    apiFetch,
+    latestSyncPushState,
+    setPushPrompt,
+  ]);
 
   async function changePrivacy(key: keyof UserPrivacy) {
     if (!privacy || privacyBusy) return;
@@ -1625,11 +1647,27 @@ export default function AuthedApp({
       (tab === "chat" && desktopSection === "calls") ||
       newChatMode === "friends" ||
       newChatMode === "group" ||
-      chatFriend
+      Boolean(chatFriend?.id)
     ) {
-      void refreshFriendConnections();
+      void latestRefreshFriendConnections.current();
     }
-  }, [session?.token, tab, desktopSection, newChatMode, chatFriend?.id]);
+  }, [
+    session?.token,
+    tab,
+    desktopSection,
+    newChatMode,
+    chatFriend?.id,
+    latestRefreshFriendConnections,
+    setFriends,
+    setFriendRequests,
+    setContactMetadata,
+    setFriendSyncSessionId,
+    setFriendSyncError,
+    setBlockedUsers,
+    setBlockedOpen,
+    setBlockedError,
+    friendSyncRequest,
+  ]);
 
   const friendSearchSessionRef = useRef(session?.sessionId);
   useEffect(() => {
@@ -1699,7 +1737,19 @@ export default function AuthedApp({
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [friendQuery, friendSearchRetry, newChatMode, session?.token, session?.sessionId, tab, desktopSection]);
+  }, [
+    friendQuery,
+    friendSearchRetry,
+    newChatMode,
+    session?.token,
+    session?.sessionId,
+    tab,
+    desktopSection,
+    apiFetch,
+    setFriendResults,
+    setFriendSearching,
+    setFriendSearchError,
+  ]);
 
   function purgeConversation(id: number) {
     revokeConversationMembership(id, {
@@ -1883,6 +1933,7 @@ export default function AuthedApp({
     sessionRef,
     apiFetch,
     setStatus,
+    setNotice,
     refreshConversations,
     refreshPosts,
     refreshStories,
