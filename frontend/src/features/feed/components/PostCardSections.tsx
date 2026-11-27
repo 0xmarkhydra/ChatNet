@@ -2,18 +2,13 @@ import PostLocationTag from './PostLocationTag'
 import type { ReactNode } from 'react'
 
 import UserAvatar from '../../../shared/ui/UserAvatar'
-import UiIcon from '../../../shared/ui/UiIcon'
+import { Heart, MessageCircle, ThumbsUp } from 'lucide-react'
 import type { Post } from '../types'
 import type { ToastKind } from '../../../shared/utils/toast'
 import FeedPostActions from './FeedPostActions'
 import FeedLikeButton from './FeedLikeButton'
 import FeedRepostAction from './FeedRepostAction'
-import { postActionClassName } from './postCardStyles'
-
-function formatCount(count: number): string {
-  if (count < 1000) return count.toLocaleString('vi-VN')
-  return (count / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + 'K'
-}
+import { compactPostActionClassName, formatPostActionCount } from './postCompactActions'
 
 function relativeDate(value: string): string {
   const parsed = Date.parse(value)
@@ -74,44 +69,47 @@ export function PostCardHeader({
   )
 }
 
-export function PostCardEngagement({ post, onReactionUsers }: {
+function PostReactionSummary({ post, onReactionUsers }: {
   post: Post
-  onReactionUsers: (post: Post) => void
+  onReactionUsers?: (post: Post) => void
 }) {
-  const commentsCount = post.comments?.length ?? 0
+  if (!post.likes || !onReactionUsers) return null
+  const reactions = [...(post.reactions ?? [])].filter(reaction => reaction.count > 0)
+    .sort((a, b) => b.count - a.count).slice(0, 3)
+  const icons = reactions.length ? reactions.map(reaction => reaction.emoji) : ['👍']
   return (
-    <div className="feed-post-engagement whitespace-nowrap flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-4 py-2 text-ui-label! text-[#7585a7]!">
-      <button type="button" className="feed-post-likes feed-reaction-users-trigger inline-flex items-center gap-2"
-        disabled={post.likes === 0} aria-label={`Xem ${post.likes} người bày tỏ cảm xúc`} onClick={() => onReactionUsers(post)}>
-        <span>{formatCount(post.likes)} lượt thích</span>
-      </button>
-      <span className="feed-post-conversation-stats ml-auto text-right">
-        {commentsCount.toLocaleString('vi-VN')} bình luận{Boolean(post.repostCount) && ` · ${formatCount(post.repostCount ?? 0)} lượt đăng lại`}
-      </span>
-    </div>
+    <button type="button" className="ml-auto inline-flex! min-h-control-touch! shrink-0 items-center justify-end gap-0.5 border-0! bg-transparent! px-0! py-0! cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
+      aria-label={`Xem ${post.likes} người bày tỏ cảm xúc`} onClick={() => onReactionUsers(post)}>
+      {icons.map(emoji => (
+        <span key={emoji} aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full text-ui-label leading-none ${emoji === '👍' ? 'bg-primary text-primary-foreground' : emoji === '❤️' ? 'bg-danger text-white' : 'bg-transparent'}`}>
+          {emoji === '👍' ? <ThumbsUp size={12} fill="currentColor" /> : emoji === '❤️' ? <Heart size={12} fill="currentColor" /> : emoji}
+        </span>
+      ))}
+    </button>
   )
 }
 
 export function PostCardToolbar({
-  post, busy, like, discussion, openPost, ...actions
+  post, busy, like, discussion, openPost, onReactionUsers, ...actions
 }: PostActions & {
   post: Post
   busy: boolean
   like: (post: Post, emoji?: string) => Promise<void>
   discussion?: ReactNode
+  onReactionUsers?: (post: Post) => void
   openPost: () => void
 }) {
   return (
     <>
-      <div className="feed-post-toolbar grid grid-cols-3 items-center gap-1 mt-0 mx-4 pt-1 border-t border-border-subtle">
-        <FeedLikeButton post={post} busy={busy} onLike={(emoji) => void like(post, emoji)} />
-        <button type="button" className={`post-detail-trigger ${postActionClassName}`}
-          aria-label="Mở bài viết để bình luận"
-          onClick={openPost}>
-          <UiIcon name="comment" size={18} /><span>Bình luận</span>
+      <div data-slot="post-compact-actions" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0 px-3! app-desktop:gap-x-4 app-desktop:px-4!">
+        <FeedLikeButton post={post} busy={busy} count={post.likes ?? 0} onLike={(emoji) => void like(post, emoji)} />
+        <button type="button" className={`post-detail-trigger ${compactPostActionClassName}`}
+          aria-label="Mở bài viết để bình luận" onClick={openPost}>
+          <MessageCircle size={18} aria-hidden="true" /><span>{formatPostActionCount(post.comments?.length ?? 0)}</span>
         </button>
-        <FeedRepostAction post={post} request={actions.apiFetch} onUpdated={actions.syncFeedPost} onRemoved={actions.removeFeedPost}
+        <FeedRepostAction compact post={post} request={actions.apiFetch} onUpdated={actions.syncFeedPost} onRemoved={actions.removeFeedPost}
           onChanged={actions.onRepostChanged} onShareToChat={actions.onShareToChat} onFeedback={actions.setNotice} />
+        <PostReactionSummary post={post} onReactionUsers={onReactionUsers} />
       </div>
       {discussion && (
         <section className="feed-inline-comments" aria-label="Ô viết bình luận">

@@ -3,15 +3,18 @@ import type { Post } from '../types'
 import { burstPostHearts } from '../utils/postHeartBurst'
 import '../styles/feed-actions.css'
 import { postActionClassName } from './postCardStyles'
+import FeedReactionControl from './FeedReactionControl'
 
-// A single like affordance across feed cards, profile timelines and post details.
+// Compact feed cards share the existing full reaction picker. Post details retain their heart affordance.
 export default function FeedLikeButton({
-  post, busy, onLike,
+  post, busy, onLike, count,
 }: {
   post: Pick<Post, 'liked' | 'myReaction'>
   busy: boolean
+  count?: number
   onLike: (emoji: string) => void
 }) {
+  if (count !== undefined) return <FeedReactionControl post={post} busy={busy} count={count} react={(_, emoji) => onLike(emoji)} />
   const selectedReaction = post.myReaction || (post.liked ? '👍' : '')
   const liked = Boolean(selectedReaction)
   return (

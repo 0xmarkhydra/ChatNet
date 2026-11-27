@@ -1,0 +1,11 @@
+/** Keep compact counters consistent across all three post actions. */
+export function formatPostActionCount(count: number): string {
+  if (count < 1000) return count.toLocaleString('vi-VN')
+  return (count / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + 'K'
+}
+
+export const compactPostActionClassName =
+  'inline-flex! w-auto! flex-none! min-w-0! min-h-control-touch! items-center! justify-start! gap-1.5! ' +
+  'whitespace-nowrap rounded-ui-sm! border-0! bg-transparent! px-1! py-1! text-ui-label! font-medium! ' +
+  'text-muted-foreground! hover:bg-muted! cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring ' +
+  '[&_svg]:size-icon-lg! [&_svg]:shrink-0 [&_span]:text-ui-label!'

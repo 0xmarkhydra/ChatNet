@@ -45,3 +45,35 @@ it('keeps the composer mounted and opens the full post detail from the comment a
     vi.unstubAllGlobals()
   }
 })
+
+it('shows compact real counts and the most common reactions without duplicating the stats row', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const post = {
+    id: 2, author: 'alice', liked: false, likes: 7300, repostCount: 709,
+    comments: Array.from({ length: 186 }, (_, id) => ({ id })),
+    reactions: [{ emoji: '❤️', count: 300 }, { emoji: '👍', count: 7000 }, { emoji: '😮', count: 0 }],
+  } as Post
+  const onReactionUsers = vi.fn()
+  const like = vi.fn(async () => {})
+  try {
+    act(() => root.render(<PostCardToolbar
+      post={post} busy={false} like={like} apiFetch={vi.fn()} syncFeedPost={vi.fn()}
+      removeFeedPost={vi.fn()} setNotice={vi.fn()} openPost={vi.fn()} onReactionUsers={onReactionUsers}
+    />))
+    const row = container.querySelector('[data-slot="post-compact-actions"]')
+    const buttons = Array.from(row!.querySelectorAll<HTMLButtonElement>('button:not([inert] button)'))
+    expect(buttons.slice(0, 3).map(button => button.textContent)).toEqual(['7,3K', '186', '709'])
+    expect(buttons[3].querySelectorAll('span')).toHaveLength(2)
+    expect(buttons[3].querySelector('.lucide-thumbs-up')).not.toBeNull()
+    expect(buttons[3].querySelector('.lucide-heart')).not.toBeNull()
+    act(() => buttons[3].click())
+    expect(onReactionUsers).toHaveBeenCalledWith(post)
+    act(() => buttons[0].click())
+    expect(like).toHaveBeenCalledWith(post, '❤️')
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
