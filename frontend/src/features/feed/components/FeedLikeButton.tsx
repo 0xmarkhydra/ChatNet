@@ -1,3 +1,4 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { Heart } from 'lucide-react'
 import type { Post } from '../types'
 import { burstPostHearts } from '../utils/postHeartBurst'
@@ -14,6 +15,7 @@ export default function FeedLikeButton({
   count?: number
   onLike: (emoji: string) => void
 }) {
+  const trUi = useUiTranslation()
   if (count !== undefined) return <FeedReactionControl post={post} busy={busy} count={count} react={(_, emoji) => onLike(emoji)} />
   const selectedReaction = post.myReaction || (post.liked ? '👍' : '')
   const liked = Boolean(selectedReaction)
@@ -24,14 +26,14 @@ export default function FeedLikeButton({
       disabled={busy}
       aria-pressed={liked}
       aria-busy={busy}
-      aria-label={liked ? 'Bỏ thích bài viết' : 'Thích bài viết'}
+      aria-label={liked ? trUi('common.ui.unlikePost') : trUi('common.ui.likePost')}
       onClick={(event) => {
         if (!liked) burstPostHearts(event.currentTarget)
         onLike(selectedReaction || '❤️')
       }}
     >
       <Heart size={18} fill={liked ? 'currentColor' : 'none'} aria-hidden="true" />
-      <span>{liked ? 'Đã thích' : 'Thích'}</span>
+      <span>{liked ? trUi('feed.liked') : trUi('feed.like')}</span>
     </button>
   )
 }

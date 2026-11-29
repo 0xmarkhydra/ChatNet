@@ -36,6 +36,10 @@ export function resetChatFollowBottom(refs: Pick<ChatScrollRefs, "messageScrollA
   refs.messageScrollAtBottom.current = true;
 }
 
+export function resetChatScrollRestore(refs: Pick<ChatScrollRefs, "pendingMessageScrollRestore">) {
+  refs.pendingMessageScrollRestore.current = null;
+}
+
 /** Set the initial position exactly once without smooth-scroll layout jumps. */
 export function positionAtUnread(unreadMessageId: number | null | undefined, refs: ChatScrollRefs): boolean {
   const container = refs.messagesScrollRef.current;

@@ -1,7 +1,7 @@
 /** Keep compact counters consistent across all three post actions. */
-export function formatPostActionCount(count: number): string {
-  if (count < 1000) return count.toLocaleString('vi-VN')
-  return (count / 1000).toLocaleString('vi-VN', { maximumFractionDigits: 1 }) + 'K'
+export function formatPostActionCount(count: number, locale: string): string {
+  if (count < 1000) return count.toLocaleString(locale)
+  return (count / 1000).toLocaleString(locale, { maximumFractionDigits: 1 }) + 'K'
 }
 
 export const compactPostActionClassName =

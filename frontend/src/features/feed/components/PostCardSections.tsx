@@ -1,3 +1,4 @@
+import { useUiTranslation, useUiLocale, formatUiRelativeTime } from '@/shared/i18n/locale'
 import PostLocationTag from './PostLocationTag'
 import type { ReactNode } from 'react'
 
@@ -9,17 +10,6 @@ import FeedPostActions from './FeedPostActions'
 import FeedLikeButton from './FeedLikeButton'
 import FeedRepostAction from './FeedRepostAction'
 import { compactPostActionClassName, formatPostActionCount } from './postCompactActions'
-
-function relativeDate(value: string): string {
-  const parsed = Date.parse(value)
-  if (!Number.isFinite(parsed)) return value
-  const minutes = Math.max(0, Math.floor((Date.now() - parsed) / 60000))
-  if (minutes < 1) return 'Vừa xong'
-  if (minutes < 60) return `${minutes} phút trước`
-  if (minutes < 1440) return `${Math.floor(minutes / 60)} giờ trước`
-  if (minutes < 10080) return `${Math.floor(minutes / 1440)} ngày trước`
-  return new Date(parsed).toLocaleDateString('vi-VN')
-}
 
 type PostActions = {
   apiFetch: (path: string, init?: RequestInit) => Promise<Response>
@@ -40,6 +30,9 @@ export function PostCardHeader({
   onEditPost?: (post: Post) => void
   openPost: () => void
 }) {
+  const trUi = useUiTranslation()
+  const locale = useUiLocale()
+
   return (
     <header className="feed-post-header post-card-header flex w-full min-w-0 items-start gap-[9px]">
       <UserAvatar username={post.author} name={authorLabel} className="avatar size-10! basis-10! shrink-0! rounded-full! bg-none! bg-secondary! text-primary!" />
@@ -48,10 +41,10 @@ export function PostCardHeader({
           <strong className="block! truncate! text-base! font-bold! text-[#142443]!">
             {onAuthorOpen ? <button type="button" className="visitor-name-link" onClick={() => onAuthorOpen(post.author)}>{authorLabel}</button> : authorLabel}
           </strong>
-          {post.repostKind && <span className="block text-sm text-muted-foreground">{post.repostKind === 'quick' ? 'Đã đăng lại' : 'Đã trích dẫn'}</span>}
+          {post.repostKind && <span className="block text-sm text-muted-foreground">{trUi(post.repostKind === 'quick' ? 'feed.reposted' : 'feed.quoted')}</span>}
           <small className="block! text-xs! text-[#7889aa]!">
-            <button type="button" className="feed-post-open-date" aria-label="Mở bài viết" onClick={openPost}>{relativeDate(post.createdAt)}</button>
-            {' · '}{post.visibility === 'private' ? 'Chỉ mình tôi' : post.visibility === 'friends' ? 'Bạn bè' : 'Công khai'}
+            <button type="button" className="feed-post-open-date" aria-label={trUi("common.ui.openPost")} onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>
+            {' · '}{post.visibility === 'private' ? trUi("profile.onlyMe") : post.visibility === 'friends' ? trUi("contacts.friends") : trUi("common.public")}
           </small>
           <PostLocationTag post={post} />
         </div>
@@ -73,13 +66,14 @@ function PostReactionSummary({ post, onReactionUsers }: {
   post: Post
   onReactionUsers?: (post: Post) => void
 }) {
+  const trUi = useUiTranslation()
   if (!post.likes || !onReactionUsers) return null
   const reactions = [...(post.reactions ?? [])].filter(reaction => reaction.count > 0)
     .sort((a, b) => b.count - a.count).slice(0, 3)
   const icons = reactions.length ? reactions.map(reaction => reaction.emoji) : ['👍']
   return (
     <button type="button" className="ml-auto inline-flex! min-h-control-touch! shrink-0 items-center justify-end gap-0.5 border-0! bg-transparent! px-0! py-0! cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
-      aria-label={`Xem ${post.likes} người bày tỏ cảm xúc`} onClick={() => onReactionUsers(post)}>
+      aria-label={trUi("common.ui.viewReactionsCount", { v1: String(post.likes) })} onClick={() => onReactionUsers(post)}>
       {icons.map(emoji => (
         <span key={emoji} aria-hidden="true" className={`grid size-5 shrink-0 place-items-center rounded-full text-ui-label leading-none ${emoji === '👍' ? 'bg-primary text-primary-foreground' : emoji === '❤️' ? 'bg-danger text-white' : 'bg-transparent'}`}>
           {emoji === '👍' ? <ThumbsUp size={12} fill="currentColor" /> : emoji === '❤️' ? <Heart size={12} fill="currentColor" /> : emoji}
@@ -99,20 +93,22 @@ export function PostCardToolbar({
   onReactionUsers?: (post: Post) => void
   openPost: () => void
 }) {
+  const trUi = useUiTranslation()
+  const locale = useUiLocale()
   return (
     <>
       <div data-slot="post-compact-actions" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0 px-3! app-desktop:gap-x-4 app-desktop:px-4!">
         <FeedLikeButton post={post} busy={busy} count={post.likes ?? 0} onLike={(emoji) => void like(post, emoji)} />
         <button type="button" className={`post-detail-trigger ${compactPostActionClassName}`}
-          aria-label="Mở bài viết để bình luận" onClick={openPost}>
-          <MessageCircle size={18} aria-hidden="true" /><span>{formatPostActionCount(post.comments?.length ?? 0)}</span>
+          aria-label={trUi("common.ui.openPostComment")} onClick={openPost}>
+          <MessageCircle size={18} aria-hidden="true" /><span>{formatPostActionCount(post.comments?.length ?? 0, locale)}</span>
         </button>
         <FeedRepostAction compact post={post} request={actions.apiFetch} onUpdated={actions.syncFeedPost} onRemoved={actions.removeFeedPost}
           onChanged={actions.onRepostChanged} onShareToChat={actions.onShareToChat} onFeedback={actions.setNotice} />
         <PostReactionSummary post={post} onReactionUsers={onReactionUsers} />
       </div>
       {discussion && (
-        <section className="feed-inline-comments" aria-label="Ô viết bình luận">
+        <section className="feed-inline-comments" aria-label={trUi("common.ui.commentField")}>
           {discussion}
         </section>
       )}

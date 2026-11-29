@@ -1,7 +1,8 @@
+import { useUiTranslation, useUiLocale } from '@/shared/i18n/locale'
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { Heart, ThumbsUp } from 'lucide-react'
 import type { Post } from '../types'
-import { reactionOptions } from '../../../shared/utils/reactions'
+import { reactionOptions, reactionLabel } from '../../../shared/utils/reactions'
 import { burstPostHearts } from '../utils/postHeartBurst'
 import { compactPostActionClassName, formatPostActionCount } from './postCompactActions'
 import '../styles/feed-actions.css'
@@ -35,6 +36,8 @@ export default function FeedReactionControl<T extends ReactionPost>({
   showCount?: boolean
   count?: number
 }) {
+  const trUi = useUiTranslation()
+  const locale = useUiLocale()
   const compact = count !== undefined
   const [open, setOpen] = useState(false)
   const host = useRef<HTMLDivElement>(null)
@@ -43,7 +46,7 @@ export default function FeedReactionControl<T extends ReactionPost>({
   const ignoreNextClick = useRef(false)
   const visible = open && !busy
   const selected = post.myReaction || (post.liked ? '👍' : '')
-  const label = reactionOptions.find(option => option.emoji === selected)?.label || 'Thích'
+  const label = reactionLabel(selected || '👍', trUi)
 
   function cancelHold() {
     if (holdTimer.current !== null) clearTimeout(holdTimer.current)
@@ -102,7 +105,7 @@ export default function FeedReactionControl<T extends ReactionPost>({
       <button type="button"
         className={compact ? `feed-post-like feed-like-button ${compactPostActionClassName}${selected ? ' is-liked text-reaction-like! hover:bg-reaction-like-hover!' : ''}` : selected ? 'feed-reaction-primary liked' : 'feed-reaction-primary'}
         disabled={busy}
-        aria-label={compact ? (selected ? 'Bỏ thích bài viết' : 'Thích bài viết') : label}
+        aria-label={compact ? (selected ? trUi('common.ui.unlikePost') : trUi('common.ui.likePost')) : label}
         aria-pressed={Boolean(selected)}
         aria-busy={busy}
         aria-expanded={visible}
@@ -126,14 +129,14 @@ export default function FeedReactionControl<T extends ReactionPost>({
         {selected === '❤️' ? <Heart size={20} fill="currentColor" aria-hidden="true" />
           : selected && selected !== '👍' ? <span aria-hidden="true">{selected}</span>
           : <ThumbsUp size={20} fill={selected === '👍' ? 'currentColor' : 'none'} aria-hidden="true" />}
-        <span>{compact ? formatPostActionCount(count) : label}</span>
+        <span>{compact ? formatPostActionCount(count, locale) : label}</span>
         {!compact && showCount && Boolean(post.likes) && <b>{post.likes}</b>}
       </button>
-      <div role="group" aria-label="Cảm xúc bài viết" aria-hidden={!visible} inert={!visible}
+      <div role="group" aria-label={trUi("feed.postReaction")} aria-hidden={!visible} inert={!visible}
         className={`absolute bottom-full left-0 z-50 flex w-max max-w-[calc(100vw-1.5rem)] origin-bottom-left items-center gap-1.5 rounded-full border border-border-subtle bg-card px-2 py-1.5 shadow-ui-md app-desktop:gap-2 app-desktop:px-3 app-desktop:py-2 transition-[opacity,translate,scale,visibility] duration-200 ease-out motion-reduce:transition-none ${visible ? 'visible translate-y-0 scale-100 opacity-100' : 'invisible pointer-events-none translate-y-2 scale-95 opacity-0'}`}>
-          {reactionOptions.map(({ emoji, label: reactionLabel }, index) => (
-            <button type="button" key={emoji} aria-label={reactionLabel} aria-pressed={selected === emoji}
-              title={reactionLabel}
+          {reactionOptions.map(({ emoji }, index) => (
+            <button type="button" key={emoji} aria-label={reactionLabel(emoji, trUi)} aria-pressed={selected === emoji}
+              title={reactionLabel(emoji, trUi)}
               onPointerEnter={event => playReactionMotion(event, emoji)}
               className="grid! size-10! app-desktop:size-12! min-h-0! min-w-0! shrink-0 place-items-center rounded-full! border-0! bg-transparent! p-0! leading-none cursor-pointer transition-transform duration-250 ease-out motion-safe:hover:-translate-y-1.5 motion-safe:hover:scale-110 motion-safe:active:scale-95 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
               onClick={event => choose(emoji, event.currentTarget)}>
