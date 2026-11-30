@@ -10,7 +10,7 @@ describe('Feed reaction semantic tokens', () => {
     expect(markup).toContain('aria-pressed="true"')
     expect(markup).toContain('text-reaction-like!')
     expect(markup).toContain('hover:bg-reaction-like-hover!')
-    expect(markup).toContain('Đã thích')
+    expect(markup).toContain('Yêu thích')
   })
 
   it('does not mark an unliked post as pressed', () => {

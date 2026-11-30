@@ -2,6 +2,8 @@ export default {
   "feed.hideReplies": "Hide {count} replies",
   "feed.seeMoreComments": "View more comments",
   "feed.viewReplies": "View {count} replies",
+  "feed.commentAs": "Comment as {name}",
+  "feed.replyAs": "Reply as {name}",
   "feed.comment": "Comment",
   "feed.post": "Post",
   "feed.publish": "Post",

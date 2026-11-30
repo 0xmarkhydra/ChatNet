@@ -1757,6 +1757,7 @@ export default function AuthedApp({
     openVisitor(username, returnTo);
   }
 
+  const [focusedCommentThread, setFocusedCommentThread] = useState<{ postId: number; rootId: number } | null>(null);
   const renderPostDiscussion = createFeedDiscussionPresenter({
     sessionId: session.sessionId,
     getCurrentSessionId: () => sessionRef.current?.sessionId,
@@ -1803,8 +1804,8 @@ export default function AuthedApp({
       onShareToChat: setPostLinkToSend,
       taggedNames: friendTaggedNames,
     },
-    onOpenPost: openFeedPostDetails,
-    renderDiscussion: post => renderPostDiscussion(post, openVisitor, false, acceptedCommentFriends, () => openFeedPostDetails(post.id)),
+    onOpenPost: id => { setFocusedCommentThread(null); openFeedPostDetails(id); },
+    renderDiscussion: post => renderPostDiscussion(post, openVisitor, false, acceptedCommentFriends, rootId => { setFocusedCommentThread(rootId === undefined ? null : { postId: post.id, rootId }); openFeedPostDetails(post.id); }),
     onReactionUsers: post => setReactionTarget({ kind: 'post', id: post.id, reactions: post.reactions }),
   });
 
@@ -2566,7 +2567,7 @@ export default function AuthedApp({
           onShareToChat={setPostLinkToSend}
           onOpenOriginal={openFeedPostDetails}
           apiFetch={apiFetch}
-          closeFeedPostDetails={closeFeedPostDetails}
+          closeFeedPostDetails={() => { setFocusedCommentThread(null); closeFeedPostDetails(); }}
           commentSortOrder={commentSortOrder}
           friendTaggedNames={friendTaggedNames}
           like={like}
@@ -2575,7 +2576,7 @@ export default function AuthedApp({
           name={name}
           openEditPost={openEditPost}
           openVisitor={openPostDetailProfile}
-          postDiscussion={renderPostDiscussion(activePost, openPostDetailProfile)}
+          postDiscussion={renderPostDiscussion(activePost, openPostDetailProfile, true, undefined, undefined, focusedCommentThread?.postId === activePost.id ? focusedCommentThread.rootId : undefined)}
           profileMedia={profileMedia}
           removeFeedPost={removeFeedPost}
           session={session}

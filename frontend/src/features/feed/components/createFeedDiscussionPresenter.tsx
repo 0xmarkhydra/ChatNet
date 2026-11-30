@@ -30,13 +30,14 @@ export function createFeedDiscussionPresenter({
   targetLanguage, translationPreferencesLoaded, currentUser,
   addComment, manageFeedComment, reportFeedComment, setCommentLike,
 }: Options) {
-  return (discussionPost: Post, onAuthorOpen: (username: string) => void, showComments = true, friendUsernames?: ReadonlySet<string>, onOpenPost?: () => void) => (
+  return (discussionPost: Post, onAuthorOpen: (username: string) => void, showComments = true, friendUsernames?: ReadonlySet<string>, onOpenPost?: (rootId?: number) => void, initialExpandedRoot?: number) => (
     <FeedDiscussion
       key={discussionPost.id}
       variant="post-page"
       showComments={showComments}
       friendUsernames={friendUsernames}
       onOpenPost={onOpenPost}
+      initialExpandedRoot={initialExpandedRoot}
       sortOrder={sortOrder}
       pending={pendingComments[discussionPost.id]}
       comments={discussionPost.comments || []}

@@ -5,6 +5,7 @@ import type { Post } from '../types'
 import { reactionOptions, reactionLabel } from '../../../shared/utils/reactions'
 import { burstPostHearts } from '../utils/postHeartBurst'
 import { compactPostActionClassName, formatPostActionCount } from './postCompactActions'
+import { postActionClassName } from './postCardStyles'
 import '../styles/feed-actions.css'
 
 type ReactionPost = Pick<Post, 'liked' | 'myReaction'> & Partial<Pick<Post, 'likes'>>
@@ -29,6 +30,11 @@ export default function FeedReactionControl<T extends ReactionPost>({
   const visible = open && !busy
   const selected = post.myReaction || (post.liked ? '👍' : '')
   const label = reactionLabel(selected || '👍', trUi)
+  const selectedColor = selected === '👍' ? 'text-primary! hover:bg-secondary!'
+    : selected === '❤️' ? 'text-reaction-like! hover:bg-reaction-like-hover!'
+    : selected === '😡' ? 'text-danger!'
+    : selected === '😢' ? 'text-info!'
+    : selected ? 'text-warning!' : ''
 
   function cancelHold() {
     if (holdTimer.current !== null) clearTimeout(holdTimer.current)
@@ -85,9 +91,9 @@ export default function FeedReactionControl<T extends ReactionPost>({
       }}
     >
       <button type="button"
-        className={compact ? `feed-post-like feed-like-button ${compactPostActionClassName}${selected ? ' is-liked text-reaction-like! hover:bg-reaction-like-hover!' : ''}` : selected ? 'feed-reaction-primary liked' : 'feed-reaction-primary'}
+        className={`feed-post-like feed-like-button ${compact ? compactPostActionClassName : postActionClassName} ${selectedColor}`}
         disabled={busy}
-        aria-label={compact ? (selected ? trUi('common.ui.unlikePost') : trUi('common.ui.likePost')) : label}
+        aria-label={selected ? trUi('common.ui.unlikePost') : trUi('common.ui.likePost')}
         aria-pressed={Boolean(selected)}
         aria-busy={busy}
         aria-expanded={visible}
@@ -105,13 +111,13 @@ export default function FeedReactionControl<T extends ReactionPost>({
         onContextMenu={event => { event.preventDefault(); if (!busy) setOpen(true) }}
         onClick={event => {
           if (ignoreNextClick.current) { ignoreNextClick.current = false; return }
-          choose(compact ? selected || '❤️' : '👍', event.currentTarget)
+          choose(selected || '👍', event.currentTarget)
         }}
       >
         {selected === '❤️' ? <Heart size={20} fill="currentColor" aria-hidden="true" />
-          : selected && selected !== '👍' ? <span aria-hidden="true">{selected}</span>
+          : selected && selected !== '👍' ? <span aria-hidden="true" data-reaction-glyph className="grid size-icon-lg shrink-0 place-items-center text-2xl! leading-none!">{selected}</span>
           : <ThumbsUp size={20} fill={selected === '👍' ? 'currentColor' : 'none'} aria-hidden="true" />}
-        {(!compact || count > 0) && <span>{compact ? formatPostActionCount(count, locale) : label}</span>}
+        {(!compact || count > 0) && <span>{compact ? formatPostActionCount(count, locale) : selected === '👍' ? trUi('feed.liked') : label}</span>}
         {!compact && showCount && Boolean(post.likes) && <b>{post.likes}</b>}
       </button>
       <div role="group" aria-label={trUi("feed.postReaction")} aria-hidden={!visible} inert={!visible}

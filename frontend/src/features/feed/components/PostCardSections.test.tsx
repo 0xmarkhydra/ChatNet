@@ -75,7 +75,7 @@ it('shows compact real counts and the most common reactions without duplicating 
     act(() => buttons[3].click())
     expect(onReactionUsers).toHaveBeenCalledWith(post)
     act(() => buttons[0].click())
-    expect(like).toHaveBeenCalledWith(post, '❤️')
+    expect(like).toHaveBeenCalledWith(post, '👍')
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()

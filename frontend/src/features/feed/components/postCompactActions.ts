@@ -5,7 +5,7 @@ export function formatPostActionCount(count: number, locale: string): string {
 }
 
 export const compactPostActionClassName =
-  'inline-flex! w-auto! flex-none! min-w-0! min-h-control-touch! items-center! justify-start! gap-1.5! ' +
-  'whitespace-nowrap rounded-ui-sm! border-0! bg-transparent! px-1! py-1! text-ui-label! font-medium! ' +
+  'inline-flex! w-auto! flex-none! min-w-11! min-h-control-touch! items-center! justify-center! gap-1.5! ' +
+  'whitespace-nowrap rounded-ui-sm! border-0! bg-transparent! px-2! py-0! text-ui-label! font-medium! ' +
   'text-muted-foreground! hover:bg-muted! cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-ring ' +
-  '[&_svg]:size-icon-lg! [&_svg]:shrink-0 [&_span]:text-ui-label!'
+  '[&_svg]:size-icon-lg! [&_svg]:shrink-0 [&>span:not([data-reaction-glyph])]:text-ui-label!'
