@@ -19,8 +19,10 @@ class FeedStoryViewer extends StatefulWidget {
     required this.onDelete,
     required this.onProfile,
     this.onConversation,
+    this.highlightMode = false,
   });
   final Api api;
+  final bool highlightMode;
   final List<Json> stories;
   final int initialIndex;
   final ValueChanged<int> onSeen;
@@ -96,7 +98,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && attempt == revision) widget.onSeen(storyId);
     });
-    if (!own) {
+    if (!own && !widget.highlightMode) {
       unawaited(
         widget.api.request('GET', '/api/stories/$storyId/like').then<void>((
           value,
@@ -464,14 +466,14 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                     value: 'share',
                     child: Text('Chia sẻ Story'),
                   ),
-                  if (own) ...const [
+                  if (!widget.highlightMode && own) ...const [
                     PopupMenuItem(value: 'views', child: Text('Người đã xem')),
                     PopupMenuItem(
                       value: 'highlight',
                       child: Text('Thêm vào Tin nổi bật'),
                     ),
                     PopupMenuItem(value: 'delete', child: Text('Xóa story')),
-                  ] else
+                  ] else if (!widget.highlightMode)
                     const PopupMenuItem(
                       value: 'report',
                       child: Text('Báo cáo Story'),
@@ -520,7 +522,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
               padding: const EdgeInsets.all(8),
               child: Text(error, style: const TextStyle(color: Colors.white)),
             ),
-          if (!own)
+          if (!own && !widget.highlightMode)
             Wrap(
               alignment: WrapAlignment.center,
               children: [
@@ -537,7 +539,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                   ),
               ],
             ),
-          if (!own)
+          if (!own && !widget.highlightMode)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
               child: Row(
