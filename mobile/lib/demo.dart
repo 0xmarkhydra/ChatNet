@@ -87,6 +87,7 @@ class DemoApi extends Api {
     3: {'id': 3, 'nickname': '', 'note': '', 'favorite': false},
   };
   final List<Json> userReports = [];
+  Json? profileNote;
   bool nearbyEnabled = false;
   final Map<int, Json> notificationSettings = {};
   final Set<int> pinnedMessageIds = {};
@@ -361,6 +362,12 @@ class DemoApi extends Api {
         return contactMetadata[id] = {'id': id, ...data};
       }
     }
+    if (path == '/api/users/blocked' && method == 'GET') {
+      return friends
+          .where((friend) => friend['blockedByMe'] == true)
+          .map((friend) => {...friend})
+          .toList();
+    }
     if (parts.length == 4 && parts[1] == 'users' && parts[3] == 'block') {
       final id = int.parse(parts[2]);
       final blocked = method == 'POST';
@@ -383,6 +390,20 @@ class DemoApi extends Api {
     if (path == '/api/privacy') {
       if (method == 'PUT') privacy.addAll(data);
       return {...privacy};
+    }
+    if (path == '/api/profile/note') {
+      if (method == 'POST') {
+        final now = DateTime.now();
+        profileNote = {
+          ...data,
+          'version': now.toIso8601String(),
+          'createdAt': now.toIso8601String(),
+          'expiresAt': now.add(const Duration(hours: 24)).toIso8601String(),
+        };
+      } else if (method == 'DELETE') {
+        profileNote = null;
+      }
+      return {'note': profileNote};
     }
     if (path == '/api/profile') {
       if (method == 'PUT') profile.addAll(data);
@@ -1136,6 +1157,15 @@ class DemoApi extends Api {
       };
       (p['comments'] as List).add(comment);
       return p;
+    }
+    if (uri.path == '/api/stories/highlights' && method == 'GET') {
+      return stories
+          .where(
+            (story) =>
+                story['author'] == uri.queryParameters['username'] &&
+                story['title'] != null,
+          )
+          .toList();
     }
     if (parts[1] == 'stories') {
       if (parts.length == 4) {
