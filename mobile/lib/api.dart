@@ -17,6 +17,38 @@ String profileAssetUrl(String username, String kind, {dynamic version}) {
       : uri.replace(queryParameters: {'v': version.toString()}).toString();
 }
 
+/// Resolve API-relative image URLs without changing signed absolute URLs.
+String? resolveAvatarImageUrl(String? value) {
+  final url = value?.trim();
+  if (url == null || url.isEmpty) return null;
+  final uri = Uri.tryParse(url);
+  if (uri == null) return null;
+  if (uri.hasScheme) {
+    return (uri.scheme == 'http' || uri.scheme == 'https') &&
+            uri.host.isNotEmpty
+        ? url
+        : null;
+  }
+  final resolved = Uri.parse(Api.baseUrl).resolveUri(uri);
+  return resolved.host.isEmpty ? null : resolved.toString();
+}
+
+/// Keep profile and conversation avatars consistent with the Web client.
+String? avatarImageUrl({
+  required String name,
+  String? username,
+  String? imageUrl,
+  bool group = false,
+  bool fetchProfileImage = true,
+}) {
+  final supplied = resolveAvatarImageUrl(imageUrl);
+  if (supplied != null) return supplied;
+  if (group || !fetchProfileImage) return null;
+  final account = (username?.trim().isNotEmpty == true ? username! : name)
+      .trim();
+  return account.isEmpty ? null : profileAssetUrl(account, 'avatar');
+}
+
 Json object(dynamic value) {
   if (value is Map<String, dynamic>) return value;
   throw const FormatException('Phản hồi máy chủ không hợp lệ.');
