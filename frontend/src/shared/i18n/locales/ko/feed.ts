@@ -2,6 +2,8 @@ export default {
   "feed.hideReplies": "답글 {count}개 숨기기",
   "feed.seeMoreComments": "댓글 더 보기",
   "feed.viewReplies": "답글 {count}개 보기",
+  "feed.commentAs": "{name}(으)로 댓글 작성",
+  "feed.replyAs": "{name}(으)로 답글 작성",
   "feed.comment": "댓글",
   "feed.post": "게시물",
   "feed.publish": "게시",
