@@ -1,4 +1,6 @@
 export default {
+  "feed.threadTitle": "게시물",
+  "feed.postViewCount": "조회 {count}회",
   "feed.showMoreReplies": "답글 표시",
   "feed.threadAuthor": "작성자",
   "feed.viewActivity": "활동 보기",

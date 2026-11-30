@@ -1,4 +1,6 @@
 export default {
+  "feed.threadTitle": "Bài viết",
+  "feed.postViewCount": "{count} lượt xem",
   "feed.showMoreReplies": "Hiển thị câu trả lời",
   "feed.threadAuthor": "Tác giả",
   "feed.viewActivity": "Xem hoạt động",

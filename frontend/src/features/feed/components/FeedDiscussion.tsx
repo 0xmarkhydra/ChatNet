@@ -341,9 +341,9 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
         <div className="feed-comment-body min-w-0 flex-1">
           <div className="feed-comment-bubble w-full! min-w-0 max-w-full break-words bg-transparent! p-0! text-ui-body text-foreground">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0 text-sm leading-5! [&>span]:leading-5!">
-            <strong className="inline-flex! items-baseline self-start m-0! p-0! font-semibold! text-sm! leading-5!">
+            <strong className="inline-flex! items-baseline self-start m-0! p-0! font-medium! text-xs! leading-5!">
               {comment.author ? (
-                <button type="button" className="visitor-name-link inline! h-auto! min-h-0! m-0! border-0! bg-transparent! p-0! font-semibold! text-sm! leading-5! align-baseline!" onClick={() => onAuthorOpen(comment.author)}>{authorName}</button>
+                <button type="button" className="visitor-name-link inline! h-auto! min-h-0! m-0! border-0! bg-transparent! p-0! font-medium! text-xs! leading-5! align-baseline!" onClick={() => onAuthorOpen(comment.author)}>{authorName}</button>
               ) : authorName}
             </strong>
             {renderCommentTime(comment)}

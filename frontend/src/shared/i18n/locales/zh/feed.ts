@@ -1,4 +1,6 @@
 export default {
+  "feed.threadTitle": "帖子",
+  "feed.postViewCount": "{count} 次浏览",
   "feed.showMoreReplies": "显示回复",
   "feed.threadAuthor": "作者",
   "feed.viewActivity": "查看动态",

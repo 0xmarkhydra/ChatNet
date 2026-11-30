@@ -84,9 +84,9 @@ export default function FeedPostCard({
               text={extras.caption} maxLines={5} onExpand={() => setActivePostId(post.id)} />
           </div>
         )}
-        {Boolean(post.attachments?.length) && (thread ? <MediaAttachmentsView items={post.attachments} layout="carousel" deferVideo /> : (
+        {Boolean(post.attachments?.length) && (thread ? <MediaAttachmentsView viewerVariant="fullscreen" items={post.attachments} layout="carousel" deferVideo /> : (
           <div className="feed-media-preview mt-2! min-w-0! overflow-hidden! rounded-none! [&_.media-attachments]:rounded-none! [&_.media-item]:rounded-none! [&_.media-image-button]:rounded-none! [&_.media-item_img]:rounded-none! [&_.media-item_video]:rounded-none! [&_.media-attachments]:w-full! [&_.media-attachments]:max-w-none! [&_.media-attachments]:m-0! [&_.media-count-1_.media-item_img]:h-auto! [&_.media-count-1_.media-item_img]:max-h-[440px]! [&_.media-count-1_.media-item_img]:object-contain! [&_.media-count-1_.media-item_img]:rounded-none! [&_.media-count-1_.media-item_video]:h-auto! [&_.media-count-1_.media-item_video]:max-h-[440px]! [&_.media-count-1_.media-item_video]:object-contain!">
-            <MediaAttachmentsView items={post.attachments} onImageClick={openPost} />
+            <MediaAttachmentsView viewerVariant="fullscreen" items={post.attachments} />
           </div>
         ))}
         <FeedRepostPreview post={post} onOpen={setActivePostId} />
