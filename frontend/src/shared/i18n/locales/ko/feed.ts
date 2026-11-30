@@ -1,4 +1,7 @@
 export default {
+  "feed.hideReplies": "답글 {count}개 숨기기",
+  "feed.seeMoreComments": "댓글 더 보기",
+  "feed.viewReplies": "답글 {count}개 보기",
   "feed.comment": "댓글",
   "feed.post": "게시물",
   "feed.publish": "게시",
@@ -109,5 +112,10 @@ export default {
   "feed.background.violet": "보라색",
   "feed.background.blue": "파란색",
   "feed.background.mint": "민트",
-  "feed.background.night": "밤"
+  "feed.background.night": "밤",
+  "feed.postCheckIn": "{place}에 체크인했습니다",
+  "feed.postWithTags": "{names}님과 함께",
+  "feed.postOtherTags": "외 {count}명",
+  "feed.postFeeling": "{feeling} 기분",
+  "feed.postFeelingInfo": "작성자가 {feeling} 기분을 공유하고 있습니다.",
 } as const

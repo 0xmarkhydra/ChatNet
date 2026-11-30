@@ -89,7 +89,7 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
   return <>
     <button type="button" className={`feed-share-action feed-repost-action ${compact ? compactPostActionClassName : postActionClassName} data-[reposted=true]:text-primary!`} data-reposted={Boolean(removedId)} aria-haspopup="dialog"
       aria-expanded={open} aria-label={trUi("feed.sharePost")} onClick={() => { setError(''); setQuote(false); setOpen(true) }}>
-      {compact ? <Forward size={18} aria-hidden="true" /> : <Share size={18} aria-hidden="true" />}<span>{compact ? formatPostActionCount(post.repostCount ?? 0, locale) : trUi("common.share")}</span>
+      {compact ? <Forward size={18} aria-hidden="true" /> : <Share size={18} aria-hidden="true" />}{(!compact || Boolean(post.repostCount)) && <span>{compact ? formatPostActionCount(post.repostCount ?? 0, locale) : trUi("common.share")}</span>}
     </button>
     {open && <dialog ref={dialog} aria-labelledby={title} aria-busy={busy}
       className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-auto rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xl backdrop:bg-black/50"

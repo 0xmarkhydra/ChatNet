@@ -75,7 +75,10 @@ it('keeps a direct comment composer visible without rendering the comment thread
     expect(container.querySelector('.feed-comment-threads')).toBeNull()
     expect(container.textContent).not.toContain('Existing comment')
     expect(container.querySelector('textarea[aria-label="Viết bình luận"]')).not.toBeNull()
-    expect(container.querySelector('.feed-comment-composer-avatar')).not.toBeNull()
+    const avatar = container.querySelector('.feed-comment-composer-avatar')
+    const textarea = container.querySelector('textarea')
+    expect(avatar).not.toBeNull()
+    expect(avatar?.parentElement).toBe(textarea?.parentElement?.parentElement)
   } finally {
     act(() => root.unmount())
   }
@@ -151,4 +154,50 @@ it('never shows the previous translation or its toggle state after the text chan
   } finally {
     act(() => root.unmount())
   }
+})
+
+it('previews only the newest accepted friend root comment and keeps the reply and detail actions', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const noop = async () => {}
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const onOpenPost = vi.fn()
+  const updateEditor = vi.fn()
+  const onLike = vi.fn(async () => {})
+  const comments = [
+    { id: 1, author: 'alice', content: 'Older friend comment', createdAt: '2026-11-17T08:00:00Z' },
+    { id: 2, author: 'bob', content: 'Newest friend comment', createdAt: '2026-11-18T08:00:00Z' },
+    { id: 3, author: 'stranger', content: 'Stranger comment', createdAt: '2026-11-19T08:00:00Z' },
+    { id: 4, author: 'alice', parentId: 2, content: 'Nested reply', createdAt: '2026-11-20T08:00:00Z' },
+    { id: 5, author: 'me', content: 'Own comment', createdAt: '2026-11-21T08:00:00Z' },
+  ]
+  try {
+    act(() => root.render(<FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page" showComments={false}
+      friendUsernames={new Set(['alice', 'bob'])} onOpenPost={onOpenPost} comments={comments}
+      editor={{ drafts: {}, replyTo: null }} updateEditor={updateEditor} submit={noop} onEdit={noop} onDelete={noop} onReport={noop}
+      onAuthorOpen={vi.fn()} onLike={onLike} />))
+    const preview = container.querySelector('[data-slot="friend-comment-preview"]')!
+    expect(preview.textContent).toContain('Newest friend comment')
+    expect(preview.textContent).not.toContain('Older friend comment')
+    expect(preview.textContent).not.toContain('Stranger comment')
+    expect(preview.textContent).not.toContain('Nested reply')
+    expect(preview.textContent).not.toContain('Own comment')
+    expect(preview.textContent).toContain('Xem thêm bình luận')
+    expect(preview.textContent).toContain('Xem 1 câu trả lời')
+    const buttons = Array.from(preview.querySelectorAll('button'))
+    act(() => buttons[0].click())
+    expect(onOpenPost).toHaveBeenCalledTimes(1)
+    act(() => buttons.find(button => button.textContent === 'Xem 1 câu trả lời')!.click())
+    expect(onOpenPost).toHaveBeenCalledTimes(1)
+    expect(preview.textContent).toContain('Nested reply')
+    const collapse = Array.from(preview.querySelectorAll('button')).find(button => button.textContent === 'Ẩn 1 câu trả lời')!
+    expect(collapse.getAttribute('aria-expanded')).toBe('true')
+    act(() => collapse.click())
+    expect(preview.textContent).not.toContain('Nested reply')
+    act(() => buttons.find(button => button.getAttribute('aria-pressed') === 'false')!.click())
+    expect(onLike).toHaveBeenCalledWith(2, true)
+    act(() => buttons.find(button => button.textContent === 'Trả lời')!.click())
+    expect(updateEditor).toHaveBeenCalledWith({ drafts: {}, replyTo: comments[1] })
+  } finally { act(() => root.unmount()) }
 })

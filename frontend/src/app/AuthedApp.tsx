@@ -1783,6 +1783,7 @@ export default function AuthedApp({
     if (tab === 'profile') void loadProfilePosts(false, true);
   }
 
+  const acceptedCommentFriends = new Set(friends.filter(friend => friend.status === 'accepted').map(friend => friend.username))
   const renderPosts = createFeedPostListPresenter({
     card: {
       name,
@@ -1803,7 +1804,7 @@ export default function AuthedApp({
       taggedNames: friendTaggedNames,
     },
     onOpenPost: openFeedPostDetails,
-    renderDiscussion: post => renderPostDiscussion(post, openVisitor, false),
+    renderDiscussion: post => renderPostDiscussion(post, openVisitor, false, acceptedCommentFriends, () => openFeedPostDetails(post.id)),
     onReactionUsers: post => setReactionTarget({ kind: 'post', id: post.id, reactions: post.reactions }),
   });
 

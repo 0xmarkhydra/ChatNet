@@ -5,7 +5,7 @@ import { createFeedPostListPresenter } from './createFeedPostListPresenter'
 import type { Post } from '../types'
 
 const posts: Post[] = [
-  { id: 12, author: 'a', comments: [], content: '', createdAt: '', likes: 0, liked: false },
+  { id: 12, author: 'demo', comments: [], content: '', createdAt: '', likes: 0, liked: false },
   { id: 14, author: 'b', comments: [], content: '', createdAt: '', likes: 0, liked: false },
 ]
 
@@ -48,20 +48,19 @@ describe('FeedPostCard list presenter', () => {
     expect(rendered.map(element => element.key)).toEqual(['12', '14'])
     expect(rendered.every(element => element.type === FeedPostCard)).toBe(true)
     expect(rendered.map(element => element.props.post.id)).toEqual([12, 14])
-    expect(rendered.every(element => element.props.discussion != null)).toBe(true)
+    expect(rendered.map(element => element.props.discussion != null)).toEqual([true, false])
     rendered[0].props.setActivePostId(12)
     expect(t.open).toHaveBeenCalledWith(12)
-    expect(t.discussion).toHaveBeenCalledTimes(2)
+    expect(t.discussion).toHaveBeenCalledTimes(1)
   })
 
-  it('renders an inline composer for each post and supports custom detail open handlers', () => {
+  it('renders an inline composer only for own posts and supports custom detail open handlers', () => {
     const t = setup()
     const customOpen = vi.fn()
     const rendered = t.render(posts, true, customOpen) as ReactElement<ComponentProps<typeof FeedPostCard>>[]
-    expect(t.discussion).toHaveBeenCalledTimes(2)
+    expect(t.discussion).toHaveBeenCalledTimes(1)
     expect(t.discussion).toHaveBeenNthCalledWith(1, posts[0])
-    expect(t.discussion).toHaveBeenNthCalledWith(2, posts[1])
-    expect(rendered.every(element => element.props.discussion != null)).toBe(true)
+    expect(rendered.map(element => element.props.discussion != null)).toEqual([true, false])
     expect(rendered.every(element => element.props.showSave === true)).toBe(true)
     rendered[0].props.setActivePostId(12)
     expect(customOpen).toHaveBeenCalledWith(12)

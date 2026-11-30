@@ -1,63 +1,68 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { useState } from 'react'
-import { MapPin, Smile, UserRound, UsersRound } from 'lucide-react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { POST_FEELINGS } from '../utils/feelings'
 import { checkInDisplayName, checkInMapQuery } from '../utils/publicPostLocation'
 import type { PostExtras } from '../utils/postExtras'
-import '../styles/post-extras.css'
 
 type Props = {
   extras: PostExtras
   onAuthorOpen?: (username: string) => void
   taggedNames?: Record<string, string>
+  inline?: boolean
 }
 
-export default function PostExtrasView({ extras, onAuthorOpen, taggedNames }: Props) {
-  const trUi = useUiTranslation()
+const action = 'inline! max-w-full border-0! bg-transparent! p-0! text-foreground! font-semibold! [font-size:inherit]! [line-height:inherit]! whitespace-normal! [overflow-wrap:anywhere] text-left hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:no-underline'
 
+// Keep interactive names inside localized phrases, including languages where the verb follows the name.
+function phrase(template: string, marker: string, value: ReactNode) {
+  const [before, after] = template.split(marker)
+  return <>{before}{value}{after}</>
+}
+
+export default function PostExtrasView({ extras, onAuthorOpen, taggedNames, inline = false }: Props) {
+  const trUi = useUiTranslation()
   const [showAllTags, setShowAllTags] = useState(false)
   const [showFeelingInfo, setShowFeelingInfo] = useState(false)
   const feeling = POST_FEELINGS.find(item => item.id === extras.feelingId)
   if (!extras.location && !extras.taggedUsernames.length && !feeling) return null
   const usernames = showAllTags ? extras.taggedUsernames : extras.taggedUsernames.slice(0, 2)
-  return (
-    <div className="feed-post-extras" aria-label={trUi("common.ui.postExtraInfo")}>
-      {feeling && <span className="feed-post-extra-item">
-        <button type="button" className="feed-post-extra-link feed-post-feeling"
-          aria-label={trUi("common.ui.viewFeelingNamed", { v1: String(feeling.label) })} aria-expanded={showFeelingInfo}
-          onClick={() => setShowFeelingInfo(value => !value)}>
-          <span aria-hidden="true">{feeling.emoji}</span> đang cảm thấy <strong>{feeling.label}</strong>
+  const feelingLabel = feeling ? trUi(`feed.feeling.${feeling.id}`) : ''
+  const location = checkInDisplayName(extras.location)
+  const names = <>
+    {usernames.map((username, index) => (
+      <Fragment key={username}>
+        {index > 0 && ', '}
+        <button type="button" className={action}
+          aria-label={trUi('common.ui.viewAtProfile', { v1: username })}
+          disabled={!onAuthorOpen} onClick={() => onAuthorOpen?.(username)}>
+          {taggedNames?.[username] || `@${username}`}
         </button>
-        {showFeelingInfo && <span className="feed-post-feeling-info" role="status">
-          <Smile size={14} aria-hidden="true" /> Người đăng đang chia sẻ cảm xúc {feeling.label}.
-        </span>}
-      </span>}
-      {extras.location && <span className="feed-post-extra-item min-w-0 max-w-full">
-        <MapPin size={15} className="shrink-0 text-neutral-500" aria-hidden="true" />
-        <a className="feed-post-extra-link min-w-0 rounded-md bg-neutral-100 px-1.5 py-0.5 text-neutral-600! hover:bg-neutral-200 [overflow-wrap:anywhere]" aria-label={trUi("common.ui.viewLocationNamed", { v1: String(checkInDisplayName(extras.location)) })}
-          href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(checkInMapQuery(extras.location))}`}
-          target="_blank" rel="noopener noreferrer"><strong>{checkInDisplayName(extras.location)}</strong></a>
-      </span>}
-      {extras.taggedUsernames.length > 0 && <span className="feed-post-extra-item">
-        <UsersRound size={15} aria-hidden="true" />
-        cùng với{' '}
-        {usernames.map((username, index) => (
-          <span key={username} className="feed-post-tag-entry">
-            {index > 0 ? ', ' : ''}
-            <button type="button" className="feed-post-extra-link"
-              title={trUi("common.ui.viewAtProfile", { v1: String(username) })} aria-label={trUi("common.ui.viewAtProfile", { v1: String(username) })}
-              disabled={!onAuthorOpen}
-              onClick={() => onAuthorOpen?.(username)}>
-              <UserRound size={13} aria-hidden="true" />
-              <strong>{taggedNames?.[username] || `@${username}`}</strong>
-            </button>
-          </span>
-        ))}
-        {extras.taggedUsernames.length > 2 && <button type="button" className="feed-post-extra-link feed-post-extra-more"
-          aria-expanded={showAllTags} onClick={() => setShowAllTags(value => !value)}>
-          {showAllTags ? trUi("common.collapse") : `và ${extras.taggedUsernames.length - 2} người khác`}
-        </button>}
-      </span>}
-    </div>
+      </Fragment>
+    ))}
+    {extras.taggedUsernames.length > 2 && <>{' '}<button type="button" className={action}
+      aria-expanded={showAllTags} onClick={() => setShowAllTags(value => !value)}>
+      {showAllTags ? trUi('common.collapse') : trUi('feed.postOtherTags', { count: extras.taggedUsernames.length - 2 })}
+    </button></>}
+  </>
+  return (
+    <span className={inline ? 'feed-post-extras inline! m-0! [font-size:inherit]! font-normal! [line-height:inherit]! text-muted-foreground!' : 'feed-post-extras block! text-ui-label! text-muted-foreground! [overflow-wrap:anywhere]'} aria-label={trUi('common.ui.postExtraInfo')}>
+      {inline && ' '}
+      {feeling && <>
+        <button type="button" className="inline! border-0! bg-transparent! p-0! font-normal! text-inherit! [font-size:inherit]! [line-height:inherit]! whitespace-normal! text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
+          aria-label={trUi('common.ui.viewFeelingNamed', { v1: feelingLabel })} aria-expanded={showFeelingInfo}
+          onClick={() => setShowFeelingInfo(value => !value)}>
+          <span aria-hidden="true">{feeling.emoji}</span>{' '}
+          {phrase(trUi('feed.postFeeling', { feeling: '{feeling}' }), '{feeling}', <strong className="inline! font-semibold! text-foreground!">{feelingLabel}</strong>)}
+        </button>
+        {showFeelingInfo && <span className="text-ui-caption text-muted-foreground" role="status">{' '}{trUi('feed.postFeelingInfo', { feeling: feelingLabel })}</span>}
+      </>}
+      {location && <>{feeling && ' · '}
+        {phrase(trUi('feed.postCheckIn', { place: '{place}' }), '{place}',
+          <a className={action} aria-label={trUi('common.ui.viewLocationNamed', { v1: location })}
+            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(checkInMapQuery(extras.location))}`}
+            target="_blank" rel="noopener noreferrer">{location}</a>)}
+      </>}
+      {usernames.length > 0 && <>{(feeling || location) && ' · '}{phrase(trUi('feed.postWithTags', { names: '{names}' }), '{names}', names)}</>}
+    </span>
   )
 }

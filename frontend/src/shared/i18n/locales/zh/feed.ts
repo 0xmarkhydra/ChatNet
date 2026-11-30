@@ -1,4 +1,7 @@
 export default {
+  "feed.hideReplies": "隐藏 {count} 条回复",
+  "feed.seeMoreComments": "查看更多评论",
+  "feed.viewReplies": "查看 {count} 条回复",
   "feed.comment": "评论",
   "feed.post": "帖子",
   "feed.publish": "发布",
@@ -109,5 +112,10 @@ export default {
   "feed.background.violet": "紫色",
   "feed.background.blue": "蓝色",
   "feed.background.mint": "薄荷绿",
-  "feed.background.night": "夜色"
+  "feed.background.night": "夜色",
+  "feed.postCheckIn": "打卡于{place}",
+  "feed.postWithTags": "与{names}一起",
+  "feed.postOtherTags": "和其他{count}人",
+  "feed.postFeeling": "感到{feeling}",
+  "feed.postFeelingInfo": "发布者正在分享{feeling}的心情。",
 } as const

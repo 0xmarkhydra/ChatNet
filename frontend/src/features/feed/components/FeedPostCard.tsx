@@ -6,7 +6,6 @@ import type { Post } from '../types'
 import type { ToastKind } from '../../../shared/utils/toast'
 import { API } from '../../../shared/lib/config'
 import { FeedText } from './FeedDiscussion'
-import PostExtrasView from './PostExtrasView'
 import { parsePostExtras } from '../utils/postExtras'
 import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
 import { PostCardHeader, PostCardToolbar } from './PostCardSections'
@@ -64,11 +63,10 @@ export default function FeedPostCard({
 
   return (
     <article className="feed-post-card flex flex-col gap-y-2 min-w-0 m-0 px-0 pt-[14px] pb-1 overflow-hidden rounded-none border-x-0 border-y border-border-subtle bg-white shadow-none app-desktop:rounded-2xl app-desktop:border-0 app-desktop:shadow-[0_3px_16px_rgba(30,51,96,0.06)] [&>.feed-post-header]:px-4">
-        <PostCardHeader post={post} authorLabel={authorLabel} name={name} onAuthorOpen={onAuthorOpen}
+        <PostCardHeader post={post} authorLabel={authorLabel} name={name} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames}
           onEditPost={onEditPost} openPost={openPost} apiFetch={apiFetch} syncFeedPost={syncFeedPost}
           removeFeedPost={removeFeedPost} setNotice={setNotice} onRepostChanged={onRepostChanged} />
         <div className="feed-post-body grid w-full min-w-0 gap-1.5 [&>*]:min-w-0 [&>*:not(.feed-media-preview):not(.feed-post-toolbar)]:px-4">
-        <PostExtrasView extras={{...extras, location: post.visibility === "public" && post.publishLocation ? extras.location : ""}} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
         {extras.caption && (
           <div className={post.background ? 'feed-post-clickable feed-text-background bg-' + post.background : 'feed-post-clickable feed-post-text pt-1.5 [&_.feed-text>p]:m-0! [&_.feed-text>p]:mb-1! [&_.feed-text>p]:text-sm! [&_.feed-text>p]:leading-normal! [&_.feed-translation-error]:text-muted-foreground!'}
             onClick={(event) => {
@@ -93,7 +91,7 @@ export default function FeedPostCard({
         <PostCardToolbar post={post} busy={likeBusy} like={like} apiFetch={apiFetch}
           syncFeedPost={syncFeedPost} removeFeedPost={removeFeedPost} setNotice={setNotice}
           onRepostChanged={onRepostChanged} onShareToChat={onShareToChat}
-          discussion={discussion} openPost={openPost} onReactionUsers={onReactionUsers} />
+          discussion={post.author === name ? discussion : undefined} openPost={openPost} onReactionUsers={onReactionUsers} />
         </>}
       </div>
       </article>

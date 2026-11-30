@@ -24,7 +24,7 @@ export function createFeedPostListPresenter({
         key={post.id}
         post={post}
         setActivePostId={onOpen}
-        discussion={renderDiscussion(post)}
+        discussion={post.author === card.name ? renderDiscussion(post) : undefined}
         showSave={showSave}
         onReactionUsers={onReactionUsers}
       />

@@ -1,4 +1,7 @@
 export default {
+  "feed.hideReplies": "Ẩn {count} câu trả lời",
+  "feed.seeMoreComments": "Xem thêm bình luận",
+  "feed.viewReplies": "Xem {count} câu trả lời",
   "feed.comment": "Bình luận",
   "feed.post": "Bài viết",
   "feed.publish": "Đăng bài",
@@ -109,5 +112,10 @@ export default {
   "feed.background.violet": "Tím",
   "feed.background.blue": "Xanh dương",
   "feed.background.mint": "Xanh bạc hà",
-  "feed.background.night": "Đêm"
+  "feed.background.night": "Đêm",
+  "feed.postCheckIn": "đã có mặt tại {place}",
+  "feed.postWithTags": "cùng với {names}",
+  "feed.postOtherTags": "và {count} người khác",
+  "feed.postFeeling": "đang cảm thấy {feeling}",
+  "feed.postFeelingInfo": "Người đăng đang chia sẻ cảm xúc {feeling}.",
 } as const

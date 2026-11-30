@@ -99,14 +99,16 @@ export default function PostCommentsPage({
             <header className="post-comments-author items-start!">
               <UserAvatar username={post.author} name={authorName} className="post-comments-author-avatar" />
               <div className="post-comments-author-copy">
-                <button type="button" className="post-comments-author-name" onClick={() => onAuthorOpen(post.author)}>{authorName}</button>
+                <div className="min-w-0 text-base leading-snug [overflow-wrap:anywhere]" data-slot="post-author-line">
+                  <button type="button" className="post-comments-author-name inline! whitespace-normal!" onClick={() => onAuthorOpen(post.author)}>{authorName}</button>
+                  <PostExtrasView inline extras={extras} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
+                </div>
                 <div className="post-comments-meta"><span>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</span><span>{visibility}</span></div>
-                <PostLocationTag post={post} />
+                {post.visibility === 'public' && post.publishLocation && <PostLocationTag post={post} />}
               </div>
               <FeedPostActions onEdit={post.repostKind === 'quick' ? undefined : onEditPost} post={post} mine={post.author === username} request={request}
                 onUpdated={onUpdated} onDeleted={onDeleted} onFeedback={onFeedback} />
             </header>
-            <PostExtrasView extras={{...extras, location: post.visibility === "public" && post.publishLocation ? extras.location : ""}} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
             {extras.caption && (
               <div className={post.background ? `post-comments-content feed-text-background bg-${post.background}` : "post-comments-content"}>
                 <FeedText api={API} token={token} target={targetLanguage} text={extras.caption} />
