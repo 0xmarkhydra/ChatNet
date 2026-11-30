@@ -8,10 +8,11 @@ import type { Post } from "../types";
 
 export type UsePostCommentsDeps = {
   actionLocks: RefObject<Set<string>>;
+  patchRoutedPost?: (id: number, update: (post: Post) => Post) => void;
   feedRevisionRef: RefObject<number>;
-  followingFeed: { syncPost: (post: Post) => void };
+  followingFeed: { syncPost: (post: Post) => void; patchPost: (id: number, update: (post: Post) => Post) => void };
   name: string;
-  postSearch: { syncPost: (post: Post) => void };
+  postSearch: { syncPost: (post: Post) => void; patchPost: (id: number, update: (post: Post) => Post) => void };
   setPendingComments: Dispatch<SetStateAction<Record<number, FeedComment>>>;
   setPosts: Dispatch<SetStateAction<Post[]>>;
   setProfilePosts: Dispatch<SetStateAction<Post[]>>;
@@ -21,6 +22,7 @@ export type UsePostCommentsDeps = {
 
 /** Adds, edits, deletes and reports comments on posts. */
 export function usePostComments({
+  patchRoutedPost,
   actionLocks,
   feedRevisionRef,
   followingFeed,
@@ -127,7 +129,7 @@ export function usePostComments({
   async function setCommentLike(post: Post, commentId: number, liked: boolean) {
     const sessionId = session?.sessionId;
     if (!sessionId || sessionRef.current?.sessionId !== sessionId) return;
-    const key = `feed:comment:${post.id}`;
+    const key = `feed:comment-like:${post.id}:${commentId}`;
     if (actionLocks.current.has(key))
       throw new Error("Bình luận đang được cập nhật.");
 
@@ -142,7 +144,15 @@ export function usePostComments({
       if (updated?.id !== post.id || !Array.isArray(updated.comments) ||
           updated.comments.find((comment) => comment.id === commentId)?.liked !== liked)
         throw new Error("Chưa xác nhận được lượt thích. Hãy thử lại.");
-      syncFeedPost(updated);
+      const confirmed = updated.comments.find(comment => comment.id === commentId)!;
+      const patch = (current: Post): Post => ({ ...current, comments: current.comments.map(comment => comment.id === commentId ? { ...comment, liked: confirmed.liked, likes: confirmed.likes } : comment) });
+      const patchList = (current: Post[]) => current.map(item => item.id === post.id ? patch(item) : item);
+      setPosts(patchList);
+      setSavedPosts(patchList);
+      setProfilePosts(patchList);
+      followingFeed.patchPost(post.id, patch);
+      postSearch.patchPost(post.id, patch);
+      patchRoutedPost?.(post.id, patch);
     } finally {
       actionLocks.current.delete(key);
       if (sessionRef.current?.sessionId === sessionId) ++feedRevisionRef.current;

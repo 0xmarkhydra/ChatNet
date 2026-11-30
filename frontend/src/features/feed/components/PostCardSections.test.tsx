@@ -142,3 +142,32 @@ it('renders check-in, mood and tagged profiles in the author line in all five lo
     expect(container.querySelector('[data-slot="post-author-line"]')?.textContent).toContain('@lan')
   } finally { act(() => root.unmount()); vi.unstubAllGlobals() }
 })
+
+it('uses a single heart toggle, separate repost and share actions, and no reaction picker in thread layout', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const like = vi.fn(async () => {})
+  const noop = vi.fn()
+  const post = { id: 8, author: 'alice', content: 'Hello', createdAt: '2026-11-30T08:00:00Z', visibility: 'public', liked: false, likes: 4, repostCount: 2, comments: [] } as Post
+  const render = (value: Post) => act(() => root.render(<PostCardToolbar layout="thread" post={value} busy={false}
+    like={like} apiFetch={vi.fn()} syncFeedPost={noop} removeFeedPost={noop} setNotice={noop} openPost={noop} onReactionUsers={noop} />))
+  try {
+    render(post)
+    const buttons = host.querySelectorAll('button')
+    expect(buttons).toHaveLength(5)
+    expect(buttons[0].querySelector('.lucide-heart')).not.toBeNull()
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('false')
+    expect(buttons[2].querySelector('.lucide-repeat-2')).not.toBeNull()
+    expect(buttons[3].querySelector('.lucide-send')).not.toBeNull()
+    expect(buttons[4].querySelector('.lucide-bookmark')).not.toBeNull()
+    act(() => buttons[0].click())
+    expect(like).toHaveBeenLastCalledWith(post, '❤️')
+    const legacy = { ...post, liked: true, myReaction: '👍' }
+    render(legacy)
+    expect(buttons[0].getAttribute('aria-pressed')).toBe('true')
+    expect(buttons[0].className).toContain('text-red-500!')
+    act(() => buttons[0].click())
+    expect(like).toHaveBeenLastCalledWith(legacy, '👍')
+  } finally { act(() => root.unmount()); vi.unstubAllGlobals() }
+})

@@ -1,4 +1,11 @@
 export default {
+  "feed.showMoreReplies": "显示回复",
+  "feed.threadAuthor": "作者",
+  "feed.viewActivity": "查看动态",
+  "feed.translateComment": "翻译",
+  "feed.forYou": "为你推荐",
+  "feed.following": "正在关注",
+  "feed.threadPrompt": "有什么新鲜事？",
   "feed.hideReplies": "隐藏 {count} 条回复",
   "feed.seeMoreComments": "查看更多评论",
   "feed.viewReplies": "查看 {count} 条回复",

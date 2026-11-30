@@ -116,6 +116,9 @@ export function useFollowingPosts({
       ? { ...previous, posts: previous.posts.map(item => item.id === post.id ? post : item) }
       : previous)
   }
+  function patchPost(id: number, update: (post: Post) => Post) {
+    setState(previous => previous.sessionId === sessionId ? { ...previous, posts: previous.posts.map(post => post.id === id ? update(post) : post) } : previous)
+  }
   function removePost(id: number) {
     setState(previous => previous.sessionId === sessionId
       ? { ...previous, posts: previous.posts.filter(post => post.id !== id) }
@@ -125,6 +128,7 @@ export function useFollowingPosts({
   return {
     refresh: () => setRefreshVersion(value => value + 1),
     syncPost,
+    patchPost,
     removePost,
     posts: current.posts,
     loading: current.loading,

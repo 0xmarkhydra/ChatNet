@@ -183,6 +183,9 @@ export function usePostSearch({
     }));
   }
 
+  function patchPost(id: number, update: (post: Post) => Post) {
+    setState(previous => previous.key === key ? { ...previous, posts: previous.posts.map(post => post.id === id ? update(post) : post) } : previous)
+  }
   function removePost(id: number) {
     setState((previous) => ({
       ...previous,
@@ -202,6 +205,7 @@ export function usePostSearch({
       else setRetryNumber((previous) => previous + 1)
     },
     syncPost,
+    patchPost,
     removePost,
   };
 }

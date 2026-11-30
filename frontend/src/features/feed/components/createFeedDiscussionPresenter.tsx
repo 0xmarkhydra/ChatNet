@@ -52,6 +52,7 @@ export function createFeedDiscussionPresenter({
       target={translationPreferencesLoaded ? targetLanguage : ''}
       submit={(content, parentId) => addComment(discussionPost, content, parentId)}
       currentUser={currentUser}
+      postAuthor={discussionPost.author}
       onEdit={(commentId, content) => manageFeedComment(discussionPost, commentId, 'PATCH', content)}
       onDelete={(commentId) => manageFeedComment(discussionPost, commentId, 'DELETE')}
       onReport={reportFeedComment}

@@ -366,3 +366,91 @@ it('prefills reply mentions once, blocks tag-only submission, preserves drafts a
     expect(open).toHaveBeenCalledWith('alice')
   } finally { act(() => root.unmount()); container.remove() }
 })
+
+it('always shows the first reply, and reveals more only for threads with additional replies', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  const target = document.createElement('div')
+  document.body.append(host, target)
+  const root = createRoot(host)
+  const noop = async () => {}
+  const createdAt = '2026-11-30T10:00:00Z'
+  const parent = { id: 1, author: 'alice', content: 'Root', createdAt }
+  const child = { id: 2, parentId: 1, author: 'bob', content: 'Reply', createdAt }
+  const next = { id: 3, parentId: 2, author: 'alice', content: 'More reply', createdAt }
+  function Harness({ multiple }: { multiple: boolean }) {
+    const [editor, updateEditor] = useState<DiscussionDraft>({ drafts: {}, replyTo: null })
+    return <CommentComposerTarget.Provider value={target}>
+      <FeedDiscussion api="" token="" target="" currentUser="me" postAuthor="bob" variant="post-page"
+        comments={multiple ? [parent, child, next] : [parent, child]} editor={editor} updateEditor={updateEditor}
+        submit={noop} onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />
+    </CommentComposerTarget.Provider>
+  }
+  try {
+    act(() => root.render(<Harness multiple={false} />))
+    expect(host.querySelector('[data-slot="reply-connector"]')).not.toBeNull()
+    expect(host.querySelector('[data-slot="comment-replies"]')?.textContent).toContain('Tác giả')
+    expect(host.querySelector('[data-slot="reply-more"]')).toBeNull()
+    act(() => root.render(<Harness multiple />))
+    const toggle = () => host.querySelector<HTMLButtonElement>('[data-slot="reply-more"]')!
+    expect(toggle().textContent).toContain('Hiển thị câu trả lời')
+    expect(host.querySelector('[data-comment-id="3"]')).toBeNull()
+    act(() => toggle().click())
+    expect(host.querySelector('[data-comment-id="3"]')).not.toBeNull()
+    act(() => toggle().click())
+    expect(host.querySelector('[data-comment-id="2"]')).not.toBeNull()
+    expect(host.querySelector('[data-comment-id="3"]')).toBeNull()
+    act(() => host.querySelector<HTMLButtonElement>('[data-comment-id="1"] button[aria-label^="Trả lời"]')!.click())
+    expect(host.querySelector('[data-slot="reply-composer"]')).not.toBeNull()
+    act(() => toggle().click())
+    expect(host.querySelector('[data-slot="reply-composer"]')).not.toBeNull()
+    expect(host.querySelector('[data-comment-id="2"]')).not.toBeNull()
+  } finally { act(() => root.unmount()); host.remove(); target.remove() }
+})
+
+it('isolates optimistic hearts and rolls back only the failed comment during concurrent likes', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const noop = async () => {}
+  const createdAt = '2026-11-30T10:00:00Z'
+  const comments = [{ id: 1, author: 'alice', content: 'First', createdAt }, { id: 2, author: 'bob', content: 'Second', createdAt }]
+  let rejectFirst!: (reason: Error) => void
+  let resolveSecond!: () => void
+  const onLike = vi.fn((id: number) => new Promise<void>((resolve, reject) => {
+    if (id === 1) rejectFirst = reject
+    else resolveSecond = resolve
+  }))
+  const heart = (id: number) => host.querySelector<HTMLButtonElement>(`[data-comment-id="${id}"] button[aria-pressed]`)!
+  try {
+    act(() => root.render(<FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page"
+      comments={comments} editor={{ drafts: {}, replyTo: null }} updateEditor={vi.fn()}
+      submit={noop} onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} onLike={onLike} />))
+    act(() => heart(1).click())
+    expect(heart(1).getAttribute('aria-pressed')).toBe('true')
+    expect(heart(2).disabled).toBe(false)
+    expect(heart(2).getAttribute('aria-busy')).toBe('false')
+    act(() => heart(2).click())
+    expect(onLike.mock.calls.map(call => call[0])).toEqual([1, 2])
+    await act(async () => rejectFirst(new Error('Failed')))
+    expect(heart(1).getAttribute('aria-pressed')).toBe('false')
+    expect(heart(2).getAttribute('aria-pressed')).toBe('true')
+    await act(async () => resolveSecond())
+  } finally { act(() => root.unmount()) }
+})
+
+it('automatically translates visible inline text and restores the original text', async () => {
+  stubVisibleTranslation()
+  const fetchMock = vi.fn().mockResolvedValue(translated('Hello from the thread'))
+  vi.stubGlobal('fetch', fetchMock)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<FeedText inlineTranslation text="Xin chào từ bảng tin" api="" token="inline-test" target="en" maxLines={5} />))
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(host.querySelector('p')?.textContent).toContain('Hello from the thread')
+    expect(host.querySelector('button')?.textContent).toBe('Xem bản gốc')
+    await act(async () => host.querySelector('button')!.click())
+    expect(host.querySelector('p')?.textContent).toContain('Xin chào từ bảng tin')
+  } finally { act(() => root.unmount()) }
+})

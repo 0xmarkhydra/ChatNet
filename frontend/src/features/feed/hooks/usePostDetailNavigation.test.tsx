@@ -59,12 +59,12 @@ afterEach(() => {
   while (cleanup.length) cleanup.pop()!();
 });
 
-describe("post details stay over the feed", () => {
-  it("does not navigate when opening or closing from the feed", () => {
+describe("post details use a permalink", () => {
+  it("navigates to a permalink and closes to the feed", () => {
     const app = mount("memory");
     app.click("Open");
-    expect(app.text("url")).toBe("/feed?sort=latest");
-    expect(app.text("active")).toBe("42");
+    expect(app.text("url")).toBe("/feed/posts/42?sort=latest");
+    expect(app.text("active")).toBe("none");
     app.click("Close");
     expect(app.text("url")).toBe("/feed?sort=latest");
     expect(app.text("active")).toBe("none");
@@ -95,7 +95,7 @@ describe("post details stay over the feed", () => {
   it("keeps Desktop hash routes intact and supports closing legacy links", () => {
     const app = mount("hash", "/feed?sort=latest&post=42");
     app.click("Open");
-    expect(window.location.hash).toBe("#/feed?sort=latest&post=42");
+    expect(window.location.hash).toBe("#/feed/posts/42?sort=latest");
     expect(window.location.search).toBe("");
     app.click("Close");
     expect(window.location.hash).toBe("#/feed?sort=latest");

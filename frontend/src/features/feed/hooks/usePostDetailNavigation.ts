@@ -1,4 +1,5 @@
 import type { Dispatch, SetStateAction } from "react";
+import { feedPostPath, feedPostIdFromPath } from "../../../shared/utils/feedPostPath";
 import { useLocation, useNavigate } from "react-router-dom";
 
 export function usePostDetailNavigation({
@@ -10,7 +11,13 @@ export function usePostDetailNavigation({
   const navigate = useNavigate();
 
   function openFeedPostDetails(id: number) {
-    if (Number.isSafeInteger(id) && id > 0) setActivePostId(id);
+    if (!Number.isSafeInteger(id) || id <= 0) return;
+    setActivePostId(null);
+    if (feedPostIdFromPath(location.pathname) === id) return;
+    const params = new URLSearchParams(location.pathname === "/feed" ? location.search : "");
+    params.delete("post");
+    params.delete("tab");
+    navigate({ pathname: feedPostPath(id), search: params.size ? "?" + params : "" }, { state: { threadReturnTo: location.pathname + location.search + location.hash } });
   }
 
   function closeFeedPostDetails() {

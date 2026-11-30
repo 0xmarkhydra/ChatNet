@@ -5,6 +5,7 @@ import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
 import { postShareUrl } from '../utils/postSharing'
 import { Bookmark, Copy, Ellipsis, Flag, Pencil, Share2, Trash2, X } from 'lucide-react'
 import '../styles/feed-actions.css'
+import { threadPostActionClassName } from './postCompactActions'
 
 export type FeedActionPost = {
   id: number
@@ -20,6 +21,7 @@ type Feedback = (message: string, kind?: 'success' | 'error') => void
 type Props<P extends FeedActionPost> = {
   post: P
   mine: boolean
+  saveOnly?: boolean
   request: (path: string, options?: RequestInit) => Promise<Response>
   onUpdated: (post: P) => void
   onDeleted: (id: number) => void
@@ -42,7 +44,7 @@ async function sharePost(id: number, feedback: Feedback, copyOnly = false) {
   }
 }
 
-export default function FeedPostActions<P extends FeedActionPost>({ post, mine, request, onUpdated, onDeleted, onFeedback, onEdit }: Props<P>) {
+export default function FeedPostActions<P extends FeedActionPost>({ post, mine, request, onUpdated, onDeleted, onFeedback, onEdit, saveOnly = false }: Props<P>) {
   const trUi = useUiTranslation()
 
   const quickRepost = post.repostKind === 'quick'
@@ -151,6 +153,9 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
       onFeedback('Đã gửi báo cáo.', 'success')
     })
   }
+
+  if (saveOnly) return <button type="button" aria-pressed={Boolean(post.saved)} aria-label={trUi(post.saved ? "feed.unsavePost" : "feed.savePost")} disabled={busy}
+    className={`${threadPostActionClassName} text-muted-foreground!`} onClick={() => void savePost()}><Bookmark size={20} fill={post.saved ? "currentColor" : "none"} aria-hidden="true" /></button>
 
   return (
     <div className="feed-actions-root">
