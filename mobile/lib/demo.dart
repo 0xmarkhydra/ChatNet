@@ -1049,10 +1049,22 @@ class DemoApi extends Api {
           'hasMore': false,
         };
       }
-      if (parts.length >= 4 && parts[3] == 'like') {
-        p['liked'] = p['liked'] != true;
-        p['likes'] += p['liked'] == true ? 1 : -1;
-        return p;
+      if (parts.length >= 4 &&
+          method == 'POST' &&
+          (parts[3] == 'like' || parts[3] == 'reactions')) {
+        final emoji = parts[3] == 'like'
+            ? '👍'
+            : data['emoji']?.toString() ?? '👍';
+        final old =
+            p['myReaction']?.toString() ?? (p['liked'] == true ? '👍' : '');
+        final next = old == emoji ? '' : emoji;
+        p['liked'] = next.isNotEmpty;
+        p['myReaction'] = next;
+        p['likes'] =
+            ((p['likes'] as num?)?.toInt() ?? 0) +
+            (next.isNotEmpty ? 1 : 0) -
+            (old.isNotEmpty ? 1 : 0);
+        return {...p};
       }
       if (parts.length >= 4 && parts[3] == 'save') {
         p['saved'] = p['saved'] != true;
@@ -1126,6 +1138,30 @@ class DemoApi extends Api {
       return p;
     }
     if (parts[1] == 'stories') {
+      if (parts.length == 4) {
+        final story = stories.firstWhere(
+          (item) => '${item['id']}' == parts[2],
+          orElse: () => <String, dynamic>{},
+        );
+        if (story.isEmpty) throw const ApiError('Story không tồn tại.', 404);
+        if (parts[3] == 'view' && method == 'PUT') return {};
+        if (parts[3] == 'like') {
+          if (method == 'PUT') story['myReaction'] = data['emoji'];
+          if (method == 'DELETE') story.remove('myReaction');
+          return {
+            'liked': story['myReaction'] != null,
+            'emoji': story['myReaction'],
+          };
+        }
+        if (parts[3] == 'views' && method == 'GET') {
+          return {'total': 0, 'viewers': <Json>[]};
+        }
+        if (parts[3] == 'highlight') {
+          if (method == 'PUT') story['title'] = data['title'];
+          if (method == 'DELETE') story.remove('title');
+          return {};
+        }
+      }
       if (method == 'DELETE') {
         stories.removeWhere((s) => '${s['id']}' == parts.last);
         return {};
