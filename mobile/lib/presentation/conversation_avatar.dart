@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api.dart';
 import '../models/json_readers.dart';
 import '../widgets.dart';
 import '../state/app_providers.dart';
@@ -22,7 +23,7 @@ class ConversationAvatarView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final isGroup = room['type'] == 'group';
-    final imageUrl = room['avatarUrl']?.toString();
+    final imageUrl = resolveAvatarImageUrl(room['avatarUrl']?.toString());
     final members = <String>[
       if (isGroup && (imageUrl == null || imageUrl.isEmpty))
         for (final value

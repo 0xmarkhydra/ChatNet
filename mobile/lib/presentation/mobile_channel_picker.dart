@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../api.dart';
 import '../models/json_readers.dart';
 import '../theme.dart';
 import 'channel_list_presenter.dart';
@@ -276,9 +277,9 @@ class MobileChannelPicker extends StatelessWidget {
   }
 
   Widget _avatar(ChannelPreview channel, bool selected) {
-    final imageUrl = channel.id == 0
-        ? group['avatarUrl']?.toString()
-        : channel.avatarUrl;
+    final imageUrl = resolveAvatarImageUrl(
+      channel.id == 0 ? group['avatarUrl']?.toString() : channel.avatarUrl,
+    );
     final fallback = DecoratedBox(
       decoration: BoxDecoration(
         color: selected ? const Color(0xFF477BE2) : _tones[channel.tone],
@@ -304,6 +305,9 @@ class MobileChannelPicker extends StatelessWidget {
               child: Image.network(
                 imageUrl,
                 fit: BoxFit.cover,
+                webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+                frameBuilder: (_, child, frame, synchronous) =>
+                    frame != null || synchronous ? child : fallback,
                 errorBuilder: (_, _, _) => fallback,
               ),
             ),

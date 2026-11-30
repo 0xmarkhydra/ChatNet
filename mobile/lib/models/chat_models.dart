@@ -22,6 +22,8 @@ class Conversation {
     this.otherUserId,
     this.otherUsername,
     this.lastMessageAt,
+    this.avatarUrl,
+    this.avatarMembers,
   });
 
   final int id;
@@ -41,6 +43,8 @@ class Conversation {
   final int? otherUserId;
   final String? otherUsername;
   final String? lastMessageAt;
+  final String? avatarUrl;
+  final List<String>? avatarMembers;
 
   factory Conversation.fromJson(JsonMap json) => Conversation(
     id: requiredField<int>(json, 'id'),
@@ -63,6 +67,15 @@ class Conversation {
     otherUserId: optionalField<int>(json, 'otherUserId'),
     otherUsername: optionalField<String>(json, 'otherUsername'),
     lastMessageAt: optionalField<String>(json, 'lastMessageAt'),
+    avatarUrl: optionalField<String>(json, 'avatarUrl'),
+    avatarMembers: json['avatarMembers'] == null
+        ? null
+        : List<String>.unmodifiable(
+            requiredField<List<dynamic>>(json, 'avatarMembers').map((value) {
+              if (value is String) return value;
+              throw const FormatException('Invalid avatarMembers item');
+            }),
+          ),
   );
 
   Conversation copyWith({
@@ -81,6 +94,8 @@ class Conversation {
     Object? otherUserId = absent,
     Object? otherUsername = absent,
     Object? lastMessageAt = absent,
+    Object? avatarUrl = absent,
+    Object? avatarMembers = absent,
   }) => Conversation(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -109,6 +124,12 @@ class Conversation {
     lastMessageAt: identical(lastMessageAt, absent)
         ? this.lastMessageAt
         : lastMessageAt as String?,
+    avatarUrl: identical(avatarUrl, absent)
+        ? this.avatarUrl
+        : avatarUrl as String?,
+    avatarMembers: identical(avatarMembers, absent)
+        ? this.avatarMembers
+        : avatarMembers as List<String>?,
   );
 
   JsonMap toJson() => {
@@ -127,6 +148,8 @@ class Conversation {
     if (otherUserId != null) 'otherUserId': otherUserId,
     if (otherUsername != null) 'otherUsername': otherUsername,
     if (lastMessageAt != null) 'lastMessageAt': lastMessageAt,
+    if (avatarUrl != null) 'avatarUrl': avatarUrl,
+    if (avatarMembers != null) 'avatarMembers': avatarMembers,
   };
 }
 

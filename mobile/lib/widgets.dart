@@ -405,16 +405,13 @@ class UserAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final account = username ?? name;
-    final resolvedImageUrl =
-        imageUrl ??
-        (fetchProfileImage &&
-                !group &&
-                RegExp(
-                  r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}[a-zA-Z0-9]$',
-                ).hasMatch(account)
-            ? profileAssetUrl(account, 'avatar')
-            : null);
+    final resolvedImageUrl = avatarImageUrl(
+      name: name,
+      username: username,
+      imageUrl: imageUrl,
+      group: group,
+      fetchProfileImage: fetchProfileImage,
+    );
     final words = name
         .trim()
         .split(RegExp(r'\s+'))
@@ -476,6 +473,23 @@ class UserAvatar extends StatelessWidget {
                       child: Image.network(
                         resolvedImageUrl,
                         fit: BoxFit.cover,
+                        // Profile assets redirect to signed object-storage URLs.
+                        // Use the browser image element first, just like React.
+                        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+                        gaplessPlayback: false,
+                        frameBuilder: (_, child, frame, synchronous) =>
+                            frame != null || synchronous
+                            ? child
+                            : Center(
+                                child: Text(
+                                  initials,
+                                  style: TextStyle(
+                                    color: socoBlue,
+                                    fontSize: size * .32,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
                         errorBuilder: (_, _, _) => Center(
                           child: Text(
                             initials,
