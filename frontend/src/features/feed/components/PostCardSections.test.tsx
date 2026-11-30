@@ -54,7 +54,7 @@ it('shows compact real counts and the most common reactions without duplicating 
   const post = {
     id: 2, author: 'alice', liked: false, likes: 7300, repostCount: 709,
     comments: Array.from({ length: 186 }, (_, id) => ({ id })),
-    reactions: [{ emoji: '❤️', count: 300 }, { emoji: '👍', count: 7000 }, { emoji: '😮', count: 0 }],
+    reactions: [{ emoji: '❤️', count: 200 }, { emoji: '👍', count: 7000 }, { emoji: '😆', count: 90 }, { emoji: '😮', count: 10 }, { emoji: '😢', count: 0 }],
   } as Post
   const onReactionUsers = vi.fn()
   const like = vi.fn(async () => {})
@@ -66,7 +66,10 @@ it('shows compact real counts and the most common reactions without duplicating 
     const row = container.querySelector('[data-slot="post-compact-actions"]')
     const buttons = Array.from(row!.querySelectorAll<HTMLButtonElement>('button:not([inert] button)'))
     expect(buttons.slice(0, 3).map(button => button.textContent)).toEqual(['7,3K', '186', '709'])
-    expect(buttons[3].querySelectorAll('span')).toHaveLength(2)
+    expect(buttons[3].querySelectorAll('span[aria-hidden="true"]')).toHaveLength(3)
+    expect(buttons[3].firstElementChild?.querySelector('.lucide-thumbs-up')).not.toBeNull()
+    expect(buttons[3].lastElementChild?.textContent).toBe('😆')
+    expect(buttons[3].classList.contains('-space-x-1')).toBe(true)
     expect(buttons[3].querySelector('.lucide-thumbs-up')).not.toBeNull()
     expect(buttons[3].querySelector('.lucide-heart')).not.toBeNull()
     act(() => buttons[3].click())
@@ -102,9 +105,40 @@ it('localizes post age, quote status and engagement for every app locale without
       expect(container.querySelector('.feed-post-open-date')?.textContent).toBe(age)
       expect(container.querySelector('.feed-post-author')?.textContent).toContain(quoted)
       expect(container.querySelector('.feed-post-author strong')?.textContent).toBe('Nguyễn An')
-      expect(container.querySelector('.feed-post-like')?.textContent).toBe('0')
+      expect(container.querySelector('.feed-post-like')?.textContent).toBe('')
       expect(container.querySelector('.feed-post-like')?.getAttribute('aria-label')).toBeTruthy()
       expect(container.querySelector('.feed-repost-action')?.textContent).toBe('1')
+      expect(container.querySelector('.post-detail-trigger')?.textContent).toBe('')
     }
   } finally { act(() => root.unmount()); vi.restoreAllMocks(); vi.unstubAllGlobals() }
+})
+
+it('renders check-in, mood and tagged profiles in the author line in all five locales', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const onAuthorOpen = vi.fn()
+  const post = { id: 3, author: 'alice', visibility: 'friends', createdAt: '2026-11-27T04:00:00Z', content: `📍 Hà Nội Phố [map:21.030000,105.850000]\n👥 Cùng với @bob, @an, @lan\n😊 Đang cảm thấy vui vẻ\nCaption`, likes: 0, liked: false, comments: [] } as Post
+  try {
+    for (const [locale, feeling] of [['vi', 'vui vẻ'], ['en', 'happy'], ['zh', '开心'], ['ja', '楽しい'], ['ko', '행복해요']]) {
+      act(() => root.render(<UiLocaleContext.Provider value={{locale}}>
+        <PostCardHeader post={post} authorLabel="Nguyễn An" name="alice" onAuthorOpen={onAuthorOpen} taggedNames={{ bob: 'Bob Trần' }} openPost={vi.fn()}
+          apiFetch={vi.fn()} syncFeedPost={vi.fn()} removeFeedPost={vi.fn()} setNotice={vi.fn()} />
+      </UiLocaleContext.Provider>))
+      const line = container.querySelector('[data-slot="post-author-line"]')!
+      expect(line.textContent).toContain('Nguyễn An')
+      expect(line.textContent).toContain('Hà Nội Phố')
+      expect(line.textContent).toContain('Bob Trần')
+      expect(line.textContent).toContain(feeling)
+      expect(line.querySelector('a')?.href).toContain('21.03%2C105.85')
+      expect(container.querySelectorAll('a[href*="maps/search"]')).toHaveLength(1)
+      expect(line.textContent).not.toContain('Caption')
+    }
+    const tagged = [...container.querySelectorAll('button')].find(button => button.textContent === 'Bob Trần')!
+    act(() => tagged.click())
+    expect(onAuthorOpen).toHaveBeenCalledWith('bob')
+    const more = container.querySelector<HTMLButtonElement>('[data-slot="post-author-line"] button[aria-expanded="false"]:last-child')!
+    act(() => more.click())
+    expect(container.querySelector('[data-slot="post-author-line"]')?.textContent).toContain('@lan')
+  } finally { act(() => root.unmount()); vi.unstubAllGlobals() }
 })

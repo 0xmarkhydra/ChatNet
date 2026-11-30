@@ -4,7 +4,7 @@ import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } fro
 import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
 import { CommentComposerTarget } from './commentComposerTarget'
 import { createPortal } from 'react-dom'
-import { Ellipsis, Heart, SendHorizontal } from 'lucide-react'
+import { ChevronDown, Ellipsis, Heart, SendHorizontal, ThumbsUp } from 'lucide-react'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 
@@ -120,7 +120,7 @@ export function FeedText({ text, api, token, target, maxLines, onExpand }: Trans
   )
 }
 
-export function FeedDiscussion({ comments, pending, submit, editor, updateEditor, currentUser, onEdit, onDelete, onReport, onLike, onAuthorOpen, variant = 'default', sortOrder = 'oldest', showComments = true, ...translation }: TranslationProps & {
+export function FeedDiscussion({ comments, pending, submit, editor, updateEditor, currentUser, onEdit, onDelete, onReport, onLike, onAuthorOpen, variant = 'default', sortOrder = 'oldest', showComments = true, friendUsernames, onOpenPost, ...translation }: TranslationProps & {
   comments: FeedComment[]
   pending?: FeedComment
   submit: (content: string, parentId?: number) => Promise<void>
@@ -135,6 +135,8 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   variant?: 'default' | 'post-page'
   sortOrder?: 'oldest' | 'newest'
   showComments?: boolean
+  friendUsernames?: ReadonlySet<string>
+  onOpenPost?: () => void
 }) {
   const trUi = useUiTranslation()
   const locale = useUiLocale()
@@ -321,6 +323,12 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
     )
   }
 
+  const inlineComposer = variant === 'post-page' && !showComments
+  const preview = inlineComposer && friendUsernames
+    ? [...comments].filter(comment => !comment.parentId && comment.id > 0 && friendUsernames.has(comment.author))
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id)[0]
+    : undefined
+  const previewReplies = preview ? (threads.get(preview.id)?.length ?? 1) - 1 : 0
   const composer = (
       <form className="feed-comment-form" onSubmit={(event) => { event.preventDefault(); void send() }}>
         {replyTo && (
@@ -329,9 +337,10 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
             <button type="button" disabled={sending} onClick={() => updateEditor({ drafts, replyTo: null })}>{trUi("common.cancel")}</button>
           </div>
         )}
-        <div className="feed-comment-compose">
+        <div className={inlineComposer ? "feed-comment-compose flex! items-center! gap-2! bg-transparent! p-0!" : "feed-comment-compose"}>
           {variant === 'post-page' && <UserAvatar username={currentUser} name={currentUser} className="feed-comment-composer-avatar" />}
-          <textarea ref={input} rows={variant === 'post-page' ? 1 : 2} maxLength={1000} disabled={sending}
+          <div className={inlineComposer ? "flex min-w-0 flex-1 items-center rounded-full bg-muted px-3 focus-within:ring-1 focus-within:ring-ring" : "contents"}>
+          <textarea ref={input} className={inlineComposer ? "flex-1 min-h-9! py-2! px-0! text-ui-body! leading-normal" : undefined} rows={variant === 'post-page' ? 1 : 2} maxLength={1000} disabled={sending}
             aria-label={replyTo ? trUi('common.ui.respondTo', { name: userLabel(replyTo.authorDisplayName, replyTo.author) }) : trUi("common.ui.writeComment")}
             placeholder={replyTo ? trUi('common.ui.replyToPlaceholder', { name: userLabel(replyTo.authorDisplayName, replyTo.author) }) : trUi("common.ui.writeCommentPlaceholder")}
             value={draft} onChange={(event) => updateEditor({ replyTo, drafts: { ...drafts, [draftKey]: event.target.value } })}
@@ -344,6 +353,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
           <button type="submit" disabled={sending || !draft.trim()} aria-label={trUi("common.ui.sendComment")}>
             {variant === 'post-page' ? <SendHorizontal size={21} aria-hidden="true" /> : trUi("common.send")}
           </button>
+          </div>
         </div>
         {error && <p role="alert" className="feed-comment-error">{error}</p>}
       </form>
@@ -351,6 +361,54 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
 
   return (
     <section className="feed-discussion" aria-label={trUi("feed.comment")}>
+      {preview && (
+        <div className="mb-3 grid gap-2" data-slot="friend-comment-preview">
+          {orderedThreads.length > 1 && onOpenPost && (
+            <button type="button" onClick={onOpenPost} className="w-fit! border-0! bg-transparent! p-0! text-ui-label! font-semibold! text-muted-foreground! hover:underline">
+              {trUi('feed.seeMoreComments')}
+            </button>
+          )}
+          <div className="flex min-w-0 items-start gap-3">
+            <UserAvatar username={preview.author} name={userLabel(preview.authorDisplayName, preview.author)} size="md" />
+            <div className="grid min-w-0 flex-1 gap-1">
+              <div className="flex flex-wrap items-baseline gap-1 text-ui-label">
+                <button type="button" className="border-0! bg-transparent! p-0! font-semibold! text-foreground! hover:underline"
+                  onClick={() => onAuthorOpen(preview.author)}>{userLabel(preview.authorDisplayName, preview.author)}</button>
+                <time className="text-muted-foreground" dateTime={preview.createdAt}>{formatUiRelativeTime(preview.createdAt, locale, trUi('feed.justNow'))}</time>
+              </div>
+              <p className="m-0! whitespace-pre-wrap break-words text-ui-body text-foreground">{preview.content}</p>
+              <div className="flex items-center gap-3 text-muted-foreground">
+                {onLike && <button type="button" aria-label={trUi(preview.liked ? 'feed.liked' : 'feed.like')} aria-pressed={Boolean(preview.liked)} disabled={commentActionBusy}
+                  className="inline-flex! items-center border-0! bg-transparent! p-0! hover:text-primary!"
+                  onClick={() => void runAction(() => onLike(preview.id, !preview.liked))}><ThumbsUp size={16} fill={preview.liked ? 'currentColor' : 'none'} aria-hidden="true" /></button>}
+                <button type="button" disabled={sending} onClick={() => reply(preview)} className="border-0! bg-transparent! p-0! text-ui-label! font-medium! text-muted-foreground! hover:underline">{trUi('chat.reply')}</button>
+              </div>
+              {previewReplies > 0 && (
+                <>
+                  <button type="button" aria-expanded={expandedThreads.has(preview.id)}
+                    onClick={() => setExpandedThreads(current => {
+                      const next = new Set(current)
+                      if (next.has(preview.id)) next.delete(preview.id)
+                      else next.add(preview.id)
+                      return next
+                    })}
+                    className="w-fit! border-0! bg-transparent! p-0! text-ui-label! font-medium! text-muted-foreground! hover:underline">
+                    <span className="inline-flex items-center gap-2">
+                      <ChevronDown size={16} className={expandedThreads.has(preview.id) ? 'rotate-180' : undefined} aria-hidden="true" />
+                      {trUi(expandedThreads.has(preview.id) ? 'feed.hideReplies' : 'feed.viewReplies', { count: previewReplies })}
+                    </span>
+                  </button>
+                  {expandedThreads.has(preview.id) && (
+                    <ul className="m-0 grid min-w-0 list-none gap-2 p-0">
+                      {threads.get(preview.id)?.slice(1).map(comment => <li key={comment.id}>{renderComment(comment)}</li>)}
+                    </ul>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
       {showComments && (
         <>
           <ul className="feed-comment-threads">

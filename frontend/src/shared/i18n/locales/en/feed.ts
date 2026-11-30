@@ -1,4 +1,7 @@
 export default {
+  "feed.hideReplies": "Hide {count} replies",
+  "feed.seeMoreComments": "View more comments",
+  "feed.viewReplies": "View {count} replies",
   "feed.comment": "Comment",
   "feed.post": "Post",
   "feed.publish": "Post",
@@ -109,5 +112,10 @@ export default {
   "feed.background.violet": "Violet",
   "feed.background.blue": "Blue",
   "feed.background.mint": "Mint",
-  "feed.background.night": "Night"
+  "feed.background.night": "Night",
+  "feed.postCheckIn": "checked in at {place}",
+  "feed.postWithTags": "with {names}",
+  "feed.postOtherTags": "and {count} others",
+  "feed.postFeeling": "is feeling {feeling}",
+  "feed.postFeelingInfo": "The author is sharing that they feel {feeling}.",
 } as const

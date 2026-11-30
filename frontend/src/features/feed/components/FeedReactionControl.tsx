@@ -111,7 +111,7 @@ export default function FeedReactionControl<T extends ReactionPost>({
         {selected === '❤️' ? <Heart size={20} fill="currentColor" aria-hidden="true" />
           : selected && selected !== '👍' ? <span aria-hidden="true">{selected}</span>
           : <ThumbsUp size={20} fill={selected === '👍' ? 'currentColor' : 'none'} aria-hidden="true" />}
-        <span>{compact ? formatPostActionCount(count, locale) : label}</span>
+        {(!compact || count > 0) && <span>{compact ? formatPostActionCount(count, locale) : label}</span>}
         {!compact && showCount && Boolean(post.likes) && <b>{post.likes}</b>}
       </button>
       <div role="group" aria-label={trUi("feed.postReaction")} aria-hidden={!visible} inert={!visible}

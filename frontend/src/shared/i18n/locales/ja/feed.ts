@@ -1,4 +1,7 @@
 export default {
+  "feed.hideReplies": "{count} 件の返信を非表示",
+  "feed.seeMoreComments": "コメントをもっと見る",
+  "feed.viewReplies": "{count} 件の返信を見る",
   "feed.comment": "コメント",
   "feed.post": "投稿",
   "feed.publish": "投稿する",
@@ -109,5 +112,10 @@ export default {
   "feed.background.violet": "紫",
   "feed.background.blue": "青",
   "feed.background.mint": "ミント",
-  "feed.background.night": "ナイト"
+  "feed.background.night": "ナイト",
+  "feed.postCheckIn": "{place}にチェックインしました",
+  "feed.postWithTags": "{names}と一緒",
+  "feed.postOtherTags": "ほか{count}人",
+  "feed.postFeeling": "{feeling}気分",
+  "feed.postFeelingInfo": "投稿者は{feeling}気分を共有しています。",
 } as const
