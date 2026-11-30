@@ -6,6 +6,8 @@ import { UiLocaleContext } from '@/shared/i18n/locale'
 import type { FriendConnection } from '../../contacts'
 import ProfileFriendsPreview from './ProfileFriendsPreview'
 
+vi.mock('@/shared/ui/avatarStoryStatus', () => ({ useAvatarStoryStatus: () => 'unseen' }))
+
 const friend = (id: number, fields: Partial<FriendConnection> = {}): FriendConnection => ({
   id, username: 'user' + id, displayName: 'Bạn ' + id, online: false, status: 'accepted', updatedAt: '', ...fields,
 })
@@ -24,6 +26,8 @@ it('hides empty or unavailable connections and navigates from the four accepted 
     const firstFriend = friend(3)
     await act(async () => render([friend(1, { status: 'pending' }), friend(2, { blockedByOther: true }), firstFriend, ...[4, 5, 6, 7].map(id => friend(id))]))
     expect(host.querySelectorAll('li')).toHaveLength(4)
+    expect(host.querySelectorAll('[data-story-status="none"]')).toHaveLength(4)
+    expect(host.querySelector('[data-slot="avatar-story-ring"]')).toBeNull()
     expect(host.textContent).not.toContain(friend(7).displayName)
     const viewFriend = host.querySelector<HTMLButtonElement>('li button')!
     expect(viewFriend.getAttribute('aria-label')).toBe(`View ${firstFriend.displayName}'s profile`)
