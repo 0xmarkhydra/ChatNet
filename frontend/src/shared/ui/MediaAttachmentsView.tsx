@@ -14,11 +14,13 @@ function MediaAttachmentsView({
   layout = 'grid',
   onRemove,
   onImageClick,
+  viewerVariant = 'default',
 }: {
   items?: MediaAttachment[]
   pending?: boolean
   deferVideo?: boolean
   layout?: 'grid' | 'carousel'
+  viewerVariant?: 'default' | 'fullscreen'
   onRemove?: (index: number) => void
   onImageClick?: (index: number) => void
 }) {
@@ -88,6 +90,7 @@ function MediaAttachmentsView({
       </div>
       {previewIndex !== null && previews[previewIndex] && (
         <MediaViewer
+          variant={viewerVariant}
           items={previews}
           activeIndex={previewIndex}
           onChange={setPreviewIndex}

@@ -1,4 +1,6 @@
 export default {
+  "feed.threadTitle": "Post",
+  "feed.postViewCount": "{count} views",
   "feed.showMoreReplies": "Show replies",
   "feed.threadAuthor": "Author",
   "feed.viewActivity": "View activity",

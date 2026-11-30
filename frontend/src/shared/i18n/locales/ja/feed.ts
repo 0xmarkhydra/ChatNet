@@ -1,4 +1,6 @@
 export default {
+  "feed.threadTitle": "投稿",
+  "feed.postViewCount": "{count} 件の表示",
   "feed.showMoreReplies": "返信を表示",
   "feed.threadAuthor": "投稿者",
   "feed.viewActivity": "アクティビティを見る",

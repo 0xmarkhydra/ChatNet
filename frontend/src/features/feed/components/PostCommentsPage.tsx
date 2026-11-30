@@ -79,9 +79,9 @@ export default function PostCommentsPage({
 
   const body = (
     <>
-      {pageMode ? <header className="mx-auto flex w-full max-w-2xl items-center gap-3 px-4 py-4">
-        <button type="button" className="grid size-10 shrink-0 place-items-center rounded-full border-0 bg-transparent hover:bg-muted" onClick={onClose} aria-label={trUi("common.ui.closePostDetails")}><ArrowLeft size={22}/></button>
-        <h2 id={titleId} className="text-xl font-semibold">Thread</h2>
+      {pageMode ? <header className="mx-auto flex w-full max-w-2xl shrink-0 items-start gap-3 bg-transparent px-3 py-2.5">
+        <button type="button" className="grid size-10 shrink-0 place-items-center rounded-full border-0 bg-transparent p-0! text-foreground hover:bg-muted" onClick={onClose} aria-label={trUi("common.ui.closePostDetails")}><ArrowLeft size={22}/></button>
+        <div className="flex min-w-0 flex-col gap-0.5! py-0.5"><h2 id={titleId} className="m-0! p-0! text-xl! font-semibold! leading-tight! text-foreground!">{trUi("feed.threadTitle")}</h2></div>
       </header> : <header className="post-comments-modal-heading relative text-center shrink-0! px-14! py-4! border-b border-border">
         <h2 id={titleId} className="text-lg! font-bold! text-foreground!">{post.repostKind === 'quick' ? trUi('feed.authorReposted', { name: authorName }) : trUi('feed.authorPost', { name: authorName })}</h2>
         <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 grid size-10 place-items-center rounded-full border-0 bg-muted text-foreground hover:bg-secondary" aria-label={trUi("common.ui.closePostDetails")} onClick={onClose}><X size={22} aria-hidden="true" /></button>
@@ -93,7 +93,7 @@ export default function PostCommentsPage({
               <UserAvatar username={post.author} name={authorName} className="post-comments-author-avatar size-11! basis-11! shrink-0 rounded-full object-cover" />
               <div className={pageMode ? "flex min-w-0 flex-1 flex-col justify-center self-center gap-1" : "post-comments-author-copy flex min-w-0 flex-1 flex-col gap-1"}>
                 <div className="min-w-0 text-base leading-snug [overflow-wrap:anywhere]" data-slot="post-author-line">
-                  <button type="button" className="post-comments-author-name inline! whitespace-normal! border-0! bg-transparent! bg-none! p-0! font-bold! text-base! leading-snug! text-foreground! text-left" onClick={() => onAuthorOpen(post.author)}>{authorName}</button>
+                  <button type="button" className="post-comments-author-name inline! whitespace-normal! border-0! bg-transparent! bg-none! p-0! font-medium! text-sm! leading-snug! text-foreground! text-left" onClick={() => onAuthorOpen(post.author)}>{authorName}</button>
                   <PostExtrasView inline extras={extras} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
                   {pageMode && <span className="ml-2 text-sm text-muted-foreground">{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</span>}
                 </div>
@@ -108,8 +108,8 @@ export default function PostCommentsPage({
                 <FeedText inlineTranslation={pageMode} api={API} token={token} target={targetLanguage} text={extras.caption} />
               </div>
             )}
-            {Boolean(post.attachments?.length) && (pageMode ? <MediaAttachmentsView items={post.attachments} layout="carousel" deferVideo /> : (
-              <div className="post-comments-media min-w-0 [&_.media-attachments]:w-full [&_.media-attachments]:max-w-none [&_.media-attachments]:m-0! [&_img]:max-h-[65dvh] [&_video]:max-h-[65dvh] [&_img]:object-contain [&_video]:object-contain [&_.media-item]:rounded-none! [&_.media-image-button]:rounded-none! [&_img]:rounded-none! [&_video]:rounded-none!"><MediaAttachmentsView items={post.attachments} /></div>
+            {Boolean(post.attachments?.length) && (pageMode ? <MediaAttachmentsView viewerVariant="fullscreen" items={post.attachments} layout="carousel" deferVideo /> : (
+              <div className="post-comments-media min-w-0 [&_.media-attachments]:w-full [&_.media-attachments]:max-w-none [&_.media-attachments]:m-0! [&_img]:max-h-[65dvh] [&_video]:max-h-[65dvh] [&_img]:object-contain [&_video]:object-contain [&_.media-item]:rounded-none! [&_.media-image-button]:rounded-none! [&_img]:rounded-none! [&_video]:rounded-none!"><MediaAttachmentsView viewerVariant="fullscreen" items={post.attachments} /></div>
             ))}
             {onOpenOriginal && <FeedRepostPreview post={post} onOpen={onOpenOriginal} />}
           </article>
