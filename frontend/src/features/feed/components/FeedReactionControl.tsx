@@ -1,29 +1,11 @@
 import { useUiTranslation, useUiLocale } from '@/shared/i18n/locale'
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Heart, ThumbsUp } from 'lucide-react'
 import type { Post } from '../types'
 import { reactionOptions, reactionLabel } from '../../../shared/utils/reactions'
 import { burstPostHearts } from '../utils/postHeartBurst'
 import { compactPostActionClassName, formatPostActionCount } from './postCompactActions'
 import '../styles/feed-actions.css'
-
-// Animate the glyph, not its hit target: hovering never shifts the popup layout.
-const reactionMotion: Record<string, Keyframe[]> = {
-  '👍': [{ transform: 'rotate(0) scale(1)' }, { transform: 'rotate(-17deg) scale(1.12)' }, { transform: 'rotate(8deg) scale(1.06)' }, { transform: 'rotate(0) scale(1)' }],
-  '❤️': [{ transform: 'scale(1)' }, { transform: 'scale(1.22)' }, { transform: 'scale(.96)' }, { transform: 'scale(1.14)' }, { transform: 'scale(1)' }],
-  '😂': [{ transform: 'rotate(0)' }, { transform: 'rotate(-13deg) translateY(-2px)' }, { transform: 'rotate(13deg)' }, { transform: 'rotate(-8deg)' }, { transform: 'rotate(0)' }],
-  '😮': [{ transform: 'scale(1)' }, { transform: 'scale(.9,1.18)' }, { transform: 'scale(1.08,.94)' }, { transform: 'scale(1)' }],
-  '😢': [{ transform: 'rotate(0)' }, { transform: 'rotate(-10deg) translateY(2px)' }, { transform: 'rotate(6deg)' }, { transform: 'rotate(0)' }],
-  '😡': [{ transform: 'translateX(0)' }, { transform: 'translateX(-3px) rotate(-7deg)' }, { transform: 'translateX(3px) rotate(7deg)' }, { transform: 'translateX(-2px)' }, { transform: 'translateX(0)' }],
-}
-
-function playReactionMotion(event: ReactPointerEvent<HTMLButtonElement>, emoji: string) {
-  if (event.pointerType !== 'mouse' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-  const glyph = event.currentTarget.querySelector<HTMLElement>('[data-reaction-glyph]')
-  if (!glyph?.animate) return
-  glyph.getAnimations?.().forEach(animation => animation.cancel())
-  glyph.animate(reactionMotion[emoji], { duration: 620, easing: 'ease-in-out' })
-}
 
 type ReactionPost = Pick<Post, 'liked' | 'myReaction'> & Partial<Pick<Post, 'likes'>>
 
@@ -133,16 +115,15 @@ export default function FeedReactionControl<T extends ReactionPost>({
         {!compact && showCount && Boolean(post.likes) && <b>{post.likes}</b>}
       </button>
       <div role="group" aria-label={trUi("feed.postReaction")} aria-hidden={!visible} inert={!visible}
-        className={`absolute bottom-full left-0 z-50 flex w-max max-w-[calc(100vw-1.5rem)] origin-bottom-left items-center gap-1.5 rounded-full border border-border-subtle bg-card px-2 py-1.5 shadow-ui-md app-desktop:gap-2 app-desktop:px-3 app-desktop:py-2 transition-[opacity,translate,scale,visibility] duration-200 ease-out motion-reduce:transition-none ${visible ? 'visible translate-y-0 scale-100 opacity-100' : 'invisible pointer-events-none translate-y-2 scale-95 opacity-0'}`}>
+        className={`absolute bottom-full left-0 z-50 flex w-max max-w-[calc(100vw-1.5rem)] origin-bottom-left items-center gap-1.5 rounded-full border border-border-subtle bg-card px-2 py-1.5 shadow-ui-md app-desktop:gap-2 app-desktop:px-3 app-desktop:py-2 transition-[opacity,scale,visibility] duration-200 ease-out motion-reduce:transition-none ${visible ? 'visible scale-100 opacity-100' : 'invisible pointer-events-none scale-95 opacity-0'}`}>
           {reactionOptions.map(({ emoji }, index) => (
             <button type="button" key={emoji} aria-label={reactionLabel(emoji, trUi)} aria-pressed={selected === emoji}
               title={reactionLabel(emoji, trUi)}
-              onPointerEnter={event => playReactionMotion(event, emoji)}
-              className="grid! size-10! app-desktop:size-12! min-h-0! min-w-0! shrink-0 place-items-center rounded-full! border-0! bg-transparent! p-0! leading-none cursor-pointer transition-transform duration-250 ease-out motion-safe:hover:-translate-y-1.5 motion-safe:hover:scale-110 motion-safe:active:scale-95 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-ring"
+              className="grid! size-10! app-desktop:size-12! min-h-0! min-w-0! shrink-0 place-items-center rounded-full! border-0! bg-transparent! p-0! leading-none cursor-pointer group/reaction focus-visible:outline-2 focus-visible:outline-ring"
               onClick={event => choose(emoji, event.currentTarget)}>
-              <span aria-hidden="true" className={`grid place-items-center transition-[opacity,translate,scale] duration-250 ease-out motion-reduce:transition-none ${visible ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-2 scale-75 opacity-0'}`}
+              <span aria-hidden="true" className={`grid place-items-center transition-[opacity,scale] duration-250 ease-out motion-reduce:transition-none ${visible ? 'scale-100 opacity-100' : 'scale-75 opacity-0'}`}
                 style={{ transitionDelay: visible ? `${index * 22}ms` : '0ms' }}>
-                <span data-reaction-glyph className={`grid size-8 app-desktop:size-10 place-items-center rounded-full leading-none text-[32px]! app-desktop:text-[40px]! ${emoji === '👍' ? 'bg-primary text-primary-foreground' : emoji === '❤️' ? 'bg-danger text-white' : ''}`}>
+                <span data-reaction-glyph className={`grid size-8 app-desktop:size-10 place-items-center rounded-full leading-none transition-transform duration-200 ease-out motion-safe:group-hover/reaction:scale-125 motion-safe:group-active/reaction:scale-95 motion-reduce:transition-none text-[32px]! app-desktop:text-[40px]! ${emoji === '👍' ? 'bg-primary text-primary-foreground' : emoji === '❤️' ? 'bg-danger text-white' : ''}`}>
                   {emoji === '👍' ? <ThumbsUp className="size-5 app-desktop:size-6" fill="currentColor" />
                     : emoji === '❤️' ? <Heart className="size-5 app-desktop:size-6" fill="currentColor" /> : emoji}
                 </span>
