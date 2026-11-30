@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -488,6 +490,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         await widget.api.request('POST', '/api/stories', {'attachment': media}),
       );
       if (mounted) setState(() => stories = [story, ...stories]);
+      ref.invalidate(storiesProvider);
       return true;
     } catch (error) {
       _show('Không đăng được Story: $error');
@@ -504,6 +507,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         }),
       );
       if (mounted) setState(() => stories = [story, ...stories]);
+      ref.invalidate(storiesProvider);
       return true;
     } catch (error) {
       _show('Không đăng được Story dạng văn bản: $error');
@@ -613,6 +617,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   void _showStory(Json story) {
     var index = stories.indexWhere((item) => item['id'] == story['id']);
     if (index < 0) return;
+    void markSeen() {
+      final id = stories[index]['id'];
+      if (id is int) {
+        unawaited(ref.read(seenStoriesProvider.notifier).markSeen(id));
+      }
+    }
+
+    markSeen();
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: .88),
@@ -720,7 +732,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       bottom: 0,
                       child: IconButton(
                         tooltip: 'Story trước',
-                        onPressed: () => setViewerState(() => index--),
+                        onPressed: () {
+                          setViewerState(() => index--);
+                          markSeen();
+                        },
                         icon: const Icon(Icons.chevron_left_rounded, size: 36),
                         color: Colors.white,
                       ),
@@ -732,7 +747,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       bottom: 0,
                       child: IconButton(
                         tooltip: 'Story tiếp theo',
-                        onPressed: () => setViewerState(() => index++),
+                        onPressed: () {
+                          setViewerState(() => index++);
+                          markSeen();
+                        },
                         icon: const Icon(Icons.chevron_right_rounded, size: 36),
                         color: Colors.white,
                       ),
@@ -769,6 +787,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (!confirmed) return;
     try {
       await widget.api.request('DELETE', '/api/stories/${story['id']}');
+      if (mounted) ref.invalidate(storiesProvider);
       if (mounted) {
         setState(
           () => stories.removeWhere((item) => item['id'] == story['id']),

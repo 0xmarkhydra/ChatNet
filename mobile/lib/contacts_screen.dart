@@ -12,6 +12,8 @@ import 'feed_visitor_profile.dart';
 
 import 'api.dart';
 import 'call_history_screen.dart';
+import 'call_surface.dart';
+import 'presentation/conversation_avatar.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -485,6 +487,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       'Khám phá',
       'Dịch AI',
     ];
+    final compact = MediaQuery.sizeOf(context).width <= 760;
+    final incomingCount = requests
+        .where((request) => request['direction'] == 'incoming')
+        .length;
     const selectedColor = Color(0xFF245DEB);
     const selectedBackground = Color(0xFFE9EFFF);
     return Material(
@@ -493,7 +499,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         children: [
           Container(
             width: double.infinity,
-            padding: const EdgeInsets.fromLTRB(16, 12, 6, 12),
+            padding: compact
+                ? const EdgeInsets.fromLTRB(12, 12, 12, 8)
+                : const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
             color: Colors.white,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
@@ -501,7 +509,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 children: [
                   for (var index = 0; index < tabs.length; index++)
                     Padding(
-                      padding: const EdgeInsets.only(right: 14),
+                      padding: EdgeInsets.only(right: compact ? 8 : 14),
                       child: Semantics(
                         button: true,
                         selected: contactTab == index,
@@ -513,24 +521,66 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
                             key: ValueKey('contacts-tab-$index'),
-                            onTap: () => setState(() => contactTab = index),
+                            onTap: () {
+                              if (contactTab == index) return;
+                              setState(() {
+                                friendSearchController.clear();
+                                groupSearchController.clear();
+                                contactTab = index;
+                              });
+                              _scheduleSearch('');
+                            },
                             child: Container(
                               constraints: const BoxConstraints(minHeight: 44),
                               alignment: Alignment.center,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 20,
+                              padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 16 : 20,
                               ),
-                              child: Text(
-                                tabs[index],
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: contactTab == index
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  color: contactTab == index
-                                      ? selectedColor
-                                      : const Color(0xFF64799E),
-                                ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    tabs[index],
+                                    style: TextStyle(
+                                      fontSize: compact ? 12 : 14,
+                                      fontWeight: contactTab == index
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: contactTab == index
+                                          ? selectedColor
+                                          : const Color(0xFF64799E),
+                                    ),
+                                  ),
+                                  if (index == 2 && incomingCount > 0) ...[
+                                    const SizedBox(width: 8),
+                                    Container(
+                                      key: const ValueKey(
+                                        'contacts-invitation-count',
+                                      ),
+                                      constraints: const BoxConstraints(
+                                        minWidth: 21,
+                                        minHeight: 21,
+                                      ),
+                                      alignment: Alignment.center,
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xFFE94164),
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                      child: Text(
+                                        incomingCount > 99
+                                            ? '99+'
+                                            : '$incomingCount',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
                               ),
                             ),
                           ),
@@ -1425,11 +1475,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
     Widget row(Json room, {required bool group}) => ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 5),
-      leading: UserAvatar(
-        name: room['name']?.toString() ?? '',
-        username: group ? null : room['otherUsername']?.toString(),
+      leading: ConversationAvatarView(
+        room: room,
         size: 45,
-        group: group,
         fetchProfileImage: !widget.api.isDemo,
       ),
       title: Text(
@@ -1439,10 +1487,52 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       subtitle: Text(
         group
             ? '${room['memberCount'] ?? 0} thành viên'
-            : '@${room['otherUsername'] ?? ''}',
+            : room['online'] == true
+            ? 'Đang hoạt động'
+            : 'Trò chuyện riêng',
         style: const TextStyle(color: socoMuted),
       ),
-      trailing: const Icon(Icons.chevron_right_rounded, color: socoMuted),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final video in [false, true])
+            Padding(
+              padding: const EdgeInsets.only(left: 5),
+              child: IconButton(
+                key: ValueKey(
+                  'contact-group-call-${room['id']}-${video ? 'video' : 'audio'}',
+                ),
+                tooltip: video ? 'Gọi video' : 'Gọi thoại',
+                constraints: const BoxConstraints.tightFor(
+                  width: 35,
+                  height: 35,
+                ),
+                padding: EdgeInsets.zero,
+                style: IconButton.styleFrom(
+                  backgroundColor: const Color(0xFFEDF3FF),
+                  foregroundColor: socoBlue,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                ),
+                onPressed:
+                    room['blockedByMe'] == true ||
+                        room['blockedByOther'] == true
+                    ? null
+                    : () => showCallSurface(
+                        context,
+                        api: widget.api,
+                        conversation: room,
+                        video: video,
+                      ),
+                icon: Icon(
+                  video ? Icons.videocam_outlined : Icons.call_outlined,
+                  size: 19,
+                ),
+              ),
+            ),
+        ],
+      ),
       onTap: () => widget.onOpenConversation(room),
     );
 

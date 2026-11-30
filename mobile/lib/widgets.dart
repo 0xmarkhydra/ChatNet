@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'theme.dart';
+import 'state/app_providers.dart' show AvatarStoryStatus;
 
 enum SocoIconType {
   search,
@@ -389,6 +390,7 @@ class UserAvatar extends StatelessWidget {
     this.username,
     this.fetchProfileImage = true,
     this.circular = false,
+    this.storyStatus = AvatarStoryStatus.none,
   });
 
   final String name;
@@ -399,6 +401,7 @@ class UserAvatar extends StatelessWidget {
   final String? username;
   final bool fetchProfileImage;
   final bool circular;
+  final AvatarStoryStatus storyStatus;
 
   @override
   Widget build(BuildContext context) {
@@ -412,13 +415,19 @@ class UserAvatar extends StatelessWidget {
                 ).hasMatch(account)
             ? profileAssetUrl(account, 'avatar')
             : null);
-    final initials = name
+    final words = name
         .trim()
         .split(RegExp(r'\s+'))
         .where((part) => part.isNotEmpty)
-        .take(2)
-        .map((part) => part.characters.first.toUpperCase())
-        .join();
+        .toList();
+    final initials = group
+        ? '👥'
+        : words.isEmpty
+        ? '?'
+        : words.length == 1
+        ? words.first.characters.take(2).join().toUpperCase()
+        : '${words.first.characters.first}${words.last.characters.first}'
+              .toUpperCase();
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -481,6 +490,29 @@ class UserAvatar extends StatelessWidget {
                     ),
             ),
           ),
+          if (!group && storyStatus != AvatarStoryStatus.none)
+            Positioned(
+              top: -3,
+              bottom: -3,
+              left: -3,
+              right: -3,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: ValueKey('avatar-story-${storyStatus.name}'),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(
+                      circular ? size : size * .34 + 3,
+                    ),
+                    border: Border.all(
+                      width: 2,
+                      color: storyStatus == AvatarStoryStatus.unseen
+                          ? Theme.of(context).colorScheme.primary
+                          : const Color(0x8091A0B4),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (online)
             Positioned(
               right: -1,

@@ -14,6 +14,32 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets('PWA contacts navigation shows incoming invitation badge', (
+    tester,
+  ) async {
+    await openContacts(tester, DemoApi());
+    final badge = find.byKey(const ValueKey('contacts-invitation-count'));
+    expect(badge, findsOneWidget);
+    expect(
+      find.descendant(of: badge, matching: find.text('1')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('group directory exposes voice and video shortcuts', (
+    tester,
+  ) async {
+    await openContacts(tester, DemoApi());
+    await tester.tap(find.byKey(const ValueKey('contacts-tab-1')));
+    await tester.pumpAndSettle();
+    final voice = find.byKey(const ValueKey('contact-group-call-1-audio'));
+    final video = find.byKey(const ValueKey('contact-group-call-1-video'));
+    expect(voice, findsOneWidget);
+    expect(video, findsOneWidget);
+    expect(tester.widget<IconButton>(voice).onPressed, isNotNull);
+    expect(tester.widget<IconButton>(video).onPressed, isNotNull);
+  });
+
   testWidgets('directory has all six latest PWA subpages, including AI calls', (
     tester,
   ) async {

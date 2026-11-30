@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'discover_screen.dart';
 import 'widgets.dart';
+import 'presentation/explore_nearby_posts.dart';
 
 /// Mirrors the PWA Explore shell. The category strip is a sibling of the
 /// vertically scrollable content, never a sticky child that can be covered by
@@ -16,12 +17,14 @@ class ExploreScreen extends StatefulWidget {
     required this.query,
     this.onOpenConversation,
     this.onViewPosts,
+    this.onOpenPost,
   });
 
   final Api api;
   final String query;
   final ValueChanged<Json>? onOpenConversation;
   final VoidCallback? onViewPosts;
+  final ValueChanged<int>? onOpenPost;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -29,8 +32,26 @@ class ExploreScreen extends StatefulWidget {
 
 class _ExploreScreenState extends State<ExploreScreen> {
   ExploreCategory category = ExploreCategory.all;
+  int scanRequest = 0;
   List<Json> communities = [];
   List<Json> nearbyUsers = [];
+  List<Json> suggestedUsers = [];
+  bool suggestionsLoading = true;
+  String suggestionsError = '';
+
+  List<Json> get peopleItems =>
+      <int, Json>{
+            for (final user in suggestedUsers)
+              if (user['id'] is int) user['id'] as int: user,
+            for (final user in nearbyUsers)
+              if (user['id'] is int) user['id'] as int: user,
+          }.values
+          .where(
+            (user) =>
+                user['id'] != widget.api.user['id'] &&
+                _relationship(user) != 'accepted',
+          )
+          .toList();
   List<Json> friends = [];
   List<Json> friendRequests = [];
   int? friendBusyId;
@@ -56,6 +77,31 @@ class _ExploreScreenState extends State<ExploreScreen> {
     super.initState();
     _loadCommunities();
     _loadRelationships();
+    _loadSuggestions();
+  }
+
+  Future<void> _loadSuggestions() async {
+    setState(() {
+      suggestionsLoading = true;
+      suggestionsError = '';
+    });
+    try {
+      final response = objects(
+        await widget.api.request('GET', '/api/users/suggestions'),
+      );
+      if (!mounted) return;
+      setState(
+        () => suggestedUsers = response
+            .where((user) => user['id'] is int && user['username'] is String)
+            .toList(),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => suggestionsError = 'Không tải được gợi ý kết nối.');
+      }
+    } finally {
+      if (mounted) setState(() => suggestionsLoading = false);
+    }
   }
 
   Future<void> _loadRelationships() async {
@@ -194,6 +240,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
     setState(() => category = next);
   }
 
+  void _scanNearby() {
+    setState(() {
+      category = ExploreCategory.recent;
+      scanRequest++;
+    });
+  }
+
   Widget _tabs() {
     return Container(
       key: const ValueKey('explore-fixed-tabs'),
@@ -268,29 +321,28 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ],
   );
 
-  Widget _section({required String heading, required Widget child}) =>
-      Container(
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              heading,
-              style: const TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF19233C),
-              ),
+  Widget _section({required String heading, required Widget child}) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(18),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            heading,
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF19233C),
             ),
-            const SizedBox(height: 14),
-            child,
-          ],
-        ),
-      );
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    ),
+  );
 
   Widget _link(String label, VoidCallback onTap, {bool primary = false}) =>
       SizedBox(
@@ -335,11 +387,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           style: TextStyle(color: Color(0xFFEAE9FF), fontSize: 14),
         ),
         const SizedBox(height: 20),
-        _link(
-          'Tìm người gần đây',
-          () => _select(ExploreCategory.recent),
-          primary: true,
-        ),
+        _link('Tìm người gần đây', _scanNearby, primary: true),
         const SizedBox(height: 10),
         Row(
           children: [
@@ -353,7 +401,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             Expanded(
               child: _link(
                 'Xem bài viết mới',
-                () => widget.onViewPosts?.call(),
+                () => _select(ExploreCategory.posts),
               ),
             ),
           ],
@@ -362,8 +410,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ),
   );
 
-  Widget _people() {
-    if (nearbyUsers.isEmpty) {
+  Widget _people({bool preview = false}) {
+    if (suggestionsLoading && peopleItems.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (suggestionsError.isNotEmpty && peopleItems.isEmpty) {
+      return _section(
+        heading: 'Người nên kết nối',
+        child: Column(
+          children: [
+            Text(suggestionsError),
+            _link('Thử lại', _loadSuggestions),
+          ],
+        ),
+      );
+    }
+    if (peopleItems.isEmpty) {
       return _section(
         heading: 'Người nên kết nối',
         child: Column(
@@ -385,7 +447,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       );
     }
     final query = widget.query.trim().toLowerCase();
-    final users = nearbyUsers
+    final users = peopleItems
         .where(
           (user) =>
               query.isEmpty ||
@@ -398,7 +460,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       heading: 'Người nên kết nối',
       child: Column(
         children: [
-          for (final user in users)
+          for (final user in (preview ? users.take(3) : users))
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: UserAvatar(
@@ -407,6 +469,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     user['username']?.toString() ??
                     '',
                 username: user['username']?.toString(),
+                online: user['online'] == true,
                 fetchProfileImage: !widget.api.isDemo,
               ),
               title: Text(
@@ -460,7 +523,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         .toSet()
         .toList();
     final groups = communities
-        .where((g) => topic == null || g['topic'] == topic)
+        .where((g) => topic == null || g['topic']?.toString().trim() == topic)
         .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -513,9 +576,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
                       CircleAvatar(
                         backgroundColor: const Color(0xFFEDEBFF),
                         child: Text(
-                          (group['name'] as String)
-                              .substring(0, 1)
-                              .toUpperCase(),
+                          (group['name'] as String).trim().isEmpty
+                              ? '?'
+                              : (group['name'] as String)
+                                    .trim()
+                                    .characters
+                                    .first
+                                    .toUpperCase(),
                           style: const TextStyle(
                             color: purple,
                             fontWeight: FontWeight.w700,
@@ -571,7 +638,50 @@ class _ExploreScreenState extends State<ExploreScreen> {
         const SizedBox(height: 12),
         const Icon(Icons.radar_rounded, color: purple, size: 68),
         const SizedBox(height: 12),
-        _link('Quét người gần đây', () => _select(ExploreCategory.recent)),
+        _link('Quét người gần đây', _scanNearby),
+      ],
+    ),
+  );
+
+  Widget _shortcuts() => _section(
+    heading: 'Khám phá nhanh',
+    child: Column(
+      children: [
+        for (final item in [
+          (
+            ExploreCategory.people,
+            'Mọi người',
+            'Kết nối mới',
+            Icons.person_add_alt_1_outlined,
+          ),
+          (
+            ExploreCategory.posts,
+            'Bài viết',
+            'Công khai quanh bạn',
+            Icons.article_outlined,
+          ),
+          (
+            ExploreCategory.communities,
+            'Cộng đồng',
+            'Nhóm cùng sở thích',
+            Icons.groups_outlined,
+          ),
+          (
+            ExploreCategory.recent,
+            'Gần đây',
+            'Người xung quanh',
+            Icons.location_on_outlined,
+          ),
+        ])
+          ListTile(
+            key: ValueKey('explore-shortcut-${item.$1.name}'),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(item.$4, color: purple),
+            title: Text(item.$2),
+            subtitle: Text(item.$3),
+            trailing: const Icon(Icons.arrow_forward, size: 16),
+            onTap: () => _select(item.$1),
+          ),
       ],
     ),
   );
@@ -579,15 +689,17 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Widget _bodyFor(ExploreCategory view) => switch (view) {
     ExploreCategory.all => _scroll('all', [
       _hero(),
-      if (!loading && communities.isEmpty && nearbyUsers.isEmpty)
+      _shortcuts(),
+      if (!loading &&
+          communities.isEmpty &&
+          peopleItems.isEmpty &&
+          !suggestionsLoading &&
+          suggestionsError.isEmpty)
         _section(
           heading: 'Bắt đầu khám phá ChatNet',
           child: Column(
             children: [
-              _link(
-                'Quét người gần đây',
-                () => _select(ExploreCategory.recent),
-              ),
+              _link('Quét người gần đây', _scanNearby),
               const SizedBox(height: 8),
               _link(
                 'Xem cộng đồng',
@@ -598,24 +710,38 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       if (communities.isNotEmpty || loading || error.isNotEmpty)
         _section(heading: 'Cộng đồng đang hoạt động', child: _communityList()),
-      if (nearbyUsers.isNotEmpty) _people(),
+      ExploreNearbyPosts(
+        key: const ValueKey('explore-posts-preview'),
+        api: widget.api,
+        preview: true,
+        onViewAll: () => _select(ExploreCategory.posts),
+        onOpenPost: widget.onOpenPost,
+      ),
+      if (peopleItems.isNotEmpty ||
+          suggestionsLoading ||
+          suggestionsError.isNotEmpty)
+        _people(preview: true),
       _nearYou(),
+      _section(
+        heading: 'Mẹo kết nối',
+        child: const Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('• Hoàn thiện hồ sơ để mọi người dễ nhận ra bạn.'),
+            Text('• Quét gần đây để tìm kết nối mới.'),
+            Text('• Tham gia cộng đồng cùng sở thích.'),
+          ],
+        ),
+      ),
     ]),
     ExploreCategory.people => _scroll('people', [_people()]),
     ExploreCategory.posts => _scroll('posts', [
-      _section(
-        heading: 'Khám phá bài viết',
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Chưa có danh sách bài viết nổi bật riêng cho Khám phá. Hãy tìm các bài viết công khai trên ChatNet.',
-              style: TextStyle(color: muted),
-            ),
-            const SizedBox(height: 14),
-            _link('Đến trang tìm kiếm', () => widget.onViewPosts?.call()),
-          ],
-        ),
+      ExploreNearbyPosts(
+        key: const ValueKey('explore-posts-full'),
+        api: widget.api,
+        preview: false,
+        onViewAll: () {},
+        onOpenPost: widget.onOpenPost,
       ),
     ]),
     ExploreCategory.communities => _scroll('communities', [
@@ -626,6 +752,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
       api: widget.api,
       query: widget.query,
       onOpenConversation: widget.onOpenConversation,
+      scanRequest: scanRequest,
+      onRelationshipChanged: _loadRelationships,
       onPeopleScanned: (users) {
         if (mounted) setState(() => nearbyUsers = users);
         _loadRelationships();

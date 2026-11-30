@@ -252,6 +252,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             query: tab == SocoTab.discover ? search : '',
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
+            onOpenPost: _openFeedPost,
           )
         else
           const SizedBox.shrink(),
@@ -546,6 +547,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ref.listen(realtimeRevisionProvider, (previous, next) {
       if (next.hasValue && next.value != previous?.value) {
         _scheduleNotificationRefresh();
+        final type =
+            ref.read(realtimeEventProvider).value?['type']?.toString() ?? '';
+        if (type.contains('story')) ref.invalidate(storiesProvider);
       }
     });
     if (_lastChromeTab != tab || _lastConversationOpen != conversationOpen) {

@@ -19,6 +19,12 @@ bool isGiphyMedia(String value) {
       url.path.endsWith('.gif');
 }
 
+String conversationMessagePreview(String text, {bool reply = false}) {
+  final value = text.trim();
+  if (RegExp(r'\s').hasMatch(value) || !isGiphyMedia(value)) return text;
+  return reply ? '[Sticker]' : 'Đã gửi một sticker';
+}
+
 // Matches frontend/src/features/chat/utils/chatEmojiCatalog.ts.
 const chatStickerLabels = <String, String>{
   '😀': 'Cười',

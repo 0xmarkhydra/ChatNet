@@ -3888,7 +3888,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                         ?.toString()
                                                         .isNotEmpty ==
                                                     true
-                                                ? room['lastMessage'].toString()
+                                                ? conversationMessagePreview(
+                                                    room['lastMessage']
+                                                        .toString(),
+                                                  )
                                                 : room['type'] == 'group'
                                                 ? 'Nhóm hội thoại'
                                                 : 'Bắt đầu trò chuyện',
@@ -4127,8 +4130,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                 ?.toString()
                                                                 .isNotEmpty ==
                                                             true
-                                                        ? room['lastMessage']
-                                                              .toString()
+                                                        ? conversationMessagePreview(
+                                                            room['lastMessage']
+                                                                .toString(),
+                                                          )
                                                         : room['type'] ==
                                                               'group'
                                                         ? '${room['memberCount']} thành viên'

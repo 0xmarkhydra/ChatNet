@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/discover_screen.dart';
+import 'package:soco/explore_screen.dart';
+import 'package:soco/presentation/explore_nearby_posts.dart';
 
 class StopFailureDemoApi extends DemoApi {
   @override
@@ -43,7 +45,98 @@ Future<void> scanPeople(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+class NearbyPostsDemoApi extends DemoApi {
+  final List<Json> nearbyRequests = [];
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/posts/nearby') {
+      nearbyRequests.add({...?body});
+      final next = body?['cursor'] != null;
+      Json post(int id, String visibility) => {
+        'id': id,
+        'author': 'hoang',
+        'content': 'Bài viết $id',
+        'visibility': visibility,
+        'distanceMeters': 500,
+      };
+      return {
+        'posts': next
+            ? [post(10, 'public'), post(12, 'public')]
+            : [post(10, 'public'), post(11, 'private')],
+        'nextCursor': next ? null : {'id': 10, 'distanceMeters': 500},
+      };
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  testWidgets(
+    'nearby posts require explicit search, filter private and deduplicate pages',
+    (tester) async {
+      final api = NearbyPostsDemoApi();
+      int? opened;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: ExploreNearbyPosts(
+                api: api,
+                preview: false,
+                onViewAll: () {},
+                onOpenPost: (id) => opened = id,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(api.nearbyRequests, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('explore-locate-posts')));
+      await tester.pumpAndSettle();
+      expect(api.nearbyRequests.single['radiusKm'], 5);
+      expect(api.nearbyRequests.single['limit'], 15);
+      expect(find.text('Bài viết 10'), findsOneWidget);
+      expect(find.text('Bài viết 11'), findsNothing);
+      await tester.ensureVisible(find.text('Tải thêm bài viết'));
+      await tester.tap(find.text('Tải thêm bài viết'));
+      await tester.pumpAndSettle();
+      expect(api.nearbyRequests.last['cursor'], {
+        'id': 10,
+        'distanceMeters': 500,
+      });
+      expect(find.text('Bài viết 10'), findsOneWidget);
+      expect(find.text('Bài viết 12'), findsOneWidget);
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('explore-open-post-12')),
+      );
+      await tester.tap(find.byKey(const ValueKey('explore-open-post-12')));
+      expect(opened, 12);
+    },
+  );
+
+  testWidgets('Explore hero starts nearby scan only after explicit action', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExploreScreen(api: api, query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(api.nearbyEnabled, isFalse);
+    await tester.tap(find.text('Tìm người gần đây'));
+    await tester.pumpAndSettle();
+    expect(api.nearbyEnabled, isTrue);
+    expect(
+      find.byKey(const ValueKey('explore-nearby-scanner')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
     'nearby user actions reflect accepted, incoming and no relation',
     (tester) async {
