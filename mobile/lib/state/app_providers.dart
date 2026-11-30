@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -115,6 +116,95 @@ final messagesProvider = FutureProvider.autoDispose
             targetLanguage: query.targetLanguage,
           ),
     );
+
+/// Shared, session-scoped Story data; opening an inbox never fetches per avatar.
+final storiesProvider = FutureProvider<List<Story>>((ref) {
+  return ref.watch(feedRepositoryProvider).stories();
+});
+
+enum AvatarStoryStatus { none, seen, unseen }
+
+Map<String, AvatarStoryStatus> avatarStoryStatuses(
+  Iterable<Story> stories,
+  Set<int> seen,
+  DateTime now,
+) {
+  final result = <String, AvatarStoryStatus>{};
+  for (final story in stories) {
+    final expiry = DateTime.tryParse(story.expiresAt);
+    if (expiry == null || !expiry.isAfter(now)) continue;
+    if (result[story.author] != AvatarStoryStatus.unseen) {
+      result[story.author] = seen.contains(story.id)
+          ? AvatarStoryStatus.seen
+          : AvatarStoryStatus.unseen;
+    }
+  }
+  return result;
+}
+
+class SeenStoriesNotifier extends AsyncNotifier<Set<int>> {
+  @override
+  Future<Set<int>> build() async {
+    final api = ref.watch(apiProvider);
+    final scope = api.chatStateStorageKey;
+    if (scope == null || api.isDemo) return {};
+    try {
+      final raw = await api.storage.read(key: '$scope.storySeen');
+      final value = raw == null ? null : jsonDecode(raw);
+      return value is List ? value.whereType<int>().take(500).toSet() : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> markSeen(int id) async {
+    await future;
+    if (!ref.mounted) return;
+    final old = state.value ?? {};
+    if (old.contains(id)) return;
+    final all = [...old, id];
+    final next = all.skip(all.length > 500 ? all.length - 500 : 0).toSet();
+    state = AsyncData(next);
+    final api = ref.read(apiProvider);
+    final scope = api.chatStateStorageKey;
+    if (scope == null || api.isDemo) return;
+    try {
+      await api.storage.write(
+        key: '$scope.storySeen',
+        value: jsonEncode(next.toList()),
+      );
+    } catch (_) {
+      // Seen remains available in memory if storage is unavailable.
+    }
+  }
+}
+
+final seenStoriesProvider =
+    AsyncNotifierProvider<SeenStoriesNotifier, Set<int>>(
+      SeenStoriesNotifier.new,
+    );
+
+final avatarStoryStatusesProvider = Provider<Map<String, AvatarStoryStatus>>((
+  ref,
+) {
+  final stories = ref.watch(storiesProvider).value ?? const <Story>[];
+  final seen = ref.watch(seenStoriesProvider).value ?? const <int>{};
+  final now = DateTime.now();
+  DateTime? nextExpiry;
+  for (final story in stories) {
+    final expiry = DateTime.tryParse(story.expiresAt);
+    if (expiry != null &&
+        expiry.isAfter(now) &&
+        (nextExpiry == null || expiry.isBefore(nextExpiry))) {
+      nextExpiry = expiry;
+    }
+  }
+  if (nextExpiry != null && !ref.watch(apiProvider).isDemo) {
+    final timer = Timer(nextExpiry.difference(now), ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+  }
+  return avatarStoryStatuses(stories, seen, now);
+});
 
 class FeedSnapshot {
   const FeedSnapshot({required this.posts, required this.stories});

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/json_readers.dart';
 import '../theme.dart';
 import 'channel_list_presenter.dart';
+import 'chat_rich_media.dart';
 
 /// PWA-style channel picker connected to the same animated avatar boundary.
 /// Search remains owned by the parent so expanding/collapsing the avatar rail
@@ -211,7 +212,9 @@ class MobileChannelPicker extends StatelessWidget {
                                               child: Text(
                                                 channel.lastMessage.isEmpty
                                                     ? 'Chưa có tin nhắn'
-                                                    : channel.lastMessage,
+                                                    : conversationMessagePreview(
+                                                        channel.lastMessage,
+                                                      ),
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: const TextStyle(

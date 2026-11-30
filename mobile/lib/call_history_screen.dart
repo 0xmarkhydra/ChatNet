@@ -130,7 +130,8 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
       showDragHandle: true,
       isScrollControlled: true,
       builder: (sheetContext) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
+          key: const ValueKey('call-details-scroll'),
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
           child: Column(
             mainAxisSize: MainAxisSize.min,

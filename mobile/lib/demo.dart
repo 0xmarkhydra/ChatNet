@@ -961,6 +961,9 @@ class DemoApi extends Api {
       }
     }
     if (parts[1] == 'posts') {
+      if (parts.length == 3 && parts[2] == 'nearby' && method == 'POST') {
+        return {'posts': [], 'nextCursor': null};
+      }
       if (parts.length == 2) {
         if (method == 'POST') {
           final p = {
