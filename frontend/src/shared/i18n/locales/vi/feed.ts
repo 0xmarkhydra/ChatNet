@@ -1,4 +1,11 @@
 export default {
+  "feed.showMoreReplies": "Hiển thị câu trả lời",
+  "feed.threadAuthor": "Tác giả",
+  "feed.viewActivity": "Xem hoạt động",
+  "feed.translateComment": "Dịch",
+  "feed.forYou": "Dành cho bạn",
+  "feed.following": "Đang theo dõi",
+  "feed.threadPrompt": "Có gì mới?",
   "feed.hideReplies": "Ẩn {count} câu trả lời",
   "feed.seeMoreComments": "Xem thêm bình luận",
   "feed.viewReplies": "Xem {count} câu trả lời",

@@ -5,8 +5,9 @@ import { userLabel } from "../../../shared/utils/userLabel";
 import StoryTray from "./StoryTray";
 import { useSeenStories } from "../utils/storySeen";
 import UserAvatar from "../../../shared/ui/UserAvatar";
-import SocialFeedComposer from "./SocialFeedComposer";
-import FeedFilters from "./FeedFilters";
+import { ChevronDown, Ellipsis } from "lucide-react";
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuItem } from "../../../shared/ui/dropdown-menu";
+
 import FeedCommunitiesList from "./FeedCommunitiesList";
 import FeedPendingPost from "./FeedPendingPost";
 import FeedPostsFallback from "./FeedPostsFallback";
@@ -17,7 +18,7 @@ import { type Conversation } from "../../chat";
 import { type PendingStoryView, type Post, type Story, type StoryDraft } from "../types";
 import type { ProfileMediaState } from "../../profile";
 import { type Session } from "../../../shared/types/session";
-import type { SetStateAction } from "react";
+import { useRef, type SetStateAction } from "react";
 import type { Tab } from "../../../shared/types/navigation";
 import type { Dispatch, RefObject, ReactNode } from "react";
 
@@ -60,7 +61,7 @@ export type FeedSectionProps = {
   postText: string;
   profileMedia: ProfileMediaState | null;
   refreshPosts: () => Promise<void>;
-  renderPosts: (items: Post[], showSave?: boolean) => ReactNode[];
+  renderPosts: (items: Post[], showSave?: boolean, onOpen?: (id: number) => void, layout?: "classic" | "thread") => ReactNode[];
   searchedPosts: Post[];
   session: Session;
   setActiveConversationId: Dispatch<SetStateAction<number | null>>;
@@ -87,14 +88,13 @@ export type FeedSectionProps = {
 export default function FeedSection({
   activePostId,
   activeStoryId,
-  actOnFriend,
   addFeedFiles,
+  actOnFriend,
   apiFetch,
   conversationLoadingMore,
   conversations,
   feedCommunitiesOpen,
   feedFilter,
-  feedFiltersPill,
   feedInfiniteScrollRef,
   feedLoadingMore,
   feedInitialLoading,
@@ -131,7 +131,6 @@ export default function FeedSection({
   setActiveStoryId,
   setChatListFilter,
   setFeedCheckInOpen,
-  setFeedCommunitiesOpen,
   setFeedComposerOpen,
   setFeedFilter,
   setPosts,
@@ -147,7 +146,10 @@ export default function FeedSection({
   switchTab,
 }: FeedSectionProps) {
   const trUi = useUiTranslation()
+  const mediaInput = useRef<HTMLInputElement>(null);
 
+  const filterLabels = { all: trUi("feed.forYou"), following: trUi("feed.following"), latest: trUi("common.newest"), saved: trUi("common.saved") };
+  const refreshFeed = () => { if (feedFilter === "following") followingFeed.refresh(); else if (feedFilter === "saved") void loadSavedPosts(false, "refresh"); else void refreshPosts(); };
   const seenStories = useSeenStories(session.sessionId);
   const storyDisplayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
   return (
@@ -197,47 +199,37 @@ export default function FeedSection({
                   onOpen={setActiveStoryId}
                 />
 
-                <SocialFeedComposer
-                    username={name}
-                    displayName={userLabel(
-                      profileMedia?.displayName || session.user.displayName,
-                      name,
-                    )}
-                    draft={postText}
-                    pending={Boolean(pendingPost) || mediaUploading === "feed"}
-                    storyBusy={storyBusy || mediaUploading === "story"}
-                    onCreatePost={() => {
-                      setFeedComposerOpen(true);
-                    }}
-                    onCreateMediaPost={(files) => {
-                      setFeedComposerOpen(true);
-                      void addFeedFiles(files);
-                    }}
-                    onCreateStory={() => setStoryDraft({ kind: "choose" })}
-                    onCheckIn={() => {
-                      setFeedCheckInOpen(true);
-                      setFeedComposerOpen(true);
-                    }}
-                  />
+                <header className="flex min-w-0 items-center justify-between px-4 py-2">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="inline-flex items-center gap-2 border-0 bg-transparent p-0 text-lg font-semibold text-foreground" aria-label={trUi("feed.feedFilter")}>
+                      {filterLabels[feedFilter]} <ChevronDown size={16} aria-hidden="true" />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <DropdownMenuRadioGroup value={feedFilter} onValueChange={value => {
+                        if (value === "all" || value === "following" || value === "latest" || value === "saved") setFeedFilter(value);
+                      }}>
+                        {(["all", "following", "latest", "saved"] as const).map(value => <DropdownMenuRadioItem key={value} value={value}>{filterLabels[value]}</DropdownMenuRadioItem>)}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger className="grid size-9 place-items-center rounded-full border-0 bg-transparent text-foreground hover:bg-muted" aria-label={trUi("feed.postOptions")}><Ellipsis size={22} /></DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => mediaInput.current?.click()}>{trUi("feed.addMedia")}</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={refreshFeed}>{trUi("common.retry")}</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setStoryDraft({ kind: "choose" })}>{trUi("feed.createStory")}</DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => { setFeedCheckInOpen(true); setFeedComposerOpen(true); }}>{trUi("common.ui.addCheckin")}</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </header>
                 </>)}
-
-                {!feedCommunitiesOpen && !isProfileDesktop && (
-                  <FeedFilters
-                    isProfileDesktop={isProfileDesktop}
-                    filter={feedFilter}
-                    onHostMount={feedFiltersPill.hostRef}
-                    onPillMount={feedFiltersPill.pillRef}
-                    onActiveMount={feedFiltersPill.activeRef}
-                    setFilter={setFeedFilter}
-                    onCloseCommunities={() => setFeedCommunitiesOpen(false)}
-                    onRefresh={() => {
-                      if (feedFilter === "following") followingFeed.refresh();
-                      else if (feedFilter === "saved") void loadSavedPosts(false, "refresh");
-                      else void refreshPosts();
-                    }}
-                  />
-                )}
-                <div className="feed zalo-feed" aria-busy={feedInitialLoading}>
+                <div className={feedCommunitiesOpen ? "feed zalo-feed" : "flex min-w-0 flex-col gap-0 rounded-none border-y border-border-subtle bg-card app-desktop:rounded-2xl app-desktop:border"} aria-busy={feedInitialLoading} data-slot="threads-feed">
+                  <input ref={mediaInput} type="file" accept="image/*,video/*" multiple className="sr-only" aria-label={trUi("common.ui.chooseMediaPost")} onChange={event => { const files = Array.from(event.currentTarget.files ?? []); event.currentTarget.value = ""; if (files.length) { setFeedComposerOpen(true); void addFeedFiles(files); } }} />
+                  {!feedCommunitiesOpen && <div className="flex min-w-0 items-center gap-3 border-b border-border-subtle px-4 py-4">
+                    <UserAvatar username={name} name={storyDisplayName} className="size-10! shrink-0!" />
+                    <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} className="min-h-10 min-w-0 flex-1 border-0 bg-transparent text-left text-ui-body text-muted-foreground">{trUi(postText.trim() ? "profile.continuePost" : "feed.threadPrompt")}</button>
+                    <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} className="min-h-10 shrink-0 rounded-ui-md border border-border bg-card px-4 font-semibold text-foreground hover:bg-muted">{trUi("feed.publishShort")}</button>
+                  </div>}
                   {feedCommunitiesOpen ? (
                     <FeedCommunitiesList
                       groups={conversations}
@@ -251,8 +243,8 @@ export default function FeedSection({
 
 
                   {feedInitialLoading
-                    ? <FeedPostsFallback />
-                    : renderPosts(collapseQuickReposts(searchedPosts), isProfileDesktop)}
+                    ? <FeedPostsFallback layout="thread" />
+                    : renderPosts(collapseQuickReposts(searchedPosts), isProfileDesktop, undefined, "thread")}
 
                   {feedPagingError && (
                     <div role="alert" className="soco-feed-load-more">

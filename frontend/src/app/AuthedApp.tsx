@@ -708,7 +708,9 @@ export default function AuthedApp({
     setActivePostId,
   });
 
+  const routedPostPatchRef = useRef<((id: number, update: (post: Post) => Post) => void) | null>(null);
   const routedPost = usePostRouteLoad({
+    patchRef: routedPostPatchRef,
     sessionId: session?.sessionId ?? null,
     sessionToken: session?.token ?? null,
     sessionRef,
@@ -1023,7 +1025,7 @@ export default function AuthedApp({
   const { loadProfilePosts } = useProfilePosts({ feedRevisionRef: feedRevision, profileLoadSequenceRef: profileLoadSequence, profilePagingBusyRef: profilePagingBusy, profilePosts, setProfileHasMore, setProfilePosts, setProfilePostsBusy, setProfilePostsError });
   const { createPost, draftBeforeEdit, editingPost, openEditPost, postAttachments, postBackground, postEditBusy, postFeelingId, postTaggedFriends, postText, postVisibility, restoreDraftAfterEdit, setEditingPost, setPostAttachments, setPostBackground, setPostEditBusy, setPostFeelingId, setPostTaggedFriends, setPostText, setPostVisibility, setShowPostBackgrounds, showPostBackgrounds } = usePostComposer({ actionLocks, feedCheckInLocation, feedCheckInOpen, feedRevisionRef: feedRevision, friends, mediaUploading, name, pendingPost, setFeedCheckInLocation, setFeedCheckInOpen, setFeedComposerOpen, setPendingPost, setPosts, setPostSubmitError, setProfileComposerOpen, setProfilePosts, syncFeedPost, tab });
   const { like } = usePostReactions({ actionLocks, feedRevisionRef: feedRevision, followingFeed, postSearch, refreshPosts, setLikePreviews, setPosts, setProfilePosts, setSavedPosts });
-  const { addComment, manageFeedComment, reportFeedComment, setCommentLike } = usePostComments({ actionLocks, feedRevisionRef: feedRevision, followingFeed, name, postSearch, setPendingComments, setPosts, setProfilePosts, setSavedPosts, syncFeedPost });
+  const { addComment, manageFeedComment, reportFeedComment, setCommentLike } = usePostComments({ patchRoutedPost: (id, patch) => routedPostPatchRef.current?.(id, patch), actionLocks, feedRevisionRef: feedRevision, followingFeed, name, postSearch, setPendingComments, setPosts, setProfilePosts, setSavedPosts, syncFeedPost });
   const { closeFeedPostDetails, openFeedPostDetails } = usePostDetailNavigation({ setActivePostId });
 
   const { clearActiveConversationHistory, clearSelectedConversationHistory } = useConversationHistory({ activeConversationId, activeConversationIdRef, conversations, historyActionBusy, refreshConversations, onHistoryCleared: (id) => {
@@ -2563,6 +2565,7 @@ export default function AuthedApp({
         {activePost && (
           <FeedPostDetail
           activePost={activePost}
+          pageMode={tab === "feed" && feedRoutePostId > 0}
           onRepostChanged={refreshAfterRepost}
           onShareToChat={setPostLinkToSend}
           onOpenOriginal={openFeedPostDetails}
@@ -2589,7 +2592,7 @@ export default function AuthedApp({
         )}
 
         </>,
-        feed: (<FeedSection
+        feed: (feedRoutePostId > 0 ? (!activePost ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6"><button type="button" onClick={closeFeedPostDetails} className="rounded-lg border border-border px-4 py-2">{uiBundle["copy.common.close"]}</button></div> : null) : <FeedSection
           activePostId={activePostId}
           activeStoryId={activeStoryId}
           actOnFriend={actOnFriend}

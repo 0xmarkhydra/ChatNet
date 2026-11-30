@@ -1,4 +1,11 @@
 export default {
+  "feed.showMoreReplies": "답글 표시",
+  "feed.threadAuthor": "작성자",
+  "feed.viewActivity": "활동 보기",
+  "feed.translateComment": "번역",
+  "feed.forYou": "추천",
+  "feed.following": "팔로잉",
+  "feed.threadPrompt": "새로운 소식이 있나요?",
   "feed.hideReplies": "답글 {count}개 숨기기",
   "feed.seeMoreComments": "댓글 더 보기",
   "feed.viewReplies": "답글 {count}개 보기",

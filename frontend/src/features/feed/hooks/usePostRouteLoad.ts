@@ -18,12 +18,13 @@ type Options = {
   setPosts: Dispatch<SetStateAction<Post[]>>
   setActivePostId?: Dispatch<SetStateAction<number | null>>
   onError: (message: string) => void
+  patchRef?: RefObject<((id: number, update: (post: Post) => Post) => void) | null>
 }
 
 /** Load a shared post URL without leaking late responses into another login visit. */
 export function usePostRouteLoad({
   sessionId, sessionToken, sessionRef, tab, routeSearch, routePostId, request,
-  setTab, setPosts, setActivePostId, onError,
+  setTab, setPosts, setActivePostId, onError, patchRef,
 }: Options) {
   const callbacks = useLatest({ request, setTab, setPosts, setActivePostId, onError })
   // A deep-linked post may be absent from the current Feed page; keep it outside
@@ -64,6 +65,12 @@ export function usePostRouteLoad({
       })
     return () => { cancelled = true }
   }, [sessionId, sessionToken, sessionRef, tab, routeSearch, routePostId, callbacks])
+
+  useEffect(() => {
+    if (!patchRef) return
+    patchRef.current = (id, update) => setLoaded(current => current?.sessionId === sessionId && current.post.id === id ? { ...current, post: update(current.post) } : current)
+    return () => { patchRef.current = null }
+  }, [patchRef, sessionId])
 
   const currentId = routePostId ?? Number(new URLSearchParams(routeSearch).get('post'))
   return loaded?.sessionId === sessionId && loaded.post.id === currentId ? loaded.post : null

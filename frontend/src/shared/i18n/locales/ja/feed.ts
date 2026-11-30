@@ -1,4 +1,11 @@
 export default {
+  "feed.showMoreReplies": "返信を表示",
+  "feed.threadAuthor": "投稿者",
+  "feed.viewActivity": "アクティビティを見る",
+  "feed.translateComment": "翻訳",
+  "feed.forYou": "おすすめ",
+  "feed.following": "フォロー中",
+  "feed.threadPrompt": "最近どう？",
   "feed.hideReplies": "{count} 件の返信を非表示",
   "feed.seeMoreComments": "コメントをもっと見る",
   "feed.viewReplies": "{count} 件の返信を見る",

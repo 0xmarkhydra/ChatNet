@@ -11,9 +11,9 @@ const DropdownMenuSeparator = ({ className, ...props }: React.ComponentProps<typ
   <DropdownPrimitive.Separator data-slot="dropdown-menu-separator" className={cn("-mx-1 my-1 h-px bg-border", className)} {...props} />
 );
 
-function DropdownMenuContent({ className, sideOffset = 6, ...props }: React.ComponentProps<typeof DropdownPrimitive.Content>) {
+function DropdownMenuContent({ className, sideOffset = 6, container, ...props }: React.ComponentProps<typeof DropdownPrimitive.Content> & { container?: HTMLElement | null }) {
   return (
-    <DropdownPrimitive.Portal>
+    <DropdownPrimitive.Portal container={container}>
       <DropdownPrimitive.Content
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}

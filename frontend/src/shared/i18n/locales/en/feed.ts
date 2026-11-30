@@ -1,4 +1,11 @@
 export default {
+  "feed.showMoreReplies": "Show replies",
+  "feed.threadAuthor": "Author",
+  "feed.viewActivity": "View activity",
+  "feed.translateComment": "Translate",
+  "feed.forYou": "For you",
+  "feed.following": "Following",
+  "feed.threadPrompt": "What's new?",
   "feed.hideReplies": "Hide {count} replies",
   "feed.seeMoreComments": "View more comments",
   "feed.viewReplies": "View {count} replies",

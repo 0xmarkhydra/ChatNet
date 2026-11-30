@@ -1,17 +1,19 @@
 import { useUiTranslation, useUiLocale, formatUiNumber } from '@/shared/i18n/locale'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Copy, Forward, MessageCircle, Quote, Repeat2, Share } from 'lucide-react'
+import { Copy, Forward, MessageCircle, Quote, Repeat2, Send, Share } from 'lucide-react'
 import { Button } from '../../../shared/ui/button'
 import type { ApiRequest } from '../../../shared/types/api'
 import { publishRepost, undoRepost } from '../api/posts'
 import { postShareUrl } from '../utils/postSharing'
 import type { Post } from '../types'
 import { postActionClassName } from './postCardStyles'
-import { compactPostActionClassName, formatPostActionCount } from './postCompactActions'
+import { compactPostActionClassName, formatPostActionCount, threadPostActionClassName } from './postCompactActions'
 
 type Props = {
   post: Post
   compact?: boolean
+  thread?: boolean
+  mode?: 'combined' | 'repost' | 'share'
   request: ApiRequest
   onUpdated: (post: Post) => void
   onRemoved?: (id: number) => void
@@ -20,7 +22,7 @@ type Props = {
   onFeedback: (message: string, kind?: 'success' | 'error') => void
 }
 
-export default function FeedRepostAction({ post, request, onUpdated, onRemoved, onChanged, onFeedback, onShareToChat, compact = false }: Props) {
+export default function FeedRepostAction({ post, request, onUpdated, onRemoved, onChanged, onFeedback, onShareToChat, compact = false, thread = false, mode = 'combined' }: Props) {
   const trUi = useUiTranslation()
   const locale = useUiLocale()
 
@@ -86,16 +88,17 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
     }
   }
 
+  if (mode === "repost" && !canRepost) return null
   return <>
-    <button type="button" className={`feed-share-action feed-repost-action ${compact ? compactPostActionClassName : postActionClassName} data-[reposted=true]:text-primary!`} data-reposted={Boolean(removedId)} aria-haspopup="dialog"
-      aria-expanded={open} aria-label={trUi("feed.sharePost")} onClick={() => { setError(''); setQuote(false); setOpen(true) }}>
-      {compact ? <Forward size={18} aria-hidden="true" /> : <Share size={18} aria-hidden="true" />}{(!compact || Boolean(post.repostCount)) && <span>{compact ? formatPostActionCount(post.repostCount ?? 0, locale) : trUi("common.share")}</span>}
+    <button type="button" className={`feed-share-action feed-repost-action ${thread ? `${threadPostActionClassName} text-muted-foreground!` : compact ? compactPostActionClassName : postActionClassName} data-[reposted=true]:text-primary!`} data-reposted={mode !== 'share' && Boolean(removedId)} aria-haspopup="dialog"
+      aria-expanded={open} aria-label={trUi(mode === "repost" ? "feed.repostNow" : "feed.sharePost")} onClick={() => { setError(''); setQuote(false); setOpen(true) }}>
+      {mode === "repost" ? <Repeat2 size={18} aria-hidden="true" /> : mode === "share" ? <Send size={18} aria-hidden="true" /> : compact ? <Forward size={18} aria-hidden="true" /> : <Share size={18} aria-hidden="true" />}{mode !== "share" && (!compact || Boolean(post.repostCount)) && <span>{compact ? formatPostActionCount(post.repostCount ?? 0, locale) : trUi("common.share")}</span>}
     </button>
     {open && <dialog ref={dialog} aria-labelledby={title} aria-busy={busy}
       className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-auto rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xl backdrop:bg-black/50"
       onCancel={(event) => { event.preventDefault(); if (!busy) setOpen(false) }}>
       <div className="grid gap-3">
-        <h2 id={title} className="text-lg font-semibold">{quote ? trUi("feed.repostWithText") : trUi("feed.sharePost")}</h2>
+        <h2 id={title} className="text-lg font-semibold">{quote ? trUi("feed.repostWithText") : trUi(mode === "repost" ? "feed.repostNow" : "feed.sharePost")}</h2>
         {quote ? <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); if (count > 0 && count <= 5000) void submit('quote') }}>
           <label className="grid gap-2">{trUi('feed.quoteOpinion')}
             <textarea className="min-h-24 w-full resize-y rounded-lg border border-border bg-background p-3 text-foreground"
@@ -104,19 +107,19 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
           <span className="text-sm text-muted-foreground">{formatUiNumber(count, locale)} / {formatUiNumber(5000, locale)}</span>
           <Button type="submit" disabled={busy || count === 0 || count > 5000}>{trUi('feed.publishQuote')}</Button>
         </form> : <>
-          {canRepost && <>
+          {mode !== "share" && canRepost && <>
             <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(removedId ? 'undo' : 'quick')}>
               <Repeat2 aria-hidden="true" />{trUi(removedId ? 'feed.undoRepost' : 'feed.repostNow')}
             </Button>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setQuote(true)}>
               <Quote aria-hidden="true" />{trUi("feed.repostWithText")}</Button>
           </>}
-          {onShareToChat && post.visibility !== 'private' && <Button type="button" variant="outline" disabled={busy}
+          {mode !== "repost" && onShareToChat && post.visibility !== 'private' && <Button type="button" variant="outline" disabled={busy}
             onClick={() => { setOpen(false); onShareToChat(link()) }}>
             <MessageCircle aria-hidden="true" />{trUi('feed.shareToChat')}
           </Button>}
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void copyLink()}>
-            <Copy aria-hidden="true" />{trUi("feed.copyLink")}</Button>
+          {mode !== "repost" && <Button type="button" variant="outline" disabled={busy} onClick={() => void copyLink()}>
+            <Copy aria-hidden="true" />{trUi("feed.copyLink")}</Button>}
         </>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
         <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>{trUi("common.cancel")}</Button>

@@ -1,13 +1,13 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 /** Shared placeholder for first-page Feed loading, never for pagination. */
-export default function FeedPostsFallback() {
+export default function FeedPostsFallback({ layout = 'classic' }: { layout?: 'classic' | 'thread' } = {}) {
   const trUi = useUiTranslation()
   return (
-    <div className="feed-posts-loading grid gap-ui-3" role="status" aria-live="polite" aria-label={trUi("common.ui.loadingPosts")}>
+    <div className={layout === "thread" ? "grid gap-0" : "feed-posts-loading grid gap-ui-3"} role="status" aria-live="polite" aria-label={trUi("common.ui.loadingPosts")}>
       <span className="sr-only">{trUi("common.ui.loadingPostsDots")}</span>
       {[0, 1].map(item => (
         <div key={item} aria-hidden="true"
-          className="rounded-ui-lg border border-border bg-card p-ui-4 motion-safe:animate-pulse">
+          className={layout === "thread" ? "border-b border-border-subtle bg-card p-4 motion-safe:animate-pulse" : "rounded-ui-lg border border-border bg-card p-ui-4 motion-safe:animate-pulse"}>
           <div className="flex items-center gap-ui-3">
             <div className="size-control-touch shrink-0 rounded-full bg-muted" />
             <div className="flex flex-1 flex-col gap-ui-2">
