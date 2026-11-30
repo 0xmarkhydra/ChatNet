@@ -2,6 +2,8 @@ export default {
   "feed.hideReplies": "Ẩn {count} câu trả lời",
   "feed.seeMoreComments": "Xem thêm bình luận",
   "feed.viewReplies": "Xem {count} câu trả lời",
+  "feed.commentAs": "Bình luận dưới tên {name}",
+  "feed.replyAs": "Trả lời với vai trò {name}",
   "feed.comment": "Bình luận",
   "feed.post": "Bài viết",
   "feed.publish": "Đăng bài",

@@ -2,6 +2,8 @@ export default {
   "feed.hideReplies": "{count} 件の返信を非表示",
   "feed.seeMoreComments": "コメントをもっと見る",
   "feed.viewReplies": "{count} 件の返信を見る",
+  "feed.commentAs": "{name} としてコメント",
+  "feed.replyAs": "{name} として返信",
   "feed.comment": "コメント",
   "feed.post": "投稿",
   "feed.publish": "投稿する",

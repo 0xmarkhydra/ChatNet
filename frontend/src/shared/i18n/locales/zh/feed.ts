@@ -2,6 +2,8 @@ export default {
   "feed.hideReplies": "隐藏 {count} 条回复",
   "feed.seeMoreComments": "查看更多评论",
   "feed.viewReplies": "查看 {count} 条回复",
+  "feed.commentAs": "以 {name} 的身份评论",
+  "feed.replyAs": "以 {name} 的身份回复",
   "feed.comment": "评论",
   "feed.post": "帖子",
   "feed.publish": "发布",

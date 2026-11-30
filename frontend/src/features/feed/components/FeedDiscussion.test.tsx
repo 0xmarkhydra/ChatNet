@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { CommentComposerTarget } from './commentComposerTarget'
+import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
-import { FeedDiscussion, FeedText } from './FeedDiscussion'
+import { FeedDiscussion, FeedText, type DiscussionDraft } from './FeedDiscussion'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -78,7 +79,7 @@ it('keeps a direct comment composer visible without rendering the comment thread
     const avatar = container.querySelector('.feed-comment-composer-avatar')
     const textarea = container.querySelector('textarea')
     expect(avatar).not.toBeNull()
-    expect(avatar?.parentElement).toBe(textarea?.parentElement?.parentElement)
+    expect(avatar?.parentElement).toBe(textarea?.closest('.feed-comment-compose'))
   } finally {
     act(() => root.unmount())
   }
@@ -189,15 +190,179 @@ it('previews only the newest accepted friend root comment and keeps the reply an
     act(() => buttons[0].click())
     expect(onOpenPost).toHaveBeenCalledTimes(1)
     act(() => buttons.find(button => button.textContent === 'Xem 1 câu trả lời')!.click())
-    expect(onOpenPost).toHaveBeenCalledTimes(1)
-    expect(preview.textContent).toContain('Nested reply')
-    const collapse = Array.from(preview.querySelectorAll('button')).find(button => button.textContent === 'Ẩn 1 câu trả lời')!
-    expect(collapse.getAttribute('aria-expanded')).toBe('true')
-    act(() => collapse.click())
+    expect(onOpenPost).toHaveBeenLastCalledWith(2)
     expect(preview.textContent).not.toContain('Nested reply')
     act(() => buttons.find(button => button.getAttribute('aria-pressed') === 'false')!.click())
     expect(onLike).toHaveBeenCalledWith(2, true)
     act(() => buttons.find(button => button.textContent === 'Trả lời')!.click())
     expect(updateEditor).toHaveBeenCalledWith({ drafts: {}, replyTo: comments[1] })
   } finally { act(() => root.unmount()) }
+})
+
+it('shows pending own comments above the inline composer, then the confirmed comment without duplication', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const noop = async () => {}
+  const pending = { id: -1, author: 'me', authorDisplayName: 'My Name', content: 'New comment', createdAt: '2026-11-30T10:00:00Z' }
+  const confirmed = { ...pending, id: 9 }
+  const render = (comments: typeof confirmed[], sending?: typeof pending) => act(() => root.render(
+    <FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page" showComments={false}
+      comments={comments} pending={sending} editor={{ drafts: {}, replyTo: null, sending: Boolean(sending) }}
+      updateEditor={vi.fn()} submit={noop} onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />
+  ))
+  try {
+    render([], pending)
+    const row = container.querySelector('[data-slot="pending-comment"]')!
+    expect(row.textContent).toContain('New comment')
+    expect(row.textContent).toContain('Đang đăng...')
+    expect(row.compareDocumentPosition(container.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    render([confirmed], pending)
+    expect(container.querySelector('[data-slot="pending-comment"]')).toBeNull()
+    expect(container.querySelector('[data-slot="own-comment-preview"]')?.textContent).toContain('New comment')
+    render([confirmed])
+    expect(container.querySelectorAll('[data-slot="own-comment-preview"] li')).toHaveLength(1)
+    expect(container.textContent).not.toContain('Đang đăng...')
+  } finally { act(() => root.unmount()) }
+})
+
+it('places the reply editor immediately inside the selected comment and shows compact time beside the author', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-11-30T10:04:00Z'))
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const comment = { id: 1, author: 'me', authorDisplayName: 'My Name', content: 'Comment', createdAt: '2026-11-30T10:00:00Z' }
+  const noop = async () => {}
+  const updateEditor = vi.fn()
+  try {
+    act(() => root.render(<FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page" showComments={false}
+      comments={[comment]} editor={{ drafts: {}, replyTo: comment }} updateEditor={updateEditor} submit={noop}
+      onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />))
+    const row = container.querySelector('[data-comment-id="1"]')!
+    expect(row.querySelector('time')?.textContent).toBe('4 phút')
+    expect(row.querySelector('time')?.parentElement?.textContent).toContain('My Name')
+    const input = row.closest('[data-slot="comment-thread"]')!.querySelector<HTMLTextAreaElement>('[data-slot="reply-composer"] textarea')!
+    expect(input.placeholder).toBe('Trả lời với vai trò My Name')
+    expect(document.activeElement).toBe(input)
+    expect(container.querySelectorAll('form')).toHaveLength(1)
+    act(() => [...row.closest('[data-slot="comment-thread"]')!.querySelectorAll('button')].find(button => button.textContent === 'Hủy')!.click())
+    expect(updateEditor).toHaveBeenCalledWith({ drafts: {}, replyTo: null })
+  } finally { act(() => root.unmount()); container.remove(); vi.restoreAllMocks() }
+})
+
+it('initially shows one root and keeps pending and confirmed replies nested above their thread composer', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const noop = async () => {}
+  const createdAt = '2026-11-30T10:00:00Z'
+  const first = { id: 1, author: 'me', content: 'Other root', createdAt }
+  const second = { id: 2, author: 'me', content: 'Selected root', createdAt }
+  const reply = { id: 3, parentId: 2, author: 'me', content: 'Existing reply', createdAt }
+  const pending = { id: -1, parentId: 2, author: 'me', content: 'New reply', createdAt }
+  const confirmed = { ...pending, id: 4 }
+  const onOpenPost = vi.fn()
+  const render = (comments: import('./FeedDiscussion').FeedComment[], active: boolean, sending?: typeof pending) => act(() => root.render(
+    <FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page" showComments={false}
+      friendUsernames={new Set()} onOpenPost={onOpenPost} comments={comments} pending={sending}
+      editor={{ drafts: {}, replyTo: active ? second : null, sending: Boolean(sending) }}
+      updateEditor={vi.fn()} submit={noop} onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />
+  ))
+  try {
+    render([first, second, reply], false)
+    expect(container.querySelectorAll('[data-slot="comment-thread"]')).toHaveLength(1)
+    expect(container.textContent).not.toContain('Other root')
+    expect(container.textContent).not.toContain('Existing reply')
+    expect(container.textContent).toContain('Xem thêm bình luận')
+    expect(container.textContent).toContain('Xem 1 câu trả lời')
+    render([first, second, reply], true, pending)
+    const thread = container.querySelector('[data-root-id="2"]')!
+    expect(thread.querySelector('[data-slot="comment-replies"]')?.textContent).toContain('Existing reply')
+    const pendingRow = thread.querySelector('[data-slot="pending-comment"]')!
+    expect(pendingRow.textContent).toContain('Đang đăng...')
+    expect(pendingRow.compareDocumentPosition(thread.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    render([first, second, reply, confirmed], true)
+    expect(thread.querySelector('[data-slot="pending-comment"]')).toBeNull()
+    expect(thread.querySelector('[data-slot="comment-replies"]')?.textContent).toContain('New reply')
+    expect(container.querySelectorAll('[data-slot="comment-thread"]')).toHaveLength(1)
+  } finally { act(() => root.unmount()) }
+})
+
+it('keeps comment options immediately after the timestamp and reveals them on hover or focus', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const noop = async () => {}
+  const comment = { id: 1, author: 'me', content: 'Comment', createdAt: '2026-11-30T10:00:00Z' }
+  try {
+    act(() => root.render(<FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page" showComments={false}
+      comments={[comment]} editor={{ drafts: {}, replyTo: null }} updateEditor={vi.fn()} submit={noop}
+      onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />))
+    const row = container.querySelector('[data-comment-id="1"]')!
+    const time = row.querySelector('time')!
+    const menu = time.nextElementSibling!
+    expect(menu.className).toContain('group-hover/comment:opacity-100')
+    expect(menu.className).toContain('group-focus-within/comment:opacity-100')
+    expect(menu.className).toContain('opacity-0')
+    expect(row.querySelector('.feed-comment-actions .feed-comment-menu')).toBeNull()
+    act(() => menu.querySelector('button')!.click())
+    expect(menu.className).not.toContain('opacity-0')
+    expect(menu.querySelector('button')?.getAttribute('aria-expanded')).toBe('true')
+  } finally { act(() => root.unmount()) }
+})
+
+it('prefills reply mentions once, blocks tag-only submission, preserves drafts and links the saved mention', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const container = document.createElement('div')
+  document.body.append(container)
+  const root = createRoot(container)
+  const submit = vi.fn(async () => {})
+  const open = vi.fn()
+  const noop = async () => {}
+  const createdAt = '2026-11-30T10:00:00Z'
+  const parent = { id: 1, author: 'alice', authorDisplayName: 'Alice Nguyen', content: 'Hi', createdAt }
+  const own = { id: 2, author: 'me', content: 'Own', createdAt }
+  const saved = { id: 3, parentId: 1, author: 'bob', content: '@alice Thanks', createdAt }
+  function Harness() {
+    const [editor, updateEditor] = useState<DiscussionDraft>({ drafts: {}, replyTo: null })
+    return <FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page"
+      comments={[parent, own, saved]} editor={editor} updateEditor={updateEditor} submit={submit}
+      onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={open} />
+  }
+  const reply = (id: number) => act(() => container.querySelector<HTMLButtonElement>(`[data-comment-id="${id}"] button[aria-label^="Trả lời"]`)!.click())
+  const input = () => container.querySelector<HTMLTextAreaElement>('textarea')!
+  const form = () => input().closest('form')!
+  const change = (value: string) => act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input(), value)
+    input().dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  try {
+    act(() => root.render(<Harness />))
+    reply(1)
+    expect(input().value).toBe('')
+    expect(container.querySelector('[data-slot="reply-mention"]')?.textContent).toBe('Alice Nguyen')
+    expect(container.querySelector('[data-slot="reply-mention"]')?.className).toContain('font-bold!')
+    expect(container.querySelector('[data-slot="reply-mention"]')?.className).toContain('flex-none!')
+    expect(container.querySelector('[data-slot="reply-mention"]')?.className).toContain('leading-normal!')
+    expect(container.querySelector('[data-slot="reply-mention"]')?.className).toContain('whitespace-normal!')
+    expect(input().selectionStart).toBe(0)
+    expect(form().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
+    change('Hello')
+    reply(2)
+    expect(input().value).toBe('')
+    reply(1)
+    expect(input().value).toBe('Hello')
+    await act(async () => { form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+    expect(submit).toHaveBeenCalledWith('@alice Hello', 1)
+    const mention = container.querySelector<HTMLButtonElement>('[data-comment-id="3"] .feed-text button')!
+    expect(mention.textContent).toBe('Alice Nguyen')
+    act(() => mention.click())
+    expect(open).toHaveBeenCalledWith('alice')
+  } finally { act(() => root.unmount()); container.remove() }
 })

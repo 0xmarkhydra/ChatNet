@@ -49,7 +49,7 @@ export function PostCardHeader({
           </div>
           {post.repostKind && <span className="block text-sm text-muted-foreground">{trUi(post.repostKind === 'quick' ? 'feed.reposted' : 'feed.quoted')}</span>}
           <small className="block! text-xs! text-[#7889aa]!">
-            <button type="button" className="feed-post-open-date" aria-label={trUi("common.ui.openPost")} onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>
+            <button type="button" className="feed-post-open-date inline! min-h-0! border-0! bg-none! bg-transparent! p-0! text-inherit hover:underline" aria-label={trUi("common.ui.openPost")} onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>
             {' · '}{post.visibility === 'private' ? trUi("profile.onlyMe") : post.visibility === 'friends' ? trUi("contacts.friends") : trUi("common.public")}
           </small>
           {post.visibility === 'public' && post.publishLocation && <PostLocationTag post={post} />}
@@ -103,7 +103,7 @@ export function PostCardToolbar({
   const locale = useUiLocale()
   return (
     <>
-      <div data-slot="post-compact-actions" className="flex w-full min-w-0 flex-nowrap items-center gap-x-2 gap-y-0 px-3! app-desktop:gap-x-4 app-desktop:px-4!">
+      <div data-slot="post-compact-actions" className="flex w-full min-w-0 flex-nowrap items-center gap-x-0 gap-y-0 pl-0! pr-3! app-desktop:pr-4!">
         <FeedLikeButton post={post} busy={busy} count={post.likes ?? 0} onLike={(emoji) => void like(post, emoji)} />
         <button type="button" className={`post-detail-trigger ${compactPostActionClassName}`}
           aria-label={trUi("common.ui.openPostComment")} onClick={openPost}>
@@ -114,7 +114,7 @@ export function PostCardToolbar({
         <PostReactionSummary post={post} onReactionUsers={onReactionUsers} />
       </div>
       {discussion && (
-        <section className="feed-inline-comments border-0! pt-0! pb-2" aria-label={trUi("common.ui.commentField")}>
+        <section className="feed-inline-comments min-w-0 border-0! pt-2! pb-2" aria-label={trUi("common.ui.commentField")}>
           {discussion}
         </section>
       )}
