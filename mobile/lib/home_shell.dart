@@ -242,6 +242,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             newFriendRequest: newFriendRequest,
             onScanQr: () => _showQr(initialScan: true),
             onShowQr: () => _showQr(),
+            onOpenSettings: () {
+              _select(SocoTab.profile.index);
+              setState(() => profileSettingsRequest++);
+            },
           )
         else
           const SizedBox.shrink(),
