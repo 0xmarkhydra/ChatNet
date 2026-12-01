@@ -29,7 +29,7 @@ export default function ConversationList({ activeConversationId, actOnFriend, be
                   </button>
                 </div>
                 {searchInConversationList ? quickSearchControl : (
-                  <label className="social-chat-list-search">
+                  <label className="social-chat-list-search app-mobile:hidden!">
                     <Search size={19} aria-hidden="true" />
                     <input type="search" value={chatListQuery} onChange={(event) => setChatListQuery(event.target.value)}
                       maxLength={120} placeholder={trUi("chat.searchConversationsFull")}

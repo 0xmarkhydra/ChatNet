@@ -649,6 +649,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
         final navLeft = (24 - safeInsets.left).clamp(0.0, 24.0).toDouble();
         final navRight = (24 - safeInsets.right).clamp(0.0, 24.0).toDouble();
+        final chromeDuration =
+            compact && !MediaQuery.disableAnimationsOf(context)
+            ? const Duration(milliseconds: 290)
+            : Duration.zero;
         final hideBottomNav =
             compact && conversationOpen && tab == SocoTab.chat;
         return Scaffold(
@@ -685,35 +689,22 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                                   conversationOpen))
                             AnimatedContainer(
                               key: const ValueKey('mobile-header-slot'),
-                              duration: compact
-                                  ? const Duration(milliseconds: 290)
-                                  : Duration.zero,
+                              duration: chromeDuration,
                               curve: Curves.easeOutCubic,
                               height: compact
                                   ? (_scrollChrome.hidden ? 0 : 52)
                                   : 76,
                               child: ClipRect(
-                                child: Align(
-                                  alignment: Alignment.topCenter,
+                                child: OverflowBox(
+                                  alignment: Alignment.bottomCenter,
+                                  minHeight: compact ? 52 : 76,
+                                  maxHeight: compact ? 52 : 76,
                                   child: IgnorePointer(
                                     ignoring: compact && _scrollChrome.hidden,
-                                    child: AnimatedSlide(
-                                      duration: const Duration(
-                                        milliseconds: 290,
-                                      ),
-                                      curve: Curves.easeOutCubic,
-                                      offset: compact && _scrollChrome.hidden
-                                          ? const Offset(0, -1)
-                                          : Offset.zero,
-                                      child: AnimatedOpacity(
-                                        duration: const Duration(
-                                          milliseconds: 240,
-                                        ),
-                                        opacity: compact && _scrollChrome.hidden
-                                            ? 0
-                                            : 1,
-                                        child: _header(compact),
-                                      ),
+                                    child: ExcludeSemantics(
+                                      excluding:
+                                          compact && _scrollChrome.hidden,
+                                      child: _header(compact),
                                     ),
                                   ),
                                 ),
@@ -739,16 +730,23 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             _bottomNavigation(compact),
                         ],
                       ),
-                      // Keep the floating dock fixed while page content scrolls,
-                      // matching the PWA. Respect physical display cutouts and
-                      // gesture insets without reducing the visible outer gap.
+                      // Move the dock with the shared header visibility state.
+                      // Keep it mounted to preserve tab and animation state.
                       if (compact && !hideBottomNav)
-                        Positioned(
-                          bottom: navBottom,
+                        AnimatedPositioned(
+                          duration: chromeDuration,
+                          curve: Curves.easeOutCubic,
+                          bottom: _scrollChrome.hidden ? -56 : navBottom,
                           left: navLeft,
                           right: navRight,
                           height: 56,
-                          child: _bottomNavigation(true),
+                          child: IgnorePointer(
+                            ignoring: _scrollChrome.hidden,
+                            child: ExcludeSemantics(
+                              excluding: _scrollChrome.hidden,
+                              child: _bottomNavigation(true),
+                            ),
+                          ),
                         ),
                     ],
                   ),

@@ -394,7 +394,7 @@ export default function AuthedApp({
   const {
     globalSearch, setGlobalSearch, chatListQuery, setChatListQuery,
     chatListFilter, setChatListFilter,
-    quickSearchOpen, setQuickSearchOpen, phoneSearchLayout, quickSearchAnchorRef,
+    quickSearchOpen, setQuickSearchOpen, quickSearchAnchorRef,
     chatSearchJump, setChatSearchJump, chatSearchJumpRevision,
     nextChatSearchJumpRevision, lastScrolledSearchJump,
   } = useAppChatSearchState();
@@ -1867,8 +1867,7 @@ export default function AuthedApp({
     />
   );
 
-  const searchInConversationList = phoneSearchLayout && tab === "chat" &&
-    desktopSection === null && translationSettingsConversationId === null;
+  const searchInConversationList = false;
   const showHeaderAccount =
     tab === "profile" ||
     tab === "feed" ||
@@ -1973,8 +1972,8 @@ export default function AuthedApp({
       // Search and mobile profile settings own their headers.
       header={visitorUsername || isSearchResultsRoute || tab === "market" || Boolean(mobileSettingsScope && mobileSettingsView) || (tab === "profile" && desktopProfileOverview && !profileEditorOpen) ? null : (
         <AppHeader
-          mobileSearchActions={tab !== "chat"}
-          className={`chatnet-appbar ${tab === "chat" && desktopSection === null && translationSettingsConversationId === null ? "mobile-chat-appbar" : ""} ${searchInConversationList ? "mobile-search-in-list" : ""} ${tab === "profile" || tab === "discover" ? "mobile-section-header" : ""}`}
+          mobileSearchActions
+          className={`chatnet-appbar ${tab === "profile" || tab === "discover" ? "mobile-section-header" : ""}`}
           start={
             <HeaderTitle
               tab={tab}
