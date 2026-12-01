@@ -569,8 +569,10 @@ void main() {
     api.messages[999] = [];
     await openMobile(tester, api);
 
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
     await tester.enterText(
-      find.byKey(const ValueKey('mobile-chat-search')),
+      find.byKey(const ValueKey('shell-global-search')),
       'Nhóm thảo luận cũ',
     );
     await tester.pumpAndSettle();
