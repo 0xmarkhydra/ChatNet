@@ -14,6 +14,7 @@ class ContactFriendProfileSheet extends StatelessWidget {
     required this.metadata,
     required this.api,
     required this.onMessage,
+    required this.onViewProfile,
     required this.onUpdateMetadata,
     required this.onUnfriend,
     required this.onBlock,
@@ -24,6 +25,7 @@ class ContactFriendProfileSheet extends StatelessWidget {
   final Json metadata;
   final Api api;
   final VoidCallback onMessage;
+  final VoidCallback onViewProfile;
   final Future<void> Function(String field) onUpdateMetadata;
   final Future<void> Function() onUnfriend;
   final Future<void> Function() onBlock;
@@ -45,73 +47,91 @@ class ContactFriendProfileSheet extends StatelessWidget {
       required IconData icon,
       required String tooltip,
       required VoidCallback? onTap,
-    }) => IconButton.filledTonal(
+    }) => IconButton(
       tooltip: tooltip,
       onPressed: onTap,
       style: IconButton.styleFrom(
-        minimumSize: const Size(46, 42),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        fixedSize: const Size(44, 44),
+        backgroundColor: icon == Icons.chat_bubble_outline_rounded
+            ? socoBlue
+            : const Color(0xFFEDF2FF),
+        foregroundColor: icon == Icons.chat_bubble_outline_rounded
+            ? Colors.white
+            : socoBlue,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
-      icon: Icon(icon, color: socoBlue),
+      icon: Icon(icon, size: 20),
     );
 
-    Widget option({
-      required String title,
-      required IconData icon,
-      required VoidCallback onTap,
-      bool danger = false,
-    }) => ListTile(
-      dense: true,
-      leading: Icon(icon, size: 20, color: danger ? Colors.red : socoBlue),
-      title: Text(
-        title,
-        style: TextStyle(color: danger ? Colors.red : socoText),
-      ),
-      onTap: onTap,
-    );
+    Widget option({required String title, required VoidCallback onTap}) =>
+        TextButton(
+          style: TextButton.styleFrom(
+            foregroundColor: const Color(0xFF7185A9),
+            minimumSize: const Size(0, 32),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+            textStyle: const TextStyle(fontSize: 11),
+          ),
+          onPressed: onTap,
+          child: Text(title),
+        );
 
-    return SafeArea(
-      top: false,
-      child: FractionallySizedBox(
-        heightFactor: .79,
+    return Dialog(
+      insetPadding: const EdgeInsets.all(16),
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ConstrainedBox(
+        key: const ValueKey('friend-profile-dialog'),
+        constraints: const BoxConstraints(maxWidth: 354),
         child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                const SizedBox(width: 16),
-                const Expanded(
-                  child: Text(
-                    'Thông tin bạn bè',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 17,
-                      color: socoNavy,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(13, 12, 13, 10),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'Thông tin bạn bè',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                        color: Color(0xFF182947),
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  key: const ValueKey('friend-profile-close'),
-                  tooltip: 'Đóng hồ sơ bạn bè',
-                  icon: const Icon(Icons.close_rounded),
-                  onPressed: () => Navigator.pop(context),
-                ),
-                const SizedBox(width: 8),
-              ],
+                  IconButton(
+                    key: const ValueKey('friend-profile-close'),
+                    tooltip: 'Đóng hồ sơ bạn bè',
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFFEEF2FA),
+                      foregroundColor: const Color(0xFF415679),
+                      fixedSize: const Size(32, 32),
+                      minimumSize: const Size(32, 32),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    icon: const Icon(Icons.close_rounded, size: 19),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
             ),
-            Expanded(
+            Flexible(
               child: ListView(
+                shrinkWrap: true,
                 key: const ValueKey('friend-profile-content'),
-                padding: const EdgeInsets.fromLTRB(18, 8, 18, 20),
+                padding: const EdgeInsets.fromLTRB(13, 0, 13, 15),
                 children: [
                   Container(
-                    height: 64,
+                    height: 80,
                     decoration: BoxDecoration(
                       gradient: socoGradient,
-                      borderRadius: BorderRadius.circular(15),
+                      borderRadius: BorderRadius.circular(11),
                     ),
                   ),
                   Transform.translate(
-                    offset: const Offset(0, -27),
+                    offset: const Offset(0, -29),
                     child: Column(
                       children: [
                         UserAvatar(
@@ -126,32 +146,31 @@ class ContactFriendProfileSheet extends StatelessWidget {
                           name,
                           style: const TextStyle(
                             color: socoNavy,
-                            fontSize: 18,
+                            fontSize: 17,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          person['blockedByOther'] == true
-                              ? 'Bạn đã bị chặn'
-                              : person['blockedByMe'] == true
-                              ? 'Bạn đã chặn người này'
-                              : person['online'] == true
-                              ? 'Đang hoạt động'
-                              : 'Ngoại tuyến',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: socoMuted,
+                          [
+                            person['blockedByOther'] == true
+                                ? 'Bạn đã bị chặn'
+                                : person['blockedByMe'] == true
+                                ? 'Bạn đã chặn người này'
+                                : person['online'] == true
+                                ? 'Đang hoạt động'
+                                : 'Ngoại tuyến',
+                            if (person['mutualGroups'] is num &&
+                                (person['mutualGroups'] as num) > 0)
+                              '${person['mutualGroups']} nhóm chung',
+                          ].join(' · '),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: person['online'] == true && !blocked
+                                ? const Color(0xFF00A86E)
+                                : const Color(0xFF798AAB),
                           ),
                         ),
-                        if (person['mutualGroups'] is num)
-                          Text(
-                            '${person['mutualGroups']} nhóm chung',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: socoMuted,
-                            ),
-                          ),
                         const SizedBox(height: 12),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -199,65 +218,101 @@ class ContactFriendProfileSheet extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Text(
-                    'Thông tin bạn bè',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: socoNavy,
+                  const Divider(color: Color(0xFFE7EDF7), height: 1),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Thông tin bạn bè',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                            color: Color(0xFF182947),
+                          ),
+                        ),
+                        const SizedBox(height: 9),
+                        _info(
+                          Icons.person_outline,
+                          '@${person['username'] ?? ''}',
+                        ),
+                        if (person['mutualGroups'] is num) ...[
+                          const SizedBox(height: 9),
+                          _info(
+                            Icons.people_outline,
+                            '${person['mutualGroups']} nhóm chung',
+                          ),
+                        ],
+                        if (note.isNotEmpty) ...[
+                          const SizedBox(height: 9),
+                          _info(Icons.favorite_border, note),
+                        ],
+                        const SizedBox(height: 9),
+                        InkWell(
+                          onTap: onViewProfile,
+                          child: _info(Icons.person_outline, 'Xem hồ sơ'),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  ListTile(
-                    leading: const Icon(Icons.person_outline_rounded),
-                    title: Text('@${person['username'] ?? ''}'),
-                    dense: true,
-                  ),
-                  if (note.isNotEmpty)
-                    ListTile(
-                      leading: const Icon(Icons.notes_outlined),
-                      title: Text(note),
-                      dense: true,
+                  Container(
+                    margin: const EdgeInsets.only(top: 10),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF5F7FB),
+                      borderRadius: BorderRadius.circular(13),
                     ),
-                  const Divider(),
-                  const Text(
-                    'Tùy chọn',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w800,
-                      color: socoNavy,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Row(
+                          children: [
+                            Icon(
+                              Icons.more_horiz,
+                              size: 20,
+                              color: Color(0xFF697EA4),
+                            ),
+                            SizedBox(width: 9),
+                            Text(
+                              'Tùy chọn',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            option(
+                              title: 'Đặt biệt danh',
+                              onTap: () => onUpdateMetadata('nickname'),
+                            ),
+                            option(
+                              title: favorite ? 'Bỏ yêu thích' : 'Ghim',
+                              onTap: () => onUpdateMetadata('favorite'),
+                            ),
+                            if (person['blockedByOther'] != true)
+                              option(
+                                title: person['blockedByMe'] == true
+                                    ? 'Bỏ chặn'
+                                    : 'Chặn',
+                                onTap: onBlock,
+                              ),
+                            option(title: 'Báo cáo', onTap: onReport),
+                            option(title: 'Hủy kết bạn', onTap: onUnfriend),
+                            option(
+                              title: 'Ghi chú riêng',
+                              onTap: () => onUpdateMetadata('note'),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ),
-                  option(
-                    title: 'Đặt biệt danh',
-                    icon: Icons.drive_file_rename_outline_rounded,
-                    onTap: () => onUpdateMetadata('nickname'),
-                  ),
-                  option(
-                    title: 'Ghi chú riêng',
-                    icon: Icons.note_alt_outlined,
-                    onTap: () => onUpdateMetadata('note'),
-                  ),
-                  option(
-                    title: favorite ? 'Bỏ yêu thích' : 'Ghim',
-                    icon: favorite ? Icons.favorite : Icons.favorite_border,
-                    onTap: () => onUpdateMetadata('favorite'),
-                  ),
-                  if (person['blockedByOther'] != true)
-                    option(
-                      title: person['blockedByMe'] == true ? 'Bỏ chặn' : 'Chặn',
-                      icon: Icons.block_outlined,
-                      onTap: onBlock,
-                      danger: person['blockedByMe'] != true,
-                    ),
-                  option(
-                    title: 'Báo cáo',
-                    icon: Icons.flag_outlined,
-                    onTap: onReport,
-                  ),
-                  option(
-                    title: 'Hủy kết bạn',
-                    icon: Icons.person_remove_outlined,
-                    onTap: onUnfriend,
-                    danger: true,
                   ),
                 ],
               ),
@@ -267,4 +322,17 @@ class ContactFriendProfileSheet extends StatelessWidget {
       ),
     );
   }
+
+  Widget _info(IconData icon, String label) => Row(
+    children: [
+      Icon(icon, size: 19, color: socoBlue),
+      const SizedBox(width: 8),
+      Expanded(
+        child: Text(
+          label,
+          style: const TextStyle(fontSize: 12, color: Color(0xFF30415F)),
+        ),
+      ),
+    ],
+  );
 }

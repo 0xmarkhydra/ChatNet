@@ -12,6 +12,7 @@ type Results = ComponentProps<typeof ChatQuickSearch>
 
 type Props = {
   tab: Tab
+  mobile?: { scope: string; query: string; onQuery: (value: string) => void; target?: "conversations" | "channels"; onOpen?: () => void; onClose?: () => void } | null
   anchorRef: RefObject<HTMLDivElement | null>
   friendQuery: string
   globalSearch: string
@@ -32,12 +33,27 @@ type Props = {
 
 /** Shared header search behavior, including route-aware chat and profile interactions. */
 export default function AppQuickSearch({
-  tab, anchorRef, friendQuery, globalSearch, conversationSearching,
+  tab, mobile, anchorRef, friendQuery, globalSearch, conversationSearching,
   quickSearchOpen, setQuickSearchOpen, setFriendQuery, setGlobalSearch,
   setTab, navigate, results, loading, error, retry, onContact, onHit,
 }: Props) {
   const trUi = useUiTranslation()
   const searchText = searchLabels(tab, trUi)
+  if (mobile === null) return null
+  if (mobile) return (
+    <HeaderSearch
+      key={mobile.scope}
+      anchorRef={anchorRef}
+      icon={<UiIcon name="search" size={27} />}
+      value={mobile.query}
+      maxLength={120}
+      placeholder={mobile.target === "channels" ? trUi("common.ui.findChannelPlaceholder") : tab === "chat" ? trUi("chat.searchConversations") : searchText.placeholder}
+      ariaLabel={mobile.target === "channels" ? trUi("common.ui.findChannel") : searchText.ariaLabel}
+      onChange={mobile.onQuery}
+      onMobileOpen={mobile.onOpen}
+      onMobileClose={mobile.onClose ?? (() => mobile.onQuery(''))}
+    />
+  )
   return (
     <HeaderSearch
       anchorRef={anchorRef}

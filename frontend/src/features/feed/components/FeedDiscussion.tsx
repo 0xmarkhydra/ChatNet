@@ -4,8 +4,10 @@ import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, use
 import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
 import { CommentComposerTarget } from './commentComposerTarget'
 import { SessionContext } from '../../../shared/context/SessionContext'
-import { createPortal } from 'react-dom'
-import { ChevronDown, Ellipsis, SendHorizontal, Heart, MessageCircle } from 'lucide-react'
+import { createPortal, flushSync } from 'react-dom'
+import { ChevronDown, Ellipsis, SendHorizontal, Heart, MessageCircle, Smile, Sticker, Image as ImageIcon } from 'lucide-react'
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '../../../shared/ui/dropdown-menu'
+import EmojiPicker from '../../../shared/ui/EmojiPicker'
 import { formatPostActionCount } from './postCompactActions'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { useLatest } from '../../../shared/hooks/useLatest'
@@ -254,6 +256,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   const error = editor.error || ''
   const busy = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  const [emojiOpen, setEmojiOpen] = useState(false)
   const draftKey = replyTo?.id ?? 0
   useLayoutEffect(() => {
     if (draftKey && input.current) {
@@ -323,7 +326,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   }
 
   function renderCommentTime(comment: FeedComment) {
-    return <><span aria-hidden="true" className="text-muted-foreground">·</span><time className="inline-flex items-center self-start text-sm! leading-5! text-muted-foreground font-normal" dateTime={comment.createdAt}
+    return <><span aria-hidden="true" className="text-muted-foreground">·</span><time className="inline-flex items-center self-start text-xs! leading-5! text-muted-foreground font-normal" dateTime={comment.createdAt}
       title={formatUiDate(comment.createdAt, locale, { dateStyle: 'medium', timeStyle: 'short' })}>{commentTime(comment.createdAt)}</time></>
   }
 
@@ -341,13 +344,13 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
         <div className="feed-comment-body min-w-0 flex-1">
           <div className="feed-comment-bubble w-full! min-w-0 max-w-full break-words bg-transparent! p-0! text-ui-body text-foreground">
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0 text-sm leading-5! [&>span]:leading-5!">
-            <strong className="inline-flex! items-baseline self-start m-0! p-0! font-medium! text-xs! leading-5!">
+            <strong className="inline-flex! items-baseline self-start m-0! p-0! font-semibold! text-sm! leading-5!">
               {comment.author ? (
-                <button type="button" className="visitor-name-link inline! h-auto! min-h-0! m-0! border-0! bg-transparent! p-0! font-medium! text-xs! leading-5! align-baseline!" onClick={() => onAuthorOpen(comment.author)}>{authorName}</button>
+                <button type="button" className="visitor-name-link inline! h-auto! min-h-0! m-0! border-0! bg-transparent! p-0! font-semibold! text-sm! leading-5! align-baseline!" onClick={() => onAuthorOpen(comment.author)}>{authorName}</button>
               ) : authorName}
             </strong>
             {renderCommentTime(comment)}
-            {threadLayout && postAuthor && comment.author === postAuthor && <span className="text-sm font-normal text-muted-foreground">· {trUi('feed.threadAuthor')}</span>}
+            {threadLayout && postAuthor && comment.author === postAuthor && <span className="text-xs font-normal text-muted-foreground">· {trUi('feed.threadAuthor')}</span>}
             <div className={`feed-comment-menu ml-auto inline-flex! h-5! self-start shrink-0 items-center ${commentOptionsId === comment.id ? "opacity-100" : "opacity-100 [@media(hover:hover)_and_(pointer:fine)]:opacity-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover/comment:opacity-100 group-focus-within/comment:opacity-100"} transition-opacity motion-reduce:transition-none`}>
               <button type="button" className="inline-flex! size-5! min-h-0! min-w-0! items-center justify-center rounded-full border-0! bg-transparent! p-0! text-muted-foreground! hover:bg-muted! focus-visible:outline-2 focus-visible:outline-ring" aria-label={trUi("common.ui.commentOptions")} aria-expanded={commentOptionsId === comment.id}
                 onClick={event => { optionsTrigger.current = event.currentTarget; setCommentOptionsId(current => current === comment.id ? null : comment.id) }}>
@@ -439,6 +442,17 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   const pendingComment = pending && !comments.some(comment => comment.id > 0 && comment.author === pending.author && comment.content === pending.content && (comment.parentId ?? null) === (pending.parentId ?? null) && Date.parse(comment.createdAt) >= Date.parse(pending.createdAt)) ? pending : undefined
   const ownName = userLabel(session?.user.displayName || comments.find(comment => comment.author === currentUser && comment.authorDisplayName)?.authorDisplayName || (pending?.author === currentUser ? pending.authorDisplayName : undefined), currentUser)
   const detailComposer = Boolean(composerTarget && !replyTo)
+  const insertCommentEmoji = (emoji: string) => {
+    const field = input.current
+    const start = field?.selectionStart ?? draft.length
+    const end = field?.selectionEnd ?? start
+    const value = draft.slice(0, start) + emoji + draft.slice(end)
+    if (value.length > 1000 - (replyTag ? replyTag.length + 1 : 0)) return
+    flushSync(() => updateEditor({ ...editor, drafts: { ...drafts, [draftKey]: value } }))
+    input.current?.focus()
+    input.current?.setSelectionRange(start + emoji.length, start + emoji.length)
+  }
+  const composerToolClass = 'static! inline-grid! size-8! min-h-0! min-w-0! shrink-0 place-items-center rounded-full border-0! bg-transparent! bg-none! p-0! text-muted-foreground! shadow-none! hover:text-foreground! focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40'
   const composer = (
       <form className={replyTo ? "feed-comment-form mt-2! min-w-0 border-0! bg-transparent! shadow-none! p-0!" : detailComposer ? "feed-comment-form m-0! border-0! bg-transparent! p-0!" : "feed-comment-form m-0! p-0!"} data-slot={replyTo ? 'reply-composer' : 'comment-composer'} onSubmit={(event) => { event.preventDefault(); void send() }}>
          <div className={detailComposer || (threadLayout && replyTo) ? "feed-comment-compose flex! min-w-0 items-center! gap-3! rounded-full border border-border-subtle bg-muted! p-1.5!" : inlineComposer || replyTo ? "feed-comment-compose flex! min-w-0 items-start! gap-2! bg-transparent! p-0!" : "feed-comment-compose"}>
@@ -457,6 +471,16 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
               }
             }} />
           </div>
+          {variant === 'post-page' && <div className="flex shrink-0 items-center gap-0" data-slot="comment-composer-tools">
+            <DropdownMenu modal={false} open={emojiOpen} onOpenChange={setEmojiOpen}>
+              <DropdownMenuTrigger asChild><button type="button" className={composerToolClass} disabled={sending} aria-label={trUi("common.ui.addEmoji")}><Smile size={18} aria-hidden="true" /></button></DropdownMenuTrigger>
+              <DropdownMenuContent container={modalContainer} align="end" side="top" className="w-72 max-w-[calc(100vw-24px)] p-0" onCloseAutoFocus={event => { event.preventDefault(); input.current?.focus() }}>
+                <EmojiPicker onSelect={emoji => { setEmojiOpen(false); insertCommentEmoji(emoji) }} />
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <button type="button" disabled className={composerToolClass} aria-label={trUi("chat.selectSticker")} title={trUi("chat.selectSticker")}><Sticker size={18} aria-hidden="true" /></button>
+            <button type="button" disabled className={composerToolClass} aria-label={trUi("common.ui.attachMedia")} title={trUi("common.ui.attachMedia")}><ImageIcon size={18} aria-hidden="true" /></button>
+          </div>}
           {replyTo && <div className="flex shrink-0 items-center justify-end gap-2">{!threadLayout && <button type="button" className="static! w-auto! min-w-0! border-0! bg-transparent! bg-none! shadow-none! h-auto! min-h-0! px-2! text-ui-label! text-muted-foreground!" disabled={sending} onClick={() => updateEditor({ drafts, replyTo: null })}>{trUi("common.cancel")}</button>}<button type="submit" className="static! size-9! min-h-9! min-w-9! border-0! bg-transparent! bg-none! shadow-none! text-primary! disabled:opacity-40" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}><SendHorizontal size={20} aria-hidden="true" /></button></div>}
           {detailComposer && <div className="flex shrink-0 items-center justify-end"><button type="submit" className="static! size-9! min-h-9! min-w-9! border-0! bg-transparent! bg-none! shadow-none! text-primary! disabled:text-muted-foreground!" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}><SendHorizontal size={20} aria-hidden="true" /></button></div>}
           {!replyTo && !detailComposer && <button className="grid size-9 shrink-0 place-items-center rounded-full border-0! bg-transparent! bg-none! p-0! text-primary! disabled:text-muted-foreground!" type="submit" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}>
@@ -488,6 +512,25 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
         </div>
       </div>
     )
+  }
+
+  // Animate the actual layout height so following threads move with the replies.
+  function animateReplyToggle(button: HTMLButtonElement, update: () => void) {
+    const thread = button.closest<HTMLElement>('[data-slot="comment-thread"]')
+    if (!thread || typeof thread.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      update()
+      return
+    }
+    const from = thread.getBoundingClientRect().height
+    thread.getAnimations().filter(animation => animation.id === 'comment-reply-height').forEach(animation => animation.cancel())
+    flushSync(update)
+    const to = thread.getBoundingClientRect().height
+    if (Math.abs(from - to) < 1) return
+    const animation = thread.animate(
+      [{ height: `${from}px`, overflow: 'clip' }, { height: `${to}px`, overflow: 'clip' }],
+      { duration: 260, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    )
+    animation.id = 'comment-reply-height'
   }
 
   const focusedThreadRef = useRef<HTMLDivElement>(null)
@@ -541,7 +584,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
             {hasComposer && <div className={branchClass(true)}>{composer}</div>}
             {replies.length > 1 && <div className="relative pt-2">
               {hidden.length > 0 && <span aria-hidden="true" className="pointer-events-none absolute left-4 top-0 h-2 border-l-2 border-border-subtle" />}
-              <button type="button" data-slot="reply-more" aria-expanded={showAll} onClick={toggleMore}
+              <button type="button" data-slot="reply-more" aria-expanded={showAll} onClick={event => animateReplyToggle(event.currentTarget, toggleMore)}
                 className="inline-flex! w-fit! min-h-7! items-center gap-2 rounded-full border-0! bg-transparent! px-0! py-1! text-ui-label! font-normal! text-muted-foreground! hover:underline">
                 {hidden.length > 0 && <span className="relative inline-flex shrink-0 items-center pl-1" aria-hidden="true">
                   <UserAvatar username={hidden[0].author} name={userLabel(hidden[0].authorDisplayName, hidden[0].author)} className="size-5! shrink-0! rounded-full!" />
@@ -558,7 +601,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
       <div ref={first.id === initialExpandedRoot ? focusedThreadRef : undefined} data-slot="comment-thread" data-root-id={first.id} className="grid min-w-0 gap-1">
         {renderComment(first)}
         <div className="ml-12 grid min-w-0 gap-2">
-          {replies.length > 0 && <button type="button" aria-expanded={expanded} onClick={toggle}
+          {replies.length > 0 && <button type="button" aria-expanded={expanded} onClick={event => animateReplyToggle(event.currentTarget, toggle)}
             className="w-fit! border-0! bg-transparent! p-0! text-ui-label! font-medium! text-muted-foreground! hover:underline">
             <span className="inline-flex items-center gap-2">
               <ChevronDown size={16} className={expanded ? 'rotate-180' : undefined} aria-hidden="true" />

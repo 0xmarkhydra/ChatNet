@@ -8,6 +8,7 @@ type Options = {
   friends: FriendConnection[]
   contactMetadata: Record<number, { nickname: string; note: string; favorite: boolean }>
   embeddedInCalls: boolean
+  localSearch?: boolean
   friendQuery: string
   directoryFilter: DirectoryFilter
   callConversations: Conversation[]
@@ -15,8 +16,8 @@ type Options = {
 
 const personName = (friend: FriendSearchResult) => friend.displayName || friend.username
 
-export function useContactDirectory({ friends, contactMetadata, embeddedInCalls, friendQuery, directoryFilter, callConversations }: Options) {
-  const query = embeddedInCalls ? friendQuery.trim().toLocaleLowerCase('vi-VN') : ''
+export function useContactDirectory({ friends, contactMetadata, embeddedInCalls, friendQuery, directoryFilter, callConversations, localSearch = false }: Options) {
+  const query = (embeddedInCalls || localSearch) ? friendQuery.trim().toLocaleLowerCase('vi-VN') : ''
   const visibleFriends = useMemo(() => {
     const items = [...friends].filter(friend => {
       const inFilter = directoryFilter === 'online' ? friend.online :

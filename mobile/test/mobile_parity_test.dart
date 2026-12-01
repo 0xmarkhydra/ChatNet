@@ -569,8 +569,10 @@ void main() {
     api.messages[999] = [];
     await openMobile(tester, api);
 
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
     await tester.enterText(
-      find.byKey(const ValueKey('mobile-chat-search')),
+      find.byKey(const ValueKey('shell-global-search')),
       'Nhóm thảo luận cũ',
     );
     await tester.pumpAndSettle();
@@ -863,6 +865,8 @@ void main() {
     await tester.tap(find.text('Linh Nguyễn').last);
     await tester.pumpAndSettle();
     expect(find.text('Thời lượng'), findsOneWidget);
-    expect(find.text('Gọi lại'), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-details-audio')), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-details-video')), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-details-chat')), findsOneWidget);
   });
 }

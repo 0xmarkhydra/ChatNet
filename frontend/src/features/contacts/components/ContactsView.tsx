@@ -19,6 +19,7 @@ type Props = {
   onScreenChange: (screen: FriendsScreen) => void
   friendQuery: string
   setFriendQuery: (value: string) => void
+  mobileSearch?: { query: string; onQuery: (value: string) => void }
   friendSearching: boolean
   friendSearchError: boolean
   setFriendSearchRetry: Dispatch<SetStateAction<number>>
@@ -59,7 +60,7 @@ const personName = (friend: FriendSearchResult) => friend.displayName || friend.
 const EMPTY_CALL_CONVERSATIONS: Conversation[] = []
 
 export default function ContactsView({
-  screen, onScreenChange, friendQuery, setFriendQuery, friendSearching, friendSearchError,
+  screen, onScreenChange, friendQuery, setFriendQuery, mobileSearch, friendSearching, friendSearchError,
   setFriendSearchRetry, contactSearchResults, friendRelationship, friendBusyIds, actOnFriend,
   setFriendMenuId, friendMenuId, blockContact, unblockContact, onOpenBlockedChat, reportContact, friendRequests, declineFriendRequest,
   friends, friendsLoading, friendsError, onRetryFriends, contactMetadata, openDirectByUsername, setFriendPreview, changePersonalContact,
@@ -77,9 +78,11 @@ export default function ContactsView({
   const modalCloseRef = useRef<HTMLButtonElement>(null)
   const modalRef = useRef<HTMLDivElement>(null)
   const selectedTriggerRef = useRef<HTMLButtonElement | null>(null)
-  const searching = !embeddedInCalls && Boolean(friendQuery.trim())
+  const searching = !mobileSearch && !embeddedInCalls && Boolean(friendQuery.trim())
+  const directoryQuery = mobileSearch?.query ?? friendQuery
+  const changeDirectoryQuery = mobileSearch?.onQuery ?? setFriendQuery
 
-  const { visibleFriends, callSections } = useContactDirectory({ friends, contactMetadata, embeddedInCalls, friendQuery, directoryFilter, callConversations })
+  const { visibleFriends, callSections } = useContactDirectory({ friends, contactMetadata, embeddedInCalls, friendQuery: directoryQuery, directoryFilter, callConversations, localSearch: Boolean(mobileSearch) })
   const selectedFriend = visibleFriends.find(friend => friend.id === selectedId) ?? visibleFriends[0] ?? null
   const modalFriend = visibleFriends.find(friend => friend.id === expandedFriendId) ?? null
   const modalOpen = isMobileLayout && !embeddedInCalls && screen === 'directory' && Boolean(modalFriend)
@@ -148,14 +151,15 @@ export default function ContactsView({
     if (!isBlocked(friend)) void openDirectByUsername(friend.username, 'audio')
   }
   const enterInvitations = () => {
-    setFriendQuery('')
+    changeDirectoryQuery('')
     onScreenChange('invitations')
   }
   const openSearch = () => {
-    setFriendQuery('')
+    changeDirectoryQuery('')
     onScreenChange('directory')
     window.requestAnimationFrame(() => {
-      (searchRef.current ?? document.querySelector<HTMLInputElement>('.call-center-directory-search input'))?.focus()
+      if (mobileSearch) document.querySelector<HTMLButtonElement>('.chatnet-appbar .appbar-mobile-search-trigger')?.click()
+      else (searchRef.current ?? document.querySelector<HTMLInputElement>('.call-center-directory-search input'))?.focus()
     })
   }
 
@@ -172,7 +176,7 @@ export default function ContactsView({
   )
 
   if (screen === 'overview' && !embeddedInCalls) return <ContactsOverview
-    friends={friends} friendRequests={friendRequests} suggestions={suggestions}
+    friends={friends} friendRequests={friendRequests} suggestions={suggestions} query={mobileSearch?.query}
     suggestionsLoading={suggestionsLoading} suggestionsError={suggestionsError}
     friendsLoading={friendsLoading} friendsError={friendsError}
     onRetryFriends={onRetryFriends} onRetrySuggestions={onRetrySuggestions}
@@ -186,11 +190,11 @@ export default function ContactsView({
       <div className={'fd-directory-layout' + (embeddedInCalls ? ' fd-list-only' : '')}>
         <div className="fd-directory-main">
       {!embeddedInCalls && <section className="fd-searchbar">
-        <label><Search size={22} aria-hidden="true"/>
-          <input ref={searchRef} type="search" value={friendQuery} onChange={event => setFriendQuery(event.target.value)}
+        {!mobileSearch && <label><Search size={22} aria-hidden="true"/>
+          <input ref={searchRef} type="search" value={directoryQuery} onChange={event => changeDirectoryQuery(event.target.value)}
             placeholder={trUi("common.ui.searchNamePhoneId")} aria-label={trUi("contacts.searchContacts")} />
-          {friendQuery && <button type="button" aria-label={trUi("common.clearSearch")} onClick={() => {setFriendQuery('');searchRef.current?.focus()}}><X size={17}/></button>}
-        </label>
+          {directoryQuery && <button type="button" aria-label={trUi("common.clearSearch")} onClick={() => {changeDirectoryQuery('');searchRef.current?.focus()}}><X size={17}/></button>}
+        </label>}
         <button type="button" className="fd-primary fd-add-new" onClick={enterInvitations} title={trUi("contacts.newFriends")}><Plus size={18}/>{trUi("contacts.newFriends")}</button>
       </section>}
         <section className="fd-card fd-list-card">
@@ -214,7 +218,7 @@ export default function ContactsView({
               <span ref={filterPillRef} className="sliding-pill contacts-filter-active-pill" aria-hidden="true" />
               {([['alphabetical','A – Z'],['online','contacts.online'],['favorites','contacts.favorites']] as const).map(([filter,label]) =>
                 <button ref={directoryFilter === filter ? filterActiveRef : undefined} type="button" key={filter} className={directoryFilter === filter ? 'active' : ''}
-                  aria-pressed={directoryFilter === filter} onClick={() => setDirectoryFilter(filter)}>{filter === 'alphabetical' ? label : trUi(label as 'contacts.online' | 'contacts.favorites')}</button>)}
+                  aria-pressed={directoryFilter === filter} onClick={() => { if (filter !== directoryFilter) mobileSearch?.onQuery(''); setDirectoryFilter(filter) }}>{filter === 'alphabetical' ? label : trUi(label as 'contacts.online' | 'contacts.favorites')}</button>)}
             </div>
             {friendsError && <div className="fd-sync-feedback" role="alert">
               <span>{friendsError}</span>
@@ -247,7 +251,7 @@ export default function ContactsView({
               </section>}
               </Fragment>)}
               {visibleFriends.length === 0 && !friendsError && (!embeddedInCalls || (callSections.groups.length === 0 && callSections.otherContacts.length === 0)) && <p className="fd-empty" role={friendsLoading ? 'status' : undefined}>
-                {friendsLoading ? trUi('contacts.loadingFriends') : friends.length ? trUi("chat.noFriends") : embeddedInCalls ? trUi('contacts.emptyDirectory') : trUi('contacts.emptyFriendsHint')}
+                {friendsLoading ? trUi('contacts.loadingFriends') : directoryQuery.trim() ? trUi('common.noMatching') : friends.length ? trUi("chat.noFriends") : embeddedInCalls ? trUi('contacts.emptyDirectory') : trUi('contacts.emptyFriendsHint')}
               </p>}
               {embeddedInCalls && <ContactCallConversationSection items={callSections.groups} label={trUi("chat.group")} onOpenCallChat={onOpenCallChat} />}
               {embeddedInCalls && <ContactCallConversationSection items={callSections.otherContacts} label={trUi("contacts.otherContacts")} onOpenCallChat={onOpenCallChat} />}
@@ -260,7 +264,7 @@ export default function ContactsView({
             <h2>{searching ? trUi('contacts.connectFriends') : trUi('contacts.noSelection')}</h2><p>{searching ? trUi('contacts.selectResult') : trUi('contacts.selectHint')}</p></div>}
         </section>}
       </div>
-    </> : <ContactInvitations friendRequests={friendRequests} friendBusyIds={friendBusyIds} actOnFriend={actOnFriend} declineFriendRequest={declineFriendRequest} connectionUrl={connectionUrl} onScanQr={onScanQr} onBack={() => { onScreenChange('directory'); setFriendQuery('') }} onSearch={openSearch} />}
+    </> : <ContactInvitations mobileSearch={mobileSearch} friendRequests={friendRequests} friendBusyIds={friendBusyIds} actOnFriend={actOnFriend} declineFriendRequest={declineFriendRequest} connectionUrl={connectionUrl} onScanQr={onScanQr} onBack={() => { onScreenChange('directory'); setFriendQuery('') }} onSearch={openSearch} />}
     {modalOpen && modalFriend && createPortal(
       <div className="friends-design-v2 fd-friend-modal-layer">
         <button className="fd-friend-modal-backdrop" type="button" aria-label={trUi("contacts.closeFriendInfo")} onClick={closeFriendModal} tabIndex={-1} />
