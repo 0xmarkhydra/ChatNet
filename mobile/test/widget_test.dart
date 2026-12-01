@@ -44,6 +44,10 @@ void main() {
 
     expect(find.byKey(const ValueKey('mobile-avatar-rail')), findsOneWidget);
     expect(find.byKey(const ValueKey('mobile-chat-search')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('mobile-chat-search'))),
+      const Size(306, 34),
+    );
     expect(find.byKey(const ValueKey('web-appbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
@@ -122,6 +126,10 @@ void main() {
     await tester.tap(find.text('SocCO Design Team').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('mobile-channel-search'))),
+      const Size(306, 34),
+    );
     await tester.tap(find.text('Thảo luận chung'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Sẵn sàng!'), findsOneWidget);
@@ -202,6 +210,21 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
     await tester.pumpAndSettle();
     expect(find.text('File phương tiện'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('chat-info-panel'))),
+      const Size(350, 844),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('chat-info-avatar'))),
+      const Size(92, 92),
+    );
+    expect(
+      find.byKey(const ValueKey('chat-info-shared-preview')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('chat-info-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-info-panel')), findsNothing);
   });
 
   testWidgets('message long press supports copy', (tester) async {
