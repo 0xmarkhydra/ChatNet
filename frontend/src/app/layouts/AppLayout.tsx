@@ -21,7 +21,7 @@ export default function AppLayout({ className, activeTab, sidebar, overlays, hea
   const visitorProfileRoute = useMatch("/users/:username");
   const shellRef = useMobileScrollChrome(activeTab);
   return (
-    <main className={className} ref={shellRef}>
+    <main className={`${className} app-mobile:[&>.chatnet-appbar]:mt-[calc(0px_-_var(--post-header-collapse,0px))]`} ref={shellRef}>
       {sidebar}
       {overlays}
       {!ownProfileRoute && !visitorProfileRoute && header}
