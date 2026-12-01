@@ -12,7 +12,7 @@ import FeedPostActions from './FeedPostActions'
 import PostExtrasView from './PostExtrasView'
 import { parsePostExtras } from '../utils/postExtras'
 import UserAvatar from '../../../shared/ui/UserAvatar'
-import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
+import PostMediaAttachments from './PostMediaAttachments'
 import { userLabel } from '../../../shared/utils/userLabel'
 import { API } from '../../../shared/lib/config'
 import type { ToastKind } from '../../../shared/utils/toast'
@@ -108,8 +108,8 @@ export default function PostCommentsPage({
                 <FeedText inlineTranslation={pageMode} api={API} token={token} target={targetLanguage} text={extras.caption} />
               </div>
             )}
-            {Boolean(post.attachments?.length) && (pageMode ? <MediaAttachmentsView viewerVariant="fullscreen" items={post.attachments} layout="carousel" deferVideo /> : (
-              <div className="post-comments-media min-w-0 [&_.media-attachments]:w-full [&_.media-attachments]:max-w-none [&_.media-attachments]:m-0! [&_img]:max-h-[65dvh] [&_video]:max-h-[65dvh] [&_img]:object-contain [&_video]:object-contain [&_.media-item]:rounded-none! [&_.media-image-button]:rounded-none! [&_img]:rounded-none! [&_video]:rounded-none!"><MediaAttachmentsView viewerVariant="fullscreen" items={post.attachments} /></div>
+            {Boolean(post.attachments?.length) && (pageMode ? <PostMediaAttachments post={post} layout="carousel" deferVideo /> : (
+              <div className="post-comments-media min-w-0 [&_.media-attachments]:w-full [&_.media-attachments]:max-w-none [&_.media-attachments]:m-0! [&_img]:max-h-[65dvh] [&_video]:max-h-[65dvh] [&_img]:object-contain [&_video]:object-contain [&_.media-item]:rounded-none! [&_.media-image-button]:rounded-none! [&_img]:rounded-none! [&_video]:rounded-none!"><PostMediaAttachments post={post} /></div>
             ))}
             {onOpenOriginal && <FeedRepostPreview post={post} onOpen={onOpenOriginal} />}
           </article>

@@ -142,7 +142,7 @@ function NearbyPostCard({ post }: { post: ExplorePost }) {
   const locale = useUiLocale()
   const navigate = useNavigate()
   const extras = parsePostExtras(post.content)
-  const postPath = feedPostPath(post.id)
+  const postPath = feedPostPath(post.id, post.author)
   const profilePath = (username: string) => '/users/' + encodeURIComponent(username)
 
   return <article className="grid min-w-0 gap-ui-3 overflow-hidden rounded-ui-lg border border-border bg-card p-ui-4 shadow-ui-sm">
