@@ -61,7 +61,7 @@ export function usePostSearch({
     SEARCH_PAGE_SIZE +
     (scope === "saved" ? "&scope=saved" : scope === "following" ? "&scope=following" : "") +
     "&q=" +
-    encodeURIComponent(normalizedQuery);
+    encodeURIComponent(normalizedQuery) + '&comments=preview';
 
   useEffect(() => {
     pagingController.current?.abort();

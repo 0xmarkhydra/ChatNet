@@ -115,7 +115,7 @@ export function PostCardToolbar({
         </button> : <FeedLikeButton post={post} busy={busy} count={post.likes ?? 0} onLike={(emoji) => void like(post, emoji)} />}
         <button type="button" className={`post-detail-trigger ${actionClass}`}
           aria-label={trUi("common.ui.openPostComment")} onClick={openPost}>
-          <MessageCircle size={18} aria-hidden="true" />{Boolean(post.comments?.length) && <span>{formatPostActionCount(post.comments.length, locale)}</span>}
+          <MessageCircle size={18} aria-hidden="true" />{Boolean(post.commentCount ?? post.comments?.length) && <span>{formatPostActionCount(post.commentCount ?? post.comments.length, locale)}</span>}
         </button>
         <FeedRepostAction compact thread={thread} mode={layout === 'thread' ? 'repost' : 'combined'} post={post} request={actions.apiFetch} onUpdated={actions.syncFeedPost} onRemoved={actions.removeFeedPost}
           onChanged={actions.onRepostChanged} onShareToChat={actions.onShareToChat} onFeedback={actions.setNotice} />

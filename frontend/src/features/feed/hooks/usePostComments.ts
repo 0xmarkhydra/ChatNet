@@ -43,6 +43,7 @@ export function usePostComments({
       method: "PATCH" | "DELETE",
       content?: string,
     ) {
+      const sessionId = session?.sessionId;
       const response = await changeComment(apiFetch, post.id, commentId, method, content);
       if (!response.ok) {
         const data = (await response.json().catch(() => ({}))) as {
@@ -51,11 +52,14 @@ export function usePostComments({
         throw new Error(data.error || "Không cập nhật được bình luận");
       }
       const updated = (await response.json()) as Post;
+      if (sessionRef.current?.sessionId !== sessionId) return;
       syncFeedPost(updated);
+      patchRoutedPost?.(post.id, () => updated);
       setNotice(
         method === "PATCH" ? "Đã sửa bình luận." : "Đã xóa bình luận.",
         "success",
       );
+      return updated.comments;
     }
   async function reportFeedComment(commentId: number, reason: string) {
       const response = await reportComment(apiFetch, commentId, reason);
@@ -93,26 +97,28 @@ export function usePostComments({
         setPosts((current) =>
           current.map((item) =>
             item.id === updated.id
-              ? { ...item, comments: updated.comments }
+              ? { ...item, comments: updated.comments, commentCount: updated.comments.length }
               : item,
           ),
         );
         setSavedPosts((current) =>
           current.map((item) =>
             item.id === updated.id
-              ? { ...item, comments: updated.comments }
+              ? { ...item, comments: updated.comments, commentCount: updated.comments.length }
               : item,
           ),
         );
         setProfilePosts((current) =>
           current.map((item) =>
             item.id === updated.id
-              ? { ...item, comments: updated.comments }
+              ? { ...item, comments: updated.comments, commentCount: updated.comments.length }
               : item,
           ),
         );
-        followingFeed.syncPost({ ...post, comments: updated.comments });
-        postSearch.syncPost({ ...post, comments: updated.comments });
+        followingFeed.syncPost({ ...post, comments: updated.comments, commentCount: updated.comments.length });
+        postSearch.syncPost({ ...post, comments: updated.comments, commentCount: updated.comments.length });
+        patchRoutedPost?.(post.id, current => ({ ...current, comments: updated.comments, commentCount: updated.comments.length }));
+        return updated.comments;
       } finally {
         if (sessionRef.current?.sessionId === sessionId) {
           ++feedRevisionRef.current;
@@ -153,6 +159,7 @@ export function usePostComments({
       followingFeed.patchPost(post.id, patch);
       postSearch.patchPost(post.id, patch);
       patchRoutedPost?.(post.id, patch);
+      return updated.comments;
     } finally {
       actionLocks.current.delete(key);
       if (sessionRef.current?.sessionId === sessionId) ++feedRevisionRef.current;

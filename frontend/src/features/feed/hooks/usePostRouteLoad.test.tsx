@@ -174,14 +174,14 @@ describe('deep-linked feed posts and account visits', () => {
     const app = setup()
     try {
       await app.render(account('A'), '?post=11', 'feed', 42)
-      expect(app.request).toHaveBeenCalledWith('/api/posts/42')
+      expect(app.request).toHaveBeenCalledWith('/api/posts/42?comments=none')
       await act(async () => {
         app.requests[0].resolve(Response.json({ id: 42 }))
         await Promise.resolve()
       })
       expect(app.host.textContent).toBe('|42|42')
       await app.render(account('A'), '?post=11', 'feed', 43)
-      expect(app.request).toHaveBeenCalledWith('/api/posts/43')
+      expect(app.request).toHaveBeenCalledWith('/api/posts/43?comments=none')
     } finally {
       await app.close()
     }
@@ -192,7 +192,7 @@ describe('deep-linked feed posts and account visits', () => {
     try {
       await app.render(account('A'), '?tab=feed&post=9', 'chat')
       expect(app.setTab).toHaveBeenCalledWith('feed')
-      expect(app.request).toHaveBeenCalledWith('/api/posts/9')
+      expect(app.request).toHaveBeenCalledWith('/api/posts/9?comments=none')
     } finally {
       await app.close()
     }
