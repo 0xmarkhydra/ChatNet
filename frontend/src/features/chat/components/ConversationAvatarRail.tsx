@@ -17,6 +17,7 @@ export type ConversationRailProps = {
   expanded: boolean
   /** Keep the rail search/rows stable while the shared splitter moves. */
   keepDetailsMounted?: boolean
+  headerControls?: boolean
   onSelect: (conversation: Conversation) => void
   onPrefetch?: (conversation: Conversation) => void
   onCreate: () => void
@@ -42,7 +43,7 @@ export type ConversationRailProps = {
 
 /** Shared desktop and mobile rail; retain platform-specific layout classes and mounting behavior. */
 export default function ConversationAvatarRail({
-  conversations, selectedId, expanded, keepDetailsMounted = false, onSelect, onPrefetch, onCreate, onSearchCompact, onCollapse,
+  conversations, selectedId, expanded, keepDetailsMounted = false, headerControls = false, onSelect, onPrefetch, onCreate, onSearchCompact, onCollapse,
   hasMore, loadingMore, onLoadMore, loadError, onRetry, searchValue, onSearchChange, categoryControls, filter, onFilterChange, categories, visibleConversationIds,
   onEntryContextMenu, onEntryPointerDown, onEntryPointerMove, onEntryPointerEnd, desktop = false,
 }: ConversationRailProps & { desktop?: boolean }) {
@@ -50,12 +51,13 @@ export default function ConversationAvatarRail({
 
   const prefix = desktop ? 'desktop-conversation-rail' : 'conversation-avatar-rail'
   const showDetails = expanded || keepDetailsMounted
+  const headerOwnsControls = !desktop && (headerControls || selectedId === null)
   const visibleIds = new Set(visibleConversationIds)
-  const items = showDetails ? conversations.filter(conversation => visibleIds.has(conversation.id)) : conversations
+  const items = (showDetails || headerOwnsControls) ? conversations.filter(conversation => visibleIds.has(conversation.id)) : conversations
   return (
     <nav className={`${prefix}${expanded ? ' is-expanded' : ''}${keepDetailsMounted ? ' is-revealing' : ''}`}
       aria-label={desktop ? trUi("common.ui.avatarRail") : trUi("chat.conversation")} data-expanded={expanded}>
-      <div className={`${prefix}-top`}>
+      {!headerOwnsControls && <><div className={`${prefix}-top`}>
       <div className={`${prefix}-top-actions`}>
         <ConversationRailMenu categoryControls={categoryControls} filter={filter} onFilterChange={onFilterChange} expanded={expanded}
           onCreate={onCreate} onExpand={onSearchCompact} onCollapse={onCollapse} />
@@ -71,7 +73,7 @@ export default function ConversationAvatarRail({
         </div>}
       </div>
     </div>
-    <div className={`${prefix}-divider`} aria-hidden="true" />
+    <div className={`${prefix}-divider`} aria-hidden="true" /></>}
       <div className={desktop ? "desktop-conversation-rail-scroller" : "conversation-avatar-rail-scroll"} onScroll={event => {
       const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
       if (hasMore && !loadingMore && scrollHeight - scrollTop - clientHeight < 100) void onLoadMore()

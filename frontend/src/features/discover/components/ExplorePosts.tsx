@@ -18,7 +18,7 @@ function distanceLabel(meters: number, trUi: ReturnType<typeof useUiTranslation>
   return trUi('discover.distance', { count: formatUiNumber(meters / 1000, locale, { maximumFractionDigits: 1 }) })
 }
 
-export default function ExplorePosts({ request, preview, onViewAll }: { request: ApiRequest; preview: boolean; onViewAll: () => void }) {
+export default function ExplorePosts({ request, preview, onViewAll, query = '' }: { request: ApiRequest; preview: boolean; onViewAll: () => void; query?: string }) {
   const trUi = useUiTranslation()
 
   const [radiusKm, setRadiusKm] = useState(5)
@@ -95,11 +95,11 @@ export default function ExplorePosts({ request, preview, onViewAll }: { request:
       <strong className="text-ui-body">{trUi('discover.nearbyShares')}</strong>
       <p className="text-ui-label leading-relaxed">{trUi('discover.chooseRadius')}</p>
     </div>}
-    {location && <NearbyPostResults key={revision + ':' + radiusKm} request={request} location={location} radiusKm={radiusKm} preview={preview} />}
+    {location && <NearbyPostResults key={revision + ':' + radiusKm} request={request} location={location} radiusKm={radiusKm} preview={preview} query={query} />}
   </section>
 }
 
-function NearbyPostResults({ request, location, radiusKm, preview }: { request: ApiRequest; location: ExplorePostLocation; radiusKm: number; preview: boolean }) {
+function NearbyPostResults({ request, location, radiusKm, preview, query }: { request: ApiRequest; location: ExplorePostLocation; radiusKm: number; preview: boolean; query: string }) {
   const trUi = useUiTranslation()
 
   const requestRef = useLatest(request)
@@ -124,15 +124,18 @@ function NearbyPostResults({ request, location, radiusKm, preview }: { request: 
     return () => controller.abort()
   }, [cursor, attempt, requestRef, location, radiusKm])
 
-  const posts = preview ? result.posts.slice(0, 3) : result.posts
+  const keyword = query.trim().toLocaleLowerCase('vi-VN')
+  const matchingPosts = result.posts.filter(post => !keyword || [post.author, post.authorDisplayName, post.content].some(value => value?.toLocaleLowerCase('vi-VN').includes(keyword)))
+  const posts = preview ? matchingPosts.slice(0, 3) : matchingPosts
   return <>
     <div className="grid min-w-0 gap-ui-3" aria-busy={loading}>
       {posts.map(post => <NearbyPostCard key={post.id} post={post} />)}
     </div>
     {loading ? <p role="status" className="rounded-ui-lg border border-border bg-card p-ui-4 text-center text-ui-label">{trUi('discover.postsLoading', { count: radiusKm })}</p>
       : result.error ? <div role="alert" className="flex flex-wrap items-center gap-ui-2 rounded-ui-sm border border-destructive/30 bg-destructive/5 p-ui-3 text-destructive">{result.error === 'Không tải được bài viết công khai. Hãy kiểm tra kết nối mạng.' ? trUi('discover.postsFailed') : result.error} <Button variant="secondary" size="sm" onClick={() => setPage(current => ({ ...current, attempt: current.attempt + 1 }))}>{trUi("common.retry")}</Button></div>
-      : posts.length === 0 ? <p className="rounded-ui-lg border border-border bg-card p-ui-4 text-center text-ui-label leading-relaxed">{trUi('discover.postsEmpty', { count: radiusKm })}</p>
-      : !preview && result.nextCursor ? <Button variant="outline" className="min-h-control-touch w-full" onClick={() => setPage(current => ({ cursor: result.nextCursor, attempt: current.attempt + 1 }))}>{trUi("discover.loadPosts")}</Button> : null}
+      : posts.length === 0 ? <p className="rounded-ui-lg border border-border bg-card p-ui-4 text-center text-ui-label leading-relaxed">{keyword ? trUi('common.noMatching') : trUi('discover.postsEmpty', { count: radiusKm })}</p>
+      : null}
+    {!loading && !result.error && !preview && result.nextCursor ? <Button variant="outline" className="min-h-control-touch w-full" onClick={() => setPage(current => ({ cursor: result.nextCursor, attempt: current.attempt + 1 }))}>{trUi("discover.loadPosts")}</Button> : null}
   </>
 }
 

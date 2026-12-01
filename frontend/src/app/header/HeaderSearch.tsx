@@ -19,6 +19,8 @@ export type HeaderSearchProps = {
   onClick?: () => void;
   /** Use the shared SearchForm on mobile; navigate only after submitting a query. */
   onMobileSearchSubmit?: (query: string) => void;
+  onMobileClose?: () => void;
+  onMobileOpen?: () => void;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
   /** Context-specific results rendered under the input (e.g. chat quick search). */
   results?: ReactNode;
@@ -27,7 +29,7 @@ export type HeaderSearchProps = {
 
 export default function HeaderSearch({
   anchorRef, value, placeholder, ariaLabel, maxLength, expanded, controls,
-  onChange, onFocus, onClick, onMobileSearchSubmit, onKeyDown, results, icon,
+  onChange, onFocus, onClick, onMobileSearchSubmit, onMobileClose, onMobileOpen, onKeyDown, results, icon,
 }: HeaderSearchProps) {
   const trUi = useUiTranslation()
 
@@ -41,11 +43,12 @@ export default function HeaderSearch({
   const closeMobileSearch = () => {
     setMobileOpen(false);
     inputRef.current?.blur();
+    onMobileClose?.();
   };
 
   return (
     <div className={`appbar-search-anchor${mobileOpen ? " mobile-search-expanded" : ""}`} ref={anchorRef}>
-      <button className="appbar-mobile-search-trigger" type="button" aria-label={trUi("search.openSearch")} aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}>
+      <button className="appbar-mobile-search-trigger" type="button" aria-label={trUi("search.openSearch")} aria-expanded={mobileOpen} onClick={() => { setMobileOpen(true); onMobileOpen?.(); }}>
         <Search size={23} aria-hidden="true" />
       </button>
       <button className="appbar-mobile-search-back" type="button" aria-label={trUi("common.closeSearch")} onClick={closeMobileSearch}>
