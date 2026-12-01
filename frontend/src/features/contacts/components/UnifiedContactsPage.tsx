@@ -20,6 +20,7 @@ type Props = {
   token: string
   targetLanguage: string
   friendQuery: string
+  mobileSearch?: { query: string; onQuery: (value: string) => void }
   setFriendQuery: (value: string) => void
   onOpenChat: (id: number) => void
   onNavigate: (tab: 'feed' | 'chat' | 'contacts') => void
@@ -54,14 +55,16 @@ export function contactsSectionFromPath(pathname: string): Section {
 
 export default function UnifiedContactsPage({
   contactsContent, conversations, friends, incomingRequests, request, userId, token,
-  targetLanguage, friendQuery, setFriendQuery, onOpenChat, onNavigate,
+  targetLanguage, friendQuery, setFriendQuery, mobileSearch, onOpenChat, onNavigate,
 }: Props) {
   const trUi = useUiTranslation()
 
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const section = contactsSectionFromPath(pathname)
-  const [groupQuery, setGroupQuery] = useState('')
+  const [localGroupQuery, setLocalGroupQuery] = useState('')
+  const groupQuery = mobileSearch?.query ?? localGroupQuery
+  const setGroupQuery = mobileSearch?.onQuery ?? setLocalGroupQuery
   const normalizedGroupQuery = groupQuery.trim().toLocaleLowerCase('vi-VN')
   const navigateTo = (next: Section) => {
     if (next !== section) {
@@ -99,13 +102,14 @@ export default function UnifiedContactsPage({
       </nav>
     </div>
     <div className="unified-contacts-main">
-      <header className="unified-contacts-heading">
+      {!mobileSearch && <header className="unified-contacts-heading">
         <div><h1>{trUi(active.title)}</h1><p>{isCallSection ? trUi('contacts.callHint') : section === 'groups' ? trUi('contacts.groupHint') : trUi('contacts.directoryHint')}</p></div>
         {section === 'calls' && <span className="unified-contacts-heading-note"><Clock3 size={15} />{trUi("common.recent")}</span>}
-      </header>
+      </header>}
       <div className={'unified-contacts-content' + (isCallSection ? ' is-calls' : '')}>
         {isCallSection ? <CallCenter
           embedded
+          mobileSearch={mobileSearch}
           contactMode={section === 'calls' ? 'history' : 'settings'}
           onContactModeChange={next => navigateTo(next === 'history' ? 'calls' : next === 'directory' ? 'directory' : 'translation')}
           request={request}
@@ -120,13 +124,13 @@ export default function UnifiedContactsPage({
           onNavigate={onNavigate}
           onOpenChat={onOpenChat}
         /> : section === 'groups' ? <div className="unified-contacts-groups">
-          <label className="unified-contacts-group-search">
+          {!mobileSearch && <label className="unified-contacts-group-search">
             <Search size={18} aria-hidden="true" />
             <input value={groupQuery} onChange={event => setGroupQuery(event.target.value)}
               placeholder={trUi("common.ui.searchGroupContacts")} aria-label={trUi("common.ui.findGroupContacts")} />
             {groupQuery && <button type="button" aria-label={trUi("common.ui.clearGroupSearch")}
               onClick={() => setGroupQuery('')}><X size={16} /></button>}
-          </label>
+          </label>}
           <ContactCallConversationSection label={trUi("chat.yourGroups")} items={groups} onOpenCallChat={onOpenChat} />
           <ContactCallConversationSection label={trUi("contacts.otherContacts")} items={otherContacts} onOpenCallChat={onOpenChat} />
           {groups.length === 0 && otherContacts.length === 0 && <div className="unified-contacts-empty">

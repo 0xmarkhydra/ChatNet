@@ -7,6 +7,7 @@ import '../styles/contacts-overview.css'
 
 type Props = {
   friends: FriendConnection[]
+  query?: string
   friendRequests: FriendConnection[]
   suggestions: FriendSearchResult[]
   suggestionsLoading: boolean
@@ -29,7 +30,7 @@ type Props = {
 const displayName = (friend: FriendSearchResult) => friend.displayName || friend.username
 
 export default function ContactsOverview({
-  friends, friendRequests, suggestions, suggestionsLoading, suggestionsError,
+  friends, friendRequests, suggestions, suggestionsLoading, suggestionsError, query = '',
   friendsLoading, friendsError, onRetryFriends, onRetrySuggestions, friendBusyIds,
   actOnFriend, declineFriendRequest, onDirectory, onInvitations, onOpenProfile, onSettings, connectionUrl, onScanQr,
 }: Props) {
@@ -39,7 +40,10 @@ export default function ContactsOverview({
   const incoming = friendRequests.filter(friend => friend.direction === 'incoming')
   const connectedIds = new Set([...friends, ...friendRequests].map(friend => friend.id))
   const availableSuggestions = suggestions.filter(friend => !connectedIds.has(friend.id))
-  const recommended = availableSuggestions.slice(0, 4)
+  const keyword = query.trim().toLocaleLowerCase('vi-VN')
+  const matches = (friend: FriendSearchResult) => !keyword || [friend.username, displayName(friend)].some(value => value.toLocaleLowerCase('vi-VN').includes(keyword))
+  const visibleIncoming = incoming.filter(matches)
+  const recommended = availableSuggestions.filter(matches).slice(0, 4)
 
   return <div className="contacts-overview" aria-label={trUi("common.ui.friendsOverview")}>
     <div className="co-layout">
@@ -67,8 +71,8 @@ export default function ContactsOverview({
           <div className="co-request-card">
             {friendsLoading && <div className="co-skeleton-list" role="status" aria-label={trUi("common.ui.loadingFriends")}><span className="co-skeleton-avatar" /><span className="co-skeleton-copy"><i /><i /></span><span className="co-skeleton-button" /></div>}
             {!friendsLoading && friendsError && <div className="co-feedback" role="alert"><span>{trUi('contacts.loadFailed')}</span><button type="button" onClick={onRetryFriends}><RefreshCw size={15} aria-hidden="true" />{trUi("common.retry")}</button></div>}
-            {!friendsLoading && !friendsError && incoming.length === 0 && <p className="co-empty">{trUi('contacts.noIncoming')}</p>}
-            {!friendsLoading && !friendsError && incoming.slice(0, 3).map(friend => <div className="co-request" key={friend.id}>
+            {!friendsLoading && !friendsError && visibleIncoming.length === 0 && <p className="co-empty">{trUi(keyword ? 'common.noMatching' : 'contacts.noIncoming')}</p>}
+            {!friendsLoading && !friendsError && visibleIncoming.slice(0, 3).map(friend => <div className="co-request" key={friend.id}>
               <button type="button" className="co-profile-avatar" aria-label={trUi("common.ui.profileOfNamed", { v1: String(displayName(friend)) })} onClick={() => onOpenProfile(friend)}>
                 <UserAvatar username={friend.username} name={displayName(friend)} className="avatar co-avatar" online={friend.online} />
               </button>
@@ -94,7 +98,7 @@ export default function ContactsOverview({
           </div>
           {suggestionsLoading && <div className="co-suggestion-grid" role="status" aria-label={trUi("common.ui.loadingSuggestions")}>{Array.from({ length: 4 }, (_, index) => <div className="co-suggestion co-skeleton-card" key={index} aria-hidden="true"><span className="co-skeleton-avatar" /><span className="co-skeleton-copy"><i /><i /></span><span className="co-skeleton-button" /></div>)}</div>}
           {suggestionsError && !suggestionsLoading && <div className="co-feedback" role="alert"><span>{trUi('contacts.suggestionsFailed')}</span><button type="button" onClick={onRetrySuggestions}><RefreshCw size={15} aria-hidden="true" />{trUi("common.retry")}</button></div>}
-          {!suggestionsLoading && !suggestionsError && recommended.length === 0 && <p className="co-empty">{trUi('discover.noConnections')}</p>}
+          {!suggestionsLoading && !suggestionsError && recommended.length === 0 && <p className="co-empty">{trUi(keyword ? 'common.noMatching' : 'discover.noConnections')}</p>}
           {!suggestionsLoading && recommended.length > 0 && <div className="co-suggestion-grid">
             {recommended.map(friend => <article className="co-suggestion" key={friend.id}>
               <button type="button" className="co-profile-avatar co-suggestion-profile-avatar" aria-label={trUi("common.ui.profileOfNamed", { v1: String(displayName(friend)) })} onClick={() => onOpenProfile(friend)}>
