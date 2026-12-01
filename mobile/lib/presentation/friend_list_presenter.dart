@@ -39,11 +39,14 @@ List<JsonMap> filterFriends(
     for (final friend in friends)
       if (_matches(FriendPreview.fromJson(friend), needle, filter)) friend,
   ];
-  result.sort(
-    (a, b) => FriendPreview.fromJson(a).name.toLowerCase().compareTo(
-      FriendPreview.fromJson(b).name.toLowerCase(),
-    ),
-  );
+  // PWA only sorts the alphabetical tab. Online and favorite tabs preserve server order.
+  if (filter == FriendListFilter.all) {
+    result.sort(
+      (a, b) => FriendPreview.fromJson(a).name.toLowerCase().compareTo(
+        FriendPreview.fromJson(b).name.toLowerCase(),
+      ),
+    );
+  }
   return result;
 }
 

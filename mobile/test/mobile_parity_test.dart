@@ -865,6 +865,8 @@ void main() {
     await tester.tap(find.text('Linh Nguyễn').last);
     await tester.pumpAndSettle();
     expect(find.text('Thời lượng'), findsOneWidget);
-    expect(find.text('Gọi lại'), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-details-audio')), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-details-video')), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-details-chat')), findsOneWidget);
   });
 }
