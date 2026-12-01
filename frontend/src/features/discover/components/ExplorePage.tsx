@@ -51,13 +51,13 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   for (const user of suggestions.items) if (!peopleById.has(user.id)) peopleById.set(user.id, user)
   // Nearby scans and suggestion responses can include an already accepted friend.
   // Re-evaluate on every relationship update so accepting a request removes the card immediately.
-  const peopleItems = [...peopleById.values()].filter(user => props.friendRelationship(user.id) !== 'accepted')
+  const keyword = props.scopedHeaderSearch ? props.globalSearch.trim().toLocaleLowerCase('vi-VN') : ''
+  const matches = (...values: (string | undefined)[]) => !keyword || values.some(value => value?.toLocaleLowerCase('vi-VN').includes(keyword))
+  const peopleItems = [...peopleById.values()].filter(user => props.friendRelationship(user.id) !== 'accepted' && matches(user.username, user.displayName))
   const peopleCount = peopleItems.length
   const topics = [...new Set(communities.items.map(item => typeof item.topic === 'string' ? item.topic.trim() : '').filter(Boolean))]
   const activeTopic = selectedTopic && topics.includes(selectedTopic) ? selectedTopic : null
-  const filteredCommunities = activeTopic
-    ? communities.items.filter(item => item.topic === activeTopic || (typeof item.topic === 'string' && item.topic.trim() === activeTopic))
-    : communities.items
+  const filteredCommunities = communities.items.filter(item => (!activeTopic || item.topic === activeTopic || (typeof item.topic === 'string' && item.topic.trim() === activeTopic)) && matches(item.name, item.description, item.topic))
   const isEmptyAll = tab === 'all' && communities.status === 'ready' && communities.items.length === 0 && peopleCount === 0 && !suggestions.loading && !suggestions.error
   const showCommunities = tab === 'communities' || (tab === 'all' && (communities.status !== 'ready' || filteredCommunities.length > 0))
 
@@ -170,7 +170,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
 
     {tab === 'recent' ? <ErrorBoundary fallback={retry => <AsyncSectionFallback title={trUi("common.recent")} onRetry={retry} />}>
       <Suspense fallback={<AsyncSectionFallback title={trUi("common.recent")} loading />}>
-        <NearbyExplorer query={props.globalSearch} onQueryChange={props.setGlobalSearch}
+        <NearbyExplorer headerSearch={props.scopedHeaderSearch} query={props.globalSearch} onQueryChange={props.setGlobalSearch}
           users={props.nearbyUsers} peopleBusy={props.nearbyBusy} peopleScanning={props.nearbyScanning}
           peopleActive={props.nearbyUntil > 0} peopleRadiusKm={props.nearbyRadiusKm}
           resultRadiusKm={props.nearbyResultRadiusKm} onPeopleRadiusChange={props.setNearbyRadiusKm}
@@ -203,7 +203,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           title={trUi("common.ui.activeCommunities")}
           onViewAll={tab === 'all' && communities.items.length > 0 ? () => setTab('communities') : undefined} />}
         {tab === 'people' && people}
-        {(tab === 'all' || tab === 'posts') && <ExplorePosts request={props.request} preview={tab === 'all'} onViewAll={() => setTab('posts')} />}
+        {(tab === 'all' || tab === 'posts') && <ExplorePosts request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : undefined} preview={tab === 'all'} onViewAll={() => setTab('posts')} />}
       </div>
       {tab === 'all' && <aside className="explore-rail" aria-label={trUi("common.ui.discoverSuggestions")}>
         {(peopleCount > 0 || suggestions.error || suggestions.loading) && people}

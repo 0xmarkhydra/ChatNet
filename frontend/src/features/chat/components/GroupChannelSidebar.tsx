@@ -40,6 +40,7 @@ type Props = {
   open: boolean
   onSelect: (id: number) => void
   actions?: GroupChannelMenuActions
+  headerQuery?: string
 }
 
 /** Deterministic topic initials provide a fallback when a channel has no avatar. */
@@ -69,11 +70,12 @@ const formatChannelTime = (timestamp?: string) => {
 }
 
 export default function GroupChannelSidebar({
-  groupAvatarUrl, channels, selectedId, unreadAvailable, open, onSelect,
+  groupAvatarUrl, channels, selectedId, unreadAvailable, open, onSelect, headerQuery,
 }: Props) {
   const trUi = useUiTranslation()
 
-  const [search, setSearch] = useState('')
+  const [localSearch, setSearch] = useState('')
+  const search = headerQuery ?? localSearch
   const filtered = useMemo(() => channels.filter(channel =>
     (channel.name + ' ' + channel.description + ' ' + channel.lastMessage).toLocaleLowerCase('vi-VN')
       .includes(search.trim().toLocaleLowerCase('vi-VN'))), [channels, search])
@@ -81,7 +83,7 @@ export default function GroupChannelSidebar({
   return (
     <aside className={open ? 'group-channel-sidebar open' : 'group-channel-sidebar'}
       aria-label={trUi("chat.channels")}>
-      <div className="group-channel-sidebar-topbar">
+      {headerQuery === undefined && <div className="group-channel-sidebar-topbar">
         <label className="group-channel-sidebar-search">
           <Search size={17} aria-hidden="true" />
           <input type="search" aria-label={trUi("common.ui.findChannel")} placeholder={trUi("common.ui.findChannelPlaceholder")}
@@ -90,7 +92,7 @@ export default function GroupChannelSidebar({
             <X size={15} aria-hidden="true" />
           </button>}
         </label>
-      </div>
+      </div>}
       {!unreadAvailable && <p className="group-channel-unread-unavailable" role="status">
         Số tin chưa đọc theo kênh chưa khả dụng. Cần cập nhật backend.
       </p>}

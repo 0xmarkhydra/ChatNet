@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
+import { feedPostIdFromPath } from "../router/routes";
 
 /** Keep mobile chrome stable while independently scrolling Chat, Contacts, Feed and Profile. */
 export function useMobileScrollChrome(activeTab?: string) {
@@ -59,9 +60,10 @@ export function useMobileScrollChrome(activeTab?: string) {
     if (header) observer.observe(header);
     if (navigation) observer.observe(navigation);
     measure();
-    setMotion(media.matches);
+    const isPostDetail = feedPostIdFromPath(pathname) !== null;
+    setMotion(media.matches && !isPostDetail);
 
-    const canScrollChrome = () => media.matches && (!shell.classList.contains("conversation-open") || !!shell.querySelector(".mobile-rail-picker-view"));
+    const canScrollChrome = () => !isPostDetail && media.matches && (!shell.classList.contains("conversation-open") || !!shell.querySelector(".mobile-rail-picker-view"));
     const onScroll = (event: Event) => {
       if (!canScrollChrome()) return;
       const target = event.target;
@@ -170,7 +172,7 @@ export function useMobileScrollChrome(activeTab?: string) {
       }
     };
 
-    const onBreakpointChange = () => { setMotion(media.matches); reveal(); };
+    const onBreakpointChange = () => { setMotion(media.matches && !isPostDetail); reveal(); };
     const onFocusIn = (event: FocusEvent) => {
       if (event.target instanceof HTMLElement && event.target.matches("input, textarea, [contenteditable='true']")) {
         reveal();
@@ -186,6 +188,24 @@ export function useMobileScrollChrome(activeTab?: string) {
     shell.addEventListener("focusin", onFocusIn);
     media.addEventListener("change", onBreakpointChange);
 
+    const updatePostHeader = (scroller: HTMLElement) => {
+      const height = header?.offsetHeight ?? 0;
+      const offset = Math.min(height, Math.max(0, scroller.scrollTop));
+      shell.style.setProperty("--post-header-collapse", `${offset}px`);
+      shell.style.setProperty("--post-header-progress", String(height ? offset / height : 0));
+    };
+    const onPostScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.matches('[data-slot="post-detail-scroll"]') && !target.closest("dialog")) {
+        updatePostHeader(target);
+      }
+    };
+    if (isPostDetail) {
+      shell.addEventListener("scroll", onPostScroll, true);
+      const scroller = shell.querySelector<HTMLElement>('[data-slot="post-detail-scroll"]:not(dialog *)');
+      if (scroller) updatePostHeader(scroller);
+    }
+
     return () => {
       shell.removeEventListener("scroll", onScroll, true);
       shell.removeEventListener("touchstart", onTouchStart, true);
@@ -195,6 +215,9 @@ export function useMobileScrollChrome(activeTab?: string) {
       shell.removeEventListener("wheel", onWheel, true);
       shell.removeEventListener("focusin", onFocusIn);
       media.removeEventListener("change", onBreakpointChange);
+      shell.removeEventListener("scroll", onPostScroll, true);
+      shell.style.removeProperty("--post-header-collapse");
+      shell.style.removeProperty("--post-header-progress");
       observer.disconnect();
       setMotion(false);
       setHidden(false);

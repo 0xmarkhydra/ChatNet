@@ -1,6 +1,7 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Bell, MessageCircle, PencilLine, Search, UserRoundPlus, Users } from "lucide-react";
 import type { ReactNode } from "react";
+import ConversationRailMenu from "../../features/chat/components/ConversationRailMenu";
 import UiIcon from "../../shared/ui/UiIcon";
 import { Button } from "../../shared/ui/button";
 import { cn } from "../../shared/lib/utils";
@@ -14,6 +15,7 @@ export type HeaderActionsProps = {
   notificationBadgeText: string;
   onOpenNotifications: () => void;
   chat: {
+    mobileMenu?: { categoryControls: ReactNode; filter: "all" | "unread" | "groups"; onFilterChange: (filter: "all" | "unread" | "groups") => void; onToggleRail?: () => void };
     quickCreateOpen: boolean;
     onScanQr: () => void;
     onCreateCommunity: () => void;
@@ -92,6 +94,22 @@ function ChatActions(p: HeaderActionsProps) {
 /** Page actions live at the end; the existing desktop sidebar owns notifications. */
 export default function HeaderActions(p: HeaderActionsProps) {
   const trUi = useUiTranslation()
+
+  if (p.tab === "chat" && p.chat.mobileMenu) return <ConversationRailMenu
+    {...p.chat.mobileMenu}
+    headerMode
+    expanded
+    onCreate={p.chat.onNewDirect}
+    showRailToggle={Boolean(p.chat.mobileMenu.onToggleRail)}
+    onExpand={p.chat.mobileMenu.onToggleRail ?? (() => {})}
+    onCollapse={p.chat.mobileMenu.onToggleRail ?? (() => {})}
+    extraActions={<>
+      <button type="button" className="conversation-rail-menu-item" onClick={p.chat.onScanQr}><UiIcon name="qr" size={18} />{trUi("profile.scanQr")}</button>
+      <button type="button" className="conversation-rail-menu-item" onClick={p.chat.onConnect}><Search size={18} />{trUi("contacts.findConnect")}</button>
+      <button type="button" className="conversation-rail-menu-item" onClick={p.chat.onNewGroup}><Users size={18} />{trUi("chat.groupCreate")}</button>
+      <button type="button" className="conversation-rail-menu-item" onClick={p.onOpenNotifications}><Bell size={18} />{trUi("common.notifications")}{p.notificationCount > 0 ? ` (${p.notificationBadgeText})` : ""}</button>
+    </>}
+  />;
 
   const notification = (
     <HeaderIconButton
