@@ -408,24 +408,10 @@
     margin-left: 52px;
   }
 }
-/* Preserve the app header in the Chat tab so the rail always starts at the
-   same screen coordinate when entering or leaving a conversation. */
+/* Keep the rail header visible in Chat without overriding shared header geometry. */
 @media (max-width: 760px) {
-  .modern-shell.app-layout.chat-rail-screen > .chatnet-appbar {
-    display: flex;
-    box-sizing: border-box;
-    flex: 0 0 68px;
-    height: 68px;
-    min-height: 68px;
-    max-height: 68px;
-  }
   .modern-shell.app-layout.chat-rail-screen.conversation-open > .chatnet-appbar {
-    display: flex;
-    box-sizing: border-box;
-    flex: 0 0 68px;
-    height: 68px;
-    min-height: 68px;
-    max-height: 68px;
+    display: grid;
   }
 }
 @media (prefers-reduced-motion: reduce) {

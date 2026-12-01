@@ -33,12 +33,7 @@ void main() {
         tester.getSize(find.byKey(const ValueKey('bottom-navigation'))).height,
         56,
       );
-      expect(
-        find.byKey(const ValueKey('mobile-search-dock')),
-        (tab == 'contacts' || tab == 'discover' || tab == 'feed')
-            ? findsOneWidget
-            : findsNothing,
-      );
+      expect(find.byKey(const ValueKey('mobile-search-dock')), findsNothing);
     }
   });
 
@@ -86,7 +81,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
   });
-  testWidgets('PWA scroll hides chrome, keeps search dock and Explore tabs', (
+  testWidgets('PWA scroll hides both bars and keeps Explore tabs', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(375, 760);
@@ -98,17 +93,33 @@ void main() {
     await tester.pumpAndSettle();
 
     final scroller = find.byKey(const ValueKey('explore-scroll-all'));
-    expect(find.byKey(const ValueKey('mobile-search-dock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
     expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
 
+    final footer = find.byKey(const ValueKey('bottom-navigation'));
+    final visibleFooterTop = tester.getTopLeft(footer).dy;
     await tester.drag(scroller, const Offset(0, -500));
+    final header = find.byKey(const ValueKey('mobile-header-slot'));
+    // The scroll notification schedules a post-frame rebuild. Sample actual
+    // animation frames rather than assuming the animation has already started.
+    var midHeight = tester.getSize(header).height;
+    for (var frame = 0; frame < 60 && midHeight == 52; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      midHeight = tester.getSize(header).height;
+    }
+    expect(midHeight, inExclusiveRange(0, 52));
+    expect(
+      tester.getTopLeft(footer).dy,
+      inExclusiveRange(visibleFooterTop, visibleFooterTop + 72),
+    );
     await tester.pumpAndSettle();
     expect(
       tester.getSize(find.byKey(const ValueKey('mobile-header-slot'))).height,
       0,
     );
-    expect(find.byKey(const ValueKey('mobile-search-dock')), findsOneWidget);
+    expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
     expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
+    expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
     await tester.drag(scroller, const Offset(0, 200));
     await tester.pumpAndSettle();
     expect(
@@ -148,24 +159,17 @@ void main() {
       final list = tester.widget<ListView>(rail);
       expect((list.padding as EdgeInsets).bottom, greaterThanOrEqualTo(88));
 
-      // Scrolling may hide the header, but the PWA dock stays pinned
-      // independently of the conversation list's scroll position.
+      // Both shared bars leave the viewport together.
       await tester.drag(rail, const Offset(0, -320));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
-      expect(
-        (tester.getTopLeft(footer).dy - visibleFooterTop).abs(),
-        lessThan(2),
-      );
+      expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
 
-      // Reaching the bottom of the inbox must not move the fixed dock either.
+      // Reaching the bottom must not reveal either bar.
       await tester.drag(rail, const Offset(0, -1200));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
-      expect(
-        (tester.getTopLeft(footer).dy - visibleFooterTop).abs(),
-        lessThan(2),
-      );
+      expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
 
       // An actual reverse finger drag is the only way to reveal chrome.
       await tester.drag(rail, const Offset(0, 120));
@@ -184,73 +188,69 @@ void main() {
     });
   }
   for (final size in [const Size(320, 568), const Size(375, 667)]) {
-    testWidgets(
-      'Chat footer stays pinned on reverse trackpad and edge drag $size',
-      (tester) async {
-        tester.view.physicalSize = size;
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final api = DemoApi();
-        for (var index = 0; index < 18; index++) {
-          api.rooms.add({
-            ...api.rooms[1],
-            'id': 700 + index,
-            'name': 'Cuộn Chat $index',
-            'otherUserId': 700 + index,
-          });
-        }
-        await tester.pumpWidget(SocoApp(api: api));
-        await tester.pumpAndSettle();
-        final rail = find.byKey(const ValueKey('mobile-avatar-rail'));
-        final header = find.byKey(const ValueKey('mobile-header-slot'));
-        final footer = find.byKey(const ValueKey('bottom-navigation'));
-        final originalFooterTop = tester.getTopLeft(footer).dy;
-        await tester.drag(rail, const Offset(0, -300));
-        await tester.pumpAndSettle();
-        expect(tester.getSize(header).height, 0);
-        expect(
-          (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
-          lessThan(2),
-        );
+    testWidgets('Chat footer reveals on reverse trackpad and edge drag $size', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = DemoApi();
+      for (var index = 0; index < 18; index++) {
+        api.rooms.add({
+          ...api.rooms[1],
+          'id': 700 + index,
+          'name': 'Cuộn Chat $index',
+          'otherUserId': 700 + index,
+        });
+      }
+      await tester.pumpWidget(SocoApp(api: api));
+      await tester.pumpAndSettle();
+      final rail = find.byKey(const ValueKey('mobile-avatar-rail'));
+      final header = find.byKey(const ValueKey('mobile-header-slot'));
+      final footer = find.byKey(const ValueKey('bottom-navigation'));
+      final originalFooterTop = tester.getTopLeft(footer).dy;
+      await tester.drag(rail, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(header).height, 0);
+      expect(tester.getTopLeft(footer).dy, greaterThan(originalFooterTop + 56));
 
-        // Simulate scrolling UP with a laptop trackpad in Flutter Web.
-        // The Flutter ScrollUpdateNotification has no dragDetails for a wheel,
-        // so the old implementation left the navigation permanently hidden.
-        await tester.sendEventToBinding(
-          PointerScrollEvent(
-            position: tester.getCenter(rail),
-            scrollDelta: const Offset(0, -40),
-          ),
-        );
-        await tester.pumpAndSettle();
-        expect(tester.getSize(header).height, 52);
-        expect(
-          (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
-          lessThan(2),
-        );
+      // Simulate scrolling UP with a laptop trackpad in Flutter Web.
+      // The Flutter ScrollUpdateNotification has no dragDetails for a wheel,
+      // so the old implementation left the navigation permanently hidden.
+      await tester.sendEventToBinding(
+        PointerScrollEvent(
+          position: tester.getCenter(rail),
+          scrollDelta: const Offset(0, -40),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.getSize(header).height, 52);
+      expect(
+        (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
+        lessThan(2),
+      );
 
-        // Hide once more, move the list to its clamped bottom, and swipe
-        // upward through content. The reverse finger movement must reveal
-        // footer even if no scroll delta is delivered at the boundary.
-        await tester.drag(rail, const Offset(0, -300));
-        await tester.pumpAndSettle();
-        expect(tester.getSize(header).height, 0);
-        // Use a real downward swipe to hit the clamped bottom; jumping the
-        // controller programmatically changes extents during header resize.
-        await tester.drag(rail, const Offset(0, -3000));
-        await tester.pumpAndSettle();
-        expect(tester.getSize(header).height, 0);
+      // Hide once more, move the list to its clamped bottom, and swipe
+      // upward through content. The reverse finger movement must reveal
+      // footer even if no scroll delta is delivered at the boundary.
+      await tester.drag(rail, const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(header).height, 0);
+      // Use a real downward swipe to hit the clamped bottom; jumping the
+      // controller programmatically changes extents during header resize.
+      await tester.drag(rail, const Offset(0, -3000));
+      await tester.pumpAndSettle();
+      expect(tester.getSize(header).height, 0);
 
-        final gesture = await tester.startGesture(tester.getCenter(rail));
-        await gesture.moveBy(const Offset(0, 34));
-        await gesture.up();
-        await tester.pumpAndSettle();
-        expect(tester.getSize(header).height, 52);
-        expect(
-          (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
-          lessThan(2),
-        );
-      },
-    );
+      final gesture = await tester.startGesture(tester.getCenter(rail));
+      await gesture.moveBy(const Offset(0, 34));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tester.getSize(header).height, 52);
+      expect(
+        (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
+        lessThan(2),
+      );
+    });
   }
 }

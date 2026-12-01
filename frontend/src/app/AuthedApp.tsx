@@ -1997,7 +1997,7 @@ export default function AuthedApp({
       header={visitorUsername || isSearchResultsRoute || tab === "market" || Boolean(mobileSettingsScope && mobileSettingsView) || (tab === "profile" && desktopProfileOverview && !profileEditorOpen) ? null : (
         <AppHeader
           mobileSearchActions={tab !== "chat" || mobileChatHeader}
-          className={`chatnet-appbar ${tab === "chat" && desktopSection === null && translationSettingsConversationId === null && !mobileChatHeader ? "mobile-chat-appbar" : ""} ${tab === "profile" || tab === "discover" ? "mobile-section-header" : ""}`}
+          className={`chatnet-appbar ${tab === "profile" || tab === "discover" ? "mobile-section-header" : ""}`}
           start={
             <HeaderTitle
               tab={tab}

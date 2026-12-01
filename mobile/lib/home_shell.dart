@@ -730,7 +730,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                                               !_mobileSearchOpen
                                           ? 0
                                           : 1,
-                                      child: _header(compact),
+                                      child: ExcludeSemantics(
+                                        excluding:
+                                            compact &&
+                                            _chromeHidden &&
+                                            !_mobileSearchOpen,
+                                        child: _header(compact),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -776,7 +782,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                                 duration: chromeDuration,
                                 curve: chromeCurve,
                                 opacity: _chromeHidden ? 0 : 1,
-                                child: _bottomNavigation(true),
+                                child: ExcludeSemantics(
+                                  excluding: _chromeHidden,
+                                  child: _bottomNavigation(true),
+                                ),
                               ),
                             ),
                           ),

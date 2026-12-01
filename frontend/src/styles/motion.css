@@ -156,23 +156,14 @@
   45% { transform: scale(1.18, .9); }
 }
 
-/* Stretch the whole mobile bubble separately from its sliding transform. */
+/* A single gentle glide on phones, without spring overshoot or elastic bounce. */
 @media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
   .modern-shell.app-layout .bottom-navigation .nav-liquid-pill.is-ready {
-    transition: transform .52s cubic-bezier(.22, 1.28, .36, 1),
-                width .4s cubic-bezier(.22, 1.28, .36, 1),
-                height .4s cubic-bezier(.22, 1.28, .36, 1),
-                opacity .2s ease;
+    transition: transform .28s cubic-bezier(.215,.61,.355,1),
+                width .28s cubic-bezier(.215,.61,.355,1),
+                height .28s cubic-bezier(.215,.61,.355,1),
+                opacity .18s ease;
   }
-  .modern-shell.app-layout .bottom-navigation .nav-liquid-pill.is-sliding {
-    animation: soco-nav-pill-elastic .52s ease-out both;
-  }
-}
-@keyframes soco-nav-pill-elastic {
-  0%, 100% { scale: 1; }
-  35% { scale: 1.12 .92; }
-  65% { scale: .97 1.04; }
-  85% { scale: 1.02 .99; }
 }
 
 /* Page-level motion: fluid liquid dissolve and subtle glide on tab switch */
