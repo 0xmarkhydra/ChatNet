@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import AppLayout from "../src/app/layouts/AppLayout";
+import { PostMediaRouteProvider } from "../src/features/feed/components/PostMediaRouteProvider";
 import { AppRouteTree } from "../src/app/router/RouteTree";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -53,7 +54,7 @@ it("retains the same Header/Sidebar/session shell through feature routes and cal
 
   act(() => root.render(
     <MemoryRouter initialEntries={["/feed"]}>
-      <AppRouteTree><Shell /></AppRouteTree>
+      <PostMediaRouteProvider><AppRouteTree><Shell /></AppRouteTree></PostMediaRouteProvider>
       <nav>
         <Link to="/chat/123">Chat</Link>
         <Link to="/contacts/calls">Contacts & Calls</Link>
@@ -111,7 +112,7 @@ it("keeps the persistent shell visible for invalid deep links", () => {
   }
   act(() => root.render(
     <MemoryRouter initialEntries={["/chat/0"]}>
-      <AppRouteTree><Shell /></AppRouteTree>
+      <PostMediaRouteProvider><AppRouteTree><Shell /></AppRouteTree></PostMediaRouteProvider>
     </MemoryRouter>,
   ));
   expect(container.querySelector("header")?.textContent).toBe("Header");

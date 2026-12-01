@@ -3,7 +3,7 @@ import { act, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import { PostMediaRouteProvider, usePostMediaRoute } from '../../features/feed/components/PostMediaRouteProvider'
+import { PostMediaRouteProvider, useOpenPostMedia, usePostMediaRoute } from '../../features/feed/components/PostMediaRouteProvider'
 import type { Post } from '../../features/feed/types'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
@@ -18,7 +18,7 @@ describe('post media background routing', () => {
     const post = { id: 42, author: 'alice' } as Post
 
     function Feed() {
-      const { open } = usePostMediaRoute()
+      const open = useOpenPostMedia()
       const [count, setCount] = useState(0)
       useEffect(() => { mounted(); return () => { unmounted() } }, [])
       return <div data-feed><button onClick={() => setCount(n => n + 1)}>{count}</button><button onClick={() => open(post, 0)}>Open photo</button></div>
