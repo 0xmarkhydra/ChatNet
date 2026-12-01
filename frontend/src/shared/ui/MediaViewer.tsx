@@ -81,16 +81,23 @@ export default function MediaViewer({
     if (variant !== 'fullscreen' || !hasActiveItem || !element) return
     let axis: 'x' | 'y' | null = null
     let previousAt = -Infinity
+    let pendingX = 0
+    let pendingY = 0
     let settleTimer: ReturnType<typeof setTimeout> | undefined
     const wheel = (event: WheelEvent) => {
       if (event.ctrlKey || event.shiftKey || (event.target instanceof Element && event.target.closest('video'))) return
       const now = performance.now()
-      if (now - previousAt > 140) axis = null
+      if (now - previousAt > 140) { axis = null; pendingX = 0; pendingY = 0 }
       previousAt = now
       if (dismissClosing.current) { event.preventDefault(); return }
-      if (!axis && Math.max(Math.abs(event.deltaX), Math.abs(event.deltaY)) >= 2) {
-        axis = Math.abs(event.deltaY) > Math.abs(event.deltaX) * 1.5 ? 'y' : 'x'
+      if (!axis) {
+        pendingX += event.deltaX
+        pendingY += event.deltaY
+        if (Math.abs(pendingY) >= 6 && Math.abs(pendingY) > Math.abs(pendingX) * 1.2) axis = 'y'
+        else if (Math.abs(pendingX) >= 8 && Math.abs(pendingX) > Math.abs(pendingY)) axis = 'x'
       }
+      // A tiny horizontal event at gesture start must not permanently mask a deliberate vertical pull.
+      if (axis === 'x' && Math.abs(event.deltaY) >= 12 && Math.abs(event.deltaY) > Math.abs(event.deltaX) * 3 && event.deltaY < 0) axis = 'y'
       // Horizontal gestures stay entirely native.
       if (axis !== 'y') return
       if (dismissOffsetRef.current === 0 && event.deltaY >= 0) return
@@ -102,7 +109,7 @@ export default function MediaViewer({
         settleDismiss()
         return
       }
-      settleTimer = setTimeout(settleDismiss, 110)
+      settleTimer = setTimeout(settleDismiss, 180)
     }
     element.addEventListener('wheel', wheel, { passive: false, capture: true })
     return () => { clearTimeout(settleTimer); element.removeEventListener('wheel', wheel, true) }
@@ -259,7 +266,7 @@ export default function MediaViewer({
         onPointerDown={startSwipe} onPointerMove={moveSwipe} onPointerUp={finishSwipe}
         onPointerCancel={finishSwipe} onLostPointerCapture={finishSwipe}
         onClick={event => { if (suppressClick.current) { suppressClick.current = false; return }; if (event.target instanceof HTMLElement && event.target.dataset.slot === 'media-slide') onClose() }}>
-        {items.map((media, index) => <div key={`${index}:${media.url}`} data-slot="media-slide"
+        {items.map((media, index) => <div key={`${index}:${media.storageRef || media.url}`} data-slot="media-slide"
           aria-hidden={index !== activeIndex} className="flex h-full w-full min-w-0 shrink-0 snap-center snap-always items-center justify-center overflow-hidden app-desktop:px-16">
           {(media.kind !== 'video' || index === activeIndex) && <MediaViewerDisplay item={media} fullscreen />}
         </div>)}

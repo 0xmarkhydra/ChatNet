@@ -1,3 +1,4 @@
+import { feedPostIdFromPath } from '../../shared/utils/feedPostPath';
 import type { Tab } from "../../shared/types/navigation";
 
 export const TAB_PATH: Record<Tab, string> = {
@@ -5,7 +6,7 @@ export const TAB_PATH: Record<Tab, string> = {
   contacts: "/contacts",
   discover: "/discover",
   market: "/marketplace",
-  feed: "/feed",
+  feed: "/",
   profile: "/profile",
   notifications: "/notifications",
 };
@@ -68,6 +69,11 @@ export function fallbackPathForRoute(pathname: string): string {
 /** Keep route ownership in app; business state stays with the owning feature. */
 export function tabFromPath(pathname: string, legacyTab?: string | null): Tab {
   const segment = pathname.split("/")[1];
+  if (feedPostIdFromPath(pathname) !== null) return "feed";
+  if (segment === "feed") return "feed";
+  if (pathname === "/") {
+    return legacyTab && Object.hasOwn(TAB_PATH, legacyTab) ? legacyTab as Tab : "feed";
+  }
   if (segment === "calls") return "contacts";
   if (segment === "search") return "discover";
   if (segment === "settings" || segment === "users") return "profile";
@@ -75,8 +81,5 @@ export function tabFromPath(pathname: string, legacyTab?: string | null): Tab {
     (key) => TAB_PATH[key].slice(1) === segment,
   );
   if (tab) return tab;
-  if (pathname === "/" && legacyTab && Object.hasOwn(TAB_PATH, legacyTab)) {
-    return legacyTab as Tab;
-  }
   return "chat";
 }

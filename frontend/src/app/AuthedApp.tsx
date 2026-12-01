@@ -305,6 +305,7 @@ import { useProfilePosts } from "../features/feed/hooks/useProfilePosts";
 import { usePostComposer } from "../features/feed/hooks/usePostComposer";
 import { usePostReactions } from "../features/feed/hooks/usePostReactions";
 import { usePostComments } from "../features/feed/hooks/usePostComments";
+import { PostMediaViewer, usePostMediaRoute } from "../features/feed/components/PostMediaRouteProvider";
 import { usePostDetailNavigation } from "../features/feed/hooks/usePostDetailNavigation";
 import { useInviteSharing } from "../features/profile/hooks/useInviteSharing";
 import { useStoryActions } from "../features/feed/hooks/useStoryActions";
@@ -377,6 +378,7 @@ export default function AuthedApp({
 
 
   const routeLocation = useLocation();
+  const { routePostId: mediaRoutePostId, background: mediaBackground, show: showPostMedia } = usePostMediaRoute();
   const isSearchResultsRoute = routeLocation.pathname === "/search";
   const navigate = useNavigate();
   useGlobalSearchShortcut();
@@ -980,6 +982,15 @@ export default function AuthedApp({
         ...(routedPost ? [routedPost] : []),
       ].find((item) => item.id === visibleActivePostId) || null
     : null;
+  useEffect(() => {
+    showPostMedia(!mediaBackground && mediaRoutePostId !== null && activePost?.id === mediaRoutePostId ? activePost : null);
+  }, [mediaBackground, mediaRoutePostId, activePost, showPostMedia]);
+  useEffect(() => {
+    if (mediaBackground || !routedPost || feedRoutePostId !== routedPost.id || tab !== "feed") return;
+    const canonical = feedPostPath(routedPost.id, routedPost.author) + (/\/media\/?$/.test(routeLocation.pathname) ? "/media" : "");
+    if (routeLocation.pathname !== canonical) navigate({ pathname: canonical, search: routeLocation.search, hash: routeLocation.hash }, { replace: true, state: routeLocation.state });
+  }, [routedPost, feedRoutePostId, tab, routeLocation, navigate, mediaBackground]);
+
   const activeConversationAction = conversationActionId
     ? displayConversations.find((item) => item.id === conversationActionId) || conversationListSearch.items.find((item) => item.id === conversationActionId) || conversationCategories.items.find((item) => item.id === conversationActionId) || null : null;
   const activeMessageAction = messageActionId
@@ -1026,7 +1037,7 @@ export default function AuthedApp({
   const { createPost, draftBeforeEdit, editingPost, openEditPost, postAttachments, postBackground, postEditBusy, postFeelingId, postTaggedFriends, postText, postVisibility, restoreDraftAfterEdit, setEditingPost, setPostAttachments, setPostBackground, setPostEditBusy, setPostFeelingId, setPostTaggedFriends, setPostText, setPostVisibility, setShowPostBackgrounds, showPostBackgrounds } = usePostComposer({ actionLocks, feedCheckInLocation, feedCheckInOpen, feedRevisionRef: feedRevision, friends, mediaUploading, name, pendingPost, setFeedCheckInLocation, setFeedCheckInOpen, setFeedComposerOpen, setPendingPost, setPosts, setPostSubmitError, setProfileComposerOpen, setProfilePosts, syncFeedPost, tab });
   const { like } = usePostReactions({ actionLocks, feedRevisionRef: feedRevision, followingFeed, postSearch, refreshPosts, setLikePreviews, setPosts, setProfilePosts, setSavedPosts });
   const { addComment, manageFeedComment, reportFeedComment, setCommentLike } = usePostComments({ patchRoutedPost: (id, patch) => routedPostPatchRef.current?.(id, patch), actionLocks, feedRevisionRef: feedRevision, followingFeed, name, postSearch, setPendingComments, setPosts, setProfilePosts, setSavedPosts, syncFeedPost });
-  const { closeFeedPostDetails, openFeedPostDetails } = usePostDetailNavigation({ setActivePostId });
+  const { closeFeedPostDetails, openFeedPostDetails } = usePostDetailNavigation({ setActivePostId, resolveAuthor: id => [...visiblePosts, ...visibleProfilePosts, ...savedPosts, ...postSearch.posts, ...followingFeed.posts, ...(routedPost ? [routedPost] : [])].find(post => post.id === id)?.author });
 
   const { clearActiveConversationHistory, clearSelectedConversationHistory } = useConversationHistory({ activeConversationId, activeConversationIdRef, conversations, historyActionBusy, refreshConversations, onHistoryCleared: (id) => {
     if (routeConversationId === id) navigate(TAB_PATH.chat, { replace: true });
@@ -2116,7 +2127,7 @@ export default function AuthedApp({
             request: apiFetch,
             sessionId: session.sessionId,
             onOpenProfile: username => openVisitorProfile(username),
-            onOpenPost: postId => navigate(feedPostPath(postId)),
+            onOpenPost: postId => openFeedPostDetails(postId),
             renderPosts: (items, onOpen) => renderPosts(items, false, onOpen),
           },
           discover: {
@@ -2847,6 +2858,7 @@ export default function AuthedApp({
         }
       />
     </AppLayout>
+    <PostMediaViewer key={session.sessionId} />
     </UiLocaleContext.Provider>
   );
 }

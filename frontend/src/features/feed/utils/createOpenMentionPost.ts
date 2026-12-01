@@ -12,7 +12,7 @@ type Options = {
   setFeedCommunitiesOpen: (value: boolean) => void
   setTab: (value: Tab) => void
   navigate: NavigateFunction
-  feedPostPath: (postId: number) => string
+  feedPostPath: (postId: number, username?: string) => string
   readPostMention: (id: number) => Promise<void>
   setNotice: Notice
 }
@@ -34,7 +34,7 @@ export function createOpenMentionPost({
       setPosts(current => [post, ...current.filter(item => item.id !== post.id)]);
       setFeedCommunitiesOpen(false);
       setTab("feed");
-      navigate(feedPostPath(post.id), { state: { postId: post.id } });
+      navigate(feedPostPath(post.id, post.author), { state: { postId: post.id } });
       void readPostMention(mention.id);
     } catch (error) {
       if (isCurrentMentionVisit())
