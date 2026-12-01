@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
+import { feedPostIdFromPath } from "../router/routes";
 
-/** Measure the mobile bars without hiding them or modifying the scroll position. */
+/** Measure mobile chrome; only post detail collapses the main header on scroll. */
 export function useMobileScrollChrome(activeTab?: string) {
   const shellRef = useRef<HTMLElement>(null);
   const { pathname } = useLocation();
@@ -21,7 +22,29 @@ export function useMobileScrollChrome(activeTab?: string) {
     if (navigation) observer.observe(navigation);
     measure();
 
+    const isPostDetail = feedPostIdFromPath(pathname) !== null;
+    const updatePostHeader = (scroller: HTMLElement) => {
+      const height = header?.offsetHeight ?? 0;
+      const offset = Math.min(height, Math.max(0, scroller.scrollTop));
+      shell.style.setProperty("--post-header-collapse", `${offset}px`);
+      shell.style.setProperty("--post-header-progress", String(height ? offset / height : 0));
+    };
+    const onScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.matches('[data-slot="post-detail-scroll"]') && !target.closest("dialog")) {
+        updatePostHeader(target);
+      }
+    };
+    if (isPostDetail) {
+      shell.addEventListener("scroll", onScroll, true);
+      const scroller = shell.querySelector<HTMLElement>('[data-slot="post-detail-scroll"]:not(dialog *)');
+      if (scroller) updatePostHeader(scroller);
+    }
+
     return () => {
+      shell.removeEventListener("scroll", onScroll, true);
+      shell.style.removeProperty("--post-header-collapse");
+      shell.style.removeProperty("--post-header-progress");
       observer.disconnect();
       shell.style.removeProperty("--mobile-header-height");
       shell.style.removeProperty("--mobile-nav-height");
