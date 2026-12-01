@@ -204,6 +204,9 @@ void main() {
       findsNWidgets(3),
     );
     expect(find.text('SocCO Design Team'), findsOneWidget);
+    // Allow pending demo requests to finish independently of dock animations.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('group messages show sender portrait, own messages do not', (

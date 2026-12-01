@@ -51,6 +51,9 @@ void main() {
     expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-feed')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-profile')), findsOneWidget);
+    // Allow pending demo requests to finish independently of dock animations.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('desktop keeps web appbar and bottom navigation', (tester) async {
