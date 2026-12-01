@@ -1,12 +1,20 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-11-18.1';
+const uiBundleVersion = '2026-12-01.3';
 
 const uiSourceMessages = <String, String>{
   'nav.chat': 'Tin nhắn',
   'nav.contacts': 'Bạn bè',
   'nav.discover': 'Quanh đây',
   'nav.feed': 'Bảng tin',
+  'feed.createStory': 'Tạo tin',
+  'feed.yourStory': 'Tin của bạn',
+  'feed.threadPrompt': 'Có gì mới?',
+  'feed.continuePost': 'Tiếp tục bài viết',
+  'feed.publishShort': 'Đăng',
+  'feed.showTranslation': 'Xem bản dịch',
+  'feed.showOriginal': 'Xem bản gốc',
+  'feed.translationFailed': 'Chưa dịch được. Nhấn để thử lại.',
   'nav.profile': 'Cá nhân',
   'common.search': 'Tìm kiếm',
   'common.save': 'Lưu thay đổi',
@@ -64,6 +72,14 @@ const demoEnglishBundle = <String, String>{
   'nav.contacts': 'Friends',
   'nav.discover': 'Nearby',
   'nav.feed': 'Feed',
+  'feed.createStory': 'Create story',
+  'feed.yourStory': 'Your story',
+  'feed.threadPrompt': 'What\'s new?',
+  'feed.continuePost': 'Continue post',
+  'feed.publishShort': 'Post',
+  'feed.showTranslation': 'See translation',
+  'feed.showOriginal': 'See original',
+  'feed.translationFailed': 'Translation unavailable. Tap to retry.',
   'nav.profile': 'Profile',
   'common.search': 'Search',
   'common.save': 'Save changes',

@@ -46,7 +46,7 @@ Widget navigationGlass() {
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0x52FFFFFF),
+            color: const Color(0x40FFFFFF),
             borderRadius: radius,
             border: Border.all(color: const Color(0x73FFFFFF)),
           ),
