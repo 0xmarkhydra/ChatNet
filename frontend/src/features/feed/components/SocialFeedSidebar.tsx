@@ -84,13 +84,13 @@ export default function SocialFeedSidebar({
       <section className="social-feed-side-card social-feed-suggestions" aria-label={trUi("contacts.connectSuggestions")}>
         <header><h2>{trUi("contacts.connectSuggestions")}</h2><button type="button" onClick={onViewContacts}>{trUi("common.seeAll") + ' '}<ArrowRight size={16} aria-hidden="true" /></button></header>
 
-        {!suggestionsBusy && suggestionsError && <div className="social-feed-side-status" role="alert">Không tải được gợi ý.
+        {!suggestionsBusy && suggestionsError && <div className="social-feed-side-status" role="alert">{trUi("contacts.suggestionsFailed")}
           <button type="button" onClick={() => setRevision(value => value + 1)}>{trUi("common.retry")}</button>
         </div>}
         {!suggestionsBusy && !suggestionsError && visible.length === 0 && (
           <div className="social-feed-side-empty"><UsersRound size={23} aria-hidden="true" />
-            <p>Chưa có đề xuất kết nối phù hợp.</p>
-            <button type="button" onClick={onViewContacts}>Tìm thêm bạn bè</button>
+            <p>{trUi("feed.noConnectionSuggestions")}</p>
+            <button type="button" onClick={onViewContacts}>{trUi("contacts.findNew")}</button>
           </div>
         )}
         <div className="social-feed-suggestion-list">
@@ -102,7 +102,7 @@ export default function SocialFeedSidebar({
                 <span className="social-feed-suggestion-info">
                   <strong>{user.displayName || user.username}</strong>
                   <small>{typeof user.mutualGroups === 'number' && user.mutualGroups > 0
-                    ? `${user.mutualGroups} nhóm chung`
+                    ? trUi("contacts.mutualCount", { count: user.mutualGroups })
                     : user.online ? trUi("profile.active") : '@' + user.username}</small>
                 </span>
               </button>

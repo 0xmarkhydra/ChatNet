@@ -129,4 +129,10 @@ export default {
   "feed.postOtherTags": "외 {count}명",
   "feed.postFeeling": "{feeling} 기분",
   "feed.postFeelingInfo": "작성자가 {feeling} 기분을 공유하고 있습니다.",
+  "feed.noConnectionSuggestions": "아직 적합한 친구 추천이 없습니다.",
+  "feed.noFriendStories": "친구의 새 스토리가 없습니다.",
+  "feed.storyPostingPercent": "게시 중 {percent}%",
+  "feed.yourStory": "내 스토리",
+  "feed.storyUnseenStatus": "읽지 않음",
+  "feed.storySeenStatus": "읽음",
 } as const

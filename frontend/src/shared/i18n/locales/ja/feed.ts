@@ -129,4 +129,10 @@ export default {
   "feed.postOtherTags": "ほか{count}人",
   "feed.postFeeling": "{feeling}気分",
   "feed.postFeelingInfo": "投稿者は{feeling}気分を共有しています。",
+  "feed.noConnectionSuggestions": "おすすめのつながりはまだありません。",
+  "feed.noFriendStories": "友達の新しいストーリーはありません。",
+  "feed.storyPostingPercent": "投稿中 {percent}%",
+  "feed.yourStory": "あなたのストーリー",
+  "feed.storyUnseenStatus": "未閲覧",
+  "feed.storySeenStatus": "閲覧済み",
 } as const

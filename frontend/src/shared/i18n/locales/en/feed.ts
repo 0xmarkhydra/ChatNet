@@ -129,4 +129,10 @@ export default {
   "feed.postOtherTags": "and {count} others",
   "feed.postFeeling": "is feeling {feeling}",
   "feed.postFeelingInfo": "The author is sharing that they feel {feeling}.",
+  "feed.noConnectionSuggestions": "No relevant connection suggestions yet.",
+  "feed.noFriendStories": "No new stories from friends.",
+  "feed.storyPostingPercent": "Posting {percent}%",
+  "feed.yourStory": "Your story",
+  "feed.storyUnseenStatus": "unseen",
+  "feed.storySeenStatus": "seen",
 } as const

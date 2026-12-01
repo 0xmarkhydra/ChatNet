@@ -79,14 +79,14 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
             {pending.status === 'failed' ? (
               <>
                 <AlertCircle size={28} aria-hidden="true" className="relative" />
-                <span className="relative text-ui-label font-semibold">Không đăng được</span>
+                <span className="relative text-ui-label font-semibold">{trUi("common.ui.storyFailed")}</span>
                 <button type="button" onClick={onRetry} className="relative min-h-control-touch cursor-pointer rounded-full border-0 bg-white px-ui-3 text-ui-label font-bold text-foreground">{trUi("common.retry")}</button>
                 <button type="button" onClick={onCancel} className="relative min-h-control-touch cursor-pointer border-0 bg-transparent p-0 text-ui-label font-semibold text-white underline">{trUi("common.cancel")}</button>
               </>
             ) : (
               <>
                 <Loader2 size={28} aria-hidden="true" className="relative animate-spin" />
-                <span className="relative text-ui-label font-bold">{pending.percent === null ? trUi("feed.posting") : `Đang đăng ${pending.percent}%`}</span>
+                <span className="relative text-ui-label font-bold">{pending.percent === null ? trUi("feed.posting") : trUi("feed.storyPostingPercent", { percent: pending.percent })}</span>
               </>
             )}
           </div>
@@ -107,18 +107,18 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
         )}
         {groups.map(group => (
           <button data-slot="story-card" key={group.author} type="button" onClick={event => activate(event, () => onOpen(group.openId))}
-            aria-label={group.own ? trUi("common.ui.viewYourStory") : trUi("common.ui.viewStoryNamed", { v1: String(group.displayName), v2: String(group.hasUnseen ? 'chưa xem' : 'đã xem') })}
+            aria-label={group.own ? trUi("common.ui.viewYourStory") : trUi("common.ui.viewStoryNamed", { v1: String(group.displayName), v2: trUi(group.hasUnseen ? "feed.storyUnseenStatus" : "feed.storySeenStatus") })}
             className={cn('group focus-visible:outline-none relative h-46 w-28 flex-none cursor-pointer overflow-hidden rounded-ui-md border-0 bg-muted p-0 shadow-ui-sm', !group.hasUnseen && 'opacity-80')}>
             <StoryPreview story={group.latest} />
             <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-black/60 to-transparent" />
             <span className="absolute top-ui-2 left-ui-2 grid size-10 place-items-center">
               <UserAvatar username={group.author} name={group.displayName} storyStatus={group.hasUnseen ? 'unseen' : 'seen'} className="size-8.5 text-ui-caption font-black" />
             </span>
-            <span className="absolute inset-x-ui-2 bottom-ui-2 line-clamp-2 text-left text-ui-label font-bold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.55)]">{group.own ? 'Tin của bạn' : group.displayName}</span>
+            <span className="absolute inset-x-ui-2 bottom-ui-2 line-clamp-2 text-left text-ui-label font-bold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.55)]">{group.own ? trUi("feed.yourStory") : group.displayName}</span>
             {focusRing}
           </button>
         ))}
-        {!hasFriendStories && <p className="m-0 self-center text-ui-label text-muted-foreground">Chưa có tin mới từ bạn bè.</p>}
+        {!hasFriendStories && <p className="m-0 self-center text-ui-label text-muted-foreground">{trUi("feed.noFriendStories")}</p>}
       </div>
     </section>
   )

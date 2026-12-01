@@ -129,4 +129,10 @@ export default {
   "feed.postOtherTags": "和其他{count}人",
   "feed.postFeeling": "感到{feeling}",
   "feed.postFeelingInfo": "发布者正在分享{feeling}的心情。",
+  "feed.noConnectionSuggestions": "暂无合适的好友推荐。",
+  "feed.noFriendStories": "好友暂无新动态。",
+  "feed.storyPostingPercent": "正在发布 {percent}%",
+  "feed.yourStory": "你的动态",
+  "feed.storyUnseenStatus": "未查看",
+  "feed.storySeenStatus": "已查看",
 } as const

@@ -129,4 +129,10 @@ export default {
   "feed.postOtherTags": "và {count} người khác",
   "feed.postFeeling": "đang cảm thấy {feeling}",
   "feed.postFeelingInfo": "Người đăng đang chia sẻ cảm xúc {feeling}.",
+  "feed.noConnectionSuggestions": "Chưa có đề xuất kết nối phù hợp.",
+  "feed.noFriendStories": "Chưa có tin mới từ bạn bè.",
+  "feed.storyPostingPercent": "Đang đăng {percent}%",
+  "feed.yourStory": "Tin của bạn",
+  "feed.storyUnseenStatus": "chưa xem",
+  "feed.storySeenStatus": "đã xem",
 } as const
