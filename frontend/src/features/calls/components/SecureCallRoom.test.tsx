@@ -73,6 +73,7 @@ function makeVisible(element: HTMLElement) {
 }
 
 beforeEach(() => {
+  vi.stubGlobal('localStorage', (() => { const entries = new Map<string, string>(); return { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => { entries.set(key, String(value)) }, removeItem: (key: string) => { entries.delete(key) }, clear: () => entries.clear() } })())
   environment.IS_REACT_ACT_ENVIRONMENT = true
   mocks.endCall.mockClear()
   mocks.leaveCall.mockClear()
@@ -90,6 +91,7 @@ afterEach(async () => {
   host.remove()
   callTrigger.remove()
   environment.IS_REACT_ACT_ENVIRONMENT = previousAct
+  vi.unstubAllGlobals()
 })
 
 describe('SecureCallRoom keyboard focus', () => {

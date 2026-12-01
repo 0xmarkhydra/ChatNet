@@ -35,7 +35,7 @@ describe("notification deep links", () => {
 
   it("preserves post detail URLs when consuming legacy feed tab links", () => {
     expect(notificationRouteTarget({ pathname: "/chat", search: "?tab=feed&post=41", hash: "" })?.to)
-      .toEqual({ pathname: "/feed", search: "?post=41", hash: "" });
+      .toEqual({ pathname: "/", search: "?post=41", hash: "" });
     expect(notificationRouteTarget({ pathname: "/chat", search: "?conversation=-5&foo=1", hash: "" })?.to)
       .toEqual({ pathname: "/chat", search: "?foo=1", hash: "" });
   });
@@ -49,7 +49,7 @@ describe("notification deep links", () => {
     expect(notificationRouteTarget({ pathname: "/discover", search: "?tab=people&conversation=12", hash: "" })?.to)
       .toEqual({ pathname: "/chat/12", search: "", hash: "" });
     expect(notificationRouteTarget({ pathname: "/discover", search: "?tab=feed&post=41", hash: "" })?.to)
-      .toEqual({ pathname: "/feed", search: "?post=41", hash: "" });
+      .toEqual({ pathname: "/", search: "?post=41", hash: "" });
   });
 
   it("keeps all Discover shortcuts open under the global notification URL effect", async () => {

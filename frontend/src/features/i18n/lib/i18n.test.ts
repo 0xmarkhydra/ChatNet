@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { loadCachedBundle, UI_BUNDLE_MESSAGES, translateUI, formatUnreadMessageDescription, resolveEffectiveLocale, saveAppLocalePreference, loadAppLocalePreference } from './i18n'
+
+beforeEach(() => vi.stubGlobal('localStorage', (() => { const entries = new Map<string, string>(); return { getItem: (key: string) => entries.get(key) ?? null, setItem: (key: string, value: string) => { entries.set(key, String(value)) }, removeItem: (key: string) => { entries.delete(key) }, clear: () => entries.clear() } })()))
+afterEach(() => vi.unstubAllGlobals())
 
 describe('built-in UI languages', () => {
   it.each([['vi','Tin nhắn'],['en','Messages'],['zh','消息'],['ja','メッセージ'],['ko','메시지']])('loads %s offline with every key', (locale, label) => {

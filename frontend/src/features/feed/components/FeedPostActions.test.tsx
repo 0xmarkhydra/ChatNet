@@ -49,7 +49,7 @@ describe('feed post sharing', () => {
     await click('Chia sẻ bài viết', true)
     expect(share).toHaveBeenCalledWith({
       title: 'Bài viết ChatNet',
-      url: `${window.location.origin}/feed/posts/42?ref=share`,
+      url: `${window.location.origin}/alice/post/42?ref=share`,
     })
     expect(writeText).not.toHaveBeenCalled()
   })
@@ -61,7 +61,7 @@ describe('feed post sharing', () => {
     ))
     await click('Tùy chọn bài viết')
     await click('Sao chép liên kết', true)
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/feed/posts/42?ref=share`)
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/alice/post/42?ref=share`)
     expect(share).not.toHaveBeenCalled()
     expect(onFeedback).toHaveBeenCalledWith('Đã sao chép liên kết bài viết.', 'success')
   })
@@ -71,6 +71,6 @@ describe('feed post sharing', () => {
     renderPostMenu()
     await click('Tùy chọn bài viết')
     await click('Chia sẻ bài viết', true)
-    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/feed/posts/42?ref=share`)
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/alice/post/42?ref=share`)
   })
 })
