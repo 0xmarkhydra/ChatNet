@@ -561,6 +561,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       builder: (context, constraints) {
         final compact = constraints.maxWidth <= 760;
         final framed = !compact;
+        final safeInsets = MediaQuery.viewPaddingOf(context);
+        final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
+        final navLeft = (24 - safeInsets.left).clamp(0.0, 24.0).toDouble();
+        final navRight = (24 - safeInsets.right).clamp(0.0, 24.0).toDouble();
         final hideBottomNav =
             compact && conversationOpen && tab == SocoTab.chat;
         return Scaffold(
@@ -655,29 +659,16 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             _bottomNavigation(compact),
                         ],
                       ),
-                      // The PWA bottom bar floats over the content, without
-                      // creating a blank 69px layout band below every screen.
+                      // Keep the floating dock fixed while page content scrolls,
+                      // matching the PWA. Respect physical display cutouts and
+                      // gesture insets without reducing the visible outer gap.
                       if (compact && !hideBottomNav)
                         Positioned(
-                          bottom: 16,
-                          left: 24,
-                          right: 24,
+                          bottom: navBottom,
+                          left: navLeft,
+                          right: navRight,
                           height: 56,
-                          child: IgnorePointer(
-                            ignoring: _scrollChrome.hidden,
-                            child: AnimatedSlide(
-                              duration: const Duration(milliseconds: 290),
-                              curve: Curves.easeOutCubic,
-                              offset: _scrollChrome.hidden
-                                  ? const Offset(0, 2)
-                                  : Offset.zero,
-                              child: AnimatedOpacity(
-                                duration: const Duration(milliseconds: 240),
-                                opacity: _scrollChrome.hidden ? 0 : 1,
-                                child: _bottomNavigation(true),
-                              ),
-                            ),
-                          ),
+                          child: _bottomNavigation(true),
                         ),
                     ],
                   ),
@@ -691,10 +682,16 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 
   Widget _bottomNavigation(bool compact) {
+    final user = widget.api.user;
+    final username = user['username']?.toString() ?? '';
+    final displayName = user['displayName']?.toString() ?? username;
     return SocoBottomNavigationBar(
       compact: compact,
       selected: tab,
       unreadTotal: unreadTotal,
+      username: username,
+      displayName: displayName,
+      avatarUrl: user['avatarUrl']?.toString(),
       onSelected: (destination) => _select(destination.index),
     );
   }

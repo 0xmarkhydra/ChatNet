@@ -26,10 +26,16 @@ enum SocoIconType {
 }
 
 class SocoIcon extends StatelessWidget {
-  const SocoIcon(this.type, {super.key, this.size = 24});
+  const SocoIcon(
+    this.type, {
+    super.key,
+    this.size = 24,
+    this.strokeWidth = 1.9,
+  });
 
   final SocoIconType type;
   final double size;
+  final double strokeWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -39,6 +45,7 @@ class SocoIcon extends StatelessWidget {
         painter: _SocoIconPainter(
           type,
           IconTheme.of(context).color ?? socoMuted,
+          strokeWidth,
         ),
       ),
     );
@@ -46,10 +53,11 @@ class SocoIcon extends StatelessWidget {
 }
 
 class _SocoIconPainter extends CustomPainter {
-  const _SocoIconPainter(this.type, this.color);
+  const _SocoIconPainter(this.type, this.color, this.strokeWidth);
 
   final SocoIconType type;
   final Color color;
+  final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -58,7 +66,7 @@ class _SocoIconPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     switch (type) {
@@ -269,7 +277,9 @@ class _SocoIconPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SocoIconPainter oldDelegate) =>
-      oldDelegate.type != type || oldDelegate.color != color;
+      oldDelegate.type != type ||
+      oldDelegate.color != color ||
+      oldDelegate.strokeWidth != strokeWidth;
 }
 
 class SocoLogo extends StatelessWidget {
@@ -390,6 +400,7 @@ class UserAvatar extends StatelessWidget {
     this.username,
     this.fetchProfileImage = true,
     this.circular = false,
+    this.showShadow = true,
     this.storyStatus = AvatarStoryStatus.none,
   });
 
@@ -401,6 +412,7 @@ class UserAvatar extends StatelessWidget {
   final String? username;
   final bool fetchProfileImage;
   final bool circular;
+  final bool showShadow;
   final AvatarStoryStatus storyStatus;
 
   @override
@@ -445,13 +457,15 @@ class UserAvatar extends StatelessWidget {
                     ? null
                     : BorderRadius.circular(size * .34),
                 border: Border.all(color: Colors.white, width: 2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x1A2F55B7),
-                    blurRadius: 14,
-                    offset: Offset(0, 5),
-                  ),
-                ],
+                boxShadow: showShadow
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x1A2F55B7),
+                          blurRadius: 14,
+                          offset: Offset(0, 5),
+                        ),
+                      ]
+                    : const [],
               ),
               child: resolvedImageUrl == null
                   ? Center(

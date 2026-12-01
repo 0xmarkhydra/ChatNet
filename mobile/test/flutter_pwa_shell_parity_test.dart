@@ -28,6 +28,7 @@ void main() {
         52,
       );
       expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
+      expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);
       expect(
         tester.getSize(find.byKey(const ValueKey('bottom-navigation'))).height,
         56,
@@ -147,17 +148,24 @@ void main() {
       final list = tester.widget<ListView>(rail);
       expect((list.padding as EdgeInsets).bottom, greaterThanOrEqualTo(88));
 
-      // Scrolling the conversation list must not physically pull the
-      // header/footer with the content: the chrome hides independently.
+      // Scrolling may hide the header, but the PWA dock stays pinned
+      // independently of the conversation list's scroll position.
       await tester.drag(rail, const Offset(0, -320));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
-      expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 60));
+      expect(
+        (tester.getTopLeft(footer).dy - visibleFooterTop).abs(),
+        lessThan(2),
+      );
 
-      // Reaching the bottom of the inbox must NOT resurrect either bar.
+      // Reaching the bottom of the inbox must not move the fixed dock either.
       await tester.drag(rail, const Offset(0, -1200));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
+      expect(
+        (tester.getTopLeft(footer).dy - visibleFooterTop).abs(),
+        lessThan(2),
+      );
 
       // An actual reverse finger drag is the only way to reveal chrome.
       await tester.drag(rail, const Offset(0, 120));
@@ -177,7 +185,7 @@ void main() {
   }
   for (final size in [const Size(320, 568), const Size(375, 667)]) {
     testWidgets(
-      'Chat footer reappears on reverse trackpad and edge drag $size',
+      'Chat footer stays pinned on reverse trackpad and edge drag $size',
       (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
@@ -201,8 +209,8 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.getSize(header).height, 0);
         expect(
-          tester.getTopLeft(footer).dy,
-          greaterThan(originalFooterTop + 60),
+          (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
+          lessThan(2),
         );
 
         // Simulate scrolling UP with a laptop trackpad in Flutter Web.
