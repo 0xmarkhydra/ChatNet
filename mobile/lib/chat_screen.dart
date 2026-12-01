@@ -26,6 +26,7 @@ import 'chat_mention_text.dart';
 import 'call_surface.dart';
 import 'group_tools.dart';
 import 'language_picker.dart';
+import 'localization.dart';
 import 'media_viewer.dart';
 import 'reaction_participants_sheet.dart';
 import 'theme.dart';
@@ -2795,7 +2796,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Widget _mobileRailMenu() => PopupMenuButton<String>(
     key: const ValueKey('mobile-chat-menu'),
     tooltip: 'Menu hội thoại',
-    icon: const Icon(Icons.menu_rounded, size: 26, color: socoBlue),
+    padding: EdgeInsets.zero,
+    iconSize: 22,
+    icon: const Icon(Icons.menu_rounded, size: 22, color: Color(0xFF2B66E8)),
     onSelected: (choice) {
       switch (choice) {
         case 'search':
@@ -3466,6 +3469,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
     final action = await showChatInformationSheet(
       context,
+      api: widget.api,
       conversation: room,
       channelId: channelId,
       selectedChannel: channel,
@@ -3642,72 +3646,112 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           color: Colors.white,
           child: Column(
             children: [
-              Container(
-                padding: const EdgeInsets.fromLTRB(10, 9, 11, 8),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  border: Border(bottom: BorderSide(color: socoLine)),
-                ),
-                child: Row(
-                  children: [
-                    _mobileRailMenu(),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: SizedBox(
-                        height: 32,
-                        child: TextField(
-                          key: const ValueKey('mobile-chat-search'),
-                          controller: chatSearchController,
-                          focusNode: chatSearchFocus,
-                          onChanged: (_) {
-                            setState(() {});
-                            _saveDraftSoon();
-                          },
-                          decoration: InputDecoration(
-                            hintText: 'Tìm hội thoại...',
-                            hintStyle: const TextStyle(
-                              fontSize: 13,
-                              color: Color(0xFF8C96AC),
-                            ),
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              color: Color(0xFF8293B1),
-                              size: 18,
-                            ),
-                            suffixIcon: chatSearchController.text.isNotEmpty
-                                ? IconButton(
-                                    tooltip: 'Xóa tìm kiếm',
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                    ),
-                                    onPressed: () =>
-                                        setState(chatSearchController.clear),
-                                  )
-                                : null,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(
-                              vertical: 5,
-                            ),
-                            filled: true,
-                            fillColor: const Color(0xFFF4F6FD),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFDCE4F4),
-                              ),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                              borderSide: const BorderSide(
-                                color: Color(0xFFDCE4F4),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+              SizedBox(
+                height: 58,
+                child: DecoratedBox(
+                  decoration: const BoxDecoration(
+                    color: Colors.white,
+                    border: Border(
+                      bottom: BorderSide(color: Color(0xFFE4EBF6)),
                     ),
-                  ],
+                  ),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      final narrow = constraints.maxWidth <= 350;
+                      final searchWidth =
+                          constraints.maxWidth - (narrow ? 76 : 84);
+                      return Padding(
+                        padding: const EdgeInsets.fromLTRB(8, 9, 0, 0),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: _mobileRailMenu(),
+                            ),
+                            const SizedBox(width: 19),
+                            SizedBox(
+                              width: searchWidth,
+                              height: 34,
+                              child: TextField(
+                                key: const ValueKey('mobile-chat-search'),
+                                controller: chatSearchController,
+                                focusNode: chatSearchFocus,
+                                textAlignVertical: TextAlignVertical.center,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: Color(0xFF273C60),
+                                ),
+                                onChanged: (_) {
+                                  setState(() {});
+                                  _saveDraftSoon();
+                                },
+                                decoration: InputDecoration(
+                                  hintText: 'Tìm hội thoại...',
+                                  hintStyle: const TextStyle(
+                                    fontSize: 12,
+                                    color: Color(0xFF92A0B4),
+                                  ),
+                                  prefixIcon: const Icon(
+                                    Icons.search_rounded,
+                                    color: Color(0xFF7991B5),
+                                    size: 16,
+                                  ),
+                                  prefixIconConstraints: const BoxConstraints(
+                                    minWidth: 34,
+                                    minHeight: 34,
+                                  ),
+                                  suffixIcon: chatSearchController.text.isEmpty
+                                      ? null
+                                      : IconButton(
+                                          tooltip: 'Xóa tìm kiếm',
+                                          padding: EdgeInsets.zero,
+                                          icon: const Icon(
+                                            Icons.close_rounded,
+                                            size: 15,
+                                          ),
+                                          onPressed: () {
+                                            setState(
+                                              chatSearchController.clear,
+                                            );
+                                            _saveDraftSoon();
+                                          },
+                                        ),
+                                  suffixIconConstraints: const BoxConstraints(
+                                    minWidth: 30,
+                                    minHeight: 34,
+                                  ),
+                                  isDense: true,
+                                  contentPadding: EdgeInsets.zero,
+                                  filled: true,
+                                  fillColor: const Color(0xFFF4F7FD),
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                    borderSide: const BorderSide(
+                                      color: Color(0xFFE0E8F6),
+                                    ),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                    borderSide: const BorderSide(
+                                      color: Color(0xFFE0E8F6),
+                                    ),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(11),
+                                    borderSide: const BorderSide(
+                                      color: Color(0xFF8BAEFF),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 ),
               ),
               Expanded(
@@ -4554,8 +4598,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         : 'Thuộc nhóm ${room['name'] ?? ''}';
     return LayoutBuilder(
       builder: (context, constraints) {
-        final compact = constraints.maxWidth < 760;
-        final veryNarrow = constraints.maxWidth < 370;
+        final compact = constraints.maxWidth <= 760;
+        final veryNarrow = constraints.maxWidth <= 360;
+        final actionGap = compact ? (veryNarrow ? 2.0 : 3.0) : 6.0;
         return ColoredBox(
           color: const Color(0xFFF0F2F5),
           child: Column(
@@ -4581,8 +4626,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         tooltip: 'Quay lại',
                         style: IconButton.styleFrom(
                           backgroundColor: Colors.transparent,
-                          minimumSize: const Size.square(35),
+                          minimumSize: const Size(24, 34),
+                          maximumSize: const Size(24, 34),
                           padding: EdgeInsets.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.standard,
                         ),
                         onPressed: _closeConversation,
                         icon: const Icon(
@@ -4590,22 +4638,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           size: 20,
                         ),
                       ),
-                    if (!veryNarrow)
-                      room['type'] == 'group' && selectedChannelId != 0
-                          ? UserAvatar(
-                              name: activeChannel,
-                              imageUrl: selectedChannel?['avatarUrl']
-                                  ?.toString(),
-                              size: compact ? 36 : 42,
-                              group: true,
-                              fetchProfileImage: false,
-                            )
-                          : ConversationAvatarView(
-                              room: room,
-                              size: compact ? 36 : 42,
-                              fetchProfileImage: !widget.api.isDemo,
-                            ),
-                    SizedBox(width: compact ? 7 : 11),
+                    if (compact) const SizedBox(width: 4),
+                    room['type'] == 'group' && selectedChannelId != 0
+                        ? UserAvatar(
+                            name: activeChannel,
+                            imageUrl: selectedChannel?['avatarUrl']?.toString(),
+                            size: compact ? 36 : 42,
+                            group: true,
+                            fetchProfileImage: false,
+                          )
+                        : ConversationAvatarView(
+                            room: room,
+                            size: compact ? 36 : 42,
+                            fetchProfileImage: !widget.api.isDemo,
+                          ),
+                    SizedBox(width: compact ? 4 : 11),
                     Expanded(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
@@ -4619,7 +4666,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               color: socoNavy,
-                              fontSize: compact ? 14 : 16,
+                              fontSize: compact ? 13 : 16,
+                              height: compact ? 20 / 13 : null,
                               fontWeight: FontWeight.w700,
                             ),
                           ),
@@ -4627,10 +4675,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             room['type'] == 'group'
                                 ? groupSubtitle
                                 : room['online'] == true
-                                ? 'Đang online'
+                                ? '● Đang hoạt động'
                                 : 'Chat riêng',
                             maxLines: 1,
-                            style: Theme.of(context).textTheme.bodySmall,
+                            overflow: TextOverflow.ellipsis,
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(
+                                  fontSize: compact ? 10 : null,
+                                  height: compact ? 1.6 : null,
+                                ),
                           ),
                         ],
                       ),
@@ -4638,6 +4691,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     _chatAction(
                       tooltip: 'Gọi thoại',
                       compact: compact,
+                      veryNarrow: veryNarrow,
                       onPressed: () => showCallSurface(
                         context,
                         api: widget.api,
@@ -4646,10 +4700,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ),
                       icon: Icons.call_outlined,
                     ),
-                    SizedBox(width: compact ? 3 : 6),
+                    SizedBox(width: actionGap),
                     _chatAction(
                       tooltip: 'Gọi video',
                       compact: compact,
+                      veryNarrow: veryNarrow,
                       onPressed: () => showCallSurface(
                         context,
                         api: widget.api,
@@ -4658,12 +4713,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ),
                       icon: Icons.videocam_outlined,
                     ),
-                    SizedBox(width: compact ? 3 : 6),
+                    SizedBox(width: actionGap),
                     _chatAction(
                       tooltip: searchingMessages
                           ? 'Đóng tìm kiếm'
                           : 'Tìm tin nhắn',
                       compact: compact,
+                      veryNarrow: veryNarrow,
                       onPressed: () {
                         setState(() {
                           searchingMessages = !searchingMessages;
@@ -4679,15 +4735,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           ? Icons.close_rounded
                           : Icons.search_rounded,
                     ),
-                    SizedBox(width: compact ? 3 : 6),
+                    SizedBox(width: actionGap),
                     _chatAction(
                       key: const ValueKey('chat-translation-action'),
                       tooltip: 'Cài đặt dịch AI',
                       compact: compact,
+                      veryNarrow: veryNarrow,
                       onPressed: _showTranslationSettings,
                       icon: Icons.translate_rounded,
                     ),
-                    SizedBox(width: compact ? 3 : 6),
+                    SizedBox(width: actionGap),
                     _chatAction(
                       key: const ValueKey('chat-more-actions'),
                       tooltip: room['type'] == 'group'
@@ -4696,6 +4753,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 : 'Thông tin kênh'
                           : 'Thông tin hội thoại',
                       compact: compact,
+                      veryNarrow: veryNarrow,
                       onPressed: () => _showConversationInformation(room),
                       icon: Icons.more_horiz_rounded,
                     ),
@@ -5016,26 +5074,32 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Widget _chatAction({
     required String tooltip,
     required bool compact,
+    required bool veryNarrow,
     required VoidCallback onPressed,
     required IconData icon,
     Key? key,
   }) {
+    final size = compact
+        ? (veryNarrow ? const Size(27, 29) : const Size(29, 30))
+        : const Size.square(40);
     return IconButton(
       key: key,
       tooltip: tooltip,
       onPressed: onPressed,
       style: IconButton.styleFrom(
-        foregroundColor: const Color(0xFF3164E8),
-        backgroundColor: socoSoftBlue,
-        minimumSize: Size.square(compact ? 35 : 40),
-        maximumSize: Size.square(compact ? 35 : 40),
+        foregroundColor: const Color(0xFF3265D7),
+        backgroundColor: compact ? const Color(0xFFF1F5FF) : socoSoftBlue,
+        minimumSize: size,
+        maximumSize: size,
         padding: EdgeInsets.zero,
-        side: const BorderSide(color: Color(0xFFE7ECFF)),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        visualDensity: VisualDensity.standard,
+        side: const BorderSide(color: Color(0xFFDFE6F5)),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(compact ? 11 : 13),
+          borderRadius: BorderRadius.circular(compact ? 9 : 13),
         ),
       ),
-      icon: Icon(icon, size: compact ? 20 : 22),
+      icon: Icon(icon, size: compact ? 16 : 22),
     );
   }
 
@@ -5761,11 +5825,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         await _showQuickReplies();
       case 'voice':
         if (!mounted) return;
-        await _addGeneratedMedia(
-          'voice.wav',
-          'audio/wav',
-          () => showVoiceRecorder(context),
-        );
+        await _recordVoice();
       case 'sticker':
         if (!mounted) return;
         await _addGeneratedMedia('sticker.png', 'image/png', () async {
@@ -5807,16 +5867,48 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
+  String _composerLocale() => appLocale == 'auto'
+      ? WidgetsBinding.instance.platformDispatcher.locale.languageCode
+      : appLocale.split(RegExp('[-_]')).first;
+
+  String _composerHint(BuildContext context) {
+    const key = 'common.ui.messageEllipsis';
+    final translated = tr(context, key);
+    if (translated != key) return translated;
+    return switch (_composerLocale()) {
+      'en' => 'Enter a message…',
+      'zh' => '输入消息…',
+      'ja' => 'メッセージを入力…',
+      'ko' => '메시지 입력…',
+      _ => 'Nhập tin nhắn…',
+    };
+  }
+
+  String _voiceTooltip() => switch (_composerLocale()) {
+    'en' => 'Voice message',
+    'zh' => '语音消息',
+    'ja' => '音声メッセージ',
+    'ko' => '음성 메시지',
+    _ => 'Tin nhắn thoại',
+  };
+
+  Future<void> _recordVoice() => _addGeneratedMedia(
+    'voice.wav',
+    'audio/wav',
+    () => showVoiceRecorder(context),
+  );
+
   Widget _composer() {
+    final compact = MediaQuery.sizeOf(context).width <= 760;
     final hasMessageContent =
         messageController.text.trim().isNotEmpty ||
         pendingAttachments.isNotEmpty;
     return Container(
       padding: EdgeInsets.fromLTRB(
-        11,
-        replyingTo == null ? 9 : 6,
-        11,
-        MediaQuery.paddingOf(context).bottom + 9,
+        compact ? 8 : 11,
+        compact ? 6 : (replyingTo == null ? 9 : 6),
+        compact ? 8 : 11,
+        MediaQuery.paddingOf(context).bottom + (compact ? 6 : 9),
       ),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -5898,18 +5990,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           if (_mentionCandidates.isNotEmpty)
             _mentionSuggestions(_mentionCandidates),
           Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
+            crossAxisAlignment: compact
+                ? CrossAxisAlignment.center
+                : CrossAxisAlignment.end,
             children: [
               IconButton(
+                key: const ValueKey('composer-plus-action'),
                 tooltip: 'Thêm ảnh, file, emoji',
                 style: IconButton.styleFrom(
                   foregroundColor: socoBlue,
-                  backgroundColor: socoSoftBlue,
+                  backgroundColor: compact ? Colors.transparent : socoSoftBlue,
                   minimumSize: const Size.square(44),
                   maximumSize: const Size.square(44),
+                  padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.standard,
                   shape: const CircleBorder(),
                 ),
-                onPressed: uploading || sending ? null : _showComposerMenu,
+                onPressed: uploading || sending || conversationBlocked
+                    ? null
+                    : _showComposerMenu,
                 icon: uploading
                     ? const SizedBox.square(
                         dimension: 18,
@@ -5917,56 +6017,79 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       )
                     : const Icon(Icons.add_rounded, size: 25),
               ),
-              const SizedBox(width: 5),
+              SizedBox(width: compact ? 4 : 5),
+              if (!compact)
+                IconButton(
+                  key: const ValueKey('composer-quick-media'),
+                  tooltip: 'Đính kèm ảnh hoặc video',
+                  onPressed: uploading || sending
+                      ? null
+                      : () => _pickAttachment(mediaOnly: true),
+                  style: IconButton.styleFrom(
+                    foregroundColor: socoBlue,
+                    minimumSize: const Size.square(38),
+                    maximumSize: const Size.square(38),
+                    padding: EdgeInsets.zero,
+                  ),
+                  icon: const Icon(Icons.image_outlined, size: 21),
+                ),
+              if (!compact) const SizedBox(width: 5),
               IconButton(
-                key: const ValueKey('composer-quick-media'),
-                tooltip: 'Đính kèm ảnh hoặc video',
-                onPressed: uploading || sending
+                key: const ValueKey('composer-voice-action'),
+                tooltip: _voiceTooltip(),
+                onPressed:
+                    uploading || sending || conversationBlocked || !localReady
                     ? null
-                    : () => _pickAttachment(mediaOnly: true),
+                    : _recordVoice,
                 style: IconButton.styleFrom(
                   foregroundColor: socoBlue,
-                  minimumSize: const Size.square(38),
-                  maximumSize: const Size.square(38),
+                  backgroundColor: Colors.transparent,
+                  minimumSize: const Size.square(44),
+                  maximumSize: const Size.square(44),
                   padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.standard,
                 ),
-                icon: const Icon(Icons.image_outlined, size: 21),
+                icon: const Icon(Icons.mic_none_rounded, size: 21),
               ),
-              const SizedBox(width: 5),
+              const SizedBox(width: 4),
               Expanded(
                 child: TextField(
+                  key: const ValueKey('composer-message-input'),
                   controller: messageController,
                   focusNode: messageFocus,
                   enabled: !sending && localReady,
                   minLines: 1,
                   maxLines: 5,
                   maxLength: 4000,
+                  style: const TextStyle(fontSize: 15, height: 22 / 15),
                   onChanged: (_) => setState(() {}),
                   decoration: InputDecoration(
-                    hintText:
-                        active?['type'] == 'group' && selectedChannelId != 0
-                        ? 'Nhắn vào # ${channels.where((item) => item['id'] == selectedChannelId).firstOrNull?['name'] ?? 'kênh hội thoại'}...'
-                        : active?['type'] == 'group'
-                        ? 'Nhắn vào ${active?['name'] ?? ''}...'
-                        : 'Nhắn ${active?['name'] ?? ''}...',
+                    hintText: _composerHint(context),
                     counterText: '',
                     filled: true,
-                    fillColor: const Color(0xFFF5F6F8),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 15,
-                      vertical: 11,
+                    fillColor: compact ? socoCanvas : const Color(0xFFF5F6F8),
+                    contentPadding: EdgeInsets.symmetric(
+                      horizontal: compact ? 10 : 15,
+                      vertical: compact ? 10 : 11,
                     ),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(999),
-                      borderSide: const BorderSide(color: Color(0xFFE2E6EB)),
+                      borderRadius: BorderRadius.circular(compact ? 12 : 999),
+                      borderSide: compact
+                          ? BorderSide.none
+                          : const BorderSide(color: Color(0xFFE2E6EB)),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(999),
-                      borderSide: const BorderSide(color: Color(0xFFE2E6EB)),
+                      borderRadius: BorderRadius.circular(compact ? 12 : 999),
+                      borderSide: compact
+                          ? BorderSide.none
+                          : const BorderSide(color: Color(0xFFE2E6EB)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(999),
-                      borderSide: const BorderSide(color: Color(0xFFE2E6EB)),
+                      borderRadius: BorderRadius.circular(compact ? 12 : 999),
+                      borderSide: compact
+                          ? BorderSide.none
+                          : const BorderSide(color: Color(0xFFE2E6EB)),
                     ),
                   ),
                 ),
@@ -5981,6 +6104,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   minimumSize: const Size.square(44),
                   maximumSize: const Size.square(44),
                   padding: EdgeInsets.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  visualDensity: VisualDensity.standard,
                   shape: const CircleBorder(),
                 ),
                 onPressed:

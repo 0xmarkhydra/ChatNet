@@ -6,8 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'state/app_providers.dart';
 
 import 'api.dart';
-import 'theme.dart';
-import 'widgets.dart';
+import 'auth_copy.dart';
+import 'package:flutter/services.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({
@@ -29,6 +29,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final emailController = TextEditingController();
   final otpController = TextEditingController();
   final passwordController = TextEditingController();
+  final emailFocus = FocusNode();
+  final passwordFocus = FocusNode();
+  final otpFocus = FocusNode();
   bool registering = false;
   bool passwordLogin = true;
   bool showPassword = false;
@@ -38,6 +41,58 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   bool busy = false;
   String error = '';
   Timer? timer;
+  String locale = 'vi';
+  bool rememberEmail = false;
+  bool preferenceTouched = false;
+  bool localeTouched = false;
+  static const inputHeight = 60.0;
+  static const passwordToggleSize = 44.0;
+  static const blue = Color(0xff126df7);
+  static const muted = Color(0xff475569);
+  static const line = Color(0xffe2e8f0);
+  String tr(String key) => authCopy[locale]![key]!;
+
+  @override
+  void initState() {
+    super.initState();
+    final device =
+        WidgetsBinding.instance.platformDispatcher.locale.languageCode;
+    if (authLanguages.containsKey(device)) locale = device;
+    _restorePreferences();
+  }
+
+  Future<void> _restorePreferences() async {
+    try {
+      final stored = await widget.api.storage.read(key: 'auth.locale');
+      final email = await widget.api.storage.read(key: 'auth.rememberedEmail');
+      if (!mounted) return;
+      setState(() {
+        if (!localeTouched && authLanguages.containsKey(stored)) {
+          locale = stored!;
+        }
+        if (!preferenceTouched &&
+            emailController.text.isEmpty &&
+            email != null) {
+          rememberEmail = true;
+          emailController.text = email;
+        }
+      });
+    } catch (_) {
+      /* Preferences are optional. */
+    }
+  }
+
+  Future<void> _save(String key, String? value) async {
+    try {
+      if (value == null) {
+        await widget.api.storage.delete(key: key);
+      } else {
+        await widget.api.storage.write(key: key, value: value);
+      }
+    } catch (_) {
+      /* Authentication works without local storage. */
+    }
+  }
 
   @override
   void dispose() {
@@ -45,6 +100,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     emailController.dispose();
     otpController.dispose();
     passwordController.dispose();
+    emailFocus.dispose();
+    passwordFocus.dispose();
+    otpFocus.dispose();
     super.dispose();
   }
 
@@ -65,7 +123,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Future<void> _loginWithPassword() async {
     final email = emailController.text.trim();
     if (!email.contains('@') || passwordController.text.isEmpty) {
-      setState(() => error = 'Nhập email và mật khẩu hợp lệ.');
+      setState(() => error = tr('loginInvalid'));
       return;
     }
     if (busy) return;
@@ -81,25 +139,28 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         }),
       );
       await widget.api.authenticate(result);
+      unawaited(_save('auth.rememberedEmail', rememberEmail ? email : null));
+      passwordController.clear();
       if (mounted) widget.onAuthenticated();
     } on ApiError catch (cause) {
       if (mounted) {
         setState(
           () => error = cause.status == 401
-              ? 'Email hoặc mật khẩu không đúng. Bạn cũng có thể dùng OTP.'
+              ? tr('loginInvalid')
               : cause.toString(),
         );
       }
     } catch (cause) {
-      if (mounted) setState(() => error = 'Không thể đăng nhập: $cause');
+      if (mounted) setState(() => error = tr('loginFailed'));
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
   Future<void> _start() async {
+    if (busy) return;
     if (!emailController.text.contains('@')) {
-      setState(() => error = 'Nhập email hợp lệ.');
+      setState(() => error = tr('emailInvalid'));
       return;
     }
     setState(() {
@@ -110,6 +171,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       final challenge = await ref
           .read(emailAuthProvider.notifier)
           .start(emailController.text.trim());
+      if (!mounted) return;
       verificationToken = challenge.verificationToken;
       maskedEmail = challenge.emailMasked;
       _startTimer(challenge.expiresInSeconds);
@@ -122,13 +184,27 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
 
   Future<void> _verify() async {
     final code = otpController.text.trim();
-    if (code.length != 6 || verificationToken == null) return;
+    if (busy ||
+        secondsLeft <= 0 ||
+        code.length != 6 ||
+        verificationToken == null) {
+      return;
+    }
     setState(() {
       busy = true;
       error = '';
     });
     try {
       await ref.read(emailAuthProvider.notifier).verify(code);
+      if (!mounted) return;
+      unawaited(
+        _save(
+          'auth.rememberedEmail',
+          rememberEmail ? emailController.text.trim() : null,
+        ),
+      );
+      otpController.clear();
+      timer?.cancel();
       widget.onAuthenticated();
     } catch (value) {
       error = value.toString();
@@ -138,12 +214,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   }
 
   Future<void> _resend() async {
+    if (busy || verificationToken == null) return;
     setState(() {
       busy = true;
       error = '';
     });
     try {
       final challenge = await ref.read(emailAuthProvider.notifier).resend();
+      if (!mounted) return;
       verificationToken = challenge.verificationToken;
       maskedEmail = challenge.emailMasked;
       otpController.clear();
@@ -155,295 +233,845 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final otp = verificationToken != null;
-    return Scaffold(
-      body: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFFF4F8FF), Color(0xFFF7F4FF), Color(0xFFFFF8ED)],
+  Widget label(String value) => Text(
+    value.toUpperCase(),
+    style: const TextStyle(
+      color: muted,
+      fontSize: 11,
+      fontWeight: FontWeight.w700,
+      letterSpacing: .5,
+    ),
+  );
+
+  Widget field({
+    required String title,
+    required TextField input,
+    required FocusNode focus,
+    required String frameKey,
+    Widget? trailing,
+    double height = inputHeight,
+  }) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      label(title),
+      const SizedBox(height: 4),
+      SizedBox(
+        height: height,
+        width: double.infinity,
+        child: ListenableBuilder(
+          listenable: focus,
+          builder: (context, child) => DecoratedBox(
+            key: ValueKey(frameKey),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(
+                height == inputHeight ? 18 : 16,
+              ),
+              border: Border.all(
+                color: focus.hasFocus ? const Color(0xff3b82f6) : line,
+                width: focus.hasFocus ? 1.5 : 1,
+              ),
+            ),
+            child: child,
           ),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 460),
-                child: Column(
-                  children: [
-                    const SocoLogo(size: 68),
-                    const SizedBox(height: 16),
-                    const GradientText(
-                      'SocCO',
-                      style: TextStyle(
-                        fontSize: 42,
-                        fontWeight: FontWeight.w900,
-                      ),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: busy ? null : focus.requestFocus,
+            child: Padding(
+              padding: const EdgeInsets.only(left: 16, right: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(child: input),
+                  if (trailing != null) ...[
+                    const SizedBox(width: 8),
+                    SizedBox.square(
+                      dimension: passwordToggleSize,
+                      child: trailing,
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
-                      'Understand. Connect. Together.',
-                      style: TextStyle(color: socoMuted, fontSize: 16),
-                    ),
-                    const SizedBox(height: 30),
-                    Container(
-                      padding: const EdgeInsets.all(24),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: .96),
-                        border: Border.all(color: socoLine),
-                        borderRadius: BorderRadius.circular(22),
-                        boxShadow: const [
-                          BoxShadow(
-                            color: Color(0x15213882),
-                            blurRadius: 40,
-                            offset: Offset(0, 14),
-                          ),
-                        ],
-                      ),
-                      child: AutofillGroup(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              otp
-                                  ? 'Kiểm tra email của bạn'
-                                  : registering
-                                  ? 'Tạo tài khoản SocCO'
-                                  : 'Chào mừng trở lại',
-                              style: Theme.of(context).textTheme.headlineSmall,
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              otp
-                                  ? 'SocCO đã gửi mã xác minh 6 số tới $maskedEmail.'
-                                  : registering
-                                  ? 'Bắt đầu kết nối qua xác minh email.'
-                                  : 'Đăng nhập để khám phá cộng đồng SocCO.',
-                              textAlign: TextAlign.center,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            const SizedBox(height: 16),
-                            if (!otp)
-                              SegmentedButton<bool>(
-                                key: const ValueKey('auth-mode'),
-                                segments: const [
-                                  ButtonSegment(
-                                    value: false,
-                                    label: Text('Đăng nhập'),
-                                  ),
-                                  ButtonSegment(
-                                    value: true,
-                                    label: Text('Tạo tài khoản'),
-                                  ),
-                                ],
-                                selected: {registering},
-                                onSelectionChanged: busy
-                                    ? null
-                                    : (values) => setState(() {
-                                        registering = values.first;
-                                        passwordLogin = !registering;
-                                        error = '';
-                                      }),
-                              ),
-                            const SizedBox(height: 16),
-                            if (!otp)
-                              TextField(
-                                controller: emailController,
-                                enabled: !busy,
-                                keyboardType: TextInputType.emailAddress,
-                                autofillHints: const [AutofillHints.email],
-                                textInputAction: TextInputAction.done,
-                                onSubmitted: (_) => passwordLogin
-                                    ? _loginWithPassword()
-                                    : _start(),
-                                decoration: const InputDecoration(
-                                  labelText: 'Email',
-                                  hintText: 'you@example.com',
-                                  prefixIcon: Icon(
-                                    Icons.alternate_email_rounded,
-                                  ),
-                                ),
-                              )
-                            else
-                              TextField(
-                                controller: otpController,
-                                enabled: !busy,
-                                autofocus: true,
-                                keyboardType: TextInputType.number,
-                                maxLength: 6,
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontSize: 28,
-                                  fontWeight: FontWeight.w800,
-                                  letterSpacing: 8,
-                                ),
-                                onChanged: (_) => setState(() {}),
-                                onSubmitted: (_) => _verify(),
-                                decoration: const InputDecoration(
-                                  labelText: 'Mã xác minh',
-                                  hintText: '000000',
-                                  counterText: '',
-                                ),
-                              ),
-                            if (!otp && !registering) ...[
-                              const SizedBox(height: 12),
-                              TextButton.icon(
-                                key: const ValueKey('auth-toggle-method'),
-                                onPressed: busy
-                                    ? null
-                                    : () => setState(() {
-                                        passwordLogin = !passwordLogin;
-                                        error = '';
-                                      }),
-                                icon: Icon(
-                                  passwordLogin
-                                      ? Icons.mail_outline_rounded
-                                      : Icons.lock_outline_rounded,
-                                ),
-                                label: Text(
-                                  passwordLogin
-                                      ? 'Đăng nhập bằng OTP qua email'
-                                      : 'Đăng nhập bằng mật khẩu',
-                                ),
-                              ),
-                            ],
-                            if (!otp && passwordLogin && !registering) ...[
-                              TextField(
-                                key: const ValueKey('auth-password-input'),
-                                controller: passwordController,
-                                enabled: !busy,
-                                obscureText: !showPassword,
-                                autofillHints: const [AutofillHints.password],
-                                onSubmitted: (_) => _loginWithPassword(),
-                                decoration: InputDecoration(
-                                  labelText: 'Mật khẩu',
-                                  prefixIcon: const Icon(
-                                    Icons.lock_outline_rounded,
-                                  ),
-                                  suffixIcon: IconButton(
-                                    key: const ValueKey('auth-show-password'),
-                                    tooltip: showPassword
-                                        ? 'Ẩn mật khẩu'
-                                        : 'Hiện mật khẩu',
-                                    onPressed: () => setState(
-                                      () => showPassword = !showPassword,
-                                    ),
-                                    icon: Icon(
-                                      showPassword
-                                          ? Icons.visibility_off_outlined
-                                          : Icons.visibility_outlined,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            if (otp) ...[
-                              const SizedBox(height: 12),
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      secondsLeft > 0
-                                          ? 'Hết hạn sau ${secondsLeft ~/ 60}:${(secondsLeft % 60).toString().padLeft(2, '0')}'
-                                          : 'Mã đã hết hạn',
-                                      style: Theme.of(
-                                        context,
-                                      ).textTheme.bodySmall,
-                                    ),
-                                  ),
-                                  TextButton(
-                                    onPressed: busy ? null : _resend,
-                                    child: const Text('Gửi lại mã'),
-                                  ),
-                                ],
-                              ),
-                            ],
-                            if (error.isNotEmpty) ...[
-                              const SizedBox(height: 12),
-                              Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: const Color(0xFFFFF1F2),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Text(
-                                  error,
-                                  style: const TextStyle(
-                                    color: Color(0xFFBE123C),
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 18),
-                            FilledButton(
-                              onPressed:
-                                  busy ||
-                                      (otp &&
-                                          (otpController.text.length != 6 ||
-                                              secondsLeft == 0))
-                                  ? null
-                                  : (otp
-                                        ? _verify
-                                        : passwordLogin && !registering
-                                        ? _loginWithPassword
-                                        : _start),
-                              child: busy
-                                  ? const SizedBox.square(
-                                      dimension: 20,
-                                      child: CircularProgressIndicator(
-                                        color: Colors.white,
-                                        strokeWidth: 2,
-                                      ),
-                                    )
-                                  : Text(
-                                      otp
-                                          ? 'Xác minh & vào SocCO'
-                                          : registering
-                                          ? 'Gửi mã xác minh'
-                                          : passwordLogin
-                                          ? 'Đăng nhập'
-                                          : 'Gửi mã OTP',
-                                    ),
-                            ),
-                            if (otp)
-                              TextButton(
-                                onPressed: busy
-                                    ? null
-                                    : () {
-                                        timer?.cancel();
-                                        otpController.clear();
-                                        ref
-                                            .read(emailAuthProvider.notifier)
-                                            .reset();
-                                        setState(() {
-                                          verificationToken = null;
-                                          error = '';
-                                        });
-                                      },
-                                child: const Text('Dùng email khác'),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    TextButton.icon(
-                      onPressed: widget.onDemo,
-                      icon: const Icon(Icons.play_circle_outline_rounded),
-                      label: const Text('Xem bản demo'),
-                    ),
-                  ],
-                ),
+                  ] else
+                    const SizedBox(width: 8),
+                ],
               ),
             ),
           ),
         ),
       ),
+    ],
+  );
+
+  // The outer frame paints the full-height border independently of
+  // InputDecorator's intrinsic text layout and the app's input theme.
+  InputDecoration decoration(String hint) => InputDecoration(
+    hintText: hint,
+    filled: false,
+    isCollapsed: true,
+    isDense: true,
+    contentPadding: EdgeInsets.zero,
+    border: InputBorder.none,
+    enabledBorder: InputBorder.none,
+    disabledBorder: InputBorder.none,
+    focusedBorder: InputBorder.none,
+    errorBorder: InputBorder.none,
+    focusedErrorBorder: InputBorder.none,
+    hintStyle: const TextStyle(
+      fontSize: 16,
+      fontWeight: FontWeight.w600,
+      color: Color(0xff94a3b8),
+    ),
+  );
+
+  Widget outline(
+    String title,
+    VoidCallback? action, {
+    Key? key,
+    Widget? icon,
+    bool switchMode = false,
+  }) {
+    return OutlinedButton(
+      key: key,
+      onPressed: action,
+      style: OutlinedButton.styleFrom(
+        minimumSize: Size(0, switchMode ? 48 : 52),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        disabledForegroundColor: const Color(0xff1e293b),
+        disabledBackgroundColor: Colors.white,
+        foregroundColor: switchMode ? blue : const Color(0xff1e293b),
+        backgroundColor: switchMode ? const Color(0xffeff6ff) : Colors.white,
+        side: BorderSide(color: switchMode ? const Color(0xffbfdbfe) : line),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        textStyle: TextStyle(
+          fontSize:
+              switchMode ||
+                  MediaQuery.sizeOf(context).width < 360 ||
+                  MediaQuery.sizeOf(context).width >= 768
+              ? 13
+              : 12,
+          fontWeight: switchMode ? FontWeight.w800 : FontWeight.w700,
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (icon != null) ...[icon, const SizedBox(width: 8)],
+          Flexible(child: Text(title, textAlign: TextAlign.center)),
+        ],
+      ),
     );
   }
+
+  Widget submit(String title, VoidCallback? action) => Opacity(
+    opacity: action == null ? .6 : 1,
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [blue, Color(0xff8b5cf6), Color(0xffef4dbb)],
+        ),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x40126df7),
+            offset: Offset(0, 8),
+            blurRadius: 20,
+            spreadRadius: -4,
+          ),
+        ],
+      ),
+      child: FilledButton(
+        onPressed: action,
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(0, 52),
+          backgroundColor: Colors.transparent,
+          disabledBackgroundColor: Colors.transparent,
+          disabledForegroundColor: Colors.white,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: Colors.white,
+          textStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+        ),
+        child: Text(title),
+      ),
+    ),
+  );
+
+  Widget message(String text, {bool alert = false}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(
+      color: alert ? const Color(0xfffef2f2) : const Color(0xfff1f5f9),
+      border: Border.all(color: alert ? const Color(0xfffee2e2) : line),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Semantics(
+      liveRegion: alert,
+      child: Text(
+        text,
+        style: TextStyle(
+          color: alert ? const Color(0xffbe123c) : muted,
+          fontSize: 12,
+          height: 1.45,
+        ),
+      ),
+    ),
+  );
+
+  void toggleMethod() => setState(() {
+    passwordLogin = !passwordLogin;
+    showPassword = false;
+    error = '';
+  });
+
+  Widget form() {
+    final password = passwordLogin && !registering;
+    final tablet = MediaQuery.sizeOf(context).width >= 768;
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          if (tablet)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  tr(registering ? 'createSocco' : 'welcome'),
+                  style: const TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                Text(
+                  tr(registering ? 'connectEmail' : 'discoverCommunity'),
+                  style: const TextStyle(fontSize: 12, color: muted),
+                ),
+              ],
+            ),
+          field(
+            title: 'Email',
+            focus: emailFocus,
+            frameKey: 'auth-email-frame',
+            input: TextField(
+              key: const ValueKey('auth-email-input'),
+              controller: emailController,
+              focusNode: emailFocus,
+              textAlignVertical: TextAlignVertical.center,
+              enabled: !busy,
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Color(0xff0f172a),
+              ),
+              inputFormatters: [LengthLimitingTextInputFormatter(254)],
+              keyboardType: TextInputType.emailAddress,
+              autofillHints: const [AutofillHints.email],
+              onChanged: (_) => preferenceTouched = true,
+              textInputAction: password
+                  ? TextInputAction.next
+                  : TextInputAction.done,
+              onSubmitted: password ? null : (_) => _start(),
+              decoration: decoration('name@example.com'),
+            ),
+          ),
+          if (password) ...[
+            field(
+              title: tr('password'),
+              focus: passwordFocus,
+              frameKey: 'auth-password-frame',
+              input: TextField(
+                key: const ValueKey('auth-password-input'),
+                controller: passwordController,
+                focusNode: passwordFocus,
+                textAlignVertical: TextAlignVertical.center,
+                enabled: !busy,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: Color(0xff0f172a),
+                ),
+                obscureText: !showPassword,
+                autofillHints: const [AutofillHints.password],
+                onSubmitted: (_) => _loginWithPassword(),
+                decoration: decoration(tr('passwordPlaceholder')),
+              ),
+              trailing: IconButton(
+                key: const ValueKey('auth-show-password'),
+                tooltip: tr(showPassword ? 'hidePassword' : 'showPassword'),
+                onPressed: busy
+                    ? null
+                    : () => setState(() => showPassword = !showPassword),
+                style: IconButton.styleFrom(
+                  backgroundColor: showPassword
+                      ? const Color(0xffeff6ff)
+                      : const Color(0xfff8fafc),
+                  foregroundColor: showPassword ? blue : muted,
+                  disabledForegroundColor: const Color(0xff94a3b8),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size.square(passwordToggleSize),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                icon: Icon(
+                  showPassword
+                      ? Icons.visibility_off_outlined
+                      : Icons.visibility_outlined,
+                  size: 21,
+                ),
+              ),
+            ),
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                TextButton.icon(
+                  onPressed: busy
+                      ? null
+                      : () {
+                          setState(() {
+                            preferenceTouched = true;
+                            rememberEmail = !rememberEmail;
+                          });
+                          if (!rememberEmail) {
+                            _save('auth.rememberedEmail', null);
+                          }
+                        },
+                  icon: Icon(
+                    rememberEmail
+                        ? Icons.check_box
+                        : Icons.check_box_outline_blank,
+                    size: 18,
+                  ),
+                  label: Text(tr('rememberEmail')),
+                  style: TextButton.styleFrom(
+                    foregroundColor: muted,
+                    padding: EdgeInsets.zero,
+                    textStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: busy ? null : toggleMethod,
+                  child: Text(
+                    tr('forgotPassword'),
+                    style: const TextStyle(
+                      color: Color(0xff7c3aed),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ] else
+            message(tr(registering ? 'otpRegisterHint' : 'otpLoginHint')),
+          if (error.isNotEmpty) message(error, alert: true),
+          submit(
+            tr(
+              busy
+                  ? (password ? 'signingIn' : 'sending')
+                  : password
+                  ? 'signIn'
+                  : registering
+                  ? 'sendVerify'
+                  : 'sendOTP',
+            ),
+            busy
+                ? null
+                : password
+                ? _loginWithPassword
+                : _start,
+          ),
+          Row(
+            spacing: 10,
+            children: [
+              const Expanded(child: Divider(color: line)),
+              Text(
+                tr('or').toUpperCase(),
+                style: const TextStyle(
+                  fontSize: 9.5,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1,
+                  color: muted,
+                ),
+              ),
+              const Expanded(child: Divider(color: line)),
+            ],
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 10,
+            children: [
+              if (!registering)
+                outline(
+                  tr(password ? 'otpLogin' : 'passwordLogin'),
+                  busy ? null : toggleMethod,
+                  key: const ValueKey('auth-toggle-method'),
+                  icon: password
+                      ? const Icon(Icons.mail_outline, size: 16)
+                      : null,
+                ),
+              Tooltip(
+                message: tr('googleUnavailable'),
+                child: outline(
+                  tr('google'),
+                  null,
+                  icon: const SizedBox.square(
+                    dimension: 18,
+                    child: CustomPaint(painter: _GoogleAuthIcon()),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          outline(
+            tr(registering ? 'signIn' : 'createNewAccount'),
+            busy
+                ? null
+                : () => setState(() {
+                    registering = !registering;
+                    passwordLogin = true;
+                    showPassword = false;
+                    error = '';
+                  }),
+            key: const ValueKey('auth-mode'),
+            switchMode: true,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget verification() {
+    final time =
+        '${(secondsLeft ~/ 60).toString().padLeft(2, '0')}:${(secondsLeft % 60).toString().padLeft(2, '0')}';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        const Icon(Icons.mail_outline, color: blue, size: 26),
+        Text(
+          tr('verifyEmail'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+        ),
+        Text('${tr('otpSent')} $maskedEmail', textAlign: TextAlign.center),
+        field(
+          title: tr('codeLabel'),
+          height: 52,
+          focus: otpFocus,
+          frameKey: 'auth-otp-frame',
+          input: TextField(
+            controller: otpController,
+            focusNode: otpFocus,
+            autofocus: true,
+            enabled: !busy,
+            keyboardType: TextInputType.number,
+            autofillHints: const [AutofillHints.oneTimeCode],
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              LengthLimitingTextInputFormatter(6),
+            ],
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 20,
+              letterSpacing: 8,
+              fontWeight: FontWeight.bold,
+            ),
+            decoration: decoration('000000'),
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _verify(),
+          ),
+        ),
+        Text(
+          secondsLeft > 0
+              ? tr('otpTime').replaceAll('{time}', time)
+              : tr('otpExpired'),
+          textAlign: TextAlign.center,
+        ),
+        if (error.isNotEmpty) message(error, alert: true),
+        submit(
+          tr('verifyContinue'),
+          busy || otpController.text.length != 6 || secondsLeft <= 0
+              ? null
+              : _verify,
+        ),
+        Wrap(
+          alignment: WrapAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: busy ? null : _resend,
+              child: Text(tr('resend')),
+            ),
+            TextButton(
+              onPressed: busy
+                  ? null
+                  : () {
+                      timer?.cancel();
+                      otpController.clear();
+                      ref.read(emailAuthProvider.notifier).reset();
+                      setState(() {
+                        verificationToken = null;
+                        error = '';
+                      });
+                    },
+              child: Text(tr('changeEmail')),
+            ),
+          ],
+        ),
+        Text(
+          tr('otpSafety'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 11, color: muted),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final tablet = size.width >= 768;
+    return Scaffold(
+      body: DecoratedBox(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xfffbfdff), Color(0xfffdfcff), Color(0xfff7f9ff)],
+            stops: [0, .55, 1],
+          ),
+        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(-.84, -.92),
+                  radius: .76,
+                  colors: [Color(0x94dbeafe), Color(0x00dbeafe)],
+                ),
+              ),
+            ),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  center: Alignment(.88, -.56),
+                  radius: .84,
+                  colors: [Color(0x7aede9fe), Color(0x00ede9fe)],
+                ),
+              ),
+            ),
+            SafeArea(
+              child: CustomScrollView(
+                slivers: [
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      tablet ? 20 : 16,
+                      tablet
+                          ? (size.height * .05).clamp(32.0, 56.0).toDouble()
+                          : 20,
+                      tablet ? 20 : 16,
+                      0,
+                    ),
+                    sliver: SliverToBoxAdapter(
+                      child: Column(
+                        children: [
+                          const SizedBox.square(
+                            dimension: 58,
+                            child: CustomPaint(painter: _AuthBrandIcon()),
+                          ),
+                          const SizedBox(height: 8),
+                          const Text(
+                            'SocCo',
+                            style: TextStyle(
+                              fontSize: 24,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -.5,
+                              height: 1.2,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            tr('brandSubtitle'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              height: 1.35,
+                              fontWeight: FontWeight.w600,
+                              color: muted,
+                            ),
+                          ),
+                          SizedBox(
+                            height: tablet
+                                ? (size.height * .04)
+                                      .clamp(24.0, 40.0)
+                                      .toDouble()
+                                : 18,
+                          ),
+                          Container(
+                            width: double.infinity,
+                            constraints: BoxConstraints(
+                              maxWidth: tablet ? 560 : 440,
+                            ),
+                            padding: EdgeInsets.symmetric(
+                              horizontal: tablet ? 36 : 18,
+                              vertical: tablet ? 28 : 20,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xf5ffffff),
+                              border: Border.all(
+                                color: const Color(0xfff1f5f9),
+                              ),
+                              borderRadius: BorderRadius.circular(
+                                tablet ? 22 : 20,
+                              ),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x14126df7),
+                                  blurRadius: 48,
+                                  spreadRadius: -12,
+                                  offset: Offset(0, 16),
+                                ),
+                                BoxShadow(
+                                  color: Color(0x0a000000),
+                                  blurRadius: 3,
+                                  offset: Offset(0, 1),
+                                ),
+                              ],
+                            ),
+                            child: verificationToken == null
+                                ? form()
+                                : verification(),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Align(
+                      alignment: Alignment.bottomCenter,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Wrap(
+                              spacing: 8,
+                              alignment: WrapAlignment.center,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  tr('language'),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w600,
+                                    color: muted,
+                                  ),
+                                ),
+                                Container(
+                                  width: 144,
+                                  height: 44,
+                                  alignment: Alignment.center,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    border: Border.all(color: line),
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: DropdownButtonHideUnderline(
+                                    child: DropdownButton<String>(
+                                      itemHeight: 48,
+                                      isDense: true,
+                                      value: locale,
+                                      isExpanded: true,
+                                      style: const TextStyle(
+                                        color: muted,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                      items: authLanguages.entries
+                                          .map(
+                                            (e) => DropdownMenuItem(
+                                              value: e.key,
+                                              child: Text(e.value),
+                                            ),
+                                          )
+                                          .toList(),
+                                      onChanged: (value) {
+                                        if (value != null) {
+                                          setState(() {
+                                            localeTouched = true;
+                                            locale = value;
+                                          });
+                                          _save('auth.locale', value);
+                                        }
+                                      },
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            const Text(
+                              'SocCo từ ChatNet Ecosystem',
+                              style: TextStyle(color: muted, fontSize: 11),
+                            ),
+                            TextButton(
+                              onPressed: widget.onDemo,
+                              child: Text(
+                                tr('demo'),
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// Paths mirror the inline SVGs in PWA AuthScreen.tsx.
+class _AuthBrandIcon extends CustomPainter {
+  const _AuthBrandIcon();
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(18),
+    );
+    canvas.drawShadow(
+      Path()..addRRect(rect),
+      const Color(0x18000000),
+      4,
+      false,
+    );
+    canvas.drawRRect(rect, Paint()..color = Colors.white);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        (Offset.zero & size).deflate(.5),
+        const Radius.circular(18),
+      ),
+      Paint()
+        ..color = const Color(0xfff1f5f9)
+        ..style = PaintingStyle.stroke,
+    );
+    canvas.save();
+    canvas.translate(5, 5);
+    canvas.scale(48 / 96);
+    final path = Path()
+      ..moveTo(71, 24)
+      ..cubicTo(62, 17, 48, 15, 34, 19)
+      ..cubicTo(19, 23, 15, 40, 27, 47)
+      ..cubicTo(39, 54, 61, 50, 66, 63)
+      ..cubicTo(71, 75, 51, 83, 34, 77)
+      ..cubicTo(26, 74, 21, 71, 17, 67);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 15
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round
+        ..shader = const LinearGradient(
+          begin: Alignment(-.88, -.6),
+          end: Alignment(.96, .8),
+          colors: [
+            Color(0xff126df7),
+            Color(0xff0988f5),
+            Color(0xff8b5cf6),
+            Color(0xffef4dbb),
+            Color(0xffff9f0e),
+          ],
+          stops: [0, .34, .67, .84, 1],
+        ).createShader(const Rect.fromLTWH(0, 0, 96, 96)),
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _AuthBrandIcon oldDelegate) => false;
+}
+
+class _GoogleAuthIcon extends CustomPainter {
+  const _GoogleAuthIcon();
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    void draw(Path p, int color) =>
+        canvas.drawPath(p, Paint()..color = Color(color));
+    draw(
+      Path()
+        ..moveTo(22.56, 12.25)
+        ..relativeCubicTo(0, -.78, -.07, -1.53, -.2, -2.25)
+        ..lineTo(12, 10)
+        ..relativeLineTo(0, 4.26)
+        ..relativeLineTo(5.92, 0)
+        ..relativeCubicTo(-.26, 1.37, -1.04, 2.53, -2.21, 3.31)
+        ..relativeLineTo(0, 2.77)
+        ..relativeLineTo(3.57, 0)
+        ..relativeCubicTo(2.08, -1.92, 3.28, -4.74, 3.28, -8.09)
+        ..close(),
+      0xff4285f4,
+    );
+    draw(
+      Path()
+        ..moveTo(12, 23)
+        ..relativeCubicTo(2.97, 0, 5.46, -.98, 7.28, -2.66)
+        ..relativeLineTo(-3.57, -2.77)
+        ..relativeCubicTo(-.98, .66, -2.23, 1.06, -3.71, 1.06)
+        ..relativeCubicTo(-2.86, 0, -5.29, -1.93, -6.16, -4.53)
+        ..lineTo(2.18, 14.1)
+        ..relativeLineTo(0, 2.84)
+        ..cubicTo(3.99, 20.53, 7.7, 23, 12, 23)
+        ..close(),
+      0xff34a853,
+    );
+    draw(
+      Path()
+        ..moveTo(5.84, 14.09)
+        ..relativeCubicTo(-.22, -.66, -.35, -1.36, -.35, -2.09)
+        ..relativeCubicTo(0, -.73, .13, -1.43, .35, -2.09)
+        ..lineTo(5.84, 7.06)
+        ..lineTo(2.18, 7.06)
+        ..cubicTo(1.43, 8.55, 1, 10.22, 1, 12)
+        ..relativeCubicTo(0, 1.78, .43, 3.45, 1.18, 4.94)
+        ..relativeLineTo(2.85, -2.22)
+        ..relativeLineTo(.81, -.63)
+        ..close(),
+      0xfffbbc05,
+    );
+    draw(
+      Path()
+        ..moveTo(12, 5.38)
+        ..relativeCubicTo(1.62, 0, 3.06, .56, 4.21, 1.64)
+        ..relativeLineTo(3.15, -3.15)
+        ..cubicTo(17.45, 2.09, 14.97, 1, 12, 1)
+        ..cubicTo(7.7, 1, 3.99, 3.47, 2.18, 7.06)
+        ..relativeLineTo(3.66, 2.84)
+        ..relativeCubicTo(.87, -2.6, 3.3, -4.52, 6.16, -4.52)
+        ..close(),
+      0xffea4335,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(covariant _GoogleAuthIcon oldDelegate) => false;
 }
