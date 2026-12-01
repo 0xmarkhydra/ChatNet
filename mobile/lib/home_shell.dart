@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'presentation/mobile_shell_state.dart';
+import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_scroll_chrome.dart';
 import 'presentation/soco_bottom_navigation.dart';
 
@@ -63,6 +64,42 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 
   String search = '';
+  bool _mobileSearchOpen = false;
+  final _headerSearchFocus = FocusNode();
+
+  void _openMobileSearch() {
+    if (!mounted) return;
+    _scrollChrome.reveal();
+    setState(() => _mobileSearchOpen = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _mobileSearchOpen) _headerSearchFocus.requestFocus();
+    });
+  }
+
+  void _closeMobileSearch({bool clear = true}) {
+    _headerSearchFocus.unfocus();
+    setState(() {
+      _mobileSearchOpen = false;
+      if (clear) {
+        search = '';
+        searchController.clear();
+      }
+    });
+  }
+
+  void _submitMobileSearch(String value) {
+    final query = value.trim();
+    if (query.isEmpty) return;
+    if (tab == SocoTab.profile) {
+      ref.read(mobileShellProvider.notifier).select(SocoTab.contacts);
+      setState(() {
+        search = query;
+        _mobileSearchOpen = false;
+      });
+    }
+    _headerSearchFocus.unfocus();
+  }
+
   Json? requestedConversation;
   int openConversationRequest = 0;
   int createChatRequest = 0;
@@ -88,7 +125,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ScrollNotification notification, {
     String source = 'page',
   }) {
-    if (notification.metrics.axis != Axis.vertical) return;
+    if (_mobileSearchOpen || notification.metrics.axis != Axis.vertical) return;
     // A scroll ending at the last pixel must NOT reveal the bars. Flutter
     // forwards the direct drag flag so momentum/bounce never mimics a swipe.
     final delta = switch (notification) {
@@ -133,6 +170,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final destination = SocoTab.values[index];
     ref.read(mobileShellProvider.notifier).select(destination);
     setState(() {
+      _mobileSearchOpen = false;
+      _headerSearchFocus.unfocus();
       search = '';
       searchController.clear();
       if (destination == SocoTab.chat) chatHomeRequest++;
@@ -146,6 +185,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     setState(() {
       requestedConversation = room;
       openConversationRequest++;
+      _mobileSearchOpen = false;
+      _headerSearchFocus.unfocus();
       search = '';
       searchController.clear();
     });
@@ -157,6 +198,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       requestedPostId = postId;
       feedCommunitiesOpen = false;
       openPostRequest++;
+      _mobileSearchOpen = false;
+      _headerSearchFocus.unfocus();
       search = '';
       searchController.clear();
     });
@@ -218,6 +261,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 ref
                     .read(mobileShellProvider.notifier)
                     .setConversationOpen(value);
+                if (value && _mobileSearchOpen) _closeMobileSearch();
               }
             },
             // The avatar and channel lists have independent scrollports.
@@ -228,6 +272,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               }
             },
             onMobileReverseScroll: _revealMobileChatChrome,
+            onSearchRequested: _openMobileSearch,
           )
         else
           const SizedBox.shrink(),
@@ -311,47 +356,75 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         color: Colors.white,
         border: Border(bottom: BorderSide(color: Color(0xFFE9EDF5))),
       ),
-      child: Row(
-        children: [
-          SocoLogo(size: compact ? 27 : 40),
-          SizedBox(width: compact ? 6 : 10),
-          if (compact)
-            const Text(
-              'SocCO',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -.3,
-                color: Color(0xFF2358BD),
-              ),
-            )
-          else
-            const GradientText(
-              'SocCO',
-              style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
+      child: compact && _mobileSearchOpen
+          ? _expandedHeaderSearch()
+          : Row(
+              children: [
+                SocoLogo(size: compact ? 27 : 40),
+                SizedBox(width: compact ? 6 : 10),
+                if (compact)
+                  const Text(
+                    'SocCO',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: -.3,
+                      color: Color(0xFF2358BD),
+                    ),
+                  )
+                else
+                  const GradientText(
+                    'SocCO',
+                    style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
+                  ),
+                if (!compact && hint.isNotEmpty) ...[
+                  const SizedBox(width: 26),
+                  Expanded(child: _searchField()),
+                ],
+                const Spacer(),
+                ..._headerActions(),
+                if (compact)
+                  MobileSearchAction(
+                    key: const ValueKey('header-search-open'),
+                    onPressed: _openMobileSearch,
+                  ),
+              ],
             ),
-          if (!compact && hint.isNotEmpty) ...[
-            const SizedBox(width: 26),
-            Expanded(child: _searchField()),
-          ],
-          const Spacer(),
-          ..._headerActions(),
-        ],
-      ),
     );
   }
 
-  /// Search is always its own persistent row, independent of the collapsing
-  /// toolbar (Contacts/Discover/Feed), exactly like the PWA mobile shell.
-  Widget _mobileSearchDock() => Container(
-    key: const ValueKey('mobile-search-dock'),
-    height: 60,
-    padding: const EdgeInsets.fromLTRB(12, 7, 12, 7),
-    decoration: const BoxDecoration(
-      color: Colors.white,
-      border: Border(bottom: BorderSide(color: Color(0xFFE9EDF5))),
+  Widget _expandedHeaderSearch() => TweenAnimationBuilder<double>(
+    tween: Tween(begin: 0, end: 1),
+    duration: MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 240),
+    curve: Curves.easeOut,
+    builder: (context, progress, child) => Opacity(
+      opacity: .45 + .55 * progress,
+      child: Transform.translate(
+        offset: Offset(14 * (1 - progress), 0),
+        child: child,
+      ),
     ),
-    child: _searchField(compact: true),
+    child: Row(
+      children: [
+        MobileSearchAction(
+          key: const ValueKey('header-search-close'),
+          back: true,
+          onPressed: _closeMobileSearch,
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: MobileHeaderSearchField(
+            inputKey: const ValueKey('shell-global-search'),
+            controller: searchController,
+            focusNode: _headerSearchFocus,
+            onChanged: (value) => setState(() => search = value),
+            onSubmitted: _submitMobileSearch,
+          ),
+        ),
+      ],
+    ),
   );
 
   List<Widget> _headerActions() {
@@ -537,6 +610,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     notificationPoll?.cancel();
     notificationRefresh?.cancel();
     notificationStore.dispose();
+    _headerSearchFocus.dispose();
     searchController.dispose();
     super.dispose();
   }
@@ -553,6 +627,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       }
     });
     if (_lastChromeTab != tab || _lastConversationOpen != conversationOpen) {
+      if (_lastChromeTab != null &&
+          _lastChromeTab != tab &&
+          _mobileSearchOpen) {
+        _mobileSearchOpen = false;
+        _headerSearchFocus.unfocus();
+      }
       _lastChromeTab = tab;
       _lastConversationOpen = conversationOpen;
       _scrollChrome.reset();
@@ -635,10 +715,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                                 ),
                               ),
                             ),
-                          // Search is persistent even while the shared header
-                          // slides away, like the PWA independent search dock.
-                          if (compact && hint.isNotEmpty && !hideBottomNav)
-                            _mobileSearchDock(),
                           Expanded(
                             child: NotificationListener<ScrollNotification>(
                               onNotification: (notification) {

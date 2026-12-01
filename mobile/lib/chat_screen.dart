@@ -46,6 +46,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.onUnreadChanged,
     this.onMobileScroll,
     this.onMobileReverseScroll,
+    this.onSearchRequested,
   });
 
   final Api api;
@@ -56,6 +57,7 @@ class ChatScreen extends ConsumerStatefulWidget {
   final int createRequest;
   final int resetRequest;
   final bool visible;
+  final VoidCallback? onSearchRequested;
   final ValueChanged<int>? onUnreadChanged;
 
   /// Forward only the visible inbox/channel scrollers to the shared chrome.
@@ -75,8 +77,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   List<MentionCandidate> mentionMembers = [];
   int? mentionRoomId;
   int mentionLoadSequence = 0;
-  final chatSearchController = TextEditingController();
-  final chatSearchFocus = FocusNode();
   final channelSearchController = TextEditingController();
   final messageSearchController = TextEditingController();
   final scrollController = ScrollController(keepScrollOffset: false);
@@ -2788,101 +2788,199 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       await _animateRail(true);
     }
     if (!mounted) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) chatSearchFocus.requestFocus();
-    });
+    widget.onSearchRequested?.call();
   }
 
-  Widget _mobileRailMenu() => PopupMenuButton<String>(
-    key: const ValueKey('mobile-chat-menu'),
-    tooltip: 'Menu hội thoại',
-    padding: EdgeInsets.zero,
-    iconSize: 22,
-    icon: const Icon(Icons.menu_rounded, size: 22, color: Color(0xFF2B66E8)),
-    onSelected: (choice) {
-      switch (choice) {
-        case 'search':
-          unawaited(_focusConversationSearch());
-        case 'create':
-          unawaited(_newChat());
-        case 'toggle':
-          _toggleAvatarSplit();
-        case 'all':
-        case 'unread':
-        case 'groups':
-          setState(() {
-            roomFilter = switch (choice) {
-              'unread' => ChatListFilter.unread,
-              'groups' => ChatListFilter.groups,
-              _ => ChatListFilter.all,
-            };
-          });
-      }
-    },
-    itemBuilder: (context) => [
-      const PopupMenuItem(
-        enabled: false,
-        child: Text(
-          'Tùy chọn hội thoại',
-          style: TextStyle(fontWeight: FontWeight.w800),
-        ),
-      ),
-      const PopupMenuItem(
-        value: 'search',
-        child: ListTile(
-          dense: true,
-          leading: Icon(Icons.search_rounded),
-          title: Text('Tìm hội thoại'),
-        ),
-      ),
-      const PopupMenuDivider(),
-      const PopupMenuItem(
-        enabled: false,
-        child: Text('Phân loại', style: TextStyle(fontWeight: FontWeight.w700)),
-      ),
-      for (final filter in [
-        (value: 'all', label: 'Tất cả'),
-        (value: 'unread', label: 'Chưa đọc'),
-        (value: 'groups', label: 'Nhóm'),
-      ])
-        PopupMenuItem(
-          value: filter.value,
-          child: Row(
-            children: [
-              Icon(
-                roomFilter.name == filter.value
-                    ? Icons.check_circle_rounded
-                    : Icons.circle_outlined,
-                size: 18,
-                color: socoBlue,
-              ),
-              const SizedBox(width: 12),
-              Text(filter.label),
-            ],
+  int? _railCategoryId;
+  String? _railCategoryName;
+
+  Future<void> _chooseRailCategory() async {
+    try {
+      final categories = objects(
+        await widget.api.request('GET', '/api/conversation-categories'),
+      );
+      if (!mounted) return;
+      final selected = await showChatChoiceSheet<int>(
+        context,
+        title: 'Phân loại hội thoại',
+        options: [
+          const ChatSheetChoice(
+            value: -1,
+            label: 'Tất cả phân loại',
+            leading: Icon(Icons.sell_outlined, color: socoBlue),
           ),
-        ),
-      const PopupMenuDivider(),
-      const PopupMenuItem(
-        value: 'create',
-        child: ListTile(
-          dense: true,
-          leading: Icon(Icons.add_comment_outlined),
-          title: Text('Tạo cuộc trò chuyện'),
-        ),
+          const ChatSheetChoice(
+            value: 0,
+            label: 'Chưa phân loại',
+            leading: Icon(Icons.label_off_outlined, color: socoBlue),
+          ),
+          for (final category in categories)
+            if (category['id'] is num)
+              ChatSheetChoice(
+                value: (category['id'] as num).toInt(),
+                label: category['name']?.toString() ?? '',
+                leading: const Icon(Icons.sell_outlined, color: socoBlue),
+              ),
+        ],
+        selected: _railCategoryId ?? -1,
+      );
+      if (!mounted || selected == null) return;
+      setState(() {
+        _railCategoryId = selected == -1 ? null : selected;
+        _railCategoryName = selected == -1
+            ? null
+            : selected == 0
+            ? 'Chưa phân loại'
+            : categories
+                  .where((item) => item['id'] == selected)
+                  .firstOrNull?['name']
+                  ?.toString();
+      });
+      if (pickerGroup != null && active == null && !railExpandedTarget) {
+        await _animateRail(true);
+      }
+    } catch (error) {
+      if (mounted) _show('Không tải được phân loại: $error');
+    }
+  }
+
+  Widget _mobileRailMenu() {
+    bool expanded() => pickerGroup == null || railExpandedTarget;
+    PopupMenuItem<String> item(
+      String value,
+      String label,
+      IconData icon, {
+      bool selected = true,
+      bool chevron = false,
+    }) => PopupMenuItem<String>(
+      value: value,
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: Row(
+        children: [
+          Opacity(
+            opacity: selected ? 1 : 0,
+            child: Icon(icon, size: 18, color: const Color(0xFF3971DC)),
+          ),
+          const SizedBox(width: 11),
+          Expanded(
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: Color(0xFF263B55),
+              ),
+            ),
+          ),
+          if (chevron)
+            const Icon(
+              Icons.expand_more_rounded,
+              size: 17,
+              color: Color(0xFF536B90),
+            ),
+        ],
       ),
-      if (pickerGroup != null && active == null)
-        PopupMenuItem(
-          value: 'toggle',
-          child: ListTile(
-            dense: true,
-            leading: const Icon(Icons.view_sidebar_outlined),
-            title: Text(
-              railExpandedTarget ? 'Thu gọn cột avatar' : 'Mở rộng cột avatar',
+    );
+    return PopupMenuButton<String>(
+      key: const ValueKey('mobile-chat-menu'),
+      tooltip: 'Menu hội thoại',
+      position: PopupMenuPosition.under,
+      offset: const Offset(4, 8),
+      padding: EdgeInsets.zero,
+      iconSize: 26,
+      icon: const Icon(Icons.menu_rounded, size: 26, color: Color(0xFF2B66E8)),
+      constraints: BoxConstraints.tightFor(
+        width: (MediaQuery.sizeOf(context).width - 24).clamp(0.0, 292.0),
+      ),
+      color: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      elevation: 8,
+      shadowColor: const Color(0x332B3152),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(15),
+        side: const BorderSide(color: Color(0xFFDCE5F4)),
+      ),
+      menuPadding: const EdgeInsets.all(8),
+      onSelected: (choice) {
+        switch (choice) {
+          case 'search':
+            unawaited(_focusConversationSearch());
+          case 'create':
+            unawaited(_newChat());
+          case 'toggle':
+            _toggleAvatarSplit();
+          case 'category':
+            unawaited(_chooseRailCategory());
+          case 'category-clear':
+            setState(() {
+              _railCategoryId = null;
+              _railCategoryName = null;
+            });
+          case 'all':
+          case 'unread':
+          case 'groups':
+            setState(() {
+              roomFilter = switch (choice) {
+                'unread' => ChatListFilter.unread,
+                'groups' => ChatListFilter.groups,
+                _ => ChatListFilter.all,
+              };
+            });
+            if (!expanded()) unawaited(_animateRail(true));
+        }
+      },
+      itemBuilder: (context) => [
+        const PopupMenuItem<String>(
+          enabled: false,
+          height: 34,
+          padding: EdgeInsets.symmetric(horizontal: 10),
+          child: Text(
+            'Tùy chọn hội thoại',
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF70819A),
             ),
           ),
         ),
-    ],
-  );
+        item('search', 'Tìm hội thoại', Icons.search_rounded),
+        item(
+          'all',
+          'Tất cả',
+          Icons.check_rounded,
+          selected: roomFilter == ChatListFilter.all,
+        ),
+        item(
+          'unread',
+          'Chưa đọc',
+          Icons.check_rounded,
+          selected: roomFilter == ChatListFilter.unread,
+        ),
+        item(
+          'groups',
+          'Nhóm',
+          Icons.check_rounded,
+          selected: roomFilter == ChatListFilter.groups,
+        ),
+        item(
+          'category',
+          _railCategoryName ?? 'Phân loại',
+          Icons.sell_outlined,
+          chevron: true,
+        ),
+        if (_railCategoryId != null)
+          item('category-clear', 'Xóa lọc phân loại', Icons.close_rounded),
+        item('create', 'Tạo cuộc trò chuyện', Icons.add_comment_outlined),
+        if (pickerGroup != null && active == null)
+          item(
+            'toggle',
+            expanded() ? 'Thu gọn cột avatar' : 'Mở rộng cột avatar',
+            Icons.swap_horiz_rounded,
+          ),
+      ],
+    );
+  }
 
   Future<void> _reloadGroupChannels(int roomId) async {
     final epoch = widget.api.generation;
@@ -3561,8 +3659,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     searchDebounce?.cancel();
     messageController.dispose();
     messageFocus.dispose();
-    chatSearchController.dispose();
-    chatSearchFocus.dispose();
     channelSearchController.dispose();
     messageSearchController.dispose();
     scrollController.removeListener(_syncMessageScroll);
@@ -3581,12 +3677,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _queueRealtime(next.value!);
       }
     });
-    final filtered = filterConversations(
-      conversations,
-      query: chatSearchController.text.isNotEmpty
-          ? chatSearchController.text
-          : widget.query,
-    );
+    final filtered = filterConversations(conversations, query: widget.query);
     return LayoutBuilder(
       builder: (context, constraints) {
         final split = constraints.maxWidth >= 760;
@@ -3631,7 +3722,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   /// One-column mobile inbox: the same entry view shown by the PWA.
   /// Groups open the existing channel picker; direct contacts open their chat.
   Widget _mobileConversationRail(List<Json> filtered) {
-    final visible = filterConversations(filtered, filter: roomFilter);
+    final visible = filterConversations(filtered, filter: roomFilter)
+        .where(
+          (room) =>
+              _railCategoryId == null ||
+              ((room['categoryId'] as num?)?.toInt() ?? 0) == _railCategoryId,
+        )
+        .toList();
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -3655,102 +3752,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       bottom: BorderSide(color: Color(0xFFE4EBF6)),
                     ),
                   ),
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final narrow = constraints.maxWidth <= 350;
-                      final searchWidth =
-                          constraints.maxWidth - (narrow ? 76 : 84);
-                      return Padding(
-                        padding: const EdgeInsets.fromLTRB(8, 9, 0, 0),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              width: 36,
-                              height: 36,
-                              child: _mobileRailMenu(),
-                            ),
-                            const SizedBox(width: 19),
-                            SizedBox(
-                              width: searchWidth,
-                              height: 34,
-                              child: TextField(
-                                key: const ValueKey('mobile-chat-search'),
-                                controller: chatSearchController,
-                                focusNode: chatSearchFocus,
-                                textAlignVertical: TextAlignVertical.center,
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  color: Color(0xFF273C60),
-                                ),
-                                onChanged: (_) {
-                                  setState(() {});
-                                  _saveDraftSoon();
-                                },
-                                decoration: InputDecoration(
-                                  hintText: 'Tìm hội thoại...',
-                                  hintStyle: const TextStyle(
-                                    fontSize: 12,
-                                    color: Color(0xFF92A0B4),
-                                  ),
-                                  prefixIcon: const Icon(
-                                    Icons.search_rounded,
-                                    color: Color(0xFF7991B5),
-                                    size: 16,
-                                  ),
-                                  prefixIconConstraints: const BoxConstraints(
-                                    minWidth: 34,
-                                    minHeight: 34,
-                                  ),
-                                  suffixIcon: chatSearchController.text.isEmpty
-                                      ? null
-                                      : IconButton(
-                                          tooltip: 'Xóa tìm kiếm',
-                                          padding: EdgeInsets.zero,
-                                          icon: const Icon(
-                                            Icons.close_rounded,
-                                            size: 15,
-                                          ),
-                                          onPressed: () {
-                                            setState(
-                                              chatSearchController.clear,
-                                            );
-                                            _saveDraftSoon();
-                                          },
-                                        ),
-                                  suffixIconConstraints: const BoxConstraints(
-                                    minWidth: 30,
-                                    minHeight: 34,
-                                  ),
-                                  isDense: true,
-                                  contentPadding: EdgeInsets.zero,
-                                  filled: true,
-                                  fillColor: const Color(0xFFF4F7FD),
-                                  border: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(11),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFFE0E8F6),
-                                    ),
-                                  ),
-                                  enabledBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(11),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFFE0E8F6),
-                                    ),
-                                  ),
-                                  focusedBorder: OutlineInputBorder(
-                                    borderRadius: BorderRadius.circular(11),
-                                    borderSide: const BorderSide(
-                                      color: Color(0xFF8BAEFF),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: SizedBox(
+                        width: 36,
+                        height: 36,
+                        child: _mobileRailMenu(),
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -4010,6 +4021,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     child: MobileReverseScrollRegion(
       onReverseScroll: widget.onMobileReverseScroll,
       child: MobileChannelPicker(
+        key: ValueKey(pickerGroup!['id']),
         group: pickerGroup!,
         channels: channels,
         generalChannel: generalChannel,

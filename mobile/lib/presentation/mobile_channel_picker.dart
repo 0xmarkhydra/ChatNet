@@ -4,11 +4,12 @@ import '../api.dart';
 import '../models/json_readers.dart';
 import 'channel_list_presenter.dart';
 import 'chat_rich_media.dart';
+import 'mobile_header_search.dart';
 
 /// PWA-style channel picker connected to the same animated avatar boundary.
 /// Search remains owned by the parent so expanding/collapsing the avatar rail
 /// never discards the query or selected channel.
-class MobileChannelPicker extends StatelessWidget {
+class MobileChannelPicker extends StatefulWidget {
   const MobileChannelPicker({
     super.key,
     required this.group,
@@ -29,6 +30,29 @@ class MobileChannelPicker extends StatelessWidget {
   final int selectedId;
   final VoidCallback onSearchChanged;
   final ValueChanged<int> onSelect;
+
+  @override
+  State<MobileChannelPicker> createState() => _MobileChannelPickerState();
+}
+
+class _MobileChannelPickerState extends State<MobileChannelPicker> {
+  bool _searchOpen = false;
+  final _searchFocus = FocusNode();
+
+  @override
+  void dispose() {
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  JsonMap get group => widget.group;
+  List<JsonMap> get channels => widget.channels;
+  JsonMap? get generalChannel => widget.generalChannel;
+  TextEditingController get searchController => widget.searchController;
+  bool get loading => widget.loading;
+  int get selectedId => widget.selectedId;
+  VoidCallback get onSearchChanged => widget.onSearchChanged;
+  ValueChanged<int> get onSelect => widget.onSelect;
 
   static const _tones = [
     Color(0xFFEAF0FF),
@@ -62,66 +86,47 @@ class MobileChannelPicker extends StatelessWidget {
           SizedBox(
             height: 58,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(18, 9, 10, 8),
-              child: Align(
-                alignment: Alignment.topCenter,
-                child: SizedBox(
-                  height: 34,
-                  child: TextField(
-                    key: const ValueKey('mobile-channel-search'),
-                    controller: searchController,
-                    onChanged: (_) => onSearchChanged(),
-                    textAlignVertical: TextAlignVertical.center,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF273C60),
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Tìm kênh hội thoại...',
-                      hintStyle: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF92A0B4),
-                      ),
-                      prefixIcon: const Icon(
-                        Icons.search_rounded,
-                        color: Color(0xFF7991B5),
-                        size: 16,
-                      ),
-                      prefixIconConstraints: const BoxConstraints(
-                        minWidth: 34,
-                        minHeight: 34,
-                      ),
-                      suffixIcon: searchController.text.isEmpty
-                          ? null
-                          : IconButton(
-                              tooltip: 'Xóa tìm kiếm kênh',
-                              onPressed: () {
-                                searchController.clear();
-                                onSearchChanged();
-                              },
-                              padding: EdgeInsets.zero,
-                              icon: const Icon(Icons.close_rounded, size: 15),
-                            ),
-                      suffixIconConstraints: const BoxConstraints(
-                        minWidth: 34,
-                        minHeight: 34,
-                      ),
-                      filled: true,
-                      fillColor: const Color(0xFFF4F7FD),
-                      isDense: true,
-                      contentPadding: EdgeInsets.zero,
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(11),
-                        borderSide: const BorderSide(color: Color(0xFFE0E8F6)),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(11),
-                        borderSide: const BorderSide(color: Color(0xFF8BAEFF)),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+              child: _searchOpen
+                  ? Row(
+                      children: [
+                        MobileSearchAction(
+                          key: const ValueKey('channel-search-close'),
+                          back: true,
+                          onPressed: () {
+                            _searchFocus.unfocus();
+                            setState(() {
+                              _searchOpen = false;
+                              searchController.clear();
+                            });
+                            onSearchChanged();
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: MobileHeaderSearchField(
+                            inputKey: const ValueKey('mobile-channel-search'),
+                            controller: searchController,
+                            focusNode: _searchFocus,
+                            onChanged: (_) => onSearchChanged(),
+                          ),
+                        ),
+                      ],
+                    )
+                  : Align(
+                      alignment: Alignment.centerRight,
+                      child: MobileSearchAction(
+                        key: const ValueKey('channel-search-open'),
+                        onPressed: () {
+                          setState(() => _searchOpen = true);
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && _searchOpen) {
+                              _searchFocus.requestFocus();
+                            }
+                          });
+                        },
                       ),
                     ),
-                  ),
-                ),
-              ),
             ),
           ),
           Expanded(
