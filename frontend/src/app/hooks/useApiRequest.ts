@@ -34,7 +34,9 @@ export function useApiRequest({
       throw new Error('Phiên đăng nhập đã thay đổi.')
     }
     const key = JSON.stringify([sessionId, path, init.method, init.body])
-    const existing = write && mutationRequests.current.get(key)
+    // Binary bodies serialize to {}, so never deduplicate image uploads by JSON representation.
+    const dedupeWrite = write && (init.body == null || typeof init.body === 'string')
+    const existing = dedupeWrite && mutationRequests.current.get(key)
     if (existing) {
       const response = await existing
       return belongsToVisit() ? response.clone() : Response.json({ error: 'Phiên đăng nhập đã thay đổi.' }, { status: 503 })
@@ -46,13 +48,13 @@ export function useApiRequest({
     const operation = method === 'GET' && !init.signal && !init.headers && init.cache !== 'no-store'
       ? responseCache.current.read(cacheScope, path, performRequest, init.cache === 'reload' || init.cache === 'no-cache')
       : performRequest()
-    if (write) mutationRequests.current.set(key, operation)
+    if (dedupeWrite) mutationRequests.current.set(key, operation)
     try {
       const response = await operation
       if (!belongsToVisit()) throw new Error('Phiên đăng nhập đã thay đổi.')
       return response.clone()
     }
-    finally { if (mutationRequests.current.get(key) === operation) mutationRequests.current.delete(key) }
+    finally { if (dedupeWrite && mutationRequests.current.get(key) === operation) mutationRequests.current.delete(key) }
 
     async function performRequest() {
       const mutation = write && path !== '/api/profile/note' && !/\/(read|translate|presign|subscription|bundle)$/.test(path)

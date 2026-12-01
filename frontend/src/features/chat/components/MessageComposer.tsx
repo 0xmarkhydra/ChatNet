@@ -50,6 +50,7 @@ export default function MessageComposer({ activeConversation, activeConversation
       onAttachFile={() => openAttachmentPicker(false)}
       onAttachMedia={() => openAttachmentPicker(true)}
       onInsertEmoji={insertEmoji}
+      request={apiFetch}
       userId={session.user.id}
       onSelectGiphy={url => { void sendMessage(null, url) }}
       onSelectSticker={file => { void sendMessage(null, file) }}

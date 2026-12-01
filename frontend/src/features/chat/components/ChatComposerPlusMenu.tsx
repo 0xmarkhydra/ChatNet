@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, CalendarClock, ClipboardList, Clock3, FileText, Images, Plus, Smile } from 'lucide-react'
 import ChatEmojiPicker from './ChatEmojiPicker'
+import type { ApiRequest } from '@/shared/types/api'
 import ChatStickerPicker from './ChatStickerPicker'
 import GiphyPicker from './GiphyPicker'
 import { positionChatComposerMenu, type ChatComposerMenuPosition } from '../utils/positionChatComposerMenu'
@@ -15,6 +16,7 @@ type Props = {
   onAttachFile: () => void
   onAttachMedia: () => void
   onInsertEmoji: (emoji: string) => void
+  request?: ApiRequest
   userId?: number
   onSelectGiphy?: (url: string) => void
   onSelectSticker?: (file: File) => void
@@ -23,7 +25,7 @@ type Props = {
   onGroupActivity?: (kind: GroupActivityKind) => void
 }
 
-export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachMedia, onInsertEmoji, userId, onSelectSticker, onSelectGiphy, onSchedule, onQuickReplies, onGroupActivity }: Props) {
+export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachMedia, onInsertEmoji, request, userId, onSelectSticker, onSelectGiphy, onSchedule, onQuickReplies, onGroupActivity }: Props) {
   const [mode, setMode] = useState<MenuMode>('closed')
   const [position, setPosition] = useState<ChatComposerMenuPosition | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -165,7 +167,7 @@ export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachM
                 </button>
                 <strong>{mode === 'sticker' ? 'Chọn sticker' : mode === 'giphy' ? 'GIPHY' : 'Chọn emoji'}</strong>
               </div>
-              {mode === 'giphy' && onSelectGiphy ? <GiphyPicker disabled={disabled} onSelect={url => choose(() => onSelectGiphy(url))} /> : mode === 'sticker' && onSelectSticker ? <ChatStickerPicker userId={userId} disabled={disabled} onSelect={file => choose(() => onSelectSticker(file))} /> : <ChatEmojiPicker onSelect={(emoji) => choose(() => onInsertEmoji(emoji))} />}
+              {mode === 'giphy' && onSelectGiphy ? <GiphyPicker disabled={disabled} onSelect={url => choose(() => onSelectGiphy(url))} /> : mode === 'sticker' && onSelectSticker ? <ChatStickerPicker request={request} userId={userId} disabled={disabled} onSelect={file => choose(() => onSelectSticker(file))} onSelectOnline={onSelectGiphy ? url => choose(() => onSelectGiphy(url)) : undefined} /> : <ChatEmojiPicker onSelect={(emoji) => choose(() => onInsertEmoji(emoji))} />}
             </>
           )}
         </div>,
