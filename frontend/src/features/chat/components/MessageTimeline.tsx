@@ -428,7 +428,6 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isG
           {Boolean(message.attachments?.length) && (
             <div className={photoOnly ? 'chat-message-media chat-message-photo' : 'chat-message-media'}>
               <MediaAttachmentsView items={message.attachments} deferVideo />
-              {photoOnly && <span className="chat-image-time">{formatTime(message.createdAt, uiLocale)}</span>}
             </div>
           )}
           {(!message.text || giphyUrl) && reactionControls}
@@ -457,7 +456,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isG
           )}
         </div>
       )}
-      <div className={photoOnly ? 'message-stamp chat-photo-stamp' : 'message-stamp'}>
+      <div className="message-stamp">
         {formatTime(message.createdAt, uiLocale)}
         {message.editedAt && !message.deleted ? ' · ' + trUi('chat.edited') : ''}
         {!isGroup && mine && !message.deleted && deliveryStatus
