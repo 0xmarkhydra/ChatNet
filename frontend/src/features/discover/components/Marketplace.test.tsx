@@ -3,6 +3,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import Marketplace from './Marketplace'
+import { createUiTranslator } from '../../../shared/i18n/locale'
 
 vi.mock('../../../shared/ui/useSlidingPill', () => ({
   default: () => ({ hostRef: { current: null }, activeRef: { current: null }, pillRef: { current: null } }),
@@ -33,6 +34,16 @@ afterEach(async () => {
 })
 
 describe('Marketplace read fallback', () => {
+  it('opens Discover through the accessible mobile header shortcut', async () => {
+    const request = vi.fn(async (path: string) => response(path))
+    const onOpenDiscover = vi.fn()
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={onOpenDiscover} />))
+    const shortcut = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(button => button.getAttribute('aria-label') === createUiTranslator('vi')('discover.discover'))
+    expect(shortcut).toBeDefined()
+    await act(async () => shortcut?.click())
+    expect(onOpenDiscover).toHaveBeenCalledTimes(1)
+  })
+
   it('shows loading, then an error instead of false empty states, and recovers on retry', async () => {
     let releaseFirstRequest: (() => void) | undefined
     const pending = new Promise<void>((resolve) => { releaseFirstRequest = resolve })
@@ -44,7 +55,7 @@ describe('Marketplace read fallback', () => {
       return response(path, path.endsWith('/products') ? [product] : [])
     })
     await act(async () => {
-      root.render(<Marketplace searchQuery="" userId={1} request={request} />)
+      root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />)
     })
     expect(host.querySelector('[role="status"]')?.textContent).toContain('Đang tải dữ liệu chợ')
     expect(host.textContent).not.toContain('Chưa có sản phẩm được đăng')
@@ -64,7 +75,7 @@ describe('Marketplace read fallback', () => {
       return Promise.resolve(response(path, path.endsWith('/products') ? [product] : []))
     })
     await act(async () => {
-      root.render(<Marketplace searchQuery="" userId={1} request={request} />)
+      root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />)
     })
     expect(host.textContent).toContain('Bàn học')
     const add = Array.from(host.querySelectorAll('button')).find((button) => button.textContent === 'Thêm vào giỏ')
@@ -85,7 +96,7 @@ describe('Marketplace read fallback', () => {
       }
       return response(path, path.endsWith('/products') ? [product] : [])
     })
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     const add = Array.from(host.querySelectorAll('button')).find((button) => button.textContent === 'Thêm vào giỏ')
     expect(add).toBeTruthy()
     await act(async () => {
@@ -116,7 +127,7 @@ describe('Marketplace read fallback', () => {
     const button = (label: string) => Array.from(host.querySelectorAll('button'))
       .find((item) => item.textContent === label)
 
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     await act(async () => button('Thêm vào giỏ')?.click())
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Không cập nhật được giỏ')
     await act(async () => button('Thử tải dữ liệu')?.click())
@@ -136,7 +147,7 @@ describe('Marketplace read fallback', () => {
       await pending
       return response(path, path.endsWith('/products') ? [product] : [])
     })
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     const retry = Array.from(host.querySelectorAll('button')).find((button) => button.textContent === 'Thử tải dữ liệu')
     expect(retry).toBeTruthy()
     await act(async () => {
@@ -153,10 +164,10 @@ describe('Marketplace read fallback', () => {
     const request = vi.fn(async (path: string) => response(path))
     const selectTab = (text: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('nav button'))
       .find((button) => button.textContent?.includes(text))
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     await act(async () => selectTab('Bán hàng')?.click())
     expect(host.querySelector('form')).not.toBeNull()
-    await act(async () => root.render(<Marketplace searchQuery="" userId={2} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={2} request={request} onOpenDiscover={() => {}} />))
     expect(host.querySelector('form')).toBeNull()
     expect(host.textContent).toContain('Chưa có sản phẩm được đăng')
   })
@@ -165,7 +176,7 @@ describe('Marketplace read fallback', () => {
     const request = vi.fn(async (path: string) => response(path))
     const sell = () => Array.from(host.querySelectorAll<HTMLButtonElement>('nav button'))
       .find((button) => button.textContent?.includes('Bán hàng'))
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     await act(async () => sell()?.click())
     const title = host.querySelector('form input') as HTMLInputElement
     expect(title).not.toBeNull()
@@ -175,7 +186,7 @@ describe('Marketplace read fallback', () => {
       title.dispatchEvent(new Event('input', { bubbles: true }))
     })
     expect(title.value).toBe('Bản nháp riêng tài khoản 1')
-    await act(async () => root.render(<Marketplace searchQuery="" userId={2} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={2} request={request} onOpenDiscover={() => {}} />))
     await act(async () => sell()?.click())
     expect((host.querySelector('form input') as HTMLInputElement).value).toBe('')
   })
@@ -190,7 +201,7 @@ describe('Marketplace read fallback', () => {
       }
       return response(path, path.endsWith('/products') ? [product] : [])
     })
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     const add = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === 'Thêm vào giỏ')
     await act(async () => add?.click())
     expect(host.querySelector('[role="status"]')?.textContent).toContain('Đang xử lý')
@@ -207,10 +218,10 @@ describe('Marketplace read fallback', () => {
       if (init?.method === 'PUT') return pending
       return Promise.resolve(response(path, path.endsWith('/products') ? [product] : []))
     })
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     const add = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find((button) => button.textContent === 'Thêm vào giỏ')
     await act(async () => add?.click())
-    await act(async () => root.render(<Marketplace searchQuery="" userId={2} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={2} request={request} onOpenDiscover={() => {}} />))
     await act(async () => rejectWrite?.(new Error('Lỗi riêng tài khoản 1')))
     expect(host.textContent).not.toContain('Lỗi riêng tài khoản 1')
     expect(host.querySelector('[role="alert"]')).toBeNull()
@@ -229,7 +240,7 @@ describe('Marketplace read fallback', () => {
     })
     const button = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
       .find((item) => item.textContent === label)
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     await act(async () => button('Thêm vào giỏ')?.click())
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Lỗi ghi giỏ hàng')
     await act(async () => button('Thử tải dữ liệu')?.click())
@@ -253,7 +264,7 @@ describe('Marketplace read fallback', () => {
     })
     const button = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
       .find((item) => item.textContent === label)
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     await act(async () => button('Thêm vào giỏ')?.click())
     await act(async () => button('Thử tải dữ liệu')?.click())
     expect(host.textContent).toContain('Đang cập nhật dữ liệu chợ')
@@ -266,7 +277,7 @@ describe('Marketplace read fallback', () => {
 
   it('announces the selected marketplace panel to assistive technology', async () => {
     const request = vi.fn(async (path: string) => response(path))
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     const nav = Array.from(host.querySelectorAll<HTMLButtonElement>('nav button'))
     expect(nav).toHaveLength(4)
     expect(nav.map(button => button.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'false'])
@@ -285,15 +296,15 @@ describe('Marketplace read fallback', () => {
       if (attempts <= 4) throw new Error('Không kết nối được')
       return response(path, path.endsWith('/products') ? [product] : [])
     })
-    await act(async () => root.render(<Marketplace searchQuery="không có" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="không có" userId={1} request={request} onOpenDiscover={() => {}} />))
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Không kết nối được')
-    await act(async () => root.render(<Marketplace searchQuery="BÀN" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="BÀN" userId={1} request={request} onOpenDiscover={() => {}} />))
     const retry = Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
       .find(button => button.textContent === 'Thử tải dữ liệu')
     await act(async () => retry?.click())
     expect(host.textContent).toContain('Bàn học')
     expect(host.querySelector('[role="alert"]')).toBeNull()
-    await act(async () => root.render(<Marketplace searchQuery="không có" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="không có" userId={1} request={request} onOpenDiscover={() => {}} />))
     expect(host.textContent).toContain('Không tìm thấy sản phẩm phù hợp')
     expect(host.textContent).not.toContain('Bàn học')
   })
@@ -315,7 +326,7 @@ describe('Marketplace read fallback', () => {
     })
     const button = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
       .find(item => item.textContent === label)
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     await act(async () => button('Thêm vào giỏ')?.click())
     await act(async () => button('Thử tải dữ liệu')?.click())
     expect(host.textContent).toContain('Đang cập nhật dữ liệu chợ')
@@ -336,10 +347,10 @@ describe('Marketplace read fallback', () => {
       return Promise.resolve(response(path))
     })
     await act(async () => {
-      root.render(<Marketplace searchQuery="" userId={1} request={request} />)
+      root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />)
     })
     await act(async () => {
-      root.render(<Marketplace searchQuery="" userId={2} request={request} />)
+      root.render(<Marketplace searchQuery="" userId={2} request={request} onOpenDiscover={() => {}} />)
     })
     expect(host.textContent).toContain('Chưa có sản phẩm được đăng')
     await act(async () => resolveOld?.(Response.json({ products: [product], items: [], orders: [] })))
@@ -352,17 +363,17 @@ describe('Marketplace read fallback', () => {
     const request = vi.fn(async (path: string) =>
       response(path, path.endsWith('/products') ? [product, anotherProduct] : []))
 
-    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="" userId={1} request={request} onOpenDiscover={() => {}} />))
     expect(host.textContent).toContain('Bàn học')
     expect(host.textContent).toContain('Ghế văn phòng')
     const initialCalls = request.mock.calls.length
 
-    await act(async () => root.render(<Marketplace searchQuery="bàn" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="bàn" userId={1} request={request} onOpenDiscover={() => {}} />))
     expect(host.textContent).toContain('Bàn học')
     expect(host.textContent).not.toContain('Ghế văn phòng')
     expect(request).toHaveBeenCalledTimes(initialCalls)
 
-    await act(async () => root.render(<Marketplace searchQuery="không tồn tại" userId={1} request={request} />))
+    await act(async () => root.render(<Marketplace searchQuery="không tồn tại" userId={1} request={request} onOpenDiscover={() => {}} />))
     expect(host.textContent).toContain('Không tìm thấy sản phẩm phù hợp.')
     expect(request).toHaveBeenCalledTimes(initialCalls)
   })

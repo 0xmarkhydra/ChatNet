@@ -19,6 +19,7 @@ export default function MarketSection({
   searchQuery,
   apiFetch,
   session,
+  switchTab,
 }: MarketSectionProps) {
   const trUi = useUiTranslation()
 
@@ -30,6 +31,7 @@ export default function MarketSection({
               key={session.sessionId}
               userId={session.user.id}
               request={apiFetch}
+              onOpenDiscover={() => switchTab("discover")}
             />
           </Suspense>
       </ErrorBoundary>

@@ -1,6 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
-import { ClipboardList, Info, PackageSearch, Plus, PlusCircle, ShoppingBag, ShoppingCart } from 'lucide-react'
+import { ClipboardList, Compass, Info, PackageSearch, Plus, PlusCircle, ShoppingBag, ShoppingCart } from 'lucide-react'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { cn } from '../../../shared/lib/utils'
 import { SearchField } from '../../../shared/ui/search-field'
@@ -18,6 +18,7 @@ type Order = {
 type Props = {
   userId: number
   searchQuery: string
+  onOpenDiscover: () => void
   request: (path: string, init?: RequestInit) => Promise<Response>
 }
 const showMoney = (n: number, unit: string) => n.toLocaleString('vi-VN') + ' ' + unit
@@ -52,7 +53,7 @@ export default function Marketplace(props: Props) {
   return <MarketplaceSession key={props.userId} {...props} />
 }
 
-function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
+function MarketplaceSession({ userId, searchQuery = '', request, onOpenDiscover }: Props) {
   const trUi = useUiTranslation()
 
   const apiRef = useLatest(request)
@@ -224,6 +225,9 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
         <h1 className="m-0! text-ui-page! font-bold tracking-[-0.3px]! text-foreground">Marketplace</h1>{/* design-debt-ignore: the global h1 rule in styles.css wins over layered utilities */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-3 sm:gap-4">
         <SearchField aria-label={trUi("common.ui.marketSearch")} placeholder={trUi("common.ui.searchProductDescription")} value={query} onValueChange={setQuery} className="order-last basis-full sm:order-none sm:max-w-90 sm:flex-1 sm:basis-60"/>
+        <button type="button" aria-label={trUi("discover.discover")} title={trUi("discover.discover")} onClick={onOpenDiscover} className="hidden size-control-touch flex-none cursor-pointer place-items-center rounded-full border-0 bg-secondary text-primary hover:bg-primary/10 app-mobile:grid">
+          <Compass size={20} aria-hidden="true" />
+        </button>
         <button type="button" aria-label={trUi("common.ui.cartCount", { v1: String(cart.length) })} onClick={() => setView('cart')} className="relative grid size-control-touch flex-none cursor-pointer place-items-center rounded-ui-md border border-border bg-card text-primary hover:bg-secondary">
           <ShoppingCart size={20} aria-hidden="true"/>
           {cart.length > 0 && <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-ui-caption font-bold text-white">{cart.length}</span>}
