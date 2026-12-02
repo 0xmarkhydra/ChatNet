@@ -2048,6 +2048,7 @@ export default function AuthedApp({
               notificationCount={notificationItemCount}
               notificationBadgeText={notificationBadgeText}
               onOpenNotifications={() => switchTab("notifications")}
+              onOpenDiscover={() => switchTab("discover")}
               chat={{
                 mobileMenu: mobileChatHeader ? {
                   categoryControls: <ConversationCategories model={conversationCategories} />,

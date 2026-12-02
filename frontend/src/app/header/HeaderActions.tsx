@@ -1,5 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { Bell, MessageCircle, PencilLine, Search, UserRoundPlus, Users } from "lucide-react";
+import { Bell, Compass, MessageCircle, PencilLine, Search, UserRoundPlus, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import ConversationRailMenu from "../../features/chat/components/ConversationRailMenu";
 import UiIcon from "../../shared/ui/UiIcon";
@@ -14,6 +14,7 @@ export type HeaderActionsProps = {
   notificationCount: number;
   notificationBadgeText: string;
   onOpenNotifications: () => void;
+  onOpenDiscover: () => void;
   chat: {
     mobileMenu?: { categoryControls: ReactNode; filter: "all" | "unread" | "groups"; onFilterChange: (filter: "all" | "unread" | "groups") => void; onToggleRail?: () => void };
     quickCreateOpen: boolean;
@@ -95,7 +96,15 @@ function ChatActions(p: HeaderActionsProps) {
 export default function HeaderActions(p: HeaderActionsProps) {
   const trUi = useUiTranslation()
 
-  if (p.tab === "chat" && p.chat.mobileMenu) return <ConversationRailMenu
+  const discover = (
+    <HeaderIconButton type="button" className="hidden! app-mobile:grid! size-control-touch! shrink-0 rounded-full! bg-secondary! text-primary!" aria-label={trUi("discover.discover")} title={trUi("discover.discover")} onClick={p.onOpenDiscover}>
+      <Compass size={20} aria-hidden="true" />
+    </HeaderIconButton>
+  );
+
+  if (p.tab === "chat" && p.chat.mobileMenu) return <>
+    {!p.chat.mobileMenu.onToggleRail && discover}
+    <ConversationRailMenu
     {...p.chat.mobileMenu}
     headerMode
     expanded
@@ -109,7 +118,8 @@ export default function HeaderActions(p: HeaderActionsProps) {
       <button type="button" className="conversation-rail-menu-item" onClick={p.chat.onNewGroup}><Users size={18} />{trUi("chat.groupCreate")}</button>
       <button type="button" className="conversation-rail-menu-item" onClick={p.onOpenNotifications}><Bell size={18} />{trUi("common.notifications")}{p.notificationCount > 0 ? ` (${p.notificationBadgeText})` : ""}</button>
     </>}
-  />;
+    />
+  </>;
 
   const notification = (
     <HeaderIconButton
@@ -126,7 +136,7 @@ export default function HeaderActions(p: HeaderActionsProps) {
   let pageActions: ReactNode = null;
   switch (p.tab) {
     case "chat":
-      pageActions = <ChatActions {...p} />;
+      pageActions = <>{p.desktopSection !== "groups" && discover}<ChatActions {...p} /></>;
       break;
     case "feed":
       pageActions = (
