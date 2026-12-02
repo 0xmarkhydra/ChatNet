@@ -61,15 +61,14 @@ export function useGroupChannelLiveSync({
         setUnreadStatus({ conversationId: id, available: unreadAvailable });
         handlers.current.setGroupChannelState({ conversationId: id, channels });
 
-        // Do not overwrite the server's unread badge when metadata is absent.
-        if (unreadAvailable) {
-          const totalUnread = totalGroupChannelUnread(channels);
-          handlers.current.setConversations(current => current.map(conversation =>
-            conversation.id === id && conversation.type === "group" && conversation.unreadCount !== totalUnread
-              ? { ...conversation, unreadCount: totalUnread }
-              : conversation,
-          ));
-        }
+        const hasTopics = channels.some(channel => channel.id !== 0);
+        const totalUnread = totalGroupChannelUnread(channels);
+        handlers.current.setConversations(current => current.map(conversation =>
+          conversation.id === id && conversation.type === "group" &&
+          (conversation.hasTopics !== hasTopics || (unreadAvailable && conversation.unreadCount !== totalUnread))
+            ? { ...conversation, hasTopics, ...(unreadAvailable ? { unreadCount: totalUnread } : {}) }
+            : conversation,
+        ));
         handlers.current.setChannelSelection(current =>
           current.conversationId === id && !channels.some(channel => channel.id === current.channelId)
             ? { conversationId: id, channelId: 0 }

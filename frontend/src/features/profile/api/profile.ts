@@ -36,7 +36,7 @@ export function loadVisitorPosts(
   retry = false,
 ) {
   const path = '/api/posts?author=' + encodeURIComponent(username) + '&limit=15' +
-    (before === undefined ? '' : '&before=' + before)
+    (before === undefined ? '' : '&before=' + before) + '&comments=preview'
   return request(path, retry ? { cache: 'reload' } : undefined)
 }
 

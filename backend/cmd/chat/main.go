@@ -61,24 +61,28 @@ type messageReaction struct {
 }
 
 type conversation struct {
-	BlockedByMe    bool       `json:"blockedByMe,omitempty"`
-	BlockedByOther bool       `json:"blockedByOther,omitempty"`
-	CategoryID     *int64     `json:"categoryId,omitempty"`
-	PinnedAt       *time.Time `json:"pinnedAt,omitempty"`
-	ID             int64      `json:"id"`
-	Type           string     `json:"type"`
-	Name           string     `json:"name"`
-	OtherUserID    *int64     `json:"otherUserId,omitempty"`
-	OtherUsername  string     `json:"otherUsername,omitempty"`
-	MemberCount    int        `json:"memberCount"`
-	UnreadCount    int        `json:"unreadCount"`
-	ManualUnread   bool       `json:"manualUnread"`
-	Wallpaper      string     `json:"wallpaper,omitempty"`
-	LastMessage    string     `json:"lastMessage"`
-	LastMessageAt  *time.Time `json:"lastMessageAt,omitempty"`
-	AvatarURL      string     `json:"avatarUrl,omitempty"`
-	AvatarMembers  []string   `json:"avatarMembers,omitempty"`
-	Muted          bool       `json:"muted"`
+	BlockedByMe         bool       `json:"blockedByMe,omitempty"`
+	BlockedByOther      bool       `json:"blockedByOther,omitempty"`
+	CategoryID          *int64     `json:"categoryId,omitempty"`
+	PinnedAt            *time.Time `json:"pinnedAt,omitempty"`
+	ID                  int64      `json:"id"`
+	Type                string     `json:"type"`
+	Name                string     `json:"name"`
+	OtherUserID         *int64     `json:"otherUserId,omitempty"`
+	OtherUsername       string     `json:"otherUsername,omitempty"`
+	MemberCount         int        `json:"memberCount"`
+	UnreadCount         int        `json:"unreadCount"`
+	ManualUnread        bool       `json:"manualUnread"`
+	Wallpaper           string     `json:"wallpaper,omitempty"`
+	LastMessage         string     `json:"lastMessage"`
+	LastMessageAt       *time.Time `json:"lastMessageAt,omitempty"`
+	HasTopics           bool       `json:"hasTopics"`
+	LastMessageTopic    string     `json:"lastMessageTopic,omitempty"`
+	LastMessageSender   string     `json:"lastMessageSender,omitempty"`
+	LastMessageSenderID int64      `json:"lastMessageSenderId,omitempty"`
+	AvatarURL           string     `json:"avatarUrl,omitempty"`
+	AvatarMembers       []string   `json:"avatarMembers,omitempty"`
+	Muted               bool       `json:"muted"`
 
 	Online    bool      `json:"online"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -657,34 +661,20 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,cm.manual_unread,cm.chat_wallpaper,
 		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
-		       COALESCE((
-		           SELECT CASE
-		               WHEN BTRIM(m.text) <> '' THEN m.text
-		               ELSE COALESCE((
-		                   SELECT CASE ma.kind
-		                       WHEN 'image' THEN '[Ảnh]'
-		                       WHEN 'video' THEN '[Video]'
-		                       WHEN 'audio' THEN '[Âm thanh]'
-		                       ELSE '[Tệp]'
-		                   END
-		                   FROM message_attachments ma
-		                   WHERE ma.message_id=m.id
-		                   ORDER BY ma.position,ma.id
-		                   LIMIT 1
-		               ), '')
-		           END
-		           FROM messages m
-		           WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
-		             (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL)) AND
-		             (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		               (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
-		           ORDER BY m.id DESC
-		           LIMIT 1
-		       ),''),
-		       COALESCE((SELECT m.created_at FROM messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
-		         (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL)) AND
-		         (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		           (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id))) ORDER BY m.id DESC LIMIT 1),c.created_at),
+		       COALESCE(CASE WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
+		           SELECT CASE ma.kind
+		               WHEN 'image' THEN '[Ảnh]'
+		               WHEN 'video' THEN '[Video]'
+		               WHEN 'audio' THEN '[Âm thanh]'
+		               ELSE '[Tệp]' END
+		           FROM message_attachments ma WHERE ma.message_id=latest.id
+		           ORDER BY ma.position,ma.id LIMIT 1
+		       ) END,''),
+		       COALESCE(latest.created_at,c.created_at),
+		       c.type='group' AND EXISTS(SELECT 1 FROM group_channels gc WHERE gc.conversation_id=c.id AND gc.deleted_at IS NULL),
+		       CASE WHEN c.type='group' AND latest.id IS NOT NULL THEN COALESCE(topic.name,'Thảo luận chung') ELSE '' END,
+		       CASE WHEN c.type='group' THEN COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,'') ELSE '' END,
+		       CASE WHEN c.type='group' THEN COALESCE(latest.user_id,0) ELSE 0 END,
 		       COALESCE((SELECT COUNT(*) FROM messages m WHERE m.conversation_id=c.id
              AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
              AND m.id>CASE WHEN c.type='group' THEN COALESCE((
@@ -708,6 +698,17 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		FROM conversations c
 		JOIN conversation_members cm ON cm.conversation_id=c.id
 		LEFT JOIN conversation_category_assignments ca ON ca.conversation_id=c.id AND ca.user_id=$1
+        LEFT JOIN LATERAL (
+          SELECT m.id,m.text,m.created_at,m.user_id,m.channel_id
+          FROM messages m
+          WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
+            AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
+            AND (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+              (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
+          ORDER BY m.id DESC LIMIT 1
+        ) latest ON TRUE
+        LEFT JOIN users sender ON sender.id=latest.user_id
+        LEFT JOIN group_channels topic ON topic.id=latest.channel_id AND topic.conversation_id=c.id AND topic.deleted_at IS NULL
         WHERE cm.user_id=$1
           AND ($5::bigint=0 OR c.id=$5)
           AND (NOT cm.history_hidden OR EXISTS (
@@ -762,7 +763,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		var lastRead, memberCount, unreadCount int64
 		var groupAvatarRef string
 		var lastMessageAt time.Time
-		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
+		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.HasTopics, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
 			log.Printf("list conversations scan failed: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 			return
