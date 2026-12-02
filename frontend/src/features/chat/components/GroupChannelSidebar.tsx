@@ -125,7 +125,10 @@ export default function GroupChannelSidebar({
       </p>}
       <nav className="group-channel-sidebar-list" aria-label={trUi("common.ui.switchChannel")}>
         {filtered.length === 0 && <p className="group-channel-sidebar-empty">Không tìm thấy kênh phù hợp.</p>}
-        {filtered.map(channel => (
+        {filtered.map(channel => {
+          const preview = conversationPreview(channel.lastMessage);
+          const sender = preview ? (channel.lastMessageSenderId != null && channel.lastMessageSenderId === actions?.userId ? trUi('common.you') : channel.lastMessageSender) : undefined;
+          return (
           <div className="group-channel-sidebar-item" key={channel.id}>
             <button type="button"
               className={`group-channel-sidebar-row${channel.id === selectedId ? ' selected' : ''}${channel.muted ? ' is-muted' : ''}`}
@@ -143,7 +146,7 @@ export default function GroupChannelSidebar({
                   <time>{formatChannelTime(channel.lastMessageAt)}</time>
                 </span>
                 <span className="group-channel-sidebar-meta-row">
-                  <small title={conversationPreview(channel.lastMessage) || trUi("chat.emptyMessages")}>{conversationPreview(channel.lastMessage) || trUi("chat.emptyMessages")}</small>
+                  <small title={sender ? `${sender}: ${preview}` : preview || trUi("chat.emptyMessages")}>{sender && <span className="chat-topic-sender">{sender}: </span>}{preview || trUi("chat.emptyMessages")}</small>
                   {channel.unreadCount > 0 && <b className="group-channel-unread" aria-label={trUi("common.ui.unreadCount", { v1: String(channel.unreadCount) })}>
                     {channel.unreadCount}
                   </b>}
@@ -151,7 +154,8 @@ export default function GroupChannelSidebar({
               </span>
             </button>
           </div>
-        ))}
+          )
+        })}
       </nav>
       {actions?.canCreateChannel && <div className="chat-topic-create-footer">
         {creating ? <GroupChannelCreateForm busy={actions.channelCreateBusy} onCreate={actions.onCreateChannel} onCancel={() => setCreating(false)}/> : <button type="button" className="chat-topic-create" onClick={() => setCreating(true)}><span>{trUi('chat.newChannel')}</span><MessageSquarePlus size={24}/></button>}
