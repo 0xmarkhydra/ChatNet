@@ -92,8 +92,8 @@ try {
     if (path === '/api/conversations/memberships') return json({ ids: [1], nextAfter: null })
     return json({})
   })
-  await page.goto(origin)
-  const conversation = page.locator('.conversation-item').first()
+  await page.goto(origin + '/chat')
+  const conversation = page.locator('.desktop-conversation-rail-entry').first()
   try { await conversation.waitFor({ timeout: 12000 }) } catch (error) {
     console.error('App diagnostic:', { url: page.url(), body: (await page.locator('body').innerText()).slice(0, 2400), errors })
     throw error

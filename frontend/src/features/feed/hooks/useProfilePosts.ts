@@ -1,4 +1,5 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useEffect, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useLatest } from "../../../shared/hooks/useLatest";
 import { useApi } from "../../../shared/context/ApiContext";
 import { useSession } from "../../../shared/context/SessionContext";
 import { mergeById } from "../../../shared/utils/optimistic";
@@ -6,6 +7,8 @@ import { listMyPosts } from "../api/posts";
 import { FEED_PAGE_SIZE, type Post } from "../types";
 
 export type UseProfilePostsDeps = {
+  timelineVisible: boolean;
+  headingRef: RefObject<HTMLHeadingElement | null>;
   feedRevisionRef: RefObject<number>;
   profileLoadSequenceRef: RefObject<number>;
   profilePagingBusyRef: RefObject<boolean>;
@@ -18,6 +21,8 @@ export type UseProfilePostsDeps = {
 
 /** Pages through the signed-in user's own posts for the profile timeline. */
 export function useProfilePosts({
+  timelineVisible,
+  headingRef,
   feedRevisionRef,
   profileLoadSequenceRef,
   profilePagingBusyRef,
@@ -91,6 +96,24 @@ export function useProfilePosts({
         }
       }
     }
+
+  const loadProfilePostsRef = useLatest(loadProfilePosts);
+  const sessionId = session.sessionId;
+  const profileUsername = session.user.username;
+  useEffect(() => {
+    if (!timelineVisible || !sessionId) return;
+    void loadProfilePostsRef.current();
+    headingRef.current?.focus();
+    const sequence = profileLoadSequenceRef;
+    const pagingBusy = profilePagingBusyRef;
+    return () => {
+      ++sequence.current;
+      pagingBusy.current = false;
+    };
+  }, [
+    timelineVisible, sessionId, profileUsername,
+    loadProfilePostsRef, headingRef, profileLoadSequenceRef, profilePagingBusyRef,
+  ]);
 
   return {
     loadProfilePosts,

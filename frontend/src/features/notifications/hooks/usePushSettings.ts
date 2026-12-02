@@ -54,6 +54,12 @@ export function usePushSettings({
   const sessionVisit = useMemo(() => ({ sessionId: session?.sessionId }), [session?.sessionId]);
   const currentVisit = useLatest(sessionVisit);
   const mountedRef = useRef(false);
+  const oneSignalLifetimeRef = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    oneSignalLifetimeRef.current = controller;
+    return () => controller.abort();
+  }, [sessionVisit]);
   useEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
@@ -155,7 +161,7 @@ export function usePushSettings({
           if (!isCurrentSession(startedVisit)) return;
           setPushEnabled(nextState.optedIn);
           await syncPushState(nextState);
-        });
+        }, oneSignalLifetimeRef.current?.signal);
         if (!isCurrentSession(startedVisit)) return;
         setPushInitFailed(false);
         setPushEnabled(state.optedIn);

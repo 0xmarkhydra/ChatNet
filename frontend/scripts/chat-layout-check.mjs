@@ -76,21 +76,23 @@ try {
         if (p === '/api/push/config') return json({configured:false})
         return json([])
       })
-      await page.goto(origin)
+      await page.goto(origin + '/chat')
       // Initial desktop/mobile navigation is avatar-first; the legacy list
       // remains mounted but intentionally hidden until the rail is expanded.
-      const firstConversation = page.locator('.desktop-conversation-rail-row button:visible, .conversation-avatar-rail-item:visible').first()
+      const firstConversation = page.locator('.desktop-conversation-rail-entry:visible, .conversation-avatar-rail-item:visible').first()
       await firstConversation.waitFor({state:'visible'})
       await firstConversation.click()
       await page.locator('.social-chat-layout.has-active').waitFor({state:'visible'})
       assert.equal(await page.locator('.social-chat-ai-banner').count(), 0,
         'Translation settings must no longer take space above the composer')
-      const translationButton = page.locator('.chat-head .translate-controls .translation-toolbar-toggle')
-      await translationButton.waitFor({state:'visible'})
-      await translationButton.click()
-      await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'visible'})
-      await page.keyboard.press('Escape')
-      await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'hidden'})
+      if (width > 760) {
+        const translationButton = page.locator('.chat-head .translate-controls .translation-toolbar-toggle')
+        await translationButton.waitFor({state:'visible'})
+        await translationButton.click()
+        await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'visible'})
+        await page.keyboard.press('Escape')
+        await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'hidden'})
+      }
       // Icon-only manual translation follows each bubble, not a chip below it.
       for (const [messageId, direction] of [[1, 'incoming'], [2, 'outgoing']]) {
         const placement = await page.locator(`[data-message-id="${messageId}"]`).evaluate(message => {
@@ -284,7 +286,7 @@ try {
       await page.locator('.social-chat-details').waitFor({state:'detached'})
       if (width === 1586) {
         assert.equal(await page.locator('.conversation-pin-menu-trigger').count(), 0, 'no ellipsis beside conversations')
-        await page.locator('.desktop-conversation-rail-row button:visible').first().click({button:'right'})
+        await page.locator('.desktop-conversation-rail-entry:visible').first().click({button:'right'})
         await page.getByRole('button', {name:'Ghim cuộc trò chuyện'}).waitFor({state:'visible'})
         await page.keyboard.press('Escape')
         await page.locator('[data-message-id="1"] .bubble').click({button:'right'})

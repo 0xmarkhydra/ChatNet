@@ -130,7 +130,11 @@ export type ChatSectionProps = {
   replyingTo: Message | null;
   retryQueuedChatMessages: () => Promise<void>;
   searchInConversationList: boolean;
-  mobileHeaderSearch?: { open: boolean; onSurfaceChange: (surface: "conversations" | "channels") => void; channelQuery: string; railToggleRef: { current: (() => void) | null } };
+  mobileHeaderSearch?: {
+    onSurfaceChange: (surface: "conversations" | "channels") => void;
+    channelQuery: string;
+    registerActions: (actions: MobileChatHeaderActions | null) => void;
+  };
   selectedChannelId: number;
   selectGroupChannel: (channelId: number) => void;
   sendMessage: (event: FormEvent) => void;
@@ -192,4 +196,9 @@ export type ChatSectionProps = {
   visibleConversations: Conversation[];
   visibleLanguageOptions: LanguageOption[];
   visibleMessages: Message[];
+};
+
+export type MobileChatHeaderActions = {
+  prepareSearch: () => void;
+  toggleRail: () => void;
 };

@@ -1,6 +1,7 @@
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { sourceCopyBundle } from '../../../shared/i18n/locale'
 import type { AppDataContext } from '../../../shared/types/api'
-import { listConversations, listGroupConversations, listMembershipIds } from '../api/conversations'
+import { listConversations, listGroupConversations, listMembershipIds, updateConversationReadState } from '../api/conversations'
 import { loadVerifiedMembershipSnapshot } from '../lib/membershipSnapshot'
 import { appendConversationPage, loadVerifiedConversationPage } from '../lib/conversationPages'
 import { mergeOlderGroups, scanOlderGroupPages } from '../lib/olderGroupPages'
@@ -142,6 +143,23 @@ export function useConversationData({
     void loadEarlierGroups(sessionId)
   }
 
+  async function setConversationUnread(conversation: Conversation, unread: boolean) {
+    const sessionId = session?.sessionId
+    if (!sessionId || sessionRef.current?.sessionId !== sessionId) return
+    const isCurrent = () => sessionRef.current?.sessionId === sessionId &&
+      !revokedConversationIds.current.has(conversation.id)
+    try {
+      const response = await updateConversationReadState(apiFetch, conversation.id, unread)
+      if (!isCurrent()) return
+      if (!response.ok) throw new Error(sourceCopyBundle['copy.notifications.system.readFailed'])
+      setConversations(current => current.map(item =>
+        item.id === conversation.id ? { ...item, manualUnread: unread, unreadCount: unread ? item.unreadCount : 0 } : item))
+      void refreshConversations()
+    } catch (error) {
+      if (isCurrent()) setNotice(error instanceof Error ? error.message : sourceCopyBundle['copy.notifications.system.readFailed'], 'error')
+    }
+  }
+
   function removeClearedConversation(id: number) {
     // Invalidate pre-clear pages so an older response cannot restore the row.
     ++refreshSequence.current
@@ -212,6 +230,7 @@ export function useConversationData({
     reconcileConversationMemberships,
     refreshConversations,
     removeClearedConversation,
+    setConversationUnread,
     loadMoreConversations,
   }
 }

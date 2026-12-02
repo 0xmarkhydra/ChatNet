@@ -1,15 +1,18 @@
 import type { Dispatch, SetStateAction } from "react";
 import { feedPostPath, feedPostIdFromPath } from "../../../shared/utils/feedPostPath";
 import { useLocation, useNavigate } from "react-router-dom";
+import { useScopedState } from "../../../shared/hooks/useScopedState";
 
 export function usePostDetailNavigation({
-  setActivePostId, resolveAuthor,
+  sessionId, setActivePostId, resolveAuthor,
 }: {
+  sessionId: string;
   resolveAuthor?: (id: number) => string | undefined;
   setActivePostId: Dispatch<SetStateAction<number | null>>;
 }) {
   const location = useLocation();
   const navigate = useNavigate();
+  const [focusedThread, setFocusedThread] = useScopedState<{ postId: number; rootId: number } | null>(sessionId, null);
 
   function openFeedPostDetails(id: number, username?: string) {
     if (!Number.isSafeInteger(id) || id <= 0) return;
@@ -22,6 +25,7 @@ export function usePostDetailNavigation({
   }
 
   function closeFeedPostDetails() {
+    setFocusedThread(null);
     setActivePostId(null);
     const params = new URLSearchParams(location.search);
     params.delete("post");
@@ -35,5 +39,14 @@ export function usePostDetailNavigation({
     }
   }
 
-  return { closeFeedPostDetails, openFeedPostDetails };
+  function openFeedCommentThread(postId: number, rootId?: number) {
+    setFocusedThread(rootId === undefined ? null : { postId, rootId });
+    openFeedPostDetails(postId);
+  }
+
+  function focusedCommentRootId(postId: number) {
+    return focusedThread?.postId === postId ? focusedThread.rootId : undefined;
+  }
+
+  return { closeFeedPostDetails, focusedCommentRootId, openFeedCommentThread, openFeedPostDetails };
 }

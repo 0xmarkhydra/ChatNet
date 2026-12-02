@@ -71,6 +71,7 @@ const mediaOnly = process.argv.includes('--media-only')
 const headerOnly = process.argv.includes('--header-only')
 const postHeaderOnly = process.argv.includes('--post-header-only')
 const commentsOnly = process.argv.includes('--comments-only')
+const storyTextOnly = process.argv.includes('--story-text-only')
 const postPreviewOnly = process.argv.includes('--post-preview-only')
 const postProfileOnly = process.argv.includes('--socco-67-only')
 let genericPreviewRequests = 0
@@ -229,6 +230,16 @@ try {
       return json({ ...fixturePost })
     }
     if (path === '/api/posts/88/save' && req.method() === 'POST') { fixturePost.saved = !fixturePost.saved; return json({ ...fixturePost }) }
+    if (path === '/api/posts/88/comments' && req.method() === 'GET') {
+      const root = Number(new URL(req.url()).searchParams.get('root'))
+      const roots = fixturePost.comments.filter(comment => !comment.parentId)
+      return json({
+        items: root ? fixturePost.comments.filter(comment => comment.parentId === root) : roots,
+        totalCount: fixturePost.comments.length,
+        rootCount: roots.length,
+        hasMore: false,
+      })
+    }
     if (path === '/api/posts/88/comments' && req.method() === 'POST') {
       lastCommentPayload = req.postDataJSON()
       commentRequests++
@@ -323,7 +334,7 @@ try {
       if (req.method() === 'PUT') storedPrivacy = { ...storedPrivacy, ...req.postDataJSON() }
       return json(storedPrivacy)
     }
-    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: 'auto' })
+    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: commentsOnly || storyTextOnly ? 'vi' : 'auto' })
     if (path === '/api/i18n/bundle') return json({ locale: 'vi', version: 'mock', messages: {}, cache: 'hit' })
     if (path === '/api/users/nearby') return json({ users: [], expiresAt: new Date().toISOString() })
     return json({})
@@ -1029,9 +1040,9 @@ try {
   await page.goto(origin)
   const sidebar = page.locator('.app-sidebar')
   await sidebar.waitFor()
-  if (process.argv.includes('--story-text-only')) {
+  if (storyTextOnly) {
     const enterFeed = async () => {
-      await page.locator('.app-sidebar').getByRole('button', { name: 'Bảng tin' }).click()
+      await page.goto(origin + '/feed')
       await page.locator('.social-feed').waitFor({ state: 'visible' })
     }
     await enterFeed()
@@ -1081,12 +1092,16 @@ try {
     const rejected = page.waitForResponse(response => response.url().endsWith('/api/stories') && response.status() === 500)
     await publish.click()
     await rejected
-    await composer.getByRole('alert').waitFor()
-    assert(await draft.inputValue() === text, 'Failed publish must retain draft')
-    await publish.click()
     await composer.waitFor({ state: 'hidden' })
+    const failed = page.locator('[data-slot="story-tray"]').getByRole('alert')
+    const published = page.waitForResponse(response => response.url().endsWith('/api/stories') &&
+      response.request().method() === 'POST' && response.ok())
+    await failed.getByRole('button', { name: 'Thử lại' }).click()
+    await published
+    await failed.waitFor({ state: 'hidden' })
     assert(lastStoryCreated?.text === text && lastStoryCreated?.background === 'teal'
       && !('attachment' in lastStoryCreated) && presignedUploads === 0, 'Text Story must be posted without media upload')
+    await page.getByRole('button', { name: 'Xem tin của bạn', exact: true }).click()
     const viewer = page.getByRole('dialog', { name: 'Khoảnh khắc của SocCO Tester' })
     const content = viewer.locator('.story-screen-text')
     await content.waitFor()
@@ -1096,7 +1111,7 @@ try {
     await page.reload()
     await enterFeed()
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole('button', { name: 'Xem Story của SocCO Tester' }).click()
+    await page.getByRole('button', { name: 'Xem tin của bạn', exact: true }).click()
     await content.waitFor()
     assert(await content.locator('p').isVisible(), 'Persisted text story must render on mobile')
     await viewer.getByRole('button', { name: 'Đóng', exact: true }).click()
@@ -1115,11 +1130,15 @@ try {
     })
     await composer.locator('.smart-story-frame img').waitFor({ state: 'visible' })
     assert(presignedUploads === 0, 'Media preview must not upload before publish')
+    const mediaPublished = page.waitForResponse(response => response.url().endsWith('/api/stories') &&
+      response.request().method() === 'POST' && response.ok())
     await publish.click()
+    await mediaPublished
     await composer.waitFor({ state: 'hidden' })
     assert(presignedUploads === 1 && lastStoryCreated?.attachment?.storageRef?.startsWith('story/1/'),
       'Media Story must publish using the unchanged attachment payload')
-    await viewer.locator('.story-screen-media img').waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: 'Xem tin của bạn', exact: true }).click()
+    await viewer.getByRole('img', { name: 'story-test.png' }).waitFor({ state: 'visible' })
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
     console.log('Story PASS: responsive chooser layout, text preview, validation, failed publish, mobile viewer and media upload')
     await browser.close()
@@ -1166,110 +1185,85 @@ try {
     server.kill()
     process.exit(0)
   }
-  // A compact sidebar must not draw a vertical scrollbar over the chat content.
-  const navScrollbars = await sidebar.locator('.app-sidebar-nav').evaluate(node => ({
-    scrollbarWidth: getComputedStyle(node).scrollbarWidth,
-    overflowY: getComputedStyle(node).overflowY,
-  }))
-  assert(navScrollbars.scrollbarWidth === 'none' && navScrollbars.overflowY === 'auto',
-    'Navigation should remain scrollable without a visible scrollbar: ' + JSON.stringify(navScrollbars))
-  await sidebar.getByRole('button', { name: 'Tin nhắn' }).click()
-  const chatList = page.locator('.desktop-conversation-rail')
-  await chatList.waitFor({ state: 'visible' })
-  await chatList.locator('.desktop-conversation-rail-entry').first().waitFor({ state: 'visible' })
-  assert(await chatList.locator('.desktop-conversation-rail-scroller').evaluate(node => getComputedStyle(node).overflowX === 'hidden'),
-    'Avatar conversation rail must not show an accidental horizontal scrollbar')
+  if (commentsOnly) {
+    await page.goto(origin + '/feed')
+  } else {
+    // A compact sidebar must not draw a vertical scrollbar over the chat content.
+    const navScrollbars = await sidebar.locator('.app-sidebar-nav').evaluate(node => ({
+      scrollbarWidth: getComputedStyle(node).scrollbarWidth,
+      overflowY: getComputedStyle(node).overflowY,
+    }))
+    assert(navScrollbars.scrollbarWidth === 'none' && navScrollbars.overflowY === 'auto',
+      'Navigation should remain scrollable without a visible scrollbar: ' + JSON.stringify(navScrollbars))
+    await sidebar.getByRole('button', { name: 'Tin nhắn' }).click()
+    const chatList = page.locator('.desktop-conversation-rail')
+    await chatList.waitFor({ state: 'visible' })
+    await chatList.locator('.desktop-conversation-rail-entry').first().waitFor({ state: 'visible' })
+    assert(await chatList.locator('.desktop-conversation-rail-scroller').evaluate(node => getComputedStyle(node).overflowX === 'hidden'),
+      'Avatar conversation rail must not show an accidental horizontal scrollbar')
 
-  // Hover must stay open across the entire 250px flyout, not just the 76px icon rail.
-  const mainBeforeHover = await page.locator('.modern-frame').boundingBox()
-  const firstNavButton = sidebar.getByRole('button', { name: 'Bảng tin' })
-  const firstNavBounds = await firstNavButton.boundingBox()
-  const navY = firstNavBounds.y + firstNavBounds.height / 2
-  await page.mouse.move(45, navY)
-  await page.waitForTimeout(300)
-  for (const x of [120, 190, 240]) {
-    await page.mouse.move(x, navY)
-    await page.waitForTimeout(80)
-    const bounds = await sidebar.boundingBox()
-    assert(bounds && Math.abs(bounds.width - 250) < 2,
-      'Sidebar must remain expanded throughout its full hover area at x=' + x)
-    assert(await firstNavButton.locator('span').evaluate(node => getComputedStyle(node).opacity === '1'),
-      'Sidebar label must stay visible across the flyout at x=' + x)
+    // Hover must stay open across the entire 250px flyout, not just the 76px icon rail.
+    const mainBeforeHover = await page.locator('.modern-frame').boundingBox()
+    const firstNavButton = sidebar.getByRole('button', { name: 'Bảng tin' })
+    const firstNavBounds = await firstNavButton.boundingBox()
+    const navY = firstNavBounds.y + firstNavBounds.height / 2
+    await page.mouse.move(45, navY)
+    await page.waitForTimeout(300)
+    for (const x of [120, 190, 240]) {
+      await page.mouse.move(x, navY)
+      await page.waitForTimeout(80)
+      const bounds = await sidebar.boundingBox()
+      assert(bounds && Math.abs(bounds.width - 250) < 2,
+        'Sidebar must remain expanded throughout its full hover area at x=' + x)
+      assert(await firstNavButton.locator('span').evaluate(node => getComputedStyle(node).opacity === '1'),
+        'Sidebar label must stay visible across the flyout at x=' + x)
+    }
+    const mainDuringHover = await page.locator('.modern-frame').boundingBox()
+    assert(mainBeforeHover && mainDuringHover &&
+      Math.abs(mainBeforeHover.x - mainDuringHover.x) < 1 &&
+      Math.abs(mainBeforeHover.width - mainDuringHover.width) < 1,
+      'Hover flyout must not move or resize the main page')
+    await page.mouse.click(170, navY)
+    await page.locator('.social-feed').waitFor({ state: 'visible' })
+    await page.mouse.move(270, navY)
+    await page.waitForTimeout(100)
+    assert(Math.abs((await sidebar.boundingBox()).width - 76) < 2,
+      'Sidebar must collapse only after the pointer leaves the 250px flyout')
+
+    // Desktop social feed layout and interactions.
+    await sidebar.getByRole('button', { name: 'Bảng tin' }).click()
   }
-  const mainDuringHover = await page.locator('.modern-frame').boundingBox()
-  assert(mainBeforeHover && mainDuringHover &&
-    Math.abs(mainBeforeHover.x - mainDuringHover.x) < 1 &&
-    Math.abs(mainBeforeHover.width - mainDuringHover.width) < 1,
-    'Hover flyout must not move or resize the main page')
-  await page.mouse.click(170, navY)
-  await page.locator('.social-feed').waitFor({ state: 'visible' })
-  await page.mouse.move(270, navY)
-  await page.waitForTimeout(100)
-  assert(Math.abs((await sidebar.boundingBox()).width - 76) < 2,
-    'Sidebar must collapse only after the pointer leaves the 250px flyout')
-
-  // Desktop social feed layout and interactions.
-  await sidebar.getByRole('button', { name: 'Bảng tin' }).click()
   const feed = page.locator('.social-feed')
   await feed.waitFor({ state: 'visible' })
-  const feedCards = feed.locator('.social-feed-center .feed-post-card')
+  const feedCards = feed.locator(commentsOnly ? '.social-feed-center article[data-layout="thread"]' : '.social-feed-center .feed-post-card')
   await feedCards.first().waitFor({ state: 'visible' })
   if (commentsOnly) {
-    const inlineComments = feedCards.first().locator('.feed-inline-comments')
-    const inlineComposer = inlineComments.getByRole('textbox', { name: 'Viết bình luận' })
-    assert(await inlineComposer.isVisible() && await inlineComments.locator('.feed-comment-threads').count() === 0,
-      'Feed cards must show the direct composer without expanding the comment thread')
-    await inlineComposer.focus()
-    const composerStyles = await inlineComposer.evaluate(node => {
-      const style = getComputedStyle(node)
-      return { borderWidth: style.borderTopWidth, outline: style.outlineStyle, shadow: style.boxShadow }
-    })
-    assert(composerStyles.borderWidth === '0px' && composerStyles.outline === 'none' && composerStyles.shadow === 'none',
-      'Inline composer must not draw a blue focus border or ring: ' + JSON.stringify(composerStyles))
-    const sendIconAlignment = await inlineComments.getByRole('button', { name: 'Gửi bình luận' }).evaluate(button => {
-      const buttonRect = button.getBoundingClientRect()
-      const icon = button.querySelector('svg')
-      if (!icon) throw new Error('Inline send icon is missing')
-      const iconRect = icon.getBoundingClientRect()
-      return {
-        horizontal: Math.abs((buttonRect.left + buttonRect.width / 2) - (iconRect.left + iconRect.width / 2)),
-        vertical: Math.abs((buttonRect.top + buttonRect.height / 2) - (iconRect.top + iconRect.height / 2)),
-      }
-    })
-    assert(sendIconAlignment.horizontal < 1 && sendIconAlignment.vertical < 1,
-      'Inline send icon must be centered in its button: ' + JSON.stringify(sendIconAlignment))
-    const topSpacing = await inlineComments.evaluate(node => ({
-      sectionMargin: getComputedStyle(node).marginTop,
-      sectionPadding: getComputedStyle(node).paddingTop,
-      formMargin: node.querySelector('.feed-comment-form') ? getComputedStyle(node.querySelector('.feed-comment-form')).marginTop : 'missing',
-    }))
-    assert(topSpacing.sectionMargin === '0px' && topSpacing.sectionPadding === '6px' && topSpacing.formMargin === '0px',
-      'Inline composer top spacing should stay compact and balanced: ' + JSON.stringify(topSpacing))
-    const directComment = 'Bình luận trực tiếp từ bảng tin'
-    const directCommentResponse = page.waitForResponse(response =>
-      response.url().includes('/api/posts/88/comments') && response.request().method() === 'POST')
-    await inlineComposer.fill(directComment)
-    await inlineComposer.press('Enter')
-    assert((await directCommentResponse).ok() && commentRequests === 1 && lastCommentPayload?.content === directComment,
-      'Direct composer must submit a comment through the existing post comments API')
-    const commentsPage = page.locator('.post-comments-page')
     await feedCards.first().getByRole('button', { name: 'Mở bài viết để bình luận' }).click()
-    await commentsPage.locator('.post-comments-thread-heading h2').waitFor({ state: 'visible' })
-    const originalScroll = await commentsPage.locator('.post-comments-original').evaluate(node => {
-      const previousHeight = node.style.height
-      node.style.height = '120px'
-      const hasOverflow = node.scrollHeight > node.clientHeight
-      node.scrollTop = 120
-      const scrollTop = node.scrollTop
-      node.style.height = previousHeight
-      return { overflow: getComputedStyle(node).overflow, hasOverflow, scrollTop }
-    })
-    assert(originalScroll.overflow === 'clip' && originalScroll.hasOverflow && originalScroll.scrollTop === 0,
-      'Original post content must be non-scrollable even when content overflows: ' + JSON.stringify(originalScroll))
-    assert(await commentsPage.locator('.feed-comment-threads .feed-comment-bubble').getByText(directComment).isVisible(),
-      'A direct feed comment must remain visible in the full post discussion')
-    console.log('Post comments PASS: direct feed composer, existing comment API, thread display and non-scrollable post column')
+    const commentsPage = page.locator('[data-slot="post-detail-scroll"]')
+    await commentsPage.locator('.post-comments-thread-heading').waitFor({ state: 'visible' })
+
+    const comment = 'Bình luận từ chi tiết bài viết'
+    const commentComposer = commentsPage.locator('[data-slot="post-detail-composer"]')
+    await commentComposer.getByRole('textbox', { name: 'Viết bình luận' }).fill(comment)
+    await commentComposer.getByRole('button', { name: 'Gửi bình luận' }).click()
+    const row = commentsPage.locator('[data-comment-id="501"]')
+    await row.getByText(comment, { exact: true }).waitFor()
+    assert(commentRequests === 1 && lastCommentPayload?.content === comment,
+      'The detail composer must submit through the existing comments API')
+
+    const reply = 'Phản hồi bình luận bài viết'
+    await row.getByRole('button', { name: 'Trả lời SocCO Tester' }).click()
+    const replyComposer = commentsPage.locator('[data-slot="reply-composer"]')
+    await replyComposer.getByRole('textbox').fill(reply)
+    await replyComposer.getByRole('button', { name: 'Gửi bình luận' }).click()
+    await commentsPage.locator('[data-comment-id="502"]').getByText(reply, { exact: true }).waitFor()
+    assert(commentRequests === 2 && lastCommentPayload?.parentId === 501,
+      'Reply submission must preserve the parent comment ID')
+    assert(errors.length === 0, 'Comments smoke test must not throw browser errors: ' + JSON.stringify(errors))
+
+    console.log('Post comments PASS: Feed card navigation, detail composer, comments API and nested reply')
     await browser.close()
+    browser = null
     server.kill('SIGTERM')
     process.exit(0)
   }
