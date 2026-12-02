@@ -34,6 +34,10 @@ export type ConversationRailProps = {
   filter: "all" | "unread" | "groups"
   onFilterChange: (filter: "all" | "unread" | "groups") => void
   categories: { id: number; name: string; color: string }[]
+  selectedCategory?: number | null
+  onCategoryChange?: (id: number | null) => void
+  currentUserId?: number
+  totalUnread?: number
   visibleConversationIds: readonly number[]
   onEntryContextMenu: (conversation: Conversation, event: MouseEvent<HTMLButtonElement>) => void
   onEntryPointerDown: (conversation: Conversation, event: PointerEvent<HTMLButtonElement>) => void
@@ -44,7 +48,7 @@ export type ConversationRailProps = {
 /** Shared desktop and mobile rail; retain platform-specific layout classes and mounting behavior. */
 export default function ConversationAvatarRail({
   conversations, selectedId, expanded, keepDetailsMounted = false, headerControls = false, onSelect, onPrefetch, onCreate, onSearchCompact, onCollapse,
-  hasMore, loadingMore, onLoadMore, loadError, onRetry, searchValue, onSearchChange, categoryControls, filter, onFilterChange, categories, visibleConversationIds,
+  hasMore, loadingMore, onLoadMore, loadError, onRetry, searchValue, onSearchChange, categoryControls, filter, onFilterChange, categories, visibleConversationIds, selectedCategory, onCategoryChange, currentUserId, totalUnread,
   onEntryContextMenu, onEntryPointerDown, onEntryPointerMove, onEntryPointerEnd, desktop = false,
 }: ConversationRailProps & { desktop?: boolean }) {
   const trUi = useUiTranslation()
@@ -53,7 +57,7 @@ export default function ConversationAvatarRail({
   const showDetails = expanded || keepDetailsMounted
   const headerOwnsControls = !desktop && (headerControls || selectedId === null)
   const visibleIds = new Set(visibleConversationIds)
-  const items = (showDetails || headerOwnsControls) ? conversations.filter(conversation => visibleIds.has(conversation.id)) : conversations
+  const items = (expanded || headerOwnsControls && !keepDetailsMounted) ? conversations.filter(conversation => visibleIds.has(conversation.id)) : conversations
   return (
     <nav className={`${prefix}${expanded ? ' is-expanded' : ''}${keepDetailsMounted ? ' is-revealing' : ''}`}
       aria-label={desktop ? trUi("common.ui.avatarRail") : trUi("chat.conversation")} data-expanded={expanded}>
@@ -74,17 +78,20 @@ export default function ConversationAvatarRail({
       </div>
     </div>
     <div className={`${prefix}-divider`} aria-hidden="true" /></>}
+      {onCategoryChange && (expanded || headerOwnsControls && !keepDetailsMounted) && <div className="chat-inbox-folder-tabs" role="group" aria-label={trUi('chat.categories')}>
+        {[{ id: null, name: trUi('common.all') }, ...categories].map(category => <button type="button" key={category.id ?? 'all'} aria-pressed={(selectedCategory ?? null) === category.id} onClick={() => { onFilterChange('all'); onCategoryChange(category.id) }}>{category.name}{category.id === null && Boolean(totalUnread) && <span className="chat-folder-unread">{totalUnread! > 999 ? '999+' : totalUnread}</span>}</button>)}
+      </div>}
       <div className={desktop ? "desktop-conversation-rail-scroller" : "conversation-avatar-rail-scroll"} onScroll={event => {
       const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
       if (hasMore && !loadingMore && scrollHeight - scrollTop - clientHeight < 100) void onLoadMore()
     }}>
         {items.map(conversation => {
           const category = categories.find(item => item.id === conversation.categoryId)
-          const unreadLabel = conversation.unreadCount > 99 ? '99+' : conversation.unreadCount || '•'
+          const unreadLabel = conversation.unreadCount || '•'
           const hasUnread = conversation.unreadCount > 0 || conversation.manualUnread
           const entryClass = desktop ? 'desktop-conversation-rail-entry' : 'conversation-avatar-rail-item'
           const entry = <button type="button" key={conversation.id}
-            className={`${entryClass}${selectedId === conversation.id ? ' selected' : ''}`}
+            className={`${entryClass}${selectedId === conversation.id ? ' selected' : ''}${conversation.hasTopics ? ' has-topics' : ''}${conversation.muted ? ' is-muted' : ''}`}
             aria-label={trUi("common.ui.openNamed", { v1: trUi(conversation.type === 'group' ? 'chat.group' : desktop ? 'chat.messages' : 'chat.conversation'), v2: String(conversation.name), v3: String(conversation.unreadCount ? `, ${trUi('common.ui.unreadCount', { v1: conversation.unreadCount })}` : conversation.manualUnread ? ', ' + trUi('chat.manualUnread') : '') })}
             aria-current={selectedId === conversation.id ? 'page' : undefined}
             title={conversation.name} onClick={() => onSelect(conversation)}
@@ -110,10 +117,11 @@ export default function ConversationAvatarRail({
                   <strong>{conversation.pinnedAt && <Pin className="conversation-rail-pin" size={12} aria-label={trUi("common.pinned")} />} {conversation.name}</strong>
                   <ConversationRailStatus category={category} muted={conversation.muted} />
                 </span>
-                {desktop ? <span className="desktop-conversation-rail-time-space" aria-hidden="true" /> : <time>{formatTime(conversation.lastMessageAt)}</time>}
+                <time>{formatTime(conversation.lastMessageAt)}</time>
               </span>
+              {conversation.type === 'group' && conversation.hasTopics && <span className="chat-inbox-topic-line"># {conversation.lastMessageTopic || trUi('chat.generalDiscussion')}</span>}
               <span className={`${prefix}-meta-bottom`}>
-                <small>{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</small>
+                <small>{conversation.type === 'group' && conversation.lastMessage && conversation.lastMessageSender && <b className="chat-inbox-sender">{conversation.lastMessageSenderId === currentUserId ? trUi('common.you') : conversation.lastMessageSender}: </b>}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</small>
               </span>
             </span>
             {hasUnread && (
@@ -123,7 +131,7 @@ export default function ConversationAvatarRail({
             )}
           </button>
           return desktop ? (
-            <div key={conversation.id} className="desktop-conversation-rail-row">
+            <div key={conversation.id} className={`desktop-conversation-rail-row${conversation.hasTopics ? ' has-topics' : ''}`}>
               {entry}
               <div className="desktop-conversation-rail-time-actions">
                 <time>{formatTime(conversation.lastMessageAt)}</time>

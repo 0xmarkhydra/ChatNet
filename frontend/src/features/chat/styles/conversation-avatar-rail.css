@@ -578,3 +578,19 @@
     margin: 0;
   }
 }
+.chat-inbox-folder-tabs { display:flex; gap:3px; padding:3px; margin:4px 10px 8px; flex-shrink:0; overflow-x:auto; border:1px solid #f0f1f3; border-radius:22px; background:var(--soco-surface); box-shadow:0 1px 3px #00000014; scrollbar-width:none; }
+.chat-inbox-folder-tabs button { flex:1 0 auto; padding:6px 12px; display:flex; align-items:center; justify-content:center; gap:5px; border:0; border-radius:20px; font-size:14px; font-weight:600; white-space:nowrap; color:#74787d; background:transparent; cursor:pointer; }
+.chat-inbox-folder-tabs button[aria-pressed=true] { background:#e8f0f7; color:#397fb8; font-weight:700; }
+.chat-folder-unread { background:#73a5d9; color:white; padding:1px 6px; border-radius:20px; font-size:11px; }
+.chat-inbox-topic-line { font-size:14px; color:#74787d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+.chat-inbox-sender { color:var(--soco-text); font-weight:600; }
+.conversation-avatar-rail-item.is-muted .conversation-rail-compact-unread,.conversation-avatar-rail-item.is-muted .conversation-avatar-rail-count,.desktop-conversation-rail-entry.is-muted .desktop-conversation-rail-unread { background:#bfc3c6 !important; }
+@media (max-width:760px) {
+  .modern-shell.app-layout .mobile-rail-list-view .conversation-avatar-rail-item { min-height:70px !important; height:70px !important; flex-basis:70px !important; }
+  .modern-shell.app-layout .mobile-rail-list-view .conversation-avatar-rail-item.has-topics { min-height:84px !important; height:84px !important; flex-basis:84px !important; }
+  .modern-shell.app-layout .mobile-rail-list-view .conversation-avatar-rail-meta-top strong { font-size:16px !important; }
+  .modern-shell.app-layout .mobile-rail-list-view .conversation-avatar-rail-meta small { font-size:15px !important; }
+  .modern-shell.app-layout .social-chat-layout .conversation-avatar-rail-photo { width:50px !important; height:50px !important; min-width:50px !important; min-height:50px !important; }
+  .modern-shell.app-layout .mobile-rail-picker-view[data-split-expanded=false] .chat-inbox-folder-tabs { display:none; }
+  .modern-shell.app-layout .mobile-rail-picker-view .conversation-rail-avatar-anchor .conversation-rail-compact-unread { bottom:0; top:auto; right:-4px; }
+}

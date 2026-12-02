@@ -9,6 +9,7 @@ import 'presentation/soco_bottom_navigation.dart';
 
 import 'api.dart';
 import 'chat_screen.dart';
+import 'localization.dart';
 import 'contacts_screen.dart';
 import 'explore_screen.dart';
 import 'feed_screen.dart';
@@ -39,6 +40,7 @@ class HomeShell extends ConsumerStatefulWidget {
 class _HomeShellState extends ConsumerState<HomeShell> {
   SocoTab get tab => ref.read(mobileShellProvider).tab;
   bool get conversationOpen => ref.read(mobileShellProvider).conversationOpen;
+  bool _topicPickerOpen = false;
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
   Timer? notificationPoll;
@@ -118,7 +120,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   final _scrollChrome = MobileScrollChrome();
   // Controls scroll-driven visibility of both navigation bars.
   bool get _hideChromeOnScroll => true;
-  bool get _chromeHidden => _hideChromeOnScroll && _scrollChrome.hidden;
+  bool get _chromeHidden => _hideChromeOnScroll && _scrollChrome.hidden && !(tab == SocoTab.chat && _topicPickerOpen);
   SocoTab? _lastChromeTab;
   bool _lastConversationOpen = false;
   bool _chromeFramePending = false;
@@ -268,6 +270,19 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 if (changed) _scheduleNotificationRefresh();
               }
             },
+            onTopicPickerChanged: (value) {
+              if (!mounted || _topicPickerOpen == value) return;
+              setState(() {
+                _topicPickerOpen = value;
+                _scrollChrome.reset();
+                if (value) {
+                  _mobileSearchOpen = false;
+                  _headerSearchFocus.unfocus();
+                  search = '';
+                  searchController.clear();
+                }
+              });
+            },
             onConversationChanged: (value) {
               if (mounted) {
                 ref
@@ -279,7 +294,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             // The avatar and channel lists have independent scrollports.
             // Do not read every nested Chat scroll notification from IndexedStack.
             onMobileScroll: (notification, source) {
-              if (tab == SocoTab.chat && !conversationOpen) {
+              if (tab == SocoTab.chat && !conversationOpen && !_topicPickerOpen) {
                 _onMobileScroll(notification, source: source);
               }
             },
@@ -364,6 +379,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   bool get _showsHeader => true;
 
   Widget _header(bool compact) {
+    if (compact && tab == SocoTab.chat) return _inboxHeader();
     return Container(
       key: const ValueKey('web-appbar'),
       height: compact ? 68 : 76,
@@ -406,6 +422,77 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   ),
               ],
             ),
+    );
+  }
+
+  Widget _inboxHeader() {
+    final user = widget.api.user;
+    return Container(
+      key: const ValueKey('web-appbar'),
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(10, 2, 10, 5),
+      child: Column(
+        children: [
+          SizedBox(
+            height: 48,
+            child: Row(children: [
+              InkWell(
+                key: const ValueKey('header-my-avatar'),
+                borderRadius: BorderRadius.circular(28),
+                onTap: () => _select(SocoTab.profile.index),
+                child: UserAvatar(
+                  name: user['displayName']?.toString() ?? '',
+                  username: user['username']?.toString(),
+                  imageUrl: user['avatarUrl']?.toString(),
+                  circular: true,
+                  size: 36,
+                  fetchProfileImage: !widget.api.isDemo,
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Text('SocCO', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: socoText, letterSpacing: -.4)),
+              const Spacer(),
+              PopupMenuButton<String>(
+                key: const ValueKey('inbox-header-menu'),
+                tooltip: 'Tùy chọn',
+                icon: const Icon(Icons.more_vert_rounded, color: socoText, size: 24),
+                onSelected: (action) {
+                  switch (action) {
+                    case 'create': _createChat();
+                    case 'qr': _showQr(initialScan: true);
+                    case 'notifications': _showNotifications();
+                    case 'settings':
+                      _select(SocoTab.profile.index);
+                      setState(() => profileSettingsRequest++);
+                  }
+                },
+                itemBuilder: (context) => [
+                  const PopupMenuItem(value: 'create', key: ValueKey('quick-create'), child: Text('Tạo mới')),
+                  const PopupMenuItem(value: 'qr', child: Text('Quét QR')),
+                  const PopupMenuItem(value: 'notifications', child: Text('Thông báo')),
+                  PopupMenuItem(value: 'settings', child: Text(tr(context, 'profile.settings'))),
+                ],
+              ),
+            ]),
+          ),
+          const SizedBox(height: 4),
+          Focus(
+            onFocusChange: (focused) {
+              if (!mounted || _mobileSearchOpen == focused) return;
+              if (focused) _scrollChrome.reveal();
+              setState(() => _mobileSearchOpen = focused);
+            },
+            child: MobileHeaderSearchField(
+              inputKey: const ValueKey('shell-global-search'),
+              controller: searchController,
+              focusNode: _headerSearchFocus,
+              hintText: tr(context, 'inbox.search'),
+              onChanged: (value) => setState(() => search = value),
+              onSubmitted: _submitMobileSearch,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -659,6 +746,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       builder: (context, constraints) {
         final compact = constraints.maxWidth <= 760;
         final framed = !compact;
+        final headerHeight = compact ? (tab == SocoTab.chat ? 99.0 : 68.0) : 76.0;
         final chromeDuration =
             compact && !MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 540)
@@ -666,8 +754,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         const chromeCurve = Curves.easeInOutCubic;
         final safeInsets = MediaQuery.viewPaddingOf(context);
         final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
-        final navLeft = (24 - safeInsets.left).clamp(0.0, 24.0).toDouble();
-        final navRight = (24 - safeInsets.right).clamp(0.0, 24.0).toDouble();
+        final navLeft = (20 - safeInsets.left).clamp(0.0, 20.0).toDouble();
+        final navRight = (20 - safeInsets.right).clamp(0.0, 20.0).toDouble();
         final hideBottomNav =
             compact && conversationOpen && tab == SocoTab.chat;
         return Scaffold(
@@ -701,7 +789,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                           if (_showsHeader &&
                               !(compact &&
                                   tab == SocoTab.chat &&
-                                  conversationOpen))
+                                  (conversationOpen || _topicPickerOpen)))
                             AnimatedContainer(
                               key: const ValueKey('mobile-header-slot'),
                               duration: chromeDuration,
@@ -709,13 +797,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                               height: compact
                                   ? (_chromeHidden && !_mobileSearchOpen
                                         ? 0
-                                        : 68)
-                                  : 76,
+                                        : headerHeight)
+                                  : headerHeight,
                               child: ClipRect(
                                 child: OverflowBox(
                                   alignment: Alignment.bottomCenter,
-                                  minHeight: compact ? 68 : 76,
-                                  maxHeight: compact ? 68 : 76,
+                                  minHeight: headerHeight,
+                                  maxHeight: headerHeight,
                                   child: IgnorePointer(
                                     ignoring:
                                         compact &&
@@ -769,14 +857,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                           bottom: navBottom,
                           left: navLeft,
                           right: navRight,
-                          height: 56,
+                          height: 61,
                           child: IgnorePointer(
                             ignoring: _chromeHidden,
                             child: AnimatedSlide(
                               duration: chromeDuration,
                               curve: chromeCurve,
                               offset: _chromeHidden
-                                  ? Offset(0, 1 + (navBottom + 24) / 56)
+                                  ? Offset(0, 1 + (navBottom + 24) / 61)
                                   : Offset.zero,
                               child: AnimatedOpacity(
                                 duration: chromeDuration,

@@ -856,3 +856,20 @@
   }
   .modern-shell.app-layout .desktop-conversation-rail-more-action:hover { background: #dce9ff; color: #2a67cd; }
 }
+/* Expanded desktop inbox uses the same two/three-line rhythm as Flutter. */
+@media (min-width:761px) {
+  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-row,
+  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-entry {
+    height:70px; min-height:70px;
+  }
+  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-row.has-topics,
+  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-entry.has-topics {
+    height:84px; min-height:84px;
+  }
+  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-avatar {
+    width:50px; height:50px; min-width:50px; min-height:50px;
+  }
+  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-meta-top strong { font-size:16px; }
+  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-meta-bottom small { font-size:14px; }
+  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-meta-top time { font-size:11px; white-space:nowrap; flex-shrink:0; }
+}

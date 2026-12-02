@@ -49,7 +49,7 @@ export function useGroupCreation({
         setChatCreateError(result?.error || "Không thể tạo nhóm");
         return null;
       }
-      const created = result as Conversation;
+      const created: Conversation = { ...result, hasTopics: false };
       membershipSnapshot.current?.add(created.id);
       revokedConversationIds.current.delete(created.id);
       membershipEventSequenceRef.current += 1;

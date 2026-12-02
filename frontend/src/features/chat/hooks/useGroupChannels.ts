@@ -6,7 +6,7 @@ import { useNotice } from "../../../shared/context/NoticeContext";
 import { createGroupChannel as createGroupChannelRequest } from "../api/conversations";
 import { listChannels } from "../api/community";
 import { type GroupChannel, validGroupChannels } from "../utils/groupChannels";
-import type { GroupMember, Message } from "../types";
+import type { Conversation, GroupMember, Message } from "../types";
 
 export type UseGroupChannelsDeps = {
   activeChannelIdRef: RefObject<number>;
@@ -14,6 +14,7 @@ export type UseGroupChannelsDeps = {
   activeGroupMember: GroupMember | null;
   groupChannelBusy: boolean;
   groupChannels: GroupChannel[];
+  setConversations?: Dispatch<SetStateAction<Conversation[]>>;
   messageScrollAtBottomRef: RefObject<boolean>;
   setChannelSelection: Dispatch<SetStateAction<{ conversationId: number | null; channelId: number; }>>;
   setChatSearchJump: Dispatch<SetStateAction<{ conversationId: number; messageId: number; revision: number; } | null>>;
@@ -33,6 +34,7 @@ export function useGroupChannels({
   activeGroupMember,
   groupChannelBusy,
   groupChannels,
+  setConversations,
   messageScrollAtBottomRef,
   setChannelSelection,
   setChatSearchJump,
@@ -77,6 +79,7 @@ export function useGroupChannels({
           current.conversationId === groupId ? current.channels : []
         ), data], groupId),
       }));
+      setConversations?.(current => current.map(room => room.id === groupId ? { ...room, hasTopics: true } : room));
       activeChannelIdRef.current = data.id;
       setChannelSelection({ conversationId: groupId, channelId: data.id });
       setHasMoreMessages(false);
@@ -102,6 +105,7 @@ export function useGroupChannels({
     const items = validGroupChannels(await response.json() as unknown, groupId);
     if (sessionRef.current?.sessionId !== sessionId || activeConversationRef.current?.id !== groupId) return;
     setGroupChannelState({ conversationId: groupId, channels: items });
+    setConversations?.(current => current.map(room => room.id === groupId ? { ...room, hasTopics: items.some(item => item.id !== 0) } : room));
     if (!items.some(item => item.id === activeChannelIdRef.current)) setChannelSelection({ conversationId: groupId, channelId: 0 });
   }
 

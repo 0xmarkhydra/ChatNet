@@ -241,9 +241,10 @@ export default function ConversationList({ activeConversationId, actOnFriend, be
                           </span>
                           <time>{formatTime(conversation.lastMessageAt) || (conversation.online ? 'online' : '')}</time>
                         </div>
+                        {conversation.type === 'group' && conversation.hasTopics && <small className="chat-inbox-topic-line"># {conversation.lastMessageTopic || trUi('chat.generalDiscussion')}</small>}
                         <div>
-                          <span>{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</span>
-                          {(conversation.unreadCount > 0 || conversation.manualUnread) && <b>{conversation.unreadCount > 99 ? '99+' : conversation.unreadCount || '•'}</b>}
+                          <span>{conversation.type === 'group' && conversation.lastMessage && conversation.lastMessageSender ? `${conversation.lastMessageSender}: ` : ''}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</span>
+                          {(conversation.unreadCount > 0 || conversation.manualUnread) && <b>{conversation.unreadCount || '•'}</b>}
                         </div>
                       </div>
                     </button>
