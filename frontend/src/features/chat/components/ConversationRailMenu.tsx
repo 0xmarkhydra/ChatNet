@@ -1,6 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronsLeftRight, Menu, MessageSquarePlus, Search, Folder } from 'lucide-react'
+import { ChevronsLeftRight, Menu, MessageSquarePlus, Search, Folder } from 'lucide-react'
 
 type Props = {
   categoryControls: ReactNode
@@ -20,7 +20,7 @@ type Props = {
  * so neither the sliding avatar rail nor the mobile PWA viewport clips them.
  */
 export default function ConversationRailMenu({
-  categoryControls, filter, onFilterChange, expanded, onCreate, onExpand, onCollapse, headerMode = false, showRailToggle = false, extraActions,
+  categoryControls, expanded, onCreate, onExpand, onCollapse, headerMode = false, showRailToggle = false, extraActions,
 }: Props) {
   const trUi = useUiTranslation()
 
@@ -102,15 +102,6 @@ export default function ConversationRailMenu({
         {!headerMode && <button type="button" className="conversation-rail-menu-item"
           onClick={focusConversationSearch}>
           <Search size={18} aria-hidden="true" />{trUi("chat.searchChat")}</button>}
-        <div role="group" aria-label={trUi("chat.filterChat")}>
-          {([{ key: 'all', label: 'Tất cả' }, { key: 'unread', label: 'Chưa đọc' }, { key: 'groups', label: 'Nhóm' }] as const).map(option => (
-            <button key={option.key} type="button" className="conversation-rail-menu-item" aria-pressed={filter === option.key}
-              onClick={() => run(() => { onFilterChange(option.key); if (!headerMode && !visuallyExpanded) onExpand(); })}>
-              <Check size={18} aria-hidden="true" style={{ visibility: filter === option.key ? 'visible' : 'hidden' }} />
-              {option.label}
-            </button>
-          ))}
-        </div>
         <div className="conversation-rail-menu-classification">
           <Folder size={17} aria-hidden="true" />
           {categoryControls}
