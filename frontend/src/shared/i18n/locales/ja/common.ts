@@ -285,7 +285,7 @@ export default {
   "common.ui.deleteEmptyChannel": "空のチャンネルを削除",
   "common.ui.avatarRail": "アバターと会話の一覧",
   "common.ui.findInChats": "会話一覧を検索",
-  "common.ui.chatCategories": "チャットカテゴリ",
+  "common.ui.chatCategories": "チャットフォルダ",
   "common.ui.manageChannels": "チャンネルを管理",
   "common.ui.searchInChat": "会話内を検索",
   "common.ui.aiEnabled": "AI 翻訳設定、オン",

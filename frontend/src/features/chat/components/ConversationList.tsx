@@ -164,7 +164,7 @@ export default function ConversationList({ activeConversationId, actOnFriend, be
 
               {chatCreateError && newChatMode !== 'group' && <div className="inline-error">{chatCreateError}</div>}
 
-              <ConversationCategories key={session.sessionId} model={conversationCategories} />
+              <ConversationCategories key={session.sessionId} model={conversationCategories} folderTabs />
               <div className="conversation-list zalo-conversation-list" aria-busy={conversationListSearch.active && conversationListSearch.loading}>
 
                 {!conversationListSearch.active && conversationCategories.selected !== null && conversationCategories.listError && <div role="alert" className="category-error">
