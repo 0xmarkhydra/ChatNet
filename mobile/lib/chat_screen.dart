@@ -10,6 +10,7 @@ import 'presentation/mobile_avatar_channel_split.dart';
 import 'presentation/mobile_channel_picker.dart';
 import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_reverse_scroll_region.dart';
+import 'presentation/mobile_edge_back.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
 import 'presentation/conversation_photo_editor.dart';
@@ -4061,28 +4062,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         });
       }
     }
-    final filtered = filterConversations(conversations, query: topicPicker ? '' : widget.query);
+    final filtered = filterConversations(conversations, query: pickerGroup != null ? '' : widget.query);
     return LayoutBuilder(
       builder: (context, constraints) {
         final split = constraints.maxWidth >= 760;
-        if (!split && active != null) return _conversationPane();
         if (!split) {
           final width = constraints.maxWidth;
-          final compactRailWidth = 70.0;
-          return Column(
-            children: [
-              if (topicPicker) _topicGroupHeader(pickerGroup!),
-              Expanded(
-                child: MobileAvatarChannelSplit(
-                  animation: railSplitController,
-                  width: width,
-                  compactRailWidth: compactRailWidth,
-                  showChannels: pickerGroup != null,
-                  avatarRail: _mobileConversationRail(filtered),
-                  channelPicker: pickerGroup != null ? _mobileChannelList() : null,
+          const compactRailWidth = 70.0;
+          return MobileSwipeBack(
+            onBack: _closeConversation,
+            conversationKey: active == null
+                ? null
+                : ValueKey('chat-${active!['id']}-$selectedChannelId'),
+            conversation: active == null ? null : _conversationPane(),
+            background: Column(
+              children: [
+                if (pickerGroup != null) _topicGroupHeader(pickerGroup!),
+                Expanded(
+                  child: MobileAvatarChannelSplit(
+                    animation: railSplitController,
+                    width: width,
+                    compactRailWidth: compactRailWidth,
+                    showChannels: pickerGroup != null,
+                    avatarRail: _mobileConversationRail(filtered),
+                    channelPicker: pickerGroup != null ? _mobileChannelList() : null,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           );
         }
         return Row(
