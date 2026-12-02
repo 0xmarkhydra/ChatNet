@@ -619,6 +619,7 @@ export default function ChatSection({
     filter: chatListFilter,
     onFilterChange: setChatListFilter,
     categories: conversationCategories.categories,
+    folderOrder: conversationCategories.folderOrder,
     selectedCategory: conversationCategories.selected,
     onCategoryChange: conversationCategories.select,
     currentUserId: session.user.id,
