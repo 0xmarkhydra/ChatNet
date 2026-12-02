@@ -18,7 +18,7 @@ export default function ConversationRailControls({ filter, onFilterChange, categ
   const trUi = useUiTranslation()
 
   const { hostRef, activeRef, pillRef } = useSlidingPill<HTMLDivElement>(filter)
-  if (mode === 'category') return <ConversationCategories model={categories} />
+  if (mode === 'category') return <ConversationCategories model={categories} manageOnly />
   return (
     <div className="conversation-rail-controls" aria-label={trUi("common.ui.conversationFilter")}>
       <div ref={hostRef} className="conversation-rail-filter-options sliding-pill-host" role="group" aria-label={trUi("chat.filterConversation")}>

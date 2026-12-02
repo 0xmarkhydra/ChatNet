@@ -2062,7 +2062,7 @@ export default function AuthedApp({
               onOpenNotifications={() => switchTab("notifications")}
               chat={{
                 mobileMenu: mobileChatHeader ? {
-                  categoryControls: <ConversationCategories model={conversationCategories} />,
+                  categoryControls: <ConversationCategories model={conversationCategories} manageOnly />,
                   filter: chatListFilter,
                   onFilterChange: setChatListFilter,
                   onToggleRail: activeConversation ? () => mobileRailToggleRef.current?.() : undefined,

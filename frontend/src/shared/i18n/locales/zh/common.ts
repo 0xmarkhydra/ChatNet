@@ -285,7 +285,7 @@ export default {
   "common.ui.deleteEmptyChannel": "删除空频道",
   "common.ui.avatarRail": "头像与会话栏",
   "common.ui.findInChats": "搜索会话列表",
-  "common.ui.chatCategories": "聊天分类",
+  "common.ui.chatCategories": "聊天文件夹",
   "common.ui.manageChannels": "管理频道",
   "common.ui.searchInChat": "在会话中搜索",
   "common.ui.aiEnabled": "AI 翻译设置，已开启",
