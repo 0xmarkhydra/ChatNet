@@ -9,6 +9,7 @@ import 'data/chat_local_state.dart';
 import 'presentation/mobile_avatar_channel_split.dart';
 import 'presentation/mobile_channel_picker.dart';
 import 'presentation/mobile_reverse_scroll_region.dart';
+import 'presentation/mobile_edge_back.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
 import 'presentation/conversation_photo_editor.dart';
@@ -3681,17 +3682,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     return LayoutBuilder(
       builder: (context, constraints) {
         final split = constraints.maxWidth >= 760;
-        if (!split && active != null) return _conversationPane();
         if (!split) {
           final width = constraints.maxWidth;
           final compactRailWidth = width <= 350 ? 52.0 : 56.0;
-          return MobileAvatarChannelSplit(
-            animation: railSplitController,
-            width: width,
-            compactRailWidth: compactRailWidth,
-            showChannels: pickerGroup != null,
-            avatarRail: _mobileConversationRail(filtered),
-            channelPicker: pickerGroup != null ? _mobileChannelList() : null,
+          return MobileSwipeBack(
+            onBack: _closeConversation,
+            conversationKey: active == null
+                ? null
+                : ValueKey('chat-${active!['id']}-$selectedChannelId'),
+            conversation: active == null ? null : _conversationPane(),
+            background: MobileAvatarChannelSplit(
+              animation: railSplitController,
+              width: width,
+              compactRailWidth: compactRailWidth,
+              showChannels: pickerGroup != null,
+              avatarRail: _mobileConversationRail(filtered),
+              channelPicker: pickerGroup != null ? _mobileChannelList() : null,
+            ),
           );
         }
         return Row(
