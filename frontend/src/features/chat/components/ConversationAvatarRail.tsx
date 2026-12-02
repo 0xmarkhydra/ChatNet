@@ -3,7 +3,7 @@ import type { ReactNode, MouseEvent, PointerEvent } from 'react'
 import { Pin } from 'lucide-react'
 import ConversationRailStatus from './ConversationRailStatus'
 import ConversationRailMenu from './ConversationRailMenu'
-import { Search, RefreshCw, Check } from 'lucide-react'
+import { Search, RefreshCw } from 'lucide-react'
 import ConversationAvatar from './ConversationAvatar'
 import { formatTime } from '../../../shared/utils/format'
 import type { Conversation } from '../types'
@@ -81,7 +81,6 @@ export default function ConversationAvatarRail({
             onContextMenu={event => onEntryContextMenu(conversation, event)}>
             <span className="conversation-avatar-rail-indicator" aria-hidden="true" />
             <ConversationAvatar conversation={conversation} className="conversation-avatar conversation-avatar-rail-photo" />
-            {selectedId === conversation.id && <span className="conversation-avatar-rail-selected-check" aria-hidden="true"><Check size={10} strokeWidth={3} /></span>}
             {!expanded && (conversation.muted || categories.some(category => category.id === conversation.categoryId)) && (
               <span className="conversation-rail-compact-status" aria-hidden="true">
                 <ConversationRailStatus category={categories.find(category => category.id === conversation.categoryId)} muted={conversation.muted} />
