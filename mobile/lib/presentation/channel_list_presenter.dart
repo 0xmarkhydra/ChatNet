@@ -12,6 +12,8 @@ class ChannelPreview {
     required this.unreadCount,
     required this.muted,
     this.avatarUrl,
+    this.lastMessageSender = '',
+    this.lastMessageSenderId,
   });
 
   final int id;
@@ -19,6 +21,8 @@ class ChannelPreview {
   final String description;
   final String lastMessage;
   final String lastMessageAt;
+  final String lastMessageSender;
+  final int? lastMessageSenderId;
   final int unreadCount;
   final bool muted;
   final String? avatarUrl;
@@ -29,6 +33,8 @@ class ChannelPreview {
     description: data['description']?.toString() ?? '',
     lastMessage: data['lastMessage']?.toString() ?? '',
     lastMessageAt: data['lastMessageAt']?.toString() ?? '',
+    lastMessageSender: data['lastMessageSender']?.toString() ?? '',
+    lastMessageSenderId: (data['lastMessageSenderId'] as num?)?.toInt(),
     unreadCount: (data['unreadCount'] as num?)?.toInt() ?? 0,
     muted: data['muted'] == true,
     avatarUrl: data['avatarUrl']?.toString(),

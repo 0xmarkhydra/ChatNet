@@ -316,7 +316,7 @@ it('keeps comment options immediately after the timestamp and reveals them on ho
   } finally { act(() => root.unmount()) }
 })
 
-it('prefills reply mentions once, blocks tag-only submission, preserves drafts and links the saved mention', async () => {
+it('sends replies without automatic mentions, preserves drafts and links explicit saved mentions', async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
   const container = document.createElement('div')
@@ -346,11 +346,7 @@ it('prefills reply mentions once, blocks tag-only submission, preserves drafts a
     act(() => root.render(<Harness />))
     reply(1)
     expect(input().value).toBe('')
-    expect(container.querySelector('[data-slot="reply-mention"]')?.textContent).toBe('Alice Nguyen')
-    expect(container.querySelector('[data-slot="reply-mention"]')?.className).toContain('font-bold!')
-    expect(container.querySelector('[data-slot="reply-mention"]')?.className).toContain('flex-none!')
-    expect(container.querySelector('[data-slot="reply-mention"]')?.className).toContain('leading-normal!')
-    expect(container.querySelector('[data-slot="reply-mention"]')?.className).toContain('whitespace-normal!')
+    expect(container.querySelector('[data-slot="reply-mention"]')).toBeNull()
     expect(input().selectionStart).toBe(0)
     expect(form().querySelector<HTMLButtonElement>('button[type="submit"]')!.disabled).toBe(true)
     change('Hello')
@@ -359,7 +355,7 @@ it('prefills reply mentions once, blocks tag-only submission, preserves drafts a
     reply(1)
     expect(input().value).toBe('Hello')
     await act(async () => { form().dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
-    expect(submit).toHaveBeenCalledWith('@alice Hello', 1)
+    expect(submit).toHaveBeenCalledWith('Hello', 1)
     const mention = container.querySelector<HTMLButtonElement>('[data-comment-id="3"] .feed-text button')!
     expect(mention.textContent).toBe('Alice Nguyen')
     act(() => mention.click())

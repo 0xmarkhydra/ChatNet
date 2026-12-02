@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useGroupChannelLiveSync } from "./useGroupChannelLiveSync";
 import type { Conversation } from "../types";
-import type { GroupChannel } from "../utils/groupChannels";
+import { inboxTopicLabel, type GroupChannel } from "../utils/groupChannels";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const cleanups: Array<() => void> = [];
@@ -65,14 +65,17 @@ function mountSync(request: RequestFn) {
 
 describe("useGroupChannelLiveSync", () => {
   it("aggregates reliable unread counts and resets an invalid selected channel", async () => {
-    const request = vi.fn(async () => reply([channel(1, 2), channel(3, 4)]));
+    const request = vi.fn(async () => reply([{ ...channel(1, 2), lastMessage: 'Hello', lastMessageSender: 'Linh', lastMessageSenderId: 21 }, channel(3, 4)]));
     const app = mountSync(request);
     await app.render(4);
     expect(request).toHaveBeenCalledWith("/api/conversations/4/channels", {
       signal: expect.any(AbortSignal),
     });
     expect(app.state.channelState.channels.map(item => item.id)).toEqual([0, 1, 3]);
+    expect(app.state.channelState.channels[1]).toMatchObject({ lastMessage: 'Hello', lastMessageSender: 'Linh', lastMessageSenderId: 21 });
     expect(app.state.conversations[0].unreadCount).toBe(6);
+    expect(app.state.conversations[0].topicNames).toEqual(["Channel 1", "Channel 3"]);
+    expect(inboxTopicLabel(app.state.conversations[0], "General")).toBe("General, Channel 1, Channel 3");
     expect(app.state.conversations[1].unreadCount).toBe(7);
     expect(app.state.selected.channelId).toBe(0);
     expect(app.state.unreadAvailable).toBe(true);
@@ -91,6 +94,18 @@ describe("useGroupChannelLiveSync", () => {
     });
     expect(app.state.conversations[0].hasTopics).toBe(true);
     expect(app.state.conversations[0].unreadCount).toBe(4);
+    expect(app.state.conversations[0].topicNames).toEqual(["Channel 8"]);
+    request.mockImplementation(async () => reply([channel(0, 3), { ...channel(8, 1), name: "Renamed" }, channel(9, 0)]));
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("chatnet:group-community-updated", { detail: { conversationId: 4 } }));
+    });
+    expect(app.state.conversations[0].topicNames).toEqual(["Renamed", "Channel 9"]);
+    request.mockImplementation(async () => reply([channel(0, 3)]));
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("chatnet:group-community-updated", { detail: { conversationId: 4 } }));
+    });
+    expect(app.state.conversations[0].topicNames).toEqual([]);
+    expect(app.state.conversations[0].hasTopics).toBe(false);
   });
 
   it("preserves server unread when endpoint lacks metadata", async () => {

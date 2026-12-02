@@ -77,6 +77,7 @@ type conversation struct {
 	LastMessage         string     `json:"lastMessage"`
 	LastMessageAt       *time.Time `json:"lastMessageAt,omitempty"`
 	HasTopics           bool       `json:"hasTopics"`
+	TopicNames          []string   `json:"topicNames,omitempty"`
 	LastMessageTopic    string     `json:"lastMessageTopic,omitempty"`
 	LastMessageSender   string     `json:"lastMessageSender,omitempty"`
 	LastMessageSenderID int64      `json:"lastMessageSenderId,omitempty"`
@@ -671,7 +672,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		           ORDER BY ma.position,ma.id LIMIT 1
 		       ) END,''),
 		       COALESCE(latest.created_at,c.created_at),
-		       c.type='group' AND EXISTS(SELECT 1 FROM group_channels gc WHERE gc.conversation_id=c.id AND gc.deleted_at IS NULL),
+		       CASE WHEN c.type='group' THEN ARRAY(SELECT gc.name::text FROM group_channels gc WHERE gc.conversation_id=c.id AND gc.deleted_at IS NULL ORDER BY gc.id) ELSE ARRAY[]::text[] END,
 		       CASE WHEN c.type='group' AND latest.id IS NOT NULL THEN COALESCE(topic.name,'Thảo luận chung') ELSE '' END,
 		       COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,''),
 		       COALESCE(latest.user_id,0),
@@ -763,11 +764,12 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		var lastRead, memberCount, unreadCount int64
 		var groupAvatarRef string
 		var lastMessageAt time.Time
-		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.HasTopics, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
+		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.TopicNames, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
 			log.Printf("list conversations scan failed: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 			return
 		}
+		c.HasTopics = len(c.TopicNames) > 0
 		c.MemberCount = int(memberCount)
 		c.UnreadCount = int(unreadCount)
 		c.LastMessageAt = &lastMessageAt

@@ -1480,21 +1480,25 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         return;
       }
       if (!data.any((item) => (item['id'] as num?)?.toInt() != 0)) {
-        final ordinary = {...room, 'hasTopics': false};
+        final ordinary = {...room, 'hasTopics': false, 'topicNames': <String>[]};
         setState(() {
           pickerGroup = null;
           channels = [];
           generalChannel = null;
           channelsLoading = false;
           conversations = conversations.map((item) => item['id'] == room['id']
-              ? {...item, 'hasTopics': false} : item).toList();
+              ? {...item, 'hasTopics': false, 'topicNames': <String>[]} : item).toList();
         });
         railExpandedTarget = true;
         railSplitController.value = 1;
         await _loadMessages(ordinary);
         return;
       }
+      final topicNames = data.where((item) => (item['id'] as num?)?.toInt() != 0).map((item) => item['name'].toString()).toList();
       setState(() {
+        pickerGroup = {...pickerGroup!, 'topicNames': topicNames};
+        conversations = conversations.map((item) => item['id'] == room['id']
+            ? {...item, 'topicNames': topicNames} : item).toList();
         generalChannel = data
             .where((item) => (item['id'] as num?)?.toInt() == 0)
             .firstOrNull;
@@ -3209,7 +3213,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final topicRows = data.where((item) => (item['id'] as num?)?.toInt() != 0).toList();
     final hasTopics = topicRows.isNotEmpty;
     final room = (active?['id'] == roomId ? active : pickerGroup)!;
-    final updated = <String, dynamic>{...room, 'hasTopics': hasTopics};
+    final topicNames = topicRows.map((item) => item['name'].toString()).toList();
+    final updated = <String, dynamic>{...room, 'hasTopics': hasTopics, 'topicNames': topicNames};
     if (data.isNotEmpty && data.every((item) => item['unreadCount'] is num)) {
       updated['unreadCount'] = data.fold<int>(
         0, (sum, item) => sum + (item['unreadCount'] as num).toInt(),
@@ -3225,7 +3230,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           : null;
       channels = topicRows;
       conversations = conversations.map((item) => item['id'] == roomId
-          ? {...item, 'hasTopics': hasTopics, if (updated.containsKey('unreadCount')) 'unreadCount': updated['unreadCount']}
+          ? {...item, 'hasTopics': hasTopics, 'topicNames': topicNames, if (updated.containsKey('unreadCount')) 'unreadCount': updated['unreadCount']}
           : item).toList();
       pickerGroup = hasTopics ? updated : null;
       if (active?['id'] == roomId) active = updated;
@@ -4221,7 +4226,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             final selected = pickerGroup?['id'] == room['id'] || active?['id'] == room['id'];
                             final group = room['type'] == 'group';
                             final hasTopics = group && room['hasTopics'] == true;
-                            final topic = room['lastMessageTopic']?.toString() ?? '';
+                            final general = tr(context, 'inbox.general');
+                            final legacyTopic = room['lastMessageTopic']?.toString() ?? '';
+                            final names = room['topicNames'];
+                            final topics = [
+                              general,
+                              if (names is List)
+                                ...names.whereType<String>().where((name) => name.trim().isNotEmpty)
+                              else if (legacyTopic.isNotEmpty && legacyTopic != general && legacyTopic != 'Thảo luận chung')
+                                legacyTopic,
+                            ].join(', ');
                             final sender = room['lastMessageSenderId'] == widget.api.user['id'] && room['lastMessageSenderId'] != null
                                 ? tr(context, 'inbox.you')
                                 : room['lastMessageSender']?.toString() ?? '';
@@ -4296,7 +4310,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                       Row(children: [
                                         const Icon(Icons.tag_rounded, size: 15, color: socoMuted),
                                         const SizedBox(width: 4),
-                                        Expanded(child: Text(topic.isEmpty ? tr(context, 'inbox.general') : topic, key: ValueKey('rail-topic-${room['id']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.2, color: socoMuted))),
+                                        Expanded(child: Text(topics, key: ValueKey('rail-topic-${room['id']}'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14, height: 1.2, color: socoMuted))),
                                       ]),
                                       const SizedBox(height: 4),
                                     ],
@@ -4338,6 +4352,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: MobileChannelPicker(
         key: ValueKey(pickerGroup!['id']),
         group: pickerGroup!,
+        currentUserId: (widget.api.user['id'] as num?)?.toInt(),
         channels: channels,
         generalChannel: generalChannel,
         searchController: channelSearchController,

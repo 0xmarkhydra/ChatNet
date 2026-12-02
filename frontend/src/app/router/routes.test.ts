@@ -1,3 +1,4 @@
+import { feedCommentPath, feedCommentIdFromPath, feedPostUsernameFromPath } from '../../shared/utils/feedPostPath';
 import { describe, expect, it } from "vitest";
 import { ROUTE, TAB_PATH, fallbackPathForRoute, feedPostIdFromPath, feedPostPath, tabFromPath, visitorProfilePath, visitorUsernameFromPath } from "./routes";
 
@@ -75,4 +76,19 @@ describe("app URL routing", () => {
     expect(tabFromPath("/chat/123")).toBe("chat");
     expect(tabFromPath("/profile/abc")).toBe("profile");
   });
+});
+it("supports unified post-shaped comment permalinks and legacy links", () => {
+  const path = feedCommentPath(125, 38, "alice");
+  expect(path).toBe("/alice/post/c125-38");
+  expect(feedPostIdFromPath(path)).toBe(125);
+  expect(feedCommentIdFromPath(path)).toBe(38);
+  expect(feedPostUsernameFromPath(path)).toBe("alice");
+  expect(tabFromPath(path)).toBe("feed");
+  expect(feedCommentIdFromPath("/alice/post/38")).toBeNull();
+  expect(feedCommentIdFromPath("/alice/post/125/comment/38")).toBe(38);
+  expect(feedPostIdFromPath("/alice/post/125/comment/38")).toBe(125);
+  expect(feedPostIdFromPath("/alice/post/c125-0")).toBeNull();
+  expect(feedPostIdFromPath("/alice/post/c125-9007199254740992")).toBeNull();
+  expect(feedPostIdFromPath("/%2F/post/c125-38")).toBeNull();
+  expect(feedPostIdFromPath(feedCommentPath(125,38))).toBe(125);
 });

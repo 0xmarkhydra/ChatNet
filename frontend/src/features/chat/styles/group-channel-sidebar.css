@@ -1168,3 +1168,4 @@
 .chat-topic-create { width:100%; display:flex; align-items:center; justify-content:flex-end; gap:12px; background:transparent; border:0; color:#85898d; cursor:pointer; }
 .chat-topic-create svg { box-sizing:content-box; padding:12px; background:#4b98d9; color:white; border-radius:50%; flex-shrink:0; }
 @media (min-width:761px) { .chat-topic-back { display:none !important; } }
+.group-channel-sidebar .chat-topic-sender { color: #397fb8; font-weight: 600; }

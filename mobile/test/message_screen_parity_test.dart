@@ -351,11 +351,15 @@ void main() {
       final api = DemoApi();
       api.channels[1]![0].addAll({
         'lastMessage': 'Thông báo chung',
+        'lastMessageSender': 'Linh Nguyễn',
+        'lastMessageSenderId': 2,
         'unreadCount': 3,
       });
       api.channels[1]![1].addAll({
         'description': 'Bản vẽ giao diện',
         'lastMessage': 'Đã sửa màu nền',
+        'lastMessageSender': 'Minh Anh',
+        'lastMessageSenderId': 1,
         'unreadCount': 104,
         'muted': true,
       });
@@ -363,8 +367,8 @@ void main() {
       await tester.tap(find.text('SocCO Design Team').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Đã sửa màu nền'), findsOneWidget);
-      expect(find.text('Thông báo chung'), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('topic-preview-5'))).textSpan!.toPlainText(), 'Bạn: Đã sửa màu nền');
+      expect(tester.widget<Text>(find.byKey(const ValueKey('topic-preview-0'))).textSpan!.toPlainText(), 'Linh Nguyễn: Thông báo chung');
       expect(find.text('104'), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-channel-5')), findsOneWidget);
 

@@ -1,7 +1,8 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useId, useRef, useState } from 'react'
-import { Folder, Pencil, Trash2, Plus, X, ChevronDown, SlidersHorizontal, Layers, Check, LockKeyhole } from 'lucide-react'
-import type { ConversationCategory, useConversationCategories } from '../hooks/useConversationCategories'
+import { createPortal } from 'react-dom'
+import { Folder, Pencil, Trash2, Plus, X, ChevronDown, SlidersHorizontal, Layers, Check, LockKeyhole, ArrowUp, ArrowDown } from 'lucide-react'
+import { type FolderKey, orderedFolderKeys, type ConversationCategory, type useConversationCategories } from '../hooks/useConversationCategories'
 import '../styles/conversation-categories.css'
 
 type Model = ReturnType<typeof useConversationCategories>
@@ -61,7 +62,7 @@ export function CategoryAssignment({ model, conversationId, categoryId }: { mode
  </span>
 }
 
-export default function ConversationCategories({ model, folderTabs = false }: { model: Model; folderTabs?: boolean }) {
+export default function ConversationCategories({ model, folderTabs = false, manageOnly = false }: { model: Model; folderTabs?: boolean; manageOnly?: boolean }) {
   const trUi = useUiTranslation()
 
  const [edit, setEdit] = useState<number | undefined>()
@@ -76,7 +77,13 @@ export default function ConversationCategories({ model, folderTabs = false }: { 
  const [expanded,setExpanded] = useState(false)
  const selectedCategory = model.categories.find(c => c.id === model.selected)
  const closeMenu = () => { menu.current?.hidePopover(); trigger.current?.focus() }
- const openManager = () => { menu.current?.hidePopover(); manager.current?.showModal() }
+ const openManager = () => {
+  menu.current?.hidePopover()
+  trigger.current?.closest<HTMLElement>('.conversation-rail-menu-popover')?.hidePopover()
+  manager.current?.showModal()
+ }
+ const orderedFolders = orderedFolderKeys(model.folderOrder ?? [], model.categories)
+ const folderName = (key: FolderKey) => key.startsWith('category:') ? model.categories.find(c => key === `category:${c.id}`)?.name ?? '' : trUi(key === 'groups' ? 'chat.folderGroups' : key === 'unread' ? 'chat.folderUnread' : 'common.all')
  useEffect(() => {
   if (!expanded) return
   const close = () => menu.current?.hidePopover()
@@ -86,11 +93,12 @@ export default function ConversationCategories({ model, folderTabs = false }: { 
   return () => { window.removeEventListener('resize',close); document.removeEventListener('scroll',scroll,true) }
  },[expanded])
  return <section className={'conversation-categories' + (folderTabs ? ' with-folder-tabs' : '')} aria-label={trUi("common.ui.chatCategories")}>
-  {folderTabs && <div className="category-folder-tabs" role="group" aria-label={trUi("chat.filterCategories")}>
+  {manageOnly && <button ref={trigger} type="button" className="category-filter-trigger category-manager-direct" onClick={openManager}>{trUi('chat.manageCategories')}</button>}
+  {!manageOnly && folderTabs && <div className="category-folder-tabs" role="group" aria-label={trUi("chat.filterCategories")}>
    {[{id:null,name:trUi("common.all")},...model.categories].map(folder => <button key={folder.id ?? 'all'} type="button" aria-pressed={model.selected === folder.id} onClick={() => model.select(folder.id)}>{folder.name}</button>)}
    <button type="button" className="category-folder-manage" onClick={openManager} aria-label={trUi("chat.manageCategories")} title={trUi("chat.manageCategories")}><Plus size={20}/></button>
   </div>}
-  <div className="category-toolbar">
+  {!manageOnly && <div className="category-toolbar">
    <button ref={trigger} type="button" className={'category-filter-trigger' + (model.selected !== null ? ' is-filtered category-' + (selectedCategory?.color || 'slate') : '')}
     aria-label={trUi("chat.filterCategories")} aria-expanded={expanded} popoverTarget={menuId}
     onClick={() => {
@@ -105,7 +113,7 @@ export default function ConversationCategories({ model, folderTabs = false }: { 
     <ChevronDown size={15} className={expanded ? 'is-open' : ''} aria-hidden="true" />
    </button>
    {model.selected !== null && <button className="category-clear" type="button" aria-label={trUi("chat.clearCategory")} onClick={() => model.select(null)}><X size={15} /></button>}
-  </div>
+  </div>}
   <div ref={menu} id={menuId} popover="auto" className="category-popover" onToggle={event => setExpanded(event.newState === 'open')}>
    <div className="category-popover-heading"><strong>{trUi("chat.filterTag")}</strong><span>Tìm nhanh những cuộc trò chuyện của bạn</span></div>
    <fieldset className="category-options">
@@ -120,7 +128,7 @@ export default function ConversationCategories({ model, folderTabs = false }: { 
    </fieldset>
    <button type="button" className="category-popover-manage" onClick={openManager}><SlidersHorizontal size={16} />{trUi("chat.manageCategories")}<ChevronDown size={15} /></button>
   </div>
-  <dialog ref={manager} className="category-manager" aria-labelledby={menuId+'-title'}
+  {typeof document !== 'undefined' && createPortal(<dialog ref={manager} className="category-manager" aria-labelledby={menuId+'-title'}
    onCancel={event => {if(model.busy)event.preventDefault()}}
    onClick={event => {if(event.target===manager.current && !model.busy)manager.current?.close()}}>
    <div className="category-dialog-header"><div><span className="category-eyebrow">SẮP XẾP THEO CÁCH CỦA BẠN</span><h2 id={menuId+'-title'}>{trUi("chat.categoryTag")}</h2></div>
@@ -128,20 +136,27 @@ export default function ConversationCategories({ model, folderTabs = false }: { 
    </div>
    <div className="category-manager-content">
     <p className="category-private-note"><LockKeyhole size={15} />Chỉ bạn nhìn thấy các thư mục này.</p>
-    <div className="category-managed-heading"><strong>{trUi("chat.yourTags")}</strong><span>{model.categories.length}/50</span></div>
-    {model.categories.length === 0 && <p className="category-no-tags">Chưa có thư mục nào. Tạo thư mục đầu tiên bên dưới.</p>}
-    <div className="category-managed-list">
-    {model.categories.map(c => <div className="category-manager-row" key={c.id}>
-     <CategoryBadge category={c} />
-     <button type="button" aria-label={'Sửa thư mục ' + c.name} title={trUi("chat.editTag")} disabled={model.busy}
-      onClick={() => { setEdit(c.id); setName(c.name); setColor(c.color); setConfirm(null); requestAnimationFrame(()=>manager.current?.querySelector<HTMLInputElement>('input')?.focus()) }}><Pencil size={15} /></button>
-     <button type="button" className="category-delete" aria-label={'Xóa thư mục ' + c.name} title={trUi("chat.deleteTag")} disabled={model.busy} onClick={() => setConfirm(c.id)}><Trash2 size={15} /></button>
-     {confirm === c.id && <div className="category-delete-confirm" role="alert">
-      <span>Xóa thư mục “{c.name}”? Hội thoại vẫn được giữ lại.</span>
-      <button type="button" disabled={model.busy} onClick={async () => { if (await model.remove(c.id)) reset() }}>{trUi("common.deleteConfirm")}</button>
-      <button type="button" disabled={model.busy} onClick={() => setConfirm(null)}>{trUi("common.keep")}</button>
-     </div>}
-    </div>)}
+    <div className="category-managed-heading"><strong>{trUi("chat.folderOrder")}</strong><span>{model.categories.length}/50</span></div>
+    <div className="category-managed-list category-folder-order-list">
+    {orderedFolders.map((key, index) => {
+     const c = model.categories.find(item => key === `category:${item.id}`)
+     const label = folderName(key)
+     return <div className="category-manager-row category-folder-order-row" key={key} data-folder-key={key}>
+      <span className="category-folder-order-name">{c ? <CategoryBadge category={c} /> : <span className="category-default-folder"><Folder size={15} aria-hidden="true" />{label}</span>}</span>
+      <button type="button" aria-label={trUi("chat.folderMoveUp") + ': ' + label} title={trUi("chat.folderMoveUp")} disabled={index === 0 || model.busy} onClick={() => model.moveFolder(key, -1)}><ArrowUp size={16} /></button>
+      <button type="button" aria-label={trUi("chat.folderMoveDown") + ': ' + label} title={trUi("chat.folderMoveDown")} disabled={index === orderedFolders.length - 1 || model.busy} onClick={() => model.moveFolder(key, 1)}><ArrowDown size={16} /></button>
+      {c && <>
+       <button type="button" aria-label={'Sửa thư mục ' + c.name} title={trUi("chat.editTag")} disabled={model.busy}
+        onClick={() => { setEdit(c.id); setName(c.name); setColor(c.color); setConfirm(null); requestAnimationFrame(()=>manager.current?.querySelector<HTMLInputElement>('input')?.focus()) }}><Pencil size={15} /></button>
+       <button type="button" className="category-delete" aria-label={'Xóa thư mục ' + c.name} title={trUi("chat.deleteTag")} disabled={model.busy} onClick={() => setConfirm(c.id)}><Trash2 size={15} /></button>
+       {confirm === c.id && <div className="category-delete-confirm" role="alert">
+        <span>Xóa thư mục “{c.name}”? Hội thoại vẫn được giữ lại.</span>
+        <button type="button" disabled={model.busy} onClick={async () => { if (await model.remove(c.id)) reset() }}>{trUi("common.deleteConfirm")}</button>
+        <button type="button" disabled={model.busy} onClick={() => setConfirm(null)}>{trUi("common.keep")}</button>
+       </div>}
+      </>}
+     </div>
+    })}
     </div>
     <form onSubmit={async e => {e.preventDefault(); if (await model.save({name:name.trim(),color},edit)) reset()}}>
      <strong>{edit ? trUi("chat.editCategory") : trUi("chat.newTag")}</strong>
@@ -160,7 +175,7 @@ export default function ConversationCategories({ model, folderTabs = false }: { 
     </form>
     {model.error && <div className="category-error" role="alert">{model.error}<button type="button" disabled={model.busy} onClick={() => void model.refreshCategories(true)}>{trUi("chat.reloadTags")}</button></div>}
    </div>
-  </dialog>
+  </dialog>, document.body)}
   {model.error && <div className="category-error" role="alert">{model.error}<button type="button" disabled={model.busy} onClick={() => void model.refreshCategories(true)}>{trUi("chat.reloadTags")}</button></div>}
  </section>
 }

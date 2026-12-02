@@ -1,5 +1,6 @@
 import { useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { conversationPreview } from '../utils/conversationPreview'
+import { inboxTopicLabel } from '../utils/groupChannels'
 import { Plus, Search, Pin, RefreshCw, X } from "lucide-react";
 import UiIcon from "../../../shared/ui/UiIcon";
 import UserAvatar from "../../../shared/ui/UserAvatar";
@@ -242,7 +243,7 @@ export default function ConversationList({ activeConversationId, actOnFriend, be
                           </span>
                           <time>{formatConversationTime(conversation.lastMessageAt, uiLocale) || (conversation.online ? 'online' : '')}</time>
                         </div>
-                        {conversation.type === 'group' && conversation.hasTopics && <small className="chat-inbox-topic-line"># {conversation.lastMessageTopic || trUi('chat.generalDiscussion')}</small>}
+                        {conversation.type === 'group' && conversation.hasTopics && <small className="chat-inbox-topic-line" title={inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}># {inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}</small>}
                         <div>
                           <span>{conversation.lastMessage && (conversation.lastMessageSender || conversation.lastMessageSenderId === session.user.id) ? `${conversation.lastMessageSenderId === session.user.id ? trUi('common.you') : conversation.lastMessageSender}: ` : ''}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</span>
                           {(conversation.unreadCount > 0 || conversation.manualUnread) && <b>{conversation.unreadCount || '•'}</b>}

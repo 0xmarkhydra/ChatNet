@@ -5,10 +5,44 @@ import { assignCategory, deleteCategory, listCategories, saveCategory } from '..
 import { listConversationsByCategory } from '../api/conversations'
 import { CHAT_LIST_PAGE_SIZE, type Conversation } from '../types'
 export type ConversationCategory = { id: number; name: string; color: string }
+export type FolderKey = 'all' | 'groups' | 'unread' | `category:${number}`
+const defaultFolderKeys: FolderKey[] = ['all', 'groups', 'unread']
+const folderStorageKey = (userId: number) => `chatnet:folder-order:${userId}`
+function readFolderOrder(userId?: number): string[] {
+ if (userId == null) return []
+ try {
+  const value: unknown = JSON.parse(localStorage.getItem(folderStorageKey(userId)) || '[]')
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+ } catch { return [] }
+}
+export function orderedFolderKeys(saved: readonly string[], categories: readonly ConversationCategory[]): FolderKey[] {
+ const keys: FolderKey[] = [...defaultFolderKeys, ...categories.map((category): FolderKey => `category:${category.id}`)]
+ const remaining = new Set(keys)
+ const result: FolderKey[] = []
+ for (const key of saved) {
+  if (remaining.delete(key as FolderKey)) result.push(key as FolderKey)
+ }
+ return [...result, ...remaining]
+}
 type Options = AppDataContext & { mergeConversations: (items: Conversation[]) => void; setCategory: (id: number, categoryId: number | null) => void; clearCategory: (categoryId: number) => void }
 
 export function useConversationCategories({ session, sessionRef, apiFetch, mergeConversations, setCategory, clearCategory }: Options) {
+ const userId = session?.user?.id
+ const [folderOrderState, setFolderOrderState] = useState(() => ({ userId, order: readFolderOrder(userId) }))
+ if (folderOrderState.userId !== userId) setFolderOrderState({ userId, order: readFolderOrder(userId) })
  const [categories, setCategories] = useState<ConversationCategory[]>([])
+ const folderOrder = orderedFolderKeys(folderOrderState.userId === userId ? folderOrderState.order : readFolderOrder(userId), categories)
+ function moveFolder(key: FolderKey, direction: -1 | 1) {
+  const index = folderOrder.indexOf(key)
+  const next = index + direction
+  if (index < 0 || next < 0 || next >= folderOrder.length) return
+  const order = [...folderOrder]
+  ;[order[index], order[next]] = [order[next], order[index]]
+  setFolderOrderState({ userId, order })
+  if (userId != null) {
+   try { localStorage.setItem(folderStorageKey(userId), JSON.stringify(order)) } catch { /* Keep the current in-memory order. */ }
+  }
+ }
  const [selected, setSelected] = useState<number | null>(null)
  const [items, setItems] = useState<Conversation[]>([])
  const [hasMore, setHasMore] = useState(false)
@@ -157,5 +191,5 @@ export function useConversationCategories({ session, sessionRef, apiFetch, merge
   return discardPendingReads
  }, [session?.sessionId, lifecycle])
 
- return { categories, selected, select, items, hasMore, loading, busy, error, listError, load, save, remove, assign, refreshCategories, refreshFiltered, removeClearedConversation, applyAssignment }
+ return { categories, folderOrder, moveFolder, selected, select, items, hasMore, loading, busy, error, listError, load, save, remove, assign, refreshCategories, refreshFiltered, removeClearedConversation, applyAssignment }
 }

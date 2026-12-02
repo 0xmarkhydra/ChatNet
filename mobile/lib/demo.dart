@@ -441,6 +441,8 @@ class DemoApi extends Api {
           ...room,
           if (room['type'] == 'group')
             'hasTopics': (channels[room['id']] ?? const <Json>[]).any((item) => item['id'] != 0),
+          if (room['type'] == 'group')
+            'topicNames': (channels[room['id']] ?? const <Json>[]).where((item) => item['id'] != 0).map((item) => item['name'].toString()).toList(),
         }).toList();
       }
       if (parts[2] == 'groups' || parts[2] == 'direct') {
@@ -593,7 +595,23 @@ class DemoApi extends Api {
             }
           }
         }
-        return list;
+        return list.map((channel) {
+          if (channel.containsKey('lastMessage')) return {...channel};
+          final channelId = (channel['id'] as num?)?.toInt() ?? 0;
+          final history = (messages[id] ?? <Json>[])
+              .where((m) => ((m['channelId'] as num?)?.toInt() ?? 0) == channelId)
+              .toList()
+            ..sort((a, b) => (b['id'] as num).compareTo(a['id'] as num));
+          final latest = history.firstOrNull;
+          if (latest == null) return {...channel};
+          return {
+            ...channel,
+            'lastMessage': latest['text'] ?? '',
+            'lastMessageAt': latest['createdAt'],
+            'lastMessageSender': latest['sender'],
+            'lastMessageSenderId': latest['senderId'],
+          };
+        }).toList();
       }
       if (parts[3] == 'pins') {
         return [

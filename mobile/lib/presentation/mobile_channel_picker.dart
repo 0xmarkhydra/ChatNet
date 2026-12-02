@@ -21,6 +21,7 @@ class MobileChannelPicker extends StatelessWidget {
     required this.onSelect,
     this.canCreate = false,
     this.onCreate,
+    this.currentUserId,
   });
 
   final JsonMap group;
@@ -32,6 +33,7 @@ class MobileChannelPicker extends StatelessWidget {
   final VoidCallback onSearchChanged;
   final ValueChanged<int> onSelect;
   final bool canCreate;
+  final int? currentUserId;
   final VoidCallback? onCreate;
 
   static const _accent = Color(0xFF4B98D9);
@@ -130,6 +132,8 @@ class MobileChannelPicker extends StatelessWidget {
   }
 
   Widget _topicRow(BuildContext context, ChannelPreview channel) {
+    final preview = conversationMessagePreview(channel.lastMessage);
+    final sender = preview.isEmpty ? '' : (channel.lastMessageSenderId != null && channel.lastMessageSenderId == currentUserId ? tr(context, 'inbox.you') : channel.lastMessageSender);
     final avatarUrl = channel.id == 0 ? null : resolveAvatarImageUrl(channel.avatarUrl);
     return DecoratedBox(
       decoration: const BoxDecoration(
@@ -167,11 +171,17 @@ class MobileChannelPicker extends StatelessWidget {
               const SizedBox(height: 5),
               Row(
                 children: [
-                  Expanded(child: Text(channel.lastMessage.isEmpty
-                      ? tr(context, 'inbox.topicNoMessage')
-                      : conversationMessagePreview(channel.lastMessage),
+                  Expanded(child: Text.rich(
+                    TextSpan(
+                      style: TextStyle(fontSize: 15, color: preview.isEmpty ? _muted : const Color(0xFF666666)),
+                      children: [
+                        if (sender.isNotEmpty) TextSpan(text: '$sender: ', style: const TextStyle(color: Color(0xFF397FB8), fontWeight: FontWeight.w600)),
+                        TextSpan(text: preview.isEmpty ? tr(context, 'inbox.topicNoMessage') : preview),
+                      ],
+                    ),
+                    key: ValueKey('topic-preview-${channel.id}'),
                     maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15, color: channel.lastMessage.isEmpty ? _muted : const Color(0xFF666666)))),
+                  )),
                   if (channel.unreadCount > 0)
                     Container(
                       margin: const EdgeInsets.only(left: 5),

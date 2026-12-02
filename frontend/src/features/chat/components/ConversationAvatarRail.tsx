@@ -1,13 +1,17 @@
 import { useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { conversationPreview } from '../utils/conversationPreview'
+import { inboxTopicLabel } from '../utils/groupChannels'
+import { useEffect, useRef } from 'react'
 import type { ReactNode, MouseEvent, PointerEvent } from 'react'
 import { Ellipsis, Pin } from 'lucide-react'
 import ConversationRailStatus from './ConversationRailStatus'
+import ConversationRailEmpty from './ConversationRailEmpty'
 import ConversationRailMenu from './ConversationRailMenu'
 import { Search, RefreshCw } from 'lucide-react'
 import ConversationAvatar from './ConversationAvatar'
 import { formatConversationTime } from '../../../shared/utils/format'
 import type { Conversation } from '../types'
+import { orderedFolderKeys, type FolderKey } from '../hooks/useConversationCategories'
 import '../styles/conversation-avatar-rail.css'
 import '../styles/conversation-rail-top.css'
 
@@ -34,6 +38,7 @@ export type ConversationRailProps = {
   filter: "all" | "unread" | "groups"
   onFilterChange: (filter: "all" | "unread" | "groups") => void
   categories: { id: number; name: string; color: string }[]
+  folderOrder?: readonly FolderKey[]
   selectedCategory?: number | null
   onCategoryChange?: (id: number | null) => void
   currentUserId?: number
@@ -48,7 +53,7 @@ export type ConversationRailProps = {
 /** Shared desktop and mobile rail; retain platform-specific layout classes and mounting behavior. */
 export default function ConversationAvatarRail({
   conversations, selectedId, expanded, keepDetailsMounted = false, headerControls = false, onSelect, onPrefetch, onCreate, onSearchCompact, onCollapse,
-  hasMore, loadingMore, onLoadMore, loadError, onRetry, searchValue, onSearchChange, categoryControls, filter, onFilterChange, categories, visibleConversationIds, selectedCategory, onCategoryChange, currentUserId, totalUnread,
+  hasMore, loadingMore, onLoadMore, loadError, onRetry, searchValue, onSearchChange, categoryControls, filter, onFilterChange, categories, folderOrder, visibleConversationIds, selectedCategory, onCategoryChange, currentUserId, totalUnread,
   onEntryContextMenu, onEntryPointerDown, onEntryPointerMove, onEntryPointerEnd, desktop = false,
 }: ConversationRailProps & { desktop?: boolean }) {
   const trUi = useUiTranslation()
@@ -57,6 +62,58 @@ export default function ConversationAvatarRail({
   const prefix = desktop ? 'desktop-conversation-rail' : 'conversation-avatar-rail'
   const showDetails = expanded || keepDetailsMounted
   const headerOwnsControls = !desktop && (headerControls || selectedId === null)
+  const showFolderTabs = Boolean(onCategoryChange && (expanded || headerOwnsControls && !keepDetailsMounted))
+  const folderStrip = useRef<HTMLDivElement>(null)
+  const folderDrag = useRef<{ pointerId: number; x: number; scrollLeft: number; moved: boolean } | null>(null)
+  const suppressFolderClick = useRef(false)
+
+  useEffect(() => {
+    const strip = folderStrip.current
+    if (!showFolderTabs || !strip) return
+    // A conventional mouse wheel has only a vertical axis. Translate it
+    // while the folder strip can move; let normal wheel events escape at ends.
+    const onWheel = (event: WheelEvent) => {
+      if (event.ctrlKey || event.shiftKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return
+      const scale = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? strip.clientWidth : 1
+      const before = strip.scrollLeft
+      strip.scrollLeft += event.deltaY * scale
+      if (strip.scrollLeft !== before && event.cancelable) event.preventDefault()
+    }
+    strip.addEventListener('wheel', onWheel, { passive: false })
+    return () => strip.removeEventListener('wheel', onWheel)
+  }, [showFolderTabs])
+
+  function startFolderDrag(event: PointerEvent<HTMLDivElement>) {
+    suppressFolderClick.current = false
+    const strip = event.currentTarget
+    if (event.pointerType !== 'mouse' || event.button !== 0 || strip.scrollWidth <= strip.clientWidth) return
+    folderDrag.current = { pointerId: event.pointerId, x: event.clientX, scrollLeft: strip.scrollLeft, moved: false }
+  }
+  function moveFolderDrag(event: PointerEvent<HTMLDivElement>) {
+    const drag = folderDrag.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    const dx = event.clientX - drag.x
+    if (!drag.moved && Math.abs(dx) < 6) return
+    const strip = event.currentTarget
+    if (!drag.moved) {
+      drag.moved = true
+      suppressFolderClick.current = true
+      strip.setPointerCapture(event.pointerId)
+      strip.dataset.dragging = 'true'
+    }
+    strip.scrollLeft = drag.scrollLeft - dx
+    event.preventDefault()
+  }
+  function endFolderDrag(event: PointerEvent<HTMLDivElement>) {
+    const drag = folderDrag.current
+    if (!drag || drag.pointerId !== event.pointerId) return
+    folderDrag.current = null
+    const strip = event.currentTarget
+    delete strip.dataset.dragging
+    if (strip.hasPointerCapture(event.pointerId)) strip.releasePointerCapture(event.pointerId)
+  }
+
+  const emptyKind = searchValue.trim() ? 'search' : selectedCategory != null ? 'folder' : filter
   const visibleIds = new Set(visibleConversationIds)
   const items = (expanded || headerOwnsControls && !keepDetailsMounted) ? conversations.filter(conversation => visibleIds.has(conversation.id)) : conversations
   return (
@@ -79,8 +136,27 @@ export default function ConversationAvatarRail({
       </div>
     </div>
     <div className={`${prefix}-divider`} aria-hidden="true" /></>}
-      {onCategoryChange && (expanded || headerOwnsControls && !keepDetailsMounted) && <div className="chat-inbox-folder-tabs" role="group" aria-label={trUi('chat.categories')}>
-        {[{ id: null, name: trUi('common.all') }, ...categories].map(category => <button type="button" key={category.id ?? 'all'} aria-pressed={(selectedCategory ?? null) === category.id} onClick={() => { onFilterChange('all'); onCategoryChange(category.id) }}>{category.name}{category.id === null && Boolean(totalUnread) && <span className="chat-folder-unread">{totalUnread! > 999 ? '999+' : totalUnread}</span>}</button>)}
+      {showFolderTabs && onCategoryChange && <div ref={folderStrip} className="chat-inbox-folder-tabs" role="group" aria-label={trUi('chat.categories')}
+        onPointerDown={startFolderDrag} onPointerMove={moveFolderDrag}
+        onPointerUp={endFolderDrag} onPointerCancel={endFolderDrag} onLostPointerCapture={endFolderDrag}
+        onPointerLeave={event => { if (!event.currentTarget.hasPointerCapture(event.pointerId)) endFolderDrag(event) }}
+        onClickCapture={event => {
+          if (event.detail > 0 && suppressFolderClick.current) {
+            suppressFolderClick.current = false
+            event.preventDefault()
+            event.stopPropagation()
+          }
+        }}>
+        {orderedFolderKeys(folderOrder ?? [], categories).map(key => {
+          const category = key.startsWith('category:') ? categories.find(item => key === `category:${item.id}`) : undefined
+          const nextFilter = key === 'groups' || key === 'unread' ? key : 'all'
+          const name = category?.name ?? trUi(key === 'groups' ? 'chat.folderGroups' : key === 'unread' ? 'chat.folderUnread' : 'common.all')
+          const active = (selectedCategory ?? null) === (category?.id ?? null) && filter === nextFilter
+          return <button type="button" key={key} data-folder-key={key} aria-pressed={active}
+            onClick={() => { onFilterChange(nextFilter); onCategoryChange(category?.id ?? null) }}>
+            {name}{(key === 'all' || key === 'unread') && Boolean(totalUnread) && <span className="chat-folder-unread">{totalUnread! > 999 ? '999+' : totalUnread}</span>}
+          </button>
+        })}
       </div>}
       <div className={desktop ? "desktop-conversation-rail-scroller" : "conversation-avatar-rail-scroll"} onScroll={event => {
       const { scrollTop, scrollHeight, clientHeight } = event.currentTarget
@@ -117,9 +193,9 @@ export default function ConversationAvatarRail({
                   <strong>{conversation.pinnedAt && <Pin className="conversation-rail-pin" size={12} aria-label={trUi("common.pinned")} />} {conversation.name}</strong>
                   <ConversationRailStatus category={category} muted={conversation.muted} />
                 </span>
-                <time>{formatConversationTime(conversation.lastMessageAt, uiLocale)}</time>
+                {desktop ? <span className="desktop-conversation-rail-time-space" aria-hidden="true" /> : <time>{formatConversationTime(conversation.lastMessageAt, uiLocale)}</time>}
               </span>
-              {conversation.type === 'group' && conversation.hasTopics && <span className="chat-inbox-topic-line"># {conversation.lastMessageTopic || trUi('chat.generalDiscussion')}</span>}
+              {conversation.type === 'group' && conversation.hasTopics && <span className="chat-inbox-topic-line" title={inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}># {inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}</span>}
               <span className={`${prefix}-meta-bottom`}>
                 <small>{conversation.lastMessage && (conversation.lastMessageSender || (currentUserId != null && conversation.lastMessageSenderId === currentUserId)) && <b className="chat-inbox-sender">{currentUserId != null && conversation.lastMessageSenderId === currentUserId ? trUi('common.you') : conversation.lastMessageSender}: </b>}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</small>
               </span>
@@ -147,7 +223,13 @@ export default function ConversationAvatarRail({
         })}
         {loadError && expanded && <p className={`${prefix}-empty`} role="alert">{loadError}</p>}
         {loadError && <button type="button" className={desktop ? "desktop-conversation-rail-load" : "conversation-avatar-rail-more"} title={trUi("chat.loadChatFailed")} aria-label={trUi("chat.retryConversations")} onClick={() => void onRetry()}><RefreshCw size={desktop ? 18 : 17} aria-hidden="true" /></button>}
-        {items.length === 0 && expanded && !loadError && <p className={`${prefix}-empty`}>{trUi("chat.noMatchingConversations")}</p>}
+        {items.length === 0 && (expanded || headerOwnsControls && !keepDetailsMounted) && !loadError && !loadingMore && !hasMore && (
+          <ConversationRailEmpty key={emptyKind} kind={emptyKind} onAction={() => {
+            if (emptyKind === 'search') onSearchChange('')
+            else if (emptyKind === 'all') onCreate()
+            else { onFilterChange('all'); onCategoryChange?.(null) }
+          }} />
+        )}
         {hasMore && (
           <button type="button" className={desktop ? "desktop-conversation-rail-load" : "conversation-avatar-rail-more"}
             title={desktop ? trUi("chat.moreConversations") : trUi("chat.loadMore")} aria-label={desktop ? trUi("chat.moreConversations") : trUi("chat.loadMore")}

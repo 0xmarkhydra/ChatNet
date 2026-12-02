@@ -87,3 +87,12 @@
  .category-folder-tabs button[aria-pressed=true]{color:var(--soco-blue);border-bottom-color:var(--soco-blue);font-weight:700}
  .category-folder-tabs .category-folder-manage{display:grid;place-items:center;color:var(--soco-blue);min-width:44px}
 }
+/* Folder order controls share the same manager as folder CRUD. */
+.category-manager-direct{width:100%;justify-content:flex-start;text-align:left}
+.category-folder-order-list{max-height:260px}
+.category-folder-order-row{gap:4px}
+.category-folder-order-name{flex:1 1 100px;min-width:0;overflow:hidden}
+.category-folder-order-name>.conversation-category-badge{max-width:100%;font-size:13px;padding:6px 9px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.category-default-folder{display:flex;gap:6px;align-items:center;padding:6px 9px;font-size:13px;color:var(--soco-text);font-weight:600}
+.category-folder-order-row>button{flex:0 0 30px;width:30px;min-width:30px;padding:0}
+.category-folder-order-row>button:disabled{opacity:.3;cursor:default}
