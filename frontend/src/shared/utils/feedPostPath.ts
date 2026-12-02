@@ -16,15 +16,15 @@ export function isFeedPostMediaPath(pathname: string): boolean {
 }
 
 export function feedPostUsernameFromPath(pathname: string): string | null {
-  const match = /^\/([^/]+)\/post\/([1-9]\d*)(?:\/media)?\/?$/.exec(pathname);
+  const match = /^\/([^/]+)\/post\/([1-9]\d*)(?:\/media|\/comment\/[1-9]\d*)?\/?$/.exec(pathname);
   if (!match || parsePostId(match[2]) === null) return null;
   try { const name = decodeURIComponent(match[1]); return validUsername(name) ? name : null; } catch { return null; }
 }
 
 export function feedPostIdFromPath(pathname: string): number | null {
-  const match = /^\/feed\/posts\/([1-9]\d*)(?:\/media)?\/?$/.exec(pathname);
-  if (match) return parsePostId(match[1]);
-  if (!feedPostUsernameFromPath(pathname)) return null;
+  const match = /^\/feed\/posts\/([1-9]\d*)(?:\/media|\/comment\/[1-9]\d*)?\/?$/.exec(pathname);
+  if (match) return /\/comment\//.test(pathname) && feedCommentIdFromPath(pathname) === null ? null : parsePostId(match[1]);
+  if (!feedPostUsernameFromPath(pathname) || (/\/comment\//.test(pathname) && feedCommentIdFromPath(pathname) === null)) return null;
   return parsePostId(pathname.split('/')[3]);
 }
 
@@ -45,4 +45,12 @@ function parsePostId(value: string | null): number | null {
   if (!value || !/^[1-9]\d*$/.test(value)) return null;
   const id = Number(value);
   return Number.isSafeInteger(id) ? id : null;
+}
+export function feedCommentPath(postId: number, commentId: number, username?: string): string {
+  return feedPostPath(postId, username) + '/comment/' + commentId;
+}
+
+export function feedCommentIdFromPath(pathname: string): number | null {
+  const match = /^(?:\/feed\/posts\/|\/[^/]+\/post\/)[1-9]\d*\/comment\/([1-9]\d*)\/?$/.exec(pathname);
+  return match ? parsePostId(match[1]) : null;
 }

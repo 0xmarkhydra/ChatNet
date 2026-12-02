@@ -8,6 +8,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
+	"chatnet/internal/mediax"
 )
 
 const visibleCommentSQL = `c.post_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
@@ -131,7 +132,7 @@ func (s *server) listCommentPage(w http.ResponseWriter, r *http.Request) {
 	  UNION ALL
 	  SELECT id,root,score,true FROM scored WHERE $3=0 AND $7::bigint<>0 AND id=root AND id=$7
 	 )
-	 SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,
+	 SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,c.attachments,
 	  EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2),
 	  (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=c.id),
 	  (SELECT COUNT(*) FROM tree t WHERE t.root=c.id AND t.id<>c.id),
@@ -147,9 +148,12 @@ func (s *server) listCommentPage(w http.ResponseWriter, r *http.Request) {
 		var c comment
 		var focused bool
 		var threadCount, replyCount int
-		if err := rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Liked, &c.Likes, &threadCount, &replyCount, &focused); err != nil {
+		if err := rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes, &threadCount, &replyCount, &focused); err != nil {
 			httpx.Error(w, 500, "cannot load comments")
 			return
+		}
+		for i := range c.Attachments {
+			mediax.SignAttachment(s.storage, &c.Attachments[i])
 		}
 		c.ThreadReplyCount = &threadCount
 		c.ReplyCount = &replyCount
@@ -198,7 +202,7 @@ func (s *server) attachCommentPreview(r *http.Request, p *post, uid int64) error
   FROM visible v WHERE v.parent_id IS NULL OR NOT EXISTS(SELECT 1 FROM visible parent WHERE parent.id=v.parent_id)
  ), selected AS (
   SELECT DISTINCT ON (category) id FROM ranked ORDER BY category,created_at DESC,id DESC
- ) SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,
+ ) SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,c.attachments,
  EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2),
  (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=c.id),
  (SELECT COUNT(*) FROM visible v WHERE v.parent_id=c.id)
@@ -210,8 +214,11 @@ func (s *server) attachCommentPreview(r *http.Request, p *post, uid int64) error
 	for rows.Next() {
 		var c comment
 		var replies int
-		if err := rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Liked, &c.Likes, &replies); err != nil {
+		if err := rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes, &replies); err != nil {
 			return err
+		}
+		for i := range c.Attachments {
+			mediax.SignAttachment(s.storage, &c.Attachments[i])
 		}
 		c.ReplyCount = &replies
 		c.ThreadReplyCount = &replies

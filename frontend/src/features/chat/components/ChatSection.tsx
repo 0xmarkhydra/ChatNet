@@ -20,7 +20,7 @@ import MessageSearchPanel from "./MessageSearchPanel";
 import MessageReadersDialog from "./MessageReadersDialog";
 import { getMessageTranslationView } from "../utils/messageTranslationPresentation";
 import { messageReactionLabel } from "../utils/messageReactions";
-import { Fragment, FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { Fragment, FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { GroupActivityMarker, type GroupActivityKind } from "./GroupActivities";
 import { messageTextParts, messageLinkHref } from "../lib/messageClipboard";
 import LinkPreview from "./LinkPreview";
@@ -330,9 +330,10 @@ export default function ChatSection({
     splitLayoutRef.current?.removeAttribute('data-split-priming');
   }
   /** One target controls both viewports. No data or React updates per frame. */
-  function setSplitExpanded(expanded: boolean) {
+  const hasMobileHeaderSearch = Boolean(mobileHeaderSearch);
+  const setSplitExpanded = useCallback((expanded: boolean) => {
     splitExpandedRef.current = expanded;
-    if (mobileHeaderSearch) setMobileSplitExpanded(expanded);
+    if (hasMobileHeaderSearch) setMobileSplitExpanded(expanded);
     const layout = splitLayoutRef.current;
     if (!layout) return;
     layout.dataset.splitExpanded = String(expanded);
@@ -342,7 +343,7 @@ export default function ChatSection({
     for (const input of layout.querySelectorAll<HTMLInputElement>('.desktop-conversation-rail-search-field input, .conversation-avatar-rail-search-field input')) {
       input.tabIndex = expanded || !layout.classList.contains('group-channel-workspace') ? 0 : -1;
     }
-  }
+  }, [hasMobileHeaderSearch]);
   function toggleGroupSplit() {
     cancelGroupSwitch();
     cancelSplitEntry();
@@ -370,7 +371,7 @@ export default function ChatSection({
       setSplitExpanded(false);
     });
     return () => cancelAnimationFrame(splitFrame.current);
-  }, [activeConversationId, activeConversation?.type]);
+  }, [activeConversationId, activeConversation?.type, setSplitExpanded]);
   useEffect(() => () => { cancelGroupSwitch(); cancelSplitEntry(); }, []);
 
   const [desktopChannelPanelOpen, setDesktopChannelPanelOpen] = useState(false);
@@ -410,28 +411,32 @@ export default function ChatSection({
   useLayoutEffect(() => {
     onHeaderSearchSurfaceChange?.(conversationType === "group" && (mobileChannelSelected || !mobileSplitExpanded) ? "channels" : "conversations");
   }, [conversationType, mobileChannelSelected, mobileSplitExpanded, onHeaderSearchSurfaceChange]);
-  const headerRailToggleRef = mobileHeaderSearch?.railToggleRef;
+  const registerRailToggle = mobileHeaderSearch?.registerRailToggle;
   useLayoutEffect(() => {
-    if (!headerRailToggleRef) return;
-    headerRailToggleRef.current = () => {
+    if (!registerRailToggle) return;
+    registerRailToggle(() => {
       if (activeConversation?.type === "group" && !mobileChannelSelected) toggleGroupSplit();
       else if (activeConversation) returnFromChannelPicker();
       else setRailListOpen(open => !open);
-    };
-    return () => { headerRailToggleRef.current = null; };
+    });
+    return () => registerRailToggle(null);
   });
   useLayoutEffect(() => {
     if (!headerSearchOpen || !activeConversationId) return;
-    if (conversationType === "group" && mobileChannelSelected) {
-      cancelGroupSwitch();
-      cancelSplitEntry();
-      setMobileChannelSelected(false);
-      setChannelSidebarOpen(true);
-      setSplitExpanded(false);
-    } else if (conversationType === "direct") {
-      setRailListOpen(true);
-    }
-  }, [headerSearchOpen, activeConversationId, conversationType, mobileChannelSelected]);
+    // Synchronize the pane with the external header after the committed layout.
+    const frame = requestAnimationFrame(() => {
+      if (conversationType === "group" && mobileChannelSelected) {
+        cancelGroupSwitch();
+        cancelSplitEntry();
+        setMobileChannelSelected(false);
+        setChannelSidebarOpen(true);
+        setSplitExpanded(false);
+      } else if (conversationType === "direct") {
+        setRailListOpen(true);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [headerSearchOpen, activeConversationId, conversationType, mobileChannelSelected, setSplitExpanded]);
   useLayoutEffect(() => {
     // Selection via the avatar rail already staged the full-width first
     // frame. Do not override it with a second, out-of-phase rAF reset.
@@ -450,7 +455,7 @@ export default function ChatSection({
     setMobileChannelSelected(false);
     setRailListOpen(!activeConversationId || (isDesktop && conversationType === 'direct'));
     setDesktopChannelPanelOpen(conversationType === 'group');
-  }, [activeConversationId, conversationType]);
+  }, [activeConversationId, conversationType, setSplitExpanded]);
   function activateConversationFromRail(conversation: Conversation) {
     // The avatar rail also contains historical/membership-recovered chats
     // that may not be in the first active-conversations API page. Hydrate immediately.

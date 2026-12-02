@@ -130,7 +130,7 @@ export type ChatSectionProps = {
   replyingTo: Message | null;
   retryQueuedChatMessages: () => Promise<void>;
   searchInConversationList: boolean;
-  mobileHeaderSearch?: { open: boolean; onSurfaceChange: (surface: "conversations" | "channels") => void; channelQuery: string; railToggleRef: { current: (() => void) | null } };
+  mobileHeaderSearch?: { open: boolean; onSurfaceChange: (surface: "conversations" | "channels") => void; channelQuery: string; registerRailToggle: (handler: (() => void) | null) => void };
   selectedChannelId: number;
   selectGroupChannel: (channelId: number) => void;
   sendMessage: (event: FormEvent) => void;

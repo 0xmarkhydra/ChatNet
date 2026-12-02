@@ -12,6 +12,7 @@ export type FeedComment = {
   author: string
   authorDisplayName?: string
   content: string
+  attachments?: MediaAttachment[]
   createdAt: string
   updatedAt?: string | null
 }
