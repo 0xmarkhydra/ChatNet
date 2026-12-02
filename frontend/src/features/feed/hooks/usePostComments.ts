@@ -4,6 +4,7 @@ import { useNotice } from "../../../shared/context/NoticeContext";
 import { useSession } from "../../../shared/context/SessionContext";
 import { changeComment, changeCommentLike, reportComment, submitComment } from "../api/comments";
 import type { FeedComment } from "../components/FeedDiscussion";
+import type { MediaAttachment } from "../../../shared/utils/media";
 import type { Post } from "../types";
 
 export type UsePostCommentsDeps = {
@@ -62,7 +63,7 @@ export function usePostComments({
       if (!response.ok) throw new Error("Không thể gửi báo cáo bình luận.");
       setNotice("Đã gửi báo cáo bình luận.", "success");
     }
-  async function addComment(post: Post, content: string, parentId?: number) {
+  async function addComment(post: Post, content: string, parentId?: number, attachments?: MediaAttachment[]) {
       const sessionId = session?.sessionId;
       const key = `feed:comment:${post.id}`;
       if (actionLocks.current.has(key))
@@ -77,11 +78,12 @@ export function usePostComments({
           author: name,
           authorDisplayName: session?.user.displayName,
           content,
+          attachments,
           createdAt: new Date().toISOString(),
         },
       }));
       try {
-        const response = await submitComment(apiFetch, post.id, content, parentId);
+        const response = await submitComment(apiFetch, post.id, content, parentId, attachments);
         if (!response.ok)
           throw new Error(
             "Chưa xác nhận được bình luận. Bản nháp được giữ lại; kiểm tra bài viết trước khi gửi lại.",
@@ -111,6 +113,7 @@ export function usePostComments({
               : item,
           ),
         );
+        patchRoutedPost?.(post.id, current => ({ ...current, comments: updated.comments }));
         followingFeed.syncPost({ ...post, comments: updated.comments });
         postSearch.syncPost({ ...post, comments: updated.comments });
       } finally {

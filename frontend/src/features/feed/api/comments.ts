@@ -1,3 +1,4 @@
+import { attachmentRequestBody, type MediaAttachment } from "../../../shared/utils/media";
 import type { ApiRequest } from "../../../shared/types/api";
 
 /** Requests for Feed comment endpoints. Callers own response handling. */
@@ -7,11 +8,12 @@ export function submitComment(
   postId: number,
   content: string,
   parentId?: number,
+  attachments?: MediaAttachment[],
 ) {
   return request(`/api/posts/${postId}/comments`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ content, parentId }),
+    body: JSON.stringify({ content, parentId, ...(attachments?.length ? { attachments: attachments.map(attachmentRequestBody) } : {}) }),
   });
 }
 

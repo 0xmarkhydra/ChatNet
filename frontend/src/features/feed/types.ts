@@ -1,4 +1,4 @@
-import type { FeedComment } from './components/FeedDiscussion'
+import type { FeedComment } from './commentTypes'
 import type { MediaAttachment } from '../../shared/utils/media'
 
 export const FEED_PAGE_SIZE = 15

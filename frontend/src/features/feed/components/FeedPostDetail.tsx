@@ -9,6 +9,7 @@ import type { Dispatch, ReactNode } from "react";
 export type FeedPostDetailProps = {
   activePost: Post;
   pageMode?: boolean;
+  detailCommentId?: number;
   apiFetch: (path: string, init?: RequestInit) => Promise<Response>;
   closeFeedPostDetails: () => void;
   commentSortOrder: "newest" | "oldest";
@@ -36,6 +37,7 @@ export type FeedPostDetailProps = {
 export default function FeedPostDetail({
   activePost,
   pageMode,
+  detailCommentId,
   apiFetch,
   closeFeedPostDetails,
   commentSortOrder,
@@ -61,8 +63,9 @@ export default function FeedPostDetail({
 }: FeedPostDetailProps) {
   return (
       <PostCommentsPage
-            key={activePost.id}
+            key={`${activePost.id}:${detailCommentId ?? 0}`}
             pageMode={pageMode}
+            detailCommentId={detailCommentId}
             post={activePost}
             onClose={closeFeedPostDetails}
             username={name}
