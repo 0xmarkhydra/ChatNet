@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'theme.dart';
+import 'state/app_providers.dart' show AvatarStoryStatus;
 
 enum SocoIconType {
   search,
@@ -25,10 +26,16 @@ enum SocoIconType {
 }
 
 class SocoIcon extends StatelessWidget {
-  const SocoIcon(this.type, {super.key, this.size = 24});
+  const SocoIcon(
+    this.type, {
+    super.key,
+    this.size = 24,
+    this.strokeWidth = 1.9,
+  });
 
   final SocoIconType type;
   final double size;
+  final double strokeWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +45,7 @@ class SocoIcon extends StatelessWidget {
         painter: _SocoIconPainter(
           type,
           IconTheme.of(context).color ?? socoMuted,
+          strokeWidth,
         ),
       ),
     );
@@ -45,10 +53,11 @@ class SocoIcon extends StatelessWidget {
 }
 
 class _SocoIconPainter extends CustomPainter {
-  const _SocoIconPainter(this.type, this.color);
+  const _SocoIconPainter(this.type, this.color, this.strokeWidth);
 
   final SocoIconType type;
   final Color color;
+  final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -57,7 +66,7 @@ class _SocoIconPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     switch (type) {
@@ -268,7 +277,9 @@ class _SocoIconPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SocoIconPainter oldDelegate) =>
-      oldDelegate.type != type || oldDelegate.color != color;
+      oldDelegate.type != type ||
+      oldDelegate.color != color ||
+      oldDelegate.strokeWidth != strokeWidth;
 }
 
 class SocoLogo extends StatelessWidget {
@@ -389,6 +400,8 @@ class UserAvatar extends StatelessWidget {
     this.username,
     this.fetchProfileImage = true,
     this.circular = false,
+    this.showShadow = true,
+    this.storyStatus = AvatarStoryStatus.none,
   });
 
   final String name;
@@ -399,26 +412,31 @@ class UserAvatar extends StatelessWidget {
   final String? username;
   final bool fetchProfileImage;
   final bool circular;
+  final bool showShadow;
+  final AvatarStoryStatus storyStatus;
 
   @override
   Widget build(BuildContext context) {
-    final account = username ?? name;
-    final resolvedImageUrl =
-        imageUrl ??
-        (fetchProfileImage &&
-                !group &&
-                RegExp(
-                  r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}[a-zA-Z0-9]$',
-                ).hasMatch(account)
-            ? profileAssetUrl(account, 'avatar')
-            : null);
-    final initials = name
+    final resolvedImageUrl = avatarImageUrl(
+      name: name,
+      username: username,
+      imageUrl: imageUrl,
+      group: group,
+      fetchProfileImage: fetchProfileImage,
+    );
+    final words = name
         .trim()
         .split(RegExp(r'\s+'))
         .where((part) => part.isNotEmpty)
-        .take(2)
-        .map((part) => part.characters.first.toUpperCase())
-        .join();
+        .toList();
+    final initials = group
+        ? '👥'
+        : words.isEmpty
+        ? '?'
+        : words.length == 1
+        ? words.first.characters.take(2).join().toUpperCase()
+        : '${words.first.characters.first}${words.last.characters.first}'
+              .toUpperCase();
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -439,13 +457,15 @@ class UserAvatar extends StatelessWidget {
                     ? null
                     : BorderRadius.circular(size * .34),
                 border: Border.all(color: Colors.white, width: 2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x1A2F55B7),
-                    blurRadius: 14,
-                    offset: Offset(0, 5),
-                  ),
-                ],
+                boxShadow: showShadow
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x1A2F55B7),
+                          blurRadius: 14,
+                          offset: Offset(0, 5),
+                        ),
+                      ]
+                    : const [],
               ),
               child: resolvedImageUrl == null
                   ? Center(
@@ -467,6 +487,23 @@ class UserAvatar extends StatelessWidget {
                       child: Image.network(
                         resolvedImageUrl,
                         fit: BoxFit.cover,
+                        // Profile assets redirect to signed object-storage URLs.
+                        // Use the browser image element first, just like React.
+                        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+                        gaplessPlayback: false,
+                        frameBuilder: (_, child, frame, synchronous) =>
+                            frame != null || synchronous
+                            ? child
+                            : Center(
+                                child: Text(
+                                  initials,
+                                  style: TextStyle(
+                                    color: socoBlue,
+                                    fontSize: size * .32,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ),
                         errorBuilder: (_, _, _) => Center(
                           child: Text(
                             initials,
@@ -481,6 +518,29 @@ class UserAvatar extends StatelessWidget {
                     ),
             ),
           ),
+          if (!group && storyStatus != AvatarStoryStatus.none)
+            Positioned(
+              top: -3,
+              bottom: -3,
+              left: -3,
+              right: -3,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: ValueKey('avatar-story-${storyStatus.name}'),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(
+                      circular ? size : size * .34 + 3,
+                    ),
+                    border: Border.all(
+                      width: 2,
+                      color: storyStatus == AvatarStoryStatus.unseen
+                          ? Theme.of(context).colorScheme.primary
+                          : const Color(0x8091A0B4),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (online)
             Positioned(
               right: -1,

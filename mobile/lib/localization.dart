@@ -1,14 +1,40 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-11-18.1';
+const uiBundleVersion = '2026-12-02.2';
 
 const uiSourceMessages = <String, String>{
   'nav.chat': 'Tin nhắn',
   'nav.contacts': 'Bạn bè',
   'nav.discover': 'Quanh đây',
   'nav.feed': 'Bảng tin',
+  'feed.createStory': 'Tạo tin',
+  'feed.yourStory': 'Tin của bạn',
+  'feed.threadPrompt': 'Có gì mới?',
+  'feed.continuePost': 'Tiếp tục bài viết',
+  'feed.publishShort': 'Đăng',
+  'feed.showTranslation': 'Xem bản dịch',
+  'feed.showOriginal': 'Xem bản gốc',
+  'feed.translationFailed': 'Chưa dịch được. Nhấn để thử lại.',
   'nav.profile': 'Cá nhân',
   'common.search': 'Tìm kiếm',
+  'inbox.search': 'Tìm hội thoại',
+  'inbox.all': 'Tất cả',
+  'inbox.you': 'Bạn',
+  'inbox.group': 'Nhóm hội thoại',
+  'inbox.start': 'Bắt đầu trò chuyện',
+  'inbox.general': 'Thảo luận chung',
+  'inbox.topicBack': 'Quay lại hội thoại',
+  'inbox.topicMembers': 'thành viên',
+  'inbox.topicMenu': 'Tùy chọn nhóm',
+  'inbox.topicOpenGeneral': 'Mở thảo luận chung',
+  'inbox.topicCreate': 'Tạo topic',
+  'inbox.topicSettings': 'Quản lý nhóm',
+  'inbox.topicEmpty': 'Chưa có topic nào',
+  'inbox.topicEmptyHint': 'Tạo topic đầu tiên để tổ chức các cuộc trò chuyện trong nhóm.',
+  'inbox.topicEmptyMember': 'Nhóm chưa có topic bổ sung.',
+  'inbox.topicNoResults': 'Không tìm thấy topic phù hợp.',
+  'inbox.topicNoMessage': 'Chưa có tin nhắn',
+  'inbox.topicCreateHint': 'Nhấn để tạo topic',
   'common.save': 'Lưu thay đổi',
   'common.saving': 'Đang lưu...',
   'common.close': 'Đóng',
@@ -64,8 +90,34 @@ const demoEnglishBundle = <String, String>{
   'nav.contacts': 'Friends',
   'nav.discover': 'Nearby',
   'nav.feed': 'Feed',
+  'feed.createStory': 'Create story',
+  'feed.yourStory': 'Your story',
+  'feed.threadPrompt': 'What\'s new?',
+  'feed.continuePost': 'Continue post',
+  'feed.publishShort': 'Post',
+  'feed.showTranslation': 'See translation',
+  'feed.showOriginal': 'See original',
+  'feed.translationFailed': 'Translation unavailable. Tap to retry.',
   'nav.profile': 'Profile',
   'common.search': 'Search',
+  'inbox.search': 'Search Chats',
+  'inbox.all': 'All Chats',
+  'inbox.you': 'You',
+  'inbox.group': 'Group conversation',
+  'inbox.start': 'Start a conversation',
+  'inbox.general': 'General',
+  'inbox.topicBack': 'Back to chats',
+  'inbox.topicMembers': 'members',
+  'inbox.topicMenu': 'Group options',
+  'inbox.topicOpenGeneral': 'Open General',
+  'inbox.topicCreate': 'Create topic',
+  'inbox.topicSettings': 'Manage group',
+  'inbox.topicEmpty': 'No topics here yet',
+  'inbox.topicEmptyHint': 'Create the first topic to organize group conversations.',
+  'inbox.topicEmptyMember': 'There are no additional topics yet.',
+  'inbox.topicNoResults': 'No matching topics.',
+  'inbox.topicNoMessage': 'No messages yet',
+  'inbox.topicCreateHint': 'Tap to create a topic',
   'common.save': 'Save changes',
   'common.saving': 'Saving...',
   'common.close': 'Close',
@@ -121,10 +173,15 @@ class UiTranslations extends InheritedWidget {
   const UiTranslations({
     super.key,
     required this.messages,
+    this.locale = 'vi',
     required super.child,
   });
 
   final Map<String, String> messages;
+  final String locale;
+
+  static String localeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ?? 'vi';
 
   static String text(BuildContext context, String key) {
     return context
@@ -136,7 +193,7 @@ class UiTranslations extends InheritedWidget {
 
   @override
   bool updateShouldNotify(UiTranslations oldWidget) =>
-      oldWidget.messages != messages;
+      oldWidget.messages != messages || oldWidget.locale != locale;
 }
 
 String tr(BuildContext context, String key) =>

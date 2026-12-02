@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api.dart';
 import '../models/json_readers.dart';
 import '../widgets.dart';
+import '../state/app_providers.dart';
 
 /// Matches React's ConversationAvatar: a real group picture takes priority;
 /// otherwise show up to three participant avatars overlapping in a triangle.
-class ConversationAvatarView extends StatelessWidget {
+class ConversationAvatarView extends ConsumerWidget {
   const ConversationAvatarView({
     super.key,
     required this.room,
@@ -18,9 +21,9 @@ class ConversationAvatarView extends StatelessWidget {
   final bool fetchProfileImage;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isGroup = room['type'] == 'group';
-    final imageUrl = room['avatarUrl']?.toString();
+    final imageUrl = resolveAvatarImageUrl(room['avatarUrl']?.toString());
     final members = <String>[
       if (isGroup && (imageUrl == null || imageUrl.isEmpty))
         for (final value
@@ -35,6 +38,16 @@ class ConversationAvatarView extends StatelessWidget {
         name: room['name']?.toString() ?? '',
         username: isGroup ? null : room['otherUsername']?.toString(),
         group: isGroup,
+        storyStatus: isGroup
+            ? AvatarStoryStatus.none
+            : ref.watch(
+                avatarStoryStatusesProvider.select(
+                  (statuses) =>
+                      statuses[room['otherUsername']?.toString() ??
+                          room['name']?.toString()] ??
+                      AvatarStoryStatus.none,
+                ),
+              ),
         imageUrl: isGroup ? imageUrl : null,
         online: !isGroup && room['online'] == true,
         fetchProfileImage: fetchProfileImage,

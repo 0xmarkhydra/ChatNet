@@ -36,10 +36,12 @@ describe('post heart burst', () => {
   it('starts 14 decorative hearts at the icon and cleans them up after animation', async () => {
     const onLike = vi.fn()
     act(() => root.render(<FeedLikeButton post={post} busy={false} onLike={onLike} />))
-    const icon = host.querySelector('svg')!
+    const love = host.querySelector<HTMLButtonElement>('[aria-label="Yêu thích"]')!
+    const icon = love.querySelector('svg')!
     vi.spyOn(icon, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 200, 22, 22))
 
-    act(() => host.querySelector('button')!.click())
+    act(() => host.querySelector('button')!.focus())
+    act(() => love.click())
     const burst = document.querySelector<HTMLElement>('.feed-heart-burst')!
     expect(burst.getAttribute('aria-hidden')).toBe('true')
     expect(burst.style.left).toBe('111px')
@@ -55,8 +57,10 @@ describe('post heart burst', () => {
     let sample = 0
     vi.spyOn(Math, 'random').mockImplementation(() => ((sample++ * 17) % 101) / 101)
     act(() => root.render(<FeedLikeButton post={post} busy={false} onLike={vi.fn()} />))
-    vi.spyOn(host.querySelector('svg')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(350, 490, 22, 22))
-    act(() => host.querySelector('button')!.click())
+    const love = host.querySelector<HTMLButtonElement>('[aria-label="Yêu thích"]')!
+    vi.spyOn(love.querySelector('svg')!, 'getBoundingClientRect').mockReturnValue(new DOMRect(350, 490, 22, 22))
+    act(() => host.querySelector('button')!.focus())
+    act(() => love.click())
 
     const sizes = [...document.querySelectorAll<HTMLElement>('.feed-heart-particle')].map(el => el.style.fontSize)
     expect(new Set(sizes).size).toBeGreaterThan(8)
@@ -89,20 +93,20 @@ describe('post heart burst', () => {
     expect(onLike).toHaveBeenCalledExactlyOnceWith('❤️')
   })
 
-  it('keeps the reaction available when reduced motion is preferred', () => {
+  it('defaults to thumbs up without a heart burst', () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
     const onLike = vi.fn()
     act(() => root.render(<FeedLikeButton post={post} busy={false} onLike={onLike} />))
     act(() => host.querySelector('button')!.click())
     expect(animate).not.toHaveBeenCalled()
-    expect(onLike).toHaveBeenCalledExactlyOnceWith('❤️')
+    expect(onLike).toHaveBeenCalledExactlyOnceWith('👍')
   })
 
   it('bursts when selecting Love from the post reaction picker', async () => {
     const react = vi.fn(async () => {})
     act(() => root.render(<FeedReactionControl post={post} busy={false} react={react} />))
     act(() => host.querySelector('button')!.focus())
-    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Love"]')!.click())
+    act(() => host.querySelector<HTMLButtonElement>('[aria-label="Yêu thích"]')!.click())
     expect(animate).toHaveBeenCalledTimes(14)
     expect(react).toHaveBeenCalledExactlyOnceWith(post, '❤️')
   })

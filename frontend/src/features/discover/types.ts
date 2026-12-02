@@ -12,6 +12,7 @@ export type DiscoverSectionProps = {
   friendActionBusy: number | null
   friendRelationship: (userId: number) => 'accepted' | 'incoming' | 'outgoing' | 'none'
   globalSearch: string
+  scopedHeaderSearch?: boolean
   nearbyBusy: boolean
   nearbyRadiusKm: number
   nearbyResultRadiusKm: number

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/presentation/friend_list_presenter.dart';
 
 Future<void> openContacts(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -14,6 +15,117 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets('mobile contacts keeps compact rows and search controls', (
+    tester,
+  ) async {
+    await openContacts(tester, DemoApi());
+    final search = find.byKey(const ValueKey('friends-search-bar'));
+    final tab = find.byKey(const ValueKey('contacts-tab-0'));
+    final row = find.byKey(const ValueKey('friend-row-2'));
+    final add = find.ancestor(
+      of: find.text('Kết bạn mới'),
+      matching: find.byType(FilledButton),
+    );
+    expect(tester.getSize(tab).height, lessThanOrEqualTo(36));
+    expect(tester.getSize(search).height, lessThanOrEqualTo(48));
+    expect(tester.getSize(row).height, lessThanOrEqualTo(56));
+    expect(tester.getSize(add).height, lessThanOrEqualTo(32));
+    await tester.enterText(
+      find.byKey(const ValueKey('friends-local-search')),
+      'hoang',
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getSize(search).height, lessThanOrEqualTo(48));
+    expect(
+      tester.getSize(find.byKey(const ValueKey('contact-search-4'))).height,
+      lessThanOrEqualTo(60),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  test('online and favorite filters preserve PWA server order', () {
+    final people = [
+      <String, dynamic>{
+        'displayName': 'Z',
+        'username': 'z',
+        'online': true,
+        'favorite': true,
+      },
+      <String, dynamic>{
+        'displayName': 'A',
+        'username': 'a',
+        'online': true,
+        'favorite': true,
+      },
+    ];
+    expect(filterFriends(people, filter: FriendListFilter.online), people);
+    expect(filterFriends(people, filter: FriendListFilter.favorites), people);
+    expect(filterFriends(people), people.reversed.toList());
+  });
+
+  testWidgets('contacts subpages omit redundant page headers', (tester) async {
+    await openContacts(tester, DemoApi());
+    final headers = [
+      'Danh sách bạn bè',
+      'Danh sách nhóm',
+      'Lời mời kết bạn',
+      'Lịch sử cuộc gọi',
+      'Kết nối, trò chuyện và gọi cho mọi người',
+      'Dịch AI cuộc gọi',
+    ];
+    for (var tab = 0; tab < 6; tab++) {
+      final target = find.byKey(ValueKey('contacts-tab-$tab'));
+      await tester.ensureVisible(target);
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      for (final header in headers) {
+        // Discovery intentionally retains its invitation section heading.
+        if (tab == 4 && header == 'Lời mời kết bạn') continue;
+        expect(find.text(header), findsNothing, reason: 'tab $tab: $header');
+      }
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('friend profile opens a centered PWA dialog', (tester) async {
+    await openContacts(tester, DemoApi());
+    await tester.tap(find.byKey(const ValueKey('friend-row-2')));
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Xem hồ sơ'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('friend-profile-dialog'))).width,
+      lessThanOrEqualTo(354),
+    );
+  });
+  testWidgets('PWA contacts navigation shows incoming invitation badge', (
+    tester,
+  ) async {
+    await openContacts(tester, DemoApi());
+    final badge = find.byKey(const ValueKey('contacts-invitation-count'));
+    expect(badge, findsOneWidget);
+    expect(
+      find.descendant(of: badge, matching: find.text('1')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('group directory exposes voice and video shortcuts', (
+    tester,
+  ) async {
+    await openContacts(tester, DemoApi());
+    await tester.tap(find.byKey(const ValueKey('contacts-tab-1')));
+    await tester.pumpAndSettle();
+    final voice = find.byKey(const ValueKey('contact-group-call-1-audio'));
+    final video = find.byKey(const ValueKey('contact-group-call-1-video'));
+    expect(find.textContaining('Nhóm của bạn ·'), findsOneWidget);
+    expect(voice, findsOneWidget);
+    expect(video, findsOneWidget);
+    expect(tester.widget<IconButton>(voice).onPressed, isNotNull);
+    expect(tester.widget<IconButton>(video).onPressed, isNotNull);
+  });
+
   testWidgets('directory has all six latest PWA subpages, including AI calls', (
     tester,
   ) async {
@@ -120,6 +232,23 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('invitation-incoming')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('contacts-own-qr')),
+      150,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('friend-invitation-screen')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(find.byKey(const ValueKey('contacts-own-qr')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('invitation-sent')),
+      -150,
+      scrollable: find.descendant(
+        of: find.byKey(const ValueKey('friend-invitation-screen')),
+        matching: find.byType(Scrollable),
+      ),
+    );
     expect(find.byKey(const ValueKey('invitation-sent')), findsOneWidget);
     expect(find.byKey(const ValueKey('invitation-qr')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('invitation-sent')));
@@ -179,6 +308,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('calls-statistics')), findsOneWidget);
     expect(find.text('Cuộc gọi tháng này'), findsOneWidget);
+    expect(find.text('Thời lượng cuộc gọi gần nhất'), findsOneWidget);
     expect(find.text('Cuộc gọi nhỡ'), findsWidgets);
     expect(find.byKey(const ValueKey('calls-local-search')), findsOneWidget);
     await tester.enterText(
@@ -186,9 +316,51 @@ void main() {
       'không có ai',
     );
     await tester.pumpAndSettle();
-    expect(find.text('Chưa có cuộc gọi'), findsOneWidget);
+    expect(find.text('Không có kết quả phù hợp'), findsOneWidget);
+    expect(find.text('Mở danh bạ'), findsOneWidget);
     await tester.tap(find.byTooltip('Xóa tìm kiếm cuộc gọi'));
     await tester.pumpAndSettle();
     expect(find.text('Cuộc gọi gần đây'), findsOneWidget);
+  });
+
+  testWidgets('tapping a call opens a centered PWA popup', (tester) async {
+    await openContacts(tester, DemoApi());
+    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-3')));
+    await tester.tap(find.byKey(const ValueKey('contacts-tab-3')));
+    await tester.pumpAndSettle();
+    final row = find
+        .byWidgetPredicate(
+          (widget) =>
+              widget is ListTile &&
+              widget.key is ValueKey<String> &&
+              (widget.key as ValueKey<String>).value.startsWith(
+                'call-history-row-',
+              ),
+        )
+        .first;
+    await tester.ensureVisible(row);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    final dialog = find.byKey(const ValueKey('call-details-dialog'));
+    expect(dialog, findsOneWidget);
+    expect(find.byType(Dialog), findsOneWidget);
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(tester.getSize(dialog).width, lessThanOrEqualTo(354));
+    expect(tester.getCenter(dialog), const Offset(195, 422));
+    expect(find.text('Chi tiết cuộc gọi'), findsOneWidget);
+    expect(find.text('Thời điểm bắt đầu'), findsOneWidget);
+    expect(find.text('Thời lượng'), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-details-audio')), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-details-video')), findsOneWidget);
+    expect(find.byKey(const ValueKey('call-details-chat')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byKey(const ValueKey('call-details-close')));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
   });
 }

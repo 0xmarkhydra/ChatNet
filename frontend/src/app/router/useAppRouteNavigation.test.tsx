@@ -61,12 +61,12 @@ describe("URL-owned app navigation", () => {
   it("switches tabs through router and supports functional setter", () => {
     const app = mount("/chat");
     app.click("Feed");
-    expect(app.read("path")).toBe("/feed");
+    expect(app.read("path")).toBe("/");
     expect(app.read("tab")).toBe("feed");
     app.click("Toggle");
     expect(app.read("path")).toBe("/chat");
     app.click("Back");
-    expect(app.read("path")).toBe("/feed");
+    expect(app.read("path")).toBe("/");
   });
 
   it("returns from Settings to Profile with a single history entry", () => {
@@ -114,14 +114,14 @@ describe("URL-owned app navigation", () => {
   });
 
   it("opens a visitor profile with URL-encoded username and preserves return context", () => {
-    const app = mount("/feed");
+    const app = mount("/");
     app.click("Open encoded visitor");
     expect(app.read("path")).toBe("/users/alice%20smith");
-    expect(app.read("return")).toBe("/feed");
+    expect(app.read("return")).toBe("/");
     app.click("Close visitor");
-    expect(app.read("path")).toBe("/feed");
+    expect(app.read("path")).toBe("/");
     app.click("Back");
-    expect(app.read("path")).toBe("/feed");
+    expect(app.read("path")).toBe("/");
   });
 
   it("preserves the full return location including query and fragment", () => {

@@ -1,13 +1,23 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
 import ProfilePage from './ProfilePage'
 
 vi.mock('../../../shared/ui/UserAvatar', () => ({
-  default: ({ username, initialsOnly }: { username: string; initialsOnly?: boolean }) => <span data-avatar={username} data-initials-only={initialsOnly} />,
+  default: ({ username, initialsOnly, storyStatus }: { username: string; initialsOnly?: boolean; storyStatus?: string }) => <span data-avatar={username} data-initials-only={initialsOnly} data-story-status={storyStatus} />,
 }))
 vi.mock('./ProfileMediaGallery', () => ({ default: () => <div>Media gallery</div> }))
+
+const defaultProps: ComponentProps<typeof ProfilePage> = {
+  username: 'trung', displayName: 'Trung', coverSet: false, avatarSet: false, editBusy: false,
+  friends: [], posts: [], pendingPost: null, postsBusy: false, postsError: '',
+  hasMorePosts: false, postCards: null, profileNote: null,
+  onEditProfile: () => {}, onChangeAvatar: () => {}, onChangeCover: () => {},
+  onCreatePost: () => {}, onCreateMediaPost: () => {}, onCreateStory: () => {}, onCheckIn: () => {},
+  onReloadPosts: () => {}, onLoadMorePosts: () => {}, onViewFriend: () => {},
+  onOpenContacts: () => {}, onOpenPost: () => {},
+}
 
 describe('own profile navigation and composer', () => {
   it('switches tabs, maintains a sliding indicator and opens the shared post prompt', async () => {
@@ -23,7 +33,7 @@ describe('own profile navigation and composer', () => {
     try {
       await act(async () => root.render(<ProfilePage
         username="trung" displayName="Trung" coverSet={false} avatarSet={false} editBusy={false}
-        friends={[]} posts={[]} pendingPost={null} postsBusy={false} postsError=""
+        friends={[{ id: 2, username: 'friend', displayName: 'Bạn bè', online: true, status: 'accepted', updatedAt: '' }]} posts={[]} pendingPost={null} postsBusy={false} postsError=""
         hasMorePosts={false} postCards={null} profileNote={null}
         highlights={<section aria-label="Tin nổi bật" />}
         onEditProfile={() => {}} onChangeAvatar={onChangeAvatar} onChangeCover={() => {}}
@@ -31,6 +41,7 @@ describe('own profile navigation and composer', () => {
         onReloadPosts={() => {}} onLoadMorePosts={() => {}}
         onViewFriend={() => {}} onOpenContacts={() => {}} onOpenPost={() => {}}
       />))
+      expect(host.querySelector('.profile-page-friend-tiles [data-avatar="friend"]')?.getAttribute('data-story-status')).toBe('none')
       const identityRow = host.querySelector('.profile-page-hero-bottom')
       expect(identityRow?.querySelector('.profile-page-avatar-wrap')).not.toBeNull()
       expect(identityRow?.querySelector('.profile-page-identity-text')).not.toBeNull()
@@ -77,7 +88,7 @@ describe('own profile navigation and composer', () => {
       expect(onChangeAvatar).toHaveBeenCalledTimes(2)
       const tabbar = host.querySelector('.profile-page-tabbar')
       expect(tabbar?.querySelector('.profile-page-tab-indicator')).not.toBeNull()
-      expect(tabbar?.parentElement?.classList.contains('profile-page')).toBe(true)
+      expect(tabbar?.parentElement?.parentElement?.classList.contains('profile-page')).toBe(true)
       expect(host.querySelector('.profile-page-hero')?.contains(tabbar)).toBe(false)
       expect(tabbar?.classList.contains('is-measured')).toBe(true)
       expect(host.textContent).toContain('Bạn đang nghĩ gì?')
@@ -85,14 +96,44 @@ describe('own profile navigation and composer', () => {
       const prompt = Array.from(host.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent?.includes('đang nghĩ gì'))
       await act(async () => prompt?.click())
       expect(onCreatePost).toHaveBeenCalledOnce()
-      const media = host.querySelector<HTMLButtonElement>('#profile-page-tab-media')
+      const media = host.querySelector<HTMLButtonElement>('#profile-page-tab-image')
       await act(async () => media?.click())
       expect(media?.getAttribute('aria-selected')).toBe('true')
       expect(host.textContent).toContain('Media gallery')
+      const video = host.querySelector<HTMLButtonElement>('#profile-page-tab-video')
+      await act(async () => video?.click())
+      expect(video?.getAttribute('aria-selected')).toBe('true')
+      expect(media?.getAttribute('aria-selected')).toBe('false')
+      await act(async () => host.querySelector<HTMLButtonElement>('#profile-page-tab-friends')?.click())
+      expect(host.querySelector('.profile-page-friends [data-avatar="friend"]')?.getAttribute('data-story-status')).toBe('none')
     } finally {
       await act(async () => root.unmount())
       host.remove()
       environment.IS_REACT_ACT_ENVIRONMENT = previous
     }
   })
+})
+
+it('shows post loading skeleton before empty state', async () => {
+  const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  const previous = environment.IS_REACT_ACT_ENVIRONMENT
+  environment.IS_REACT_ACT_ENVIRONMENT = true
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  try {
+    await act(async () => root.render(<ProfilePage {...defaultProps} postsBusy />))
+    const loading = host.querySelector('.profile-page-main [role="status"][aria-busy="true"]')
+    expect(loading).not.toBeNull()
+    expect(loading?.querySelector('[aria-hidden="true"]')).not.toBeNull()
+    expect(host.querySelector('.profile-page-blank')).toBeNull()
+
+    await act(async () => root.render(<ProfilePage {...defaultProps} />))
+    expect(host.querySelector('.profile-page-main [role="status"][aria-busy="true"]')).toBeNull()
+    expect(host.querySelector('.profile-page-blank')).not.toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    environment.IS_REACT_ACT_ENVIRONMENT = previous
+  }
 })

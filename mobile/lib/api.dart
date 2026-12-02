@@ -17,6 +17,38 @@ String profileAssetUrl(String username, String kind, {dynamic version}) {
       : uri.replace(queryParameters: {'v': version.toString()}).toString();
 }
 
+/// Resolve API-relative image URLs without changing signed absolute URLs.
+String? resolveAvatarImageUrl(String? value) {
+  final url = value?.trim();
+  if (url == null || url.isEmpty) return null;
+  final uri = Uri.tryParse(url);
+  if (uri == null) return null;
+  if (uri.hasScheme) {
+    return (uri.scheme == 'http' || uri.scheme == 'https') &&
+            uri.host.isNotEmpty
+        ? url
+        : null;
+  }
+  final resolved = Uri.parse(Api.baseUrl).resolveUri(uri);
+  return resolved.host.isEmpty ? null : resolved.toString();
+}
+
+/// Keep profile and conversation avatars consistent with the Web client.
+String? avatarImageUrl({
+  required String name,
+  String? username,
+  String? imageUrl,
+  bool group = false,
+  bool fetchProfileImage = true,
+}) {
+  final supplied = resolveAvatarImageUrl(imageUrl);
+  if (supplied != null) return supplied;
+  if (group || !fetchProfileImage) return null;
+  final account = (username?.trim().isNotEmpty == true ? username! : name)
+      .trim();
+  return account.isEmpty ? null : profileAssetUrl(account, 'avatar');
+}
+
 Json object(dynamic value) {
   if (value is Map<String, dynamic>) return value;
   throw const FormatException('Phản hồi máy chủ không hợp lệ.');
@@ -124,6 +156,25 @@ class Api {
     session = value;
   }
 
+  String? get chatStateStorageKey {
+    if (isDemo) return null;
+    try {
+      final token = session?['token'] as String;
+      final claims = object(
+        jsonDecode(
+          utf8.decode(
+            base64Url.decode(base64Url.normalize(token.split('.')[1])),
+          ),
+        ),
+      );
+      final sid = claims['sid'];
+      if (sid is! String || sid.isEmpty) return null;
+      return 'soco.chat.${user['id']}.$sid';
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> logout() async {
     // Clear locally only after server acknowledges revocation.
     if (session != null) {
@@ -131,9 +182,17 @@ class Api {
         'refreshToken': session!['refreshToken'],
       });
     }
-    await storage.delete(key: 'soco.session');
+    final chatKey = chatStateStorageKey;
     generation++;
     session = null;
+    await storage.delete(key: 'soco.session');
+    if (chatKey != null) {
+      try {
+        await storage.delete(key: chatKey);
+      } catch (_) {
+        /* revoked session cannot restore it */
+      }
+    }
   }
 
   Future<void> refreshToken() {
@@ -344,8 +403,10 @@ class Api {
     };
   }
 
+  Json lastRealtimeEvent = const {'type': 'reconnect'};
   Stream<void> events() async* {
-    while (session != null) {
+    final eventGeneration = generation;
+    while (session != null && generation == eventGeneration) {
       final streamClient = http.Client();
       try {
         final req = http.Request('GET', uri('/api/events'));
@@ -354,16 +415,28 @@ class Api {
         final response = await streamClient
             .send(req)
             .timeout(const Duration(seconds: 30));
+        if (generation != eventGeneration || session == null) return;
         if (response.statusCode == 401) {
           await refreshToken();
         } else if (response.statusCode == 200) {
+          lastRealtimeEvent = const {'type': 'reconnect'};
           yield null; // Reconcile on every connect: server has no replay cursor.
           await for (final line
               in response.stream
                   .transform(utf8.decoder)
                   .transform(const LineSplitter())
                   .timeout(const Duration(seconds: 50))) {
-            if (line.startsWith('data:')) yield null;
+            if (generation != eventGeneration || session == null) return;
+            if (line.startsWith('data:')) {
+              try {
+                final data = object(jsonDecode(line.substring(5).trim()));
+                if (data['type'] is! String) continue;
+                lastRealtimeEvent = data;
+                yield null;
+              } catch (_) {
+                /* ignore malformed frames */
+              }
+            }
           }
         }
       } catch (_) {

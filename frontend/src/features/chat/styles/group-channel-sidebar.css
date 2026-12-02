@@ -1145,3 +1145,27 @@
 .modern-shell.app-layout .group-channel-sidebar-list > .group-channel-sidebar-item:first-child {
   margin-top: 3px;
 }
+/* Inbox/topic parity with the mobile group surface. */
+.chat-topic-header { display:flex; align-items:center; gap:8px; padding:8px 10px; border-bottom:1px solid #e8e8e8; background:var(--soco-surface); flex-shrink:0; min-width:0; }
+.chat-topic-header button { border:0; background:transparent; color:var(--soco-text); cursor:pointer; padding:6px; display:flex; align-items:center; }
+.chat-topic-header .chat-topic-group-avatar { width:40px; height:40px; flex:0 0 40px; }
+.chat-topic-header .chat-topic-identity { flex:1; min-width:0; display:flex; flex-direction:column; align-items:flex-start; gap:2px; padding:0; }
+.chat-topic-identity strong { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:16px; }
+.chat-topic-identity small { color:#85898d; font-size:13px; }
+.chat-topic-menu-anchor { position:relative; }
+.chat-topic-menu { position:absolute; right:0; top:100%; z-index:90; background:var(--soco-surface); border:1px solid #e5e5e5; border-radius:12px; padding:5px; min-width:175px; box-shadow:0 6px 18px #0002; }
+.chat-topic-menu button { width:100%; padding:10px; text-align:left; }
+.group-channel-sidebar .group-channel-sidebar-row { border-radius:0; border-bottom:1px solid #ececec; padding:10px 6px; min-height:60px; }
+.group-channel-sidebar .group-channel-sidebar-content { gap:5px; }
+.group-channel-sidebar .group-channel-sidebar-name-row strong { font-size:15px; color:var(--soco-text); }
+.group-channel-sidebar .group-channel-sidebar-meta-row small { font-size:14px; color:#72777c; }
+.group-channel-sidebar .group-channel-sidebar-name-row time { font-size:12px; color:#85898d; }
+.group-channel-sidebar .group-channel-sidebar-topic-row { display:none; }
+.group-channel-sidebar .chat-topic-hash { color:#4b98d9; flex:0 0 19px; }
+.group-channel-sidebar .chat-topic-hash.is-general { color:#bfc3c6; }
+.group-channel-sidebar .group-channel-sidebar-row.is-muted .group-channel-unread { background:#bfc3c6; }
+.chat-topic-create-footer { flex-shrink:0; padding:8px 12px; }
+.chat-topic-create { width:100%; display:flex; align-items:center; justify-content:flex-end; gap:12px; background:transparent; border:0; color:#85898d; cursor:pointer; }
+.chat-topic-create svg { box-sizing:content-box; padding:12px; background:#4b98d9; color:white; border-radius:50%; flex-shrink:0; }
+@media (min-width:761px) { .chat-topic-back { display:none !important; } }
+.group-channel-sidebar .chat-topic-sender { color: #397fb8; font-weight: 600; }

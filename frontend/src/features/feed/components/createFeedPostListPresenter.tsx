@@ -3,7 +3,7 @@ import FeedPostCard from './FeedPostCard'
 import type { Post } from '../types'
 
 type SharedCardProps = Omit<ComponentProps<typeof FeedPostCard>,
-  'post' | 'setActivePostId' | 'discussion' | 'showSave' | 'onReactionUsers'
+  'post' | 'setActivePostId' | 'discussion' | 'layout' | 'showSave' | 'onReactionUsers'
 >
 
 type Options = {
@@ -17,14 +17,15 @@ type Options = {
 export function createFeedPostListPresenter({
   card, onOpenPost, renderDiscussion, onReactionUsers,
 }: Options) {
-  return (items: Post[], showSave = false, onOpen = onOpenPost) =>
+  return (items: Post[], showSave = false, onOpen = onOpenPost, layout: 'classic' | 'thread' = 'classic') =>
     items.map(post => (
       <FeedPostCard
         {...card}
         key={post.id}
         post={post}
+        layout={layout}
         setActivePostId={onOpen}
-        discussion={renderDiscussion(post)}
+        discussion={layout === 'classic' && post.author === card.name ? renderDiscussion(post) : undefined}
         showSave={showSave}
         onReactionUsers={onReactionUsers}
       />

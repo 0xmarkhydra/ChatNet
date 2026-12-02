@@ -75,14 +75,23 @@ class _FeedPostDetailState extends State<FeedPostDetail> {
     Navigator.of(context).pop(username.trim());
   }
 
-  Future<void> _like() async {
+  Future<void> _like({String emoji = '👍'}) async {
     if (liking) return;
     setState(() => liking = true);
     try {
       final updated = object(
-        await widget.api.request('POST', '/api/posts/$postId/like'),
+        await widget.api.request(
+          'POST',
+          '/api/posts/$postId/${emoji == '👍' ? 'like' : 'reactions'}',
+          emoji == '👍' ? null : {'emoji': emoji},
+        ),
       );
-      _update(updated);
+      if (updated['id'] != post['id'] ||
+          updated['liked'] is! bool ||
+          updated['likes'] is! num) {
+        throw const ApiError('Không cập nhật được cảm xúc.');
+      }
+      _update({...post, ...updated});
     } catch (error) {
       _show('Không cập nhật được cảm xúc: $error');
     } finally {
@@ -451,41 +460,50 @@ class _FeedPostDetailState extends State<FeedPostDetail> {
   Widget _actions() {
     final likes = (post['likes'] as num?)?.toInt() ?? 0;
     final comments = objects(post['comments']).length;
-    final shares = (post['shares'] as num?)?.toInt();
+    final shares = (post['repostCount'] as num?)?.toInt() ?? 0;
     final liked = post['liked'] == true;
+    final emoji = post['myReaction']?.toString() ?? (liked ? '👍' : '');
+    final reactions = objects(post['reactions']);
+    final summaries = reactions.isEmpty && likes > 0
+        ? <Json>[
+            {'emoji': '👍', 'count': likes},
+          ]
+        : reactions;
+    final sorted = [...summaries]
+      ..sort(
+        (a, b) =>
+            ((b['count'] as num?) ?? 0).compareTo((a['count'] as num?) ?? 0),
+      );
 
     Widget compact(
       String key,
-      IconData icon,
-      String label,
+      Widget icon,
+      int count,
       VoidCallback? onTap, {
-      Color? iconColor,
+      VoidCallback? onLongPress,
     }) {
       return Expanded(
         child: TextButton(
           key: ValueKey(key),
           onPressed: onTap,
+          onLongPress: onLongPress,
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 2),
-            minimumSize: const Size(0, 40),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: const Size(0, 44),
           ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(icon, size: 17, color: iconColor),
-                const SizedBox(width: 5),
-                Text(
-                  label,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              icon,
+              const SizedBox(width: 5),
+              Text(
+                '$count',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       );
@@ -496,61 +514,87 @@ class _FeedPostDetailState extends State<FeedPostDetail> {
       padding: const EdgeInsets.fromLTRB(11, 2, 11, 7),
       child: Column(
         children: [
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            children: [
-              TextButton.icon(
+          if (likes > 0)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton(
                 key: const ValueKey('post-detail-reactions'),
-                onPressed: likes > 0
-                    ? () => showReactionParticipants(
-                        context,
-                        api: widget.api,
-                        id: postId,
-                        isPost: true,
-                        reactions: [
-                          {'emoji': '👍', 'count': likes},
-                        ],
-                      )
-                    : null,
-                icon: const Icon(Icons.favorite_rounded, size: 17),
-                label: Text(
-                  '$likes lượt thích',
-                  style: const TextStyle(fontSize: 12),
+                onPressed: () => showReactionParticipants(
+                  context,
+                  api: widget.api,
+                  id: postId,
+                  isPost: true,
+                  reactions: summaries,
+                ),
+                child: Text(
+                  '${sorted.take(3).map((r) => r['emoji']).join()} $likes',
                 ),
               ),
-              Text(
-                '$comments bình luận',
-                style: const TextStyle(color: socoMuted, fontSize: 12),
-              ),
-              if (shares != null)
-                Text(
-                  '$shares chia sẻ',
-                  style: const TextStyle(color: socoMuted, fontSize: 12),
-                ),
-            ],
-          ),
+            ),
           const Divider(height: 1),
           Row(
             children: [
               compact(
                 'post-detail-like',
-                liked ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                'Thích',
-                liking ? null : _like,
-                iconColor: liked ? const Color(0xFFE11D48) : socoMuted,
+                emoji.isNotEmpty && emoji != '👍'
+                    ? Text(emoji, style: const TextStyle(fontSize: 18))
+                    : Icon(
+                        liked
+                            ? Icons.thumb_up_rounded
+                            : Icons.thumb_up_outlined,
+                        size: 19,
+                        color: liked
+                            ? Theme.of(context).colorScheme.primary
+                            : socoMuted,
+                      ),
+                likes,
+                liking ? null : () => _like(),
+                onLongPress: liking
+                    ? null
+                    : () async {
+                        final selected = await showModalBottomSheet<String>(
+                          context: context,
+                          builder: (ctx) => SafeArea(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Wrap(
+                                alignment: WrapAlignment.center,
+                                children: [
+                                  for (final item in [
+                                    '👍',
+                                    '❤️',
+                                    '😂',
+                                    '😮',
+                                    '😢',
+                                    '😡',
+                                  ])
+                                    TextButton(
+                                      onPressed: () => Navigator.pop(ctx, item),
+                                      child: Text(
+                                        item,
+                                        style: const TextStyle(fontSize: 26),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                        if (mounted && selected != null) {
+                          await _like(emoji: selected);
+                        }
+                      },
               ),
               compact(
                 'post-detail-focus-comment',
-                Icons.chat_bubble_outline_rounded,
-                'Bình luận',
+                const Icon(Icons.chat_bubble_outline_rounded, size: 19),
+                comments,
                 commentFocus.requestFocus,
               ),
               compact(
                 'post-detail-share',
-                Icons.ios_share_rounded,
-                'Chia sẻ',
+                const Icon(Icons.ios_share_rounded, size: 19),
+                shares,
                 () => widget.onShare(post),
               ),
             ],

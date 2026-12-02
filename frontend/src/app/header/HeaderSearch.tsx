@@ -1,3 +1,4 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useRef, useState } from "react";
 import type { KeyboardEventHandler, ReactNode, RefObject } from "react";
 import { ArrowLeft, Search } from "lucide-react";
@@ -18,6 +19,8 @@ export type HeaderSearchProps = {
   onClick?: () => void;
   /** Use the shared SearchForm on mobile; navigate only after submitting a query. */
   onMobileSearchSubmit?: (query: string) => void;
+  onMobileClose?: () => void;
+  onMobileOpen?: () => void;
   onKeyDown?: KeyboardEventHandler<HTMLInputElement>;
   /** Context-specific results rendered under the input (e.g. chat quick search). */
   results?: ReactNode;
@@ -26,8 +29,10 @@ export type HeaderSearchProps = {
 
 export default function HeaderSearch({
   anchorRef, value, placeholder, ariaLabel, maxLength, expanded, controls,
-  onChange, onFocus, onClick, onMobileSearchSubmit, onKeyDown, results, icon,
+  onChange, onFocus, onClick, onMobileSearchSubmit, onMobileClose, onMobileOpen, onKeyDown, results, icon,
 }: HeaderSearchProps) {
+  const trUi = useUiTranslation()
+
   const [mobileOpen, setMobileOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -38,14 +43,15 @@ export default function HeaderSearch({
   const closeMobileSearch = () => {
     setMobileOpen(false);
     inputRef.current?.blur();
+    onMobileClose?.();
   };
 
   return (
     <div className={`appbar-search-anchor${mobileOpen ? " mobile-search-expanded" : ""}`} ref={anchorRef}>
-      <button className="appbar-mobile-search-trigger" type="button" aria-label="Mở tìm kiếm" aria-expanded={mobileOpen} onClick={() => setMobileOpen(true)}>
+      <button className="appbar-mobile-search-trigger" type="button" aria-label={trUi("search.openSearch")} aria-expanded={mobileOpen} onClick={() => { setMobileOpen(true); onMobileOpen?.(); }}>
         <Search size={23} aria-hidden="true" />
       </button>
-      <button className="appbar-mobile-search-back" type="button" aria-label="Đóng tìm kiếm" onClick={closeMobileSearch}>
+      <button className="appbar-mobile-search-back" type="button" aria-label={trUi("common.closeSearch")} onClick={closeMobileSearch}>
         <ArrowLeft size={22} aria-hidden="true" />
       </button>
       <SearchField
@@ -70,7 +76,7 @@ export default function HeaderSearch({
               <SearchForm
                 className="w-full"
                 initialQuery=""
-                placeholder="Tìm người, bài viết, cộng đồng, sản phẩm…"
+                placeholder={trUi("search.allPlaceholder")}
                 autoFocus
                 onSubmit={(query) => {
                   closeMobileSearch();

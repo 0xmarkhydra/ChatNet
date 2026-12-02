@@ -43,14 +43,15 @@ export function useFollowingPosts({
   useEffect(() => {
     if (!enabled || !sessionId) return
     let cancelled = false
-    const id = ++revision.current
+    const generation = revision
+    const id = ++generation.current
     busy.current = false
     pagingAbort.current?.abort()
     pagingAbort.current = null
     const abort = new AbortController()
     void (async () => {
       try {
-        const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE, {
+        const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE + '&comments=preview', {
           signal: abort.signal, cache: 'no-store',
         })
         if (!response.ok) throw new Error('Không tải được bài viết từ bạn bè.')
@@ -72,7 +73,7 @@ export function useFollowingPosts({
       abort.abort()
       pagingAbort.current?.abort()
       pagingAbort.current = null
-      ++revision.current
+      ++generation.current
       busy.current = false
     }
   }, [enabled, sessionId, refreshVersion, requestRef, setState])
@@ -86,7 +87,7 @@ export function useFollowingPosts({
     pagingAbort.current = abort
     setState(previous => ({ ...previous, loadingMore: true, error: '' }))
     try {
-      const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE + '&before=' + before, { cache: 'no-store', signal: abort.signal })
+      const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE + '&before=' + before + '&comments=preview', { cache: 'no-store', signal: abort.signal })
       if (!response.ok) throw new Error('Không thể tải thêm bài viết.')
       const posts = await response.json() as Post[]
       if (abort.signal.aborted || id !== revision.current || !Array.isArray(posts)) return
@@ -115,6 +116,9 @@ export function useFollowingPosts({
       ? { ...previous, posts: previous.posts.map(item => item.id === post.id ? post : item) }
       : previous)
   }
+  function patchPost(id: number, update: (post: Post) => Post) {
+    setState(previous => previous.sessionId === sessionId ? { ...previous, posts: previous.posts.map(post => post.id === id ? update(post) : post) } : previous)
+  }
   function removePost(id: number) {
     setState(previous => previous.sessionId === sessionId
       ? { ...previous, posts: previous.posts.filter(post => post.id !== id) }
@@ -124,6 +128,7 @@ export function useFollowingPosts({
   return {
     refresh: () => setRefreshVersion(value => value + 1),
     syncPost,
+    patchPost,
     removePost,
     posts: current.posts,
     loading: current.loading,

@@ -1,3 +1,4 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { Plus, Search, Pin, RefreshCw, Images, Users, Languages, MoreHorizontal, X, UserPlus, Check, SmilePlus, LoaderCircle, Ban, Hash, CornerUpLeft, Forward, ShieldAlert } from "lucide-react";
 import UiIcon from "../../../shared/ui/UiIcon";
 import UserAvatar from "../../../shared/ui/UserAvatar";
@@ -19,7 +20,7 @@ import MessageSearchPanel from "./MessageSearchPanel";
 import MessageReadersDialog from "./MessageReadersDialog";
 import { getMessageTranslationView } from "../utils/messageTranslationPresentation";
 import { messageReactionLabel } from "../utils/messageReactions";
-import { Fragment, FormEvent, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
+import { Fragment, FormEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { GroupActivityMarker, type GroupActivityKind } from "./GroupActivities";
 import { messageTextParts, messageLinkHref } from "../lib/messageClipboard";
 import LinkPreview from "./LinkPreview";
@@ -89,6 +90,7 @@ export default function ChatSection({
   chatCreateError,
   chatFriend,
   chatFriendRelationship,
+  prefetchConversation,
   allChatConversations,
   chatListConversations,
   chatListFilter,
@@ -109,6 +111,7 @@ export default function ChatSection({
   createDirect,
   createGroupChannel,
   refreshGroupChannels,
+  updateChannelAvatar,
   directUsername,
   effectiveAutoTranslate,
   effectiveTargetLanguage,
@@ -158,6 +161,8 @@ export default function ChatSection({
   messageHistoryError,
   retryMessageHistory,
   messagesScrollRef,
+  chatScrollRefs,
+  outgoingMessage,
   messageText,
   newChatMode,
   openConnectSurface,
@@ -175,6 +180,7 @@ export default function ChatSection({
   replyingTo,
   retryQueuedChatMessages,
   searchInConversationList,
+  mobileHeaderSearch,
   selectedChannelId,
   selectGroupChannel,
   sendMessage,
@@ -237,6 +243,8 @@ export default function ChatSection({
   visibleLanguageOptions,
   visibleMessages,
 }: ChatSectionProps) {
+  const trUi = useUiTranslation()
+
   const {
     beginConversationLongPress, beginMessageLongPress, cancelConversationLongPress,
     cancelMessageLongPress, moveConversationLongPress, moveMessageLongPress,
@@ -304,98 +312,77 @@ export default function ChatSection({
   const [groupPhotoBusy, setGroupPhotoBusy] = useState(false);
   const [railListOpen, setRailListOpen] = useState(false);
   const railSelectedLocally = useRef<number | null>(null);
+  const hasTopics = activeConversation?.type === 'group' && (activeConversation.hasTopics === true || selectedChannelId !== 0);
   const splitLayoutRef = useRef<HTMLDivElement>(null);
+  const [topicHeaderTarget, setTopicHeaderTarget] = useState<HTMLDivElement | null>(null);
   const splitExpandedRef = useRef(false);
-  const splitTransitionFrames = useRef<number[]>([]);
-  const queuedRailNavigationRef = useRef<Conversation | null>(null);
-  const railNavigationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  function cancelQueuedRailNavigation() {
-    if (railNavigationTimerRef.current !== null) {
-      clearTimeout(railNavigationTimerRef.current);
-      railNavigationTimerRef.current = null;
-    }
-    queuedRailNavigationRef.current = null;
+  const [mobileSplitExpanded, setMobileSplitExpanded] = useState(false);
+  const splitEntryPending = useRef(false);
+  const groupSwitchRevision = useRef(0);
+  const pendingGroupSwitch = useRef<Conversation | null>(null);
+  function cancelGroupSwitch() {
+    groupSwitchRevision.current++;
+    pendingGroupSwitch.current = null;
   }
-  function cancelSplitTransitionFrames() {
-    splitTransitionFrames.current.forEach(cancelAnimationFrame);
-    splitTransitionFrames.current = [];
+  const splitFrame = useRef(0);
+  function cancelSplitEntry() {
+    cancelAnimationFrame(splitFrame.current);
+    splitFrame.current = 0;
+    splitEntryPending.current = false;
     splitLayoutRef.current?.removeAttribute('data-split-priming');
   }
-  /** Purely visual panel switch. Do not update ChatSection state: both rails,
-   * their search inputs, channel data and chat stay mounted throughout. */
-  function setSplitExpanded(expanded: boolean) {
+  /** One target controls both viewports. No data or React updates per frame. */
+  const hasMobileHeaderSearch = Boolean(mobileHeaderSearch);
+  const setSplitExpanded = useCallback((expanded: boolean) => {
     splitExpandedRef.current = expanded;
+    if (hasMobileHeaderSearch) setMobileSplitExpanded(expanded);
     const layout = splitLayoutRef.current;
     if (!layout) return;
     layout.dataset.splitExpanded = String(expanded);
-    const ariaLabel = expanded ? 'Thu gọn cột avatar' : 'Mở rộng cột avatar';
-    layout.querySelectorAll<HTMLButtonElement>(
-      '.desktop-conversation-rail-expand-toggle, .conversation-avatar-rail-expand-toggle',
-    ).forEach(button => {
-      button.setAttribute('aria-expanded', String(expanded));
-      button.setAttribute('aria-label', ariaLabel);
-      button.title = ariaLabel;
-    });
-  }
+    // The clipped-out pane must not receive keyboard focus or pointer input.
+    const picker = layout.querySelector<HTMLElement>('.group-channel-sidebar');
+    if (picker) picker.inert = expanded;
+    for (const input of layout.querySelectorAll<HTMLInputElement>('.desktop-conversation-rail-search-field input, .conversation-avatar-rail-search-field input')) {
+      input.tabIndex = expanded || !layout.classList.contains('group-channel-workspace') ? 0 : -1;
+    }
+  }, [hasMobileHeaderSearch]);
   function toggleGroupSplit() {
-    cancelSplitTransitionFrames();
+    cancelGroupSwitch();
+    cancelSplitEntry();
     setSplitExpanded(!splitExpandedRef.current);
   }
   function openPickerFromExpandedRail() {
-    // Keep the shared divider at the far RIGHT until the new group and its
-    // channel picker have actually rendered. Two immediate animation frames
-    // can finish before an async conversation lookup supplies the group, which
-    // makes direct-chat → group appear to jump with no sliding transition.
-    cancelSplitTransitionFrames();
-    if (splitLayoutRef.current) splitLayoutRef.current.dataset.splitPriming = 'true';
+    cancelSplitEntry();
+    splitEntryPending.current = true;
     setSplitExpanded(true);
+    if (splitLayoutRef.current) splitLayoutRef.current.dataset.splitPriming = 'true';
     setRailListOpen(false);
-    const startedAt = performance.now();
-    const waitForPicker = () => {
-      const layout = splitLayoutRef.current;
-      const isDesktop = window.matchMedia('(min-width: 761px)').matches;
-      const pickerReady = layout?.classList.contains('group-channel-workspace') &&
-        layout.classList.contains(isDesktop ? 'desktop-channel-panel-open' : 'mobile-rail-picker-view') &&
-        Boolean(layout.querySelector('.group-channel-sidebar'));
-      if (!pickerReady) {
-        if (performance.now() - startedAt < 3000) {
-          splitTransitionFrames.current = [requestAnimationFrame(waitForPicker)];
-        } else {
-          splitTransitionFrames.current = [];
-          splitLayoutRef.current?.removeAttribute('data-split-priming');
-          setSplitExpanded(false);
-        }
-        return;
-      }
-      // Commit the fully-expanded geometry before starting the 500ms
-      // reciprocal reveal. Once the panes are mounted, only a DOM attribute
-      // changes; no React state update or data request drives the animation.
-      splitTransitionFrames.current = [requestAnimationFrame(() => {
-        splitTransitionFrames.current = [requestAnimationFrame(() => {
-          // Initial group geometry is now committed at full avatar width.
-          // Turn transitions on first, then change the single split variable
-          // on the next frame so the browser animates FROM full width.
-          splitLayoutRef.current?.removeAttribute('data-split-priming');
-          splitTransitionFrames.current = [requestAnimationFrame(() => {
-            splitTransitionFrames.current = [];
-            setSplitExpanded(false);
-          })];
-        })];
-      })];
-    };
-    splitTransitionFrames.current = [requestAnimationFrame(waitForPicker)];
   }
-  useEffect(() => () => {
-    cancelSplitTransitionFrames();
-    cancelQueuedRailNavigation();
-  }, []);
+  // Wait for the actual committed picker, not a polling loop or the API.
+  useLayoutEffect(() => {
+    const layout = splitLayoutRef.current;
+    if (!splitEntryPending.current || !hasTopics ||
+        !layout?.querySelector('.group-channel-sidebar')) return;
+    splitEntryPending.current = false;
+    setSplitExpanded(true);
+    // Establish the initial geometry once, then let the browser interpolate.
+    layout.getBoundingClientRect();
+    layout.removeAttribute('data-split-priming');
+    splitFrame.current = requestAnimationFrame(() => {
+      splitFrame.current = 0;
+      setSplitExpanded(false);
+    });
+    return () => cancelAnimationFrame(splitFrame.current);
+  }, [activeConversationId, hasTopics, setSplitExpanded]);
+  useEffect(() => () => { cancelGroupSwitch(); cancelSplitEntry(); }, []);
+
   const [desktopChannelPanelOpen, setDesktopChannelPanelOpen] = useState(false);
   const [channelSidebarOpen, setChannelSidebarOpen] = useState(false);
   const [mobileChannelSelected, setMobileChannelSelected] = useState(false);
   function returnFromChannelPicker() {
-    if (activeConversation?.type === 'group' && !mobileChannelSelected) {
-      toggleGroupSplit();
-      return;
+    if (hasTopics && !mobileChannelSelected) {
+      cancelGroupSwitch();
+      cancelSplitEntry();
     }
     setRailListOpen(true);
     setChannelSidebarOpen(false);
@@ -403,7 +390,7 @@ export default function ChatSection({
     setActiveConversationId(null);
   }
   function returnFromDesktopChannelPicker() {
-    if (activeConversation?.type === 'group' && desktopChannelPanelOpen) {
+    if (hasTopics && desktopChannelPanelOpen) {
       toggleGroupSplit();
       return;
     }
@@ -413,13 +400,44 @@ export default function ChatSection({
     setActiveConversationId(null);
   }
   function collapseDesktopChannelPicker() {
-    if (activeConversation?.type === 'group' && desktopChannelPanelOpen) {
+    if (hasTopics && desktopChannelPanelOpen) {
       toggleGroupSplit();
       return;
     }
     setRailListOpen(false);
   }
   const conversationType = activeConversation?.type;
+  const headerSearchOpen = mobileHeaderSearch?.open;
+  const onHeaderSearchSurfaceChange = mobileHeaderSearch?.onSurfaceChange;
+  // Search follows the visible pane, including the split rail toggle.
+  useLayoutEffect(() => {
+    onHeaderSearchSurfaceChange?.(hasTopics && !mobileChannelSelected && !mobileSplitExpanded ? "channels" : "conversations");
+  }, [hasTopics, mobileChannelSelected, mobileSplitExpanded, onHeaderSearchSurfaceChange]);
+  const registerRailToggle = mobileHeaderSearch?.registerRailToggle;
+  useLayoutEffect(() => {
+    if (!registerRailToggle) return;
+    registerRailToggle(() => {
+      if (activeConversation) returnFromChannelPicker();
+      else setRailListOpen(open => !open);
+    });
+    return () => registerRailToggle(null);
+  });
+  useLayoutEffect(() => {
+    if (!headerSearchOpen || !activeConversationId) return;
+    // Synchronize the pane with the external header after the committed layout.
+    const frame = requestAnimationFrame(() => {
+      if (hasTopics && mobileChannelSelected) {
+        cancelGroupSwitch();
+        cancelSplitEntry();
+        setMobileChannelSelected(false);
+        setChannelSidebarOpen(true);
+        setSplitExpanded(false);
+      } else if (!hasTopics) {
+        setRailListOpen(true);
+      }
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [headerSearchOpen, activeConversationId, hasTopics, mobileChannelSelected, setSplitExpanded]);
   useLayoutEffect(() => {
     // Selection via the avatar rail already staged the full-width first
     // frame. Do not override it with a second, out-of-phase rAF reset.
@@ -429,40 +447,42 @@ export default function ChatSection({
       if (conversationType) railSelectedLocally.current = null;
       return;
     }
-    // External/deep-link selections still initialize the appropriate view.
+    // External/deep-link selections initialize the target synchronously.
+    cancelGroupSwitch();
+    cancelSplitEntry();
     const isDesktop = window.matchMedia('(min-width: 761px)').matches;
-    let secondFrame = 0;
-    const firstFrame = requestAnimationFrame(() => {
+    setSplitExpanded(false);
+    setChannelSidebarOpen(hasTopics);
+    setMobileChannelSelected(!hasTopics);
+    setRailListOpen(!activeConversationId || (isDesktop && !hasTopics));
+    setDesktopChannelPanelOpen(hasTopics);
+  }, [activeConversationId, conversationType, setSplitExpanded]);
+  useEffect(() => {
+    if (!hasTopics) {
       setChannelSidebarOpen(false);
-      setMobileChannelSelected(false);
-      setRailListOpen(!activeConversationId || (isDesktop && conversationType === 'direct'));
-      setDesktopChannelPanelOpen(isDesktop && conversationType === 'group');
-      if (!isDesktop && conversationType === 'group') {
-        secondFrame = requestAnimationFrame(() => setChannelSidebarOpen(true));
-      }
-    });
-    return () => {
-      cancelAnimationFrame(firstFrame);
-      cancelAnimationFrame(secondFrame);
-    };
-  }, [activeConversationId, conversationType]);
+      setDesktopChannelPanelOpen(false);
+    } else {
+      setDesktopChannelPanelOpen(true);
+    }
+  }, [hasTopics]);
   function activateConversationFromRail(conversation: Conversation) {
     // The avatar rail also contains historical/membership-recovered chats
-    // that may not be in the first active-conversations API page. Hydrate
-    // only after the outgoing group's panel has finished retracting.
+    // that may not be in the first active-conversations API page. Hydrate immediately.
     setConversations(current => current.some(item => item.id === conversation.id)
       ? current : [...current, conversation]);
     setChatSearchJump(null);
     setQuickSearchOpen(false);
     railSelectedLocally.current = conversation.id;
     setActiveConversationId(conversation.id);
-    setDesktopChannelPanelOpen(conversation.type === 'group');
-    setChannelSidebarOpen(conversation.type === 'group');
-    if (conversation.type === 'group') {
+    setDesktopChannelPanelOpen((conversation.type === 'group' && conversation.hasTopics === true));
+    setChannelSidebarOpen((conversation.type === 'group' && conversation.hasTopics === true));
+    if ((conversation.type === 'group' && conversation.hasTopics === true)) {
       setMobileChannelSelected(false);
       openPickerFromExpandedRail();
     } else {
-      cancelSplitTransitionFrames();
+      cancelSplitEntry();
+      setMobileChannelSelected(true);
+      setSplitExpanded(true);
       // Expanded direct chat occupies its own desktop grid column.
       setRailListOpen(window.matchMedia('(min-width: 761px)').matches);
     }
@@ -477,48 +497,59 @@ export default function ChatSection({
       suppressConversationClickRef.current = null;
       return;
     }
-    // Switching away from a group, whether to a different group or to a
-    // private chat, retracts the existing channel pane before navigation.
-    // This preserves the original mutually exclusive sliding transition.
-    if (queuedRailNavigationRef.current) {
+    if (pendingGroupSwitch.current) {
       if (conversation.id === activeConversationId) {
-        cancelQueuedRailNavigation();
+        cancelGroupSwitch();
         setSplitExpanded(false);
-      } else {
-        queuedRailNavigationRef.current = conversation;
+        return;
       }
-      return;
+      if ((conversation.type === 'group' && conversation.hasTopics === true)) {
+        pendingGroupSwitch.current = conversation;
+        prefetchConversation?.(conversation);
+        return;
+      }
+      cancelGroupSwitch();
     }
-    if (conversation.id === activeConversationId && conversation.type === 'group' &&
-        !mobileChannelSelected) {
-      toggleGroupSplit();
-      return;
+    if (conversation.id === activeConversationId) {
+      if (conversation.type !== 'group' || !conversation.hasTopics) return;
+      if (!mobileChannelSelected) {
+        toggleGroupSplit();
+        return;
+      }
     }
-    if (activeConversation?.type === 'group' &&
-        conversation.id !== activeConversationId && !mobileChannelSelected &&
-        !splitExpandedRef.current && splitLayoutRef.current) {
-      cancelSplitTransitionFrames();
-      queuedRailNavigationRef.current = conversation;
-      setSplitExpanded(true);
-      const commit = () => {
-        railNavigationTimerRef.current = null;
-        const next = queuedRailNavigationRef.current;
-        queuedRailNavigationRef.current = null;
-        if (next) activateConversationFromRail(next);
-      };
-      // Let the channel pane finish its 380ms retraction before switching
-      // the active conversation. Both destinations use the same behavior.
-      railNavigationTimerRef.current = setTimeout(commit,
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 410);
-      return;
+    // For group-to-group navigation, retract the current pane and reveal
+    // the new one. Use actual transition completion instead of a timer.
+    if ((conversation.type === 'group' && conversation.hasTopics === true) && hasTopics &&
+        !mobileChannelSelected && splitLayoutRef.current) {
+      const layout = splitLayoutRef.current;
+      const pane = layout.querySelector<HTMLElement>('.group-channel-sidebar');
+      if (pane) {
+        cancelSplitEntry();
+        pendingGroupSwitch.current = conversation;
+        const revision = ++groupSwitchRevision.current;
+        prefetchConversation?.(conversation);
+        setSplitExpanded(true);
+        // Flush styles once so getAnimations observes the current transition,
+        // including an interrupted or reversed animation.
+        pane.getBoundingClientRect();
+        const animations = pane.getAnimations();
+        void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+          if (revision !== groupSwitchRevision.current) return;
+          const next = pendingGroupSwitch.current;
+          pendingGroupSwitch.current = null;
+          if (next) activateConversationFromRail(next);
+        });
+        return;
+      }
     }
+    cancelGroupSwitch();
     activateConversationFromRail(conversation);
   }
   const selectedGroupChannel = activeConversation?.type === 'group'
     ? groupChannels.find(channel => channel.id === selectedChannelId)
     : undefined;
   const selectedRoomTitle = activeConversation?.type === 'group' && selectedChannelId === 0
-    ? activeConversation.name
+    ? (hasTopics ? trUi('chat.generalDiscussion') : activeConversation.name)
     : selectedGroupChannel?.name || activeConversation?.name || '';
   const selectedRoomAvatar = activeConversation?.type === 'group'
     ? (selectedChannelId === 0 ? activeConversation.avatarUrl : selectedGroupChannel?.avatarUrl)
@@ -532,39 +563,37 @@ export default function ChatSection({
     if (target.kind === 'channel' && (!channelId || channelId < 1)) return false;
     if (!activeConversation || activeConversation.type !== 'group' || !canEditGroup || groupPhotoBusy) return false;
     const groupId = activeConversation.id;
+    const photoLabel = channelId ? 'ảnh kênh' : 'ảnh nhóm';
     setGroupPhotoBusy(true);
     try {
-      const capabilityResponse = channelId
-        ? await apiFetch(`/api/conversations/${groupId}/channels/${channelId}/avatar`, { cache: 'no-store' })
-        : await getGroupAvatarCapability(apiFetch, groupId);
+      const capabilityResponse = await getGroupAvatarCapability(apiFetch, groupId, channelId);
       const capability = await capabilityResponse.json().catch(() => null) as
         { canUpdateAvatar?: boolean; error?: string } | null;
       if (capabilityResponse.status === 404 || capabilityResponse.status === 405 ||
           (capabilityResponse.ok && capability?.canUpdateAvatar !== true)) {
-        throw new Error('Backend hiện tại chưa hỗ trợ lưu ảnh nhóm. Cần cập nhật backend Railway trước khi đổi ảnh.');
+        throw new Error(`Backend hiện tại chưa hỗ trợ lưu ${photoLabel}. Cần cập nhật backend Railway trước khi đổi ảnh.`);
       }
       if (!capabilityResponse.ok) throw new Error(capability?.error ||
-        'Không kiểm tra được quyền đổi ảnh nhóm (HTTP ' + capabilityResponse.status + ').');
+        'Không kiểm tra được quyền đổi ' + photoLabel + ' (HTTP ' + capabilityResponse.status + ').');
 
       const [attachment] = file ? await uploadMediaFiles([file], 'profile') : [null];
       if (file && !attachment) throw new Error('Không tải được ảnh.');
-      const response = channelId
-        ? await apiFetch(`/api/conversations/${groupId}/channels/${channelId}/avatar`, {
-            method: 'PUT', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ attachment: attachment ? attachmentRequestBody(attachment) : null }),
-          })
-        : await saveGroupAvatar(apiFetch, groupId, attachment ? attachmentRequestBody(attachment) : null);
+      const response = await saveGroupAvatar(apiFetch, groupId, attachment ? attachmentRequestBody(attachment) : null, channelId);
       const data = await response.json().catch(() => null) as
-        { conversationId?: number; avatarUrl?: string; avatarSet?: boolean; error?: string } | null;
+        { conversationId?: number; channelId?: number; avatarUrl?: string; avatarSet?: boolean; error?: string } | null;
       if (response.status === 404 || response.status === 405) {
-        throw new Error('Backend chưa hỗ trợ lưu ảnh nhóm hoặc nhóm không còn tồn tại. Hãy kiểm tra bản triển khai Railway.');
+        throw new Error(`Không tìm thấy nơi lưu ${photoLabel}. Hãy kiểm tra bản triển khai Railway.`);
       }
       if (!response.ok) throw new Error(data?.error ||
-        'Không lưu được ảnh nhóm (HTTP ' + response.status + ').');
-      if (data?.conversationId !== groupId || typeof data.avatarSet !== 'boolean') {
-        throw new Error('Phản hồi lưu ảnh nhóm không hợp lệ. Vui lòng thử lại.');
+        'Không lưu được ' + photoLabel + ' (HTTP ' + response.status + ').');
+      if (data?.conversationId !== groupId || (channelId && data.channelId !== channelId) || typeof data.avatarSet !== 'boolean') {
+        throw new Error(`Phản hồi lưu ${photoLabel} không hợp lệ. Vui lòng thử lại.`);
       }
-      if (channelId) await refreshGroupChannels();
+      if (channelId) {
+        updateChannelAvatar(groupId, channelId, data.avatarUrl || undefined);
+        // Saving succeeded; a failed background refresh must not turn it into a failed upload.
+        void refreshGroupChannels().catch(() => {});
+      }
       else setConversations(current => current.map(item =>
         item.id === groupId ? { ...item, avatarUrl: data.avatarUrl || undefined } : item,
       ));
@@ -580,6 +609,7 @@ export default function ChatSection({
 
   const railProps: Omit<ConversationRailProps, 'keepDetailsMounted' | 'onSearchCompact' | 'onCollapse'> = {
     conversations: railConversations,
+    onPrefetch: prefetchConversation,
     visibleConversationIds: railVisibleConversationIds,
     loadError: conversationListError,
     onRetry: refreshConversations,
@@ -589,6 +619,11 @@ export default function ChatSection({
     filter: chatListFilter,
     onFilterChange: setChatListFilter,
     categories: conversationCategories.categories,
+    folderOrder: conversationCategories.folderOrder,
+    selectedCategory: conversationCategories.selected,
+    onCategoryChange: conversationCategories.select,
+    currentUserId: session.user.id,
+    totalUnread: railConversations.reduce((total, room) => total + (room.unreadCount > 0 || room.manualUnread ? 1 : 0), 0),
     onEntryContextMenu: (conversation, event) => {
       event.preventDefault();
       cancelConversationLongPress();
@@ -613,10 +648,12 @@ export default function ChatSection({
   };
 
   return (
-      <div ref={splitLayoutRef} className={`messenger-layout modern-messenger social-chat-layout avatar-rail-layout ${activeConversation ? 'has-active' : ''}${railListOpen ? ' avatar-rail-expanded' : ''}${newChatMode !== 'none' ? ' avatar-rail-creation-open' : ''}${activeConversation?.type === 'group' && desktopChannelPanelOpen ? ' desktop-channel-panel-open' : ''}${activeConversation?.type === 'group' ? ' group-channel-workspace' : ''}${activeConversation?.type === 'group' && channelSidebarOpen ? ' mobile-channel-picker-open' : ''} mobile-conversation-rail-visible${!activeConversation ? ' mobile-rail-list-view' : activeConversation.type === 'group' && !mobileChannelSelected ? ' mobile-rail-picker-view' : ' mobile-rail-chat-view'}${activeConversation?.type === 'group' && !channelSidebarOpen && !mobileChannelSelected ? ' mobile-channel-awaiting-choice' : ''}${conversationDetailsOpen ? ' details-open' : ''}${groupSettingsOpen && activeConversation?.type === 'group' ? ' group-sidebar-open' : ''}`}>
-            {activeConversation?.type === 'group' && (
+      <div ref={splitLayoutRef} className={`messenger-layout modern-messenger social-chat-layout avatar-rail-layout ${activeConversation ? 'has-active' : ''}${railListOpen ? ' avatar-rail-expanded' : ''}${newChatMode !== 'none' ? ' avatar-rail-creation-open' : ''}${hasTopics && desktopChannelPanelOpen ? ' desktop-channel-panel-open' : ''}${hasTopics ? ' group-channel-workspace' : ''}${hasTopics && channelSidebarOpen ? ' mobile-channel-picker-open' : ''} mobile-conversation-rail-visible${!activeConversation ? ' mobile-rail-list-view' : hasTopics && !mobileChannelSelected ? ' mobile-rail-picker-view' : ' mobile-rail-chat-view'}${hasTopics && !channelSidebarOpen && !mobileChannelSelected ? ' mobile-channel-awaiting-choice' : ''}${conversationDetailsOpen ? ' details-open' : ''}${groupSettingsOpen && activeConversation?.type === 'group' ? ' group-sidebar-open' : ''}`}>
+            {activeConversation && hasTopics && !mobileChannelSelected && <div className="mobile-topic-header-slot" ref={setTopicHeaderTarget} />}
+            {activeConversation && hasTopics && (
               <>
                 <GroupChannelSidebar
+                  key={activeConversation.id}
                   groupName={activeConversation.name}
                   memberCount={activeConversation.memberCount}
                   groupAvatarUrl={activeConversation.avatarUrl}
@@ -624,6 +661,8 @@ export default function ChatSection({
                   selectedId={selectedChannelId}
                   unreadAvailable={groupChannelUnreadAvailable}
                   open={channelSidebarOpen || desktopChannelPanelOpen}
+                  onBack={returnFromChannelPicker}
+                  headerTarget={topicHeaderTarget}
                   onSelect={(id) => {
                     selectGroupChannel(id);
                     setMobileChannelSelected(true);
@@ -660,6 +699,8 @@ export default function ChatSection({
                     },
                     onShowGroupInfo: () => {
                       selectGroupChannel(0);
+                      setMobileChannelSelected(true);
+                      setChannelSidebarOpen(false);
                       setGroupSettingsOpen(false);
                       setConversationDetailsOpen(true);
                     },
@@ -677,25 +718,30 @@ export default function ChatSection({
                       setGroupSettingsOpen(true);
                     },
                     onCreateGroupActivity: setGroupActivityCreateKind,
-                    onCreateChannel: createGroupChannel,
+                    onCreateChannel: async (name, description) => {
+                       const ok = await createGroupChannel(name, description);
+                       if (ok) { setMobileChannelSelected(true); setChannelSidebarOpen(false); }
+                       return ok;
+                     },
                   }}
                 />
                 {channelSidebarOpen && <button type="button" className="group-channel-sidebar-overlay"
-                  aria-label="Đóng danh sách kênh" onClick={() => setChannelSidebarOpen(false)} />}
+                  aria-label={trUi("chat.closeChannelList")} onClick={() => setChannelSidebarOpen(false)} />}
               </>
             )}
             <DesktopConversationRail
               {...railProps}
-              keepDetailsMounted={activeConversation?.type === 'group' && desktopChannelPanelOpen}
+              keepDetailsMounted={hasTopics && desktopChannelPanelOpen}
               onSearchCompact={returnFromDesktopChannelPicker}
               onCollapse={collapseDesktopChannelPicker}
             />
             <ConversationAvatarRail
               {...railProps}
-              keepDetailsMounted={activeConversation?.type === 'group' && !mobileChannelSelected}
+              headerControls={Boolean(mobileHeaderSearch)}
+              keepDetailsMounted={hasTopics && !mobileChannelSelected}
               onSearchCompact={returnFromChannelPicker}
               onCollapse={() => {
-                if (activeConversation?.type === 'group' && !mobileChannelSelected) toggleGroupSplit();
+                if (hasTopics && !mobileChannelSelected) toggleGroupSplit();
                 else setRailListOpen(false);
               }}
             />
@@ -790,16 +836,16 @@ export default function ChatSection({
                 <div className="chat-file-drop-overlay" role="status" aria-live="polite">
                   <div className="chat-file-drop-card">
                     <Images size={32} aria-hidden="true" />
-                    <strong>Thả ảnh hoặc tệp vào đây</strong>
-                    <span>Tệp sẽ được thêm vào tin nhắn, chưa gửi ngay · Tối đa 10 tệp</span>
+                    <strong>{trUi("chat.dropFiles")}</strong>
+                    <span>{trUi("chat.attachLimit")}</span>
                   </div>
                 </div>
               )}
               {!activeConversation ? (
                 <div className="conversation-empty">
-                  <SocoEmptyState kind="chat" title="Kết nối không biên giới"
-                    description="Chọn một cuộc trò chuyện để bắt đầu nhắn tin và dịch AI tự động."
-                    action={<SocoTextAction onClick={() => openConnectSurface()}>Tìm bạn mới</SocoTextAction>}
+                  <SocoEmptyState kind="chat" title={trUi("chat.connectWithoutBorders")}
+                    description={trUi("chat.noConversationSelected")}
+                    action={<SocoTextAction onClick={() => openConnectSurface()}>{trUi("contacts.findFriends")}</SocoTextAction>}
                   />
                 </div>
               ) : (
@@ -852,17 +898,16 @@ export default function ChatSection({
                   />
 
                   {chatFriend && chatFriendRelationship !== 'accepted' && (friendSyncError || friendSyncSessionId === session?.sessionId) && (
-                    <div className={`chat-friend-bar relationship-${chatFriendRelationship}`} aria-label="Kết bạn trong cuộc trò chuyện">
+                    <div className={`chat-friend-bar relationship-${chatFriendRelationship}`} aria-label={trUi("common.ui.friendInChat")}>
                       <span role="status">
                         <UserPlus size={18} aria-hidden="true" />
-                        {friendSyncError || (friendSyncSessionId !== session?.sessionId ? 'Đang tải trạng thái kết bạn...' :
-                          chatFriendRelationship === 'incoming' ? 'Bạn nhận được lời mời kết bạn' :
-                          chatFriendRelationship === 'outgoing' ? 'Đã gửi lời mời kết bạn' : 'Hai bạn chưa kết bạn')}
+                        {friendSyncError || (friendSyncSessionId !== session?.sessionId ? trUi("chat.friendStatusLoading") :
+                          chatFriendRelationship === 'incoming' ? trUi("chat.incomingFriend") :
+                          chatFriendRelationship === 'outgoing' ? trUi("chat.friendRequestSent") : trUi("chat.notFriends"))}
                       </span>
                       {friendSyncError ? (
                         <button type="button" disabled={friendSyncBusy} onClick={() => void refreshFriendConnections()}>
-                          <RefreshCw size={16} aria-hidden="true" /> Thử lại
-                        </button>
+                          <RefreshCw size={16} aria-hidden="true" />{trUi("common.retry")}</button>
                       ) : friendSyncSessionId === session?.sessionId && (
                         <div className="chat-friend-actions">
                           <button
@@ -873,12 +918,11 @@ export default function ChatSection({
                           >
                             {chatFriendRelationship === 'incoming' ? <Check size={16} aria-hidden="true" /> :
                               chatFriendRelationship === 'outgoing' ? <X size={16} aria-hidden="true" /> : <UserPlus size={16} aria-hidden="true" />}
-                            {chatFriendRelationship === 'incoming' ? 'Chấp nhận' : chatFriendRelationship === 'outgoing' ? 'Hủy lời mời' : 'Gửi lời mời kết bạn'}
+                            {chatFriendRelationship === 'incoming' ? trUi("common.accept") : chatFriendRelationship === 'outgoing' ? trUi("contacts.cancelInvitation") : trUi("chat.sendFriendRequest")}
                           </button>
                           {chatFriendRelationship === 'incoming' && (
                             <button type="button" disabled={friendBusyIds.has(chatFriend.id)} onClick={() => void actOnFriend(chatFriend, true)}>
-                              <X size={16} aria-hidden="true" /> Từ chối
-                            </button>
+                              <X size={16} aria-hidden="true" />{trUi("common.decline")}</button>
                           )}
                         </div>
                       )}
@@ -909,19 +953,20 @@ export default function ChatSection({
                       }}
                     />
                   )}
-                  {activeConversation.type === 'direct' && mlsPilotMode !== 'unknown' && (
-                    <div role="status" className="flex min-w-0 shrink-0 justify-center gap-1.5 px-3 py-1 text-xs leading-4 text-foreground">
-                      <ShieldAlert size={14} className="mt-px shrink-0" aria-hidden="true" />
-                      <span className="min-w-0 wrap-break-word">
+                  {activeConversation.type === 'direct' && !conversationBlocked && (
+                    <div role="status" className="chat-encryption-notice relative flex min-w-0 shrink-0 justify-center gap-1.5 px-3 py-1 text-xs leading-4 text-foreground" aria-live="polite">
+                      <ShieldAlert size={14} className="mt-px shrink-0" style={mlsPilotMode === 'unknown' ? { visibility: 'hidden' } : undefined} aria-hidden="true" />
+                      <span className="min-w-0 wrap-break-word" style={mlsPilotMode === 'unknown' ? { visibility: 'hidden' } : undefined} aria-hidden={mlsPilotMode === 'unknown'}>
                         <strong className="font-semibold">
-                          {mlsPilotMode === 'legacy'
+                          {(mlsPilotMode === 'legacy' || mlsPilotMode === 'unknown')
                             ? 'Hội thoại chưa mã hóa đầu cuối'
                             : 'Tin nhắn cũ chưa mã hóa đầu cuối'}
                         </strong>{' · '}
-                        {mlsPilotMode === 'legacy'
+                        {(mlsPilotMode === 'legacy' || mlsPilotMode === 'unknown')
                           ? 'Tin nhắn mới vẫn có thể được lưu trên máy chủ.'
                           : 'Tin nhắn mới chỉ được gửi khi phiên MLS sẵn sàng.'}
                       </span>
+                      {mlsPilotMode === 'unknown' && <span className="absolute inset-0 flex items-center justify-center px-3 text-xs text-muted-foreground">{trUi('common.ui.encryptionChecking')}</span>}
                     </div>
                   )}
                   <MessageTimeline
@@ -954,6 +999,8 @@ export default function ChatSection({
                     messageHistoryError={messageHistoryError}
                     retryMessageHistory={retryMessageHistory}
                     messagesScrollRef={messagesScrollRef}
+                    chatScrollRefs={chatScrollRefs}
+                    outgoingMessage={outgoingMessage}
                     moveMessageLongPress={moveMessageLongPress}
                     openMessageActions={openMessageActions}
                     openMessageReactions={openMessageReactions}
@@ -999,13 +1046,11 @@ export default function ChatSection({
                     <div className="chat-blocked-composer" role="status" aria-live="polite">
                       <Ban size={20} aria-hidden="true" />
                       <div>
-                        <strong>{activeConversation.blockedByOther ? 'Bạn đã bị chặn' : 'Bạn đã chặn người này'}</strong>
-                        <span>Không thể nhắn tin, gọi điện hoặc gửi tệp trong cuộc trò chuyện này.</span>
+                        <strong>{activeConversation.blockedByOther ? trUi("chat.blockedBy") : trUi("chat.blockedUser")}</strong>
+                        <span>{trUi("chat.blockedConversation")}</span>
                       </div>
                       {activeConversation.blockedByMe && !activeConversation.blockedByOther && activeConversation.otherUserId && (
-                        <button type="button" onClick={() => void unblockContact(activeConversation.otherUserId!)} disabled={blockedBusy}>
-                          Bỏ chặn
-                        </button>
+                        <button type="button" onClick={() => void unblockContact(activeConversation.otherUserId!)} disabled={blockedBusy}>{trUi("contacts.unblock")}</button>
                       )}
                     </div>
                   ) : (mlsPilotMode === 'e2ee' || mlsPilotMode === 'pending') ? null : (
@@ -1087,7 +1132,11 @@ export default function ChatSection({
                 }}
                 canCreateChannel={activeGroupMember?.role === 'owner'}
                 channelCreateBusy={groupChannelBusy}
-                onCreateChannel={createGroupChannel}
+                onCreateChannel={async (name, description) => {
+                  const ok = await createGroupChannel(name, description);
+                  if (ok) { setMobileChannelSelected(true); setChannelSidebarOpen(false); }
+                  return ok;
+                }}
                 canEditGroupPhotos={canEditGroup}
                 photoBusy={groupPhotoBusy}
                 onSavePhoto={saveGroupPhoto}
@@ -1111,9 +1160,9 @@ export default function ChatSection({
             {groupSettingsOpen && activeConversation?.type === 'group' && (
               <>
                 <button type="button" className="group-sidebar-scrim"
-                  aria-label="Đóng thanh quản lý nhóm"
+                  aria-label={trUi("chat.groupManageClose")}
                   onClick={() => setGroupSettingsOpen(false)} />
-                <aside className="group-settings-sidebar" id="group-settings-sidebar" aria-label="Thanh bên quản lý nhóm">
+                <aside className="group-settings-sidebar" id="group-settings-sidebar" aria-label={trUi("chat.groupSidebar")}>
                   <GroupSettingsPanel
                     key={`${activeConversation.id}:${groupManagementSection}`}
                     initialSection={groupManagementSection}

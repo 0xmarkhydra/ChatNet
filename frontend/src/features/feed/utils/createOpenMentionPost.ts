@@ -12,7 +12,7 @@ type Options = {
   setFeedCommunitiesOpen: (value: boolean) => void
   setTab: (value: Tab) => void
   navigate: NavigateFunction
-  feedPostPath: (postId: number) => string
+  feedPostPath: (postId: number, username?: string) => string
   readPostMention: (id: number) => Promise<void>
   setNotice: Notice
 }
@@ -25,7 +25,7 @@ export function createOpenMentionPost({
   async function openMentionPost(mention: PostMentionNotification) {
     if (!isCurrentMentionVisit()) return;
     try {
-      const response = await apiFetch(`/api/posts/${mention.postId}`, { cache: "no-store" });
+      const response = await apiFetch(`/api/posts/${mention.postId}?comments=preview`, { cache: "no-store" });
       if (!response.ok) throw new Error(response.status === 404
         ? "Bài viết không tồn tại hoặc bạn không còn quyền xem."
         : "Không mở được bài viết.");
@@ -34,7 +34,7 @@ export function createOpenMentionPost({
       setPosts(current => [post, ...current.filter(item => item.id !== post.id)]);
       setFeedCommunitiesOpen(false);
       setTab("feed");
-      navigate(feedPostPath(post.id), { state: { postId: post.id } });
+      navigate(feedPostPath(post.id, post.author), { state: { postId: post.id } });
       void readPostMention(mention.id);
     } catch (error) {
       if (isCurrentMentionVisit())

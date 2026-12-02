@@ -1,3 +1,4 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useState } from 'react'
 import { Heart } from 'lucide-react'
 import { getGiphyByIds, giphyConfigured, searchGiphyPage, type GiphyItem } from '../api/giphy'
@@ -20,6 +21,7 @@ function readLibrary(key: string): Library {
 }
 
 export default function ChatStickerPicker({ request, onSelect, onSelectOnline, disabled, userId }: Props) {
+  const trUi = useUiTranslation()
   const onlineEnabled = giphyConfigured && Boolean(onSelectOnline)
   const storageKey = 'soco.stickers.' + (userId ?? 'guest')
   const [library, setLibrary] = useState(() => readLibrary(storageKey))
@@ -72,7 +74,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
   const itemClass = 'flex aspect-square w-full min-h-control-touch cursor-pointer items-center justify-center rounded-ui-md border-0 bg-transparent p-ui-1 hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50'
 
   return <div className="flex min-h-0 flex-1 flex-col gap-ui-2 p-ui-2">
-    <div className="flex shrink-0 flex-wrap gap-ui-1" role="group" aria-label="Kho sticker">
+    <div className="flex shrink-0 flex-wrap gap-ui-1" role="group" aria-label={trUi("chat.selectSticker")}>
       {([['discover', 'Khám phá'], ['recent', 'Gần đây'], ['favorites', 'Yêu thích'], ['personal', 'Của tôi'], ['create', 'Tạo mới']] as const).map(([id, label]) =>
         <button type="button" key={id} aria-pressed={tab === id} onClick={() => changeTab(id)}
           className="min-h-control-touch flex-1 rounded-ui-md border-0 bg-transparent text-ui-label text-foreground aria-pressed:bg-accent aria-pressed:text-primary">{label}</button>)}
@@ -82,7 +84,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
       {([['still', 'Sticker tĩnh'], ['animated', 'Sticker động']] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={rendition === id} onClick={() => setRendition(id)} className="min-h-control-touch flex-1 rounded-ui-md border-0 bg-transparent text-ui-label aria-pressed:bg-accent">{label}</button>)}
     </div>
     <div className="flex shrink-0 gap-ui-1">
-      <input type="search" aria-label="Tìm sticker" placeholder="Tìm sticker..." value={query} maxLength={50}
+      <input type="search" aria-label={trUi("chat.stickerSearch")} placeholder={trUi("chat.stickerPlaceholder")} value={query} maxLength={50}
         onChange={event => { setQuery(event.target.value); setOffset(0) }}
         className="min-h-control-touch min-w-0 flex-1 rounded-ui-md border border-border bg-card px-ui-3 text-foreground" />
     </div>
@@ -104,7 +106,7 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
         <button type="button" disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 24))}>Trang trước</button>
         <button type="button" disabled={current.nextOffset === null} onClick={() => { if (current.nextOffset !== null) setOffset(current.nextOffset) }}>Trang sau</button>
       </div>}
-      {!online.length && (!needsRemote || (current && !current.error)) && !(tab === 'discover' && !onlineEnabled) && <p role="status">Không tìm thấy sticker.</p>}
+      {!online.length && (!needsRemote || (current && !current.error)) && !(tab === 'discover' && !onlineEnabled) && <p role="status">{trUi("chat.noSticker")}</p>}
     </div>
     </>}
   </div>

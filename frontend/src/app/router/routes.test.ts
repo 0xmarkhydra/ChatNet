@@ -1,3 +1,4 @@
+import { feedCommentPath, feedCommentIdFromPath, feedPostUsernameFromPath } from '../../shared/utils/feedPostPath';
 import { describe, expect, it } from "vitest";
 import { ROUTE, TAB_PATH, fallbackPathForRoute, feedPostIdFromPath, feedPostPath, tabFromPath, visitorProfilePath, visitorUsernameFromPath } from "./routes";
 
@@ -6,6 +7,11 @@ describe("app URL routing", () => {
     for (const [tab, path] of Object.entries(TAB_PATH)) {
       expect(tabFromPath(path)).toBe(tab);
     }
+  });
+  it("uses root as canonical feed and preserves old feed URLs", () => {
+    expect(TAB_PATH.feed).toBe("/");
+    expect(tabFromPath("/")).toBe("feed");
+    expect(tabFromPath("/feed")).toBe("feed");
   });
   it("keeps the global search page under Discover navigation", () => {
     expect(ROUTE.search).toBe("/search");
@@ -20,10 +26,10 @@ describe("app URL routing", () => {
     expect(tabFromPath("/", "feed")).toBe("feed");
     expect(tabFromPath("/", "contacts")).toBe("contacts");
     expect(tabFromPath("/unknown", "feed")).toBe("chat");
-    expect(tabFromPath("/", "unknown")).toBe("chat");
+    expect(tabFromPath("/", "unknown")).toBe("feed");
     // These belong to Object.prototype, not to the declared tab registry.
     for (const inherited of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
-      expect(tabFromPath("/", inherited)).toBe("chat");
+      expect(tabFromPath("/", inherited)).toBe("feed");
     }
   });
   it("supports shareable visitor profile URLs and safely rejects malformed paths", () => {
@@ -40,6 +46,9 @@ describe("app URL routing", () => {
 
   it("supports valid shareable feed posts and rejects malformed IDs", () => {
     expect(feedPostPath(42)).toBe("/feed/posts/42");
+    expect(feedPostPath(42, "alice")).toBe("/alice/post/42");
+    expect(feedPostIdFromPath("/alice/post/42")).toBe(42);
+    expect(tabFromPath("/alice/post/42")).toBe("feed");
     expect(feedPostIdFromPath("/feed/posts/42")).toBe(42);
     expect(feedPostIdFromPath("/feed/posts/42/")).toBe(42);
     for (const path of ["/feed", "/feed/posts", "/feed/posts/0", "/feed/posts/abc", "/feed/posts/01", "/feed/posts/9007199254740992", "/feed/posts/42/more"]) {
@@ -49,7 +58,7 @@ describe("app URL routing", () => {
   });
 
   it("routes unsupported deep links back to the right parent screen", () => {
-    expect(fallbackPathForRoute("/feed/posts/missing")).toBe("/feed");
+    expect(fallbackPathForRoute("/feed/posts/missing")).toBe("/");
     expect(fallbackPathForRoute("/profile/missing")).toBe("/profile");
     expect(fallbackPathForRoute("/users/missing/extra")).toBe("/profile");
     expect(fallbackPathForRoute("/settings/missing")).toBe("/settings");
@@ -67,4 +76,19 @@ describe("app URL routing", () => {
     expect(tabFromPath("/chat/123")).toBe("chat");
     expect(tabFromPath("/profile/abc")).toBe("profile");
   });
+});
+it("supports unified post-shaped comment permalinks and legacy links", () => {
+  const path = feedCommentPath(125, 38, "alice");
+  expect(path).toBe("/alice/post/c125-38");
+  expect(feedPostIdFromPath(path)).toBe(125);
+  expect(feedCommentIdFromPath(path)).toBe(38);
+  expect(feedPostUsernameFromPath(path)).toBe("alice");
+  expect(tabFromPath(path)).toBe("feed");
+  expect(feedCommentIdFromPath("/alice/post/38")).toBeNull();
+  expect(feedCommentIdFromPath("/alice/post/125/comment/38")).toBe(38);
+  expect(feedPostIdFromPath("/alice/post/125/comment/38")).toBe(125);
+  expect(feedPostIdFromPath("/alice/post/c125-0")).toBeNull();
+  expect(feedPostIdFromPath("/alice/post/c125-9007199254740992")).toBeNull();
+  expect(feedPostIdFromPath("/%2F/post/c125-38")).toBeNull();
+  expect(feedPostIdFromPath(feedCommentPath(125,38))).toBe(125);
 });

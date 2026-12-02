@@ -1,3 +1,4 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { useId, useLayoutEffect, useRef } from 'react'
 import type { Tab } from '../../shared/types/navigation'
 import { formatUnreadMessageDescription, type UI_MESSAGES } from '../../features/i18n/lib/i18n'
@@ -21,6 +22,8 @@ export default function BottomNavigation({
   username,
   displayName,
 }: Props) {
+  const trUi = useUiTranslation()
+
   const activeKey = tab
   const unreadDescriptionId = useId()
   const navRef = useRef<HTMLElement>(null)
@@ -43,23 +46,21 @@ export default function BottomNavigation({
     }
 
     const measure = (animate = false) => {
-      const navRect = nav.getBoundingClientRect()
-      const buttonRect = activeButton.getBoundingClientRect()
       // Wrap the entire active tab (icon and label) with a small inset on phones.
       const inset = window.matchMedia('(max-width: 760px)').matches ? 2 : 0
-      const left = buttonRect.left - navRect.left - nav.clientLeft + inset
+      const left = activeButton.offsetLeft + inset
       pill.style.setProperty('--pill-x', `${left}px`)
-      pill.style.setProperty('--pill-y', `${buttonRect.top - navRect.top - nav.clientTop + inset / 2}px`)
-      pill.style.setProperty('--pill-w', `${buttonRect.width - inset * 2}px`)
-      pill.style.setProperty('--pill-h', `${buttonRect.height - inset}px`)
+      pill.style.setProperty('--pill-y', `${activeButton.offsetTop + inset / 2}px`)
+      pill.style.setProperty('--pill-w', `${activeButton.offsetWidth - inset * 2}px`)
+      pill.style.setProperty('--pill-h', `${activeButton.offsetHeight - inset}px`)
 
       if (!pill.classList.contains('is-ready')) {
         void pill.offsetWidth
         pill.classList.add('is-ready')
       }
       pill.style.opacity = '1'
-      if (animate) {
-        // Restart the liquid pulse on rapid tab changes without interrupting the slide.
+      if (animate && !window.matchMedia("(max-width: 760px)").matches) {
+        // The desktop pulse is preserved; mobile uses a single gentle slide.
         if (pill.classList.contains('is-sliding')) {
           pill.classList.remove('is-sliding')
           void pill.offsetWidth
@@ -99,7 +100,7 @@ export default function BottomNavigation({
   }, [activeKey])
 
   return (
-    <nav className="bottom-navigation" aria-label="Điều hướng chính" ref={navRef}>
+    <nav className="bottom-navigation" aria-label={trUi("app.mainNav")} ref={navRef}>
       <span ref={pillRef} className="nav-liquid-pill" aria-hidden="true" />
       <button
         type="button"

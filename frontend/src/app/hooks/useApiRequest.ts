@@ -24,7 +24,7 @@ export function useApiRequest({
   const latestVisit = useLatest(visit)
   useLayoutEffect(() => { mutationRequests.current.clear() }, [visit])
 
-  async function apiFetch(path: string, init: RequestInit = {}) {
+  async function apiFetch(path: string, init: RequestInit = {}, warm = false) {
     const sessionId = session?.sessionId
     const belongsToVisit = () => latestVisit.current === visit &&
       sessionRef.current?.sessionId === sessionId && sessionRef.current?.user.id === session?.user.id
@@ -45,10 +45,13 @@ export function useApiRequest({
     responseCache.current.setScope(cacheScope)
     if (write) responseCache.current.invalidate(mutationTags(path))
     const method = (init.method || 'GET').toUpperCase()
-    const operation = method === 'GET' && !init.signal && !init.headers && init.cache !== 'no-store'
-      ? responseCache.current.read(cacheScope, path, performRequest, init.cache === 'reload' || init.cache === 'no-cache')
-      : performRequest()
+    const warmChannel = method === 'GET' && init.signal && !init.headers && !init.cache && /^\/api\/conversations\/\d+\/channels$/.test(path)
+      ? responseCache.current.consumeWarm(cacheScope, path, init.signal) : undefined
+    const operation = warmChannel ?? (method === 'GET' && !init.signal && !init.headers && init.cache !== 'no-store'
+      ? responseCache.current.read(cacheScope, path, performRequest, init.cache === 'reload' || init.cache === 'no-cache', warm)
+      : performRequest())
     if (dedupeWrite) mutationRequests.current.set(key, operation)
+
     try {
       const response = await operation
       if (!belongsToVisit()) throw new Error('Phiên đăng nhập đã thay đổi.')
@@ -88,6 +91,7 @@ export function useApiRequest({
 
   return {
     apiFetch,
+    prefetchChat: (path: string) => apiFetch(path, {}, true),
     pendingRequests,
     mutationRequests,
   }
