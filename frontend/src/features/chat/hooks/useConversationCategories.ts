@@ -37,14 +37,14 @@ export function useConversationCategories({ session, sessionRef, apiFetch, merge
   const seq = ++categorySequence.current
   try {
    const response = await listCategories(current.current.apiFetch, force)
-   if (!response.ok) throw new Error('Không tải được phân loại.')
+   if (!response.ok) throw new Error('Không tải được thư mục.')
    const data = await response.json() as ConversationCategory[]
    if (sessionRef.current?.sessionId !== sessionId || seq !== categorySequence.current) return
    setCategories(data)
    if (selectedRef.current && !data.some(c => c.id === selectedRef.current)) select(null)
    setError('')
   } catch (e) {
-   if (sessionRef.current?.sessionId === sessionId && seq === categorySequence.current) setError(e instanceof Error ? e.message : 'Không tải được phân loại.')
+   if (sessionRef.current?.sessionId === sessionId && seq === categorySequence.current) setError(e instanceof Error ? e.message : 'Không tải được thư mục.')
   }
  }
 
@@ -58,7 +58,7 @@ export function useConversationCategories({ session, sessionRef, apiFetch, merge
   setListError('')
   try {
    const response = await listConversationsByCategory(current.current.apiFetch, { limit: CHAT_LIST_PAGE_SIZE, category, offset: more ? offset.current : 0, force })
-   if (!response.ok) throw new Error('Không tải được hội thoại theo phân loại.')
+   if (!response.ok) throw new Error('Không tải được hội thoại trong thư mục.')
    const data = await response.json() as Conversation[]
    if (sessionRef.current?.sessionId !== sessionId || seq !== sequence.current || category !== selectedRef.current) return
    offset.current = (more ? offset.current : 0) + data.length
@@ -97,12 +97,12 @@ export function useConversationCategories({ session, sessionRef, apiFetch, merge
    const response = await send(current.current.apiFetch)
    const data = await response.json()
    if (sessionRef.current?.sessionId !== sessionId) return false
-   if (!response.ok) throw new Error(data.error || 'Không lưu được phân loại.')
+   if (!response.ok) throw new Error(data.error || 'Không lưu được thư mục.')
    ++categorySequence.current
    apply(data)
    return true
   } catch (e) {
-   if (sessionRef.current?.sessionId === sessionId) setError(e instanceof Error ? e.message : 'Không lưu được phân loại. Hãy tải lại để kiểm tra.')
+   if (sessionRef.current?.sessionId === sessionId) setError(e instanceof Error ? e.message : 'Không lưu được thư mục. Hãy tải lại để kiểm tra.')
    return false
   } finally {
    if (writeSequence === mutationSequence.current) {

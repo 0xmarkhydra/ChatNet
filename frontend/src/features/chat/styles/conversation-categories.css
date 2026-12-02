@@ -77,3 +77,13 @@
 .zalo-conversation-list .conversation-title .category-icon-only{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:transparent;padding:0;border-radius:0;width:16px;height:18px}
 .category-assignment-popover{font-size:14px;font-weight:400;white-space:normal;line-height:1.5}
 .category-assignment-popover .category-options{display:block}
+.category-folder-tabs{display:none}
+@media(max-width:759px){
+ .conversation-categories.with-folder-tabs{padding:0;min-width:0}
+ .with-folder-tabs .category-toolbar{display:none}
+ .with-folder-tabs .category-folder-tabs{display:flex;align-items:stretch;overflow-x:auto;scrollbar-width:none;overscroll-behavior-x:contain;padding-inline:12px;gap:4px;min-width:0}
+ .category-folder-tabs::-webkit-scrollbar{display:none}
+ .category-folder-tabs button{flex:0 0 auto;min-height:44px;padding:0 12px;border:0;border-bottom:3px solid transparent;border-radius:0;background:transparent;color:var(--soco-muted);font-size:14px;white-space:nowrap}
+ .category-folder-tabs button[aria-pressed=true]{color:var(--soco-blue);border-bottom-color:var(--soco-blue);font-weight:700}
+ .category-folder-tabs .category-folder-manage{display:grid;place-items:center;color:var(--soco-blue);min-width:44px}
+}

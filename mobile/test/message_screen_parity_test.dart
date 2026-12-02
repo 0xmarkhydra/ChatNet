@@ -247,7 +247,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mobile-chat-menu')));
     await tester.pumpAndSettle();
     expect(find.text('Tìm hội thoại'), findsOneWidget);
-    expect(find.text('Phân loại'), findsOneWidget);
+    expect(find.text('Phân loại'), findsNothing);
+    expect(find.text('Quản lý thư mục'), findsOneWidget);
     expect(find.text('Tạo cuộc trò chuyện'), findsOneWidget);
     await tester.tap(find.text('Mở rộng cột avatar').last);
     await tester.pumpAndSettle();

@@ -7,7 +7,7 @@ import type { Conversation } from '../types'
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
-it.each([null, { x: 20, y: 30 }])('offers pin, notification and category actions (%j)', async position => {
+it.each([null, { x: 20, y: 30 }])('offers pin, notification and folder actions (%j)', async position => {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
@@ -27,9 +27,9 @@ it.each([null, { x: 20, y: 30 }])('offers pin, notification and category actions
     expect(mute).toHaveBeenCalledWith(room)
     act(() => button('Ghim cuộc trò chuyện').click())
     expect(togglePin).toHaveBeenCalledWith(room)
-    act(() => button('Phân loại hội thoại').click())
+    act(() => button('Chuyển vào thư mục').click())
     expect(button('Công việc').getAttribute('aria-pressed')).toBe('true')
-    await act(async () => button('Chưa phân loại').click())
+    await act(async () => button('Không thuộc thư mục').click())
     expect(assign).toHaveBeenCalledWith(7, null)
     expect(close).toHaveBeenCalledWith(null)
   } finally {
