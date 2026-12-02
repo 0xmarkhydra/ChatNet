@@ -29,9 +29,9 @@ assert.deepEqual(calls.map(({ path, init }) => [path, init?.method || 'GET', ini
   ['/api/profile/note', 'DELETE', null],
   ['/api/users/a%20b/profile', 'GET', null],
   ['/api/users/a%20b/profile', 'GET', 'reload'],
-  ['/api/posts?author=a%20b&limit=15', 'GET', null],
-  ['/api/posts?author=a%20b&limit=15&before=42', 'GET', null],
-  ['/api/posts?author=a%20b&limit=15', 'GET', 'reload'],
+  ['/api/posts?author=a%20b&limit=15&comments=preview', 'GET', null],
+  ['/api/posts?author=a%20b&limit=15&before=42&comments=preview', 'GET', null],
+  ['/api/posts?author=a%20b&limit=15&comments=preview', 'GET', 'reload'],
   ['/api/posts/42/like', 'POST', null],
   ['/api/posts/42/reactions', 'POST', null],
 ])

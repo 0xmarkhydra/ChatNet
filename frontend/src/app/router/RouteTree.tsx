@@ -32,10 +32,12 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path=":username/post/:postId" element={<FeedPostPage />} />
+        <Route path=":username/post/:postId/comment/:commentId" element={<FeedPostPage />} />
         <Route path=":username/post/:postId/media" element={<FeedPostPage />} />
         <Route path="feed" element={<FeatureRouteLayout />}>
           <Route index element={<LegacyHomeRedirect />} />
           <Route path="posts/:postId" element={<FeedPostPage />} />
+          <Route path="posts/:postId/comment/:commentId" element={<FeedPostPage />} />
           <Route path="posts/:postId/media" element={<FeedPostPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
