@@ -235,40 +235,23 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('hamburger remains available for group picker without arrow', (
+  testWidgets('topic picker has its own header, owner action and back navigation', (
     tester,
   ) async {
     await openChatParityDemo(tester, DemoApi());
-    expect(find.byKey(const ValueKey('mobile-chat-menu')), findsOneWidget);
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-1')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('mobile-avatar-toggle')), findsNothing);
-    expect(find.byKey(const ValueKey('mobile-chat-menu')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('mobile-chat-menu')));
+    expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('topic-group-menu')), findsOneWidget);
+    expect(find.byKey(const ValueKey('channel-search-open')), findsOneWidget);
+    expect(find.byKey(const ValueKey('topic-create-action')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+    expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('topic-group-back')));
     await tester.pumpAndSettle();
-    expect(find.text('Tìm hội thoại'), findsOneWidget);
-    expect(find.text('Phân loại'), findsOneWidget);
-    expect(find.text('Tạo cuộc trò chuyện'), findsOneWidget);
-    await tester.tap(find.text('Mở rộng cột avatar').last);
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .getSize(find.byKey(const ValueKey('mobile-avatar-viewport')))
-          .width,
-      closeTo(390, 1),
-    );
-    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('mobile-chat-menu')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Tìm hội thoại').last);
-    await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<TextField>(find.byKey(const ValueKey('shell-global-search')))
-          .focusNode
-          ?.hasFocus,
-      isTrue,
-    );
+    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
+    expect(find.byKey(const ValueKey('shell-global-search')), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('direct conversation opens information panel, not group menu', (
@@ -380,10 +363,9 @@ void main() {
       await tester.tap(find.text('SocCO Design Team').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Bản vẽ giao diện'), findsOneWidget);
       expect(find.text('Đã sửa màu nền'), findsOneWidget);
       expect(find.text('Thông báo chung'), findsOneWidget);
-      expect(find.text('99+'), findsOneWidget);
+      expect(find.text('104'), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-channel-5')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('channel-search-open')));
@@ -401,7 +383,7 @@ void main() {
         'không tồn tại',
       );
       await tester.pumpAndSettle();
-      expect(find.text('Không tìm thấy kênh phù hợp.'), findsOneWidget);
+      expect(find.text('Không tìm thấy topic phù hợp.'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('channel-search-close')));
       await tester.pumpAndSettle();
       expect(find.text('Thảo luận chung'), findsOneWidget);

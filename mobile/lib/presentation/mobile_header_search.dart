@@ -44,6 +44,7 @@ class MobileHeaderSearchField extends StatelessWidget {
     required this.onChanged,
     this.focusNode,
     this.onSubmitted,
+    this.hintText,
   });
 
   final Key inputKey;
@@ -51,6 +52,7 @@ class MobileHeaderSearchField extends StatelessWidget {
   final FocusNode? focusNode;
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onSubmitted;
+  final String? hintText;
 
   static OutlineInputBorder _border(Color color) => OutlineInputBorder(
     borderRadius: BorderRadius.circular(22),
@@ -59,7 +61,7 @@ class MobileHeaderSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: 44,
+    height: hintText == null ? 44 : 40,
     child: ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) => TextField(
@@ -70,21 +72,21 @@ class MobileHeaderSearchField extends StatelessWidget {
         onSubmitted: onSubmitted,
         textInputAction: TextInputAction.search,
         textAlignVertical: TextAlignVertical.center,
-        style: const TextStyle(fontSize: 14, color: Color(0xFF273C60)),
+        style: TextStyle(fontSize: hintText == null ? 14 : 16, color: const Color(0xFF273C60)),
         decoration: InputDecoration(
-          hintText: tr(context, 'common.search'),
-          hintStyle: const TextStyle(fontSize: 14, color: Color(0xFF8393B0)),
-          prefixIcon: const IconTheme(
-            data: IconThemeData(color: Color(0xFF7991B5)),
+          hintText: hintText ?? tr(context, 'common.search'),
+          hintStyle: TextStyle(fontSize: hintText == null ? 14 : 15, color: const Color(0xFF8393B0)),
+          prefixIcon: IconTheme(
+            data: const IconThemeData(color: Color(0xFF7991B5)),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
-              child: SocoIcon(SocoIconType.search, size: 22, strokeWidth: 2),
+              child: SocoIcon(SocoIconType.search, size: hintText == null ? 22 : 20, strokeWidth: 2),
             ),
           ),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 42,
-            minHeight: 44,
+          prefixIconConstraints: BoxConstraints(
+            minWidth: hintText == null ? 42 : 40,
+            minHeight: hintText == null ? 44 : 40,
           ),
           suffixIcon: value.text.isEmpty
               ? null
@@ -93,9 +95,9 @@ class MobileHeaderSearchField extends StatelessWidget {
                     context,
                   ).deleteButtonTooltip,
                   padding: EdgeInsets.zero,
-                  constraints: const BoxConstraints.tightFor(
+                  constraints: BoxConstraints.tightFor(
                     width: 40,
-                    height: 44,
+                    height: hintText == null ? 44 : 40,
                   ),
                   icon: const Icon(
                     Icons.close_rounded,

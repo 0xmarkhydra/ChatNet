@@ -78,6 +78,21 @@ describe("useGroupChannelLiveSync", () => {
     expect(app.state.unreadAvailable).toBe(true);
   });
 
+  it("keeps the main chat when no custom topics remain and preserves its unread count", async () => {
+    const request = vi.fn(async () => reply([channel(0, 3)]));
+    const app = mountSync(request);
+    await app.render(4);
+    expect(app.state.conversations[0].hasTopics).toBe(false);
+    expect(app.state.conversations[0].unreadCount).toBe(3);
+    expect(app.state.selected.channelId).toBe(0);
+    request.mockImplementation(async () => reply([channel(0, 3), channel(8, 1)]));
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent("chatnet:group-community-updated", { detail: { conversationId: 4 } }));
+    });
+    expect(app.state.conversations[0].hasTopics).toBe(true);
+    expect(app.state.conversations[0].unreadCount).toBe(4);
+  });
+
   it("preserves server unread when endpoint lacks metadata", async () => {
     const app = mountSync(vi.fn(async () => reply([channel(1)])));
     await app.render(4);
