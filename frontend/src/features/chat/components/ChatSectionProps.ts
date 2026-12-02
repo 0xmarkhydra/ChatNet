@@ -15,6 +15,8 @@ import type { GroupActivity, GroupActivityEvent, GroupActivityKind } from "./Gro
 import type { LanguageOption } from "../../i18n";
 
 export type ChatSectionProps = {
+  notificationBusyId: number | null;
+  toggleConversationNotifications: (conversation: Conversation, muteMinutes?: number) => Promise<void>;
   activeChatTranslationSettings: ChatTranslationSettings | undefined;
   activeConversation: Conversation | null;
   activeConversationId: number | null;
@@ -31,6 +33,7 @@ export type ChatSectionProps = {
   canInviteActiveGroup: boolean;
   canManageActiveGroup: boolean;
   canSend: boolean;
+  canSendLike: boolean;
   changeAutoTranslate: (next: boolean) => void;
   changeGroupMemberRole: (member: GroupMember, role: GroupMember["role"]) => Promise<void>;
   changeTargetLanguage: (next: string) => void;
@@ -38,6 +41,7 @@ export type ChatSectionProps = {
   chatFriend: { id: number; username: string; displayName: string; online: boolean; } | null;
   chatFriendRelationship: "accepted" | "incoming" | "outgoing" | "none";
   chatListConversations: Conversation[];
+  prefetchConversation?: (conversation: Conversation) => void;
   allChatConversations: Conversation[];
   chatListFilter: "all" | "unread" | "groups";
   chatListQuery: string;
@@ -46,12 +50,13 @@ export type ChatSectionProps = {
   nextChatSearchJumpRevision: () => number;
   clearActiveConversationHistory: () => Promise<void>;
   conversationBlocked: boolean;
-  conversationCategories: { categories: ConversationCategory[]; selected: number | null; select: (id: number | null) => void; items: Conversation[]; hasMore: boolean; loading: boolean; busy: boolean; error: string; listError: string; load: (more?: boolean, force?: boolean) => Promise<void>; save: (value: Omit<ConversationCategory, "id">, id?: number) => Promise<boolean>; remove: (id: number) => Promise<boolean>; assign: (id: number, categoryId: number | null) => Promise<boolean>; refreshCategories: (force?: boolean) => Promise<void>; refreshFiltered: () => void; applyAssignment: (id: number, categoryId: number | null) => void; };
+  conversationCategories: { categories: ConversationCategory[]; selected: number | null; select: (id: number | null) => void; items: Conversation[]; hasMore: boolean; loading: boolean; busy: boolean; error: string; listError: string; load: (more?: boolean, force?: boolean) => Promise<void>; save: (value: Omit<ConversationCategory, "id">, id?: number) => Promise<boolean>; remove: (id: number) => Promise<boolean>; assign: (id: number, categoryId: number | null) => Promise<boolean>; refreshCategories: (force?: boolean) => Promise<void>; refreshFiltered: () => void; applyAssignment: (id: number, categoryId: number | null) => void; removeClearedConversation: (id: number) => void; };
   conversationDetailsOpen: boolean;
   conversationListSearch: { active: boolean; items: Conversation[]; loading: boolean; loadingMore: boolean; hasMore: boolean; error: string; retry: () => void; loadMore: () => Promise<void>; };
   conversationLoadingMore: boolean;
   conversationListError: string;
   refreshConversations: () => Promise<void>;
+  onContactSaved?: (id: number, metadata: import('../../contacts').PersonalContactMetadata) => void;
   copyInviteLink: () => Promise<void>;
   createDirect: (event: FormEvent) => Promise<void>;
   createGroupChannel: (name: string, description: string) => Promise<boolean>;
@@ -73,6 +78,7 @@ export type ChatSectionProps = {
   groupChannelBusy: boolean;
   groupChannels: GroupChannel[];
   refreshGroupChannels: () => Promise<void>;
+  updateChannelAvatar: (groupId: number, channelId: number, avatarUrl?: string) => void;
   groupChannelUnreadAvailable: boolean;
   groupInviteCandidates: FriendConnection[];
   groupInviteSearch: string;
@@ -105,6 +111,8 @@ export type ChatSectionProps = {
   messageHistoryError: boolean;
   retryMessageHistory: () => void;
   messagesScrollRef: RefObject<HTMLDivElement | null>;
+  chatScrollRefs: import('../lib/chatScrollPosition').ChatScrollRefs;
+  outgoingMessage: Message | null;
   messageText: string;
   newChatMode: NewChatMode;
   openConnectSurface: (query?: string) => void;
@@ -122,9 +130,11 @@ export type ChatSectionProps = {
   replyingTo: Message | null;
   retryQueuedChatMessages: () => Promise<void>;
   searchInConversationList: boolean;
+  mobileHeaderSearch?: { open: boolean; onSurfaceChange: (surface: "conversations" | "channels") => void; channelQuery: string; registerRailToggle: (handler: (() => void) | null) => void };
   selectedChannelId: number;
   selectGroupChannel: (channelId: number) => void;
   sendMessage: (event: FormEvent) => void;
+  sendLike: () => Promise<void>;
   session: Session;
   setActiveConversationId: Dispatch<SetStateAction<number | null>>;
   setChatCreateError: Dispatch<SetStateAction<string>>;

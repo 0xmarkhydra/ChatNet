@@ -61,22 +61,28 @@ type messageReaction struct {
 }
 
 type conversation struct {
-	BlockedByMe    bool       `json:"blockedByMe,omitempty"`
-	BlockedByOther bool       `json:"blockedByOther,omitempty"`
-	CategoryID     *int64     `json:"categoryId,omitempty"`
-	PinnedAt       *time.Time `json:"pinnedAt,omitempty"`
-	ID             int64      `json:"id"`
-	Type           string     `json:"type"`
-	Name           string     `json:"name"`
-	OtherUserID    *int64     `json:"otherUserId,omitempty"`
-	OtherUsername  string     `json:"otherUsername,omitempty"`
-	MemberCount    int        `json:"memberCount"`
-	UnreadCount    int        `json:"unreadCount"`
-	LastMessage    string     `json:"lastMessage"`
-	LastMessageAt  *time.Time `json:"lastMessageAt,omitempty"`
-	AvatarURL      string     `json:"avatarUrl,omitempty"`
-	AvatarMembers  []string   `json:"avatarMembers,omitempty"`
-	Muted          bool       `json:"muted"`
+	BlockedByMe         bool       `json:"blockedByMe,omitempty"`
+	BlockedByOther      bool       `json:"blockedByOther,omitempty"`
+	CategoryID          *int64     `json:"categoryId,omitempty"`
+	PinnedAt            *time.Time `json:"pinnedAt,omitempty"`
+	ID                  int64      `json:"id"`
+	Type                string     `json:"type"`
+	Name                string     `json:"name"`
+	OtherUserID         *int64     `json:"otherUserId,omitempty"`
+	OtherUsername       string     `json:"otherUsername,omitempty"`
+	MemberCount         int        `json:"memberCount"`
+	UnreadCount         int        `json:"unreadCount"`
+	ManualUnread        bool       `json:"manualUnread"`
+	Wallpaper           string     `json:"wallpaper,omitempty"`
+	LastMessage         string     `json:"lastMessage"`
+	LastMessageAt       *time.Time `json:"lastMessageAt,omitempty"`
+	HasTopics           bool       `json:"hasTopics"`
+	LastMessageTopic    string     `json:"lastMessageTopic,omitempty"`
+	LastMessageSender   string     `json:"lastMessageSender,omitempty"`
+	LastMessageSenderID int64      `json:"lastMessageSenderId,omitempty"`
+	AvatarURL           string     `json:"avatarUrl,omitempty"`
+	AvatarMembers       []string   `json:"avatarMembers,omitempty"`
+	Muted               bool       `json:"muted"`
 
 	Online    bool      `json:"online"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -157,6 +163,10 @@ func main() {
 	mux.Handle("POST /api/users/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.findNearby)))
 	mux.Handle("DELETE /api/users/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.stopNearby)))
 	mux.Handle("GET /api/friends", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listFriends)))
+	mux.Handle("GET /api/contacts/{id}/common-groups", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommonGroups)))
+	mux.Handle("GET /api/chat/quick-replies", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listQuickReplies)))
+	mux.Handle("PUT /api/chat/quick-replies/{key}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.mutateQuickReply)))
+	mux.Handle("DELETE /api/chat/quick-replies/{key}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.mutateQuickReply)))
 	mux.Handle("GET /api/contacts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listContactMetadata)))
 	mux.Handle("PUT /api/contacts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateContactMetadata)))
 	mux.Handle("GET /api/friends/requests", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listFriendRequests)))
@@ -226,6 +236,8 @@ func main() {
 	mux.Handle("GET /api/messages/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listMessageReactionUsers)))
 	mux.Handle("PUT /api/messages/{id}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setMessagePin)))
 	mux.Handle("DELETE /api/messages/{id}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setMessagePin)))
+	mux.Handle("PUT /api/conversations/{id}/wallpaper", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setChatWallpaper)))
+	mux.Handle("PUT /api/conversations/{id}/read-state", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationReadState)))
 	mux.Handle("POST /api/conversations/{id}/read", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.markRead)))
 	mux.Handle("PATCH /api/conversations/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateGroup)))
 	mux.Handle("GET /api/conversations/{id}/members", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listGroupMembers)))
@@ -421,6 +433,11 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 		  )
 		  AND NOT EXISTS (
 			SELECT 1 FROM direct_contacts dc WHERE dc.user_id=u.id
+		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM friend_connections f
+		    WHERE f.user_low=LEAST($1,u.id) AND f.user_high=GREATEST($1,u.id)
+		      AND f.status='accepted'
 		  )
 		ORDER BY COALESCE(sg.mutual_groups,0) DESC, u.created_at DESC
 		LIMIT 10`, claims.UserID)
@@ -642,36 +659,22 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.db.Query(r.Context(), `
-		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,
+		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,cm.manual_unread,cm.chat_wallpaper,
 		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
-		       COALESCE((
-		           SELECT CASE
-		               WHEN BTRIM(m.text) <> '' THEN m.text
-		               ELSE COALESCE((
-		                   SELECT CASE ma.kind
-		                       WHEN 'image' THEN '[Ảnh]'
-		                       WHEN 'video' THEN '[Video]'
-		                       WHEN 'audio' THEN '[Âm thanh]'
-		                       ELSE '[Tệp]'
-		                   END
-		                   FROM message_attachments ma
-		                   WHERE ma.message_id=m.id
-		                   ORDER BY ma.position,ma.id
-		                   LIMIT 1
-		               ), '')
-		           END
-		           FROM messages m
-		           WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
-		             (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL)) AND
-		             (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		               (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
-		           ORDER BY m.id DESC
-		           LIMIT 1
-		       ),''),
-		       COALESCE((SELECT m.created_at FROM messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
-		         (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL)) AND
-		         (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		           (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id))) ORDER BY m.id DESC LIMIT 1),c.created_at),
+		       COALESCE(CASE WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
+		           SELECT CASE ma.kind
+		               WHEN 'image' THEN '[Ảnh]'
+		               WHEN 'video' THEN '[Video]'
+		               WHEN 'audio' THEN '[Âm thanh]'
+		               ELSE '[Tệp]' END
+		           FROM message_attachments ma WHERE ma.message_id=latest.id
+		           ORDER BY ma.position,ma.id LIMIT 1
+		       ) END,''),
+		       COALESCE(latest.created_at,c.created_at),
+		       c.type='group' AND EXISTS(SELECT 1 FROM group_channels gc WHERE gc.conversation_id=c.id AND gc.deleted_at IS NULL),
+		       CASE WHEN c.type='group' AND latest.id IS NOT NULL THEN COALESCE(topic.name,'Thảo luận chung') ELSE '' END,
+		       CASE WHEN c.type='group' THEN COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,'') ELSE '' END,
+		       CASE WHEN c.type='group' THEN COALESCE(latest.user_id,0) ELSE 0 END,
 		       COALESCE((SELECT COUNT(*) FROM messages m WHERE m.conversation_id=c.id
              AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
              AND m.id>CASE WHEN c.type='group' THEN COALESCE((
@@ -688,18 +691,36 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
                ORDER BY CASE WHEN avatar_member.user_id=$1 THEN 1 ELSE 0 END, avatar_member.user_id
                LIMIT 3
              ) ELSE ARRAY[]::text[] END,
-             COALESCE((SELECT NOT p.message_notifications
+             COALESCE((SELECT NOT p.message_notifications OR COALESCE(p.muted_until>NOW(),FALSE)
                FROM group_notification_preferences p
                WHERE p.conversation_id=c.id AND p.user_id=$1),FALSE)
 
 		FROM conversations c
 		JOIN conversation_members cm ON cm.conversation_id=c.id
 		LEFT JOIN conversation_category_assignments ca ON ca.conversation_id=c.id AND ca.user_id=$1
+        LEFT JOIN LATERAL (
+          SELECT m.id,m.text,m.created_at,m.user_id,m.channel_id
+          FROM messages m
+          WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
+            AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
+            AND (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+              (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
+          ORDER BY m.id DESC LIMIT 1
+        ) latest ON TRUE
+        LEFT JOIN users sender ON sender.id=latest.user_id
+        LEFT JOIN group_channels topic ON topic.id=latest.channel_id AND topic.conversation_id=c.id AND topic.deleted_at IS NULL
         WHERE cm.user_id=$1
           AND ($5::bigint=0 OR c.id=$5)
+          AND (NOT cm.history_hidden OR EXISTS (
+            SELECT 1 FROM messages visible_message
+            WHERE visible_message.conversation_id=c.id AND visible_message.id>cm.cleared_through_message_id
+              AND (visible_message.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=visible_message.channel_id AND active_channel.deleted_at IS NULL))
+              AND (c.type='direct' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+                (b.blocker_id=$1 AND b.blocked_id=visible_message.user_id) OR (b.blocked_id=$1 AND b.blocker_id=visible_message.user_id)))
+          ))
           AND ($4::bigint=-1 OR ($4=0 AND ca.category_id IS NULL) OR ca.category_id=$4)
 		  AND ($8::text='' OR c.type=$8)
-		  AND ($7::boolean=FALSE OR EXISTS (
+		  AND ($7::boolean=FALSE OR cm.manual_unread OR EXISTS (
 		    SELECT 1 FROM messages unread
 		    WHERE unread.conversation_id=c.id
               AND unread.id>CASE WHEN c.type='group' THEN COALESCE((
@@ -742,7 +763,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		var lastRead, memberCount, unreadCount int64
 		var groupAvatarRef string
 		var lastMessageAt time.Time
-		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &memberCount, &c.LastMessage, &lastMessageAt, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
+		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.HasTopics, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
 			log.Printf("list conversations scan failed: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 			return
@@ -759,11 +780,14 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 			var username, displayName string
 			var showOnline bool
 			err := s.db.QueryRow(r.Context(), `
-				SELECT u.id,u.username,COALESCE(NULLIF(BTRIM(u.display_name),''),u.username),u.show_online_status,
+				SELECT u.id,u.username,COALESCE(NULLIF(BTRIM(meta.nickname),''),NULLIF(BTRIM(u.display_name),''),u.username),u.show_online_status,
 				       EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=u.id),
 				       EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$2)
 				FROM conversation_members cm
 				JOIN users u ON u.id=cm.user_id
+				LEFT JOIN friend_contact_metadata meta ON meta.owner_id=$2 AND meta.contact_id=u.id
+				  AND EXISTS (SELECT 1 FROM friend_connections fc WHERE fc.user_low=LEAST($2::bigint,u.id)
+				    AND fc.user_high=GREATEST($2::bigint,u.id) AND fc.status='accepted')
 				WHERE cm.conversation_id=$1 AND cm.user_id<>$2 LIMIT 1`,
 				c.ID, claims.UserID).Scan(&otherID, &username, &displayName, &showOnline, &c.BlockedByMe, &c.BlockedByOther)
 			if err == nil {
@@ -780,6 +804,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, items)
 }
 
@@ -846,6 +871,12 @@ func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusInternalServerError, "cannot add member")
 			return
 		}
+	}
+
+	// Explicitly reopening a direct chat restores it only for the requester.
+	if _, err := tx.Exec(r.Context(), `UPDATE conversation_members SET history_hidden=FALSE WHERE conversation_id=$1 AND user_id=$2`, id, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot reopen conversation")
+		return
 	}
 
 	if err := tx.Commit(r.Context()); err != nil {
@@ -1837,6 +1868,12 @@ func (s *server) markRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if tag, err := s.db.Exec(r.Context(), `UPDATE conversation_members SET manual_unread=FALSE WHERE conversation_id=$1 AND user_id=$2 AND manual_unread`, conversationID, claims.UserID); err != nil {
+		httpx.Error(w, 500, "cannot clear unread marker")
+		return
+	} else if tag.RowsAffected() > 0 {
+		s.publishConversationEvent(r.Context(), []int64{claims.UserID}, realtimeEvent{Type: "conversation.updated", ConversationID: conversationID})
+	}
 	lastReadID := previousReadID
 	if maxID > previousReadID {
 		if err := s.db.QueryRow(r.Context(), `

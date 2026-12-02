@@ -8,7 +8,7 @@ import { usePostDetailNavigation } from "./usePostDetailNavigation";
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 const cleanup: Array<() => void> = [];
 
-function mount(router: "memory" | "hash", url = "/feed?sort=latest") {
+function mount(router: "memory" | "hash", url = "/?sort=latest") {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -22,7 +22,7 @@ function mount(router: "memory" | "hash", url = "/feed?sort=latest") {
       <div>
         <output data-testid="url">{location.pathname + location.search}</output>
         <output data-testid="active">{active ?? "none"}</output>
-        <button onClick={() => openFeedPostDetails(42)}>Open</button>
+        <button onClick={() => openFeedPostDetails(42, "alice")}>Open</button>
         <button onClick={() => openFeedPostDetails(0)}>Invalid</button>
         <button onClick={closeFeedPostDetails}>Close</button>
         <button onClick={() => {
@@ -59,24 +59,24 @@ afterEach(() => {
   while (cleanup.length) cleanup.pop()!();
 });
 
-describe("post details stay over the feed", () => {
-  it("does not navigate when opening or closing from the feed", () => {
+describe("post details use a permalink", () => {
+  it("navigates to a permalink and closes to the feed", () => {
     const app = mount("memory");
     app.click("Open");
-    expect(app.text("url")).toBe("/feed?sort=latest");
-    expect(app.text("active")).toBe("42");
+    expect(app.text("url")).toBe("/alice/post/42?sort=latest");
+    expect(app.text("active")).toBe("none");
     app.click("Close");
-    expect(app.text("url")).toBe("/feed?sort=latest");
+    expect(app.text("url")).toBe("/?sort=latest");
     expect(app.text("active")).toBe("none");
     app.click("Invalid");
     expect(app.text("active")).toBe("none");
   });
 
   it("removes the post identifier when closing a shared link", () => {
-    const app = mount("memory", "/feed/posts/42?sort=latest");
+    const app = mount("memory", "/alice/post/42?sort=latest");
     app.click("Open");
     app.click("Close");
-    expect(app.text("url")).toBe("/feed?sort=latest");
+    expect(app.text("url")).toBe("/?sort=latest");
     expect(app.text("active")).toBe("none");
   });
 
@@ -86,18 +86,18 @@ describe("post details stay over the feed", () => {
     app.click("Open profile");
     expect(app.text("url")).toBe("/users/alice");
     expect(app.text("active")).toBe("none");
-    expect(app.text("returnTo")).toBe("/feed?sort=latest#today");
+    expect(app.text("returnTo")).toBe("/?sort=latest#today");
     app.click("Back");
-    expect(app.text("url")).toBe("/feed?sort=latest");
+    expect(app.text("url")).toBe("/?sort=latest");
     expect(app.text("active")).toBe("none");
   });
 
   it("keeps Desktop hash routes intact and supports closing legacy links", () => {
     const app = mount("hash", "/feed?sort=latest&post=42");
     app.click("Open");
-    expect(window.location.hash).toBe("#/feed?sort=latest&post=42");
+    expect(window.location.hash).toBe("#/alice/post/42?sort=latest");
     expect(window.location.search).toBe("");
     app.click("Close");
-    expect(window.location.hash).toBe("#/feed?sort=latest");
+    expect(window.location.hash).toBe("#/?sort=latest");
   });
 });

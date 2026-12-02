@@ -1,11 +1,11 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { collapseQuickReposts } from "../utils/feedRequestState";
 import FeedModeration from "./FeedModeration";
 import { userLabel } from "../../../shared/utils/userLabel";
 import StoryTray from "./StoryTray";
-import { markStorySeen, useSeenStories } from "../utils/storySeen";
+import { useSeenStories } from "../utils/storySeen";
 import UserAvatar from "../../../shared/ui/UserAvatar";
-import SocialFeedComposer from "./SocialFeedComposer";
-import FeedFilters from "./FeedFilters";
+
 import FeedCommunitiesList from "./FeedCommunitiesList";
 import FeedPendingPost from "./FeedPendingPost";
 import FeedPostsFallback from "./FeedPostsFallback";
@@ -16,7 +16,7 @@ import { type Conversation } from "../../chat";
 import { type PendingStoryView, type Post, type Story, type StoryDraft } from "../types";
 import type { ProfileMediaState } from "../../profile";
 import { type Session } from "../../../shared/types/session";
-import { useEffect, type SetStateAction } from "react";
+import { type SetStateAction } from "react";
 import type { Tab } from "../../../shared/types/navigation";
 import type { Dispatch, RefObject, ReactNode } from "react";
 
@@ -49,8 +49,7 @@ export type FeedSectionProps = {
   mediaUploading: "chat" | "feed" | "profile" | "story" | null;
   name: string;
   normalizedSearch: string;
-  searchQuery: string;
-  onSearchChange: (query: string) => void;
+  onSearchSubmit: (query: string) => void;
   communityCard: ReactNode;
   openVisitor: (username: string) => void;
   pendingPost: Post | null;
@@ -60,7 +59,7 @@ export type FeedSectionProps = {
   postText: string;
   profileMedia: ProfileMediaState | null;
   refreshPosts: () => Promise<void>;
-  renderPosts: (items: Post[], showSave?: boolean) => ReactNode[];
+  renderPosts: (items: Post[], showSave?: boolean, onOpen?: (id: number) => void, layout?: "classic" | "thread") => ReactNode[];
   searchedPosts: Post[];
   session: Session;
   setActiveConversationId: Dispatch<SetStateAction<number | null>>;
@@ -88,13 +87,11 @@ export default function FeedSection({
   activePostId,
   activeStoryId,
   actOnFriend,
-  addFeedFiles,
   apiFetch,
   conversationLoadingMore,
   conversations,
   feedCommunitiesOpen,
   feedFilter,
-  feedFiltersPill,
   feedInfiniteScrollRef,
   feedLoadingMore,
   feedInitialLoading,
@@ -113,8 +110,7 @@ export default function FeedSection({
   mediaUploading,
   name,
   normalizedSearch,
-  searchQuery,
-  onSearchChange,
+  onSearchSubmit,
   communityCard,
   openVisitor,
   pendingPost,
@@ -132,7 +128,6 @@ export default function FeedSection({
   setActiveStoryId,
   setChatListFilter,
   setFeedCheckInOpen,
-  setFeedCommunitiesOpen,
   setFeedComposerOpen,
   setFeedFilter,
   setPosts,
@@ -147,10 +142,9 @@ export default function FeedSection({
   cancelStory,
   switchTab,
 }: FeedSectionProps) {
+  const trUi = useUiTranslation()
+
   const seenStories = useSeenStories(session.sessionId);
-  useEffect(() => {
-    if (activeStoryId !== null) markStorySeen(session.sessionId, activeStoryId);
-  }, [activeStoryId, session.sessionId]);
   const storyDisplayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
   return (
       <div
@@ -199,47 +193,14 @@ export default function FeedSection({
                   onOpen={setActiveStoryId}
                 />
 
-                <SocialFeedComposer
-                    username={name}
-                    displayName={userLabel(
-                      profileMedia?.displayName || session.user.displayName,
-                      name,
-                    )}
-                    draft={postText}
-                    pending={Boolean(pendingPost) || mediaUploading === "feed"}
-                    storyBusy={storyBusy || mediaUploading === "story"}
-                    onCreatePost={() => {
-                      setFeedComposerOpen(true);
-                    }}
-                    onCreateMediaPost={(files) => {
-                      setFeedComposerOpen(true);
-                      void addFeedFiles(files);
-                    }}
-                    onCreateStory={() => setStoryDraft({ kind: "choose" })}
-                    onCheckIn={() => {
-                      setFeedCheckInOpen(true);
-                      setFeedComposerOpen(true);
-                    }}
-                  />
-                </>)}
 
-                {!feedCommunitiesOpen && !isProfileDesktop && (
-                  <FeedFilters
-                    isProfileDesktop={isProfileDesktop}
-                    filter={feedFilter}
-                    onHostMount={feedFiltersPill.hostRef}
-                    onPillMount={feedFiltersPill.pillRef}
-                    onActiveMount={feedFiltersPill.activeRef}
-                    setFilter={setFeedFilter}
-                    onCloseCommunities={() => setFeedCommunitiesOpen(false)}
-                    onRefresh={() => {
-                      if (feedFilter === "following") followingFeed.refresh();
-                      else if (feedFilter === "saved") void loadSavedPosts(false, "refresh");
-                      else void refreshPosts();
-                    }}
-                  />
-                )}
-                <div className="feed zalo-feed" aria-busy={feedInitialLoading}>
+                </>)}
+                <div className={feedCommunitiesOpen ? "feed zalo-feed" : "flex min-w-0 flex-col gap-0 rounded-none border-y border-border-subtle bg-card app-desktop:rounded-2xl app-desktop:border"} aria-busy={feedInitialLoading} data-slot="threads-feed">
+                  {!feedCommunitiesOpen && <div className="flex min-w-0 items-center gap-3 border-b border-border-subtle px-4 py-4">
+                    <UserAvatar username={name} name={storyDisplayName} className="size-10! shrink-0!" />
+                    <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} className="min-h-10 min-w-0 flex-1 border-0 bg-transparent text-left text-ui-body text-muted-foreground">{trUi(postText.trim() ? "profile.continuePost" : "feed.threadPrompt")}</button>
+                    <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} className="min-h-10 shrink-0 rounded-ui-md border border-border bg-card px-4 font-semibold text-foreground hover:bg-muted">{trUi("feed.publishShort")}</button>
+                  </div>}
                   {feedCommunitiesOpen ? (
                     <FeedCommunitiesList
                       groups={conversations}
@@ -253,8 +214,8 @@ export default function FeedSection({
 
 
                   {feedInitialLoading
-                    ? <FeedPostsFallback />
-                    : renderPosts(collapseQuickReposts(searchedPosts), isProfileDesktop)}
+                    ? <FeedPostsFallback layout="thread" />
+                    : renderPosts(collapseQuickReposts(searchedPosts), isProfileDesktop, undefined, "thread")}
 
                   {feedPagingError && (
                     <div role="alert" className="soco-feed-load-more">
@@ -276,9 +237,7 @@ export default function FeedSection({
                           else if (posts.length === 0) void refreshPosts();
                           else void loadMorePosts();
                         }}
-                      >
-                        Thử lại
-                      </button>
+                      >{trUi("common.retry")}</button>
                     </div>
                   )}
                   <div
@@ -296,21 +255,21 @@ export default function FeedSection({
                         <SocoEmptyState
                           title={
                             normalizedSearch
-                              ? "Không tìm thấy bài viết"
+                              ? trUi("common.ui.noPostsFound")
                               : feedFilter === "following"
-                                ? "Chưa có bài viết từ bạn bè"
+                                ? trUi("common.ui.noFriendPosts")
                                 : feedFilter === "saved"
-                                  ? "Chưa có bài viết đã lưu"
-                                  : "Chưa có bài viết"
+                                  ? trUi("common.ui.noSavedPosts")
+                                  : trUi("common.ui.noPosts")
                           }
                           description={
                             normalizedSearch
-                              ? "Thử một từ khóa khác nhé."
+                              ? trUi("common.ui.tryAnotherKeyword")
                               : feedFilter === "following"
-                                ? "Kết bạn để xem các bài viết được chia sẻ với bạn."
+                                ? trUi("common.ui.friendsSeePosts")
                                 : feedFilter === "saved"
-                                  ? "Mở menu của bài viết và chọn Lưu bài viết để xem lại ở đây."
-                                  : "Hãy chia sẻ khoảnh khắc đầu tiên của bạn."
+                                  ? trUi("common.ui.savePostHint")
+                                  : trUi("common.ui.firstMoment")
                           }
                           action={
                             !normalizedSearch && (
@@ -327,10 +286,10 @@ export default function FeedSection({
                                 }
                               >
                                 {feedFilter === "following"
-                                  ? "Tìm bạn bè"
+                                  ? trUi("contacts.findFriendsAlt")
                                   : feedFilter === "saved"
                                     ? "Quay lại Bảng tin"
-                                    : "Tạo bài viết"}
+                                    : trUi("feed.newPost")}
                               </SocoTextAction>
                             )
                           }
@@ -353,8 +312,7 @@ export default function FeedSection({
                   }}
                   onViewUser={openVisitor}
                   onViewContacts={() => switchTab("contacts")}
-                  searchQuery={searchQuery}
-                  onSearchChange={onSearchChange}
+                  onSearchSubmit={onSearchSubmit}
                   communityCard={communityCard}
                 />
               )}

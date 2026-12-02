@@ -51,10 +51,16 @@ export type Conversation = {
   otherUsername?: string
   memberCount: number
   unreadCount: number
+  manualUnread?: boolean
+  wallpaper?: string
   avatarUrl?: string
   avatarMembers?: string[]
   muted?: boolean
 
+  hasTopics?: boolean
+  lastMessageTopic?: string
+  lastMessageSender?: string
+  lastMessageSenderId?: number
   lastMessage: string
   lastMessageAt?: string
   online: boolean
@@ -63,7 +69,7 @@ export type Conversation = {
 
 export type RealtimeEvent = {
   categoryId?: number | null
-  type: 'category.updated' | 'privacy.updated' | 'message' | 'message.updated' | 'pins.updated' | 'conversation.created' | 'conversation.updated' | 'conversation.removed' | 'conversation.read' | 'friend.updated' | 'group.activity'
+  type: 'category.updated' | 'privacy.updated' | 'message' | 'message.updated' | 'pins.updated' | 'conversation.created' | 'conversation.updated' | 'conversation.removed' | 'conversation.read' | 'friend.updated' | 'group.activity' | 'feed.notification.updated'
   conversationId: number
   message?: Message
   conversation?: Conversation

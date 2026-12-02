@@ -1,9 +1,11 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
 import { postShareUrl } from '../utils/postSharing'
 import { Bookmark, Copy, Ellipsis, Flag, Pencil, Share2, Trash2, X } from 'lucide-react'
 import '../styles/feed-actions.css'
+import { threadPostActionClassName } from './postCompactActions'
 
 export type FeedActionPost = {
   id: number
@@ -19,6 +21,7 @@ type Feedback = (message: string, kind?: 'success' | 'error') => void
 type Props<P extends FeedActionPost> = {
   post: P
   mine: boolean
+  saveOnly?: boolean
   request: (path: string, options?: RequestInit) => Promise<Response>
   onUpdated: (post: P) => void
   onDeleted: (id: number) => void
@@ -27,9 +30,9 @@ type Props<P extends FeedActionPost> = {
 }
 const reasons = ['Nội dung spam', 'Quấy rối hoặc xúc phạm', 'Lừa đảo hoặc giả mạo', 'Thông tin gây hiểu lầm', 'Nội dung không phù hợp']
 
-async function sharePost(id: number, feedback: Feedback, copyOnly = false) {
+async function sharePost(id: number, author: string, feedback: Feedback, copyOnly = false) {
   try {
-    const url = postShareUrl(id)
+    const url = postShareUrl(id, window.location, author)
     if (!copyOnly && navigator.share) {
       await navigator.share({ title: 'Bài viết ChatNet', url })
     } else {
@@ -41,7 +44,9 @@ async function sharePost(id: number, feedback: Feedback, copyOnly = false) {
   }
 }
 
-export default function FeedPostActions<P extends FeedActionPost>({ post, mine, request, onUpdated, onDeleted, onFeedback, onEdit }: Props<P>) {
+export default function FeedPostActions<P extends FeedActionPost>({ post, mine, request, onUpdated, onDeleted, onFeedback, onEdit, saveOnly = false }: Props<P>) {
+  const trUi = useUiTranslation()
+
   const quickRepost = post.repostKind === 'quick'
   const deleteLabel = quickRepost ? 'Bỏ đăng lại' : 'Xóa bài viết'
   const portalContainer = useContext(ModalPortalContext)
@@ -149,28 +154,31 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
     })
   }
 
+  if (saveOnly) return <button type="button" aria-pressed={Boolean(post.saved)} aria-label={trUi(post.saved ? "feed.unsavePost" : "feed.savePost")} disabled={busy}
+    className={`${threadPostActionClassName} text-muted-foreground!`} onClick={() => void savePost()}><Bookmark size={20} fill={post.saved ? "currentColor" : "none"} aria-hidden="true" /></button>
+
   return (
     <div className="feed-actions-root">
-      <button ref={trigger} className="post-more" type="button" aria-label="Tùy chọn bài viết"
+      <button ref={trigger} className="post-more" type="button" aria-label={trUi("feed.postOptions")}
         aria-haspopup="dialog" aria-expanded={open} onClick={openOptions}>
         <Ellipsis size={21} />
       </button>
       {open && createPortal(
         <div className="feed-actions-overlay" data-feed-options={post.id}>
           <button type="button" className="feed-actions-backdrop" tabIndex={-1}
-            aria-label="Đóng tùy chọn" onClick={close} />
-          <section ref={panel} tabIndex={-1} className="feed-actions-panel" role="dialog" aria-modal="true" aria-label="Tùy chọn bài viết"
+            aria-label={trUi("common.ui.closeOptions")} onClick={close} />
+          <section ref={panel} tabIndex={-1} className="feed-actions-panel" role="dialog" aria-modal="true" aria-label={trUi("feed.postOptions")}
             style={{ top: screenPosition.top, left: screenPosition.left }}>
             <div className="feed-actions-grabber" aria-hidden="true" />
             <div className="feed-actions-header">
-              <strong>{screen === 'report' ? 'Báo cáo bài viết' : screen === 'delete' ? quickRepost ? 'Xác nhận bỏ đăng lại' : 'Xác nhận xóa' : 'Tùy chọn bài viết'}</strong>
-              <button type="button" onClick={close} aria-label="Đóng"><X size={19} /></button>
+              <strong>{screen === 'report' ? trUi("feed.reportPost") : screen === 'delete' ? quickRepost ? 'Xác nhận bỏ đăng lại' : trUi("common.deleteConfirm") : trUi("feed.postOptions")}</strong>
+              <button type="button" onClick={close} aria-label={trUi("common.close")}><X size={19} /></button>
             </div>
             {screen === 'delete' ? (
               <div className="feed-actions-editor">
                 <p className="feed-delete-warning">{quickRepost ? 'Bài viết gốc sẽ không bị xóa.' : 'Bài viết và các bình luận sẽ bị xóa vĩnh viễn. Bạn có chắc muốn xóa?'}</p>
                 <div className="feed-actions-footer">
-                  <button type="button" onClick={() => setScreen('options')}>Hủy</button>
+                  <button type="button" onClick={() => setScreen('options')}>{trUi("common.cancel")}</button>
                   <button type="button" className="feed-confirm-delete" disabled={busy}
                     onClick={() => void deletePost()}>{deleteLabel}</button>
                 </div>
@@ -183,25 +191,23 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
                   </select>
                 </label>
                 <div className="feed-actions-footer">
-                  <button type="button" onClick={() => setScreen('options')}>Hủy</button>
-                  <button type="button" disabled={busy} onClick={() => void reportPost()}>Gửi báo cáo</button>
+                  <button type="button" onClick={() => setScreen('options')}>{trUi("common.cancel")}</button>
+                  <button type="button" disabled={busy} onClick={() => void reportPost()}>{trUi("feed.sendReport")}</button>
                 </div>
               </div>
             ) : (
               <div className="feed-actions-list">
                 <button type="button" disabled={busy} onClick={() => void savePost()}>
-                  <Bookmark size={19} />{post.saved ? 'Bỏ lưu bài viết' : 'Lưu bài viết'}
+                  <Bookmark size={19} />{post.saved ? trUi("feed.unsavePost") : trUi("feed.savePost")}
                 </button>
-                <button type="button" onClick={() => { close(); void sharePost(post.id, onFeedback) }}>
-                  <Share2 size={19} />Chia sẻ bài viết
-                </button>
-                <button type="button" onClick={() => { close(); void sharePost(post.id, onFeedback, true) }}>
-                  <Copy size={19} />Sao chép liên kết
-                </button>
+                <button type="button" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback) }}>
+                  <Share2 size={19} />{trUi("feed.sharePost")}</button>
+                <button type="button" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback, true) }}>
+                  <Copy size={19} />{trUi("feed.copyLink")}</button>
                 {mine ? (
                   <>
                     <div className="feed-actions-separator" />
-                    {onEdit && <button type="button" onClick={startEdit}><Pencil size={19} />Chỉnh sửa bài viết</button>}
+                    {onEdit && <button type="button" onClick={startEdit}><Pencil size={19} />{trUi("feed.editPost")}</button>}
                     <button type="button" className="danger" onClick={() => setScreen('delete')}>
                       <Trash2 size={19} />{deleteLabel}
                     </button>
@@ -209,7 +215,7 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
                 ) : (
                   <>
                     <div className="feed-actions-separator" />
-                    <button type="button" onClick={() => setScreen('report')}><Flag size={19} />Báo cáo bài viết</button>
+                    <button type="button" onClick={() => setScreen('report')}><Flag size={19} />{trUi("feed.reportPost")}</button>
                   </>
                 )}
               </div>

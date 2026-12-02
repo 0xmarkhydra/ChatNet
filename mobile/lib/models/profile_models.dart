@@ -9,6 +9,8 @@ class ProfileMediaState {
     this.updatedAt,
     this.bio,
     this.city,
+    this.workplace,
+    this.school,
   });
   final String username;
   final String displayName;
@@ -19,6 +21,8 @@ class ProfileMediaState {
   final String? updatedAt;
   final String? bio;
   final String? city;
+  final String? workplace;
+  final String? school;
 
   factory ProfileMediaState.fromJson(JsonMap json) => ProfileMediaState(
     username: requiredField<String>(json, 'username'),
@@ -28,6 +32,8 @@ class ProfileMediaState {
     updatedAt: optionalField<String>(json, 'updatedAt'),
     bio: optionalField<String>(json, 'bio'),
     city: optionalField<String>(json, 'city'),
+    workplace: optionalField<String>(json, 'workplace'),
+    school: optionalField<String>(json, 'school'),
   );
 
   ProfileMediaState copyWith({
@@ -38,6 +44,8 @@ class ProfileMediaState {
     Object? updatedAt = absent,
     Object? bio = absent,
     Object? city = absent,
+    Object? workplace = absent,
+    Object? school = absent,
   }) => ProfileMediaState(
     username: username ?? this.username,
     displayName: displayName ?? this.displayName,
@@ -48,6 +56,10 @@ class ProfileMediaState {
         : updatedAt as String?,
     bio: identical(bio, absent) ? this.bio : bio as String?,
     city: identical(city, absent) ? this.city : city as String?,
+    workplace: identical(workplace, absent)
+        ? this.workplace
+        : workplace as String?,
+    school: identical(school, absent) ? this.school : school as String?,
   );
 
   JsonMap toJson() => {
@@ -58,6 +70,8 @@ class ProfileMediaState {
     if (updatedAt != null) 'updatedAt': updatedAt,
     if (bio != null) 'bio': bio,
     if (city != null) 'city': city,
+    if (workplace != null) 'workplace': workplace,
+    if (school != null) 'school': school,
   };
 }
 
@@ -70,6 +84,8 @@ class ProfileUpdateResponse extends ProfileMediaState {
     super.updatedAt,
     super.bio,
     super.city,
+    super.workplace,
+    super.school,
     required this.token,
   });
   final String token;
@@ -84,6 +100,8 @@ class ProfileUpdateResponse extends ProfileMediaState {
       updatedAt: state.updatedAt,
       bio: state.bio,
       city: state.city,
+      workplace: state.workplace,
+      school: state.school,
       token: requiredField<String>(json, 'token'),
     );
   }
@@ -97,6 +115,8 @@ class ProfileUpdateResponse extends ProfileMediaState {
     Object? updatedAt = absent,
     Object? bio = absent,
     Object? city = absent,
+    Object? workplace = absent,
+    Object? school = absent,
     String? token,
   }) => ProfileUpdateResponse(
     username: username ?? this.username,
@@ -108,6 +128,10 @@ class ProfileUpdateResponse extends ProfileMediaState {
         : updatedAt as String?,
     bio: identical(bio, absent) ? this.bio : bio as String?,
     city: identical(city, absent) ? this.city : city as String?,
+    workplace: identical(workplace, absent)
+        ? this.workplace
+        : workplace as String?,
+    school: identical(school, absent) ? this.school : school as String?,
     token: token ?? this.token,
   );
 

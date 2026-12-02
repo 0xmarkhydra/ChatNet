@@ -15,11 +15,13 @@ class CallHistoryScreen extends ConsumerStatefulWidget {
     required this.api,
     required this.onOpenConversation,
     this.query = '',
+    this.onOpenContacts,
   });
 
   final Api api;
   final ValueChanged<Json> onOpenConversation;
   final String query;
+  final VoidCallback? onOpenContacts;
 
   @override
   ConsumerState<CallHistoryScreen> createState() => _CallHistoryScreenState();
@@ -125,143 +127,252 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
 
   Future<void> _openDetails(Json call) async {
     final room = _room(call);
-    await showModalBottomSheet<void>(
+    final blocked =
+        room?['blockedByMe'] == true || room?['blockedByOther'] == true;
+    final missed = _missed(call);
+    await showDialog<void>(
       context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 18),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
+      barrierDismissible: true,
+      barrierColor: const Color(0x8A0D1A36),
+      builder: (dialogContext) {
+        Widget detail(String label, String value) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
+          child: Row(
             children: [
-              UserAvatar(
-                name: _callName(call),
-                username: room?['otherUsername']?.toString(),
-                group: call['isGroup'] == true,
-                size: 66,
-                fetchProfileImage: !widget.api.isDemo,
-              ),
-              const SizedBox(height: 10),
-              Text(
-                _callName(call),
-                style: const TextStyle(
-                  fontSize: 19,
-                  fontWeight: FontWeight.w800,
-                  color: socoNavy,
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: Color(0xFF8A9CB8),
+                  ),
                 ),
               ),
-              const SizedBox(height: 6),
-              Text(_status(call), style: const TextStyle(color: socoMuted)),
-              const SizedBox(height: 18),
-              ListTile(
-                leading: Icon(
-                  call['mediaType'] == 'video'
-                      ? Icons.videocam_outlined
-                      : Icons.call_outlined,
-                ),
-                title: const Text('Loại cuộc gọi'),
-                trailing: Text(
-                  call['mediaType'] == 'video' ? 'Video' : 'Thoại',
+              const SizedBox(width: 12),
+              Flexible(
+                child: Text(
+                  value,
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: socoNavy,
+                  ),
                 ),
               ),
-              ListTile(
-                leading: const Icon(Icons.timer_outlined),
-                title: const Text('Thời lượng'),
-                trailing: Text(_duration(call)),
-              ),
-              ListTile(
-                leading: const Icon(Icons.event_outlined),
-                title: const Text('Thời điểm'),
-                subtitle: Text(_formatDate(call['createdAt'])),
-              ),
-              ListTile(
-                leading: const Icon(Icons.people_outline_rounded),
-                title: const Text('Người tham gia'),
-                trailing: Text(
-                  '${call['participantCount'] ?? 0} người đã kết nối',
-                ),
-              ),
-              if (room != null)
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          widget.onOpenConversation(room);
-                        },
-                        icon: const Icon(Icons.chat_bubble_outline_rounded),
-                        label: const Text('Nhắn tin'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () {
-                          Navigator.pop(sheetContext);
-                          showCallSurface(
-                            context,
-                            api: widget.api,
-                            conversation: room,
-                            video: call['mediaType'] == 'video',
-                          );
-                        },
-                        icon: const Icon(Icons.call_outlined),
-                        label: const Text('Gọi lại'),
-                      ),
-                    ),
-                  ],
-                ),
             ],
           ),
-        ),
-      ),
+        );
+        Widget action(
+          String key,
+          String tooltip,
+          IconData icon,
+          VoidCallback? onPressed, {
+          bool chat = false,
+        }) => IconButton(
+          key: ValueKey(key),
+          tooltip: tooltip,
+          onPressed: onPressed,
+          style: IconButton.styleFrom(
+            backgroundColor: chat
+                ? const Color(0xFFEDF1FF)
+                : const Color(0xFF2963F0),
+            foregroundColor: chat ? const Color(0xFF315FE8) : Colors.white,
+            disabledBackgroundColor: const Color(0xFFE7EBF3),
+            fixedSize: const Size(42, 42),
+            minimumSize: const Size(42, 42),
+            maximumSize: const Size(42, 42),
+            padding: EdgeInsets.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          icon: Icon(icon, size: 19),
+        );
+        void callAgain(bool video) {
+          if (room == null || blocked) return;
+          Navigator.pop(dialogContext);
+          showCallSurface(
+            context,
+            api: widget.api,
+            conversation: room,
+            video: video,
+          );
+        }
+
+        return Dialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 18,
+            vertical: 24,
+          ),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: ConstrainedBox(
+            key: const ValueKey('call-details-dialog'),
+            constraints: const BoxConstraints(maxWidth: 360),
+            child: SingleChildScrollView(
+              key: const ValueKey('call-details-scroll'),
+              padding: const EdgeInsets.fromLTRB(13, 12, 13, 14),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Chi tiết cuộc gọi',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: socoNavy,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        key: const ValueKey('call-details-close'),
+                        tooltip: 'Đóng chi tiết cuộc gọi',
+                        onPressed: () => Navigator.pop(dialogContext),
+                        style: IconButton.styleFrom(
+                          backgroundColor: const Color(0xFFF0F3FC),
+                          foregroundColor: const Color(0xFF455A7C),
+                          fixedSize: const Size(36, 36),
+                          minimumSize: const Size(36, 36),
+                          maximumSize: const Size(36, 36),
+                          padding: EdgeInsets.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        ),
+                        icon: const Icon(Icons.close_rounded, size: 20),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  UserAvatar(
+                    name: _callName(call),
+                    username: room?['otherUsername']?.toString(),
+                    group: call['isGroup'] == true,
+                    size: 62,
+                    fetchProfileImage: !widget.api.isDemo,
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _callName(call),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w800,
+                      color: socoNavy,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${call['mediaType'] == 'video' ? 'Video' : 'Gọi thoại'} · ${_status(call)}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: missed
+                          ? const Color(0xFFED4E69)
+                          : const Color(0xFF00A884),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  const Divider(height: 1, color: Color(0xFFEDF1F8)),
+                  const SizedBox(height: 5),
+                  detail('Thời điểm bắt đầu', _formatDate(call['createdAt'])),
+                  detail('Thời lượng', _duration(call)),
+                  detail(
+                    'Người tham gia',
+                    '${call['participantCount'] ?? 0} người đã kết nối',
+                  ),
+                  detail(
+                    'Loại cuộc gọi',
+                    call['isGroup'] == true ? 'Cuộc gọi nhóm' : 'Cá nhân',
+                  ),
+                  const SizedBox(height: 15),
+                  if (room != null)
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        action(
+                          'call-details-audio',
+                          'Gọi thoại',
+                          Icons.call_outlined,
+                          blocked ? null : () => callAgain(false),
+                        ),
+                        const SizedBox(width: 10),
+                        action(
+                          'call-details-video',
+                          'Gọi video',
+                          Icons.videocam_outlined,
+                          blocked ? null : () => callAgain(true),
+                        ),
+                        const SizedBox(width: 10),
+                        action(
+                          'call-details-chat',
+                          'Mở tin nhắn',
+                          Icons.chat_bubble_outline_rounded,
+                          () {
+                            Navigator.pop(dialogContext);
+                            widget.onOpenConversation(room);
+                          },
+                          chat: true,
+                        ),
+                      ],
+                    )
+                  else
+                    const Text(
+                      'Tải cuộc trò chuyện tương ứng trong Tin nhắn để gọi lại.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 11, color: Color(0xFF8897B3)),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
   Widget _statCard({
-    required int count,
+    required String count,
     required String label,
-    required IconData icon,
     bool danger = false,
+    bool teal = false,
   }) => Container(
-    height: 77,
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+    constraints: const BoxConstraints(minHeight: 75),
+    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 8),
     decoration: BoxDecoration(
       color: Colors.white,
       border: Border.all(color: socoLine),
       borderRadius: BorderRadius.circular(13),
     ),
-    child: Row(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        Icon(
-          icon,
-          color: danger ? const Color(0xFFE0525D) : socoBlue,
-          size: 23,
-        ),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Text(
-                '$count',
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.w800,
-                  color: danger ? const Color(0xFFE0525D) : socoNavy,
-                ),
-              ),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 11, color: socoMuted),
-              ),
-            ],
+        Text(
+          count,
+          style: TextStyle(
+            fontSize: 19,
+            height: 1.15,
+            fontWeight: FontWeight.w800,
+            color: danger
+                ? const Color(0xFFE0525D)
+                : teal
+                ? const Color(0xFF0EAE94)
+                : socoBlue,
           ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          maxLines: 2,
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 10, height: 1.2, color: socoMuted),
         ),
       ],
     ),
@@ -317,23 +428,29 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         children: [
           Padding(
             key: const ValueKey('calls-statistics'),
-            padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
             child: Row(
               children: [
                 Expanded(
                   child: _statCard(
-                    count: monthCount,
+                    count: '$monthCount',
                     label: 'Cuộc gọi tháng này',
-                    icon: Icons.calendar_month_outlined,
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: _statCard(
-                    count: missedCount,
+                    count: '$missedCount',
                     label: 'Cuộc gọi nhỡ',
-                    icon: Icons.phone_missed_outlined,
                     danger: true,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: _statCard(
+                    count: calls.isEmpty ? '00:00' : _duration(calls.first),
+                    label: 'Thời lượng cuộc gọi gần nhất',
+                    teal: true,
                   ),
                 ),
               ],
@@ -384,11 +501,44 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                     Padding(
                       padding: const EdgeInsets.only(right: 7),
                       child: ChoiceChip(
-                        label: Text(item.$2),
+                        label: Text(
+                          item.$2,
+                          style: const TextStyle(fontSize: 11),
+                        ),
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        visualDensity: VisualDensity.compact,
                         selected: filter == item.$1,
+                        showCheckmark: false,
+                        selectedColor: const Color(0xFFEBF0FF),
+                        backgroundColor: const Color(0xFFF4F6FA),
+                        side: BorderSide.none,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        labelStyle: TextStyle(
+                          color: filter == item.$1 ? socoBlue : socoMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
                         onSelected: (_) => setState(() => filter = item.$1),
                       ),
                     ),
+                  IconButton(
+                    tooltip: 'Làm mới lịch sử cuộc gọi',
+                    onPressed: loading ? null : _refresh,
+                    style: IconButton.styleFrom(
+                      backgroundColor: const Color(0xFFEDF3FF),
+                      foregroundColor: socoBlue,
+                      fixedSize: const Size(32, 32),
+                      minimumSize: const Size(32, 32),
+                      maximumSize: const Size(32, 32),
+                      padding: EdgeInsets.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                    ),
+                    icon: const Icon(Icons.refresh_rounded, size: 18),
+                  ),
                 ],
               ),
             ),
@@ -399,12 +549,21 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
               child: visible.isEmpty
                   ? ListView(
                       physics: const AlwaysScrollableScrollPhysics(),
-                      children: const [
-                        SizedBox(height: 90),
+                      children: [
+                        const SizedBox(height: 40),
                         EmptyState(
                           icon: Icons.call_outlined,
-                          title: 'Chưa có cuộc gọi',
-                          description: 'Lịch sử cuộc gọi sẽ xuất hiện tại đây.',
+                          title: query.isNotEmpty || filter != 'all'
+                              ? 'Không có kết quả phù hợp'
+                              : 'Chưa có cuộc gọi',
+                          description:
+                              'Lịch sử cuộc gọi từ máy chủ sẽ xuất hiện tại đây.',
+                          action: widget.onOpenContacts == null
+                              ? null
+                              : TextButton(
+                                  onPressed: widget.onOpenContacts,
+                                  child: const Text('Mở danh bạ'),
+                                ),
                         ),
                       ],
                     )
@@ -440,6 +599,11 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                             borderRadius: BorderRadius.circular(14),
                           ),
                           child: ListTile(
+                            dense: true,
+                            minTileHeight: 54,
+                            minVerticalPadding: 2,
+                            visualDensity: VisualDensity.compact,
+                            key: ValueKey('call-history-row-${call['id']}'),
                             onTap: () => _openDetails(call),
                             leading: UserAvatar(
                               name: _callName(call),
@@ -447,7 +611,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                                 call,
                               )?['otherUsername']?.toString(),
                               group: call['isGroup'] == true,
-                              size: 43,
+                              size: 40,
                               fetchProfileImage: !widget.api.isDemo,
                             ),
                             title: Text(
@@ -477,7 +641,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                                 const SizedBox(width: 5),
                                 Expanded(
                                   child: Text(
-                                    '${_status(call)} · ${_duration(call)}',
+                                    '${call['isGroup'] == true ? 'Nhóm · ' : ''}${call['mediaType'] == 'video' ? 'Video' : 'Thoại'} · ${_status(call)} · ${_duration(call)}',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
                                   ),

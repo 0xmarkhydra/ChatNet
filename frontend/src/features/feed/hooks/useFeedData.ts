@@ -42,7 +42,7 @@ export function useFeedData({
       { sessionId: sessionRef.current?.sessionId, revision: feedRevision.current, sequence: feedLoads.current },
     )
     try {
-      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}`)
+      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&comments=preview`)
       if (!response.ok) {
         if (isCurrentRefresh() && postsLengthRef.current === 0) setPostsPagingError(true)
         return
@@ -72,7 +72,7 @@ export function useFeedData({
     setPostsLoadingMore(true)
     setPostsPagingError(false)
     try {
-      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&before=${before}`)
+      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&before=${before}&comments=preview`)
       if (!response.ok) throw new Error('Không tải thêm được bài viết')
       const data = (await response.json()) as Post[]
       if (sessionRef.current?.sessionId !== sessionId) return
@@ -105,7 +105,7 @@ export function useFeedData({
     setSavedPagingError(false)
     try {
       const before = more ? '&before=' + Math.min(...savedPosts.map(p => p.id)) : ''
-      const response = await apiFetch('/api/posts?scope=saved&limit=' + FEED_PAGE_SIZE + before,
+      const response = await apiFetch('/api/posts?scope=saved&limit=' + FEED_PAGE_SIZE + before + '&comments=preview',
         mode === 'refresh' ? { cache: 'reload' } : {})
       if (!response.ok) throw new Error('Không tải được các bài đã lưu.')
       const data = await response.json() as Post[]

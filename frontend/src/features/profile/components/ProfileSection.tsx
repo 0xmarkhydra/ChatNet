@@ -1,18 +1,24 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
+import { Link } from "react-router-dom";
 import { StoryHighlights } from '../../feed'
 import { SettingsWorkspace } from "../../settings";
-import { PencilLine, Download, LogOut, ChevronDown, ChevronRight, Volume2, ArrowLeft, Settings, Images, RefreshCw, Camera, Plus } from "lucide-react";
+import { PencilLine, Download, LogOut, ChevronDown, ChevronRight, Volume2, ArrowLeft, Settings, Images, RefreshCw, Camera, Plus, Ellipsis, Menu, Search } from "lucide-react";
 import { BlockedUsersPanel, type FriendConnection } from "../../contacts";
 import PostComposerLauncher from "@/shared/ui/PostComposerLauncher";
 import ProfileFriendsPreview from "./ProfileFriendsPreview";
+import { useProfileFriends } from "../hooks/useProfileFriends";
 import { isDesktopBuild } from "../../../platform/desktop";
 import { AccountSessionsPanel } from "../../auth";
 import UserAvatar, { avatarTone, profileAssetUrl } from "../../../shared/ui/UserAvatar";
 import { Button } from "@/shared/ui/button";
+import { CoverHeader, CoverHeaderAction, COVER_HEADER_OFFSET } from "@/shared/ui/CoverHeader";
 import UiIcon from "../../../shared/ui/UiIcon";
 import ProfileNote from "./ProfileNote";
 import ProfileAvatarMenu from "./ProfileAvatarMenu";
 import ProfileAvatarPicker from "./ProfileAvatarPicker";
 import ProfileHero from "./ProfileHero";
+import { MobileProfileMenu, MobileProfilePrivacy, MobileProfileScreen, isMobileProfileEdit, type MobileProfileSettingsView } from "./MobileProfileSettings";
+import MobileProfileEditor, { confirmMobileProfileExit, mobileProfileDirty, type MobileProfileEditorProps } from "./MobileProfileEditor";
 import ProfileDetailsCard from "./ProfileDetailsCard";
 import ProfileMediaGallery from "./ProfileMediaGallery";
 import { userLabel } from "../../../shared/utils/userLabel";
@@ -26,7 +32,7 @@ import { useState, type SetStateAction } from "react";
 import type { Tab } from "../../../shared/types/navigation";
 import { UI_MESSAGES } from "../../i18n";
 import type { LanguageOption } from "../../i18n";
-import type { Dispatch, RefObject, ReactNode } from "react";
+import type { Dispatch, RefObject, ReactNode, CSSProperties } from "react";
 
 export type ProfileSectionProps = {
   apiFetch: (path: string, init?: RequestInit) => Promise<Response>;
@@ -76,6 +82,11 @@ export type ProfileSectionProps = {
   onCheckIn: () => void;
   storyBusy?: boolean;
   profileIdentityForm: ReactNode;
+  mobileEditor: Omit<MobileProfileEditorProps, "onChangeAvatar" | "onChangeCover">;
+  settingsView: MobileProfileSettingsView;
+  setSettingsView: (view: MobileProfileSettingsView) => void;
+  onProfileQr: () => void;
+  onSavedPosts: () => void;
   profileIdentityRef: RefObject<HTMLButtonElement | null>;
   profileMedia: ProfileMediaState | null;
   profilePosts: Post[];
@@ -170,6 +181,11 @@ export default function ProfileSection({
   onCheckIn,
   storyBusy = false,
   profileIdentityForm,
+  mobileEditor,
+  settingsView,
+  setSettingsView,
+  onProfileQr,
+  onSavedPosts,
   profileIdentityRef,
   profileMedia,
   profilePosts,
@@ -215,20 +231,33 @@ export default function ProfileSection({
   visibleProfilePosts,
   visibleTranslationSettingsOptions,
 }: ProfileSectionProps) {
+  const trUi = useUiTranslation()
+
   const [avatarPicker, setAvatarPicker] = useState<{ opener: HTMLButtonElement | null } | null>(null);
   const openAvatarPicker = (opener: HTMLButtonElement | null) => setAvatarPicker({ opener });
   const displayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
-  const [timelineView, setTimelineView] = useState<"all" | "media" | "edit">("all");
+  const [timelineView, setTimelineView] = useState<"all" | "image" | "video">("all");
   const mobileTimeline = profileTimelineOpen && !isProfileDesktop;
-  const mediaSelected = mobileTimeline && timelineView === "media";
-  const editSelected = mobileTimeline && timelineView === "edit";
+  const profileFriends = useProfileFriends({ apiFetch, enabled: !isProfileDesktop, initialFriends: friends, sessionId: session.sessionId });
+  const mediaSelected = mobileTimeline && timelineView !== "all";
+  const activeSettings = mobileTimeline ? settingsView : null;
+  const editingProfile = isMobileProfileEdit(activeSettings);
+  const openEdit = (fromMenu: boolean) => setSettingsView(fromMenu ? "edit-from-menu" : "edit");
+  const backSettings = () => {
+    if (editingProfile) {
+      if (mobileEditor.saving || !confirmMobileProfileExit(mobileProfileDirty(mobileEditor))) return;
+      mobileEditor.onDiscard();
+      setSettingsView(activeSettings === "edit-from-menu" ? "menu" : null);
+    } else setSettingsView(activeSettings === "menu" ? null : "menu");
+  };
   const coverLabel = profileMedia?.coverSet ? t("profile.changeCover") : t("profile.addCover");
   return (
       <div
-            className={`simple-view profile-view ${profileTimelineOpen ? "personal-timeline-view" : ""} ${mobileTimeline ? "bg-card! px-0! pt-0! font-[family-name:var(--soco-font-sans)] text-foreground" : ""} ${isProfileDesktop && desktopProfileSettings ? "settings-workspace-open" : ""}`}
+            className={`simple-view profile-view ${profileTimelineOpen ? "personal-timeline-view" : ""} ${mobileTimeline ? `${activeSettings ? "" : "bg-card!"} px-0! pt-0! font-[family-name:var(--soco-font-sans)] text-foreground` : ""} ${isProfileDesktop && desktopProfileSettings ? "settings-workspace-open" : ""}`}
           >
             {isProfileDesktop && desktopProfileSettings && (
               <SettingsWorkspace
+                t={t}
                 privacy={privacy}
                 privacyLoading={privacyLoading}
                 privacyBusy={privacyBusy}
@@ -246,7 +275,7 @@ export default function ProfileSection({
                       setDesktopProfileSettings(false);
                       setProfileEditorOpen(true);
                     }}>
-                      <PencilLine size={16} aria-hidden="true" /> Chỉnh sửa hồ sơ
+                      <PencilLine size={16} aria-hidden="true" /> {t("settings.editProfile")}
                     </button>
                     {!isStandalone && (
                       <button type="button" className="settings-workspace-action" onClick={() => void installApp()}>
@@ -275,15 +304,15 @@ export default function ProfileSection({
                   <div className="settings-card">
                     <div className="settings-row">
                       <div>
-                        <strong>{isDesktopBuild ? "Thông báo Desktop" : t("profile.notifications")}</strong>
+                        <strong>{isDesktopBuild ? t("settings.desktopNotifications") : t("profile.notifications")}</strong>
                         <small>{isDesktopBuild
-                          ? "Nhận thông báo khi SocCo còn đang chạy."
+                          ? t("settings.desktopNotificationsHint")
                           : t("profile.notificationsHint")}</small>
                       </div>
                       <button type="button" role="switch"
                         className={"switch-button" + ((isDesktopBuild ? nativeNotifications.enabled : pushEnabled) ? " on" : "")}
                         aria-checked={isDesktopBuild ? nativeNotifications.enabled : pushEnabled}
-                        aria-label={isDesktopBuild ? "Thông báo Desktop" : t("profile.notifications")}
+                        aria-label={isDesktopBuild ? t("settings.desktopNotifications") : t("profile.notifications")}
                         disabled={!isDesktopBuild && pushBusy}
                         onClick={() => isDesktopBuild ? nativeNotifications.toggle() : void togglePush()}
                       ><span /></button>
@@ -351,16 +380,16 @@ export default function ProfileSection({
                 }
                 appearance={
                   <p className="settings-workspace-empty-note">
-                    Giao diện SocCo hiện sử dụng bộ màu sáng thống nhất trên web và desktop.
+                    {t("settings.appearanceNote")}
                   </p>
                 }
                 storage={
                   <div className="settings-workspace-account">
                     <p className="settings-workspace-empty-note">
-                      Bạn có thể quản lý ảnh, video và tệp đã chia sẻ trong từng cuộc trò chuyện.
+                      {t("settings.storageNote")}
                     </p>
                     <button type="button" className="settings-workspace-action" onClick={() => switchTab("chat")}>
-                      Mở tin nhắn
+                      {t("settings.openChat")}
                     </button>
                   </div>
                 }
@@ -398,7 +427,7 @@ export default function ProfileSection({
               className="hidden-media-input"
               type="file"
               accept="image/*"
-              aria-label="Chọn ảnh bìa"
+              aria-label={trUi("profile.selectCover")}
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
@@ -411,17 +440,15 @@ export default function ProfileSection({
                 <button
                   type="button"
                   onClick={closeProfileTimeline}
-                  aria-label="Quay lại hồ sơ"
+                  aria-label={trUi("profile.backProfile")}
                 >
                   <ArrowLeft size={20} />
                 </button>
-                <h2 ref={profileHeadingRef} tabIndex={-1}>
-                  Trang cá nhân
-                </h2>
+                <h2 ref={profileHeadingRef} tabIndex={-1}>{trUi("profile.profile")}</h2>
                 {mobileTimeline ? <button
                   type="button"
                   onClick={closeProfileTimeline}
-                  aria-label="Cài đặt"
+                  aria-label={trUi("common.settings")}
                 >
                   <Settings size={18} aria-hidden="true" />
                 </button> : <button
@@ -429,9 +456,26 @@ export default function ProfileSection({
                   onClick={() => setProfileEditorOpen(true)}
                 >
                   <Settings size={18} />
-                  <span>Chỉnh sửa</span>
+                  <span>{trUi("common.editLabel")}</span>
                 </button>}
               </header>
+            )}
+            {activeSettings ? (
+              <MobileProfileScreen title={activeSettings === "menu" ? trUi("profile.profileSettings") : editingProfile ? trUi("profile.editPersonal") : activeSettings === "privacy" ? trUi("profile.visibility") : trUi("contacts.blockedUsers")} onBack={backSettings} backDisabled={editingProfile && mobileEditor.saving}>
+                {activeSettings === "menu" && <MobileProfileMenu username={name} displayName={displayName} friendCount={friendCount} onEdit={() => openEdit(true)} onQr={onProfileQr} onPrivacy={() => setSettingsView("privacy")} onBlocked={() => { setSettingsView("blocked"); void loadBlockedUsers(); }} onSaved={() => { setSettingsView(null); onSavedPosts(); }} />}
+                {editingProfile && <MobileProfileEditor {...mobileEditor} onChangeAvatar={openAvatarPicker} onChangeCover={() => coverFileInputRef.current?.click()} />}
+                {activeSettings === "privacy" && <MobileProfilePrivacy privacy={privacy} loading={privacyLoading} busy={privacyBusy} error={privacyError} onRetry={() => setPrivacyRetry(value => value + 1)} onSave={savePrivacy} />}
+                {activeSettings === "blocked" && <section className="rounded-ui-lg bg-card p-ui-3"><BlockedUsersPanel blockedBusy={blockedBusy} blockedOpen={blockedOpen} setBlockedOpen={setBlockedOpen} loadBlockedUsers={loadBlockedUsers} blockedError={blockedError} blockedUsers={blockedUsers} unblockContact={unblockContact} />{blockedBusy && <p role="status">{trUi("common.loading")}</p>}</section>}
+              </MobileProfileScreen>
+            ) : <>
+            {mobileTimeline && (
+                <CoverHeader label={trUi("common.ui.profileNavigation")}
+                  leading={<CoverHeaderAction label={trUi("common.ui.accountMenu")} onClick={closeProfileTimeline}><Menu size={24} aria-hidden="true" /></CoverHeaderAction>}
+                >
+                  <CoverHeaderAction label="Chỉnh sửa trang cá nhân" onClick={() => openEdit(false)}><PencilLine size={24} aria-hidden="true" /></CoverHeaderAction>
+                  <CoverHeaderAction label={trUi("common.search")} asChild><Link to="/search"><Search size={24} aria-hidden="true" /></Link></CoverHeaderAction>
+                  <CoverHeaderAction label="Cài đặt trang cá nhân" onClick={() => setSettingsView("menu")}><Ellipsis size={25} className="rounded-full border-2 border-current p-0.5" aria-hidden="true" /></CoverHeaderAction>
+                </CoverHeader>
             )}
             <ProfileHero username={name}
               compact={!profileTimelineOpen && !isProfileDesktop}
@@ -443,12 +487,12 @@ export default function ProfileSection({
               friendCount={friendCount}
               coverUrl={profileMedia?.coverSet ? profileAssetUrl(name, "cover", profileMedia.updatedAt) : undefined}
               fallbackCoverTone={isProfileDesktop ? undefined : avatarTone(displayName)}
-              coverAction={<button type="button" className={mobileTimeline ? "absolute right-4 bottom-9 z-20 grid size-control-touch place-items-center rounded-ui-md border-0 bg-black/60 text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" : "profile-page-cover-action"}
+              coverAction={<><button type="button" className={mobileTimeline ? "absolute right-4 bottom-9 z-20 grid size-control-touch place-items-center rounded-ui-md border-0 bg-black/60 text-white disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" : "profile-page-cover-action"}
                 aria-label={coverLabel} title={coverLabel}
                 disabled={profileBusy !== null || mediaUploading === "profile"}
                 onClick={() => coverFileInputRef.current?.click()}>
                 {mobileTimeline ? <Camera size={19} aria-hidden="true" /> : <><UiIcon name="photo" size={17} />{coverLabel}</>}
-              </button>}
+              </button></>}
               note={<ProfileNote key={session.sessionId + ":profile-note"} username={name} displayName={displayName} owner request={apiFetch} />}
               avatar={<ProfileAvatarMenu username={name} displayName={displayName}
                   avatarClassName={mobileTimeline ? "size-full rounded-full text-5xl font-bold [&>.presence-dot]:right-auto! [&>.presence-dot]:left-2!" : "profile-page-avatar"} cameraBadge={mobileTimeline} avatarSet={Boolean(profileMedia?.avatarSet)}
@@ -457,11 +501,9 @@ export default function ProfileSection({
               actions={mobileTimeline ? (
                 <>
                   <Button size="lg" className="min-h-control-touch min-w-0 gap-ui-1 whitespace-normal rounded-ui-md! px-ui-2 text-[14px]! font-bold! text-white! bg-primary!" onClick={onCreateStory}>
-                    <Plus size={17} aria-hidden="true" />Tạo tin
-                  </Button>
-                  <Button size="lg" variant="secondary" className="min-h-control-touch min-w-0 gap-ui-1 whitespace-normal rounded-ui-md! px-ui-2 text-[14px]! font-bold! text-foreground! bg-secondary!" aria-pressed={editSelected} onClick={() => setTimelineView("edit")}>
-                    <PencilLine size={17} aria-hidden="true" />Chỉnh sửa hồ sơ
-                  </Button>
+                    <Plus size={17} aria-hidden="true" />{trUi("feed.createStoryAlt")}</Button>
+                  <Button size="lg" variant="secondary" className="min-h-control-touch min-w-0 gap-ui-1 whitespace-normal rounded-ui-md! px-ui-2 text-[14px]! font-bold! text-foreground! bg-secondary!" onClick={() => openEdit(false)}>
+                    <PencilLine size={17} aria-hidden="true" />{trUi("profile.editProfile")}</Button>
                 </>
               ) : !profileTimelineOpen && (
                 <>
@@ -469,65 +511,64 @@ export default function ProfileSection({
                     {session.user.email}
                   </small>
                   <Button ref={profileIdentityRef} variant="ghost" size="lg" className="gap-1 px-2 text-primary"
-                    aria-label="Mở trang cá nhân" onClick={() => {
+                    aria-label={trUi("profile.openProfile")} onClick={() => {
                       setTimelineView("all");
                       setProfileTimelineOpen(true);
                       setGlobalSearch("");
-                    }}>
-                    Xem trang cá nhân <ChevronRight size={16} aria-hidden="true" />
+                    }}>{trUi("profile.viewProfile") + ' '}<ChevronRight size={16} aria-hidden="true" />
                   </Button>
                 </>
               )} />
 
+            {!profileTimelineOpen && !isProfileDesktop && <div className="grid min-w-0 gap-ui-6 px-ui-4 py-ui-3">
+              <ProfileFriendsPreview friends={profileFriends.friends} loading={profileFriends.loading} error={profileFriends.error}
+                onRetry={() => void profileFriends.reload()} onViewFriend={onViewFriend} onViewAll={() => switchTab("contacts")} />
+            </div>}
+
             {mobileTimeline && (
-              <div className="flex w-full shrink-0 flex-wrap gap-ui-2 px-ui-4 py-ui-2 box-border" role="group" aria-label="Nội dung trang cá nhân">
+              <div className="sticky top-[var(--cover-header-offset)] z-20 flex w-full shrink-0 flex-wrap gap-ui-2 bg-card px-ui-4 py-ui-2 box-border" style={{ "--cover-header-offset": COVER_HEADER_OFFSET } as CSSProperties} role="group" aria-label={trUi("profile.profileContent")}>
                 <Button size="lg" variant={timelineView === "all" ? "secondary" : "ghost"}
                   className="min-h-control-touch rounded-full! text-[14px]! font-semibold! text-foreground! aria-pressed:bg-[#e2ecff]! aria-pressed:font-bold! aria-pressed:text-primary!"
-                  aria-pressed={timelineView === "all"} onClick={() => setTimelineView("all")}>Tất cả</Button>
-                <Button size="lg" variant={timelineView === "media" ? "secondary" : "ghost"}
-                  className="min-h-control-touch rounded-full! text-[14px]! font-semibold! text-foreground! aria-pressed:bg-[#e2ecff]! aria-pressed:font-bold! aria-pressed:text-primary!"
-                  aria-pressed={timelineView === "media"} onClick={() => setTimelineView("media")}>Ảnh &amp; video</Button>
-                <Button variant="ghost" size="icon" className="ml-auto size-control-touch rounded-full! text-muted-foreground!" aria-label="Cài đặt" onClick={closeProfileTimeline}><Settings size={20} aria-hidden="true" /></Button>
+                  aria-pressed={timelineView === "all"} onClick={() => setTimelineView("all")}>{trUi("discover.posts")}</Button>
+                {(["image", "video"] as const).map(kind => (
+                  <Button key={kind} size="lg" variant={timelineView === kind ? "secondary" : "ghost"}
+                    className="min-h-control-touch rounded-full! text-[14px]! font-semibold! text-foreground! aria-pressed:bg-primary/10! aria-pressed:text-primary!"
+                    aria-pressed={timelineView === kind} onClick={() => setTimelineView(kind)}>{trUi(kind === "image" ? "common.photos" : "common.ui.video")}</Button>
+                ))}
+                <Button variant="ghost" size="icon" className="ml-auto size-control-touch rounded-full! text-muted-foreground!" aria-label={trUi("common.settings")} onClick={closeProfileTimeline}><Settings size={20} aria-hidden="true" /></Button>
               </div>
             )}
 
-            {editSelected ? (
-              <section className="personal-timeline-content profile-mobile-edit-panel w-full! px-ui-4!" aria-label="Chỉnh sửa hồ sơ">
-                {profileIdentityForm}
-                <section className="settings-card profile-field-permissions" aria-label="Quyền trường thông tin">
-                  <h3>Quyền trường thông tin</h3>
-                  {profilePrivacyControls}
-                </section>
-              </section>
-            ) : mediaSelected ? (
-              <section className="personal-timeline-content profile-mobile-media w-full! px-ui-4!" aria-label="Ảnh và video">
+            {mediaSelected ? (
+              <section className="personal-timeline-content profile-mobile-media w-full! px-ui-4!" aria-label={trUi(timelineView === "image" ? "common.photos" : "common.ui.video")}>
                 {profilePostsError && <p role="alert">{profilePostsError}{" "}
-                  <Button variant="outline" onClick={() => void loadProfilePosts(false, true)}>Thử lại</Button></p>}
+                  <Button variant="outline" onClick={() => void loadProfilePosts(false, true)}>{trUi("common.retry")}</Button></p>}
                 <ProfileMediaGallery
                   items={profilePosts.flatMap(post => (post.attachments ?? []).flatMap((attachment, index) =>
-                    attachment.kind === "image" || attachment.kind === "video" ? [{ postId: post.id, attachment, index }] : [],
+                    attachment.kind === timelineView && attachment.url ? [{ postId: post.id, attachment, index }] : [],
                   ))}
-                  emptyText="Chưa có ảnh hoặc video trong các bài viết đã tải."
+                  emptyText={trUi(timelineView === "image" ? "profile.noLoadedPhotos" : "profile.noLoadedVideos")}
                   postsBusy={profilePostsBusy} onOpenPost={onOpenPost} onCreatePost={() => setProfileComposerOpen(true)} />
                 {profileHasMore && <Button variant="outline" disabled={profilePostsBusy}
-                  onClick={() => void loadProfilePosts(true)}>Xem thêm từ bài viết cũ</Button>}
+                  onClick={() => void loadProfilePosts(true)}>{trUi("profile.olderPosts")}</Button>}
               </section>
             ) : profileTimelineOpen ? (
               <section
                 className={mobileTimeline ? "personal-timeline-content w-full! max-w-none! px-ui-4! pt-ui-3!" : "personal-timeline-content"}
-                aria-label="Dòng thời gian cá nhân"
+                aria-label={trUi("common.ui.personalTimeline")}
               >
                 <div className={mobileTimeline ? "grid min-w-0 gap-ui-6 pb-ui-4" : "profile-page-aside"}>
                   <ProfileDetailsCard username={name} bio={mobileTimeline ? undefined : profileMedia?.bio} city={profileMedia?.city}
                     workplace={profileMedia?.workplace} school={profileMedia?.school} iconEdit={mobileTimeline}
-                    hasPrivateEmail={Boolean(session.user.email)} onEdit={() => mobileTimeline ? setTimelineView("edit") : setProfileEditorOpen(true)} />
-                  {mobileTimeline && <ProfileFriendsPreview friends={friends} onViewFriend={onViewFriend} onViewAll={() => switchTab("contacts")} />}
+                    hasPrivateEmail={Boolean(session.user.email)} onEdit={() => mobileTimeline ? openEdit(false) : setProfileEditorOpen(true)} />
+                  {mobileTimeline && <ProfileFriendsPreview friends={profileFriends.friends} loading={profileFriends.loading} error={profileFriends.error}
+                    onRetry={() => void profileFriends.reload()} onViewFriend={onViewFriend} onViewAll={() => switchTab("contacts")} />}
                   <StoryHighlights key={session.sessionId + ":" + name} request={apiFetch} username={name} className={mobileTimeline ? undefined : "profile-page-about"} owner mobileProfile={mobileTimeline} />
                 </div>
                 {mobileTimeline ? (
                   <div className="-mx-4! w-[calc(100%+32px)]! max-w-none! min-w-0">
                   <PostComposerLauncher flushOnMobile username={name} displayName={displayName}
-                    prompt={postText.trim() ? "Tiếp tục bài viết của bạn..." : "Bạn đang nghĩ gì?"}
+                    hasDraft={Boolean(postText.trim())}
                     onCreatePost={() => setProfileComposerOpen(true)} onCreateMediaPost={onCreateMediaPost}
                     onCreateStory={onCreateStory} onCheckIn={onCheckIn} pending={!!pendingPost || mediaUploading === "feed"} storyBusy={storyBusy} />
                   </div>
@@ -546,13 +587,13 @@ export default function ProfileSection({
                     onClick={() => setProfileComposerOpen(true)}
                   >
                     {postText.trim()
-                      ? "Tiếp tục bản nháp của bạn..."
-                      : "Bạn đang nghĩ gì?"}
+                      ? trUi("profile.continueDraft")
+                      : trUi("feed.whatThinking")}
                   </button>
                   <button
                     type="button"
                     className="profile-post-photo"
-                    aria-label="Tạo bài viết có ảnh hoặc video"
+                    aria-label={trUi("common.ui.createMediaPost")}
                     onClick={() => setProfileComposerOpen(true)}
                   >
                     <Images size={23} />
@@ -561,10 +602,10 @@ export default function ProfileSection({
                 )}
                 {!mobileTimeline && (
                 <div className="personal-timeline-label">
-                  <h2>Dòng thời gian</h2>
+                  <h2>{trUi("profile.timeline")}</h2>
                   <button
                     type="button"
-                    aria-label="Tải lại dòng thời gian"
+                    aria-label={trUi("common.ui.reloadTimeline")}
                     disabled={profilePostsBusy || !!pendingPost}
                     onClick={() => void loadProfilePosts(false, true)}
                   >
@@ -581,9 +622,7 @@ export default function ProfileSection({
                       onClick={() =>
                         void loadProfilePosts(profilePosts.length > 0, true)
                       }
-                    >
-                      Thử lại
-                    </button>
+                    >{trUi("common.retry")}</button>
                   </div>
                 )}
 
@@ -613,14 +652,12 @@ export default function ProfileSection({
                   profilePosts.length === 0 &&
                   !pendingPost && (
                     <SocoEmptyState
-                      title="Chưa có bài viết nào"
-                      description="Chia sẻ khoảnh khắc đầu tiên lên trang cá nhân của bạn."
+                      title={trUi("common.ui.noProfilePosts")}
+                      description={trUi("common.ui.firstProfileMoment")}
                       action={
                         <SocoTextAction
                           onClick={() => setProfileComposerOpen(true)}
-                        >
-                          Đăng bài đầu tiên
-                        </SocoTextAction>
+                        >{trUi("feed.firstPost")}</SocoTextAction>
                       }
                     />
                   )}
@@ -630,9 +667,7 @@ export default function ProfileSection({
                     className="soco-load-more soco-feed-load-more"
                     disabled={profilePostsBusy || !!pendingPost}
                     onClick={() => void loadProfilePosts(true)}
-                  >
-                    Xem bài viết cũ hơn
-                  </button>
+                  >{trUi("profile.olderPosts")}</button>
                 )}
               </section>
             ) : (
@@ -640,10 +675,9 @@ export default function ProfileSection({
                 {isProfileDesktop && desktopProfileSettings ? (
                   <section className="profile-editor-settings-entry">
                     <div>
-                      <strong>Thông tin hồ sơ</strong>
+                      <strong>{trUi("profile.profileInfo")}</strong>
                       <p>
-                        Thay đổi tên, tên người dùng, tiểu sử, thành phố và ảnh
-                        hồ sơ trong trang chỉnh sửa.
+                        {trUi("profile.profileInfoHint")}
                       </p>
                     </div>
                     <button
@@ -652,16 +686,14 @@ export default function ProfileSection({
                         setDesktopProfileSettings(false);
                         setProfileEditorOpen(true);
                       }}
-                    >
-                      Chỉnh sửa hồ sơ
-                    </button>
+                    >{trUi("profile.editProfile")}</button>
                   </section>
                 ) : (
                   profileIdentityForm
                 )}
 
                 <div className="soco-profile-section-label">
-                  TÙY CHỌN & CÀI ĐẶT
+                  {trUi("profile.optionsSettings")}
                 </div>
                 <section className="settings-card">
                   {profilePrivacyControls}
@@ -716,12 +748,12 @@ export default function ProfileSection({
                     <div>
                       <strong>
                         {isDesktopBuild
-                          ? "Thông báo Desktop"
+                          ? t("settings.desktopNotifications")
                           : t("profile.notifications")}
                       </strong>
                       <small>
                         {isDesktopBuild
-                          ? "Ẩn nội dung và tên người gửi. Nhận khi SocCO còn chạy; thoát hẳn sẽ dừng thông báo."
+                          ? trUi("profile.desktopNotificationPrivacy")
                           : t("profile.notificationsHint")}
                       </small>
                     </div>
@@ -740,8 +772,8 @@ export default function ProfileSection({
                             ? nativeNotifications.enabled
                             : pushEnabled
                         )
-                          ? "Tắt thông báo"
-                          : "Bật thông báo"
+                          ? trUi("chat.mute")
+                          : trUi("common.enableNotice")
                       }
                       role="switch"
                       aria-checked={
@@ -929,7 +961,7 @@ export default function ProfileSection({
                     {translationSettingsSearch && (
                       <button
                         type="button"
-                        aria-label="Xóa tìm kiếm"
+                        aria-label={t("common.clearSearch")}
                         onClick={() => setTranslationSettingsSearch("")}
                       >
                         ×
@@ -1015,34 +1047,13 @@ export default function ProfileSection({
                     {localeSearch && (
                       <button
                         type="button"
-                        aria-label="Xóa tìm kiếm"
+                        aria-label={t("common.clearSearch")}
                         onClick={() => setLocaleSearch("")}
                       >
                         ×
                       </button>
                     )}
                   </label>
-
-                  {!localeSearch && (
-                    <button
-                      type="button"
-                      className={`locale-option locale-auto-option ${appLocale === "auto" ? "active" : ""}`}
-                      onClick={() => void changeAppLocale("auto")}
-                    >
-                      <span className="locale-option-flag" aria-hidden="true">
-                        ⚙️
-                      </span>
-                      <span className="locale-option-copy">
-                        <strong>{t("locale.device")}</strong>
-                        <small>{t("locale.deviceHint")}</small>
-                        <em>
-                          {selectedAppLanguage?.flag}{" "}
-                          {selectedAppLanguage?.localizedLanguage}
-                        </em>
-                      </span>
-                      {appLocale === "auto" && <i aria-hidden="true">✓</i>}
-                    </button>
-                  )}
 
                   <div className="locale-picker-list">
                     {visibleLocaleOptions.map((language) => (
@@ -1082,6 +1093,7 @@ export default function ProfileSection({
                 </section>
               </div>
             )}
+            </>}
           </div>
   );
 }

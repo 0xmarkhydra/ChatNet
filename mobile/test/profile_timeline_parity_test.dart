@@ -20,7 +20,7 @@ void main() {
     final api = DemoApi();
     await openProfile(tester, api);
     expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
-    for (final section in ['posts', 'media', 'about', 'friends']) {
+    for (final section in ['posts', 'about', 'friends', 'image', 'video']) {
       expect(find.byKey(ValueKey('profile-tab-$section')), findsOneWidget);
     }
     await tester.tap(find.byKey(const ValueKey('profile-tab-about')));
@@ -55,7 +55,7 @@ void main() {
     });
     await openProfile(tester, api);
     expect(find.byKey(const ValueKey('profile-post-200')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('profile-tab-media')));
+    await tester.tap(find.byKey(const ValueKey('profile-tab-image')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('profile-media-grid')), findsOneWidget);
   });
@@ -69,8 +69,14 @@ void main() {
     await tester.pumpAndSettle();
     final open = find.byKey(const ValueKey('profile-open-contacts'));
     await tester.ensureVisible(open);
+    await tester.pumpAndSettle();
+    expect(open.hitTestable(), findsOneWidget);
     await tester.tap(open);
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('profile-timeline')).hitTestable(),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
   });
 }

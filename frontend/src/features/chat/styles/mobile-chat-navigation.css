@@ -10,7 +10,7 @@
 @property --chatnet-picker-rail-width {
   syntax: '<length-percentage>';
   inherits: true;
-  initial-value: 56px;
+  initial-value: 70px;
 }
 @media (max-width: 760px) {
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.mobile-conversation-rail-visible {
@@ -18,11 +18,13 @@
     width: 100%;
     min-width: 0;
     overflow: hidden;
-    --chatnet-picker-rail-width: 56px;
-    --chatnet-picker-compact-width: 56px;
+    --chatnet-picker-rail-width: 70px;
+    --chatnet-picker-compact-width: 70px;
     /* No start delay: a reverse tap continues from the current frame without
        a brief pause at the divider. */
-    transition: --chatnet-picker-rail-width 380ms cubic-bezier(.4, 0, .2, 1);
+    transition: none;
+    --split-duration: 260ms;
+    --split-ease: cubic-bezier(.22,1,.36,1);
   }
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.mobile-conversation-rail-visible.mobile-rail-list-view,
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.mobile-conversation-rail-visible.mobile-rail-picker-view.avatar-rail-expanded {
@@ -150,8 +152,8 @@
 
 @media (max-width: 350px) {
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.mobile-conversation-rail-visible.mobile-rail-picker-view {
-    --chatnet-picker-rail-width: 52px;
-    --chatnet-picker-compact-width: 52px;
+    --chatnet-picker-rail-width: 70px;
+    --chatnet-picker-compact-width: 70px;
   }
 }
 
@@ -290,4 +292,57 @@
   .modern-shell.app-layout .social-chat-layout.mobile-conversation-rail-visible > .conversation-avatar-rail {
     transition: none !important;
   }
+}
+/* Keep the full avatar and compact channel layouts stable while sliding. */
+@media (max-width: 760px) {
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view { grid-template-columns: minmax(0,1fr) !important; --split-travel: calc(100% - var(--chatnet-picker-compact-width)); }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view > .conversation-avatar-rail { clip-path: inset(0 var(--split-travel) 0 0); transition: clip-path var(--split-duration) var(--split-ease) !important; }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view  > .group-channel-sidebar { grid-column: 1 / -1 !important; grid-row: 1 !important; position: absolute !important; inset: 0 0 0 var(--chatnet-picker-compact-width) !important; width: var(--split-travel) !important; max-width: var(--split-travel) !important; transform: translate3d(0,0,0) !important; clip-path: inset(0 0 0 0); transition: transform var(--split-duration) var(--split-ease), clip-path var(--split-duration) var(--split-ease) !important; }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view::after { left: calc(var(--chatnet-picker-compact-width) - 1px); transform: translate3d(0,0,0); transition: transform var(--split-duration) var(--split-ease); display: none; }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view[data-split-expanded="true"] { --split-duration: 220ms; }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view[data-split-expanded="true"] > .conversation-avatar-rail { clip-path: inset(0 0 0 0); }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view[data-split-expanded="true"] > .group-channel-sidebar { transform: translate3d(100%,0,0) !important; clip-path: inset(0 100% 0 0); pointer-events: none !important; }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view[data-split-priming="true"] > :is(.conversation-avatar-rail,.group-channel-sidebar) { transition: none !important; }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view > :is(.conversation-avatar-rail,.group-channel-sidebar) { transition: none !important; }
+}
+
+/* Topic screen shares a header across both mobile panes. The header is
+   portaled outside the animated/clipped pane, so back stays accessible. */
+.mobile-topic-header-slot { display: none; }
+@media (max-width: 760px) {
+  .modern-shell.app-layout:has(.mobile-rail-picker-view) > .chatnet-appbar { display: none !important; }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view {
+    --topic-header-height: 60px;
+    --chatnet-picker-compact-width: 70px;
+    --chatnet-picker-rail-width: 70px;
+  }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view > .conversation-avatar-rail {
+    padding-top: var(--topic-header-height) !important;
+    background: #f6f6f6 !important;
+  }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view > .group-channel-sidebar {
+    padding-top: var(--topic-header-height) !important;
+    border: 0 !important;
+    border-left: 1px solid #e5e5e5 !important;
+    background: var(--soco-surface);
+  }
+  .modern-shell.app-layout .mobile-rail-picker-view .desktop-topic-header { display: none; }
+  .modern-shell.app-layout .mobile-rail-picker-view > .mobile-topic-header-slot {
+    display: block; position: absolute; inset: 0 0 auto; height: var(--topic-header-height); z-index: 60;
+  }
+  .modern-shell.app-layout .mobile-topic-header-slot > .chat-topic-header {
+    height: 100%; box-sizing: border-box;
+  }
+  .modern-shell.app-layout .mobile-rail-picker-view > .conversation-avatar-rail .conversation-avatar-rail-item {
+    flex-basis: 68px !important; height: 68px !important; min-height: 68px !important;
+  }
+  .modern-shell.app-layout .mobile-rail-picker-view[data-split-expanded="false"] .conversation-avatar-rail-item {
+    width: 70px !important; padding: 0 10px !important; justify-content: center;
+  }
+  .modern-shell.app-layout .mobile-rail-picker-view[data-split-expanded="false"] .conversation-avatar-rail-item :is(.conversation-avatar-rail-meta,.conversation-avatar-rail-count,.conversation-rail-compact-status,.conversation-avatar-rail-selected-check) { display: none !important; }
+  .modern-shell.app-layout .mobile-rail-picker-view .conversation-avatar-rail-top,
+  .modern-shell.app-layout .mobile-rail-picker-view .conversation-avatar-rail-divider { display: none !important; }
+  .modern-shell.app-layout .mobile-rail-picker-view .chat-topic-create-footer { margin-bottom: 84px; }
 }

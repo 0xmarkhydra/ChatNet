@@ -238,10 +238,15 @@ void main() {
       final finish = tester.getCenter(indicator).dx;
       expect(selected, SocoTab.feed);
       expect(mid, greaterThan(start));
-      // The PWA-style elastic bubble may briefly overshoot the destination.
-      // Check that the midpoint stays close and the final target is correct.
-      expect(mid, lessThan(finish + 25));
-      expect(finish, greaterThan(start));
+      // The gentle glide must never overshoot the destination.
+      expect(mid, lessThan(finish));
+      final feed = tester.getRect(find.byKey(const ValueKey('nav-feed')));
+      final profile = tester.getRect(find.byKey(const ValueKey('nav-profile')));
+      expect(profile.left - feed.right, closeTo(4, .01));
+      final pill = tester.getRect(indicator);
+      expect(pill.center.dx, closeTo(feed.center.dx, .01));
+      expect(pill.width, closeTo(feed.width - 4, .01));
+      expect(pill.height, closeTo(feed.height - 2, .01));
       expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     },
   );

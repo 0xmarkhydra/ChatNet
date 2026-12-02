@@ -1,3 +1,4 @@
+import { useUiTranslation, useUiLocale } from '@/shared/i18n/locale'
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   BookmarkPlus, ChevronLeft, ChevronRight, Flag, LockKeyhole, MessageCircle,
@@ -15,7 +16,7 @@ import StoryActivity from './StoryActivity'
 import StoryHighlightEditor from './StoryHighlightEditor'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { useLatest } from '../../../shared/hooks/useLatest'
-import '../styles/story-text.css'
+import { bindStoryVideoProgress } from '../lib/storyVideoProgress'
 
 type Props = {
   activeStory: Story
@@ -37,6 +38,14 @@ type Props = {
 const STORY_DURATION = 7000
 
 export default function StoryViewer(props: Props) {
+  const trUi = useUiTranslation()
+  const locale = useUiLocale()
+  const [now, setNow] = useState(Date.now)
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 60_000)
+    return () => window.clearInterval(timer)
+  }, [])
+
   const { activeStory, stories, setActiveStoryId } = props
   const highlight = props.mode === 'highlight' ? props : null
   const feed = props.mode === 'highlight' ? null : props
@@ -44,7 +53,6 @@ export default function StoryViewer(props: Props) {
   const authorLabel = userLabel(activeStory.authorDisplayName, activeStory.author)
   const [paused, setPaused] = useScopedState(activeStory.id, false)
   const [muted, setMuted] = useState(true)
-  const [videoProgress, setVideoProgress] = useScopedState(activeStory.id, 0)
   const [imageProgress, setImageProgress] = useScopedState(activeStory.id, 0)
   const [reply, setReply] = useScopedState(activeStory.id, '')
   const [replySending, setReplySending] = useScopedState(activeStory.id, false)
@@ -56,6 +64,7 @@ export default function StoryViewer(props: Props) {
   const replySequence = useRef(0)
   const activeStoryId = useLatest(activeStory.id)
   const videoRef = useRef<HTMLVideoElement>(null)
+  const videoProgressRef = useRef<HTMLSpanElement>(null)
   const dialogRef = useRef<HTMLDivElement>(null)
   const replyInputRef = useRef<HTMLInputElement>(null)
   const optionsButtonRef = useRef<HTMLButtonElement>(null)
@@ -112,6 +121,12 @@ export default function StoryViewer(props: Props) {
       imageElapsedRef.current = Math.min(duration, imageElapsedRef.current + performance.now() - started)
     }
   }, [activeStory.id, duration, isVideo, paused, menuOpen, replySending, activityOpen, nextId, setActiveStoryId, setImageProgress])
+
+  useEffect(() => {
+    const video = videoRef.current
+    const bar = videoProgressRef.current
+    if (isVideo && video && bar) return bindStoryVideoProgress(video, bar)
+  }, [activeStory.id, isVideo, attachment?.url])
 
   useEffect(() => {
     if (!isVideo || !videoRef.current) return
@@ -193,7 +208,7 @@ export default function StoryViewer(props: Props) {
   return (
     <div
       data-slot="story-viewer"
-      className="fixed inset-0 z-350 bg-[#0b1220] text-white"
+      className="fixed inset-0 z-350 bg-story-canvas text-white"
       role="dialog"
       aria-modal="true"
       aria-label={'Khoảnh khắc của ' + authorLabel}
@@ -207,9 +222,9 @@ export default function StoryViewer(props: Props) {
         onMouseDown={(event) => {
           if (event.target === event.currentTarget) setActiveStoryId(null)
         }}>
-        <aside className="hidden min-h-0 flex-col gap-ui-3 rounded-ui-lg bg-white/6 p-ui-3 lg:flex" aria-label="Danh sách người đăng Story">
+        <aside className="hidden min-h-0 flex-col gap-ui-3 rounded-ui-lg bg-white/6 p-ui-3 lg:flex" aria-label={trUi("common.ui.storyAuthors")}>
           <header className="px-ui-2">
-            <h2 className="m-0 text-ui-section font-bold">{highlight ? 'Tin nổi bật' : 'Khoảnh khắc mới'}</h2>
+            <h2 className="m-0 text-ui-section font-bold">{highlight ? trUi("feed.highlights") : 'Khoảnh khắc mới'}</h2>
             <p className="m-0 mt-ui-1 text-ui-label text-white/70">{highlight ? stories.length + ' tin trên hồ sơ' : groups.length + ' người vừa đăng tin'}</p>
           </header>
           <div className="grid min-h-0 content-start gap-ui-1 overflow-y-auto">
@@ -223,11 +238,11 @@ export default function StoryViewer(props: Props) {
                   aria-current={active ? 'true' : undefined}
                   onClick={() => setActiveStoryId(active ? activeStory.id : items[0].id)}>
                   <span className={'grid size-12 flex-none place-items-center overflow-hidden rounded-full p-0.75 ' + (active ? 'bg-(image:--soco-gradient)' : 'bg-white/30')}>
-                    <UserAvatar username={latest.author} name={label} className="avatar box-border size-full! rounded-full! shadow-none! border-2 border-[#0b1220] text-ui-label font-bold" />
+                    <UserAvatar storyStatus="none" username={latest.author} name={label} className="box-border size-full border-2 border-story-canvas text-ui-label font-black" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <strong className="block truncate text-ui-body">{label}</strong>
-                    <small className="block text-ui-caption text-white/70">{relativeStoryTime(latest.createdAt, 'Vừa đăng')}</small>
+                    <small className="block text-ui-caption text-white/70">{relativeStoryTime(latest.createdAt, trUi('feed.justPosted'), now, locale)}</small>
                   </span>
                   {items.length > 1 && <span className="grid min-w-6 flex-none place-items-center rounded-full bg-white/20 px-ui-1 text-ui-caption font-bold">{items.length}</span>}
                 </button>
@@ -240,18 +255,14 @@ export default function StoryViewer(props: Props) {
           aria-label={'Đang xem Story của ' + authorLabel}>
           <div data-slot="story-media" className="absolute inset-0 z-0 grid place-items-center">
             {!attachment ? (
-              <div className="story-screen-text" data-story-background={activeStory.background ?? 'berry'}>
-                <p tabIndex={0} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>{activeStory.text}</p>
+              <div className="story-screen-text box-border grid size-full place-items-center px-[clamp(3rem,12%,5rem)] py-[clamp(3.75rem,16dvh,7rem)] text-center text-[length:clamp(1.15rem,3vw,1.9rem)] leading-[1.35] font-bold text-white story-narrow:px-[3.1rem] story-narrow:py-[clamp(3.75rem,13dvh,5.5rem)]"
+                data-story-background={activeStory.background ?? 'berry'}>
+                <p className="m-0 max-h-full min-h-0 w-full overflow-auto wrap-anywhere whitespace-pre-wrap" tabIndex={0} onFocus={() => setPaused(true)} onBlur={() => setPaused(false)}>{activeStory.text}</p>
               </div>
             ) : isVideo ? (
               <video key={activeStory.id} ref={videoRef} src={attachment.url} className="size-full object-contain"
                 autoPlay muted={muted} playsInline
                 onEnded={() => setActiveStoryId(nextId)}
-                onTimeUpdate={(event) => {
-                  const media = event.currentTarget
-                  setVideoProgress(Number.isFinite(media.duration) && media.duration > 0
-                    ? Math.min(100, media.currentTime / media.duration * 100) : 0)
-                }}
                 aria-label={attachment.name}
               />
             ) : (
@@ -262,13 +273,13 @@ export default function StoryViewer(props: Props) {
           <span aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-0 z-1 h-40 bg-linear-to-t from-black/60 to-transparent" />
 
           {previousId !== null && (
-            <button type="button" aria-label="Story trước" onClick={() => setActiveStoryId(previousId)}
+            <button type="button" aria-label={trUi("common.ui.previousStory")} onClick={() => setActiveStoryId(previousId)}
               className="group absolute inset-y-24 left-0 z-2 flex w-1/3 cursor-pointer items-center justify-start border-0 bg-transparent pl-ui-3 text-white">
               <ChevronLeft size={32} aria-hidden="true" className="hidden rounded-full bg-black/40 p-ui-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 lg:block" />
             </button>
           )}
           {nextId !== null && (
-            <button type="button" aria-label="Story tiếp theo" onClick={() => setActiveStoryId(nextId)}
+            <button type="button" aria-label={trUi("common.ui.nextStory")} onClick={() => setActiveStoryId(nextId)}
               className="group absolute inset-y-24 right-0 z-2 flex w-1/3 cursor-pointer items-center justify-end border-0 bg-transparent pr-ui-3 text-white">
               <ChevronRight size={32} aria-hidden="true" className="hidden rounded-full bg-black/40 p-ui-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 lg:block" />
             </button>
@@ -279,8 +290,12 @@ export default function StoryViewer(props: Props) {
               aria-label={'Tin ' + (authorIndex + 1) + ' trên ' + authorStories.length}>
               {authorStories.map((story, index) => (
                 <span key={story.id} className="h-0.75 flex-1 overflow-hidden rounded-full bg-white/40">
-                  <span className="block h-full bg-white"
-                    style={{ width: index < authorIndex ? '100%' : index === authorIndex ? (isVideo ? videoProgress : imageProgress) + '%' : '0%' }} />
+                  {isVideo && index === authorIndex ? (
+                    <span key="video" ref={videoProgressRef} className="block h-full w-full origin-left bg-white [transform:scaleX(0)]" />
+                  ) : (
+                    <span key="static" className="block h-full bg-white"
+                      style={{ width: index < authorIndex ? '100%' : index === authorIndex ? imageProgress + '%' : '0%' }} />
+                  )}
                 </span>
               ))}
             </div>
@@ -288,38 +303,38 @@ export default function StoryViewer(props: Props) {
               {feed ? (
                 <button type="button" className="flex min-w-0 flex-1 cursor-pointer items-center gap-ui-2 border-0 bg-transparent p-0 text-left text-white"
                   onClick={() => feed.onProfile(activeStory.author)} title={'Xem hồ sơ ' + authorLabel}>
-                  <UserAvatar username={activeStory.author} name={authorLabel} className="avatar size-10 flex-none rounded-full border-2 border-white text-ui-label font-bold" />
+                  <UserAvatar storyStatus="none" username={activeStory.author} name={authorLabel} className="size-10.5 flex-none border-2 border-white text-ui-label font-black" />
                   <span className="min-w-0">
                     <strong className="block truncate text-ui-subtitle [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">{authorLabel}</strong>
-                    <time dateTime={activeStory.createdAt} className="block text-ui-caption text-white/85">{relativeStoryTime(activeStory.createdAt, 'Vừa đăng')}</time>
+                    <time dateTime={activeStory.createdAt} className="block text-ui-caption text-white/85">{relativeStoryTime(activeStory.createdAt, trUi('feed.justPosted'), now, locale)}</time>
                   </span>
                 </button>
               ) : (
                 <span className="flex min-w-0 flex-1 items-center gap-ui-2">
-                  <UserAvatar username={activeStory.author} name={authorLabel} className="avatar size-10 flex-none rounded-full border-2 border-white text-ui-label font-bold" />
+                  <UserAvatar storyStatus="none" username={activeStory.author} name={authorLabel} className="size-10.5 flex-none border-2 border-white text-ui-label font-black" />
                   <span className="min-w-0">
                     <strong className="block truncate text-ui-subtitle [text-shadow:0_1px_3px_rgba(0,0,0,.5)]">{authorLabel}</strong>
-                    <time dateTime={activeStory.createdAt} className="block text-ui-caption text-white/85">{relativeStoryTime(activeStory.createdAt, 'Vừa đăng')}</time>
+                    <time dateTime={activeStory.createdAt} className="block text-ui-caption text-white/85">{relativeStoryTime(activeStory.createdAt, trUi('feed.justPosted'), now, locale)}</time>
                   </span>
                 </span>
               )}
-              <button type="button" className={iconButton} title={paused ? 'Tiếp tục' : 'Tạm dừng'}
-                aria-label={paused ? 'Tiếp tục Story' : 'Tạm dừng Story'} onClick={() => setPaused((v) => !v)}>
+              <button type="button" className={iconButton} title={paused ? trUi("common.next") : trUi("common.ui.pause")}
+                aria-label={paused ? trUi("common.ui.resumeStory") : trUi("common.ui.pauseStory")} onClick={() => setPaused((v) => !v)}>
                 {paused ? <Play size={20} aria-hidden="true" /> : <Pause size={20} aria-hidden="true" />}
               </button>
               {isVideo && (
-                <button type="button" className={iconButton} aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'} onClick={() => setMuted((v) => !v)}>
+                <button type="button" className={iconButton} aria-label={muted ? trUi("common.ui.soundOn") : trUi("common.ui.soundOff")} onClick={() => setMuted((v) => !v)}>
                   {muted ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
                 </button>
               )}
               {feed && (
                 <div className="relative">
-                  <button ref={optionsButtonRef} type="button" className={iconButton} aria-label="Tùy chọn Story" aria-expanded={menuOpen}
+                  <button ref={optionsButtonRef} type="button" className={iconButton} aria-label={trUi("common.ui.storyOptions")} aria-expanded={menuOpen}
                     onClick={() => setMenuOpen((v) => !v)}>
                     <MoreHorizontal size={22} aria-hidden="true" />
                   </button>
                   {menuOpen && (
-                    <div className="absolute top-full right-0 z-5 mt-ui-1 grid w-56 gap-ui-1 rounded-ui-md bg-[#18233a] p-ui-1 shadow-ui-overlay">
+                    <div className="absolute top-full right-0 z-5 mt-ui-1 grid w-56 gap-ui-1 rounded-ui-md bg-story-surface p-ui-1 shadow-ui-overlay">
                       {isOwner ? (
                         <button type="button" className={menuItem} disabled={feed.storyBusy} onClick={() => {
                           setMenuOpen(false)
@@ -336,18 +351,18 @@ export default function StoryViewer(props: Props) {
                           setMenuOpen(false)
                           setPaused(true)
                           setHighlightOpen(true)
-                        }}><BookmarkPlus size={18} aria-hidden="true" /> Thêm vào Tin nổi bật</button>
+                        }}><BookmarkPlus size={18} aria-hidden="true" />{trUi("feed.addHighlight")}</button>
                       )}
                       <button type="button" className={menuItem} onClick={() => {
                         setMenuOpen(false)
                         feed.onShare(activeStory)
-                      }}><Share2 size={18} aria-hidden="true" /> Chia sẻ</button>
+                      }}><Share2 size={18} aria-hidden="true" />{trUi("common.share")}</button>
                     </div>
                   )}
                 </div>
               )}
               <button type="button" className={iconButton} onClick={() => setActiveStoryId(null)}>
-                <X size={24} aria-hidden="true" /><span className="sr-only">Đóng</span>
+                <X size={24} aria-hidden="true" /><span className="sr-only">{trUi("common.close")}</span>
               </button>
             </div>
           </div>
@@ -365,10 +380,10 @@ export default function StoryViewer(props: Props) {
                       onChange={(event) => setReply(event.target.value)}
                       onFocus={() => setPaused(true)}
                       onBlur={() => setPaused(false)}
-                      placeholder={'Trả lời ' + authorLabel + '...'}
+                      placeholder={trUi('common.ui.replyToPlaceholder', { name: authorLabel })}
                       aria-label={'Trả lời Story của ' + authorLabel} maxLength={2000}
                       className="h-12 min-w-0 flex-1 rounded-full border border-white/70 bg-black/30 px-ui-4 text-[length:var(--soco-type-subtitle)] text-white outline-none placeholder:text-white/75 focus-visible:border-white focus-visible:ring-2 focus-visible:ring-white/40" />
-                    <button type="submit" title="Gửi trả lời Story" aria-label="Trả lời Story" disabled={!reply.trim() || replySending}
+                    <button type="submit" title={trUi("common.ui.sendStoryReply")} aria-label={trUi("common.ui.replyStory")} disabled={!reply.trim() || replySending}
                       className={iconButton + ' size-12'}>
                       <Send size={22} aria-hidden="true" />
                     </button>
@@ -384,21 +399,21 @@ export default function StoryViewer(props: Props) {
               className="absolute inset-0 z-6 grid place-items-end bg-black/55"
               onMouseDown={(event) => { if (event.target === event.currentTarget) closeHighlight() }}>
               <div className="grid w-full gap-ui-3 rounded-t-ui-xl bg-card p-ui-4 pb-[max(var(--soco-space-4,16px),env(safe-area-inset-bottom))] text-foreground">
-                <h2 id="story-highlight-title" className="m-0 text-ui-section font-bold">Thêm vào Tin nổi bật</h2>
+                <h2 id="story-highlight-title" className="m-0 text-ui-section font-bold">{trUi("feed.addHighlight")}</h2>
                 <p id="story-highlight-desc" className="m-0 text-ui-body text-muted-foreground">Giữ Story này trên hồ sơ sau khi hết 24 giờ.</p>
                 <StoryHighlightEditor key={activeStory.id} request={request} storyId={activeStory.id} onSaved={() => {
                   setHighlightOpen(false)
                   setHighlightSaved(true)
                 }} />
                 <button type="button" onClick={closeHighlight}
-                  className="min-h-control-touch cursor-pointer rounded-ui-md border-0 bg-muted px-ui-3 text-ui-body font-semibold text-foreground">Hủy</button>
+                  className="min-h-control-touch cursor-pointer rounded-ui-md border-0 bg-muted px-ui-3 text-ui-body font-semibold text-foreground">{trUi("common.cancel")}</button>
               </div>
             </div>
           )}
         </section>
 
-        <aside className="hidden min-h-0 flex-col gap-ui-3 overflow-y-auto rounded-ui-lg bg-white/6 p-ui-4 lg:flex" aria-label="Thông tin Story">
-          <h2 className="m-0 text-ui-section font-bold">{highlight ? 'Tin nổi bật' : 'Thông tin Story'}</h2>
+        <aside className="hidden min-h-0 flex-col gap-ui-3 overflow-y-auto rounded-ui-lg bg-white/6 p-ui-4 lg:flex" aria-label={trUi("feed.storyInfo")}>
+          <h2 className="m-0 text-ui-section font-bold">{highlight ? trUi("feed.highlights") : trUi("feed.storyInfo")}</h2>
           {highlight && <p className="m-0 text-ui-label text-white/75">{highlight.title}</p>}
           {feed && <>
             <p className="m-0 text-ui-label text-white/75">Khả dụng trong 24 giờ</p>
@@ -406,17 +421,13 @@ export default function StoryViewer(props: Props) {
             <p className="m-0 text-ui-label font-semibold text-white/70">Những hành động có thể làm</p>
             <div className="grid gap-ui-2">
               <button type="button" className={panelButton} disabled={isOwner} onClick={() => replyInputRef.current?.focus()}>
-                <MessageCircle size={20} aria-hidden="true" /> Trả lời
-              </button>
+                <MessageCircle size={20} aria-hidden="true" />{trUi("chat.reply")}</button>
               <button type="button" className={panelButton} onClick={() => feed.onProfile(activeStory.author)}>
-                <UserRound size={20} aria-hidden="true" /> Xem hồ sơ
-              </button>
+                <UserRound size={20} aria-hidden="true" />{trUi("chat.viewProfile")}</button>
               <button type="button" className={panelButton} onClick={() => feed.onShare(activeStory)}>
-                <Share2 size={20} aria-hidden="true" /> Chia sẻ
-              </button>
+                <Share2 size={20} aria-hidden="true" />{trUi("common.share")}</button>
               <button type="button" className={panelButton} disabled={isOwner} onClick={() => feed.onReport(activeStory)}>
-                <Flag size={20} aria-hidden="true" /> Báo cáo
-              </button>
+                <Flag size={20} aria-hidden="true" />{trUi("common.report")}</button>
             </div>
             <div className="mt-ui-2 rounded-ui-md bg-white/6 p-ui-3">
               <div className="flex items-center gap-ui-2 text-ui-body font-bold"><LockKeyhole size={20} aria-hidden="true" /> Quyền xem tin</div>

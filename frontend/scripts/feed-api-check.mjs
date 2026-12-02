@@ -23,9 +23,9 @@ const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
 // ---- posts
 await posts.listMyPosts(request, { before: 0, force: false })
-assert.deepEqual(last(), { path: `/api/posts?scope=mine&limit=${types.FEED_PAGE_SIZE}`, init: {} })
+assert.deepEqual(last(), { path: `/api/posts?scope=mine&limit=${types.FEED_PAGE_SIZE}&comments=preview`, init: {} })
 await posts.listMyPosts(request, { before: 42, force: true })
-assert.deepEqual(last(), { path: `/api/posts?scope=mine&limit=${types.FEED_PAGE_SIZE}&before=42`, init: { cache: 'reload' } })
+assert.deepEqual(last(), { path: `/api/posts?scope=mine&limit=${types.FEED_PAGE_SIZE}&before=42&comments=preview`, init: { cache: 'reload' } })
 
 await posts.submitPost(request, { content: 'hello', attachments: [], visibility: 'friends', background: 'bg-1' })
 assert.equal(last().path, '/api/posts')
@@ -48,6 +48,11 @@ assert.deepEqual(last().init.headers, JSON_HEADERS)
 assert.equal(last().init.body, '{"emoji":"❤️"}')
 
 // ---- comments
+const pageRequest = async (path, init) => { calls.push({ path, init }); return Response.json({items: [], totalCount: 100, hasMore: false}) }
+await comments.getCommentPage(pageRequest, 7, { sort: 'newest', cursor: '1000.42' })
+assert.equal(last().path, '/api/posts/7/comments?limit=10&sort=newest&cursor=1000.42')
+await comments.getCommentPage(pageRequest, 7, { sort: 'oldest', root: 9, cursor: '42' })
+assert.equal(last().path, '/api/posts/7/comments?limit=10&sort=oldest&cursor=42&root=9')
 await comments.submitComment(request, 7, 'hi')
 assert.equal(last().path, '/api/posts/7/comments')
 assert.equal(last().init.method, 'POST')

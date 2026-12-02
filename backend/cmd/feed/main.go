@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -27,6 +28,10 @@ import (
 )
 
 type comment struct {
+	Attachments []mediax.Attachment `json:"attachments,omitempty"`
+	ReplyCount        *int       `json:"replyCount,omitempty"`
+	ThreadReplyCount  *int       `json:"threadReplyCount,omitempty"`
+	Likes             int        `json:"likes"`
 	Liked             bool       `json:"liked"`
 	UpdatedAt         *time.Time `json:"updatedAt,omitempty"`
 	ID                int64      `json:"id"`
@@ -38,6 +43,7 @@ type comment struct {
 }
 
 type post struct {
+	CommentCount      *int                `json:"commentCount,omitempty"`
 	PublishLocation   *postLocation       `json:"publishLocation,omitempty"`
 	Visibility        string              `json:"visibility"`
 	Background        string              `json:"background"`
@@ -108,6 +114,7 @@ func main() {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
 	})
+	mux.Handle("POST /api/posts/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.nearbyPosts)))
 	mux.Handle("GET /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.list)))
 	mux.Handle("GET /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.detailPost)))
 	mux.Handle("PATCH /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.editPost)))
@@ -127,7 +134,9 @@ func main() {
 	mux.Handle("POST /api/posts/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.like)))
 	mux.Handle("POST /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.react)))
 	mux.Handle("GET /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostReactionUsers)))
+	mux.Handle("GET /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentPage)))
 	mux.Handle("POST /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.addComment)))
+	mux.Handle("GET /api/posts/{id}/comments/{commentId}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentReactionUsers)))
 	mux.Handle("PUT /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("DELETE /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("GET /api/stories", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStories)))
@@ -174,7 +183,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	// Treat LIKE metacharacters as literal input, not as user-supplied wildcards.
 	query = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query)
 	scope := r.URL.Query().Get("scope")
-	if scope != "" && scope != "saved" && scope != "mine" && scope != "following" {
+	if scope != "" && scope != "saved" && scope != "mine" && scope != "following" && scope != "public" {
 		httpx.Error(w, http.StatusBadRequest, "invalid scope")
 		return
 	}
@@ -196,7 +205,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2)
 		FROM posts p JOIN users u ON u.id=p.user_id
 		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND `+feedAccessSQL+`
-		  AND ($4='all' OR ($4='mine' AND p.user_id=$2)
+		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
 		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
 		       OR ($4='following' AND (p.user_id=$2 OR EXISTS (
 		         SELECT 1 FROM friend_connections f WHERE f.status='accepted'
@@ -237,7 +246,14 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusInternalServerError, "cannot load post reactions")
 			return
 		}
-		p.Comments = s.comments(r, p.ID, claims.UserID)
+		if r.URL.Query().Get("comments") == "preview" {
+			if err := s.attachCommentPreview(r, &p, claims.UserID); err != nil {
+				httpx.Error(w, 500, "cannot load comment preview")
+				return
+			}
+		} else {
+			p.Comments = s.comments(r, p.ID, claims.UserID)
+		}
 		p.Attachments = s.postAttachments(r.Context(), p.ID)
 		if err := s.attachRepost(r.Context(), &p, originalID, claims.UserID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -253,8 +269,9 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) comments(r *http.Request, postID, viewerID int64) []comment {
 	rows, err := s.db.Query(r.Context(), `
-		SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,
-		       EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2)
+		SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,c.attachments,
+		       EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2),
+		       (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=c.id)
 		FROM comments c JOIN users u ON u.id=c.user_id
 		WHERE c.post_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
@@ -267,7 +284,8 @@ func (s *server) comments(r *http.Request, postID, viewerID int64) []comment {
 	items := []comment{}
 	for rows.Next() {
 		var c comment
-		if rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Liked) == nil {
+		if rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes) == nil {
+			for i := range c.Attachments { mediax.SignAttachment(s.storage, &c.Attachments[i]) }
 			items = append(items, c)
 		}
 	}
@@ -590,6 +608,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Content  string `json:"content"`
 		ParentID *int64 `json:"parentId"`
+		Attachments []mediax.AttachmentInput `json:"attachments"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))
 	decoder.DisallowUnknownFields()
@@ -598,7 +617,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Content = strings.TrimSpace(body.Content)
-	if body.Content == "" || utf8.RuneCountInString(body.Content) > 1000 || (body.ParentID != nil && *body.ParentID <= 0) {
+	if (body.Content == "" && len(body.Attachments) == 0) || utf8.RuneCountInString(body.Content) > 1000 || (body.ParentID != nil && *body.ParentID <= 0) {
 		httpx.Error(w, http.StatusBadRequest, "content is required and must be <= 1000 characters")
 		return
 	}
@@ -607,9 +626,21 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "post not found")
 		return
 	}
+	attachments, err := mediax.ValidateAttachments(r.Context(), s.storage, "feed", claims.UserID, body.Attachments, 1)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	for i := range attachments {
+		if attachments[i].Kind != "image" {
+			httpx.Error(w, http.StatusBadRequest, "comment attachment must be an image")
+			return
+		}
+		attachments[i].URL = ""
+	}
 	tag, err := s.db.Exec(r.Context(), `
-		INSERT INTO comments(post_id,user_id,content,parent_id)
-		SELECT p.id,$2,$3,$4::bigint
+		INSERT INTO comments(post_id,user_id,content,parent_id,attachments)
+		SELECT p.id,$2,$3,$4::bigint,$5::jsonb
 		FROM posts p
 		WHERE p.id=$1 AND `+feedAccessSQL+`
 		  AND p.repost_kind IS DISTINCT FROM 'quick'
@@ -617,7 +648,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		    SELECT 1 FROM comments c WHERE c.id=$4 AND c.post_id=p.id
 		    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
-		  ))`, postID, claims.UserID, body.Content, body.ParentID)
+		  ))`, postID, claims.UserID, body.Content, body.ParentID, attachments)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create comment")
 		return
@@ -659,7 +690,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 			if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, onesignalx.Notification{
 				Title: "ChatNet",
 				Body:  "Có người vừa bình luận bài viết của bạn.",
-				URL:   "https://chat.codelocal.cloud/?tab=feed",
+				URL:   fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", id),
 				Data:  map[string]any{"type": "post.comment", "postId": id},
 			}); err != nil {
 				log.Printf("onesignal comment notification failed: %v", err)

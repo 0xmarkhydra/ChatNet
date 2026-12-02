@@ -11,10 +11,13 @@ class ProfileTimeline extends StatefulWidget {
     super.key,
     required this.api,
     this.refreshRequest = 0,
+    this.savedOnly = false,
     required this.username,
     required this.displayName,
     required this.bio,
     required this.city,
+    this.workplace = '',
+    this.school = '',
     required this.email,
     this.onCreatePost,
     this.onOpenPost,
@@ -24,10 +27,13 @@ class ProfileTimeline extends StatefulWidget {
 
   final Api api;
   final int refreshRequest;
+  final bool savedOnly;
   final String username;
   final String displayName;
   final String bio;
   final String city;
+  final String workplace;
+  final String school;
   final String email;
   final VoidCallback? onCreatePost;
   final ValueChanged<int>? onOpenPost;
@@ -79,11 +85,11 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
           : '';
       final response = await widget.api.request(
         'GET',
-        '/api/posts?scope=mine&limit=$pageSize$before',
+        '/api/posts?scope=${widget.savedOnly ? 'saved' : 'mine'}&limit=$pageSize$before',
       );
       final result = objects(response);
       List<Json> loadedFriends = friends;
-      if (!append) {
+      if (!append && !widget.savedOnly) {
         try {
           loadedFriends = objects(
             await widget.api.request('GET', '/api/friends'),
@@ -93,17 +99,12 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
         }
       }
       if (!mounted) return;
+      final seen = append ? posts.map((p) => p['id']).toSet() : <Object?>{};
+      final fresh = result.where((p) => seen.add(p['id'])).toList();
       setState(() {
-        posts = append
-            ? [
-                ...posts,
-                ...result.where(
-                  (post) => !posts.any((old) => old['id'] == post['id']),
-                ),
-              ]
-            : result;
+        posts = append ? [...posts, ...fresh] : fresh;
         friends = loadedFriends;
-        hasMore = result.length == pageSize;
+        hasMore = result.length == pageSize && fresh.isNotEmpty;
       });
     } catch (cause) {
       if (mounted) setState(() => error = 'Không tải được bài viết: $cause');
@@ -120,7 +121,8 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   List<(int, Json)> get media => [
     for (final post in posts)
       for (final item in objects(post['attachments']))
-        if (item['kind'] == 'image' || item['kind'] == 'video')
+        if (item['kind'] == tab &&
+            (item['url']?.toString().isNotEmpty ?? false))
           ((post['id'] as num).toInt(), item),
   ];
 
@@ -128,9 +130,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
   Widget build(BuildContext context) {
     const items = [
       ('posts', 'Bài viết'),
-      ('media', 'Ảnh & video'),
       ('about', 'Giới thiệu'),
       ('friends', 'Bạn bè'),
+      ('image', 'Ảnh'),
+      ('video', 'Video'),
     ];
     return Container(
       key: const ValueKey('profile-timeline'),
@@ -144,54 +147,55 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              for (final item in items)
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
-                    child: InkWell(
-                      key: ValueKey('profile-tab-${item.$1}'),
-                      onTap: () => setState(() => tab = item.$1),
-                      borderRadius: BorderRadius.circular(10),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: 11,
-                          horizontal: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: tab == item.$1
-                              ? socoSoftBlue
-                              : const Color(0xFFF8F9FC),
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(
-                            color: tab == item.$1 ? socoBlue : socoLine,
+          if (!widget.savedOnly)
+            Row(
+              children: [
+                for (final item in items)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 2),
+                      child: InkWell(
+                        key: ValueKey('profile-tab-${item.$1}'),
+                        onTap: () => setState(() => tab = item.$1),
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: 11,
+                            horizontal: 2,
                           ),
-                        ),
-                        child: Text(
-                          item.$2,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: tab == item.$1 ? socoBlue : socoMuted,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                          decoration: BoxDecoration(
+                            color: tab == item.$1
+                                ? socoSoftBlue
+                                : const Color(0xFFF8F9FC),
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: tab == item.$1 ? socoBlue : socoLine,
+                            ),
+                          ),
+                          child: Text(
+                            item.$2,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: tab == item.$1 ? socoBlue : socoMuted,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            ),
           const SizedBox(height: 12),
           if (tab == 'posts') ...[
             Row(
               children: [
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Bài viết của bạn',
+                    widget.savedOnly ? 'Bài viết đã lưu' : 'Bài viết của bạn',
                     style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
                   ),
                 ),
@@ -201,21 +205,26 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   onPressed: loading ? null : _load,
                   icon: const Icon(Icons.refresh_rounded),
                 ),
-                IconButton(
-                  key: const ValueKey('profile-new-post'),
-                  tooltip: 'Đăng bài mới',
-                  onPressed: widget.onCreatePost,
-                  icon: const Icon(Icons.add_rounded),
-                ),
+                if (!widget.savedOnly)
+                  IconButton(
+                    key: const ValueKey('profile-new-post'),
+                    tooltip: 'Đăng bài mới',
+                    onPressed: widget.onCreatePost,
+                    icon: const Icon(Icons.add_rounded),
+                  ),
               ],
             ),
             if (loading) const Center(child: CircularProgressIndicator()),
             if (error.isNotEmpty)
               Text(error, style: const TextStyle(color: Colors.red)),
             if (!loading && posts.isEmpty && error.isEmpty)
-              const Padding(
+              Padding(
                 padding: EdgeInsets.symmetric(vertical: 18),
-                child: Text('Bạn chưa có bài viết nào.'),
+                child: Text(
+                  widget.savedOnly
+                      ? 'Chưa có bài viết đã lưu.'
+                      : 'Bạn chưa có bài viết nào.',
+                ),
               ),
             for (final post in posts)
               Card(
@@ -240,8 +249,12 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                         Row(
                           children: [
                             UserAvatar(
-                              name: widget.displayName,
-                              username: widget.username,
+                              name:
+                                  post['authorDisplayName']?.toString() ??
+                                  post['author']?.toString() ??
+                                  widget.displayName,
+                              username:
+                                  post['author']?.toString() ?? widget.username,
                               size: 38,
                               fetchProfileImage: !widget.api.isDemo,
                             ),
@@ -250,14 +263,28 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(widget.displayName,
-                                    style: const TextStyle(fontWeight: FontWeight.w800)),
-                                  Text(displayDateTime(post['createdAt']),
-                                    style: const TextStyle(fontSize: 11, color: socoMuted)),
+                                  Text(
+                                    post['authorDisplayName']?.toString() ??
+                                        post['author']?.toString() ??
+                                        widget.displayName,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    displayDateTime(post['createdAt']),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: socoMuted,
+                                    ),
+                                  ),
                                 ],
                               ),
                             ),
-                            const Icon(Icons.more_horiz_rounded, color: socoMuted),
+                            const Icon(
+                              Icons.more_horiz_rounded,
+                              color: socoMuted,
+                            ),
                           ],
                         ),
                         if ((post['content']?.toString() ?? '').isNotEmpty) ...[
@@ -271,18 +298,36 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                             child: SizedBox(
                               width: double.infinity,
                               height: 180,
-                              child: Builder(builder: (context) {
-                                final attachment = objects(post['attachments']).first;
-                                final url = attachment['url']?.toString() ?? '';
-                                return attachment['kind'] == 'image' && url.isNotEmpty
-                                    ? Image.network(url, fit: BoxFit.cover,
-                                        errorBuilder: (_, _, _) =>
-                                            const Center(child: Icon(Icons.broken_image_outlined)))
-                                    : const ColoredBox(
-                                        color: socoSoftBlue,
-                                        child: Center(child: Icon(Icons.play_circle_outline_rounded, size: 40)),
-                                      );
-                              }),
+                              child: Builder(
+                                builder: (context) {
+                                  final attachment = objects(
+                                    post['attachments'],
+                                  ).first;
+                                  final url =
+                                      attachment['url']?.toString() ?? '';
+                                  return attachment['kind'] == 'image' &&
+                                          url.isNotEmpty
+                                      ? Image.network(
+                                          url,
+                                          fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) =>
+                                              const Center(
+                                                child: Icon(
+                                                  Icons.broken_image_outlined,
+                                                ),
+                                              ),
+                                        )
+                                      : const ColoredBox(
+                                          color: socoSoftBlue,
+                                          child: Center(
+                                            child: Icon(
+                                              Icons.play_circle_outline_rounded,
+                                              size: 40,
+                                            ),
+                                          ),
+                                        );
+                                },
+                              ),
                             ),
                           ),
                         ],
@@ -292,7 +337,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: const [
-                            Icon(Icons.favorite_border_rounded, color: socoMuted),
+                            Icon(
+                              Icons.favorite_border_rounded,
+                              color: socoMuted,
+                            ),
                             Icon(Icons.mode_comment_outlined, color: socoMuted),
                             Icon(Icons.share_outlined, color: socoMuted),
                           ],
@@ -302,9 +350,9 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   ),
                 ),
               ),
-          ] else if (tab == 'media') ...[
-            const Text(
-              'Ảnh & video trong các bài viết đã tải',
+          ] else if (tab == 'image' || tab == 'video') ...[
+            Text(
+              tab == 'image' ? 'Ảnh' : 'Video',
               style: TextStyle(fontWeight: FontWeight.w800),
             ),
             const SizedBox(height: 10),
@@ -369,6 +417,16 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                 title: const Text('Thành phố'),
                 subtitle: Text(widget.city),
               ),
+            if (widget.workplace.isNotEmpty)
+              ListTile(
+                title: const Text('Nơi làm việc'),
+                subtitle: Text(widget.workplace),
+              ),
+            if (widget.school.isNotEmpty)
+              ListTile(
+                title: const Text('Trường học'),
+                subtitle: Text(widget.school),
+              ),
             if (widget.email.isNotEmpty)
               ListTile(
                 title: const Text('Email (chỉ bạn xem)'),
@@ -413,7 +471,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
               label: const Text('Mở danh bạ'),
             ),
           ],
-          if ((tab == 'posts' || tab == 'media') && hasMore)
+          if ((tab == 'posts' || tab == 'image' || tab == 'video') && hasMore)
             TextButton(
               key: const ValueKey('profile-more-posts'),
               onPressed: loadingMore ? null : () => _load(append: true),

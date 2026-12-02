@@ -61,25 +61,21 @@ class MobileScrollChrome {
     _lastTop = top;
 
     if (range <= 2) {
-      // When a short inbox cannot move at all, a direct upward-scroll
-      // gesture still needs to recover hidden chrome. Never use ballistic
-      // rubber-band events to reveal the Chat bars.
-      if (!isChat || !hidden || (isUserDrag && delta < -6)) {
-        reveal();
-      }
+      // A viewport resize or an unrelated short list cannot undo a hide.
+      // Only a deliberate reverse drag can recover the chrome at an edge.
+      if (isUserDrag && delta < -6) reveal();
       return wasHidden != hidden;
     }
 
     // Header animation changes the viewport extent. Discard synthetic
     // ballistic/programmatic corrections, but never swallow an intentional
     // finger swipe just because the preceding gesture toggled the chrome.
-    if (previousRange != null && (range - previousRange).abs() > 2) {
+    if (previousRange != null && (range - previousRange).abs() > 0.5) {
       resetMomentum();
       if (!isUserDrag) return false;
     }
 
-    if (isChat &&
-        hidden &&
+    if (hidden &&
         !isUserDrag &&
         previousTop != null &&
         top >= range - 12 &&
@@ -103,10 +99,11 @@ class MobileScrollChrome {
         : math.min(delta.abs(), 60);
     _lastDirection = direction;
     final hideAfter = math.min(90.0, math.max(20.0, range * .3));
-    if (direction > 0 && top > hideAfter && _distance >= 20) {
+    if (!hidden && direction > 0 && top > hideAfter && _distance >= 20) {
       hidden = true;
       resetMomentum();
-    } else if (direction < 0 &&
+    } else if (hidden &&
+        direction < 0 &&
         (top <= 1 || _distance >= math.min(20.0, math.max(6.0, range * .2)))) {
       reveal();
     }

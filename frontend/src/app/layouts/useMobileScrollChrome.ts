@@ -1,11 +1,6 @@
 import { useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-
-/** Temporarily off: header and bottom navigation stay visible while scrolling. */
-const AUTO_HIDE_ENABLED = false;
-
-/** Upward scrolling slower than this (px/ms) keeps the bars hidden; only a quick flick reveals them. */
-const REVEAL_SPEED = 0.8;
+import { feedPostIdFromPath } from "../router/routes";
 
 /** Keep mobile chrome stable while independently scrolling Chat, Contacts, Feed and Profile. */
 export function useMobileScrollChrome(activeTab?: string) {
@@ -24,34 +19,36 @@ export function useMobileScrollChrome(activeTab?: string) {
     let lastDirection = 0;
     let lastScroller: HTMLElement | null = null;
     let hidden = false;
-    let lastScrollTime = 0;
     let touchStart: { x: number; y: number } | null = null;
-    let touchLast = { y: 0, t: 0 };
-    let chatTouchDirection: "down" | "up" | null = null;
+    let touchTravel = 0;
+    let touchDirection: "down" | "up" | null = null;
 
+    // Keep both bars mounted; transition layout and position with one curve.
+    // Important utilities override legacy mobile shell styles without changing desktop.
+    const motion = ["transition-[translate,margin-bottom]!", "duration-[290ms]!", "ease-[cubic-bezier(0.215,0.61,0.355,1)]!", "motion-reduce:duration-0!"];
+    const headerHidden = ["-translate-y-full!", "mb-[calc(-1*var(--mobile-header-height))]!", "pointer-events-none!"];
+    const navHidden = ["translate-y-[calc(100%+var(--bottom-nav-offset,16px)+24px)]!", "pointer-events-none!"];
+    const setMotion = (enabled: boolean) => {
+      for (const bar of [header, navigation]) {
+        for (const token of motion) bar?.classList.toggle(token, enabled);
+      }
+    };
     const setHidden = (next: boolean) => {
       if (hidden === next) return;
       hidden = next;
       shell.classList.toggle("mobile-chrome-hidden", hidden);
+      for (const [bar, tokens] of [[header, headerHidden], [navigation, navHidden]] as const) {
+        if (!bar) continue;
+        for (const token of tokens) bar.classList.toggle(token, hidden);
+        bar.inert = hidden;
+      }
     };
     const resetMomentum = () => {
       directionDistance = 0;
       lastDirection = 0;
     };
-    // The header leaves layout instantly, so the scroller (and its content) moves up by its height.
-    // Scroll back by the same amount to keep the content still under the finger.
-    let shift: { scroller: HTMLElement; amount: number } | null = null;
-    const compensate = (scroller: HTMLElement, amount: number) => {
-      scroller.scrollTop = Math.max(0, scroller.scrollTop + amount);
-      const range = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
-      previous.set(scroller, { top: Math.max(0, Math.min(scroller.scrollTop, range)), range });
-    };
     const reveal = () => {
-      const undo = hidden ? shift : null;
-      shift = null;
       setHidden(false);
-      // At the very top, compensating would scroll the first rows under the returning header.
-      if (undo?.scroller.isConnected && undo.scroller.scrollTop > 1) compensate(undo.scroller, undo.amount);
       resetMomentum();
     };
     const measure = () => {
@@ -63,10 +60,12 @@ export function useMobileScrollChrome(activeTab?: string) {
     if (header) observer.observe(header);
     if (navigation) observer.observe(navigation);
     measure();
+    const isPostDetail = feedPostIdFromPath(pathname) !== null;
+    setMotion(media.matches && !isPostDetail);
 
+    const canScrollChrome = () => !isPostDetail && media.matches && !shell.classList.contains("conversation-open");
     const onScroll = (event: Event) => {
-      if (!AUTO_HIDE_ENABLED) return;
-      if (!media.matches) return;
+      if (!canScrollChrome()) return;
       const target = event.target;
       if (!(target instanceof HTMLElement) || !shell.contains(target)) return;
       if (target.closest('[role="dialog"], [role="menu"], .app-notifications-overlay')) return;
@@ -79,34 +78,29 @@ export function useMobileScrollChrome(activeTab?: string) {
       const top = Math.max(0, Math.min(target.scrollTop, range));
       const old = previous.get(target);
       previous.set(target, { top, range });
-      const elapsed = event.timeStamp - lastScrollTime;
-      lastScrollTime = event.timeStamp;
 
-      // When header/footer collapse, available scroll space changes instantly.
+      // During the header transition, available scroll space changes each frame.
       // Ignore the browser's resulting scroll correction BEFORE edge detection,
       // otherwise it can reveal and re-hide both bars repeatedly.
       if (range <= 2) {
-        // Chat contains nested scroll regions (including non-scrollable menus).
-        // Such events must not resurrect the bars when the list is at its end (Chat, Feed).
-        if ((activeTab !== "chat" && activeTab !== "feed") || !hidden) reveal();
+        // Non-scrollable nested regions must not resurrect the bars.
         return;
       }
-      if (old && Math.abs(old.range - range) > 2) {
+      if (old && Math.abs(old.range - range) > 0.5) {
         resetMomentum();
         return;
       }
 
       // Safari's rubber-band bounce at the bottom produces a small *negative*
       // scroll delta after a downward fling. Do not treat that as an upward
-      // user gesture on Chat; a genuine upward swipe still reveals the bars.
-      if (activeTab === "chat" && hidden && old &&
+      // user gesture; a genuine upward swipe still reveals the bars.
+      if (hidden && old &&
           top >= range - 12 && old.top >= old.range - 12) {
         resetMomentum();
         return;
       }
 
-      // Reaching the end must NOT reveal the bars. A deliberate upward
-      // gesture is required; on an empty/non-scrollable page we revealed above.
+      // Reaching the end must NOT reveal the bars. A deliberate reverse gesture is required.
       if (lastScroller !== target) {
         lastScroller = target;
         resetMomentum();
@@ -117,12 +111,11 @@ export function useMobileScrollChrome(activeTab?: string) {
       // Preserve the direction of fast flicks but avoid excessive momentum from one event.
       const direction = Math.sign(delta);
       // A downward finger flick can produce upward *scroll events* during
-      // rubber-band recovery. Only a new upward gesture may reveal Chat chrome.
-      if (activeTab === "chat" && hidden && direction < 0 && chatTouchDirection === "down") {
+      // rubber-band recovery. Only a new upward gesture may reveal the chrome.
+      if ((hidden && direction < 0 && touchDirection === "down") || (!hidden && direction > 0 && touchDirection === "up")) {
         resetMomentum();
         return;
       }
-      const speed = Math.abs(delta) / Math.max(elapsed, 8);
       directionDistance = lastDirection === direction
         ? directionDistance + Math.min(Math.abs(delta), 60)
         : Math.min(Math.abs(delta), 60);
@@ -134,14 +127,9 @@ export function useMobileScrollChrome(activeTab?: string) {
       const headerHeight = header?.offsetHeight ?? 0;
       const nearEnd = activeTab !== "chat" && headerHeight > 0 && range - top <= headerHeight;
       if (!hidden && direction > 0 && top > Math.max(hideAfter, headerHeight) && directionDistance >= 20 && !nearEnd) {
-        const amount = headerHeight;
         setHidden(true);
-        if (amount) {
-          shift = { scroller: target, amount };
-          compensate(target, -amount);
-        }
         resetMomentum();
-      } else if (direction < 0 && (top <= 1 || speed >= REVEAL_SPEED)) {
+      } else if (hidden && direction < 0 && (top <= 1 || directionDistance >= Math.min(20, Math.max(6, range * 0.2)))) {
         reveal();
       }
     };
@@ -151,39 +139,40 @@ export function useMobileScrollChrome(activeTab?: string) {
     const onTouchStart = (event: TouchEvent) => {
       const target = event.target;
       const point = event.touches[0];
-      chatTouchDirection = null;
-      touchStart = media.matches && target instanceof HTMLElement && shell.contains(target)
+      touchDirection = null;
+      touchTravel = 0;
+      touchStart = canScrollChrome() && target instanceof HTMLElement && shell.contains(target)
         && !target.closest('[role="dialog"], [role="menu"], .app-notifications-overlay') && point
         ? { x: point.clientX, y: point.clientY } : null;
-      if (point) touchLast = { y: point.clientY, t: event.timeStamp };
     };
     const onTouchMove = (event: TouchEvent) => {
-      if (!touchStart || !media.matches) return;
+      if (!touchStart || !canScrollChrome()) return;
       const point = event.touches[0];
       if (!point) return;
       const dy = point.clientY - touchStart.y;
       const dx = Math.abs(point.clientX - touchStart.x);
-      const speed = (point.clientY - touchLast.y) / Math.max(event.timeStamp - touchLast.t, 8);
-      touchLast = { y: point.clientY, t: event.timeStamp };
-      if (activeTab === "chat" && dy <= -12 && -dy > dx * 1.2) {
-        chatTouchDirection = "down";
-      } else if (dy >= 12 && dy > dx * 1.2 && speed >= REVEAL_SPEED) {
-        chatTouchDirection = "up";
+      touchStart = { x: point.clientX, y: point.clientY };
+      if (Math.abs(dy) <= dx * 1.2) { touchTravel = 0; return; }
+      touchTravel = Math.sign(touchTravel) === Math.sign(dy) ? touchTravel + dy : dy;
+      if (touchTravel <= -12) {
+        touchDirection = "down";
+      } else if (touchTravel >= 12) {
+        touchDirection = "up";
         if (hidden) reveal();
-        touchStart = null;
       }
     };
+    const onTouchEnd = () => { touchStart = null; touchTravel = 0; };
     const onWheel = (event: WheelEvent) => {
-      if (!hidden || !media.matches || event.deltaY >= -8) return;
+      if (!canScrollChrome() || Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
       const target = event.target;
       if (target instanceof HTMLElement && shell.contains(target)
         && !target.closest('[role="dialog"], [role="menu"], .app-notifications-overlay')) {
-        chatTouchDirection = null;
-        reveal();
+        touchDirection = null;
+        if (hidden && event.deltaY <= -12) reveal();
       }
     };
 
-    const onBreakpointChange = () => reveal();
+    const onBreakpointChange = () => { setMotion(media.matches && !isPostDetail); reveal(); };
     const onFocusIn = (event: FocusEvent) => {
       if (event.target instanceof HTMLElement && event.target.matches("input, textarea, [contenteditable='true']")) {
         reveal();
@@ -193,19 +182,45 @@ export function useMobileScrollChrome(activeTab?: string) {
     shell.addEventListener("scroll", onScroll, { capture: true, passive: true });
     shell.addEventListener("touchstart", onTouchStart, { capture: true, passive: true });
     shell.addEventListener("touchmove", onTouchMove, { capture: true, passive: true });
+    shell.addEventListener("touchend", onTouchEnd, { capture: true, passive: true });
+    shell.addEventListener("touchcancel", onTouchEnd, { capture: true, passive: true });
     shell.addEventListener("wheel", onWheel, { capture: true, passive: true });
     shell.addEventListener("focusin", onFocusIn);
     media.addEventListener("change", onBreakpointChange);
+
+    const updatePostHeader = (scroller: HTMLElement) => {
+      const height = header?.offsetHeight ?? 0;
+      const offset = Math.min(height, Math.max(0, scroller.scrollTop));
+      shell.style.setProperty("--post-header-collapse", `${offset}px`);
+      shell.style.setProperty("--post-header-progress", String(height ? offset / height : 0));
+    };
+    const onPostScroll = (event: Event) => {
+      const target = event.target;
+      if (target instanceof HTMLElement && target.matches('[data-slot="post-detail-scroll"]') && !target.closest("dialog")) {
+        updatePostHeader(target);
+      }
+    };
+    if (isPostDetail) {
+      shell.addEventListener("scroll", onPostScroll, true);
+      const scroller = shell.querySelector<HTMLElement>('[data-slot="post-detail-scroll"]:not(dialog *)');
+      if (scroller) updatePostHeader(scroller);
+    }
 
     return () => {
       shell.removeEventListener("scroll", onScroll, true);
       shell.removeEventListener("touchstart", onTouchStart, true);
       shell.removeEventListener("touchmove", onTouchMove, true);
+      shell.removeEventListener("touchend", onTouchEnd, true);
+      shell.removeEventListener("touchcancel", onTouchEnd, true);
       shell.removeEventListener("wheel", onWheel, true);
       shell.removeEventListener("focusin", onFocusIn);
       media.removeEventListener("change", onBreakpointChange);
+      shell.removeEventListener("scroll", onPostScroll, true);
+      shell.style.removeProperty("--post-header-collapse");
+      shell.style.removeProperty("--post-header-progress");
       observer.disconnect();
-      shell.classList.remove("mobile-chrome-hidden");
+      setMotion(false);
+      setHidden(false);
       shell.style.removeProperty("--mobile-header-height");
       shell.style.removeProperty("--mobile-nav-height");
     };

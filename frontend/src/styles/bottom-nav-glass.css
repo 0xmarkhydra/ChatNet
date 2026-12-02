@@ -45,10 +45,10 @@
     border-radius: 23px;
     color: #4b5563;
     -webkit-tap-highlight-color: transparent;
-    transition: transform .15s ease-out;
+    transition: transform .12s ease-out;
   }
   .modern-shell.app-layout > .bottom-navigation > button:active {
-    transform: scale(.9);
+    transform: scale(.97);
   }
   .modern-shell.app-layout > .bottom-navigation > button.active {
     color: #4338ca;
@@ -64,7 +64,7 @@
   .modern-shell.app-layout > .bottom-navigation .nav-icon {
     height: 28px;
     min-height: 28px;
-    transition: transform .42s cubic-bezier(.34, 1.56, .64, 1), color .2s ease;
+    transition: transform .22s cubic-bezier(.215,.61,.355,1), color .18s ease;
   }
   .modern-shell.app-layout > .bottom-navigation .nav-icon svg {
     width: 22px;
@@ -75,7 +75,7 @@
     stroke-width: 1.9;
   }
   .modern-shell.app-layout > .bottom-navigation > button.active .nav-icon {
-    transform: scale(1.12);
+    transform: scale(1.04);
   }
   .modern-shell.app-layout > .bottom-navigation .nav-icon b {
     top: -2px;
@@ -92,36 +92,6 @@
   }
   .modern-shell.app-layout > .bottom-navigation .nav-liquid-pill::after {
     background: none;
-  }
-
-  /* One scroll controller for every tab (including Newsfeed). The header leaves
-     and re-enters layout instantly (the scroll hook compensates scrollTop, so
-     content never slides under the finger). It must not animate: its space is
-     reserved at once, so sliding it in would show an empty band first. */
-  .modern-shell.app-layout > .chatnet-appbar {
-    transition: none;
-  }
-  .modern-shell.app-layout > .bottom-navigation {
-    transition:
-      transform 600ms cubic-bezier(.4, 0, .2, 1),
-      opacity 600ms ease;
-    will-change: transform;
-  }
-  /* Hiding the footer waits briefly so a short flick does not trigger it; showing is immediate. */
-  .modern-shell.app-layout.mobile-chrome-hidden > .bottom-navigation {
-    transition-delay: 200ms;
-  }
-  .modern-shell.app-layout.mobile-chrome-hidden > .chatnet-appbar {
-    margin-top: calc(-1 * var(--mobile-header-height, 0px));
-    transform: translate3d(0, -100%, 0);
-    opacity: 0;
-    pointer-events: none;
-  }
-  .modern-shell.app-layout.mobile-chrome-hidden > .bottom-navigation {
-    margin-bottom: 0;
-    transform: translate3d(0, calc(100% + var(--bottom-nav-offset) + 8px), 0);
-    opacity: 0;
-    pointer-events: none;
   }
 
   /* The nav floats over the page, so every routed page reserves its space. */

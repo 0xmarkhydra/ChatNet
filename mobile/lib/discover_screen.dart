@@ -20,12 +20,16 @@ class DiscoverScreen extends StatefulWidget {
     required this.query,
     this.onOpenConversation,
     this.onPeopleScanned,
+    this.scanRequest = 0,
+    this.onRelationshipChanged,
   });
 
   final Api api;
   final String query;
   final ValueChanged<Json>? onOpenConversation;
   final ValueChanged<List<Json>>? onPeopleScanned;
+  final int scanRequest;
+  final VoidCallback? onRelationshipChanged;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -59,6 +63,21 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   double? latitude;
   double? longitude;
   String error = '';
+
+  @override
+  void didUpdateWidget(covariant DiscoverScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.scanRequest != oldWidget.scanRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || scanningPeople) return;
+        setState(() {
+          mode = _NearbyMode.people;
+          searchController.clear();
+        });
+        _scanPeople();
+      });
+    }
+  }
 
   Future<({double latitude, double longitude})> _position() async {
     if (widget.api.isDemo) {
@@ -252,6 +271,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         activeUntil = null;
         people = [];
       });
+      widget.onPeopleScanned?.call(const []);
       _show('Đã tắt Quanh đây và xóa vị trí đã chia sẻ.');
     } catch (cause) {
       if (mounted) {
@@ -295,6 +315,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         }
         await _loadRelationships();
         if (!mounted) return;
+        widget.onRelationshipChanged?.call();
         _show(switch (relationship) {
           'incoming' => 'Đã chấp nhận lời mời kết bạn.',
           'outgoing' => 'Đã hủy lời mời kết bạn.',
