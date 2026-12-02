@@ -5,10 +5,44 @@ import { assignCategory, deleteCategory, listCategories, saveCategory } from '..
 import { listConversationsByCategory } from '../api/conversations'
 import { CHAT_LIST_PAGE_SIZE, type Conversation } from '../types'
 export type ConversationCategory = { id: number; name: string; color: string }
+export type FolderKey = 'all' | 'groups' | 'unread' | `category:${number}`
+const defaultFolderKeys: FolderKey[] = ['all', 'groups', 'unread']
+const folderStorageKey = (userId: number) => `chatnet:folder-order:${userId}`
+function readFolderOrder(userId?: number): string[] {
+ if (userId == null) return []
+ try {
+  const value: unknown = JSON.parse(localStorage.getItem(folderStorageKey(userId)) || '[]')
+  return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []
+ } catch { return [] }
+}
+export function orderedFolderKeys(saved: readonly string[], categories: readonly ConversationCategory[]): FolderKey[] {
+ const keys: FolderKey[] = [...defaultFolderKeys, ...categories.map((category): FolderKey => `category:${category.id}`)]
+ const remaining = new Set(keys)
+ const result: FolderKey[] = []
+ for (const key of saved) {
+  if (remaining.delete(key as FolderKey)) result.push(key as FolderKey)
+ }
+ return [...result, ...remaining]
+}
 type Options = AppDataContext & { mergeConversations: (items: Conversation[]) => void; setCategory: (id: number, categoryId: number | null) => void; clearCategory: (categoryId: number) => void }
 
 export function useConversationCategories({ session, sessionRef, apiFetch, mergeConversations, setCategory, clearCategory }: Options) {
+ const userId = session?.user?.id
+ const [folderOrderState, setFolderOrderState] = useState(() => ({ userId, order: readFolderOrder(userId) }))
+ if (folderOrderState.userId !== userId) setFolderOrderState({ userId, order: readFolderOrder(userId) })
  const [categories, setCategories] = useState<ConversationCategory[]>([])
+ const folderOrder = orderedFolderKeys(folderOrderState.userId === userId ? folderOrderState.order : readFolderOrder(userId), categories)
+ function moveFolder(key: FolderKey, direction: -1 | 1) {
+  const index = folderOrder.indexOf(key)
+  const next = index + direction
+  if (index < 0 || next < 0 || next >= folderOrder.length) return
+  const order = [...folderOrder]
+  ;[order[index], order[next]] = [order[next], order[index]]
+  setFolderOrderState({ userId, order })
+  if (userId != null) {
+   try { localStorage.setItem(folderStorageKey(userId), JSON.stringify(order)) } catch { /* Keep the current in-memory order. */ }
+  }
+ }
  const [selected, setSelected] = useState<number | null>(null)
  const [items, setItems] = useState<Conversation[]>([])
  const [hasMore, setHasMore] = useState(false)
@@ -37,14 +71,14 @@ export function useConversationCategories({ session, sessionRef, apiFetch, merge
   const seq = ++categorySequence.current
   try {
    const response = await listCategories(current.current.apiFetch, force)
-   if (!response.ok) throw new Error('Không tải được phân loại.')
+   if (!response.ok) throw new Error('Không tải được thư mục.')
    const data = await response.json() as ConversationCategory[]
    if (sessionRef.current?.sessionId !== sessionId || seq !== categorySequence.current) return
    setCategories(data)
    if (selectedRef.current && !data.some(c => c.id === selectedRef.current)) select(null)
    setError('')
   } catch (e) {
-   if (sessionRef.current?.sessionId === sessionId && seq === categorySequence.current) setError(e instanceof Error ? e.message : 'Không tải được phân loại.')
+   if (sessionRef.current?.sessionId === sessionId && seq === categorySequence.current) setError(e instanceof Error ? e.message : 'Không tải được thư mục.')
   }
  }
 
@@ -58,7 +92,7 @@ export function useConversationCategories({ session, sessionRef, apiFetch, merge
   setListError('')
   try {
    const response = await listConversationsByCategory(current.current.apiFetch, { limit: CHAT_LIST_PAGE_SIZE, category, offset: more ? offset.current : 0, force })
-   if (!response.ok) throw new Error('Không tải được hội thoại theo phân loại.')
+   if (!response.ok) throw new Error('Không tải được hội thoại trong thư mục.')
    const data = await response.json() as Conversation[]
    if (sessionRef.current?.sessionId !== sessionId || seq !== sequence.current || category !== selectedRef.current) return
    offset.current = (more ? offset.current : 0) + data.length
@@ -97,12 +131,12 @@ export function useConversationCategories({ session, sessionRef, apiFetch, merge
    const response = await send(current.current.apiFetch)
    const data = await response.json()
    if (sessionRef.current?.sessionId !== sessionId) return false
-   if (!response.ok) throw new Error(data.error || 'Không lưu được phân loại.')
+   if (!response.ok) throw new Error(data.error || 'Không lưu được thư mục.')
    ++categorySequence.current
    apply(data)
    return true
   } catch (e) {
-   if (sessionRef.current?.sessionId === sessionId) setError(e instanceof Error ? e.message : 'Không lưu được phân loại. Hãy tải lại để kiểm tra.')
+   if (sessionRef.current?.sessionId === sessionId) setError(e instanceof Error ? e.message : 'Không lưu được thư mục. Hãy tải lại để kiểm tra.')
    return false
   } finally {
    if (writeSequence === mutationSequence.current) {
@@ -157,5 +191,5 @@ export function useConversationCategories({ session, sessionRef, apiFetch, merge
   return discardPendingReads
  }, [session?.sessionId, lifecycle])
 
- return { categories, selected, select, items, hasMore, loading, busy, error, listError, load, save, remove, assign, refreshCategories, refreshFiltered, removeClearedConversation, applyAssignment }
+ return { categories, folderOrder, moveFolder, selected, select, items, hasMore, loading, busy, error, listError, load, save, remove, assign, refreshCategories, refreshFiltered, removeClearedConversation, applyAssignment }
 }

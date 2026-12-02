@@ -1,6 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useState } from "react";
-import { Bell, BellOff, Pin, PinOff, Trash2, Tag, Check, Mail, MailOpen } from "lucide-react";
+import { Bell, BellOff, Pin, PinOff, Trash2, Folder, Check, Mail, MailOpen } from "lucide-react";
 import { type SetStateAction } from "react";
 import { type Conversation } from "../types";
 import type { Dispatch } from "react";
@@ -83,13 +83,13 @@ export default function ConversationActionDialog({
                   ))}
                 </>}
                 <button type="button" aria-expanded={classifying} disabled={categoryBusy} onClick={() => setClassifying(value => !value)}>
-                  <span aria-hidden="true"><Tag size={19} /></span><b>{trUi("chat.categories")}</b>
+                  <span aria-hidden="true"><Folder size={19} /></span><b>{trUi("chat.categories")}</b>
                 </button>
-                {classifying && [{ id: 0, name: 'Chưa phân loại', color: 'slate' }, ...categories].map(category => (
+                {classifying && [{ id: 0, name: trUi("chat.uncategorized"), color: 'slate' }, ...categories].map(category => (
                   <button type="button" key={category.id} disabled={categoryBusy}
                     aria-pressed={(activeConversationAction.categoryId || 0) === category.id}
                     onClick={async () => { if (await onAssignCategory(activeConversationAction.id, category.id || null)) close(); }}>
-                    <span aria-hidden="true">{(activeConversationAction.categoryId || 0) === category.id ? <Check size={18} /> : <Tag size={18} />}</span>
+                    <span aria-hidden="true">{(activeConversationAction.categoryId || 0) === category.id ? <Check size={18} /> : <Folder size={18} />}</span>
                     <b>{category.name}</b>
                   </button>
                 ))}

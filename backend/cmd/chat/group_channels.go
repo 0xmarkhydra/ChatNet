@@ -14,15 +14,17 @@ import (
 )
 
 type groupChannel struct {
-	ID             int64      `json:"id"`
-	ConversationID int64      `json:"conversationId"`
-	Name           string     `json:"name"`
-	Description    string     `json:"description"`
-	UnreadCount    int64      `json:"unreadCount"`
-	LastMessage    string     `json:"lastMessage"`
-	LastMessageAt  *time.Time `json:"lastMessageAt,omitempty"`
-	AvatarURL      string     `json:"avatarUrl,omitempty"`
-	Muted          bool       `json:"muted"`
+	ID                  int64      `json:"id"`
+	ConversationID      int64      `json:"conversationId"`
+	Name                string     `json:"name"`
+	Description         string     `json:"description"`
+	UnreadCount         int64      `json:"unreadCount"`
+	LastMessage         string     `json:"lastMessage"`
+	LastMessageAt       *time.Time `json:"lastMessageAt,omitempty"`
+	LastMessageSender   string     `json:"lastMessageSender,omitempty"`
+	LastMessageSenderID int64      `json:"lastMessageSenderId,omitempty"`
+	AvatarURL           string     `json:"avatarUrl,omitempty"`
+	Muted               bool       `json:"muted"`
 }
 type channelFields struct {
 	Name        string `json:"name"`
@@ -75,27 +77,24 @@ SELECT rooms.id,rooms.conversation_id,rooms.name,rooms.description,rooms.avatar_
         (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
         (b.blocked_id=$2 AND b.blocker_id=m.user_id))
   ) unread_count,
-  COALESCE((
-    SELECT CASE WHEN BTRIM(m.text)<>'' THEN m.text
-      ELSE CASE WHEN EXISTS(SELECT 1 FROM message_attachments ma WHERE ma.message_id=m.id)
-        THEN '[Tệp đính kèm]' ELSE '' END END
-    FROM messages m WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
-      AND m.id>cm.cleared_through_message_id
-      AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-        (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
-        (b.blocked_id=$2 AND b.blocker_id=m.user_id))
-    ORDER BY m.id DESC LIMIT 1
-  ),'') last_message,
-  (SELECT m.created_at FROM messages m
-    WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
-      AND m.id>cm.cleared_through_message_id
-      AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-        (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
-        (b.blocked_id=$2 AND b.blocker_id=m.user_id))
-    ORDER BY m.id DESC LIMIT 1
-  ) last_message_at
+  COALESCE(CASE WHEN BTRIM(latest.text)<>'' THEN latest.text
+    WHEN EXISTS(SELECT 1 FROM message_attachments ma WHERE ma.message_id=latest.id)
+    THEN '[Tệp đính kèm]' ELSE '' END,'') last_message,
+  latest.created_at last_message_at,
+  COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,'') last_message_sender,
+  COALESCE(latest.user_id,0) last_message_sender_id
 FROM rooms
 JOIN conversation_members cm ON cm.conversation_id=$1 AND cm.user_id=$2
+LEFT JOIN LATERAL (
+  SELECT m.id,m.text,m.created_at,m.user_id
+  FROM messages m WHERE m.conversation_id=$1 AND COALESCE(m.channel_id,0)=rooms.id
+    AND m.id>cm.cleared_through_message_id
+    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+      (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
+      (b.blocked_id=$2 AND b.blocker_id=m.user_id))
+  ORDER BY m.id DESC LIMIT 1
+) latest ON TRUE
+LEFT JOIN users sender ON sender.id=latest.user_id
 ORDER BY rooms.id LIMIT 31
 `, id, claims.UserID)
 	if err != nil {
@@ -108,7 +107,7 @@ ORDER BY rooms.id LIMIT 31
 		var item groupChannel
 		var avatarRef string
 		if err := rows.Scan(&item.ID, &item.ConversationID, &item.Name, &item.Description, &avatarRef, &item.Muted,
-			&item.UnreadCount, &item.LastMessage, &item.LastMessageAt); err != nil {
+			&item.UnreadCount, &item.LastMessage, &item.LastMessageAt, &item.LastMessageSender, &item.LastMessageSenderID); err != nil {
 			httpx.Error(w, 500, "cannot load channels")
 			return
 		}

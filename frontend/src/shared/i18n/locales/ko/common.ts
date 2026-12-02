@@ -285,7 +285,7 @@ export default {
   "common.ui.deleteEmptyChannel": "빈 채널 삭제",
   "common.ui.avatarRail": "아바타 및 대화 목록",
   "common.ui.findInChats": "대화 목록 검색",
-  "common.ui.chatCategories": "채팅 카테고리",
+  "common.ui.chatCategories": "채팅 폴더",
   "common.ui.manageChannels": "채널 관리",
   "common.ui.searchInChat": "대화 내 검색",
   "common.ui.aiEnabled": "AI 번역 설정, 켜짐",

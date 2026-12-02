@@ -294,12 +294,13 @@ func (s *server) editComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Content = strings.TrimSpace(b.Content)
-	if b.Content == "" || utf8.RuneCountInString(b.Content) > 1000 {
+	if utf8.RuneCountInString(b.Content) > 1000 {
 		httpx.Error(w, 400, "invalid comment")
 		return
 	}
 	tag, err := s.db.Exec(r.Context(), `UPDATE comments c SET content=$1,updated_at=NOW()
  WHERE c.id=$4 AND c.post_id=$3 AND c.user_id=$2
+ AND ($1 <> '' OR jsonb_array_length(c.attachments) > 0)
  AND EXISTS(SELECT 1 FROM posts p WHERE p.id=c.post_id AND `+feedAccessSQL+`)
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))`, b.Content, c.UserID, id, cid)
 	if err != nil {

@@ -57,6 +57,10 @@ class DemoApi extends Api {
       'unreadCount': 0,
       'online': true,
       'lastMessage': 'Chốt bản demo sáng mai nhé!',
+      'hasTopics': true,
+      'lastMessageTopic': 'Thiết kế UI',
+      'lastMessageSender': 'Linh Nguyễn',
+      'lastMessageSenderId': 2,
       'lastMessageAt': '2026-10-15T14:00:00+07:00',
     },
     {
@@ -68,6 +72,8 @@ class DemoApi extends Api {
       'unreadCount': 2,
       'online': true,
       'lastMessage': 'Mình vừa cập nhật bảng màu mới.',
+      'lastMessageSender': 'Linh Nguyễn',
+      'lastMessageSenderId': 2,
       'lastMessageAt': '2026-10-15T14:00:00+07:00',
     },
     {
@@ -79,6 +85,8 @@ class DemoApi extends Api {
       'unreadCount': 0,
       'online': true,
       'lastMessage': 'See you tomorrow!',
+      'lastMessageSender': 'Alex Chen',
+      'lastMessageSenderId': 3,
       'lastMessageAt': '2026-10-15T14:00:00+07:00',
     },
   ];
@@ -429,7 +437,13 @@ class DemoApi extends Api {
         final offset = int.tryParse(uri.queryParameters['offset'] ?? '0') ?? 0;
         final limit =
             int.tryParse(uri.queryParameters['limit'] ?? '') ?? matching.length;
-        return matching.skip(offset).take(limit).toList();
+        return matching.skip(offset).take(limit).map((room) => {
+          ...room,
+          if (room['type'] == 'group')
+            'hasTopics': (channels[room['id']] ?? const <Json>[]).any((item) => item['id'] != 0),
+          if (room['type'] == 'group')
+            'topicNames': (channels[room['id']] ?? const <Json>[]).where((item) => item['id'] != 0).map((item) => item['name'].toString()).toList(),
+        }).toList();
       }
       if (parts[2] == 'groups' || parts[2] == 'direct') {
         final group = parts[2] == 'groups';
@@ -467,6 +481,7 @@ class DemoApi extends Api {
         final room = {
           'id': ++serial,
           'type': 'group',
+          'hasTopics': false,
           'name': data['name'],
           'memberCount': usernames.length + 1,
           'unreadCount': 0,
@@ -545,16 +560,58 @@ class DemoApi extends Api {
         }
       }
       if (parts[3] == 'channels') {
-        return channels.putIfAbsent(
-          id,
-          () => [
-            {
-              'id': 0,
-              'name': 'Thảo luận chung',
-              'description': 'Kênh chính của nhóm',
-            },
-          ],
-        );
+        final list = channels.putIfAbsent(id, () => [
+          {
+            'id': 0,
+            'name': 'Thảo luận chung',
+            'description': 'Kênh chính của nhóm',
+            'unreadCount': 0,
+          },
+        ]);
+        if (method == 'POST' && parts.length == 4) {
+          final created = <String, dynamic>{
+            'id': ++serial,
+            'conversationId': id,
+            'name': data['name'],
+            'description': data['description'] ?? '',
+            'unreadCount': 0,
+          };
+          list.add(created);
+          room['hasTopics'] = true;
+          return created;
+        }
+        if (parts.length == 5) {
+          final topicId = int.tryParse(parts[4]);
+          final topic = list.where((item) => item['id'] == topicId).firstOrNull;
+          if (topic != null && topicId != 0) {
+            if (method == 'DELETE') {
+              list.remove(topic);
+              room['hasTopics'] = list.any((item) => item['id'] != 0);
+              return topic;
+            }
+            if (method == 'PATCH' || method == 'PUT') {
+              topic.addAll(data);
+              return topic;
+            }
+          }
+        }
+        return list.map((channel) {
+          if (channel.containsKey('lastMessage')) return {...channel};
+          final channelId = (channel['id'] as num?)?.toInt() ?? 0;
+          final history = (messages[id] ?? <Json>[])
+              .where((m) => ((m['channelId'] as num?)?.toInt() ?? 0) == channelId)
+              .toList()
+            ..sort((a, b) => (b['id'] as num).compareTo(a['id'] as num));
+          final latest = history.firstOrNull;
+          if (latest == null) return {...channel};
+          return {
+            ...channel,
+            'lastMessage': latest['text'] ?? '',
+            'lastMessageAt': latest['createdAt'],
+            'lastMessageSender': latest['sender'],
+            'lastMessageSenderId': latest['senderId'],
+          };
+        }).toList();
       }
       if (parts[3] == 'pins') {
         return [
@@ -576,7 +633,7 @@ class DemoApi extends Api {
         final selected = channels[id]
             ?.where((item) => item['id'] == channel)
             .firstOrNull;
-        final count = (selected?['unreadCount'] as num?)?.toInt() ?? 0;
+        final count = (selected?['unreadCount'] as num?)?.toInt() ?? (channel == 0 && room['hasTopics'] != true ? (room['unreadCount'] as num?)?.toInt() ?? 0 : 0);
         if (selected != null) selected['unreadCount'] = 0;
         room['unreadCount'] =
             ((room['unreadCount'] as num?)?.toInt() ?? 0) - count;
@@ -760,6 +817,15 @@ class DemoApi extends Api {
           }
           messages[id]!.add(m);
           room['lastMessage'] = data['text'];
+          room['lastMessageAt'] = m['createdAt'];
+          if (room['type'] == 'group') {
+            final topicId = (data['channelId'] as num?)?.toInt() ?? 0;
+            final topicRows = channels[id] ?? const <Json>[];
+            room['hasTopics'] = topicRows.any((channel) => channel['id'] != 0);
+            room['lastMessageTopic'] = topicRows.where((channel) => channel['id'] == topicId).firstOrNull?['name'] ?? 'Thảo luận chung';
+          }
+          room['lastMessageSender'] = user['displayName'];
+          room['lastMessageSenderId'] = user['id'];
           return m;
         }
         final channelId =

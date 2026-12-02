@@ -63,7 +63,7 @@ export function useMobileScrollChrome(activeTab?: string) {
     const isPostDetail = feedPostIdFromPath(pathname) !== null;
     setMotion(media.matches && !isPostDetail);
 
-    const canScrollChrome = () => !isPostDetail && media.matches && (!shell.classList.contains("conversation-open") || !!shell.querySelector(".mobile-rail-picker-view"));
+    const canScrollChrome = () => !isPostDetail && media.matches && !shell.classList.contains("conversation-open");
     const onScroll = (event: Event) => {
       if (!canScrollChrome()) return;
       const target = event.target;

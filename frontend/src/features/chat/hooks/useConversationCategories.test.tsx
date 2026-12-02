@@ -3,7 +3,7 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Session } from '../../../shared/types/session'
-import { useConversationCategories } from './useConversationCategories'
+import { orderedFolderKeys, useConversationCategories } from './useConversationCategories'
 
 const cleanups: Array<() => Promise<void>> = []
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true) })
@@ -122,4 +122,30 @@ it('releases busy state on session change and ignores the previous session late 
   })
   expect(view.state.categories).toEqual([{ id: 3, name: 'New', color: 'blue' }])
   expect(view.state.busy).toBe(false)
+})
+
+it('keeps all built-in folders, removes stale keys, and appends new folders', () => {
+  const categories = [{ id: 7, name: 'Work', color: 'blue' }, { id: 8, name: 'Family', color: 'blue' }]
+  expect(orderedFolderKeys([], categories)).toEqual(['all', 'groups', 'unread', 'category:7', 'category:8'])
+  expect(orderedFolderKeys(['unread', 'category:7', 'all', 'category:99', 'unread'], categories)).toEqual(['unread', 'category:7', 'all', 'groups', 'category:8'])
+})
+
+it('persists reorder per account across session changes', async () => {
+  const view = mount(async () => Response.json([{ id: 7, name: 'Work', color: 'blue' }]))
+  const a = { ...account('a'), user: { id: 101 } } as Session
+  const b = { ...account('b'), user: { id: 102 } } as Session
+  localStorage.removeItem('chatnet:folder-order:101')
+  localStorage.removeItem('chatnet:folder-order:102')
+  try {
+    await view.render(a)
+    await act(async () => view.state.moveFolder('unread', -1))
+    expect(view.state.folderOrder).toEqual(['all', 'unread', 'groups', 'category:7'])
+    await view.render(b)
+    expect(view.state.folderOrder).toEqual(['all', 'groups', 'unread', 'category:7'])
+    await view.render({ ...a, sessionId: 'a-new' })
+    expect(view.state.folderOrder).toEqual(['all', 'unread', 'groups', 'category:7'])
+  } finally {
+    localStorage.removeItem('chatnet:folder-order:101')
+    localStorage.removeItem('chatnet:folder-order:102')
+  }
 })

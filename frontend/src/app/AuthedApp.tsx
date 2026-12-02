@@ -66,6 +66,7 @@ import {
 import { FEED_PAGE_SIZE, type PendingStoryView, type Post, type Story } from "../features/feed/types";
 import type { Tab } from "../shared/types/navigation";
 import { useLocation, useNavigate } from "react-router-dom";
+import { feedCommentIdFromPath, feedCommentPath } from "../shared/utils/feedPostPath";
 import { ROUTE, TAB_PATH, chatConversationIdFromPath, feedPostIdFromPath, feedPostPath } from "./router/routes";
 import { useAppRouteNavigation } from "./router/useAppRouteNavigation";
 import { useGlobalSearchShortcut } from "./navigation/useGlobalSearchShortcut";
@@ -496,6 +497,7 @@ export default function AuthedApp({
   const [mobileChannelQuery, setMobileChannelQuery] = useScopedState(phoneSearchLayout ? mobileSearchScope : null, '');
   const [mobileChatSearchOpen, setMobileChatSearchOpen] = useScopedState(phoneSearchLayout ? mobileSearchScope : null, false);
   const mobileRailToggleRef = useRef<(() => void) | null>(null);
+  const registerMobileRailToggle = useCallback((handler: (() => void) | null) => { mobileRailToggleRef.current = handler; }, []);
   const chatListQuery = phoneSearchLayout ? (tab === 'chat' && !desktopSection ? mobileQuery : '') : desktopChatListQuery;
   const setChatListQuery = phoneSearchLayout ? setMobileQuery : setDesktopChatListQuery;
   const feedQuery = phoneSearchLayout ? (tab === 'feed' && !feedCommunitiesOpen && !activePostId ? mobileQuery : '') : globalSearch;
@@ -721,6 +723,7 @@ export default function AuthedApp({
     setActivePostId,
   });
 
+  const detailCommentId = feedCommentIdFromPath(routeLocation.pathname);
   const routedPostPatchRef = useRef<((id: number, update: (post: Post) => Post) => void) | null>(null);
   const routedPost = usePostRouteLoad({
     patchRef: routedPostPatchRef,
@@ -730,6 +733,7 @@ export default function AuthedApp({
     tab,
     routeSearch: routeLocation.search,
     routePostId: feedPostIdFromPath(routeLocation.pathname),
+    detailCommentId,
     request: apiFetch,
     setTab,
     setPosts,
@@ -984,7 +988,7 @@ export default function AuthedApp({
     ? feedRoutePostId
     : activePostId;
   const activePost = visibleActivePostId
-    ? [
+    ? detailCommentId !== null ? (routedPost?.id === visibleActivePostId ? routedPost : null) : [
         ...visibleProfilePosts,
         ...visiblePosts,
         ...savedPosts,
@@ -998,9 +1002,16 @@ export default function AuthedApp({
   }, [mediaBackground, mediaRoutePostId, activePost, showPostMedia]);
   useEffect(() => {
     if (mediaBackground || !routedPost || feedRoutePostId !== routedPost.id || tab !== "feed") return;
+    if (detailCommentId !== null) {
+      const comment = routedPost.comments?.find(item => item.id === detailCommentId);
+      if (!comment) return;
+      const canonical = feedCommentPath(routedPost.id, comment.id, comment.author);
+      if (routeLocation.pathname !== canonical) navigate({ pathname: canonical, search: routeLocation.search, hash: routeLocation.hash }, { replace: true, state: routeLocation.state });
+      return;
+    }
     const canonical = feedPostPath(routedPost.id, routedPost.author) + (/\/media\/?$/.test(routeLocation.pathname) ? "/media" : "");
     if (routeLocation.pathname !== canonical) navigate({ pathname: canonical, search: routeLocation.search, hash: routeLocation.hash }, { replace: true, state: routeLocation.state });
-  }, [routedPost, feedRoutePostId, tab, routeLocation, navigate, mediaBackground]);
+  }, [routedPost, feedRoutePostId, tab, routeLocation, navigate, mediaBackground, detailCommentId]);
 
   const activeConversationAction = conversationActionId
     ? displayConversations.find((item) => item.id === conversationActionId) || conversationListSearch.items.find((item) => item.id === conversationActionId) || conversationCategories.items.find((item) => item.id === conversationActionId) || null : null;
@@ -1057,7 +1068,7 @@ export default function AuthedApp({
     conversationListSearch.retry();
   }, responseCache, setActiveConversationId, setConversationDetailsOpen, setHasMoreMessages, setHistoryActionBusy, setMessageSearchOpen, setMessages, setReplyingTo, setSharedContentOpen, setTranslations });
   const { notificationBusyId, toggleConversationNotifications } = useConversationNotificationToggle({ apiFetch, setConversations, setNotice });
-  const { createGroupChannel, selectGroupChannel, refreshGroupChannels, updateChannelAvatar } = useGroupChannels({ activeChannelIdRef, activeConversation, activeGroupMember, groupChannelBusy, groupChannels, messageScrollAtBottomRef: messageScrollAtBottom, setChannelSelection, setChatSearchJump, setConversationDetailsOpen, setGroupChannelBusy, setGroupChannelState, setHasMoreMessages, setMessageActionId, setMessageSearchOpen, setReplyingTo });
+  const { createGroupChannel, selectGroupChannel, refreshGroupChannels, updateChannelAvatar } = useGroupChannels({ activeChannelIdRef, activeConversation, activeGroupMember, groupChannelBusy, groupChannels, setConversations, messageScrollAtBottomRef: messageScrollAtBottom, setChannelSelection, setChatSearchJump, setConversationDetailsOpen, setGroupChannelBusy, setGroupChannelState, setHasMoreMessages, setMessageActionId, setMessageSearchOpen, setReplyingTo });
   const { createDirect, openDirectByUsername } = useDirectConversations({ actionLocks, directUsername, membershipEventSequenceRef: membershipEventSequence, membershipSnapshot, refreshConversations, revokedConversationIds, setActiveConversationId: selectRoutedConversation, setChatCreateError, setConversations, setDesktopSection, setDirectUsername, setFriendQuery, setFriendResults, setGlobalSearch, setNewChatMode, setTab, setTranslations });
   const { createGroup } = useGroupCreation({ actionLocks, membershipEventSequenceRef: membershipEventSequence, membershipSnapshot, refreshConversations, revokedConversationIds, setActiveConversationId: selectRoutedConversation, setChatCreateError, setConversations, setFriendQuery, setNewChatMode, setTab });
 
@@ -1541,6 +1552,7 @@ export default function AuthedApp({
     translateMessage,
   });
 
+  const canSendSticker = Boolean(activeConversationId && !conversationBlocked && !mediaUploading && !messageSending);
   const canSend = useMemo(
     () =>
       Boolean(
@@ -1560,8 +1572,9 @@ export default function AuthedApp({
     ],
   );
   const { retryQueuedChatMessages } = useOutboxDelivery({ activeChannelIdRef, activeConversationIdRef, chatOutboxRef, chatOutboxSession, messageChanges, refreshConversations, retryOutboxBusyRef: retryOutboxBusy, sendingClientIDs, setMessages, updateChatOutbox });
-  const canSendLike = Boolean(activeConversationId && !conversationBlocked && !mediaUploading && !messageSending);
-  const { sendMessage, sendLike } = useMessageSender({ activeConversationId, canSend, canSendLike, channelDraftKey, draft, messageAttachments, messageText, ownSendScrollConversationRef: ownSendScrollConversation, replyingTo, retryQueuedChatMessages, selectedChannelId, sendingRef, setChannelDrafts, setChatOnline, setMessageDrafts, setReplyingTo, updateChatOutbox });
+  const canSendLike = canSendSticker;
+  const { sendMessage, sendLike } = useMessageSender({ activeConversationId, canSend, canSendLike, canSendSticker, uploadMediaFiles, channelDraftKey, draft, messageAttachments, messageText, ownSendScrollConversationRef: ownSendScrollConversation, replyingTo, retryQueuedChatMessages, selectedChannelId, sendingRef, setChannelDrafts, setChatOnline, setMessageDrafts, setReplyingTo, updateChatOutbox });
+
   const { editOwnMessage, recallOwnMessage } = useMessageEdits({ actionLocks, activeConversationIdRef, messageChanges, setMessages, setReplyingTo, setTranslations });
   const { toggleReaction } = useMessageReactions({ actionLocks, activeConversationIdRef, messageChanges, setMessages, setReactionPreviews });
   const { cancelStory, createStory, deleteStory, pendingStory, replyToStory, reportStory, retryStory, shareStory } = useStoryActions({ mediaUploading, name, openDirectByUsername, ownSendScrollConversation, retryQueuedChatMessages, setActiveStoryId, setChatOnline, setStories, setStoryBusy, setStoryDraft, storyBusy, updateChatOutbox, uploadMediaFiles });
@@ -1795,6 +1808,8 @@ export default function AuthedApp({
     translationPreferencesLoaded,
     currentUser: name,
     addComment,
+    openCommentDetail: (post, comment) => navigate(feedCommentPath(post.id, comment.id, comment.author)),
+    uploadCommentMedia: file => uploadMediaFiles([file], "feed"),
     manageFeedComment,
     reportFeedComment,
     setCommentLike,
@@ -1881,7 +1896,7 @@ export default function AuthedApp({
   const searchInConversationList = phoneSearchLayout && tab === "chat" &&
     desktopSection === null && translationSettingsConversationId === null;
   const mobileChatHeader = searchInConversationList;
-  const canSearchChannels = mobileChatHeader && activeConversation?.type === "group";
+  const canSearchChannels = mobileChatHeader && activeConversation?.type === "group" && activeConversation.hasTopics === true;
   const searchTarget = canSearchChannels && mobileChatSurface !== "conversations" ? "channels" : "conversations";
   const chatHeaderSearch = mobileChatHeader ? {
     ...mobileHeaderSearch!,
@@ -2051,7 +2066,7 @@ export default function AuthedApp({
               onOpenDiscover={() => switchTab("discover")}
               chat={{
                 mobileMenu: mobileChatHeader ? {
-                  categoryControls: <ConversationCategories model={conversationCategories} />,
+                  categoryControls: <ConversationCategories model={conversationCategories} manageOnly />,
                   filter: chatListFilter,
                   onFilterChange: setChatListFilter,
                   onToggleRail: activeConversation ? () => mobileRailToggleRef.current?.() : undefined,
@@ -2496,7 +2511,7 @@ export default function AuthedApp({
           replyingTo={replyingTo}
           retryQueuedChatMessages={retryQueuedChatMessages}
           searchInConversationList={searchInConversationList}
-          mobileHeaderSearch={mobileChatHeader ? { open: mobileChatSearchOpen, onSurfaceChange: setMobileChatSurface, channelQuery: mobileChannelQuery, railToggleRef: mobileRailToggleRef } : undefined}
+          mobileHeaderSearch={mobileChatHeader ? { open: mobileChatSearchOpen, onSurfaceChange: setMobileChatSurface, channelQuery: mobileChannelQuery, registerRailToggle: registerMobileRailToggle } : undefined}
           selectedChannelId={selectedChannelId}
           selectGroupChannel={selectGroupChannel}
           sendMessage={sendMessage}
@@ -2616,7 +2631,8 @@ export default function AuthedApp({
           onShareToChat={setPostLinkToSend}
           onOpenOriginal={openFeedPostDetails}
           apiFetch={apiFetch}
-          closeFeedPostDetails={() => { setFocusedCommentThread(null); closeFeedPostDetails(); }}
+          detailCommentId={detailCommentId ?? undefined}
+          closeFeedPostDetails={() => { setFocusedCommentThread(null); if (detailCommentId !== null) { const parent = activePost.comments.find(c => c.id === detailCommentId)?.parentId; const parentComment = activePost.comments.find(c => c.id === parent); navigate(parentComment ? feedCommentPath(activePost.id, parentComment.id, parentComment.author) : feedPostPath(activePost.id, activePost.author)); } else closeFeedPostDetails(); }}
           commentSortOrder={commentSortOrder}
           friendTaggedNames={friendTaggedNames}
           like={like}
@@ -2625,7 +2641,7 @@ export default function AuthedApp({
           name={name}
           openEditPost={openEditPost}
           openVisitor={openPostDetailProfile}
-          postDiscussion={renderPostDiscussion(activePost, openPostDetailProfile, true, undefined, undefined, focusedCommentThread?.postId === activePost.id ? focusedCommentThread.rootId : undefined)}
+          postDiscussion={renderPostDiscussion(activePost, openPostDetailProfile, true, undefined, undefined, focusedCommentThread?.postId === activePost.id ? focusedCommentThread.rootId : undefined, detailCommentId ?? undefined)}
           profileMedia={profileMedia}
           removeFeedPost={removeFeedPost}
           session={session}

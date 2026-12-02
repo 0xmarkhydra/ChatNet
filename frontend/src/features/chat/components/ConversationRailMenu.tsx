@@ -1,6 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useId, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronsLeftRight, Menu, MessageSquarePlus, Search, Tags } from 'lucide-react'
+import { ChevronsLeftRight, Menu, MessageSquarePlus, Search, Folder } from 'lucide-react'
 
 type Props = {
   categoryControls: ReactNode
@@ -16,11 +16,11 @@ type Props = {
 }
 
 /** One hamburger in place of the former blue chevron.
- * Classification and other rail actions live in its native top-layer popover
+ * Folder and other rail actions live in its native top-layer popover
  * so neither the sliding avatar rail nor the mobile PWA viewport clips them.
  */
 export default function ConversationRailMenu({
-  categoryControls, filter, onFilterChange, expanded, onCreate, onExpand, onCollapse, headerMode = false, showRailToggle = false, extraActions,
+  categoryControls, expanded, onCreate, onExpand, onCollapse, headerMode = false, showRailToggle = false, extraActions,
 }: Props) {
   const trUi = useUiTranslation()
 
@@ -92,7 +92,7 @@ export default function ConversationRailMenu({
         onChangeCapture={event => {
           const target = event.target as HTMLElement
           if (target.closest('.category-options')) {
-            // A chosen classification should immediately return to the
+            // A chosen folder should immediately return to the
             // conversation list, not leave a top-layer menu covering avatars.
             requestAnimationFrame(() => popover.current?.hidePopover())
           }
@@ -102,17 +102,8 @@ export default function ConversationRailMenu({
         {!headerMode && <button type="button" className="conversation-rail-menu-item"
           onClick={focusConversationSearch}>
           <Search size={18} aria-hidden="true" />{trUi("chat.searchChat")}</button>}
-        <div role="group" aria-label={trUi("chat.filterChat")}>
-          {([{ key: 'all', label: 'Tất cả' }, { key: 'unread', label: 'Chưa đọc' }, { key: 'groups', label: 'Nhóm' }] as const).map(option => (
-            <button key={option.key} type="button" className="conversation-rail-menu-item" aria-pressed={filter === option.key}
-              onClick={() => run(() => { onFilterChange(option.key); if (!headerMode && !visuallyExpanded) onExpand(); })}>
-              <Check size={18} aria-hidden="true" style={{ visibility: filter === option.key ? 'visible' : 'hidden' }} />
-              {option.label}
-            </button>
-          ))}
-        </div>
         <div className="conversation-rail-menu-classification">
-          <Tags size={17} aria-hidden="true" />
+          <Folder size={17} aria-hidden="true" />
           {categoryControls}
         </div>
         <button type="button" className="conversation-rail-menu-item"
