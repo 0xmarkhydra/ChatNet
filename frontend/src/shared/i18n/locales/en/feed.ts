@@ -68,6 +68,7 @@ export default {
   "feed.authorPost": "{name}'s post",
   "feed.commentHeading": "Comments ({count})",
   "feed.oldest": "Oldest",
+  "feed.engagement": "Most interacted",
   "feed.noComments": "No comments yet. Start the conversation.",
   "feed.originalPost": "Original post",
   "feed.quoteOpinion": "Your thoughts",

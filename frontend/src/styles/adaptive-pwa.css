@@ -28,106 +28,6 @@
     background: var(--soco-surface);
   }
 
-  /* Small, stable SocCo header. Searching all messages is still available
-     from its magnifier and expands without competing with the tab actions. */
-  .modern-shell.app-layout > .mobile-chat-appbar {
-    gap: 8px;
-    min-height: 62px;
-    padding: 9px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
-    background: #fff;
-    border-bottom: 1px solid #e9edf5;
-    box-shadow: none;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-brand {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-brand strong {
-    display: inline-block;
-    font-size: 18px;
-    font-weight: 800;
-    color: #2358bd;
-    letter-spacing: -.35px;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor {
-    position: relative;
-    flex: 0 0 42px;
-    width: 42px;
-    min-width: 42px;
-    margin-left: auto;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search {
-    position: relative;
-    display: flex;
-    width: 42px;
-    min-width: 42px;
-    height: 42px;
-    min-height: 42px;
-    gap: 0;
-    justify-content: center;
-    padding: 0;
-    border: 0;
-    border-radius: 12px;
-    background: #f3f6fc;
-    box-shadow: none;
-    color: #285bcd;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search svg {
-    flex: 0 0 auto;
-    width: 22px;
-    height: 22px;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor:not(:focus-within) input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    min-width: 0;
-    height: 100%;
-    padding: 0;
-    opacity: 0;
-    cursor: text;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar:has(.appbar-search-anchor:focus-within) .appbar-brand,
-  .modern-shell.app-layout .mobile-chat-appbar:has(.appbar-search-anchor:focus-within) .appbar-actions {
-    display: none;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor:focus-within {
-    flex: 1 1 auto;
-    width: auto;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor:focus-within .appbar-search {
-    width: 100%;
-    justify-content: flex-start;
-    gap: 9px;
-    padding: 0 11px;
-    border: 1px solid #aec6ff;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor:focus-within input {
-    position: static;
-    flex: 1 1 auto;
-    width: 100%;
-    height: auto;
-    opacity: 1;
-    padding: 0;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar.mobile-search-in-list .appbar-actions {
-    margin-left: auto;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-actions {
-    flex: 0 0 auto;
-    margin-left: 0;
-    gap: 1px;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-actions .appbar-icon-button {
-    width: 41px;
-    height: 42px;
-    min-width: 41px;
-    border-radius: 12px;
-  }
-
   /* Native one-column list/detail behavior: only the selected surface occupies
      the mobile viewport. The desktop grid remains untouched. */
   .modern-shell.app-layout .modern-frame > .modern-messenger.social-chat-layout {
@@ -575,11 +475,6 @@
 }
 
 @media (max-width: 370px) {
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-brand strong { font-size: 16px; }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-actions .appbar-icon-button {
-    width: 37px;
-    min-width: 37px;
-  }
   .modern-shell.app-layout .bottom-navigation .nav-label { font-size: 9px; }
 }
 
@@ -588,7 +483,7 @@
   .modern-shell.app-layout .bottom-navigation > button { transition: none; transform: none; }
 }
 
-/* Feed mobile header: notifications and search share a compact action group. */
+/* Shared mobile header: page actions and search share a compact action group. */
 .appbar-mobile-controls { display: contents; }
 .appbar-mobile-search-trigger, .appbar-mobile-search-back { display: none; }
 

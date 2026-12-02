@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useUiTranslation } from '@/shared/i18n/locale'
-import type { FeedComment } from '../commentTypes'
+import type { FeedComment, CommentSortOrder } from '../types'
 import type { ThreadItemVariant, CommentDetailControlValue } from './commentDetailControls'
 
 
@@ -31,7 +31,7 @@ export function getCommentThread(comments: FeedComment[], id: number) {
 export default function DetailCommentPage({ comments, id, sortOrder, renderComment, controls, composer, pending, pendingParent, extra }: {
   comments: FeedComment[]
   id: number
-  sortOrder: 'oldest' | 'newest'
+  sortOrder: CommentSortOrder
   renderComment: (comment: FeedComment, variant: ThreadItemVariant) => ReactNode
   controls: CommentDetailControlValue | null
   composer: ReactNode
@@ -42,7 +42,7 @@ export default function DetailCommentPage({ comments, id, sortOrder, renderComme
   const t = useUiTranslation()
   const [expanded, setExpanded] = useState<Set<number>>(() => new Set())
   const { focused, ancestors, children } = getCommentThread(comments, id)
-  const ordered = (items: FeedComment[]) => [...items].sort((a, b) => sortOrder === 'newest' ? b.id - a.id : a.id - b.id)
+  const ordered = (items: FeedComment[]) => [...items].sort((a, b) => sortOrder === 'engagement' ? ((b.likes ?? 0) + (b.threadReplyCount ?? 0)) - ((a.likes ?? 0) + (a.threadReplyCount ?? 0)) || b.id - a.id : sortOrder === 'newest' ? b.id - a.id : a.id - b.id)
   const direct = ordered(children.get(id) ?? [])
   const hasReplies = direct.length > 0 || Boolean(pending && pendingParent === id)
   const likes = Math.max(0, focused?.likes ?? 0)

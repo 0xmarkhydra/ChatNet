@@ -4,7 +4,7 @@ import { feedFilterFromSearch, feedFilterSearch, type FeedFilter } from "../util
 import { useScopedState } from "../../../shared/hooks/useScopedState";
 import { type DiscussionDraft } from "../components/FeedDiscussion";
 import type { Tab } from "../../../shared/types/navigation";
-import type { StoryDraft } from "../types";
+import type { StoryDraft, CommentSortOrder } from "../types";
 
 export type UseFeedUiStateDeps = {
   tab: Tab;
@@ -36,7 +36,7 @@ export function useFeedUiState({
   const feedViewRef = useRef<HTMLDivElement>(null);
   const [searchHasScrolled, setSearchHasScrolled] = useState(false);
   const [activePostId, setActivePostId] = useState<number | null>(null);
-  const [commentSortOrder, setCommentSortOrder] = useState<'newest' | 'oldest'>('newest');
+  const [commentSortOrder, setCommentSortOrder] = useState<CommentSortOrder>('newest');
   const [activeStoryId, setActiveStoryId] = useState<number | null>(null);
   const [storyBusy, setStoryBusy] = useState(false);
   const [commentEditors, setCommentEditors] = useState<

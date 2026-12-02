@@ -80,7 +80,22 @@ func (s *server) respondPost(w http.ResponseWriter, r *http.Request, id, uid int
 		}
 		return
 	}
-	p.Comments = s.comments(r, p.ID, uid)
+	if r.Method == http.MethodGet && r.URL.Query().Get("comments") == "none" {
+		var count int
+		if err := s.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE `+visibleCommentSQL+` AND `+feedAccessSQL, p.ID, uid).Scan(&count); err != nil {
+			httpx.Error(w, 500, "cannot count comments")
+			return
+		}
+		p.CommentCount = &count
+		p.Comments = []comment{}
+	} else if r.Method == http.MethodGet && r.URL.Query().Get("comments") == "preview" {
+		if err := s.attachCommentPreview(r, &p, uid); err != nil {
+			httpx.Error(w, 500, "cannot load comment preview")
+			return
+		}
+	} else {
+		p.Comments = s.comments(r, p.ID, uid)
+	}
 	p.Attachments = s.postAttachments(r.Context(), p.ID)
 	httpx.JSON(w, status, p)
 }

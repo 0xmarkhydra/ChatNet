@@ -101,7 +101,12 @@ void main() {
     chrome.reset();
     expect(chrome.hidden, isFalse);
     chrome.update(offset: 180, scrollRange: 400, delta: 180);
-    expect(chrome.update(offset: 0, scrollRange: 0, delta: 0), isTrue);
+    expect(chrome.update(offset: 0, scrollRange: 0, delta: 0), isFalse);
+    expect(chrome.hidden, isTrue);
+    expect(
+      chrome.update(offset: 0, scrollRange: 0, delta: -12, isUserDrag: true),
+      isTrue,
+    );
     expect(chrome.hidden, isFalse);
   });
   test('separate Chat rail and channel scroll sources do not mix ranges', () {

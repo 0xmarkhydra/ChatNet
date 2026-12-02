@@ -1,5 +1,6 @@
 import { attachmentRequestBody, type MediaAttachment } from "../../../shared/utils/media";
 import type { ApiRequest } from "../../../shared/types/api";
+import type { CommentSortOrder, FeedComment } from '../types';
 
 /** Requests for Feed comment endpoints. Callers own response handling. */
 
@@ -56,4 +57,25 @@ export function changeCommentLike(
   return request(`/api/posts/${postId}/comments/${commentId}/like`, {
     method: liked ? "PUT" : "DELETE",
   });
+}
+
+export type CommentPage = {
+  items: FeedComment[];
+  totalCount: number;
+  rootCount?: number;
+  nextCursor?: string;
+  hasMore: boolean;
+  focused?: FeedComment;
+};
+
+export async function getCommentPage(request: ApiRequest, postId: number, options: { sort: CommentSortOrder; cursor?: string; root?: number; focus?: number; signal?: AbortSignal }): Promise<CommentPage> {
+  const query = new URLSearchParams({ limit: '10', sort: options.sort });
+  if (options.cursor) query.set('cursor', options.cursor);
+  if (options.root) query.set('root', String(options.root));
+  if (options.focus) query.set('focus', String(options.focus));
+  const response = await request(`/api/posts/${postId}/comments?${query}`, { cache: 'no-store', signal: options.signal });
+  if (!response.ok) throw new Error('comment page unavailable');
+  const page = await response.json() as CommentPage;
+  if (!Array.isArray(page.items) || (page.hasMore && !page.nextCursor)) throw new Error('invalid comment page');
+  return page;
 }

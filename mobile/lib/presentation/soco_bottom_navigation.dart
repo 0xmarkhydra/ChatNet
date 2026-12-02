@@ -265,21 +265,17 @@ class SocoBottomNavigationBar extends StatelessWidget {
                     AnimatedPositioned(
                       duration: reducedMotion
                           ? Duration.zero
-                          : const Duration(milliseconds: 520),
-                      curve: const Cubic(.22, 1.28, .36, 1),
+                          : const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
                       left: (buttonWidth + gap) * index + 2,
                       top: 1,
                       width: buttonWidth - 4,
                       height: 44,
-                      child: _MobileIndicatorPulse(
-                        selected: selected,
-                        reducedMotion: reducedMotion,
-                        child: Container(
-                          key: const ValueKey('nav-selection-indicator'),
-                          decoration: BoxDecoration(
-                            color: const Color(0x294F46E5),
-                            borderRadius: BorderRadius.circular(23),
-                          ),
+                      child: Container(
+                        key: const ValueKey('nav-selection-indicator'),
+                        decoration: BoxDecoration(
+                          color: const Color(0x294F46E5),
+                          borderRadius: BorderRadius.circular(23),
                         ),
                       ),
                     ),
@@ -299,11 +295,11 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                 child: SizedBox.expand(
                                   child: Center(
                                     child: AnimatedScale(
-                                      scale: selected == item.tab ? 1.12 : 1,
+                                      scale: selected == item.tab ? 1.04 : 1,
                                       duration: reducedMotion
                                           ? Duration.zero
-                                          : const Duration(milliseconds: 420),
-                                      curve: const Cubic(.34, 1.56, .64, 1),
+                                          : const Duration(milliseconds: 220),
+                                      curve: Curves.easeOutCubic,
                                       child: SizedBox(
                                         width: 40,
                                         height: 28,
@@ -429,65 +425,6 @@ class SocoBottomNavigationBar extends StatelessWidget {
   }
 }
 
-class _MobileIndicatorPulse extends StatefulWidget {
-  const _MobileIndicatorPulse({
-    required this.selected,
-    required this.reducedMotion,
-    required this.child,
-  });
-  final SocoTab selected;
-  final bool reducedMotion;
-  final Widget child;
-
-  @override
-  State<_MobileIndicatorPulse> createState() => _MobileIndicatorPulseState();
-}
-
-class _MobileIndicatorPulseState extends State<_MobileIndicatorPulse> {
-  bool _hasSwitched = false;
-
-  @override
-  void didUpdateWidget(_MobileIndicatorPulse oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.selected != widget.selected) _hasSwitched = true;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (!_hasSwitched || widget.reducedMotion) return widget.child;
-    return TweenAnimationBuilder<double>(
-      key: ValueKey(widget.selected),
-      tween: Tween(begin: 0, end: 1),
-      duration: const Duration(milliseconds: 520),
-      builder: (context, progress, child) {
-        final scale = _stretch.transform(progress);
-        return Transform.scale(
-          scaleX: scale.dx,
-          scaleY: scale.dy,
-          child: child,
-        );
-      },
-      child: widget.child,
-    );
-  }
-
-  static final _stretch = TweenSequence<Offset>([
-    for (final (from, to, weight) in const [
-      (Offset(1, 1), Offset(1.12, .92), 35.0),
-      (Offset(1.12, .92), Offset(.97, 1.04), 30.0),
-      (Offset(.97, 1.04), Offset(1.02, .99), 20.0),
-      (Offset(1.02, .99), Offset(1, 1), 15.0),
-    ])
-      TweenSequenceItem(
-        tween: Tween(
-          begin: from,
-          end: to,
-        ).chain(CurveTween(curve: Curves.easeOut)),
-        weight: weight,
-      ),
-  ]);
-}
-
 class _DockButton extends StatefulWidget {
   const _DockButton({
     super.key,
@@ -515,10 +452,10 @@ class _DockButtonState extends State<_DockButton> {
     overlayColor: const WidgetStatePropertyAll(Colors.transparent),
     splashFactory: NoSplash.splashFactory,
     child: AnimatedScale(
-      scale: _pressed && !widget.reducedMotion ? .9 : 1,
+      scale: _pressed && !widget.reducedMotion ? .97 : 1,
       duration: widget.reducedMotion
           ? Duration.zero
-          : const Duration(milliseconds: 150),
+          : const Duration(milliseconds: 120),
       curve: Curves.easeOut,
       child: DecoratedBox(
         position: DecorationPosition.foreground,

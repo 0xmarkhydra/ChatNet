@@ -68,6 +68,7 @@ export default {
   "feed.authorPost": "Bài viết của {name}",
   "feed.commentHeading": "Bình luận ({count})",
   "feed.oldest": "Cũ nhất",
+  "feed.engagement": "Tương tác nhiều nhất",
   "feed.noComments": "Chưa có bình luận. Hãy bắt đầu cuộc trò chuyện.",
   "feed.originalPost": "Bài viết gốc",
   "feed.quoteOpinion": "Ý kiến của bạn",

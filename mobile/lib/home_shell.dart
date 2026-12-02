@@ -116,6 +116,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   final Set<SocoTab> _visitedTabs = <SocoTab>{};
   final contentKey = GlobalKey();
   final _scrollChrome = MobileScrollChrome();
+  // Controls scroll-driven visibility of both navigation bars.
+  bool get _hideChromeOnScroll => true;
+  bool get _chromeHidden => _hideChromeOnScroll && _scrollChrome.hidden;
   SocoTab? _lastChromeTab;
   bool _lastConversationOpen = false;
   bool _chromeFramePending = false;
@@ -125,7 +128,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ScrollNotification notification, {
     String source = 'page',
   }) {
-    if (_mobileSearchOpen || notification.metrics.axis != Axis.vertical) return;
+    if (!_hideChromeOnScroll ||
+        _mobileSearchOpen ||
+        notification.metrics.axis != Axis.vertical) {
+      return;
+    }
     // A scroll ending at the last pixel must NOT reveal the bars. Flutter
     // forwards the direct drag flag so momentum/bounce never mimics a swipe.
     final delta = switch (notification) {
@@ -162,7 +169,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   // while the inbox is clamped at an edge, producing no scroll notification.
   // Reveal both bars together without changing the list's scroll position.
   void _revealMobileChatChrome() {
-    if (!mounted || tab != SocoTab.chat || conversationOpen) return;
+    if (!_hideChromeOnScroll ||
+        !mounted ||
+        tab != SocoTab.chat ||
+        conversationOpen) {
+      return;
+    }
     if (_scrollChrome.reveal()) setState(() {});
   }
 
@@ -354,7 +366,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget _header(bool compact) {
     return Container(
       key: const ValueKey('web-appbar'),
-      height: compact ? 52 : 76,
+      height: compact ? 68 : 76,
       padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -364,13 +376,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ? _expandedHeaderSearch()
           : Row(
               children: [
-                SocoLogo(size: compact ? 27 : 40),
+                SocoLogo(size: compact ? (tab == SocoTab.chat ? 27 : 32) : 40),
                 SizedBox(width: compact ? 6 : 10),
                 if (compact)
-                  const Text(
+                  Text(
                     'SocCO',
                     style: TextStyle(
-                      fontSize: 16,
+                      fontSize: tab == SocoTab.chat ? 16 : 18,
                       fontWeight: FontWeight.w800,
                       letterSpacing: -.3,
                       color: Color(0xFF2358BD),
@@ -386,7 +398,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   Expanded(child: _searchField()),
                 ],
                 const Spacer(),
-                ..._headerActions(),
+                ..._headerActions(compact: compact),
                 if (compact)
                   MobileSearchAction(
                     key: const ValueKey('header-search-open'),
@@ -431,7 +443,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ),
   );
 
-  List<Widget> _headerActions() {
+  List<Widget> _headerActions({bool compact = false}) {
     final style = IconButton.styleFrom(
       foregroundColor: socoBlue,
       backgroundColor: Colors.transparent,
@@ -460,6 +472,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         ),
       ),
     );
+    if (compact && tab == SocoTab.feed) return [bell];
     if (tab == SocoTab.feed) {
       return [
         IconButton(
@@ -552,11 +565,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ];
   }
 
-  Widget _searchField({bool compact = false}) {
+  Widget _searchField({bool compact = false, bool autofocus = false}) {
     return SizedBox(
-      height: compact ? 41 : 46,
+      height: compact ? 44 : 46,
       child: TextField(
         controller: searchController,
+        autofocus: autofocus,
         onChanged: (value) => setState(() => search = value),
         decoration: InputDecoration(
           hintText: hint,
@@ -577,11 +591,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           filled: true,
           fillColor: const Color(0xFFF4F6FC),
           border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(compact ? 13 : 16),
+            borderRadius: BorderRadius.circular(compact ? 22 : 16),
             borderSide: const BorderSide(color: Color(0xFFE7ECF7)),
           ),
           enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(compact ? 13 : 16),
+            borderRadius: BorderRadius.circular(compact ? 22 : 16),
             borderSide: const BorderSide(color: Color(0xFFE7ECF7)),
           ),
         ),
@@ -645,6 +659,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       builder: (context, constraints) {
         final compact = constraints.maxWidth <= 760;
         final framed = !compact;
+        final chromeDuration =
+            compact && !MediaQuery.disableAnimationsOf(context)
+            ? const Duration(milliseconds: 540)
+            : Duration.zero;
+        const chromeCurve = Curves.easeInOutCubic;
         final safeInsets = MediaQuery.viewPaddingOf(context);
         final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
         final navLeft = (24 - safeInsets.left).clamp(0.0, 24.0).toDouble();
@@ -685,33 +704,37 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                                   conversationOpen))
                             AnimatedContainer(
                               key: const ValueKey('mobile-header-slot'),
-                              duration: compact
-                                  ? const Duration(milliseconds: 290)
-                                  : Duration.zero,
-                              curve: Curves.easeOutCubic,
+                              duration: chromeDuration,
+                              curve: chromeCurve,
                               height: compact
-                                  ? (_scrollChrome.hidden ? 0 : 52)
+                                  ? (_chromeHidden && !_mobileSearchOpen
+                                        ? 0
+                                        : 68)
                                   : 76,
                               child: ClipRect(
-                                child: Align(
-                                  alignment: Alignment.topCenter,
+                                child: OverflowBox(
+                                  alignment: Alignment.bottomCenter,
+                                  minHeight: compact ? 68 : 76,
+                                  maxHeight: compact ? 68 : 76,
                                   child: IgnorePointer(
-                                    ignoring: compact && _scrollChrome.hidden,
-                                    child: AnimatedSlide(
-                                      duration: const Duration(
-                                        milliseconds: 290,
-                                      ),
-                                      curve: Curves.easeOutCubic,
-                                      offset: compact && _scrollChrome.hidden
-                                          ? const Offset(0, -1)
-                                          : Offset.zero,
-                                      child: AnimatedOpacity(
-                                        duration: const Duration(
-                                          milliseconds: 240,
-                                        ),
-                                        opacity: compact && _scrollChrome.hidden
-                                            ? 0
-                                            : 1,
+                                    ignoring:
+                                        compact &&
+                                        _chromeHidden &&
+                                        !_mobileSearchOpen,
+                                    child: AnimatedOpacity(
+                                      duration: chromeDuration,
+                                      curve: chromeCurve,
+                                      opacity:
+                                          compact &&
+                                              _chromeHidden &&
+                                              !_mobileSearchOpen
+                                          ? 0
+                                          : 1,
+                                      child: ExcludeSemantics(
+                                        excluding:
+                                            compact &&
+                                            _chromeHidden &&
+                                            !_mobileSearchOpen,
                                         child: _header(compact),
                                       ),
                                     ),
@@ -739,16 +762,33 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             _bottomNavigation(compact),
                         ],
                       ),
-                      // Keep the floating dock fixed while page content scrolls,
-                      // matching the PWA. Respect physical display cutouts and
-                      // gesture insets without reducing the visible outer gap.
+                      // Share scroll visibility with the header without resizing content.
+                      // Keep the dock clear of physical display insets.
                       if (compact && !hideBottomNav)
                         Positioned(
                           bottom: navBottom,
                           left: navLeft,
                           right: navRight,
                           height: 56,
-                          child: _bottomNavigation(true),
+                          child: IgnorePointer(
+                            ignoring: _chromeHidden,
+                            child: AnimatedSlide(
+                              duration: chromeDuration,
+                              curve: chromeCurve,
+                              offset: _chromeHidden
+                                  ? Offset(0, 1 + (navBottom + 24) / 56)
+                                  : Offset.zero,
+                              child: AnimatedOpacity(
+                                duration: chromeDuration,
+                                curve: chromeCurve,
+                                opacity: _chromeHidden ? 0 : 1,
+                                child: ExcludeSemantics(
+                                  excluding: _chromeHidden,
+                                  child: _bottomNavigation(true),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                     ],
                   ),

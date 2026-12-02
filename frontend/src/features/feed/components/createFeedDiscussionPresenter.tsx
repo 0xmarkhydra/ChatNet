@@ -1,12 +1,12 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { FeedDiscussion, type DiscussionDraft, type FeedComment } from '../components/FeedDiscussion'
 import type { MediaAttachment } from '../../../shared/utils/media'
-import type { Post } from '../types'
+import type { Post, CommentSortOrder } from '../types'
 
 type Options = {
   sessionId: string
   getCurrentSessionId: () => string | undefined
-  sortOrder: 'oldest' | 'newest'
+  sortOrder: CommentSortOrder
   pendingComments: Record<number, FeedComment>
   commentEditors: Record<number, DiscussionDraft>
   setCommentEditors: Dispatch<SetStateAction<Record<number, DiscussionDraft>>>
@@ -15,12 +15,12 @@ type Options = {
   targetLanguage: string
   translationPreferencesLoaded: boolean
   currentUser: string
-  addComment: (post: Post, content: string, parentId?: number, attachments?: MediaAttachment[]) => Promise<void>
+  addComment: (post: Post, content: string, parentId?: number, attachments?: MediaAttachment[]) => Promise<void | FeedComment[]>
   openCommentDetail?: (post: Post, comment: FeedComment) => void
   uploadCommentMedia?: (file: File) => Promise<MediaAttachment[]>
-  manageFeedComment: (post: Post, commentId: number, method: 'PATCH' | 'DELETE', content?: string) => Promise<void>
+  manageFeedComment: (post: Post, commentId: number, method: 'PATCH' | 'DELETE', content?: string) => Promise<void | FeedComment[]>
   reportFeedComment: (commentId: number, reason: string) => Promise<void>
-  setCommentLike: (post: Post, commentId: number, liked: boolean) => Promise<void>
+  setCommentLike: (post: Post, commentId: number, liked: boolean) => Promise<void | FeedComment[]>
 }
 
 /**
@@ -38,6 +38,8 @@ export function createFeedDiscussionPresenter({
       key={`${discussionPost.id}:${detailCommentId ?? 0}`}
       variant="post-page"
       showComments={showComments}
+      postId={discussionPost.id}
+      commentCount={discussionPost.commentCount}
       friendUsernames={friendUsernames}
       onOpenPost={onOpenPost}
       initialExpandedRoot={initialExpandedRoot}

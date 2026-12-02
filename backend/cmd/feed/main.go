@@ -29,6 +29,8 @@ import (
 
 type comment struct {
 	Attachments []mediax.Attachment `json:"attachments,omitempty"`
+	ReplyCount        *int       `json:"replyCount,omitempty"`
+	ThreadReplyCount  *int       `json:"threadReplyCount,omitempty"`
 	Likes             int        `json:"likes"`
 	Liked             bool       `json:"liked"`
 	UpdatedAt         *time.Time `json:"updatedAt,omitempty"`
@@ -41,6 +43,7 @@ type comment struct {
 }
 
 type post struct {
+	CommentCount      *int                `json:"commentCount,omitempty"`
 	PublishLocation   *postLocation       `json:"publishLocation,omitempty"`
 	Visibility        string              `json:"visibility"`
 	Background        string              `json:"background"`
@@ -131,6 +134,7 @@ func main() {
 	mux.Handle("POST /api/posts/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.like)))
 	mux.Handle("POST /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.react)))
 	mux.Handle("GET /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostReactionUsers)))
+	mux.Handle("GET /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentPage)))
 	mux.Handle("POST /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.addComment)))
 	mux.Handle("GET /api/posts/{id}/comments/{commentId}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentReactionUsers)))
 	mux.Handle("PUT /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
@@ -242,7 +246,14 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, http.StatusInternalServerError, "cannot load post reactions")
 			return
 		}
-		p.Comments = s.comments(r, p.ID, claims.UserID)
+		if r.URL.Query().Get("comments") == "preview" {
+			if err := s.attachCommentPreview(r, &p, claims.UserID); err != nil {
+				httpx.Error(w, 500, "cannot load comment preview")
+				return
+			}
+		} else {
+			p.Comments = s.comments(r, p.ID, claims.UserID)
+		}
 		p.Attachments = s.postAttachments(r.Context(), p.ID)
 		if err := s.attachRepost(r.Context(), &p, originalID, claims.UserID); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
