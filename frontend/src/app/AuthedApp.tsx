@@ -723,6 +723,7 @@ export default function AuthedApp({
     setActivePostId,
   });
 
+  const detailCommentId = feedCommentIdFromPath(routeLocation.pathname);
   const routedPostPatchRef = useRef<((id: number, update: (post: Post) => Post) => void) | null>(null);
   const routedPost = usePostRouteLoad({
     patchRef: routedPostPatchRef,
@@ -732,6 +733,7 @@ export default function AuthedApp({
     tab,
     routeSearch: routeLocation.search,
     routePostId: feedPostIdFromPath(routeLocation.pathname),
+    detailCommentId,
     request: apiFetch,
     setTab,
     setPosts,
@@ -980,14 +982,13 @@ export default function AuthedApp({
     [profilePosts, likePreviews],
   );
   // Shared links are routed, while opening a card in the feed is local UI state.
-  const detailCommentId = feedCommentIdFromPath(routeLocation.pathname);
   const feedRoutePostId = feedPostIdFromPath(routeLocation.pathname)
     ?? Number(new URLSearchParams(routeLocation.search).get("post"));
   const visibleActivePostId = tab === "feed" && Number.isSafeInteger(feedRoutePostId) && feedRoutePostId > 0
     ? feedRoutePostId
     : activePostId;
   const activePost = visibleActivePostId
-    ? [
+    ? detailCommentId !== null ? (routedPost?.id === visibleActivePostId ? routedPost : null) : [
         ...visibleProfilePosts,
         ...visiblePosts,
         ...savedPosts,

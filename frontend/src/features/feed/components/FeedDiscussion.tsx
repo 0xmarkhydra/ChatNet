@@ -286,9 +286,8 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       input.current.setSelectionRange(input.current.value.length, input.current.value.length)
     }
   }, [draftKey])
-  const replyTag = replyTo?.author && replyTo.author !== currentUser ? `@${replyTo.author}` : ''
   const rawDraft = drafts[draftKey] || ''
-  const draft = replyTag && (rawDraft === replyTag || rawDraft.startsWith(`${replyTag} `)) ? rawDraft.slice(replyTag.length).trimStart() : rawDraft
+  const draft = rawDraft
   const attachments = media[draftKey] ?? []
   const canSend = !uploading && Boolean(draft.trim() || attachments.length)
   async function attachFile(file: File) {
@@ -353,7 +352,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
     busy.current = true
     updateEditor({ ...editor, sending: true, error: '' })
     try {
-      const content = replyTag && draft.trim() ? `${replyTag} ${draft.trim()}` : draft.trim()
+      const content = draft.trim()
       const updated = attachments.length ? await submit(content, replyTo?.id, attachments) : await submit(content, replyTo?.id)
       serverPages.reconcile(updated, { author: currentUser, content, parentId: replyTo?.id, root: replyTo ? rootByID.get(replyTo.id) : undefined })
       updateEditor({ drafts: { ...drafts, [draftKey]: '' }, media: { ...media, [draftKey]: [] }, replyTo: null })
@@ -513,6 +512,17 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
     observer.observe(sentinel)
     return () => observer.disconnect()
   }, [hasMore, effectiveLimit, roots.length, rootLoading, rootError, serverPages.enabled, loadMoreRoots])
+  // Fetch the first reply page for each displayed root, without expanding the
+  // rest of its conversation. Root pagination still bounds this read-ahead.
+  const replyPreviewRoots = visibleRoots.filter(root =>
+    (root.threadReplyCount ?? root.replyCount ?? 0) > 0 &&
+    serverPages.replies[root.id] === undefined
+  ).map(root => root.id)
+  const replyPreviewKey = replyPreviewRoots.join(',')
+  useEffect(() => {
+    if (!serverPages.enabled || !replyPreviewKey) return
+    for (const id of replyPreviewKey.split(',').map(Number)) loadMoreRoots(id)
+  }, [serverPages.enabled, replyPreviewKey, loadMoreRoots])
   const activeRoot = replyTo ? rootByID.get(replyTo.id) : undefined
   const pendingComment = pending && !comments.some(comment => comment.id > 0 && comment.author === pending.author && comment.content === pending.content && (comment.attachments?.[0]?.storageRef ?? "") === (pending.attachments?.[0]?.storageRef ?? "") && (comment.parentId ?? null) === (pending.parentId ?? null) && Date.parse(comment.createdAt) >= Date.parse(pending.createdAt)) ? pending : undefined
   const ownName = userLabel(session?.user.displayName || comments.find(comment => comment.author === currentUser && comment.authorDisplayName)?.authorDisplayName || (pending?.author === currentUser ? pending.authorDisplayName : undefined), currentUser)
@@ -524,7 +534,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
     const start = field?.selectionStart ?? draft.length
     const end = field?.selectionEnd ?? start
     const value = draft.slice(0, start) + emoji + draft.slice(end)
-    if (value.length > 1000 - (replyTag ? replyTag.length + 1 : 0)) return
+    if (value.length > 1000) return
     flushSync(() => updateEditor({ ...editor, drafts: { ...drafts, [draftKey]: value } }))
     input.current?.focus()
     input.current?.setSelectionRange(start + emoji.length, start + emoji.length)
@@ -535,9 +545,8 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
          <div className={detailComposer || (threadLayout && replyTo) ? "feed-comment-compose flex! min-w-0 items-center! gap-3! rounded-full border border-border-subtle bg-muted! p-1.5!" : inlineComposer || replyTo ? "feed-comment-compose flex! min-w-0 items-start! gap-2! bg-transparent! p-0!" : "feed-comment-compose"}>
           {variant === 'post-page' && <UserAvatar username={currentUser} name={ownName} className={replyTo ? "feed-comment-composer-avatar size-8! basis-8! shrink-0!" : "feed-comment-composer-avatar size-9! basis-9! shrink-0!"} />}
           <div className={detailComposer || (threadLayout && replyTo) ? "flex min-w-0 flex-1 flex-nowrap items-center gap-2 pr-1" : replyTo ? "flex min-w-0 flex-1 flex-col rounded-2xl bg-muted px-3 py-2 border-0! shadow-none! ring-0!" : inlineComposer ? "flex min-w-0 flex-1 items-center rounded-full bg-muted px-3" : "contents"}>
-          <div className={replyTag && detailCommentId === undefined ? (threadLayout ? "flex min-w-0 flex-1 flex-nowrap items-center gap-1.5" : "flex w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1") : "contents"}>
-          {replyTag && replyTo && detailCommentId === undefined && <button type="button" data-slot="reply-mention" className={`static! inline-block! w-auto! h-auto! min-h-0! min-w-0! border-0! bg-transparent! bg-none! shadow-none! p-0! text-ui-body! leading-normal! text-primary! hover:underline ${threadLayout ? "max-w-[45%] shrink truncate whitespace-nowrap! font-medium!" : "max-w-full flex-none! whitespace-normal! break-words [overflow-wrap:anywhere] text-left font-bold!"}`} onClick={() => onAuthorOpen(replyTo.author)}>{userLabel(replyTo.authorDisplayName, replyTo.author)}</button>}
-          <textarea ref={input} className={detailComposer || (threadLayout && replyTo) ? "flex-1 basis-0 w-auto! min-w-0 min-h-9! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:outline-none! px-0! py-2! text-ui-body! leading-normal!" : replyTo ? "flex-1 basis-32 w-auto! min-w-0 min-h-10! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:shadow-none! focus:outline-none! px-0! py-1! text-ui-body! leading-normal outline-none!" : inlineComposer ? "flex-1 min-h-9! py-2! px-0! text-ui-body! leading-normal resize-none! border-0! shadow-none! ring-0! focus:ring-0! focus:shadow-none! outline-none!" : undefined} rows={variant === 'post-page' ? 1 : 2} maxLength={1000 - (replyTag ? replyTag.length + 1 : 0)} disabled={sending}
+          <div className="contents">
+          <textarea ref={input} className={detailComposer || (threadLayout && replyTo) ? "flex-1 basis-0 w-auto! min-w-0 min-h-9! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:outline-none! px-0! py-2! text-ui-body! leading-normal!" : replyTo ? "flex-1 basis-32 w-auto! min-w-0 min-h-10! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:shadow-none! focus:outline-none! px-0! py-1! text-ui-body! leading-normal outline-none!" : inlineComposer ? "flex-1 min-h-9! py-2! px-0! text-ui-body! leading-normal resize-none! border-0! shadow-none! ring-0! focus:ring-0! focus:shadow-none! outline-none!" : undefined} rows={variant === 'post-page' ? 1 : 2} maxLength={1000} disabled={sending}
             aria-label={replyTo ? trUi('common.ui.respondTo', { name: userLabel(replyTo.authorDisplayName, replyTo.author) }) : trUi("common.ui.writeComment")}
             placeholder={replyTo ? trUi('feed.replyToPerson', { name: userLabel(replyTo.authorDisplayName, replyTo.author) }) : commentPlaceholder}
             value={draft} onChange={(event) => updateEditor({ ...editor, replyTo, drafts: { ...drafts, [draftKey]: event.target.value } })}
@@ -662,7 +671,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       const replyError = remoteReplyPage?.status === 'error'
       const hasPending = pendingRoot === first.id
       const hasComposer = activeRoot === first.id
-      const showBranches = items.length > 0 || hasPending || hasComposer || remoteHasMore
+      const showBranches = items.length > 0 || hasPending || hasComposer || (remoteHasMore && !replyLoading)
       const branchClass = (last: boolean) => `relative min-w-0 ${last ? '' : 'pb-5'} before:pointer-events-none before:absolute before:-left-6 before:top-0 before:h-4 before:w-4 before:rounded-bl-2xl before:border-b-2 before:border-l-2 before:border-border-subtle before:content-[''] ${last ? '' : "after:pointer-events-none after:absolute after:-left-6 after:top-0 after:bottom-0 after:border-l-2 after:border-border-subtle after:content-['']"}`
       const toggleMore = () => {
         if (remoteHasMore && (showAll || replies.length === 0)) {
@@ -685,7 +694,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
             </ul>}
             {hasPending && <div className={branchClass(!hasComposer)}>{renderPendingComment()}</div>}
             {hasComposer && <div className={branchClass(true)}>{composer}</div>}
-            {(replies.length > 1 || remoteHasMore) && <div className="relative pt-2">
+            {(replies.length > 1 || (remoteHasMore && !replyLoading)) && <div className="relative pt-2">
               {hidden.length > 0 && <span aria-hidden="true" className="pointer-events-none absolute left-4 top-0 h-2 border-l-2 border-border-subtle" />}
               <button type="button" data-slot="reply-more" aria-expanded={showAll && replies.length > 0} disabled={replyLoading} onClick={event => animateReplyToggle(event.currentTarget, toggleMore)}
                 className="inline-flex! w-fit! min-h-7! items-center gap-2 rounded-full border-0! bg-transparent! px-0! py-1! text-ui-label! font-normal! text-muted-foreground! hover:underline">
