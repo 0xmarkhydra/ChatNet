@@ -43,7 +43,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('mobile-avatar-rail')), findsOneWidget);
-    expect(find.byKey(const ValueKey('mobile-chat-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+    expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
     expect(find.byKey(const ValueKey('web-appbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
@@ -51,6 +52,79 @@ void main() {
     expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-feed')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-profile')), findsOneWidget);
+    // Allow pending demo requests to finish independently of dock animations.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('mobile header search opens and closes across primary tabs', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+    for (final tab in ['chat', 'contacts', 'discover', 'feed', 'profile']) {
+      await tester.tap(find.byKey(ValueKey('nav-$tab')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('header-search-open'))),
+        const Size(42, 42),
+      );
+      await tester.tap(find.byKey(const ValueKey('header-search-open')));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .getSize(find.byKey(const ValueKey('shell-global-search')))
+            .height,
+        44,
+      );
+      expect(find.byKey(const ValueKey('header-search-open')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('header-search-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+    }
+  });
+
+  testWidgets('chat header and channel search are on demand at 320 pixels', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('shell-global-search')),
+      'Linh',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('SocCO Design Team'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('channel-search-open'))),
+      const Size(42, 42),
+    );
+    await tester.tap(find.byKey(const ValueKey('channel-search-open')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('mobile-channel-search')))
+          .height,
+      44,
+    );
+    await tester.tap(find.byKey(const ValueKey('channel-search-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
   });
 
   testWidgets('desktop keeps web appbar and bottom navigation', (tester) async {
@@ -119,6 +193,8 @@ void main() {
     await tester.tap(find.text('SocCO Design Team').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
+    expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
+    expect(find.byKey(const ValueKey('channel-search-open')), findsOneWidget);
     await tester.tap(find.text('Thảo luận chung'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Sẵn sàng!'), findsOneWidget);
@@ -199,6 +275,21 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
     await tester.pumpAndSettle();
     expect(find.text('File phương tiện'), findsOneWidget);
+    expect(
+      tester.getSize(find.byKey(const ValueKey('chat-info-panel'))),
+      const Size(350, 844),
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('chat-info-avatar'))),
+      const Size(92, 92),
+    );
+    expect(
+      find.byKey(const ValueKey('chat-info-shared-preview')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('chat-info-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('chat-info-panel')), findsNothing);
   });
 
   testWidgets('message long press supports copy', (tester) async {
@@ -242,6 +333,11 @@ void main() {
     expect(find.text('Tất cả'), findsOneWidget);
     expect(find.text('Chưa đọc'), findsOneWidget);
     expect(find.text('Nhóm'), findsOneWidget);
+    expect(find.text('Phân loại'), findsOneWidget);
+    await tester.tap(find.text('Nhóm'));
+    await tester.pumpAndSettle();
+    expect(find.text('SocCO Design Team'), findsOneWidget);
+    expect(find.text('Linh Nguyễn'), findsNothing);
   });
 
   testWidgets('nearby places has offline demo results', (tester) async {

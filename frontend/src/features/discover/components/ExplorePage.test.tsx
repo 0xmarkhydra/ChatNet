@@ -343,7 +343,7 @@ it('only searches after consent and shows public posts within the selected radiu
   expect(view.host.textContent).toContain('1,2 km')
   expect(view.host.textContent).not.toContain('Riêng tư')
   expect(view.host.textContent).not.toContain('Ngoài bán kính')
-  expect(view.host.querySelector('a[href="/feed/posts/42"]')).not.toBeNull()
+  expect(view.host.querySelector('a[href="/linh/post/42"]')).not.toBeNull()
   const radius = view.host.querySelector<HTMLButtonElement>('button[aria-label="Bán kính bài viết"]')!
   await act(async () => { radius.focus(); radius.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })) })
   const options = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitemradio"]'))
@@ -457,9 +457,9 @@ it('renders nearby post extras as separate metadata and opens media in post deta
   expect(card.querySelector('.feed-post-extras')?.textContent).toContain('@an')
   expect(card.textContent).toContain('Một buổi sáng')
   expect(card.querySelector('img[alt="Ảnh núi"]')).not.toBeNull()
-  expect(card.querySelector('a[href="/feed/posts/42"]')).not.toBeNull()
+  expect(card.querySelector('a[href="/linh/post/42"]')).not.toBeNull()
   await act(async () => card.querySelector<HTMLButtonElement>('button[aria-label="Xem bài viết có ảnh Ảnh núi"]')?.click())
-  expect(view.route()).toBe('/feed/posts/42')
+  expect(view.route()).toBe('/linh/post/42')
 })
 
 it('localizes discover banner, tabs and nearby post actions for all five languages', async () => {

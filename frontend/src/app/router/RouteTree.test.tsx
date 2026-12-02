@@ -3,6 +3,7 @@ import { act, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Link, MemoryRouter, Outlet, parsePath, useLocation, useNavigate } from "react-router-dom";
+import { PostMediaRouteProvider } from "../../features/feed/components/PostMediaRouteProvider";
 import { AppRouteTree } from "./RouteTree";
 import { ROUTE, TAB_PATH } from "./routes";
 
@@ -24,7 +25,7 @@ function renderAt(path: string, initialState?: unknown) {
         <output data-testid="location">{location.pathname + location.search}</output>
         <output data-testid="hash">{location.hash}</output>
         <output data-testid="state">{JSON.stringify(location.state)}</output>
-        <Link to="/feed">Bảng tin</Link>
+        <Link to="/">Bảng tin</Link>
         <Link to="/feed/posts/42">Bài viết 42</Link>
         <Link to="/chat/123">Hội thoại 123</Link>
         <Link to="/settings/devices">Thiết bị</Link>
@@ -35,9 +36,9 @@ function renderAt(path: string, initialState?: unknown) {
         <button type="button" onClick={() => navigate(-1)}>History Back</button>
         <button type="button" onClick={() => navigate(1)}>History Forward</button>
         <Outlet context={{
-          beforeFeed: ["/profile", "/settings", "/users", "/feed", "/chat"].some(prefix =>
+          beforeFeed: (location.pathname === "/" || /^\/[^/]+\/post\//.test(location.pathname) || ["/profile", "/settings", "/users", "/feed", "/chat"].some(prefix =>
             location.pathname === prefix || location.pathname.startsWith(prefix + "/")
-          ) ? <span data-testid="shared-page-overlay">Overlay retained</span>
+          )) ? <span data-testid="shared-page-overlay">Overlay retained</span>
             : <p data-testid="page" data-page="legacy">Current screen</p>,
           frameClassName: "",
           afterFeed: <span data-testid="shared-after-feed-overlay">Secondary overlay</span>,
@@ -56,7 +57,7 @@ function renderAt(path: string, initialState?: unknown) {
 
   act(() => root.render(
     <MemoryRouter initialEntries={[{ ...parsePath(path), state: initialState }]}>
-      <AppRouteTree><Shell /></AppRouteTree>
+      <PostMediaRouteProvider><AppRouteTree><Shell /></AppRouteTree></PostMediaRouteProvider>
     </MemoryRouter>,
   ));
   cleanup.push(() => {
@@ -102,7 +103,7 @@ describe("app route tree", () => {
       ["/discover", "discover"],
       ["/marketplace", "market"],
       ["/notifications", "notifications"],
-      ["/feed", "feed"],
+      ["/", "feed"],
       ["/chat", "chat"],
       ["/feed/posts/42", "feed"],
       ["/chat/123", "chat"],
@@ -126,7 +127,7 @@ describe("app route tree", () => {
       ["/notifications", "notifications"],
       ["/search?q=alice", "search"],
       ["/chat", "chat"],
-      ["/feed", "feed"],
+      ["/", "feed"],
       ["/feed/posts/42", "feed"],
       ["/profile", "profile"],
       ["/settings/privacy", "profile"],
@@ -162,7 +163,7 @@ describe("app route tree", () => {
   });
 
   it("preserves shared dialogs before and after Feed when routing to posts", () => {
-    for (const path of ["/feed", "/feed/posts/42"]) {
+    for (const path of ["/", "/feed", "/feed/posts/42", "/alice/post/42", "/alice/post/42/media"]) {
       const app = renderAt(path);
       const before = app.container.querySelector('[data-testid="shared-page-overlay"]');
       const feed = app.page();
@@ -189,7 +190,7 @@ describe("app route tree", () => {
     const { onMount, link, location, page } = renderAt("/chat");
     expect(page()?.textContent).toBe("Current screen");
     act(() => link("Bảng tin").click());
-    expect(location()).toBe("/feed");
+    expect(location()).toBe("/");
     expect(page()?.textContent).toBe("Current screen");
     expect(onMount).toHaveBeenCalledTimes(1);
   });
@@ -202,7 +203,7 @@ describe("app route tree", () => {
       ["Thiết bị", "/settings/devices"],
       ["Dịch AI", "/contacts/translation"],
       ["Hồ sơ Alice", "/users/alice"],
-      ["Bảng tin", "/feed"],
+      ["Bảng tin", "/"],
     ]) {
       act(() => app.link(label).click());
       expect(app.location()).toBe(path);
@@ -231,14 +232,14 @@ describe("app route tree", () => {
 
   it("redirects legacy home links without discarding the post deep link", () => {
     const { location, page } = renderAt("/?tab=feed&post=42");
-    expect(location()).toBe("/feed?post=42");
+    expect(location()).toBe("/?post=42");
     expect(page()).not.toBeNull();
   });
 
   it("rejects prototype-named legacy tabs while preserving non-tab query and redirect context", () => {
     for (const name of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
       const app = renderAt(`/?tab=${name}&post=42#comments`, { context: "legacy" });
-      expect(app.location()).toBe("/chat?post=42");
+      expect(app.location()).toBe("/?post=42");
       expect(app.hash()).toBe("#comments");
       expect(app.state()).toBe(JSON.stringify({ context: "legacy" }));
       expect(app.page()?.textContent).toBe("Current screen");
@@ -249,7 +250,7 @@ describe("app route tree", () => {
   it("preserves legacy deep-link fragment and navigation state through a canonical home redirect", () => {
     const payload = { postId: 42, visitorReturnTo: "/contacts/requests" };
     const app = renderAt("/?tab=feed&post=42#comments", payload);
-    expect(app.location()).toBe("/feed?post=42");
+    expect(app.location()).toBe("/?post=42");
     expect(app.hash()).toBe("#comments");
     expect(app.state()).toBe(JSON.stringify(payload));
     expect(app.page()?.textContent).toBe("Current screen");
@@ -258,8 +259,8 @@ describe("app route tree", () => {
 
   it("canonicalizes legacy tab links while keeping unrelated search parameters", () => {
     expect(renderAt("/?tab=contacts&invite=alice").location()).toBe("/contacts?invite=alice");
-    expect(renderAt("/?tab=unknown&message=12").location()).toBe("/chat?message=12");
-    expect(renderAt("/?tab=feed").location()).toBe("/feed");
+    expect(renderAt("/?tab=unknown&message=12").location()).toBe("/?message=12");
+    expect(renderAt("/?tab=feed").location()).toBe("/");
   });
 
   it("renders Not Found for unknown paths without replacing the shell", () => {
@@ -392,7 +393,7 @@ describe("app route tree", () => {
 
   it("offers a parent destination from unsupported deep links", () => {
     const examples: Array<[string, string, string]> = [
-      ["/feed/broken", "Về Bảng tin", "/feed"],
+      ["/feed/broken", "Về Bảng tin", "/"],
       ["/profile/broken", "Về Hồ sơ", "/profile"],
       ["/users/alice/more", "Về Hồ sơ", "/profile"],
       ["/settings/broken", "Về Cài đặt", "/settings"],

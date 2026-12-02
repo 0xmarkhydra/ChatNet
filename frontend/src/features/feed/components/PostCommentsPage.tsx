@@ -12,7 +12,7 @@ import FeedPostActions from './FeedPostActions'
 import PostExtrasView from './PostExtrasView'
 import { parsePostExtras } from '../utils/postExtras'
 import UserAvatar from '../../../shared/ui/UserAvatar'
-import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
+import PostMediaAttachments from './PostMediaAttachments'
 import { userLabel } from '../../../shared/utils/userLabel'
 import { API } from '../../../shared/lib/config'
 import type { ToastKind } from '../../../shared/utils/toast'
@@ -98,9 +98,10 @@ export default function PostCommentsPage({
 
   const body = (
     <>
-      {pageMode ? <header className="mx-auto flex w-full max-w-2xl shrink-0 items-start gap-3 bg-transparent px-3 py-2.5">
+      {pageMode ? <header className="sticky top-0 z-20 isolate mx-auto flex w-full max-w-2xl shrink-0 items-center gap-3 bg-transparent px-3 py-2.5">
+        <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-card opacity-[var(--post-header-progress,0)] shadow-sm" />
         <button type="button" className="grid size-10 shrink-0 place-items-center rounded-full border-0 bg-transparent p-0! text-foreground hover:bg-muted" onClick={onClose} aria-label={trUi("common.ui.closePostDetails")}><ArrowLeft size={22}/></button>
-        <div className="flex min-w-0 flex-col gap-0.5! py-0.5"><h2 id={titleId} className="m-0! p-0! text-xl! font-semibold! leading-tight! text-foreground!">{trUi("feed.threadTitle")}</h2></div>
+        <div className="flex min-w-0 flex-col justify-center gap-0.5!"><h2 id={titleId} className="m-0! p-0! text-xl! font-semibold! leading-tight! text-foreground!">{trUi("feed.threadTitle")}</h2></div>
       </header> : <header className="post-comments-modal-heading relative text-center shrink-0! px-14! py-4! border-b border-border">
         <h2 id={titleId} className="text-lg! font-bold! text-foreground!">{post.repostKind === 'quick' ? trUi('feed.authorReposted', { name: authorName }) : trUi('feed.authorPost', { name: authorName })}</h2>
         <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 grid size-10 place-items-center rounded-full border-0 bg-muted text-foreground hover:bg-secondary" aria-label={trUi("common.ui.closePostDetails")} onClick={onClose}><X size={22} aria-hidden="true" /></button>
@@ -112,7 +113,7 @@ export default function PostCommentsPage({
               <UserAvatar username={post.author} name={authorName} className="post-comments-author-avatar size-11! basis-11! shrink-0 rounded-full object-cover" />
               <div className={pageMode ? "flex min-w-0 flex-1 flex-col justify-center self-center gap-1" : "post-comments-author-copy flex min-w-0 flex-1 flex-col gap-1"}>
                 <div className="min-w-0 text-base leading-snug [overflow-wrap:anywhere]" data-slot="post-author-line">
-                  <button type="button" className="post-comments-author-name inline! whitespace-normal! border-0! bg-transparent! bg-none! p-0! font-medium! text-sm! leading-snug! text-foreground! text-left" onClick={() => onAuthorOpen(post.author)}>{authorName}</button>
+                  <button type="button" className="post-comments-author-name inline! whitespace-normal! border-0! bg-transparent! bg-none! p-0! font-semibold! text-base! leading-snug! text-foreground! text-left" onClick={() => onAuthorOpen(post.author)}>{authorName}</button>
                   <PostExtrasView inline extras={extras} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
                   {pageMode && <span className="ml-2 text-sm text-muted-foreground">{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</span>}
                 </div>
@@ -123,16 +124,16 @@ export default function PostCommentsPage({
                 onUpdated={onUpdated} onDeleted={onDeleted} onFeedback={onFeedback} />
             </header>
             {extras.caption && (
-              <div className={post.background ? `post-comments-content feed-text-background bg-${post.background}` : pageMode ? "min-w-0 text-base leading-relaxed pb-3" : "post-comments-content min-w-0 whitespace-pre-wrap break-words text-base leading-relaxed px-4 pb-3"}>
+              <div className={post.background ? `post-comments-content feed-text-background bg-${post.background}` : pageMode ? "min-w-0 text-base leading-relaxed pb-3 [&_.feed-text>p]:text-base! [&_.feed-text>p]:leading-relaxed!" : "post-comments-content min-w-0 whitespace-pre-wrap break-words text-base leading-relaxed px-4 pb-3"}>
                 <FeedText inlineTranslation={pageMode} api={API} token={token} target={targetLanguage} text={extras.caption} />
               </div>
             )}
             {Boolean(post.attachments?.length) && (pageMode ? (
               <div className={post.attachments?.length === 1 && (post.attachments[0].kind === 'image' || post.attachments[0].kind === 'video') ? "min-w-0 [&_[data-slot=post-media-carousel]]:justify-center" : "min-w-0"}>
-                <MediaAttachmentsView viewerVariant="fullscreen" items={post.attachments} layout="carousel" deferVideo />
+                <PostMediaAttachments post={post} layout="carousel" deferVideo />
               </div>
             ) : (
-              <div className="post-comments-media min-w-0 [&_.media-attachments]:w-full [&_.media-attachments]:max-w-none [&_.media-attachments]:m-0! [&_img]:max-h-[65dvh] [&_video]:max-h-[65dvh] [&_img]:object-contain [&_video]:object-contain [&_.media-item]:rounded-none! [&_.media-image-button]:rounded-none! [&_img]:rounded-none! [&_video]:rounded-none!"><MediaAttachmentsView viewerVariant="fullscreen" items={post.attachments} /></div>
+              <div className="post-comments-media min-w-0 [&_.media-attachments]:w-full [&_.media-attachments]:max-w-none [&_.media-attachments]:m-0! [&_img]:max-h-[65dvh] [&_video]:max-h-[65dvh] [&_img]:object-contain [&_video]:object-contain [&_.media-item]:rounded-none! [&_.media-image-button]:rounded-none! [&_img]:rounded-none! [&_video]:rounded-none!"><PostMediaAttachments post={post} /></div>
             ))}
             {onOpenOriginal && <FeedRepostPreview post={post} onOpen={onOpenOriginal} />}
           </article>
@@ -179,5 +180,5 @@ export default function PostCommentsPage({
       <div ref={setPortalContainer} className="absolute inset-0 pointer-events-none [&>*]:pointer-events-auto" />
     </>
   )
-  return pageMode ? <div ref={scrollContainer} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-background px-0 pb-6 app-desktop:px-4" data-slot="post-detail-scroll" aria-labelledby={titleId}>{body}</div> : <dialog ref={dialog} className="post-comments-page fixed inset-0 m-auto w-full max-w-2xl max-h-[calc(100dvh-24px)] h-[calc(100dvh-24px)] overflow-hidden rounded-2xl border border-border bg-card [&[open]]:flex [&[open]]:flex-col" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}>{body}</dialog>
+  return pageMode ? <div ref={scrollContainer} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-background px-0 pb-[var(--bottom-nav-space,--spacing(6))] scroll-pb-[var(--bottom-nav-space,--spacing(6))] app-desktop:px-4" data-slot="post-detail-scroll" aria-labelledby={titleId}>{body}</div> : <dialog ref={dialog} className="post-comments-page fixed inset-0 m-auto w-full max-w-2xl max-h-[calc(100dvh-24px)] h-[calc(100dvh-24px)] overflow-hidden rounded-2xl border border-border bg-card [&[open]]:flex [&[open]]:flex-col" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}>{body}</dialog>
 }

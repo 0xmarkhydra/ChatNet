@@ -94,7 +94,7 @@ describe('Repost controls', () => {
     await click('Chia sẻ bài viết')
     await click('Gửi qua chat')
     expect(onShare).toHaveBeenCalledOnce()
-    expect(new URL(onShare.mock.calls[0][0]).pathname).toBe('/feed/posts/12')
+    expect(new URL(onShare.mock.calls[0][0]).pathname).toBe('/linh/post/12')
   })
 
   it('does not offer reposting or sending for private posts', async () => {

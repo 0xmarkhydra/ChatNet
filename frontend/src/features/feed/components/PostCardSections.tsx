@@ -43,8 +43,8 @@ export function PostCardHeader({
       <div className={layout === 'thread' ? "flex min-w-0 flex-1 items-start justify-between gap-2" : "feed-post-author flex min-h-10 min-w-0 flex-1 items-start justify-between gap-2"}>
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-[3px]">
           <div className="min-w-0 text-base leading-snug [overflow-wrap:anywhere]" data-slot="post-author-line">
-            <strong className={layout === "thread" ? "inline! font-medium! text-sm! text-foreground!" : "inline! font-semibold! text-foreground!"}>
-              {onAuthorOpen ? <button type="button" className={layout === "thread" ? "visitor-name-link inline! whitespace-normal! font-medium! text-sm!" : "visitor-name-link inline! whitespace-normal!"} onClick={() => onAuthorOpen(post.author)}>{authorLabel}</button> : authorLabel}
+            <strong className="inline! font-semibold! text-base! text-foreground!">
+              {onAuthorOpen ? <button type="button" className="visitor-name-link inline! whitespace-normal! font-semibold! text-base! leading-snug!" onClick={() => onAuthorOpen(post.author)}>{authorLabel}</button> : authorLabel}
             </strong>
             <PostExtrasView inline extras={parsePostExtras(post.content ?? '')} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
             {layout === 'thread' && <button type="button" className="ml-2 inline! border-0! bg-transparent! p-0! text-sm! font-normal! text-muted-foreground!" onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>}

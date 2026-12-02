@@ -1,5 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { useContext, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { useDragToDismiss } from '../hooks/useDragToDismiss'
 import { createPortal } from 'react-dom'
 import { ModalPortalContext } from './modalPortalContext'
 import { ChevronLeft, ChevronRight, ArrowLeft, ArrowRight, ExternalLink, X } from 'lucide-react'
@@ -44,69 +45,8 @@ export default function MediaViewer({
   const [dragging, setDragging] = useState(false)
   const suppressClick = useRef(false)
 
-  const [dismissOffset, setDismissOffset] = useState(0)
-  const [dismissAnimating, setDismissAnimating] = useState(false)
-  const dismissOffsetRef = useRef(0)
-  const dismissClosing = useRef(false)
-  const dismissTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
-  const closeRef = useRef(onClose)
+  const { dismissOffset, dismissHeight, dismissAnimating, updateDismiss, settleDismiss } = useDragToDismiss(dialog, variant === 'fullscreen' && hasActiveItem, portalContainer, onClose)
   const touchDismiss = useRef<{ id: number; x: number; y: number; axis: 'x' | 'y' | null } | null>(null)
-  useLayoutEffect(() => { closeRef.current = onClose }, [onClose])
-  useEffect(() => () => clearTimeout(dismissTimer.current), [])
-
-  function updateDismiss(offset: number) {
-    if (dismissClosing.current) return
-    clearTimeout(dismissTimer.current)
-    const distance = Math.max(0, offset)
-    dismissOffsetRef.current = distance
-    setDismissAnimating(false)
-    setDismissOffset(distance)
-  }
-
-  function settleDismiss() {
-    if (dismissClosing.current) return
-    clearTimeout(dismissTimer.current)
-    const height = dialog.current?.clientHeight || window.innerHeight
-    const threshold = Math.min(180, height * 0.23)
-    const close = dismissOffsetRef.current >= threshold
-    dismissClosing.current = close
-    setDismissAnimating(true)
-    dismissOffsetRef.current = 0
-    setDismissOffset(close ? height : 0)
-    if (close) dismissTimer.current = setTimeout(() => closeRef.current(), 260)
-  }
-
-  useEffect(() => {
-    const element = dialog.current
-    if (variant !== 'fullscreen' || !hasActiveItem || !element) return
-    let axis: 'x' | 'y' | null = null
-    let previousAt = -Infinity
-    let settleTimer: ReturnType<typeof setTimeout> | undefined
-    const wheel = (event: WheelEvent) => {
-      if (event.ctrlKey || event.shiftKey || (event.target instanceof Element && event.target.closest('video'))) return
-      const now = performance.now()
-      if (now - previousAt > 140) axis = null
-      previousAt = now
-      if (dismissClosing.current) { event.preventDefault(); return }
-      if (!axis && Math.max(Math.abs(event.deltaX), Math.abs(event.deltaY)) >= 2) {
-        axis = Math.abs(event.deltaY) > Math.abs(event.deltaX) * 1.5 ? 'y' : 'x'
-      }
-      // Horizontal gestures stay entirely native.
-      if (axis !== 'y') return
-      if (dismissOffsetRef.current === 0 && event.deltaY >= 0) return
-      event.preventDefault()
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientHeight : 1
-      updateDismiss(Math.min(element.clientHeight, dismissOffsetRef.current - event.deltaY * unit * 0.85))
-      clearTimeout(settleTimer)
-      if (dismissOffsetRef.current >= Math.min(180, element.clientHeight * 0.23)) {
-        settleDismiss()
-        return
-      }
-      settleTimer = setTimeout(settleDismiss, 110)
-    }
-    element.addEventListener('wheel', wheel, { passive: false, capture: true })
-    return () => { clearTimeout(settleTimer); element.removeEventListener('wheel', wheel, true) }
-  }, [variant, hasActiveItem])
 
   useLayoutEffect(() => {
     currentSlide.current = { activeIndex, onChange }
@@ -124,9 +64,9 @@ export default function MediaViewer({
     })
     resize?.observe(viewport)
     return () => resize?.disconnect()
-  }, [variant, hasActiveItem])
+  }, [variant, hasActiveItem, portalContainer])
 
-  function navigate(index: number) {
+  const navigate = useCallback((index: number) => {
     if (index < 0 || index >= items.length) return
     const viewport = slideViewport.current
     if (variant !== 'fullscreen' || !viewport) {
@@ -135,7 +75,7 @@ export default function MediaViewer({
     }
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     viewport.scrollTo({ left: index * viewport.clientWidth, behavior: reducedMotion ? 'instant' : 'smooth' })
-  }
+  }, [items.length, variant, onChange])
 
   function syncSlide() {
     const viewport = slideViewport.current
@@ -167,7 +107,7 @@ export default function MediaViewer({
       if (!touch.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) touch.axis = Math.abs(dy) > Math.abs(dx) * 1.3 ? 'y' : 'x'
       if (touch.axis === 'y') {
         suppressClick.current = true
-        updateDismiss(dy)
+        updateDismiss(dy, dialog.current?.clientHeight || window.innerHeight)
       }
       return
     }
@@ -183,8 +123,8 @@ export default function MediaViewer({
   function finishSwipe(event: PointerEvent<HTMLDivElement>) {
     if (touchDismiss.current?.id === event.pointerId) {
       touchDismiss.current = null
-      if (event.type === 'pointercancel') updateDismiss(0)
-      else settleDismiss()
+      if (event.type === 'pointercancel') updateDismiss(0, dialog.current?.clientHeight || window.innerHeight)
+      else settleDismiss(dialog.current?.clientHeight || window.innerHeight)
       return
     }
     if (gesture.current?.id !== event.pointerId) return
@@ -201,7 +141,7 @@ export default function MediaViewer({
     closeButton.current?.focus()
     return () => {
       document.body.style.overflow = oldOverflow
-      previousFocus?.focus()
+      previousFocus?.focus({ preventScroll: true })
     }
   }, [hasActiveItem])
 
@@ -239,14 +179,14 @@ export default function MediaViewer({
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [activeIndex, hasActiveItem, items.length, onChange, onClose])
+  }, [activeIndex, hasActiveItem, items.length, navigate, onClose])
 
   if (!item) return null
 
   if (variant === 'fullscreen') return createPortal(
     <div ref={dialog} role="dialog" aria-modal="true" aria-label={trUi("common.ui.viewMedia")}
       className="pointer-events-auto fixed inset-0 z-[10000] flex h-dvh w-full items-center justify-center overflow-hidden overscroll-none text-white transition-[opacity,scale] duration-250 ease-out starting:scale-[0.97] starting:opacity-0 motion-reduce:transition-none"
-      style={{ backgroundColor: `rgba(0,0,0,${1 - Math.min(1, dismissOffset / ((dialog.current?.clientHeight || 800) * 0.75))})`, transitionProperty: dismissAnimating ? 'background-color, opacity, scale' : undefined }}
+      style={{ backgroundColor: `rgba(0,0,0,${1 - Math.min(1, dismissOffset / (dismissHeight * 0.75))})`, transitionProperty: dismissAnimating ? 'background-color, opacity, scale' : undefined }}
       onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }}>
       <button ref={closeButton} type="button" aria-label={trUi("common.ui.closeMediaViewer")} onClick={onClose}
         className="absolute left-4 top-[max(16px,env(safe-area-inset-top))] z-10 grid size-11 place-items-center rounded-full! border-0! bg-white/10! p-0! text-white/70! hover:bg-white/20! focus-visible:outline-white"><X size={20} aria-hidden="true" /></button>
@@ -254,12 +194,12 @@ export default function MediaViewer({
         className="absolute left-4 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full! border-0! bg-white/10! p-0! text-white/70! hover:bg-white/20!"><ArrowLeft size={20} aria-hidden="true" /></button>}
       <div ref={slideViewport}
         className={`relative flex h-full w-full min-w-0 overflow-x-auto overflow-y-hidden overscroll-none touch-pan-x select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${dragging ? 'snap-none' : 'snap-x snap-mandatory'}`}
-        style={{ transform: `translate3d(0,${dismissOffset}px,0) scale(${1 - Math.min(0.18, dismissOffset / 1800)})`, opacity: 1 - Math.min(1, dismissOffset / ((dialog.current?.clientHeight || 800) * 0.85)), transition: dismissAnimating ? 'transform 260ms ease-out, opacity 260ms ease-out' : undefined }}
+        style={{ transform: `translate3d(0,${dismissOffset}px,0) scale(${1 - Math.min(0.18, dismissOffset / 1800)})`, opacity: 1 - Math.min(1, dismissOffset / (dismissHeight * 0.85)), transition: dismissAnimating ? 'transform 260ms ease-out, opacity 260ms ease-out' : undefined }}
         onScroll={syncSlide}
         onPointerDown={startSwipe} onPointerMove={moveSwipe} onPointerUp={finishSwipe}
         onPointerCancel={finishSwipe} onLostPointerCapture={finishSwipe}
         onClick={event => { if (suppressClick.current) { suppressClick.current = false; return }; if (event.target instanceof HTMLElement && event.target.dataset.slot === 'media-slide') onClose() }}>
-        {items.map((media, index) => <div key={`${index}:${media.url}`} data-slot="media-slide"
+        {items.map((media, index) => <div key={`${index}:${media.storageRef || media.url}`} data-slot="media-slide"
           aria-hidden={index !== activeIndex} className="flex h-full w-full min-w-0 shrink-0 snap-center snap-always items-center justify-center overflow-hidden app-desktop:px-16">
           {(media.kind !== 'video' || index === activeIndex) && <MediaViewerDisplay item={media} fullscreen />}
         </div>)}

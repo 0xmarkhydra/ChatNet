@@ -19,6 +19,7 @@ export type NearbyUser = {
 
 type Props = {
   query: string
+  headerSearch?: boolean
   onQueryChange: (value: string) => void
   users: NearbyUser[]
   peopleBusy: boolean
@@ -47,7 +48,7 @@ function distance(value?: number) {
 }
 
 export default function NearbyExplorer({
-  query, onQueryChange, users, peopleBusy, peopleScanning, peopleError, peopleActive, peopleRadiusKm, resultRadiusKm,
+  query, headerSearch = false, onQueryChange, users, peopleBusy, peopleScanning, peopleError, peopleActive, peopleRadiusKm, resultRadiusKm,
   onPeopleRadiusChange, onScanPeople, onStopPeople, friendActionBusy, onFriendAction, getFriendActionLabel,
 }: Props) {
   const trUi = useUiTranslation()
@@ -143,7 +144,7 @@ export default function NearbyExplorer({
       <button aria-pressed={mode === 'places'} onClick={() => { setMode('places'); onQueryChange('') }}><MapPin size={18} />Địa điểm</button>
     </div>
     <div className="nearby-toolbar">
-      <label className="nearby-search"><Search size={18} /><input aria-label={mode === 'people' ? trUi("common.ui.findNearbyPeople") : trUi("common.ui.findPlaces")} placeholder={mode === 'people' ? trUi("common.ui.nameUsername") : trUi("common.ui.placeAddress")} value={query} onChange={(event) => onQueryChange(event.target.value)} /></label>
+      {!headerSearch && <label className="nearby-search"><Search size={18} /><input aria-label={mode === 'people' ? trUi("common.ui.findNearbyPeople") : trUi("common.ui.findPlaces")} placeholder={mode === 'people' ? trUi("common.ui.nameUsername") : trUi("common.ui.placeAddress")} value={query} onChange={(event) => onQueryChange(event.target.value)} /></label>}
       <label className="nearby-radius-field"><select aria-label={trUi("discover.searchRadius")} title={trUi("discover.searchRadius")} value={mode === 'people' ? peopleRadiusKm : radius} disabled={mode === 'people' ? busy : locating} onChange={(event) => mode === 'people' ? onPeopleRadiusChange(Number(event.target.value)) : setRadius(Number(event.target.value))}>
         {(mode === 'people' ? [1, 5, 10, 25, 50] : [0.5, 1, 3, 5]).map((value) => <option key={value} value={value}>{value < 1 ? '500 m' : `${value} km`}</option>)}
       </select></label>

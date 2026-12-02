@@ -1,14 +1,19 @@
+import { usePostMediaRoute } from "../../features/feed/components/PostMediaRouteProvider";
 import LegacyHomeRedirect from "./LegacyHomeRedirect";
 import NotFoundPage from "./NotFoundPage";
 import type { ReactNode } from "react";
 import PageRoute from "./PageRoute";
 import { ChatConversationPage, FeatureRouteLayout, FeedPostPage, SettingsSectionPage, VisitorProfilePage } from "./FeatureRoutePages";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { ROUTE, TAB_PATH } from "./routes";
 
 export function AppRouteTree({ children }: { children: ReactNode }) {
+  const { background } = usePostMediaRoute();
+  const location = useLocation();
+  // Always supply a location: React Router otherwise adds/removes its location
+  // context provider when an overlay opens/closes, remounting the route tree.
   return (
-    <Routes>
+    <Routes location={background ?? location}>
       <Route path="/" element={<>{children}</>}>
         <Route index element={<LegacyHomeRedirect />} />
         <Route path={TAB_PATH.chat.slice(1)} element={<FeatureRouteLayout />}>
@@ -26,9 +31,12 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
           <Route path="translation" element={<PageRoute page="contacts" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
-        <Route path={TAB_PATH.feed.slice(1)} element={<FeatureRouteLayout />}>
-          <Route index element={<PageRoute page="feed" />} />
+        <Route path=":username/post/:postId" element={<FeedPostPage />} />
+        <Route path=":username/post/:postId/media" element={<FeedPostPage />} />
+        <Route path="feed" element={<FeatureRouteLayout />}>
+          <Route index element={<LegacyHomeRedirect />} />
           <Route path="posts/:postId" element={<FeedPostPage />} />
+          <Route path="posts/:postId/media" element={<FeedPostPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path={TAB_PATH.profile.slice(1)} element={<FeatureRouteLayout />}>

@@ -30,9 +30,9 @@ type Props<P extends FeedActionPost> = {
 }
 const reasons = ['Nội dung spam', 'Quấy rối hoặc xúc phạm', 'Lừa đảo hoặc giả mạo', 'Thông tin gây hiểu lầm', 'Nội dung không phù hợp']
 
-async function sharePost(id: number, feedback: Feedback, copyOnly = false) {
+async function sharePost(id: number, author: string, feedback: Feedback, copyOnly = false) {
   try {
-    const url = postShareUrl(id)
+    const url = postShareUrl(id, window.location, author)
     if (!copyOnly && navigator.share) {
       await navigator.share({ title: 'Bài viết ChatNet', url })
     } else {
@@ -200,9 +200,9 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
                 <button type="button" disabled={busy} onClick={() => void savePost()}>
                   <Bookmark size={19} />{post.saved ? trUi("feed.unsavePost") : trUi("feed.savePost")}
                 </button>
-                <button type="button" onClick={() => { close(); void sharePost(post.id, onFeedback) }}>
+                <button type="button" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback) }}>
                   <Share2 size={19} />{trUi("feed.sharePost")}</button>
-                <button type="button" onClick={() => { close(); void sharePost(post.id, onFeedback, true) }}>
+                <button type="button" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback, true) }}>
                   <Copy size={19} />{trUi("feed.copyLink")}</button>
                 {mine ? (
                   <>

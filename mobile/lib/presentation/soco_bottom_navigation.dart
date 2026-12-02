@@ -1,11 +1,11 @@
-import 'dart:ui' show ImageFilter;
-
 import 'package:flutter/material.dart';
 
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_shell_state.dart';
+import 'navigation_glass_native.dart'
+    if (dart.library.js_interop) 'navigation_glass_web.dart';
 
 /// Native five-tab PWA navigation. A single animated indicator glides between
 /// destinations; unchanged children retain their element identity and state.
@@ -16,12 +16,18 @@ class SocoBottomNavigationBar extends StatelessWidget {
     required this.onSelected,
     required this.unreadTotal,
     required this.compact,
+    this.username = '',
+    this.displayName = '',
+    this.avatarUrl,
   });
 
   final SocoTab selected;
   final ValueChanged<SocoTab> onSelected;
   final int unreadTotal;
   final bool compact;
+  final String username;
+  final String displayName;
+  final String? avatarUrl;
 
   static const _destinations =
       <({SocoTab tab, String label, SocoIconType icon})>[
@@ -153,7 +159,11 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                             : const Color(0xFF8893A9),
                                         size: 25,
                                       ),
-                                      child: SocoIcon(item.icon),
+                                      child: item.tab == SocoTab.profile
+                                          ? _profileAvatar(
+                                              selected: selected == item.tab,
+                                            )
+                                          : SocoIcon(item.icon),
                                     ),
                                     if (item.tab == SocoTab.chat &&
                                         unreadTotal > 0)
@@ -233,104 +243,233 @@ class SocoBottomNavigationBar extends StatelessWidget {
   Widget _buildFloatingBar(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
     final index = selected.index;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(28),
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-        child: Container(
-          key: const ValueKey('bottom-navigation'),
-          height: 56,
-          decoration: BoxDecoration(
-            color: const Color(0x52FFFFFF),
-            border: Border.all(color: const Color(0x73FFFFFF)),
-            borderRadius: BorderRadius.circular(28),
-            boxShadow: const [
-              BoxShadow(color: Color(0x1F111827), blurRadius: 22, offset: Offset(0, 6)),
-            ],
-          ),
-          child: Stack(
-            children: [
-              AnimatedAlign(
-                duration: reducedMotion ? Duration.zero : const Duration(milliseconds: 420),
-                curve: Curves.elasticOut,
-                alignment: Alignment(-1 + index * .5, 0),
-                child: FractionallySizedBox(
-                  widthFactor: 1 / _destinations.length,
-                  child: Center(
-                    child: TweenAnimationBuilder<double>(
-                      key: ValueKey('nav-pulse-$index'),
-                      tween: Tween(begin: 0, end: 1),
-                      duration: reducedMotion ? Duration.zero : const Duration(milliseconds: 420),
-                      builder: (context, t, child) => Transform.scale(
-                        scale: reducedMotion ? 1 : 1 + .07 * (1 - (2 * t - 1).abs()),
-                        child: child,
-                      ),
+    return SizedBox(
+      key: const ValueKey('bottom-navigation'),
+      height: 56,
+      child: Stack(
+        fit: StackFit.expand,
+        clipBehavior: Clip.none,
+        children: [
+          navigationGlass(),
+          Padding(
+            // Four pixels of PWA padding plus its one-pixel border.
+            padding: const EdgeInsets.all(5),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                const gap = 4.0;
+                final buttonWidth =
+                    (constraints.maxWidth - gap * (_destinations.length - 1)) /
+                    _destinations.length;
+                return Stack(
+                  children: [
+                    AnimatedPositioned(
+                      duration: reducedMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      left: (buttonWidth + gap) * index + 2,
+                      top: 1,
+                      width: buttonWidth - 4,
+                      height: 44,
                       child: Container(
                         key: const ValueKey('nav-selection-indicator'),
-                        height: 46,
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
                         decoration: BoxDecoration(
                           color: const Color(0x294F46E5),
                           borderRadius: BorderRadius.circular(23),
                         ),
                       ),
                     ),
-                  ),
-                ),
-              ),
-              Row(
-                children: [
-                  for (final item in _destinations)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        selected: selected == item.tab,
-                        label: tr(context, item.label),
-                        child: InkWell(
-                          key: ValueKey('nav-${item.tab.name}'),
-                          onTap: () => onSelected(item.tab),
-                          borderRadius: BorderRadius.circular(23),
-                          child: Center(
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                IconTheme(
-                                  data: IconThemeData(
-                                    color: selected == item.tab
-                                        ? const Color(0xFF4338CA)
-                                        : const Color(0xFF4B5563),
-                                  ),
-                                  child: SocoIcon(item.icon, size: 22),
-                                ),
-                                if (item.tab == SocoTab.chat && unreadTotal > 0)
-                                  Positioned(
-                                    right: -12, top: -8,
-                                    child: Container(
-                                      constraints: const BoxConstraints(minWidth: 17, minHeight: 17),
-                                      padding: const EdgeInsets.symmetric(horizontal: 3),
-                                      alignment: Alignment.center,
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFEA4759),
-                                        border: Border.all(color: Colors.white, width: 2),
-                                        borderRadius: BorderRadius.circular(12),
+                    Row(
+                      spacing: gap,
+                      children: [
+                        for (final item in _destinations)
+                          Expanded(
+                            child: Semantics(
+                              button: true,
+                              selected: selected == item.tab,
+                              label: tr(context, item.label),
+                              child: _DockButton(
+                                key: ValueKey('nav-${item.tab.name}'),
+                                onTap: () => onSelected(item.tab),
+                                reducedMotion: reducedMotion,
+                                child: SizedBox.expand(
+                                  child: Center(
+                                    child: AnimatedScale(
+                                      scale: selected == item.tab ? 1.04 : 1,
+                                      duration: reducedMotion
+                                          ? Duration.zero
+                                          : const Duration(milliseconds: 220),
+                                      curve: Curves.easeOutCubic,
+                                      child: SizedBox(
+                                        width: 40,
+                                        height: 28,
+                                        child: Stack(
+                                          clipBehavior: Clip.none,
+                                          alignment: Alignment.center,
+                                          children: [
+                                            if (item.tab == SocoTab.profile)
+                                              Center(
+                                                child: _profileAvatar(
+                                                  selected:
+                                                      selected == item.tab,
+                                                ),
+                                              )
+                                            else
+                                              IconTheme(
+                                                data: IconThemeData(
+                                                  color: selected == item.tab
+                                                      ? const Color(0xFF4338CA)
+                                                      : const Color(0xFF4B5563),
+                                                ),
+                                                child: SocoIcon(
+                                                  item.icon,
+                                                  size: 22,
+                                                  strokeWidth:
+                                                      selected == item.tab
+                                                      ? 1.9
+                                                      : 1.7,
+                                                ),
+                                              ),
+                                            if (item.tab == SocoTab.chat &&
+                                                unreadTotal > 0)
+                                              Positioned(
+                                                right: -6,
+                                                top: -2,
+                                                child: Container(
+                                                  constraints:
+                                                      const BoxConstraints(
+                                                        minWidth: 30,
+                                                        minHeight: 22,
+                                                      ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 4,
+                                                      ),
+                                                  alignment: Alignment.center,
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(
+                                                      0xFFEA4759,
+                                                    ),
+                                                    border: Border.all(
+                                                      color: const Color(
+                                                        0xE6FFFFFF,
+                                                      ),
+                                                      width: 2,
+                                                    ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          12,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    unreadTotal > 99
+                                                        ? '99+'
+                                                        : '$unreadTotal',
+                                                    style: const TextStyle(
+                                                      fontSize: 9,
+                                                      height: 1,
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                          ],
+                                        ),
                                       ),
-                                      child: Text(unreadTotal > 99 ? '99+' : '$unreadTotal',
-                                        style: const TextStyle(fontSize: 9, height: 1, color: Colors.white, fontWeight: FontWeight.w800)),
                                     ),
                                   ),
-                              ],
+                                ),
+                              ),
                             ),
                           ),
-                        ),
-                      ),
+                      ],
                     ),
-                ],
-              ),
-            ],
+                  ],
+                );
+              },
+            ),
           ),
-        ),
+        ],
       ),
     );
   }
 
+  Widget _profileAvatar({required bool selected}) {
+    final name = displayName.trim().isNotEmpty ? displayName : username;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: selected
+            ? const [
+                BoxShadow(
+                  color: Color(0xFF4338CA),
+                  blurRadius: 0,
+                  spreadRadius: 2,
+                ),
+              ]
+            : const [],
+      ),
+      child: UserAvatar(
+        key: const ValueKey('nav-profile-avatar'),
+        name: name.isEmpty ? '?' : name,
+        username: username.isNotEmpty ? username : name,
+        imageUrl: avatarUrl,
+        size: 26,
+        circular: true,
+        showShadow: false,
+        fetchProfileImage: username.isNotEmpty,
+      ),
+    );
+  }
+}
+
+class _DockButton extends StatefulWidget {
+  const _DockButton({
+    super.key,
+    required this.onTap,
+    required this.reducedMotion,
+    required this.child,
+  });
+  final VoidCallback onTap;
+  final bool reducedMotion;
+  final Widget child;
+
+  @override
+  State<_DockButton> createState() => _DockButtonState();
+}
+
+class _DockButtonState extends State<_DockButton> {
+  bool _pressed = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: widget.onTap,
+    onHighlightChanged: (pressed) => setState(() => _pressed = pressed),
+    onFocusChange: (focused) => setState(() => _focused = focused),
+    overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+    splashFactory: NoSplash.splashFactory,
+    child: AnimatedScale(
+      scale: _pressed && !widget.reducedMotion ? .97 : 1,
+      duration: widget.reducedMotion
+          ? Duration.zero
+          : const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+      child: DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(23),
+          border:
+              _focused &&
+                  FocusManager.instance.highlightMode ==
+                      FocusHighlightMode.traditional
+              ? Border.all(color: const Color(0xFF4F46E5), width: 2)
+              : null,
+        ),
+        child: widget.child,
+      ),
+    ),
+  );
 }

@@ -26,6 +26,7 @@ type Props = {
   targetLanguage: string
   directoryContent: ReactNode
   directoryQuery: string
+  mobileSearch?: { query: string; onQuery: (value: string) => void }
   onDirectoryQueryChange: (value: string) => void
   onDirectoryOpen: () => void
   onNavigate: (tab: 'feed' | 'chat' | 'contacts') => void
@@ -41,7 +42,7 @@ const LANGUAGE_KEY = 'chatnet.call.target-language.v1'
 const CAPTION_KEY = 'chatnet.call.subtitle-mode.v1'
 
 
-export default function CallCenter({ request, userId, token, conversations, targetLanguage, directoryContent, directoryQuery, onDirectoryQueryChange, onDirectoryOpen, onNavigate, onOpenChat, embedded = false, contactMode, onContactModeChange }: Props) {
+export default function CallCenter({ request, userId, token, conversations, targetLanguage, directoryContent, directoryQuery, mobileSearch, onDirectoryQueryChange, onDirectoryOpen, onNavigate, onOpenChat, embedded = false, contactMode, onContactModeChange }: Props) {
   const trUi = useUiTranslation()
 
   const requestRef = useLatest(request)
@@ -60,7 +61,11 @@ export default function CallCenter({ request, userId, token, conversations, targ
   const [filter, setFilter] = useState<Filter>('all')
   const { hostRef: viewPillSetHost, activeRef: viewPillSetActive, pillRef: viewPillSetPill } = useSlidingPill<HTMLDivElement>(view === 'directory' ? 'directory' : 'history')
   const { hostRef: filterPillSetHost, activeRef: filterPillSetActive, pillRef: filterPillSetPill } = useSlidingPill<HTMLDivElement>(filter)
-  const [query, setQuery] = useState('')
+  const [localQuery, setLocalQuery] = useState('')
+  const query = mobileSearch?.query ?? localQuery
+  const setQuery = mobileSearch?.onQuery ?? setLocalQuery
+  const effectiveDirectoryQuery = mobileSearch?.query ?? directoryQuery
+  const changeDirectoryQuery = mobileSearch?.onQuery ?? onDirectoryQueryChange
   const [entries, setEntries] = useState<CallHistoryEntry[]>([])
   const [refreshId, setRefreshId] = useState(0)
   // null while the current request is in flight, then '' or its error message.
@@ -227,7 +232,7 @@ export default function CallCenter({ request, userId, token, conversations, targ
       </aside>
 
       <div className="call-center-workspace">
-        <header className="call-center-header">
+        {!(mobileSearch && contactMode) && <header className="call-center-header">
           <div className="call-center-heading">
             <h1>{view === 'history' ? trUi("calls.history") : view === 'directory' ? trUi("contacts.directory") : trUi("chat.aiSettings")}</h1>
             <p>{view === 'history' ? 'Cuộc gọi nhỡ, đã nhận và đã thực hiện' : view === 'directory' ? 'Bạn bè, nhóm và các cuộc trò chuyện' : 'Điều chỉnh phụ đề trong cuộc gọi'}</p>
@@ -238,10 +243,10 @@ export default function CallCenter({ request, userId, token, conversations, targ
               <button ref={view === 'history' ? viewPillSetActive : undefined} type="button" className={view === 'history' ? 'active' : ''} aria-pressed={view === 'history'} onClick={() => showView('history')}><Clock3 size={15} />{trUi("calls.historyShort")}</button>
               <button ref={view === 'directory' ? viewPillSetActive : undefined} type="button" className={view === 'directory' ? 'active' : ''} aria-pressed={view === 'directory'} onClick={() => showView('directory')}><BookUser size={15} />{trUi("contacts.directory")}</button>
             </div>
-            {view !== 'settings' && <label className={'call-center-search' + (view === 'directory' ? ' call-center-directory-search' : '')}><Search size={18} /><input value={view === 'directory' ? directoryQuery : query} onChange={(event) => view === 'directory' ? onDirectoryQueryChange(event.target.value) : setQuery(event.target.value)} placeholder={view === 'directory' ? trUi("common.ui.searchDirectory") : trUi("common.ui.searchSocco")} aria-label={view === 'directory' ? trUi("contacts.searchContacts") : trUi("common.ui.findConversation")} />{(view === 'directory' ? directoryQuery : query) && <button type="button" onClick={() => view === 'directory' ? onDirectoryQueryChange('') : setQuery('')} aria-label={trUi("common.clearSearch")}><X size={14} /></button>}</label>}
+            {!mobileSearch && view !== 'settings' && <label className={'call-center-search' + (view === 'directory' ? ' call-center-directory-search' : '')}><Search size={18} /><input value={view === 'directory' ? effectiveDirectoryQuery : query} onChange={(event) => view === 'directory' ? changeDirectoryQuery(event.target.value) : setQuery(event.target.value)} placeholder={view === 'directory' ? trUi("common.ui.searchDirectory") : trUi("common.ui.searchSocco")} aria-label={view === 'directory' ? trUi("contacts.searchContacts") : trUi("common.ui.findConversation")} />{(view === 'directory' ? effectiveDirectoryQuery : query) && <button type="button" onClick={() => view === 'directory' ? changeDirectoryQuery('') : setQuery('')} aria-label={trUi("common.clearSearch")}><X size={14} /></button>}</label>}
             <button type="button" className="call-center-settings-trigger" onClick={() => showView(view === 'settings' ? previousViewRef.current : 'settings')} title={view === 'settings' ? trUi("calls.backHistory") : trUi("chat.aiSettings")} aria-label={view === 'settings' ? trUi("calls.backHistory") : trUi("chat.aiSettings")}>{view === 'settings' ? <ArrowLeft size={20} /> : <Settings2 size={20} />}</button>
           </div>
-        </header>
+        </header>}
 
         {view === 'directory' && <div className="call-center-content call-center-directory">{directoryContent}</div>}
 

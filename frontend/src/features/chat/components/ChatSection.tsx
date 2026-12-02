@@ -180,6 +180,7 @@ export default function ChatSection({
   replyingTo,
   retryQueuedChatMessages,
   searchInConversationList,
+  mobileHeaderSearch,
   selectedChannelId,
   selectGroupChannel,
   sendMessage,
@@ -313,6 +314,7 @@ export default function ChatSection({
   const railSelectedLocally = useRef<number | null>(null);
   const splitLayoutRef = useRef<HTMLDivElement>(null);
   const splitExpandedRef = useRef(false);
+  const [mobileSplitExpanded, setMobileSplitExpanded] = useState(false);
   const splitEntryPending = useRef(false);
   const groupSwitchRevision = useRef(0);
   const pendingGroupSwitch = useRef<Conversation | null>(null);
@@ -330,6 +332,7 @@ export default function ChatSection({
   /** One target controls both viewports. No data or React updates per frame. */
   function setSplitExpanded(expanded: boolean) {
     splitExpandedRef.current = expanded;
+    if (mobileHeaderSearch) setMobileSplitExpanded(expanded);
     const layout = splitLayoutRef.current;
     if (!layout) return;
     layout.dataset.splitExpanded = String(expanded);
@@ -401,6 +404,34 @@ export default function ChatSection({
     setRailListOpen(false);
   }
   const conversationType = activeConversation?.type;
+  const headerSearchOpen = mobileHeaderSearch?.open;
+  const onHeaderSearchSurfaceChange = mobileHeaderSearch?.onSurfaceChange;
+  // Search follows the visible pane, including the split rail toggle.
+  useLayoutEffect(() => {
+    onHeaderSearchSurfaceChange?.(conversationType === "group" && (mobileChannelSelected || !mobileSplitExpanded) ? "channels" : "conversations");
+  }, [conversationType, mobileChannelSelected, mobileSplitExpanded, onHeaderSearchSurfaceChange]);
+  const headerRailToggleRef = mobileHeaderSearch?.railToggleRef;
+  useLayoutEffect(() => {
+    if (!headerRailToggleRef) return;
+    headerRailToggleRef.current = () => {
+      if (activeConversation?.type === "group" && !mobileChannelSelected) toggleGroupSplit();
+      else if (activeConversation) returnFromChannelPicker();
+      else setRailListOpen(open => !open);
+    };
+    return () => { headerRailToggleRef.current = null; };
+  });
+  useLayoutEffect(() => {
+    if (!headerSearchOpen || !activeConversationId) return;
+    if (conversationType === "group" && mobileChannelSelected) {
+      cancelGroupSwitch();
+      cancelSplitEntry();
+      setMobileChannelSelected(false);
+      setChannelSidebarOpen(true);
+      setSplitExpanded(false);
+    } else if (conversationType === "direct") {
+      setRailListOpen(true);
+    }
+  }, [headerSearchOpen, activeConversationId, conversationType, mobileChannelSelected]);
   useLayoutEffect(() => {
     // Selection via the avatar rail already staged the full-width first
     // frame. Do not override it with a second, out-of-phase rAF reset.
@@ -608,6 +639,7 @@ export default function ChatSection({
                   selectedId={selectedChannelId}
                   unreadAvailable={groupChannelUnreadAvailable}
                   open={channelSidebarOpen || desktopChannelPanelOpen}
+                  headerQuery={mobileHeaderSearch?.channelQuery}
                   onSelect={(id) => {
                     selectGroupChannel(id);
                     setMobileChannelSelected(true);
@@ -676,6 +708,7 @@ export default function ChatSection({
             />
             <ConversationAvatarRail
               {...railProps}
+              headerControls={Boolean(mobileHeaderSearch)}
               keepDetailsMounted={activeConversation?.type === 'group' && !mobileChannelSelected}
               onSearchCompact={returnFromChannelPicker}
               onCollapse={() => {

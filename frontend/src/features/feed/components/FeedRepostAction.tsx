@@ -43,7 +43,7 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
 
   const canRepost = !post.originalPost && post.visibility !== 'private'
   const removedId = post.myRepostId
-  const link = () => postShareUrl(post.repostKind === 'quick' ? post.originalPost?.id ?? post.id : post.id)
+  const link = () => postShareUrl(post.repostKind === 'quick' ? post.originalPost?.id ?? post.id : post.id, window.location, post.repostKind === 'quick' ? post.originalPost?.author ?? post.author : post.author)
   const count = [...draft.trim()].length
 
   async function copyLink() {

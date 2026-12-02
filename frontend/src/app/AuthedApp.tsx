@@ -305,6 +305,8 @@ import { useProfilePosts } from "../features/feed/hooks/useProfilePosts";
 import { usePostComposer } from "../features/feed/hooks/usePostComposer";
 import { usePostReactions } from "../features/feed/hooks/usePostReactions";
 import { usePostComments } from "../features/feed/hooks/usePostComments";
+import { usePostMediaRoute } from "../features/feed/components/PostMediaRouteProvider";
+import PostMediaViewer from "../features/feed/components/PostMediaViewer";
 import { usePostDetailNavigation } from "../features/feed/hooks/usePostDetailNavigation";
 import { useInviteSharing } from "../features/profile/hooks/useInviteSharing";
 import { useStoryActions } from "../features/feed/hooks/useStoryActions";
@@ -377,6 +379,7 @@ export default function AuthedApp({
 
 
   const routeLocation = useLocation();
+  const { routePostId: mediaRoutePostId, background: mediaBackground, show: showPostMedia } = usePostMediaRoute();
   const isSearchResultsRoute = routeLocation.pathname === "/search";
   const navigate = useNavigate();
   useGlobalSearchShortcut();
@@ -389,7 +392,7 @@ export default function AuthedApp({
 
   const tabRef = useLatest(tab);
   const {
-    globalSearch, setGlobalSearch, chatListQuery, setChatListQuery,
+    globalSearch, setGlobalSearch, chatListQuery: desktopChatListQuery, setChatListQuery: setDesktopChatListQuery,
     chatListFilter, setChatListFilter,
     quickSearchOpen, setQuickSearchOpen, phoneSearchLayout, quickSearchAnchorRef,
     chatSearchJump, setChatSearchJump, chatSearchJumpRevision,
@@ -486,6 +489,16 @@ export default function AuthedApp({
   const desktopProfileOverview = isProfileDesktop && !desktopProfileSettings;
   const mobileSettingsScope = tab === "profile" && profileTimelineOpen && !isProfileDesktop ? session?.sessionId ?? null : null;
   const [mobileSettingsView, setMobileSettingsView] = useScopedState<MobileProfileSettingsView>(mobileSettingsScope, null);
+  const [mobileChatSurface, setMobileChatSurface] = useScopedState<"conversations" | "channels" | null>(phoneSearchLayout && tab === "chat" ? JSON.stringify([session?.sessionId, activeConversationId, desktopSection]) : null, null);
+  const mobileSearchScope = JSON.stringify([session?.sessionId, routeLocation.pathname, routeLocation.search, tab, feedFilter, feedCommunitiesOpen, chatListFilter, profileTimelineOpen, mobileSettingsView, desktopSection, activeConversationId, selectedChannelId, translationSettingsConversationId, mobileChatSurface]);
+  const [mobileQuery, setMobileQuery] = useScopedState(phoneSearchLayout ? mobileSearchScope : null, '');
+  const mobileHeaderSearch = phoneSearchLayout ? { scope: mobileSearchScope, query: mobileQuery, onQuery: setMobileQuery } : undefined;
+  const [mobileChannelQuery, setMobileChannelQuery] = useScopedState(phoneSearchLayout ? mobileSearchScope : null, '');
+  const [mobileChatSearchOpen, setMobileChatSearchOpen] = useScopedState(phoneSearchLayout ? mobileSearchScope : null, false);
+  const mobileRailToggleRef = useRef<(() => void) | null>(null);
+  const chatListQuery = phoneSearchLayout ? (tab === 'chat' && !desktopSection ? mobileQuery : '') : desktopChatListQuery;
+  const setChatListQuery = phoneSearchLayout ? setMobileQuery : setDesktopChatListQuery;
+  const feedQuery = phoneSearchLayout ? (tab === 'feed' && !feedCommunitiesOpen && !activePostId ? mobileQuery : '') : globalSearch;
   useEffect(() => {
     if (
       tab !== "profile" ||
@@ -524,7 +537,7 @@ export default function AuthedApp({
   });
   useFeedRouteLifecycle({
     tab,
-    searchKey: globalSearch.trim().toLocaleLowerCase('vi-VN'),
+    searchKey: feedQuery.trim().toLocaleLowerCase('vi-VN'),
     feedViewRef,
     setSearchHasScrolled,
     pathname: routeLocation.pathname,
@@ -732,7 +745,7 @@ export default function AuthedApp({
     useFeedPagingOrchestration({
       tab,
       sessionId: session?.sessionId,
-      globalSearch,
+      globalSearch: feedQuery,
       feedFilter,
       request: apiFetch,
       followingFeed,
@@ -854,15 +867,15 @@ export default function AuthedApp({
     filter: chatListFilter,
     categoryId: conversationCategories.selected,
     sessionId: session?.sessionId,
-    enabled: tab === 'chat',
+    enabled: tab === 'chat' && (!phoneSearchLayout || !desktopSection),
     request: apiFetch,
   });
   const conversationSearching =
-    tab === "chat" && globalSearch.trim().length > 0;
+    !phoneSearchLayout && tab === "chat" && globalSearch.trim().length > 0;
   const chatQuickSearch = useChatQuickSearch({
     keyword: globalSearch,
     sessionId: session?.sessionId,
-    enabled: tab === "chat",
+    enabled: !phoneSearchLayout && tab === "chat",
     request: apiFetch,
   });
   useChatMessageJumpFocus({
@@ -980,6 +993,15 @@ export default function AuthedApp({
         ...(routedPost ? [routedPost] : []),
       ].find((item) => item.id === visibleActivePostId) || null
     : null;
+  useEffect(() => {
+    showPostMedia(!mediaBackground && mediaRoutePostId !== null && activePost?.id === mediaRoutePostId ? activePost : null);
+  }, [mediaBackground, mediaRoutePostId, activePost, showPostMedia]);
+  useEffect(() => {
+    if (mediaBackground || !routedPost || feedRoutePostId !== routedPost.id || tab !== "feed") return;
+    const canonical = feedPostPath(routedPost.id, routedPost.author) + (/\/media\/?$/.test(routeLocation.pathname) ? "/media" : "");
+    if (routeLocation.pathname !== canonical) navigate({ pathname: canonical, search: routeLocation.search, hash: routeLocation.hash }, { replace: true, state: routeLocation.state });
+  }, [routedPost, feedRoutePostId, tab, routeLocation, navigate, mediaBackground]);
+
   const activeConversationAction = conversationActionId
     ? displayConversations.find((item) => item.id === conversationActionId) || conversationListSearch.items.find((item) => item.id === conversationActionId) || conversationCategories.items.find((item) => item.id === conversationActionId) || null : null;
   const activeMessageAction = messageActionId
@@ -1026,7 +1048,7 @@ export default function AuthedApp({
   const { createPost, draftBeforeEdit, editingPost, openEditPost, postAttachments, postBackground, postEditBusy, postFeelingId, postTaggedFriends, postText, postVisibility, restoreDraftAfterEdit, setEditingPost, setPostAttachments, setPostBackground, setPostEditBusy, setPostFeelingId, setPostTaggedFriends, setPostText, setPostVisibility, setShowPostBackgrounds, showPostBackgrounds } = usePostComposer({ actionLocks, feedCheckInLocation, feedCheckInOpen, feedRevisionRef: feedRevision, friends, mediaUploading, name, pendingPost, setFeedCheckInLocation, setFeedCheckInOpen, setFeedComposerOpen, setPendingPost, setPosts, setPostSubmitError, setProfileComposerOpen, setProfilePosts, syncFeedPost, tab });
   const { like } = usePostReactions({ actionLocks, feedRevisionRef: feedRevision, followingFeed, postSearch, refreshPosts, setLikePreviews, setPosts, setProfilePosts, setSavedPosts });
   const { addComment, manageFeedComment, reportFeedComment, setCommentLike } = usePostComments({ patchRoutedPost: (id, patch) => routedPostPatchRef.current?.(id, patch), actionLocks, feedRevisionRef: feedRevision, followingFeed, name, postSearch, setPendingComments, setPosts, setProfilePosts, setSavedPosts, syncFeedPost });
-  const { closeFeedPostDetails, openFeedPostDetails } = usePostDetailNavigation({ setActivePostId });
+  const { closeFeedPostDetails, openFeedPostDetails } = usePostDetailNavigation({ setActivePostId, resolveAuthor: id => [...visiblePosts, ...visibleProfilePosts, ...savedPosts, ...postSearch.posts, ...followingFeed.posts, ...(routedPost ? [routedPost] : [])].find(post => post.id === id)?.author });
 
   const { clearActiveConversationHistory, clearSelectedConversationHistory } = useConversationHistory({ activeConversationId, activeConversationIdRef, conversations, historyActionBusy, refreshConversations, onHistoryCleared: (id) => {
     if (routeConversationId === id) navigate(TAB_PATH.chat, { replace: true });
@@ -1571,7 +1593,7 @@ export default function AuthedApp({
   const notificationConversations = useUnreadNotificationConversations({ sessionId: session?.sessionId ?? null, request: apiFetch, conversations, active: tab === 'notifications' });
   const notificationItemCount = useMemo(() => countUnreadNotificationItems(buildNotificationItems(friendRequests, notificationConversations, postMentions)), [friendRequests, notificationConversations, postMentions]);
   const notificationBadgeText = formatNotificationBadge(notificationItemCount);
-  const normalizedSearch = globalSearch.trim().toLocaleLowerCase("vi-VN");
+  const normalizedSearch = feedQuery.trim().toLocaleLowerCase("vi-VN");
   // The conversation sidebar is independent of the keyword. Only the dropdown searches.
   const visibleConversations =
     conversationCategories.selected === null
@@ -1816,6 +1838,7 @@ export default function AuthedApp({
     <ContactsView
       screen={contactsScreen}
       onScreenChange={setContactsScreen}
+      mobileSearch={phoneSearchLayout && (tab === 'contacts' || (desktopSection === 'calls' && routeLocation.pathname === '/calls/directory')) ? { query: mobileQuery, onQuery: setMobileQuery } : undefined}
       friendQuery={friendQuery}
       setFriendQuery={setFriendQuery}
       friendSearching={friendSearching}
@@ -1857,6 +1880,17 @@ export default function AuthedApp({
 
   const searchInConversationList = phoneSearchLayout && tab === "chat" &&
     desktopSection === null && translationSettingsConversationId === null;
+  const mobileChatHeader = searchInConversationList;
+  const canSearchChannels = mobileChatHeader && activeConversation?.type === "group";
+  const searchTarget = canSearchChannels && mobileChatSurface !== "conversations" ? "channels" : "conversations";
+  const chatHeaderSearch = mobileChatHeader ? {
+    ...mobileHeaderSearch!,
+    query: searchTarget === "channels" ? mobileChannelQuery : mobileQuery,
+    onQuery: searchTarget === "channels" ? setMobileChannelQuery : setMobileQuery,
+    target: searchTarget,
+    onOpen: () => setMobileChatSearchOpen(true),
+    onClose: () => { setMobileQuery(""); setMobileChannelQuery(""); setMobileChatSearchOpen(false); },
+  } : undefined;
   const showHeaderAccount =
     tab === "profile" ||
     tab === "feed" ||
@@ -1865,6 +1899,7 @@ export default function AuthedApp({
   const quickSearchControl = (
     <AppQuickSearch
       tab={tab}
+      mobile={chatHeaderSearch ?? (phoneSearchLayout && (translationSettingsConversationId !== null || routeLocation.pathname.endsWith('/translation') || (tab === 'feed' && feedRoutePostId > 0)) ? null : mobileHeaderSearch)}
       anchorRef={quickSearchAnchorRef}
       friendQuery={friendQuery}
       globalSearch={globalSearch}
@@ -1961,8 +1996,8 @@ export default function AuthedApp({
       // Search and mobile profile settings own their headers.
       header={visitorUsername || isSearchResultsRoute || tab === "market" || Boolean(mobileSettingsScope && mobileSettingsView) || (tab === "profile" && desktopProfileOverview && !profileEditorOpen) ? null : (
         <AppHeader
-          mobileSearchActions={tab !== "chat"}
-          className={`chatnet-appbar ${tab === "chat" && desktopSection === null && translationSettingsConversationId === null ? "mobile-chat-appbar" : ""} ${searchInConversationList ? "mobile-search-in-list" : ""} ${tab === "profile" || tab === "discover" ? "mobile-section-header" : ""}`}
+          mobileSearchActions={tab !== "chat" || mobileChatHeader}
+          className={`chatnet-appbar ${tab === "profile" || tab === "discover" ? "mobile-section-header" : ""}`}
           start={
             <HeaderTitle
               tab={tab}
@@ -1987,7 +2022,7 @@ export default function AuthedApp({
               /></div>
               <div className="appbar-feed-mobile">{quickSearchControl}</div>
             </>
-          ) : searchInConversationList ? null : quickSearchControl}
+          ) : quickSearchControl}
           end={
           <AppHeaderActions
             account={
@@ -2014,6 +2049,12 @@ export default function AuthedApp({
               notificationBadgeText={notificationBadgeText}
               onOpenNotifications={() => switchTab("notifications")}
               chat={{
+                mobileMenu: mobileChatHeader ? {
+                  categoryControls: <ConversationCategories model={conversationCategories} />,
+                  filter: chatListFilter,
+                  onFilterChange: setChatListFilter,
+                  onToggleRail: activeConversation ? () => mobileRailToggleRef.current?.() : undefined,
+                } : undefined,
                 quickCreateOpen,
                 onScanQr: () => setQrOpen("scan"),
                 onCreateCommunity: () => {
@@ -2087,7 +2128,7 @@ export default function AuthedApp({
             declineFriendRequest,
             friendBusyIds,
             friendRequests,
-            globalSearch,
+            globalSearch: phoneSearchLayout ? (tab === 'notifications' ? mobileQuery : '') : globalSearch,
             openMentionPost,
             openVisitor,
             postMentions,
@@ -2109,6 +2150,7 @@ export default function AuthedApp({
             targetLanguage,
             friendQuery,
             setFriendQuery,
+            mobileSearch: phoneSearchLayout && tab === 'contacts' ? { query: mobileQuery, onQuery: setMobileQuery } : undefined,
             onOpenChat: (id) => { switchTab("chat"); selectRoutedConversation(id); },
             onNavigate: switchTab,
           },
@@ -2116,7 +2158,7 @@ export default function AuthedApp({
             request: apiFetch,
             sessionId: session.sessionId,
             onOpenProfile: username => openVisitorProfile(username),
-            onOpenPost: postId => navigate(feedPostPath(postId)),
+            onOpenPost: postId => openFeedPostDetails(postId),
             renderPosts: (items, onOpen) => renderPosts(items, false, onOpen),
           },
           discover: {
@@ -2126,14 +2168,15 @@ export default function AuthedApp({
             findNearby,
             friendActionBusy,
             friendRelationship,
-            globalSearch,
+            globalSearch: phoneSearchLayout ? (tab === 'discover' ? mobileQuery : '') : globalSearch,
+            scopedHeaderSearch: phoneSearchLayout,
             nearbyBusy,
             nearbyRadiusKm,
             nearbyResultRadiusKm,
             nearbyScanning,
             nearbyUntil,
             nearbyUsers,
-            setGlobalSearch,
+            setGlobalSearch: phoneSearchLayout ? setMobileQuery : setGlobalSearch,
             setNearbyRadiusKm,
             stopNearby,
           },
@@ -2452,6 +2495,7 @@ export default function AuthedApp({
           replyingTo={replyingTo}
           retryQueuedChatMessages={retryQueuedChatMessages}
           searchInConversationList={searchInConversationList}
+          mobileHeaderSearch={mobileChatHeader ? { open: mobileChatSearchOpen, onSurfaceChange: setMobileChatSurface, channelQuery: mobileChannelQuery, railToggleRef: mobileRailToggleRef } : undefined}
           selectedChannelId={selectedChannelId}
           selectGroupChannel={selectGroupChannel}
           sendMessage={sendMessage}
@@ -2539,6 +2583,7 @@ export default function AuthedApp({
           apiFetch={apiFetch}
           contactsContent={contactsContent}
           displayConversations={displayConversations}
+          mobileSearch={phoneSearchLayout ? { query: mobileQuery, onQuery: setMobileQuery } : undefined}
           friendQuery={friendQuery}
           session={session}
           setActiveConversationId={selectRoutedConversation}
@@ -2599,7 +2644,7 @@ export default function AuthedApp({
           addFeedFiles={addFeedFiles}
           apiFetch={apiFetch}
           conversationLoadingMore={conversationLoadingMore}
-          conversations={conversations}
+          conversations={phoneSearchLayout && feedCommunitiesOpen && mobileQuery.trim() ? conversations.filter(item => item.name.toLocaleLowerCase('vi-VN').includes(mobileQuery.trim().toLocaleLowerCase('vi-VN'))) : conversations}
           feedCommunitiesOpen={feedCommunitiesOpen}
           feedFilter={feedFilter}
           feedFiltersPill={feedFiltersPill}
@@ -2847,6 +2892,7 @@ export default function AuthedApp({
         }
       />
     </AppLayout>
+    <PostMediaViewer key={session.sessionId} />
     </UiLocaleContext.Provider>
   );
 }

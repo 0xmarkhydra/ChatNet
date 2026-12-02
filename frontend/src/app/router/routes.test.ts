@@ -7,6 +7,11 @@ describe("app URL routing", () => {
       expect(tabFromPath(path)).toBe(tab);
     }
   });
+  it("uses root as canonical feed and preserves old feed URLs", () => {
+    expect(TAB_PATH.feed).toBe("/");
+    expect(tabFromPath("/")).toBe("feed");
+    expect(tabFromPath("/feed")).toBe("feed");
+  });
   it("keeps the global search page under Discover navigation", () => {
     expect(ROUTE.search).toBe("/search");
     expect(tabFromPath("/search")).toBe("discover");
@@ -20,10 +25,10 @@ describe("app URL routing", () => {
     expect(tabFromPath("/", "feed")).toBe("feed");
     expect(tabFromPath("/", "contacts")).toBe("contacts");
     expect(tabFromPath("/unknown", "feed")).toBe("chat");
-    expect(tabFromPath("/", "unknown")).toBe("chat");
+    expect(tabFromPath("/", "unknown")).toBe("feed");
     // These belong to Object.prototype, not to the declared tab registry.
     for (const inherited of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
-      expect(tabFromPath("/", inherited)).toBe("chat");
+      expect(tabFromPath("/", inherited)).toBe("feed");
     }
   });
   it("supports shareable visitor profile URLs and safely rejects malformed paths", () => {
@@ -40,6 +45,9 @@ describe("app URL routing", () => {
 
   it("supports valid shareable feed posts and rejects malformed IDs", () => {
     expect(feedPostPath(42)).toBe("/feed/posts/42");
+    expect(feedPostPath(42, "alice")).toBe("/alice/post/42");
+    expect(feedPostIdFromPath("/alice/post/42")).toBe(42);
+    expect(tabFromPath("/alice/post/42")).toBe("feed");
     expect(feedPostIdFromPath("/feed/posts/42")).toBe(42);
     expect(feedPostIdFromPath("/feed/posts/42/")).toBe(42);
     for (const path of ["/feed", "/feed/posts", "/feed/posts/0", "/feed/posts/abc", "/feed/posts/01", "/feed/posts/9007199254740992", "/feed/posts/42/more"]) {
@@ -49,7 +57,7 @@ describe("app URL routing", () => {
   });
 
   it("routes unsupported deep links back to the right parent screen", () => {
-    expect(fallbackPathForRoute("/feed/posts/missing")).toBe("/feed");
+    expect(fallbackPathForRoute("/feed/posts/missing")).toBe("/");
     expect(fallbackPathForRoute("/profile/missing")).toBe("/profile");
     expect(fallbackPathForRoute("/users/missing/extra")).toBe("/profile");
     expect(fallbackPathForRoute("/settings/missing")).toBe("/settings");

@@ -204,6 +204,9 @@ void main() {
       findsNWidgets(3),
     );
     expect(find.text('SocCO Design Team'), findsOneWidget);
+    // Allow pending demo requests to finish independently of dock animations.
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('group messages show sender portrait, own messages do not', (
@@ -261,7 +264,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester
-          .widget<TextField>(find.byKey(const ValueKey('mobile-chat-search')))
+          .widget<TextField>(find.byKey(const ValueKey('shell-global-search')))
           .focusNode
           ?.hasFocus,
       isTrue,
@@ -383,6 +386,8 @@ void main() {
       expect(find.text('99+'), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-channel-5')), findsOneWidget);
 
+      await tester.tap(find.byKey(const ValueKey('channel-search-open')));
+      await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const ValueKey('mobile-channel-search')),
         'màu nền',
@@ -397,7 +402,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text('Không tìm thấy kênh phù hợp.'), findsOneWidget);
-      await tester.tap(find.byTooltip('Xóa tìm kiếm kênh'));
+      await tester.tap(find.byKey(const ValueKey('channel-search-close')));
       await tester.pumpAndSettle();
       expect(find.text('Thảo luận chung'), findsOneWidget);
 
