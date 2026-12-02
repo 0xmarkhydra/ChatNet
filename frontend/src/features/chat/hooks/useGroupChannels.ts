@@ -5,7 +5,7 @@ import { useApi } from "../../../shared/context/ApiContext";
 import { useNotice } from "../../../shared/context/NoticeContext";
 import { createGroupChannel as createGroupChannelRequest } from "../api/conversations";
 import { listChannels } from "../api/community";
-import { type GroupChannel, validGroupChannels } from "../utils/groupChannels";
+import { type GroupChannel, inboxTopicNames, validGroupChannels } from "../utils/groupChannels";
 import type { Conversation, GroupMember, Message } from "../types";
 
 export type UseGroupChannelsDeps = {
@@ -79,7 +79,7 @@ export function useGroupChannels({
           current.conversationId === groupId ? current.channels : []
         ), data], groupId),
       }));
-      setConversations?.(current => current.map(room => room.id === groupId ? { ...room, hasTopics: true } : room));
+      setConversations?.(current => current.map(room => room.id === groupId ? { ...room, hasTopics: true, topicNames: inboxTopicNames(validGroupChannels([...groupChannels, data], groupId)) } : room));
       activeChannelIdRef.current = data.id;
       setChannelSelection({ conversationId: groupId, channelId: data.id });
       setHasMoreMessages(false);
@@ -105,7 +105,7 @@ export function useGroupChannels({
     const items = validGroupChannels(await response.json() as unknown, groupId);
     if (sessionRef.current?.sessionId !== sessionId || activeConversationRef.current?.id !== groupId) return;
     setGroupChannelState({ conversationId: groupId, channels: items });
-    setConversations?.(current => current.map(room => room.id === groupId ? { ...room, hasTopics: items.some(item => item.id !== 0) } : room));
+    setConversations?.(current => current.map(room => room.id === groupId ? { ...room, hasTopics: items.some(item => item.id !== 0), topicNames: inboxTopicNames(items) } : room));
     if (!items.some(item => item.id === activeChannelIdRef.current)) setChannelSelection({ conversationId: groupId, channelId: 0 });
   }
 

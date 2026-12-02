@@ -1,5 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { conversationPreview } from '../utils/conversationPreview'
+import { inboxTopicLabel } from '../utils/groupChannels'
 import { useEffect, useRef } from 'react'
 import type { ReactNode, MouseEvent, PointerEvent } from 'react'
 import { Ellipsis, Pin } from 'lucide-react'
@@ -193,7 +194,7 @@ export default function ConversationAvatarRail({
                 </span>
                 {desktop ? <span className="desktop-conversation-rail-time-space" aria-hidden="true" /> : <time>{formatTime(conversation.lastMessageAt)}</time>}
               </span>
-              {conversation.type === 'group' && conversation.hasTopics && <span className="chat-inbox-topic-line"># {conversation.lastMessageTopic || trUi('chat.generalDiscussion')}</span>}
+              {conversation.type === 'group' && conversation.hasTopics && <span className="chat-inbox-topic-line" title={inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}># {inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}</span>}
               <span className={`${prefix}-meta-bottom`}>
                 <small>{conversation.type === 'group' && conversation.lastMessage && conversation.lastMessageSender && <b className="chat-inbox-sender">{conversation.lastMessageSenderId === currentUserId ? trUi('common.you') : conversation.lastMessageSender}: </b>}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</small>
               </span>
