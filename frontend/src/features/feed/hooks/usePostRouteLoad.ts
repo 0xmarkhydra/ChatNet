@@ -42,7 +42,7 @@ export function usePostRouteLoad({
     let cancelled = false
     const isCurrent = () => !cancelled && sessionRef.current?.sessionId === sessionId
 
-    void callbacks.current.request('/api/posts/' + id)
+    void callbacks.current.request('/api/posts/' + id + '?comments=none')
       .then(async (response) => {
         if (!response.ok)
           throw new Error(response.status === 404
@@ -54,7 +54,7 @@ export function usePostRouteLoad({
         if (!isCurrent()) return
         // Refresh an existing Feed card in place; never prepend a viewed post.
         callbacks.current.setPosts(current => current.map(item =>
-          item.id === post.id ? post : item,
+          item.id === post.id ? { ...post, comments: item.comments } : item,
         ))
         setLoaded({ sessionId, post })
         callbacks.current.setActivePostId?.(post.id)

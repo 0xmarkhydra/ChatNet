@@ -51,7 +51,7 @@ export function useFollowingPosts({
     const abort = new AbortController()
     void (async () => {
       try {
-        const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE, {
+        const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE + '&comments=preview', {
           signal: abort.signal, cache: 'no-store',
         })
         if (!response.ok) throw new Error('Không tải được bài viết từ bạn bè.')
@@ -87,7 +87,7 @@ export function useFollowingPosts({
     pagingAbort.current = abort
     setState(previous => ({ ...previous, loadingMore: true, error: '' }))
     try {
-      const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE + '&before=' + before, { cache: 'no-store', signal: abort.signal })
+      const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE + '&before=' + before + '&comments=preview', { cache: 'no-store', signal: abort.signal })
       if (!response.ok) throw new Error('Không thể tải thêm bài viết.')
       const posts = await response.json() as Post[]
       if (abort.signal.aborted || id !== revision.current || !Array.isArray(posts)) return

@@ -245,7 +245,7 @@ it('places the reply editor immediately inside the selected comment and shows co
     expect(row.querySelector('time')?.textContent).toBe('4 phút')
     expect(row.querySelector('time')?.parentElement?.textContent).toContain('My Name')
     const input = row.closest('[data-slot="comment-thread"]')!.querySelector<HTMLTextAreaElement>('[data-slot="reply-composer"] textarea')!
-    expect(input.placeholder).toBe('Trả lời với vai trò My Name')
+    expect(input.placeholder).toBe('Trả lời My Name...')
     expect(document.activeElement).toBe(input)
     expect(container.querySelectorAll('form')).toHaveLength(1)
     act(() => [...row.closest('[data-slot="comment-thread"]')!.querySelectorAll('button')].find(button => button.textContent === 'Hủy')!.click())
@@ -452,5 +452,23 @@ it('automatically translates visible inline text and restores the original text'
     expect(host.querySelector('button')?.textContent).toBe('Xem bản gốc')
     await act(async () => host.querySelector('button')!.click())
     expect(host.querySelector('p')?.textContent).toContain('Xin chào từ bảng tin')
+  } finally { act(() => root.unmount()) }
+})
+
+it('uses the post owner and selected reply author in the comment placeholder', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const container = document.createElement('div')
+  const root = createRoot(container)
+  const noop = async () => {}
+  const comment = { id: 1, author: 'bob', authorDisplayName: 'Bob Le', content: 'Comment', createdAt: '2026-11-30T10:00:00Z' }
+  const render = (replyTo: typeof comment | null) => act(() => root.render(<FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page" postAuthor="alice" postAuthorDisplayName="Alice Nguyen" comments={[comment]} editor={{ drafts: {}, replyTo }} updateEditor={vi.fn()} submit={noop} onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />))
+  try {
+    render(null)
+    expect(container.querySelector('textarea')?.placeholder).toBe('Bình luận cho Alice Nguyen...')
+    render(comment)
+    expect(container.querySelector('textarea')?.placeholder).toBe('Trả lời Bob Le...')
+    render(null)
+    expect(container.querySelector('textarea')?.placeholder).toBe('Bình luận cho Alice Nguyen...')
   } finally { act(() => root.unmount()) }
 })
