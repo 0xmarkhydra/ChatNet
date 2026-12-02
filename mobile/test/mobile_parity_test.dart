@@ -57,6 +57,20 @@ class RetryDemoApi extends RealtimeDemoApi {
 }
 
 void main() {
+  testWidgets('group inbox lists all topics on one ellipsized line', (tester) async {
+    final api = DemoApi();
+    api.channels[1]!.addAll([
+      {'id': 6, 'name': 'Công việc'},
+      {'id': 7, 'name': 'Một tên topic rất dài cần được rút gọn'},
+    ]);
+    await openMobile(tester, api);
+    final topic = tester.widget<Text>(find.byKey(const ValueKey('rail-topic-1')));
+    expect(topic.data, 'Thảo luận chung, Thiết kế UI, Công việc, Một tên topic rất dài cần được rút gọn');
+    expect(topic.maxLines, 1);
+    expect(topic.overflow, TextOverflow.ellipsis);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a new group opens a normal chat until its owner creates a topic', (tester) async {
     final api = DemoApi();
     final room = object(await api.request('POST', '/api/conversations/groups', {

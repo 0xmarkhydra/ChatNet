@@ -1,7 +1,7 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { useLatest } from "../../../shared/hooks/useLatest";
 import type { Conversation, Message } from "../types";
-import { totalGroupChannelUnread, validGroupChannels, type GroupChannel } from "../utils/groupChannels";
+import { inboxTopicNames, totalGroupChannelUnread, validGroupChannels, type GroupChannel } from "../utils/groupChannels";
 
 type ChannelState = { conversationId: number | null; channels: GroupChannel[] };
 type ChannelSelection = { conversationId: number | null; channelId: number };
@@ -61,12 +61,13 @@ export function useGroupChannelLiveSync({
         setUnreadStatus({ conversationId: id, available: unreadAvailable });
         handlers.current.setGroupChannelState({ conversationId: id, channels });
 
-        const hasTopics = channels.some(channel => channel.id !== 0);
+        const topicNames = inboxTopicNames(channels);
+        const hasTopics = topicNames.length > 0;
         const totalUnread = totalGroupChannelUnread(channels);
         handlers.current.setConversations(current => current.map(conversation =>
           conversation.id === id && conversation.type === "group" &&
-          (conversation.hasTopics !== hasTopics || (unreadAvailable && conversation.unreadCount !== totalUnread))
-            ? { ...conversation, hasTopics, ...(unreadAvailable ? { unreadCount: totalUnread } : {}) }
+          (conversation.hasTopics !== hasTopics || JSON.stringify(conversation.topicNames) !== JSON.stringify(topicNames) || (unreadAvailable && conversation.unreadCount !== totalUnread))
+            ? { ...conversation, hasTopics, topicNames, ...(unreadAvailable ? { unreadCount: totalUnread } : {}) }
             : conversation,
         ));
         handlers.current.setChannelSelection(current =>

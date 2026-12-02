@@ -131,6 +131,10 @@ func TestChannelUnreadIsolationIntegration(t *testing.T) {
 		}
 		result := make(map[int64]int64)
 		for _, ch := range channels {
+			if ch.LastMessageSenderID != ids[0] || ch.LastMessageSender == "" ||
+				ch.LastMessage != fmt.Sprintf("Message in channel %d", ch.ID) {
+				t.Fatalf("channel preview must include sender of the same message: %+v", ch)
+			}
 			result[ch.ID] = ch.UnreadCount
 		}
 		return result
@@ -178,6 +182,10 @@ func TestChannelUnreadIsolationIntegration(t *testing.T) {
 	}
 	if len(groupList) != 1 || groupList[0].ID != conversationID || groupList[0].Type != "group" {
 		t.Fatalf("existing group missing from avatar rail response: %+v", groupList)
+	}
+	if !groupList[0].HasTopics || len(groupList[0].TopicNames) != 2 ||
+		groupList[0].TopicNames[0] != "Kênh A" || groupList[0].TopicNames[1] != "Kênh B" {
+		t.Fatalf("inbox topic names must include all active custom topics in ID order: %+v", groupList[0])
 	}
 	for _, ch := range []int64{0, channelA, channelB} {
 		if first[ch] != 1 {

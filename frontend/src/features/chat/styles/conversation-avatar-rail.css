@@ -582,7 +582,7 @@
 .chat-inbox-folder-tabs button { flex:1 0 auto; padding:6px 12px; display:flex; align-items:center; justify-content:center; gap:5px; border:0; border-radius:20px; font-size:14px; font-weight:600; white-space:nowrap; color:#74787d; background:transparent; cursor:pointer; }
 .chat-inbox-folder-tabs button[aria-pressed=true] { background:#e8f0f7; color:#397fb8; font-weight:700; }
 .chat-folder-unread { background:#73a5d9; color:white; padding:1px 6px; border-radius:20px; font-size:11px; }
-.chat-inbox-topic-line { font-size:14px; color:#74787d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+.chat-inbox-topic-line { min-width:0; max-width:100%; font-size:14px; color:#74787d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
 .chat-inbox-sender { color:var(--soco-text); font-weight:600; }
 .conversation-avatar-rail-item.is-muted .conversation-rail-compact-unread,.conversation-avatar-rail-item.is-muted .conversation-avatar-rail-count,.desktop-conversation-rail-entry.is-muted .desktop-conversation-rail-unread { background:#bfc3c6 !important; }
 @media (max-width:760px) {
