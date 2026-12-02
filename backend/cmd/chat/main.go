@@ -165,6 +165,7 @@ func main() {
 	mux.Handle("DELETE /api/users/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.stopNearby)))
 	mux.Handle("GET /api/friends", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listFriends)))
 	mux.Handle("GET /api/contacts/{id}/common-groups", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommonGroups)))
+	mux.Handle("POST /api/chat/stickers/create", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createAISticker)))
 	mux.Handle("GET /api/chat/quick-replies", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listQuickReplies)))
 	mux.Handle("PUT /api/chat/quick-replies/{key}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.mutateQuickReply)))
 	mux.Handle("DELETE /api/chat/quick-replies/{key}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.mutateQuickReply)))
