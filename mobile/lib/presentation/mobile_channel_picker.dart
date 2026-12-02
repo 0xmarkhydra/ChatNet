@@ -164,7 +164,7 @@ class MobileChannelPicker extends StatelessWidget {
                     const Padding(padding: EdgeInsets.only(right: 4),
                       child: Icon(Icons.notifications_off_outlined, size: 13, color: _muted)),
                   if (channel.lastMessageAt.isNotEmpty)
-                    Text(channelPreviewTime(channel.lastMessageAt),
+                    Text(channelPreviewTime(channel.lastMessageAt, locale: UiTranslations.localeOf(context)),
                       style: const TextStyle(fontSize: 12, color: _muted)),
                 ],
               ),

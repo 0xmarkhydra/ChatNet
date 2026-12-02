@@ -176,10 +176,10 @@ void main() {
       expect(entries.last.initials, 'BD');
       expect(
         channelPreviewTime(
-          '2026-11-17T10:05:00+07:00',
+          '2026-11-17T10:05:00',
           now: DateTime(2026, 11, 18),
         ),
-        '17/11',
+        'Th 3',
       );
       expect(channelPreviewTime('not a timestamp'), '');
     },

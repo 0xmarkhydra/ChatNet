@@ -1,4 +1,4 @@
-import { useUiTranslation } from '@/shared/i18n/locale'
+import { useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { conversationPreview } from '../utils/conversationPreview'
 import { inboxTopicLabel } from '../utils/groupChannels'
 import { Plus, Search, Pin, RefreshCw, X } from "lucide-react";
@@ -8,7 +8,7 @@ import ConversationAvatar from "./ConversationAvatar";
 import { userLabel } from "../../../shared/utils/userLabel";
 import ConversationCategories, { CategoryBadge } from "./ConversationCategories";
 import { SocoEmptyState, SocoTextAction } from "../../../shared/ui/SocoUI";
-import { formatTime } from "../../../shared/utils/format";
+import { formatConversationTime } from "../../../shared/utils/format";
 import type { ChatSectionProps } from "./ChatSectionProps";
 import type useSlidingPill from "../../../shared/ui/useSlidingPill";
 import type { useMessageLongPress } from "../hooks/useMessageLongPress";
@@ -17,6 +17,7 @@ type Props = Pick<ChatSectionProps, "activeConversationId" | "actOnFriend" | "ch
 
 export default function ConversationList({ activeConversationId, actOnFriend, beginConversationLongPress, cancelConversationLongPress, chatCreateError, chatListConversations, chatListFilter, chatListQuery, conversationCategories, conversationListSearch, conversationLoadingMore, copyInviteLink, createDirect, directUsername, friendBusyIds, friendQuery, friendRelationship, friendResults, friends, friendSearchError, friendSearching, hasMoreConversations, loadMoreConversations, moveConversationLongPress, newChatMode, openConnectSurface, searchInConversationList, session, setActiveConversationId, setChatCreateError, setChatListFilter, setChatListQuery, setChatSearchJump, setConversationActionId, setConversationMenuPosition, setConversations, setDirectUsername, setFriendQuery, setFriendResults, setFriendSearchRetry, setNewChatMode, setQrOpen, setQuickSearchOpen, setTranslationMenuOpen, setTranslationOriginals, setTranslations, shareMyProfile, sortedChatListConversations, suppressConversationClick, t, visibleConversations, chatFiltersPill }: Props) {
   const trUi = useUiTranslation()
+  const uiLocale = useUiLocale()
 
   const { hostRef: chatFiltersPillSetHost, activeRef: chatFiltersPillSetActive, pillRef: chatFiltersPillSetPill } = chatFiltersPill;
   return (
@@ -240,11 +241,11 @@ export default function ConversationList({ activeConversationId, actOnFriend, be
                             <strong>{conversation.name}</strong>
                             <CategoryBadge iconOnly category={conversationCategories.categories.find(c => c.id === conversation.categoryId)} />
                           </span>
-                          <time>{formatTime(conversation.lastMessageAt) || (conversation.online ? 'online' : '')}</time>
+                          <time>{formatConversationTime(conversation.lastMessageAt, uiLocale) || (conversation.online ? 'online' : '')}</time>
                         </div>
                         {conversation.type === 'group' && conversation.hasTopics && <small className="chat-inbox-topic-line" title={inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}># {inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}</small>}
                         <div>
-                          <span>{conversation.type === 'group' && conversation.lastMessage && conversation.lastMessageSender ? `${conversation.lastMessageSender}: ` : ''}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</span>
+                          <span>{conversation.lastMessage && (conversation.lastMessageSender || conversation.lastMessageSenderId === session.user.id) ? `${conversation.lastMessageSenderId === session.user.id ? trUi('common.you') : conversation.lastMessageSender}: ` : ''}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</span>
                           {(conversation.unreadCount > 0 || conversation.manualUnread) && <b>{conversation.unreadCount || '•'}</b>}
                         </div>
                       </div>

@@ -1,10 +1,11 @@
-import { useUiTranslation } from '@/shared/i18n/locale'
+import { useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { conversationPreview } from '../utils/conversationPreview'
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ArrowLeft, BellOff, Hash, MessageSquarePlus, MoreVertical, Search, X } from 'lucide-react'
 import GroupChannelCreateForm from './GroupChannelCreateForm'
 import UserAvatar from '../../../shared/ui/UserAvatar'
+import { formatConversationTime } from '../../../shared/utils/format'
 import type { GroupChannel } from '../utils/groupChannels'
 import '../styles/group-channel-sidebar.css'
 
@@ -64,20 +65,11 @@ export const channelTopicTone = (name: string, topic: string) => {
   return hash % 6
 }
 
-const formatChannelTime = (timestamp?: string) => {
-  if (!timestamp) return ''
-  const date = new Date(timestamp)
-  if (!Number.isFinite(date.getTime())) return ''
-  const now = new Date()
-  return date.toDateString() === now.toDateString()
-    ? date.toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-    : date.toLocaleDateString('vi-VN', { day: '2-digit', month: '2-digit' })
-}
-
 export default function GroupChannelSidebar({
   groupName, memberCount, groupAvatarUrl, channels, selectedId, unreadAvailable, open, onSelect, headerQuery, actions, onBack, headerTarget,
 }: Props) {
   const trUi = useUiTranslation()
+  const uiLocale = useUiLocale()
 
   const [localSearch, setSearch] = useState('')
   const [searchOpen, setSearchOpen] = useState(false)
@@ -143,7 +135,7 @@ export default function GroupChannelSidebar({
                     <Hash size={19} className={channel.id === 0 ? 'chat-topic-hash is-general' : 'chat-topic-hash'} aria-hidden="true"/><strong>{channel.id === 0 ? trUi('chat.generalDiscussion') : channel.name}</strong>
                     {channel.muted && <BellOff size={13} className="group-channel-sidebar-muted" aria-label={trUi("common.ui.channelMuted")} />}
                   </span>
-                  <time>{formatChannelTime(channel.lastMessageAt)}</time>
+                  <time>{formatConversationTime(channel.lastMessageAt, uiLocale)}</time>
                 </span>
                 <span className="group-channel-sidebar-meta-row">
                   <small title={sender ? `${sender}: ${preview}` : preview || trUi("chat.emptyMessages")}>{sender && <span className="chat-topic-sender">{sender}: </span>}{preview || trUi("chat.emptyMessages")}</small>
