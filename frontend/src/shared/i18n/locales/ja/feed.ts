@@ -65,6 +65,7 @@ export default {
   "feed.authorPost": "{name} の投稿",
   "feed.commentHeading": "コメント（{count}）",
   "feed.oldest": "古い順",
+  "feed.engagement": "反応が多い順",
   "feed.noComments": "まだコメントがありません。会話を始めましょう。",
   "feed.originalPost": "元の投稿",
   "feed.quoteOpinion": "あなたのコメント",

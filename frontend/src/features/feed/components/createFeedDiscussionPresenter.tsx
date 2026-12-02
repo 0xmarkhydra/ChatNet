@@ -1,11 +1,11 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { FeedDiscussion, type DiscussionDraft, type FeedComment } from '../components/FeedDiscussion'
-import type { Post } from '../types'
+import type { Post, CommentSortOrder } from '../types'
 
 type Options = {
   sessionId: string
   getCurrentSessionId: () => string | undefined
-  sortOrder: 'oldest' | 'newest'
+  sortOrder: CommentSortOrder
   pendingComments: Record<number, FeedComment>
   commentEditors: Record<number, DiscussionDraft>
   setCommentEditors: Dispatch<SetStateAction<Record<number, DiscussionDraft>>>
@@ -14,10 +14,10 @@ type Options = {
   targetLanguage: string
   translationPreferencesLoaded: boolean
   currentUser: string
-  addComment: (post: Post, content: string, parentId?: number) => Promise<void>
-  manageFeedComment: (post: Post, commentId: number, method: 'PATCH' | 'DELETE', content?: string) => Promise<void>
+  addComment: (post: Post, content: string, parentId?: number) => Promise<void | FeedComment[]>
+  manageFeedComment: (post: Post, commentId: number, method: 'PATCH' | 'DELETE', content?: string) => Promise<void | FeedComment[]>
   reportFeedComment: (commentId: number, reason: string) => Promise<void>
-  setCommentLike: (post: Post, commentId: number, liked: boolean) => Promise<void>
+  setCommentLike: (post: Post, commentId: number, liked: boolean) => Promise<void | FeedComment[]>
 }
 
 /**
@@ -35,6 +35,8 @@ export function createFeedDiscussionPresenter({
       key={discussionPost.id}
       variant="post-page"
       showComments={showComments}
+      postId={discussionPost.id}
+      commentCount={discussionPost.commentCount}
       friendUsernames={friendUsernames}
       onOpenPost={onOpenPost}
       initialExpandedRoot={initialExpandedRoot}

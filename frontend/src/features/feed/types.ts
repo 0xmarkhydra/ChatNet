@@ -1,5 +1,20 @@
-import type { FeedComment } from './components/FeedDiscussion'
 import type { MediaAttachment } from '../../shared/utils/media'
+
+export type CommentSortOrder = 'newest' | 'oldest' | 'engagement'
+
+export type FeedComment = {
+  replyCount?: number
+  threadReplyCount?: number
+  id: number
+  parentId?: number | null
+  liked?: boolean
+  likes?: number
+  author: string
+  authorDisplayName?: string
+  content: string
+  createdAt: string
+  updatedAt?: string | null
+}
 
 export const FEED_PAGE_SIZE = 15
 
@@ -16,6 +31,7 @@ export type Post = {
   myReaction?: string
   reactions?: { emoji: string; count: number }[]
   comments: FeedComment[]
+  commentCount?: number
   attachments?: MediaAttachment[]
   visibility?: 'public' | 'friends' | 'private'
   background?: string

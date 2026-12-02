@@ -1,11 +1,11 @@
 import { useUiTranslation, useUiLocale, formatUiRelativeTime } from '@/shared/i18n/locale'
 import PostLocationTag from './PostLocationTag'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { ArrowLeft, ArrowDownUp, ChevronDown, ChevronRight, X } from 'lucide-react'
 import FeedRepostAction from './FeedRepostAction'
 import FeedRepostPreview from './FeedRepostPreview'
 import { PostCardToolbar } from './PostCardSections'
-import type { Post } from '../types'
+import type { Post, CommentSortOrder } from '../types'
 import { FeedText } from './FeedDiscussion'
 import { CommentComposerTarget } from './commentComposerTarget'
 import FeedPostActions from './FeedPostActions'
@@ -21,7 +21,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuRad
 
 const postActions = 'post-comments-post-actions mt-1.25 grid grid-cols-3 items-center gap-ui-1 min-h-12 pt-ui-1 border-t border-border text-ui-label whitespace-nowrap'
 
-type SortOrder = 'newest' | 'oldest'
+type SortOrder = CommentSortOrder
 
 type Props = {
   post: Post
@@ -59,6 +59,25 @@ export default function PostCommentsPage({
   const locale = useUiLocale()
 
   const dialog = useRef<HTMLDialogElement>(null)
+  const scrollContainer = useRef<HTMLDivElement>(null)
+  const sortHeader = useRef<HTMLElement>(null)
+  const scrollPositions = useRef<Partial<Record<SortOrder, number>>>({})
+  const restoreScroll = useRef<SortOrder | null>(null)
+  function changeSort(value: SortOrder) {
+    if (value === sortOrder) return
+    if (scrollContainer.current) scrollPositions.current[sortOrder] = scrollContainer.current.scrollTop
+    restoreScroll.current = value
+    onSortChange(value)
+  }
+  useLayoutEffect(() => {
+    if (restoreScroll.current !== sortOrder) return
+    restoreScroll.current = null
+    const container = scrollContainer.current
+    if (!container) return
+    const header = sortHeader.current
+    const start = header ? container.scrollTop + header.getBoundingClientRect().top - container.getBoundingClientRect().top : 0
+    container.scrollTop = scrollPositions.current[sortOrder] ?? Math.max(0, start)
+  }, [sortOrder])
   const titleId = useId()
   const [portalContainer, setPortalContainer] = useState<HTMLDivElement | null>(null)
   const [composerTarget, setComposerTarget] = useState<HTMLDivElement | null>(null)
@@ -73,7 +92,7 @@ export default function PostCommentsPage({
     }
   }, [pageMode])
   const authorName = userLabel(post.author === username ? (ownDisplayName || post.authorDisplayName) : post.authorDisplayName, post.author)
-  const commentCount = post.comments?.length || 0
+  const commentCount = post.commentCount ?? post.comments?.length ?? 0
   const visibility = trUi(post.visibility === 'private' ? 'profile.onlyMe' : post.visibility === 'friends' ? 'contacts.friends' : 'common.public')
   const extras = parsePostExtras(post.content)
 
@@ -87,7 +106,7 @@ export default function PostCommentsPage({
         <h2 id={titleId} className="text-lg! font-bold! text-foreground!">{post.repostKind === 'quick' ? trUi('feed.authorReposted', { name: authorName }) : trUi('feed.authorPost', { name: authorName })}</h2>
         <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 grid size-10 place-items-center rounded-full border-0 bg-muted text-foreground hover:bg-secondary" aria-label={trUi("common.ui.closePostDetails")} onClick={onClose}><X size={22} aria-hidden="true" /></button>
       </header>}
-      <div className={pageMode ? "mx-auto w-full max-w-2xl min-w-0 rounded-none border-y border-border-subtle bg-card app-desktop:rounded-2xl app-desktop:border" : "post-comments-scroll block! min-h-0! flex-1 overflow-x-hidden! overflow-y-auto! overscroll-contain"} data-slot={pageMode ? undefined : "post-detail-scroll"}>
+      <div ref={pageMode ? undefined : scrollContainer} className={pageMode ? "mx-auto w-full max-w-2xl min-w-0 rounded-none border-y border-border-subtle bg-card app-desktop:rounded-2xl app-desktop:border" : "post-comments-scroll block! min-h-0! flex-1 overflow-x-hidden! overflow-y-auto! overscroll-contain"} data-slot={pageMode ? undefined : "post-detail-scroll"}>
         <ModalPortalContext.Provider value={portalContainer}>
           <article className={pageMode ? "min-w-0 p-4" : "post-comments-original overflow-visible! min-w-0 p-0!"} aria-label={trUi("feed.postContent")}>
             <header className={pageMode ? "flex min-w-0 items-center gap-3 pb-3" : "post-comments-author flex min-w-0 items-start gap-3 px-4 py-3"}>
@@ -109,7 +128,11 @@ export default function PostCommentsPage({
                 <FeedText inlineTranslation={pageMode} api={API} token={token} target={targetLanguage} text={extras.caption} />
               </div>
             )}
-            {Boolean(post.attachments?.length) && (pageMode ? <PostMediaAttachments post={post} layout="carousel" deferVideo /> : (
+            {Boolean(post.attachments?.length) && (pageMode ? (
+              <div className={post.attachments?.length === 1 && (post.attachments[0].kind === 'image' || post.attachments[0].kind === 'video') ? "min-w-0 [&_[data-slot=post-media-carousel]]:justify-center" : "min-w-0"}>
+                <PostMediaAttachments post={post} layout="carousel" deferVideo />
+              </div>
+            ) : (
               <div className="post-comments-media min-w-0 [&_.media-attachments]:w-full [&_.media-attachments]:max-w-none [&_.media-attachments]:m-0! [&_img]:max-h-[65dvh] [&_video]:max-h-[65dvh] [&_img]:object-contain [&_video]:object-contain [&_.media-item]:rounded-none! [&_.media-image-button]:rounded-none! [&_img]:rounded-none! [&_video]:rounded-none!"><PostMediaAttachments post={post} /></div>
             ))}
             {onOpenOriginal && <FeedRepostPreview post={post} onOpen={onOpenOriginal} />}
@@ -129,15 +152,16 @@ export default function PostCommentsPage({
           </div>
 
           <section className="post-comments-thread flex flex-col min-w-0 overflow-visible! border-0! border-t! border-border-subtle!" aria-label={trUi("common.ui.postDiscussion")}>
-            <header className="post-comments-thread-heading flex min-w-0 items-center static! m-0! justify-between! gap-2 border-0! px-4! py-3!">
+            <header ref={sortHeader} className="post-comments-thread-heading flex min-w-0 items-center static! m-0! justify-between! gap-2 border-0! px-4! py-3!">
               <DropdownMenu modal={false}>
                 <DropdownMenuTrigger aria-label={trUi("common.ui.sortComments")} className="inline-flex! w-auto! min-h-9! items-center gap-1.5 rounded-ui-sm border-0! bg-transparent! p-0! text-base! font-semibold! text-foreground! hover:bg-muted!">
-                  <ArrowDownUp size={18} aria-hidden="true" /> {trUi(sortOrder === 'newest' ? 'common.newest' : 'feed.oldest')} <ChevronDown size={16} aria-hidden="true" />
+                  <ArrowDownUp size={18} aria-hidden="true" /> {trUi(sortOrder === 'newest' ? 'common.newest' : sortOrder === 'oldest' ? 'feed.oldest' : 'feed.engagement')} <ChevronDown size={16} aria-hidden="true" />
                 </DropdownMenuTrigger>
                 <DropdownMenuContent container={portalContainer} align="start">
-                  <DropdownMenuRadioGroup value={sortOrder} onValueChange={value => { if (value === 'newest' || value === 'oldest') onSortChange(value) }}>
+                  <DropdownMenuRadioGroup value={sortOrder} onValueChange={value => { if (value === 'newest' || value === 'oldest' || value === 'engagement') changeSort(value) }}>
                     <DropdownMenuRadioItem value="newest">{trUi("common.newest")}</DropdownMenuRadioItem>
                     <DropdownMenuRadioItem value="oldest">{trUi('feed.oldest')}</DropdownMenuRadioItem>
+                    <DropdownMenuRadioItem value="engagement">{trUi('feed.engagement')}</DropdownMenuRadioItem>
                   </DropdownMenuRadioGroup>
                 </DropdownMenuContent>
               </DropdownMenu>
@@ -156,5 +180,5 @@ export default function PostCommentsPage({
       <div ref={setPortalContainer} className="absolute inset-0 pointer-events-none [&>*]:pointer-events-auto" />
     </>
   )
-  return pageMode ? <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-background px-0 pb-[var(--bottom-nav-space,--spacing(6))] scroll-pb-[var(--bottom-nav-space,--spacing(6))] app-desktop:px-4" data-slot="post-detail-scroll" aria-labelledby={titleId}>{body}</div> : <dialog ref={dialog} className="post-comments-page fixed inset-0 m-auto w-full max-w-2xl max-h-[calc(100dvh-24px)] h-[calc(100dvh-24px)] overflow-hidden rounded-2xl border border-border bg-card [&[open]]:flex [&[open]]:flex-col" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}>{body}</dialog>
+  return pageMode ? <div ref={scrollContainer} className="relative flex min-h-0 flex-1 flex-col overflow-y-auto bg-background px-0 pb-[var(--bottom-nav-space,--spacing(6))] scroll-pb-[var(--bottom-nav-space,--spacing(6))] app-desktop:px-4" data-slot="post-detail-scroll" aria-labelledby={titleId}>{body}</div> : <dialog ref={dialog} className="post-comments-page fixed inset-0 m-auto w-full max-w-2xl max-h-[calc(100dvh-24px)] h-[calc(100dvh-24px)] overflow-hidden rounded-2xl border border-border bg-card [&[open]]:flex [&[open]]:flex-col" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); onClose() }} onClick={event => { if (event.target === event.currentTarget) onClose() }}>{body}</dialog>
 }

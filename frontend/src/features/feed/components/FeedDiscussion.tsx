@@ -12,18 +12,11 @@ import { formatPostActionCount } from './postCompactActions'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
+import { ApiContext } from '../../../shared/context/ApiContext'
+import { useCommentPages } from '../hooks/useCommentPages'
 
-export type FeedComment = {
-  id: number
-  parentId?: number | null
-  liked?: boolean
-  likes?: number
-  author: string
-  authorDisplayName?: string
-  content: string
-  createdAt: string
-  updatedAt?: string | null
-}
+import type { CommentSortOrder, FeedComment } from '../types'
+export type { FeedComment } from '../types'
 
 type TranslationProps = { api: string; token: string; target: string }
 export type DiscussionDraft = { replyTo: FeedComment | null; drafts: Record<number, string>; sending?: boolean; error?: string }
@@ -162,21 +155,23 @@ const CommentHeart = memo(function CommentHeart({ id, liked, likes, showCount, o
   </button>
 }, (a, b) => a.id === b.id && a.liked === b.liked && a.likes === b.likes && a.showCount === b.showCount && a.onLike === b.onLike && a.onError === b.onError)
 
-export function FeedDiscussion({ comments, pending, submit, editor, updateEditor, currentUser, postAuthor, onEdit, onDelete, onReport, onLike, onAuthorOpen, variant = 'default', sortOrder = 'oldest', showComments = true, friendUsernames, onOpenPost, initialExpandedRoot, ...translation }: TranslationProps & {
+export function FeedDiscussion({ comments: sourceComments, postId, commentCount, pending, submit, editor, updateEditor, currentUser, postAuthor, onEdit, onDelete, onReport, onLike, onAuthorOpen, variant = 'default', sortOrder = 'oldest', showComments = true, friendUsernames, onOpenPost, initialExpandedRoot, ...translation }: TranslationProps & {
   comments: FeedComment[]
+  postId?: number
+  commentCount?: number
   pending?: FeedComment
-  submit: (content: string, parentId?: number) => Promise<void>
+  submit: (content: string, parentId?: number) => Promise<void | FeedComment[]>
   editor: DiscussionDraft
   updateEditor: (value: DiscussionDraft) => void
   currentUser: string
   postAuthor?: string
-  onEdit: (id: number, content: string) => Promise<void>
-  onDelete: (id: number) => Promise<void>
+  onEdit: (id: number, content: string) => Promise<void | FeedComment[]>
+  onDelete: (id: number) => Promise<void | FeedComment[]>
   onReport: (id: number, reason: string) => Promise<void>
-  onLike?: (id: number, liked: boolean) => Promise<void>
+  onLike?: (id: number, liked: boolean) => Promise<void | FeedComment[]>
   onAuthorOpen: (username: string) => void
   variant?: 'default' | 'post-page'
-  sortOrder?: 'oldest' | 'newest'
+  sortOrder?: CommentSortOrder
   showComments?: boolean
   friendUsernames?: ReadonlySet<string>
   onOpenPost?: (rootId?: number) => void
@@ -189,6 +184,10 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   const composerTarget = useContext(CommentComposerTarget)
   const modalContainer = useContext(ModalPortalContext)
   const threadLayout = Boolean(composerTarget && showComments)
+  const apiContext = useContext(ApiContext)
+  const serverPages = useCommentPages(threadLayout ? apiContext?.apiFetch : undefined, postId, session?.sessionId, sortOrder, initialExpandedRoot)
+  const comments = serverPages.enabled ? serverPages.comments : sourceComments
+  const reconcileRef = useLatest(serverPages.reconcile)
   const { replyTo, drafts } = editor
   const [manualTranslations, setManualTranslations] = useState<Record<number, string>>({})
   const [visibleLimit, setVisibleLimit] = useState(10)
@@ -243,7 +242,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   const [commentActionBusy, setCommentActionBusy] = useState(false)
   const [commentActionError, setCommentActionError] = useState('')
   const likeRef = useLatest(onLike)
-  const stableLike = useCallback(async (id: number, liked: boolean) => { await likeRef.current?.(id, liked) }, [likeRef])
+  const stableLike = useCallback(async (id: number, liked: boolean) => { const reconcile = reconcileRef.current; const updated = await likeRef.current?.(id, liked); reconcile(updated) }, [likeRef, reconcileRef])
   async function runAction(action: () => Promise<void>) {
     if (commentActionBusy) return
     setCommentActionBusy(true)
@@ -280,8 +279,13 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   }
 
   const orderedThreads = [...threads].sort(([a, aComments], [b, bComments]) => {
+    if (sortOrder === 'engagement') {
+      const score = (entries: FeedComment[]) => (entries[0]?.likes ?? 0) + (entries[0]?.threadReplyCount ?? entries.length - 1)
+      const difference = score(bComments) - score(aComments)
+      if (difference) return difference
+    }
     const dateDiff = Date.parse(aComments[0]?.createdAt || '') - Date.parse(bComments[0]?.createdAt || '')
-    return (sortOrder === 'newest' ? -1 : 1) * (Number.isFinite(dateDiff) && dateDiff !== 0 ? dateDiff : a - b)
+    return (sortOrder === 'oldest' ? 1 : -1) * (Number.isFinite(dateDiff) && dateDiff !== 0 ? dateDiff : a - b)
   })
 
   function reply(comment: FeedComment) {
@@ -299,7 +303,9 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
     busy.current = true
     updateEditor({ ...editor, sending: true, error: '' })
     try {
-      await submit(replyTag ? `${replyTag} ${draft.trim()}` : draft.trim(), replyTo?.id)
+      const content = replyTag ? `${replyTag} ${draft.trim()}` : draft.trim()
+      const updated = await submit(content, replyTo?.id)
+      serverPages.reconcile(updated, { author: currentUser, content, parentId: replyTo?.id, root: replyTo ? rootByID.get(replyTo.id) : undefined })
       updateEditor({ drafts: { ...drafts, [draftKey]: '' }, replyTo: null })
       const root = replyTo && rootByID.get(replyTo.id)
       if (root) setExpandedThreads((current) => new Set([...current, root]))
@@ -335,7 +341,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
     const authorName = userLabel(comment.authorDisplayName, comment.author)
     const translationKey = JSON.stringify([comment.content, translation.target])
     const wantsTranslation = manualTranslations[comment.id] !== translationKey
-    const replyCount = comments.filter(item => item.parentId === comment.id).length
+    const replyCount = comment.replyCount ?? comments.filter(item => item.parentId === comment.id).length
     return (
       <div className="feed-comment-row group/comment flex min-w-0 items-start gap-3" data-comment-id={comment.id}>
         {variant === 'post-page'
@@ -365,7 +371,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
                       }}>{trUi("feed.editComment")}</button>
                       <button type="button" className="danger" disabled={commentActionBusy} onClick={() => {
                         setCommentOptionsId(null)
-                        if (window.confirm('Xóa bình luận và các phản hồi bên dưới?')) void runAction(() => onDelete(comment.id))
+                        if (window.confirm('Xóa bình luận và các phản hồi bên dưới?')) void runAction(async () => { serverPages.reconcile(await onDelete(comment.id)) })
                       }}>Xóa bình luận</button>
                     </>
                   ) : <button type="button" onClick={() => {
@@ -382,7 +388,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
                 <div>
                   <button type="button" onClick={() => setEditingComment(null)}>{trUi("common.cancel")}</button>
                   <button type="button" disabled={commentActionBusy || !editingText.trim()} onClick={() => void runAction(async () => {
-                    await onEdit(comment.id, editingText.trim()); setEditingComment(null)
+                    serverPages.reconcile(await onEdit(comment.id, editingText.trim())); setEditingComment(null)
                   })}>{trUi("common.save")}</button>
                 </div>
               </div>
@@ -411,8 +417,8 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   }
 
   const inlineComposer = variant === 'post-page' && !showComments
-  const roots = orderedThreads.map(([, entries]) => entries[0])
-  if (showComments && composerTarget) roots.sort((a, b) => {
+  const roots = serverPages.enabled ? serverPages.roots.items : orderedThreads.map(([, entries]) => entries[0])
+  if (showComments && composerTarget && !serverPages.enabled) roots.sort((a, b) => {
     const fresh = (comment: FeedComment) => comment.author === currentUser && !initialCommentIds.has(comment.id)
     const priority = Number(fresh(b)) - Number(fresh(a))
     return priority || (fresh(a) && fresh(b) ? Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id : 0)
@@ -426,18 +432,24 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   const paged = showComments && Boolean(composerTarget)
   const focusedRootIndex = initialExpandedRoot === undefined ? -1 : roots.findIndex(comment => comment.id === initialExpandedRoot)
   const effectiveLimit = Math.max(visibleLimit, focusedRootIndex + 1)
-  const visibleRoots = showComments ? (paged ? roots.slice(0, effectiveLimit) : roots) : [...(preview ? [preview] : []), ...newOwnRoots]
-  const hasMore = paged && effectiveLimit < roots.length
+  const visibleRoots = showComments ? (paged && !serverPages.enabled ? roots.slice(0, effectiveLimit) : roots) : [...(preview ? [preview] : []), ...newOwnRoots]
+  const hasMore = serverPages.enabled ? serverPages.roots.hasMore : paged && effectiveLimit < roots.length
+  const rootLoading = serverPages.enabled && serverPages.roots.status === 'loading'
+  const rootError = serverPages.enabled && serverPages.roots.status === 'error'
+  const loadMoreRoots = serverPages.loadMore
   useEffect(() => {
     const sentinel = loadMoreRef.current
-    if (!hasMore || !sentinel || typeof IntersectionObserver === 'undefined') return
+    if (!hasMore || rootLoading || rootError || !sentinel || typeof IntersectionObserver === 'undefined') return
     const scrollRoot = sentinel.closest('[data-slot="post-detail-scroll"]')
     const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) setVisibleLimit(current => Math.min(Math.max(current, effectiveLimit) + 10, roots.length))
+      if (entry.isIntersecting) {
+        if (serverPages.enabled) loadMoreRoots()
+        else setVisibleLimit(current => Math.min(Math.max(current, effectiveLimit) + 10, roots.length))
+      }
     }, { root: scrollRoot, rootMargin: '0px 0px 240px 0px' })
     observer.observe(sentinel)
     return () => observer.disconnect()
-  }, [hasMore, effectiveLimit, roots.length])
+  }, [hasMore, effectiveLimit, roots.length, rootLoading, rootError, serverPages.enabled, loadMoreRoots])
   const activeRoot = replyTo ? rootByID.get(replyTo.id) : undefined
   const pendingComment = pending && !comments.some(comment => comment.id > 0 && comment.author === pending.author && comment.content === pending.content && (comment.parentId ?? null) === (pending.parentId ?? null) && Date.parse(comment.createdAt) >= Date.parse(pending.createdAt)) ? pending : undefined
   const ownName = userLabel(session?.user.displayName || comments.find(comment => comment.author === currentUser && comment.authorDisplayName)?.authorDisplayName || (pending?.author === currentUser ? pending.authorDisplayName : undefined), currentUser)
@@ -534,9 +546,15 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
   }
 
   const focusedThreadRef = useRef<HTMLDivElement>(null)
+  const focusedPresent = initialExpandedRoot !== undefined && roots.some(root => root.id === initialExpandedRoot)
+  const focusedReplyCount = roots.find(root => root.id === initialExpandedRoot)?.threadReplyCount ?? 0
+  const focusedReplyStatus = initialExpandedRoot === undefined ? undefined : serverPages.replies[initialExpandedRoot]?.status
+  useEffect(() => {
+    if (serverPages.enabled && initialExpandedRoot !== undefined && focusedReplyCount > 0 && focusedReplyStatus === undefined) loadMoreRoots(initialExpandedRoot)
+  }, [serverPages.enabled, initialExpandedRoot, focusedReplyCount, focusedReplyStatus, loadMoreRoots])
   useEffect(() => {
     if (composerTarget && initialExpandedRoot !== undefined) focusedThreadRef.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [composerTarget, initialExpandedRoot])
+  }, [composerTarget, initialExpandedRoot, focusedPresent])
 
   const pendingRoot = pendingComment?.parentId ? rootByID.get(pendingComment.parentId) : undefined
   const visibleReplyTarget = activeRoot !== undefined && !collapsedThreads.has(activeRoot) && visibleRoots.some(comment => comment.id === activeRoot)
@@ -562,11 +580,21 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
       const showAll = expandedThreads.has(first.id) && !collapsedThreads.has(first.id)
       const items = showAll ? replies : replies.slice(0, 1)
       const hidden = replies.slice(items.length)
+      const remoteReplyPage = serverPages.replies[first.id]
+      const replyTotal = first.threadReplyCount ?? replies.length
+      const remoteHasMore = serverPages.enabled && replyTotal > 0 && (remoteReplyPage?.hasMore ?? true)
+      const replyLoading = remoteReplyPage?.status === 'loading'
+      const replyError = remoteReplyPage?.status === 'error'
       const hasPending = pendingRoot === first.id
       const hasComposer = activeRoot === first.id
-      const showBranches = items.length > 0 || hasPending || hasComposer
+      const showBranches = items.length > 0 || hasPending || hasComposer || remoteHasMore
       const branchClass = (last: boolean) => `relative min-w-0 ${last ? '' : 'pb-5'} before:pointer-events-none before:absolute before:-left-6 before:top-0 before:h-4 before:w-4 before:rounded-bl-2xl before:border-b-2 before:border-l-2 before:border-border-subtle before:content-[''] ${last ? '' : "after:pointer-events-none after:absolute after:-left-6 after:top-0 after:bottom-0 after:border-l-2 after:border-border-subtle after:content-['']"}`
       const toggleMore = () => {
+        if (remoteHasMore && (showAll || replies.length === 0)) {
+          serverPages.loadMore(first.id)
+          setExpandedThreads(current => new Set([...current, first.id]))
+          return
+        }
         setExpandedThreads(current => { const next = new Set(current); if (showAll) next.delete(first.id); else next.add(first.id); return next })
         setCollapsedThreads(current => { const next = new Set(current); next.delete(first.id); return next })
       }
@@ -582,15 +610,15 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
             </ul>}
             {hasPending && <div className={branchClass(!hasComposer)}>{renderPendingComment()}</div>}
             {hasComposer && <div className={branchClass(true)}>{composer}</div>}
-            {replies.length > 1 && <div className="relative pt-2">
+            {(replies.length > 1 || remoteHasMore) && <div className="relative pt-2">
               {hidden.length > 0 && <span aria-hidden="true" className="pointer-events-none absolute left-4 top-0 h-2 border-l-2 border-border-subtle" />}
-              <button type="button" data-slot="reply-more" aria-expanded={showAll} onClick={event => animateReplyToggle(event.currentTarget, toggleMore)}
+              <button type="button" data-slot="reply-more" aria-expanded={showAll && replies.length > 0} disabled={replyLoading} onClick={event => animateReplyToggle(event.currentTarget, toggleMore)}
                 className="inline-flex! w-fit! min-h-7! items-center gap-2 rounded-full border-0! bg-transparent! px-0! py-1! text-ui-label! font-normal! text-muted-foreground! hover:underline">
                 {hidden.length > 0 && <span className="relative inline-flex shrink-0 items-center pl-1" aria-hidden="true">
                   <UserAvatar username={hidden[0].author} name={userLabel(hidden[0].authorDisplayName, hidden[0].author)} className="size-5! shrink-0! rounded-full!" />
                   <span className="-ml-1 grid size-5 place-items-center rounded-full bg-foreground text-background ring-1 ring-card"><ChevronDown size={12} /></span>
                 </span>}
-                {showAll ? trUi('feed.hideReplies', { count: replies.length - 1 }) : trUi('feed.showMoreReplies')}
+                {replyLoading ? trUi('common.loading') : replyError ? trUi('common.retry') : remoteHasMore ? trUi('feed.showMoreReplies') : showAll ? trUi('feed.hideReplies', { count: replies.length - 1 }) : trUi('feed.showMoreReplies')}
               </button>
             </div>}
           </div>}
@@ -601,11 +629,11 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
       <div ref={first.id === initialExpandedRoot ? focusedThreadRef : undefined} data-slot="comment-thread" data-root-id={first.id} className="grid min-w-0 gap-1">
         {renderComment(first)}
         <div className="ml-12 grid min-w-0 gap-2">
-          {replies.length > 0 && <button type="button" aria-expanded={expanded} onClick={event => animateReplyToggle(event.currentTarget, toggle)}
+          {(replies.length > 0 || Boolean(first.threadReplyCount)) && <button type="button" aria-expanded={expanded} onClick={event => animateReplyToggle(event.currentTarget, toggle)}
             className="w-fit! border-0! bg-transparent! p-0! text-ui-label! font-medium! text-muted-foreground! hover:underline">
             <span className="inline-flex items-center gap-2">
               <ChevronDown size={16} className={expanded ? 'rotate-180' : undefined} aria-hidden="true" />
-              {showComments ? (expanded ? `Ẩn ${replies.length} phản hồi` : `Xem ${replies.length} phản hồi`) : trUi(expanded ? 'feed.hideReplies' : 'feed.viewReplies', { count: replies.length })}
+              {showComments ? (expanded ? `Ẩn ${replies.length} phản hồi` : `Xem ${replies.length} phản hồi`) : trUi(expanded ? 'feed.hideReplies' : 'feed.viewReplies', { count: first.threadReplyCount ?? replies.length })}
             </span>
           </button>}
           {expanded && replies.length > 0 && <ul data-slot="comment-replies" className="m-0 grid min-w-0 list-none gap-2 p-0">
@@ -622,7 +650,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
     <section className="feed-discussion flex min-w-0 flex-col gap-2 m-0! p-0!" aria-label={trUi("feed.comment")}>
       {inlineComposer && preview && (
         <div className="mb-3 grid gap-2" data-slot="friend-comment-preview">
-          {roots.length > visibleRoots.length && onOpenPost && <button type="button" onClick={() => onOpenPost?.()} className="w-fit! border-0! bg-transparent! p-0! text-ui-label! font-semibold! text-muted-foreground! hover:underline">{trUi('feed.seeMoreComments')}</button>}
+          {(commentCount ?? roots.length) > visibleRoots.length && onOpenPost && <button type="button" onClick={() => onOpenPost?.()} className="w-fit! border-0! bg-transparent! p-0! text-ui-label! font-semibold! text-muted-foreground! hover:underline">{trUi('feed.seeMoreComments')}</button>}
           {renderThread(preview)}
         </div>
       )}
@@ -631,7 +659,7 @@ export function FeedDiscussion({ comments, pending, submit, editor, updateEditor
         {visibleRoots.map(comment => <li key={comment.id}>{renderThread(comment)}</li>)}
       </ul>}
       {hasMore && <div ref={loadMoreRef} className="flex justify-center px-4 py-3" data-slot="comment-load-more">
-        <button type="button" className="border-0! bg-transparent! text-ui-label! font-semibold! text-muted-foreground! hover:underline" onClick={() => setVisibleLimit(current => Math.min(Math.max(current, effectiveLimit) + 10, roots.length))}>{trUi('feed.seeMoreComments')}</button>
+        <button type="button" className="border-0! bg-transparent! text-ui-label! font-semibold! text-muted-foreground! hover:underline" disabled={rootLoading} onClick={() => serverPages.enabled ? loadMoreRoots() : setVisibleLimit(current => Math.min(Math.max(current, effectiveLimit) + 10, roots.length))}>{rootLoading ? trUi('common.loading') : rootError ? trUi('common.retry') : trUi('feed.seeMoreComments')}</button>
       </div>}
       {inlineComposer && newOwnRoots.length > 0 && <ul data-slot="own-comment-preview" className="m-0 mb-2 grid min-w-0 list-none gap-2 p-0">
         {newOwnRoots.map(comment => <li key={comment.id}>{renderThread(comment)}</li>)}

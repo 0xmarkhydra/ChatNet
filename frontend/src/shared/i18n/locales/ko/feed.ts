@@ -65,6 +65,7 @@ export default {
   "feed.authorPost": "{name}님의 게시물",
   "feed.commentHeading": "댓글 ({count})",
   "feed.oldest": "오래된 순",
+  "feed.engagement": "상호작용 많은 순",
   "feed.noComments": "아직 댓글이 없습니다. 대화를 시작하세요.",
   "feed.originalPost": "원본 게시물",
   "feed.quoteOpinion": "내 생각",

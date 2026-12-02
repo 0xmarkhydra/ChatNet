@@ -65,6 +65,7 @@ export default {
   "feed.authorPost": "{name} 的帖子",
   "feed.commentHeading": "评论（{count}）",
   "feed.oldest": "最早",
+  "feed.engagement": "互动最多",
   "feed.noComments": "暂无评论，开始交流吧。",
   "feed.originalPost": "原帖",
   "feed.quoteOpinion": "你的想法",
