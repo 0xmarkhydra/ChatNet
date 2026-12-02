@@ -72,6 +72,8 @@ class DemoApi extends Api {
       'unreadCount': 2,
       'online': true,
       'lastMessage': 'Mình vừa cập nhật bảng màu mới.',
+      'lastMessageSender': 'Linh Nguyễn',
+      'lastMessageSenderId': 2,
       'lastMessageAt': '2026-10-15T14:00:00+07:00',
     },
     {
@@ -83,6 +85,8 @@ class DemoApi extends Api {
       'unreadCount': 0,
       'online': true,
       'lastMessage': 'See you tomorrow!',
+      'lastMessageSender': 'Alex Chen',
+      'lastMessageSenderId': 3,
       'lastMessageAt': '2026-10-15T14:00:00+07:00',
     },
   ];
@@ -801,9 +805,9 @@ class DemoApi extends Api {
             final topicRows = channels[id] ?? const <Json>[];
             room['hasTopics'] = topicRows.any((channel) => channel['id'] != 0);
             room['lastMessageTopic'] = topicRows.where((channel) => channel['id'] == topicId).firstOrNull?['name'] ?? 'Thảo luận chung';
-            room['lastMessageSender'] = user['displayName'];
-            room['lastMessageSenderId'] = user['id'];
           }
+          room['lastMessageSender'] = user['displayName'];
+          room['lastMessageSenderId'] = user['id'];
           return m;
         }
         final channelId =

@@ -25,6 +25,7 @@ class SocoApp extends StatefulWidget {
 class _SocoAppState extends State<SocoApp> {
   late Api api = widget.api;
   Map<String, String> messages = uiSourceMessages;
+  String uiLocale = 'vi';
   int localeRequest = 0;
 
   @override
@@ -61,7 +62,10 @@ class _SocoAppState extends State<SocoApp> {
           ? {...uiSourceMessages, ...demoEnglishBundle}
           : uiSourceMessages;
       if (mounted && request == localeRequest) {
-        setState(() => messages = fallback);
+        setState(() {
+          messages = fallback;
+          uiLocale = locale;
+        });
       }
       if (locale == 'vi' || api.isDemo) return;
       final response = object(
@@ -104,6 +108,7 @@ class _SocoAppState extends State<SocoApp> {
       overrides: [apiProvider.overrideWithValue(api)],
       child: UiTranslations(
         messages: messages,
+        locale: uiLocale,
         child: MaterialApp(
           title: 'SocCO',
           debugShowCheckedModeBanner: false,

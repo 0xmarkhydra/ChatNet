@@ -173,10 +173,15 @@ class UiTranslations extends InheritedWidget {
   const UiTranslations({
     super.key,
     required this.messages,
+    this.locale = 'vi',
     required super.child,
   });
 
   final Map<String, String> messages;
+  final String locale;
+
+  static String localeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ?? 'vi';
 
   static String text(BuildContext context, String key) {
     return context
@@ -188,7 +193,7 @@ class UiTranslations extends InheritedWidget {
 
   @override
   bool updateShouldNotify(UiTranslations oldWidget) =>
-      oldWidget.messages != messages;
+      oldWidget.messages != messages || oldWidget.locale != locale;
 }
 
 String tr(BuildContext context, String key) =>
