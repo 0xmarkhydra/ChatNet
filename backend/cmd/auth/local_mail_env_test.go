@@ -9,7 +9,7 @@ func TestParseLocalMailEnvSelectsOnlyMailerSettings(t *testing.T) {
 	data := strings.Join([]string{
 		"# This fixture must not read or use real credentials.",
 		"RESEND_API_KEY=\"re_example_for_test\"",
-		"CHATNET_EMAIL_FROM='SocCo <noreply@verified.example>'",
+		"CHATNET_EMAIL_FROM='Sovo <noreply@verified.example>'",
 		"RESEND_API_BASE_URL=https://api.resend.com # provider",
 		"DATABASE_URL=postgres://production.example/",
 		"JWT_SECRET=do-not-import",
@@ -18,7 +18,7 @@ func TestParseLocalMailEnvSelectsOnlyMailerSettings(t *testing.T) {
 	if got := values["RESEND_API_KEY"]; got != "re_example_for_test" {
 		t.Fatal("wrong mail key parsing")
 	}
-	if got := values["CHATNET_EMAIL_FROM"]; got != "SocCo <noreply@verified.example>" {
+	if got := values["CHATNET_EMAIL_FROM"]; got != "Sovo <noreply@verified.example>" {
 		t.Fatalf("wrong sender parsing: %q", got)
 	}
 	if got := values["RESEND_API_BASE_URL"]; got != "https://api.resend.com" {

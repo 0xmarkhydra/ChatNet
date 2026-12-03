@@ -1,5 +1,5 @@
 /*
- * Adaptive SocCo PWA.
+ * Adaptive Sovo PWA.
  * Keep the existing React screens, data and actions shared across desktop and mobile.
  * Desktop owns the rail and split chat; phone owns a bottom tab bar and one chat pane.
  */

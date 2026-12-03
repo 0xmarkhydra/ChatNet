@@ -290,7 +290,7 @@ class SocoLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'SocCO',
+      label: 'Sovo',
       image: true,
       child: DecoratedBox(
         decoration: BoxDecoration(

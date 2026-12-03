@@ -18,7 +18,7 @@ void main() {
       final rooms = [
         {
           'id': 1,
-          'name': 'SocCO Design Team',
+          'name': 'Sovo Design Team',
           'type': 'group',
           'unreadCount': 0,
           'lastMessageAt': '2026-11-17T14:00:00Z',

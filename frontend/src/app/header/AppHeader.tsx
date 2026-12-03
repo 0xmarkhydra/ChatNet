@@ -16,9 +16,9 @@ export default function AppHeader({ className, start, center, end, mobileSearchA
   return (
     <header className={className} aria-label={trUi("app.mainToolbar")}>
       <div className="appbar-start">{start}</div>
-      <div className="appbar-brand" aria-label="SocCO">
+      <div className="appbar-brand" aria-label="Sovo">
         <img src="/soco-mark.svg" width="32" height="32" alt="" />
-        <strong>SocCO</strong>
+        <strong>Sovo</strong>
       </div>
       {mobileSearchActions ? (
         <div className="appbar-mobile-controls app-mobile:ml-auto! app-mobile:justify-end!">

@@ -31,10 +31,10 @@ void main() {
     await tester.tap(find.text('Call'));
     await tester.pump();
     expect(find.textContaining('chưa được hỗ trợ'), findsOneWidget);
-    expect(find.text('SocCO SECURE CALL'), findsNothing);
+    expect(find.text('Sovo SECURE CALL'), findsNothing);
   });
 
-  testWidgets('demo opens responsive SocCO shell', (tester) async {
+  testWidgets('demo opens responsive Sovo shell', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -104,10 +104,10 @@ void main() {
       'Linh',
     );
     await tester.pumpAndSettle();
-    expect(find.text('SocCO Design Team'), findsNothing);
+    expect(find.text('Sovo Design Team'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('header-search-close')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
     expect(
@@ -190,7 +190,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
     expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
@@ -339,7 +339,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-folder-groups')));
     await tester.pumpAndSettle();
-    expect(find.text('SocCO Design Team'), findsOneWidget);
+    expect(find.text('Sovo Design Team'), findsOneWidget);
     expect(find.text('Linh Nguyễn'), findsNothing);
   });
 
@@ -382,7 +382,7 @@ void main() {
     await tester.tap(find.byTooltip('Gọi video'));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('SocCO SECURE CALL'), findsOneWidget);
+    expect(find.text('Sovo SECURE CALL'), findsOneWidget);
     expect(find.text('Tắt mic'), findsOneWidget);
     expect(find.text('Tắt camera'), findsOneWidget);
     expect(find.text('Kết thúc'), findsOneWidget);

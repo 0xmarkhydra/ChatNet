@@ -1314,7 +1314,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         color: Color(0xFF223858),
                       ),
                       decoration: InputDecoration(
-                        hintText: 'Tìm theo tên, số điện thoại hoặc ID SocCO',
+                        hintText: 'Tìm theo tên, số điện thoại hoặc ID Sovo',
                         hintStyle: const TextStyle(
                           fontSize: 11,
                           color: Color(0xFF7486A9),

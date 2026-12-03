@@ -604,7 +604,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                               CrossAxisAlignment.start,
                                           children: [
                                             const Text(
-                                              'SocCO',
+                                              'Sovo',
                                               style: TextStyle(
                                                 color: Colors.white,
                                                 fontSize: 23,

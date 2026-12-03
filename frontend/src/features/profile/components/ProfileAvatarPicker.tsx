@@ -96,7 +96,7 @@ export default function ProfileAvatarPicker({ username, avatarUrl, posts, busy, 
       >
         <header className="grid gap-2 pr-9">
           <span className="flex w-fit items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary">
-            <Camera size={14} aria-hidden="true" /> Hồ sơ SocCo
+            <Camera size={14} aria-hidden="true" /> Hồ sơ Sovo
           </span>
           <DialogTitle className="m-0 text-xl">{trUi("profile.avatarChange")}</DialogTitle>
           <DialogDescription className="m-0">

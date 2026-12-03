@@ -1,7 +1,7 @@
 export default {
   "search.recent": "最近の検索",
   "search.resultType": "結果の種類",
-  "search.searchSocco": "SocCo で検索",
+  "search.searchSocco": "Sovo で検索",
   "search.openSearch": "検索を開く",
   "search.allPlaceholder": "人、投稿、コミュニティ、商品を検索…",
   "search.saved": "検索を保存しました",

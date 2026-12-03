@@ -1,7 +1,7 @@
 export default {
   "search.recent": "Recent searches",
   "search.resultType": "Result type",
-  "search.searchSocco": "Search SocCo",
+  "search.searchSocco": "Search Sovo",
   "search.openSearch": "Open search",
   "search.allPlaceholder": "Search people, posts, communities, products…",
   "search.saved": "Search saved",

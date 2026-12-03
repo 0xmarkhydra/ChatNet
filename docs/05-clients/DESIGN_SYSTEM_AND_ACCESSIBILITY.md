@@ -1,6 +1,6 @@
 ---
 document_id: UX-STD-001
-title: SocCO Design System and Accessibility
+title: Sovo Design System and Accessibility
 version: 1.0.0
 status: Draft
 owner: Product Design and Frontend Engineering
@@ -9,7 +9,7 @@ last_updated: 2026-11-19
 normative_basis: WCAG 2.2; ISO/IEC 25010:2023
 ---
 
-# SocCO Design System and Accessibility
+# Sovo Design System and Accessibility
 
 ## Tóm tắt
 
@@ -19,7 +19,7 @@ Tái sử dụng semantic token và component có sẵn. Kiểm keyboard, focus,
 
 The current Web/Desktop renderer uses:
 - Tailwind CSS v4 theme and utilities;
-- SocCO semantic CSS variables and theme styles;
+- Sovo semantic CSS variables and theme styles;
 - source-owned shared UI components under frontend/src/shared/ui;
 - feature-specific CSS where existing screens have not migrated;
 - Lucide React icons;
@@ -74,7 +74,7 @@ TypeScript build and unit tests do not establish visual acceptance.
 
 ## 6. Design change control
 
-A new global theme, token set, icon system or component primitive requires review against existing SocCO styles and product direction. UI skills and external design generators provide suggestions only; they do not override approved user requirements or source-owned theme decisions.
+A new global theme, token set, icon system or component primitive requires review against existing Sovo styles and product direction. UI skills and external design generators provide suggestions only; they do not override approved user requirements or source-owned theme decisions.
 
 ## 7. Related documents
 

@@ -275,7 +275,7 @@ func translationAllowedOrigin(r *http.Request) bool {
 	if err != nil || parsed.Host == "" {
 		return false
 	}
-	// SocCO Desktop's packaged renderer uses an isolated, secure app:// origin.
+	// Sovo Desktop's packaged renderer uses an isolated, secure app:// origin.
 	// Translation still requires an authenticated, call-scoped, one-time ticket.
 	if parsed.Scheme == "app" {
 		return parsed.Host == "soco" && parsed.User == nil && parsed.Path == "" && parsed.RawQuery == "" && parsed.Fragment == ""

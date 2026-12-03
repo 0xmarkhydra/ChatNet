@@ -1,6 +1,6 @@
-# SocCO Flutter
+# Sovo Flutter
 
-Cross-platform SocCO client for mobile, tablet, web, and desktop.
+Cross-platform Sovo client for mobile, tablet, web, and desktop.
 
 ## Run
 
