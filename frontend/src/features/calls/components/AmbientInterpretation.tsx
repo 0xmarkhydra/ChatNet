@@ -188,7 +188,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
           setSegments(items => [...items.slice(-49), segment]); if (segment.side !== 'unknown') translate(segment)
         },
         onReady: () => { setConnecting(false); setListening(true) },
-        onError: code => { stop(); setError(code === 'speaker_calibration' ? 'calls.ambientVoiceCalibrationError' : code === 'speaker_busy' ? 'calls.ambientBusy' : code === 'speaker_provider' || code === 'provider_unavailable' || code === 'backend_missing' ? 'calls.ambientVoiceProviderError' : 'calls.ambientAutoError') },
+        onError: code => { stop(); setError((code === 'speaker_calibration' || code === 'speaker_sample_timeout') ? 'calls.ambientVoiceCalibrationError' : code === 'speaker_busy' ? 'calls.ambientBusy' : code === 'speaker_provider' || code === 'provider_unavailable' || code === 'backend_missing' ? 'calls.ambientVoiceProviderError' : 'calls.ambientAutoError') },
         onFragment: fragment => {
           if (!live.current) return
           liveItems.current = applyLiveFragment(liveItems.current, fragment, liveOpen.current, () => ++nextId.current, target)
@@ -471,14 +471,14 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
       </div>
     </header>
     <div className="relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-ui-2 @min-[760px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] @min-[760px]:grid-rows-[minmax(0,1fr)_auto] @min-[760px]:gap-ui-4">
-      <aside className="flex max-h-[39dvh] min-h-0 min-w-0 flex-col gap-ui-2 overflow-y-auto rounded-2xl border border-border bg-card p-ui-3 @min-[760px]:max-h-none @min-[760px]:col-start-1 @min-[760px]:row-start-1 @min-[760px]:gap-ui-4 @min-[760px]:overflow-y-auto @min-[760px]:p-ui-4">
+      <aside className="flex max-h-[39dvh] min-h-0 min-w-0 flex-col gap-ui-2 overflow-y-auto overscroll-contain [&>*]:shrink-0 rounded-2xl border border-border bg-card p-ui-3 @min-[760px]:max-h-none @min-[760px]:col-start-1 @min-[760px]:row-start-1 @min-[760px]:gap-ui-4 @min-[760px]:overflow-y-auto @min-[760px]:p-ui-4">
         <div className="grid grid-cols-3 items-stretch gap-1 rounded-2xl border border-border/60 bg-muted/60 p-1 @min-[760px]:grid-cols-1">
           {(['auto', 'conversation', 'listen'] as const).map(value => <Button key={value} variant={mode === value ? 'default' : 'ghost'} className={"h-12 min-w-0 flex-col justify-center gap-1 rounded-xl px-1 text-xs font-semibold whitespace-normal @min-[760px]:h-11 @min-[760px]:flex-row @min-[760px]:justify-start @min-[760px]:gap-2.5 @min-[760px]:px-3 " + (mode === value ? "shadow-sm" : "text-muted-foreground hover:text-foreground")} aria-pressed={mode === value} disabled={!idle} onClick={() => changeMode(value)}>
             {value === 'auto' ? <AudioLines size={17}/> : value === 'conversation' ? <MessagesSquare size={17}/> : <Headphones size={17}/>}
             <span className="min-w-0 text-center leading-tight @min-[760px]:flex-1 @min-[760px]:text-left">{t(value === 'auto' ? 'calls.ambientAuto' : value === 'conversation' ? 'calls.ambientManual' : 'calls.ambientListen')}</span>{mode === value && <Check size={15} className="hidden @min-[760px]:block" aria-hidden="true"/>}
           </Button>)}
         </div>
-        <p className="hidden text-sm leading-relaxed text-muted-foreground @min-[760px]:block">{t(mode === 'auto' ? 'calls.ambientAutoHint' : mode === 'conversation' ? 'calls.ambientConversationHint' : 'calls.ambientListenHint')}</p>
+        <p className="hidden text-sm leading-relaxed text-muted-foreground @min-[760px]:block [@media(max-height:900px)]:hidden">{t(mode === 'auto' ? 'calls.ambientAutoHint' : mode === 'conversation' ? 'calls.ambientConversationHint' : 'calls.ambientListenHint')}</p>
         <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_36px_minmax(0,1fr)] items-center gap-1.5 @min-[760px]:grid-cols-1">
           {selectLanguage(mode !== 'listen' ? 'calls.ambientOther' : 'calls.spokenLanguage', source, 'source')}
           <Button variant="outline" size="icon" className="size-9 justify-self-center rounded-full bg-muted/50 text-primary @min-[760px]:rotate-90" aria-label={t('calls.ambientSwap')} title={t('calls.ambientSwap')} disabled={!idle || !canSwap} onClick={() => { setSource(target); setTarget(source) }}><ArrowLeftRight size={16}/></Button>

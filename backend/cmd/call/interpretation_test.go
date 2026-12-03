@@ -44,3 +44,34 @@ func TestInterpretationDisablesTargetEcho(t *testing.T) {
 		t.Fatalf("bad config: %+v", config)
 	}
 }
+
+func TestInterpretationAllowedOrigins(t *testing.T) {
+	t.Setenv("CHATNET_WEB_URL", "https://chat.codelocal.cloud")
+	for _, tc := range []struct {
+		name    string
+		origins []string
+		allowed bool
+	}{
+		{"native", nil, true},
+		{"web", []string{"https://chat.codelocal.cloud"}, true},
+		{"flutter railway", []string{"https://chatnet-flutter-web-production.up.railway.app"}, true},
+		{"desktop", []string{"app://soco"}, true},
+		{"local", []string{"http://127.0.0.1:5173"}, true},
+		{"unknown railway app", []string{"https://unrelated-production.up.railway.app"}, false},
+		{"lookalike", []string{"https://chatnet-flutter-web-production.up.railway.app.example.com"}, false},
+		{"insecure railway", []string{"http://chatnet-flutter-web-production.up.railway.app"}, false},
+		{"null origin", []string{"null"}, false},
+		{"empty origin", []string{""}, false},
+		{"multiple origins", []string{"https://chatnet-flutter-web-production.up.railway.app", "https://example.com"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := httptest.NewRequest("GET", "/api/calls/interpretation/stream", nil)
+			for _, origin := range tc.origins {
+				r.Header.Add("Origin", origin)
+			}
+			if got := interpretationAllowedOrigin(r); got != tc.allowed {
+				t.Fatalf("allowed=%v, want %v", got, tc.allowed)
+			}
+		})
+	}
+}

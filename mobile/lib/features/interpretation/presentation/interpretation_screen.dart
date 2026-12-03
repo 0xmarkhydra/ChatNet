@@ -248,7 +248,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         unawaited(_stop());
         _update(
           () => _error = switch (code) {
-            'speaker_calibration' => 'calls.ambientVoiceCalibrationError',
+            'speaker_calibration' ||
+            'speaker_sample_timeout' => 'calls.ambientVoiceCalibrationError',
             'speaker_busy' => 'calls.ambientBusy',
             'speaker_provider' ||
             'provider_unavailable' ||
