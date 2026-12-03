@@ -7,6 +7,7 @@ import { AsyncSectionFallback } from '../../../shared/ui/AsyncSectionFallback'
 import type { DiscoverSectionProps } from '../types'
 import { useExploreCommunities } from '../hooks/useExploreCommunities'
 import CommunitySuggestions from './CommunitySuggestions'
+import TopicCommunities from './TopicCommunities'
 import ExplorePosts from './ExplorePosts'
 import { useExplorePeople } from '../hooks/useExplorePeople'
 import UserAvatar from '../../../shared/ui/UserAvatar'
@@ -199,8 +200,9 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           </div>
           <p className="explore-empty-community">{trUi('discover.noPublicCommunities')}</p>
         </section>}
+        {(tab === 'all' || tab === 'communities') && <TopicCommunities request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : ''} preview={tab === 'all'} />}
         {showCommunities && <CommunitySuggestions communities={communities} items={filteredCommunities}
-          title={trUi("common.ui.activeCommunities")}
+          title={trUi("feed.chatGroups")}
           onViewAll={tab === 'all' && communities.items.length > 0 ? () => setTab('communities') : undefined} />}
         {tab === 'people' && people}
         {(tab === 'all' || tab === 'posts') && <ExplorePosts request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : undefined} preview={tab === 'all'} onViewAll={() => setTab('posts')} />}

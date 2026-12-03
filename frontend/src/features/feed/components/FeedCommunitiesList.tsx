@@ -7,13 +7,14 @@ import UserAvatar from '../../../shared/ui/UserAvatar'
 type Props = {
   groups: Conversation[]
   onOpen: (conversationId: number) => void
+  onOpenFeed: (group: Conversation) => void
   hasMore: boolean
   loadingMore: boolean
   onLoadMore: () => void
 }
 
 /** Community discovery stays in the Feed layout; all chat and management lives in Messages. */
-export default function FeedCommunitiesList({ groups, onOpen, hasMore, loadingMore, onLoadMore }: Props) {
+export default function FeedCommunitiesList({ groups, onOpen, onOpenFeed, hasMore, loadingMore, onLoadMore }: Props) {
   const trUi = useUiTranslation()
 
   const [query, setQuery] = useState('')
@@ -26,7 +27,7 @@ export default function FeedCommunitiesList({ groups, onOpen, hasMore, loadingMo
       <header className="feed-community-list-heading">
         <div>
           <h2>{trUi("feed.community")}</h2>
-          <p>Chọn một cộng đồng để mở cuộc trò chuyện trong Tin nhắn.</p>
+          <p>{trUi('feed.communityIntro')}</p>
         </div>
         <span className="feed-community-count">{communities.length}{trUi("common.ui.communityLower")}</span>
       </header>
@@ -37,16 +38,16 @@ export default function FeedCommunitiesList({ groups, onOpen, hasMore, loadingMo
       </label>
       <div className="feed-community-rows">
         {communities.map(group => (
-          <button type="button" key={group.id} className="feed-community-row"
-            onClick={() => onOpen(group.id)} aria-label={trUi("common.ui.openConversationNamed", { v1: String(group.name) })}>
+          <div key={group.id} className="feed-community-row flex-wrap">
             <UserAvatar name={group.name} className="feed-community-avatar" imageUrl={group.avatarUrl} group />
             <span className="feed-community-row-copy">
               <strong>{group.name}</strong>
               <small><UsersRound size={13} aria-hidden="true" /> {group.memberCount} thành viên{group.unreadCount > 0 ? ` · ${group.unreadCount} tin chưa đọc` : ''}</small>
               <span className="feed-community-last-message">{group.lastMessage || 'Xem cuộc trò chuyện và các kênh của nhóm'}</span>
             </span>
-            <ChevronRight size={20} className="feed-community-open-icon" aria-hidden="true" />
-          </button>
+            <button type="button" className="rounded-lg border border-border px-3 py-2" onClick={() => onOpenFeed(group)}>{trUi('feed.threadTitle')}</button>
+            <button type="button" className="rounded-lg border border-border px-3 py-2" onClick={() => onOpen(group.id)} aria-label={trUi("common.ui.openConversationNamed", { v1: String(group.name) })}>{trUi('feed.communityChat')} <ChevronRight size={16} aria-hidden="true" /></button>
+          </div>
         ))}
         {communities.length === 0 && (
           <p className="feed-community-empty">{query ? 'Không tìm thấy cộng đồng phù hợp.' : trUi("discover.noCommunities")}</p>
