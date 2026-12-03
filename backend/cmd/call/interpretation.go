@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"sync"
@@ -17,10 +18,11 @@ import (
 )
 
 type interpretationTicket struct {
-	UserID    int64
-	SessionID string
-	Source    string
-	Target    string
+	UserID       int64
+	SessionID    string
+	Source       string
+	Target       string
+	SpeakerAware bool
 }
 
 func interpretationLanguage(code string) string {
@@ -39,19 +41,24 @@ func (s *server) createInterpretationSession(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	var body struct {
-		Source  string `json:"source"`
-		Target  string `json:"target"`
-		Consent bool   `json:"consent"`
+		Source       string `json:"source"`
+		Target       string `json:"target"`
+		Consent      bool   `json:"consent"`
+		SpeakerAware bool   `json:"speakerAware"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&body) != nil || !body.Consent {
+	if decoder.Decode(&body) != nil || decoder.Decode(&struct{}{}) != io.EOF || !body.Consent {
 		httpx.Error(w, 400, "invalid request or missing consent")
 		return
 	}
 	source, target := interpretationLanguage(body.Source), interpretationLanguage(body.Target)
 	if source == "" || target == "" || source == target {
 		httpx.Error(w, 400, "choose two distinct supported languages")
+		return
+	}
+	if body.SpeakerAware && (!speakerAwareLanguage(source) || !speakerAwareLanguage(target)) {
+		httpx.Error(w, 400, "speaker language unsupported")
 		return
 	}
 	if !s.allow(w, r, "ambient-interpretation-ticket", claims.UserID, 8, time.Minute) {
@@ -66,13 +73,13 @@ func (s *server) createInterpretationSession(w http.ResponseWriter, r *http.Requ
 		httpx.Error(w, 500, "cannot create session")
 		return
 	}
-	raw, _ := json.Marshal(interpretationTicket{claims.UserID, claims.SessionID, source, target})
+	raw, _ := json.Marshal(interpretationTicket{UserID: claims.UserID, SessionID: claims.SessionID, Source: source, Target: target, SpeakerAware: body.SpeakerAware})
 	if s.redis.Set(r.Context(), interpretationTicketKey(ticket), raw, translationTicketTTL).Err() != nil {
 		httpx.Error(w, 503, "session unavailable")
 		return
 	}
 	w.Header().Set("Cache-Control", "no-store")
-	httpx.JSON(w, 200, map[string]string{"ticket": ticket})
+	httpx.JSON(w, 200, map[string]any{"ticket": ticket, "speakerAware": body.SpeakerAware})
 }
 
 // Native clients need not send Origin; a one-use authenticated ticket is still
@@ -197,9 +204,39 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		fail()
 		return
 	}
-	defer s.redis.Eval(context.Background(), `if redis.call("GET",KEYS[1])==ARGV[1] then return redis.call("DEL",KEYS[1]) else return 0 end`, []string{key}, hello.Ticket)
+	defer func() {
+		releaseCtx, releaseCancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer releaseCancel()
+		s.redis.Eval(releaseCtx, `if redis.call("GET",KEYS[1])==ARGV[1] then return redis.call("DEL",KEYS[1]) else return 0 end`, []string{key}, hello.Ticket)
+	}()
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Minute)
 	defer cancel()
+	go func() {
+		ticker := time.NewTicker(5 * time.Second)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				allowed, err := authx.SessionActiveCached(ctx, s.db, s.redis, claims)
+				if err != nil || !allowed {
+					fail()
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	if ticket.SpeakerAware {
+		if !speakerAwareLanguage(ticket.Source) || !speakerAwareLanguage(ticket.Target) {
+			fail()
+			return
+		}
+		go func() { <-ctx.Done(); _ = client.Close() }()
+		runSpeakerInterpretation(ctx, cancel, client, ticket, send)
+		return
+	}
 	type direction struct {
 		source, target string
 		conn           *websocket.Conn
@@ -234,23 +271,6 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		_ = client.Close()
 		for _, d := range directions {
 			_ = d.conn.Close()
-		}
-	}()
-	go func() {
-		ticker := time.NewTicker(5 * time.Second)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				allowed, err := authx.SessionActiveCached(ctx, s.db, s.redis, claims)
-				if err != nil || !allowed {
-					fail()
-					cancel()
-					return
-				}
-			}
 		}
 	}()
 	if send(map[string]string{"type": "ready"}) != nil {

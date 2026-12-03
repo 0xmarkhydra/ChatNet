@@ -16,6 +16,25 @@ const uiSourceMessages = <String, String>{
       'Âm thanh micro được truyền trực tiếp đến dịch vụ AI qua máy chủ. Không lưu bản ghi âm trong ChatNet; nhà cung cấp có thể xử lý dữ liệu theo chính sách riêng.',
   'calls.ambientAutoConsent':
       'Chỉ bắt đầu khi mọi người đồng ý cho AI nghe và dịch hội thoại.',
+  'calls.ambientVoiceToggle': 'Phân biệt giọng hai người',
+  'calls.ambientVoiceSelf': 'Bước 1/2: Bạn nói một câu ngắn',
+  'calls.ambientVoiceOther': 'Bước 2/2: Đối phương nói một câu ngắn',
+  'calls.ambientVoiceChecking': 'Đang kiểm tra hai mẫu giọng…',
+  'calls.ambientVoiceReady': 'Đã hiệu chỉnh — bắt đầu trò chuyện',
+  'calls.ambientVoiceUncertain': 'Có lời nói chưa xác định được người nói',
+  'calls.ambientVoiceUnknown': 'Chưa xác định người nói',
+  'calls.ambientVoiceChoose': 'Chọn người nói để dịch đúng chiều.',
+  'calls.ambientVoiceByLanguage': 'Phân biệt theo ngôn ngữ',
+  'calls.ambientVoiceUnsupported':
+      'Cặp ngôn ngữ này chỉ hỗ trợ dịch nhanh theo ngôn ngữ, không nhận diện giọng.',
+  'calls.ambientVoiceConsent':
+      'Chỉ bắt đầu khi cả hai đồng ý cho AI nghe, đối chiếu mẫu giọng và dịch. Lần lượt nói một câu dài khoảng 2–4 giây; đợi hướng dẫn tiếp theo.',
+  'calls.ambientVoicePrivacy':
+      'Mẫu giọng được giữ trong bộ nhớ phiên và gửi lại cùng từng đoạn nói để AI đối chiếu. ChatNet không lưu bản ghi âm; nhà cung cấp xử lý theo chính sách riêng.',
+  'calls.ambientVoiceCalibrationError':
+      'Không phân biệt được hai mẫu giọng. Thử lại ở nơi yên tĩnh hoặc chuyển sang Thủ công.',
+  'calls.ambientVoiceProviderError':
+      'Dịch vụ nhận diện chưa khả dụng. Kiểm tra backend hoặc tắt phân biệt giọng để thử chế độ nhanh.',
   'calls.ambientPreview': 'Bản dịch tạm',
   'calls.ambientReady': 'Sẵn sàng phiên dịch',
   'calls.ambientTranscript': 'Nội dung phiên dịch',
@@ -201,6 +220,26 @@ const demoEnglishBundle = <String, String>{
       'Microphone audio is streamed to the AI provider through the server. ChatNet does not store recordings; the provider may process data under its own policies.',
   'calls.ambientAutoConsent':
       'Start only when everyone agrees to AI listening and translation.',
+  'calls.ambientVoiceToggle': 'Distinguish two voices',
+  'calls.ambientVoiceSelf': 'Step 1/2: Say a short sentence',
+  'calls.ambientVoiceOther': 'Step 2/2: Other person speaks',
+  'calls.ambientVoiceChecking': 'Checking both voice samples…',
+  'calls.ambientVoiceReady': 'Calibrated — start talking',
+  'calls.ambientVoiceUncertain': 'Some speech has an uncertain speaker',
+  'calls.ambientVoiceUnknown': 'Unknown speaker',
+  'calls.ambientVoiceChoose':
+      'Choose the speaker to translate in the correct direction.',
+  'calls.ambientVoiceByLanguage': 'By language',
+  'calls.ambientVoiceUnsupported':
+      'This language pair supports fast language-based translation only, not voice attribution.',
+  'calls.ambientVoiceConsent':
+      'Start only if both people consent to AI listening, voice comparison and translation. Take turns speaking for 2–4 seconds and wait for the next prompt.',
+  'calls.ambientVoicePrivacy':
+      'Voice samples stay in session memory and are sent with each speech segment for comparison. ChatNet does not store recordings; the provider processes data under its own policies.',
+  'calls.ambientVoiceCalibrationError':
+      'Could not distinguish the two samples. Retry in a quiet place or switch to Manual.',
+  'calls.ambientVoiceProviderError':
+      'Voice attribution service unavailable. Check the backend or turn off voice attribution to try fast mode.',
   'calls.ambientPreview': 'Draft translation',
   'calls.ambientReady': 'Ready to interpret',
   'calls.ambientTranscript': 'Live transcript',

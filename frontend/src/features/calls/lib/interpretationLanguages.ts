@@ -1319,3 +1319,6 @@ export function interpretationPair(mode: 'auto' | 'conversation' | 'listen', sou
   const b = to.includes(target) ? target : to.includes(languageBase(target)) ? languageBase(target) : 'vi'
   return [a, languageBase(a) === languageBase(b) ? (a === 'vi' ? 'en' : 'vi') : b]
 }
+// Documented Transcribe languages intersected with the existing text translation catalog.
+export const speakerLanguageCodes = ["af","am","ar","hy","az","be","bn","bg","my","ca","zh","hr","cs","da","nl","en","et","tl","fi","fr","gl","ka","de","el","gu","ha","he","hi","hu","is","id","it","ja","jv","kn","kk","km","ko","lv","lt","mk","ms","ml","mr","mn","ne","no","fa","pl","pt","pa","ro","ru","sr","sd","sk","sl","es","sw","sv","ta","te","th","tr","uk","uz","vi"] as readonly string[]
+export const canDistinguishSpeakers = (source: string, target: string) => speakerLanguageCodes.includes(source) && speakerLanguageCodes.includes(target)

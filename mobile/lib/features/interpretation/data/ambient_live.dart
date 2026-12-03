@@ -14,6 +14,12 @@ typedef LiveFragment = ({
   String text,
   bool finished,
 });
+typedef SpeakerUtterance = ({
+  String source,
+  String target,
+  String text,
+  String speaker,
+});
 
 /// Single microphone, authenticated backend connection, both translation
 /// directions. Recording is never written to a file.
@@ -25,10 +31,17 @@ class AmbientLive {
     required this.onReady,
     required this.onFragment,
     required this.onError,
+    this.speakerAware = false,
+    this.onCalibration,
+    this.onUtterance,
   });
   final Api api;
   final String source, target;
-  final void Function() onReady, onError;
+  final void Function() onReady;
+  final void Function(String?) onError;
+  final bool speakerAware;
+  final void Function(String)? onCalibration;
+  final void Function(SpeakerUtterance)? onUtterance;
   final void Function(LiveFragment) onFragment;
   final _recorder = AudioRecorder();
   WebSocketChannel? _socket;
@@ -47,7 +60,7 @@ class AmbientLive {
 
   Future<void> start() async {
     try {
-      _timeout = Timer(const Duration(seconds: 25), _fail);
+      _timeout = Timer(const Duration(seconds: 35), () => _fail());
       if (!await _recorder.hasPermission() || _closed) {
         if (!_closed) _fail();
         return;
@@ -63,12 +76,17 @@ class AmbientLive {
               'source': source,
               'target': target,
               'consent': true,
+              if (speakerAware) 'speakerAware': true,
             })
             .timeout(const Duration(seconds: 15)),
       );
       if (_closed) return;
       final ticket = result['ticket'];
       if (ticket is! String || ticket.isEmpty) throw const FormatException();
+      if (speakerAware && result['speakerAware'] != true) {
+        _fail('backend_missing');
+        return;
+      }
       final endpoint = api.uri('/api/calls/interpretation/stream');
       final socket = WebSocketChannel.connect(
         endpoint.replace(scheme: endpoint.scheme == 'https' ? 'wss' : 'ws'),
@@ -79,9 +97,17 @@ class AmbientLive {
       _messages = socket.stream.listen(
         _message,
         onError: (Object _) => _fail(),
-        onDone: _fail,
+        onDone: () => _fail(),
       );
       socket.sink.add(jsonEncode({'ticket': ticket}));
+    } on ApiError catch (e) {
+      _fail(
+        e.status == 404
+            ? 'backend_missing'
+            : e.status == 503
+            ? 'provider_unavailable'
+            : null,
+      );
     } catch (_) {
       _fail();
     } finally {
@@ -96,7 +122,7 @@ class AmbientLive {
       final item = object(jsonDecode(raw));
       final type = item['type'];
       if (type == 'error') {
-        _fail();
+        _fail(item['code'] is String ? item['code'] as String : null);
         return;
       }
       if (type == 'ready' && !_ready) {
@@ -104,7 +130,22 @@ class AmbientLive {
         unawaited(_startAudio());
         return;
       }
-      if (!_ready || !['original', 'translated', 'boundary'].contains(type)) {
+      if (!_ready) return;
+      if (speakerAware && type == 'calibration') {
+        final phase = item['phase'];
+        if (phase is String &&
+            [
+              'self',
+              'other',
+              'checking',
+              'ready',
+              'uncertain',
+            ].contains(phase)) {
+          onCalibration?.call(phase);
+        }
+        return;
+      }
+      if (!['original', 'translated', 'boundary', 'utterance'].contains(type)) {
         return;
       }
       final from = _normalize(item['source']?.toString() ?? '');
@@ -113,6 +154,24 @@ class AmbientLive {
           (from == target && to == source))) {
         return;
       }
+      if (type == 'utterance') {
+        final speaker = item['speaker'], text = item['text'];
+        if (speakerAware &&
+            speaker is String &&
+            ['self', 'other', 'unknown'].contains(speaker) &&
+            text is String &&
+            text.trim().isNotEmpty &&
+            text.length <= 2000) {
+          onUtterance?.call((
+            source: from,
+            target: to,
+            text: text,
+            speaker: speaker,
+          ));
+        }
+        return;
+      }
+      if (speakerAware) return;
       onFragment((
         type: type as String,
         source: from,
@@ -155,7 +214,7 @@ class AmbientLive {
           if (i < bytes.length) buffer.add(Uint8List.sublistView(bytes, i));
         },
         onError: (Object _) => _fail(),
-        onDone: _fail,
+        onDone: () => _fail(),
       );
       _timeout?.cancel();
       onReady();
@@ -167,10 +226,10 @@ class AmbientLive {
     }
   }
 
-  void _fail() {
+  void _fail([String? code]) {
     if (_closed) return;
     unawaited(stop());
-    onError();
+    onError(code);
   }
 
   Future<void> stop() {
