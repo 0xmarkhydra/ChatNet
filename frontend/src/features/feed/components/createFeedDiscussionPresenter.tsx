@@ -3,6 +3,7 @@ import { useSession } from '../../../shared/context/SessionContext'
 import { FeedDiscussion, type DiscussionDraft, type FeedComment } from './FeedDiscussion'
 import type { MediaAttachment } from '../../../shared/utils/media'
 import type { Post, CommentSortOrder } from '../types'
+import { parsePostExtras } from '../utils/postExtras'
 
 type Options = {
   sessionId: string
@@ -64,6 +65,7 @@ function discussionProps({
     currentUser,
     postAuthor: post.author,
     postAuthorDisplayName: post.authorDisplayName,
+    postContent: parsePostExtras(post.content).caption,
     onEdit: (commentId, content) => manageFeedComment(post, commentId, 'PATCH', content),
     onDelete: (commentId) => manageFeedComment(post, commentId, 'DELETE'),
     onReport: reportFeedComment,
