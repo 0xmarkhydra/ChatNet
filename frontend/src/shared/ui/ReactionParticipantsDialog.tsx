@@ -25,14 +25,18 @@ type ReactionOption = { emoji: string; count: number }
 export default function ReactionParticipantsDialog({
   kind,
   id,
+  postId,
+  onAuthorOpen,
   initialEmoji = '',
   reactions = [],
   request,
   portalContainer,
   onClose,
 }: {
-  kind: 'message' | 'post'
+  kind: 'message' | 'post' | 'comment'
   id: number
+  postId?: number
+  onAuthorOpen?: (username: string) => void
   initialEmoji?: string
   reactions?: ReactionOption[]
   portalContainer?: HTMLElement
@@ -42,7 +46,7 @@ export default function ReactionParticipantsDialog({
   const trUi = useUiTranslation()
 
   const [selectedEmoji, setSelectedEmoji] = useState(initialEmoji)
-  const reactionScope = `${kind}:${id}:${selectedEmoji}`
+  const reactionScope = `${kind}:${postId ?? 0}:${id}:${selectedEmoji}`
   const [users, setUsers] = useScopedState<ReactionUser[]>(reactionScope, [])
   const [hasMore, setHasMore] = useScopedState(reactionScope, false)
   const [loading, setLoading] = useScopedState(reactionScope, true)
@@ -59,7 +63,7 @@ export default function ReactionParticipantsDialog({
     setLoading(true)
     setError('')
     try {
-      const path = kind === 'message' ? 'messages' : 'posts'
+      const path = kind === 'comment' ? `posts/${postId}/comments` : kind === 'message' ? 'messages' : 'posts'
       const params = new URLSearchParams({ offset: String(offset) })
       if (selectedEmoji) params.set('emoji', selectedEmoji)
       const response = await requestRef.current(`/api/${path}/${id}/reactions?${params.toString()}`, {
@@ -88,7 +92,7 @@ export default function ReactionParticipantsDialog({
         setLoading(false)
       }
     }
-  }, [kind, id, selectedEmoji, setLoading, setError, setUsers, setHasMore])
+  }, [kind, id, postId, selectedEmoji, setLoading, setError, setUsers, setHasMore])
 
   useEffect(() => {
     const previousFocus = document.activeElement
@@ -138,7 +142,7 @@ export default function ReactionParticipantsDialog({
       >
         <header className="reaction-users-header">
           <div>
-            <h2 id="reaction-users-title">{kind === 'message' ? trUi('common.ui.reactionMessage') : trUi("feed.postReaction")}</h2>
+            <h2 id="reaction-users-title">{kind === 'message' ? trUi('common.ui.reactionMessage') : kind === 'comment' ? trUi("feed.commentReaction") : trUi("feed.postReaction")}</h2>
             <span>{users.length > 0 ? trUi('common.ui.reactionCount', { count: hasMore ? String(users.length) + '+' : users.length }) : trUi('common.ui.reactionList')}</span>
           </div>
           <button ref={closeRef} type="button" className="reaction-users-close" aria-label={trUi("common.ui.closeReactions")} onClick={onClose}>
@@ -166,8 +170,7 @@ export default function ReactionParticipantsDialog({
             <div className="reaction-users-person" key={`${user.userId}-${index}`}>
               <UserAvatar username={user.username} name={userLabel(user.displayName, user.username)} className="reaction-users-avatar" />
               <div className="reaction-users-person-name">
-                <strong>{userLabel(user.displayName, user.username)}</strong>
-                <small>@{user.username}</small>
+                {onAuthorOpen ? <button type="button" className="flex! flex-col items-start border-0! bg-transparent! p-0! text-left" onClick={() => { onClose(); onAuthorOpen(user.username) }}><strong>{userLabel(user.displayName, user.username)}</strong><small>@{user.username}</small></button> : <><strong>{userLabel(user.displayName, user.username)}</strong><small>@{user.username}</small></>}
               </div>
               <span className="reaction-users-emoji" title={messageReactionLabel(user.emoji, trUi)} aria-label={messageReactionLabel(user.emoji, trUi)}>
                 {user.emoji}

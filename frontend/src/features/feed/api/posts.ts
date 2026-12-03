@@ -15,8 +15,8 @@ export type SharedPostPreview = {
   mediaLabel?: string;
 };
 
-export function requestPostDetail(request: ApiRequest, id: number) {
-  return request(`/api/posts/${id}?comments=none`);
+export function requestPostDetail(request: ApiRequest, id: number, includeComments = false) {
+  return request(`/api/posts/${id}${includeComments ? "" : "?comments=none"}`);
 }
 
 export async function getSharedPostPreview(request: ApiRequest, id: number): Promise<SharedPostPreview | null> {

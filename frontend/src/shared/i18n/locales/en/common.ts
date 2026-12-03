@@ -285,7 +285,7 @@ export default {
   "common.ui.deleteEmptyChannel": "Delete empty channel",
   "common.ui.avatarRail": "Avatar and conversation rail",
   "common.ui.findInChats": "Search conversations list",
-  "common.ui.chatCategories": "Chat categories",
+  "common.ui.chatCategories": "Chat folders",
   "common.ui.manageChannels": "Manage channels",
   "common.ui.searchInChat": "Search in conversation",
   "common.ui.aiEnabled": "AI translation settings, enabled",

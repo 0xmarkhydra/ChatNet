@@ -1,3 +1,6 @@
+import DetailCommentPage from './DetailCommentPage'
+import { CommentDetailControls, type ThreadItemVariant } from './commentDetailControls'
+import type { FeedComment } from '../commentTypes'
 import { useUiTranslation, useUiLocale, formatUiRelativeTime, formatUiDate, resolveUiCopyLocale } from '@/shared/i18n/locale'
 import { userLabel } from '../../../shared/utils/userLabel'
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -5,9 +8,12 @@ import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
 import { CommentComposerTarget } from './commentComposerTarget'
 import { SessionContext } from '../../../shared/context/SessionContext'
 import { createPortal, flushSync } from 'react-dom'
-import { ChevronDown, Ellipsis, SendHorizontal, Heart, MessageCircle, Smile, Sticker, Image as ImageIcon } from 'lucide-react'
+import { ChevronDown, Ellipsis, SendHorizontal, Heart, MessageCircle, Smile, Sticker, X, Image as ImageIcon } from 'lucide-react'
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '../../../shared/ui/dropdown-menu'
 import EmojiPicker from '../../../shared/ui/EmojiPicker'
+import StickerPicker from '../../../shared/ui/StickerPicker'
+import MediaViewer from '../../../shared/ui/MediaViewer'
+import type { MediaAttachment } from '../../../shared/utils/media'
 import { formatPostActionCount } from './postCompactActions'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { useLatest } from '../../../shared/hooks/useLatest'
@@ -15,11 +21,11 @@ import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { ApiContext } from '../../../shared/context/ApiContext'
 import { useCommentPages } from '../hooks/useCommentPages'
 
-import type { CommentSortOrder, FeedComment } from '../types'
+import type { CommentSortOrder } from '../types'
 export type { FeedComment } from '../types'
 
 type TranslationProps = { api: string; token: string; target: string }
-export type DiscussionDraft = { replyTo: FeedComment | null; drafts: Record<number, string>; sending?: boolean; error?: string }
+export type DiscussionDraft = { replyTo: FeedComment | null; drafts: Record<number, string>; media?: Record<number, MediaAttachment[]>; sending?: boolean; error?: string }
 const translationCache = new Map<string, string>()
 
 export function FeedText({ text, api, token, target, maxLines, onExpand, mention, manualTranslation, inlineTranslation = false }: TranslationProps & {
@@ -155,16 +161,18 @@ const CommentHeart = memo(function CommentHeart({ id, liked, likes, showCount, o
   </button>
 }, (a, b) => a.id === b.id && a.liked === b.liked && a.likes === b.likes && a.showCount === b.showCount && a.onLike === b.onLike && a.onError === b.onError)
 
-export function FeedDiscussion({ comments: sourceComments, postId, commentCount, pending, submit, editor, updateEditor, currentUser, postAuthor, onEdit, onDelete, onReport, onLike, onAuthorOpen, variant = 'default', sortOrder = 'oldest', showComments = true, friendUsernames, onOpenPost, initialExpandedRoot, ...translation }: TranslationProps & {
+export function FeedDiscussion({ comments: sourceComments, postId, commentCount, pending, submit, uploadCommentMedia, editor, updateEditor, currentUser, postAuthor, postAuthorDisplayName, onEdit, onDelete, onReport, onLike, onAuthorOpen, variant = 'default', sortOrder = 'oldest', showComments = true, friendUsernames, onOpenPost, initialExpandedRoot, detailCommentId, onOpenComment, ...translation }: TranslationProps & {
   comments: FeedComment[]
   postId?: number
   commentCount?: number
   pending?: FeedComment
-  submit: (content: string, parentId?: number) => Promise<void | FeedComment[]>
+  submit: (content: string, parentId?: number, attachments?: MediaAttachment[]) => Promise<void | FeedComment[]>
+  uploadCommentMedia?: (file: File) => Promise<MediaAttachment[]>
   editor: DiscussionDraft
   updateEditor: (value: DiscussionDraft) => void
   currentUser: string
   postAuthor?: string
+  postAuthorDisplayName?: string
   onEdit: (id: number, content: string) => Promise<void | FeedComment[]>
   onDelete: (id: number) => Promise<void | FeedComment[]>
   onReport: (id: number, reason: string) => Promise<void>
@@ -176,19 +184,24 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   friendUsernames?: ReadonlySet<string>
   onOpenPost?: (rootId?: number) => void
   initialExpandedRoot?: number
+  detailCommentId?: number
+  onOpenComment?: (comment: FeedComment) => void
 }) {
   const trUi = useUiTranslation()
   const locale = useUiLocale()
 
   const session = useContext(SessionContext)?.session
   const composerTarget = useContext(CommentComposerTarget)
+  const detailControls = useContext(CommentDetailControls)
   const modalContainer = useContext(ModalPortalContext)
   const threadLayout = Boolean(composerTarget && showComments)
   const apiContext = useContext(ApiContext)
-  const serverPages = useCommentPages(threadLayout ? apiContext?.apiFetch : undefined, postId, session?.sessionId, sortOrder, initialExpandedRoot)
+  const serverPages = useCommentPages(threadLayout && detailCommentId === undefined ? apiContext?.apiFetch : undefined, postId, session?.sessionId, sortOrder, initialExpandedRoot)
   const comments = serverPages.enabled ? serverPages.comments : sourceComments
   const reconcileRef = useLatest(serverPages.reconcile)
-  const { replyTo, drafts } = editor
+  const { drafts, media = {} } = editor
+  const detailComment = detailCommentId === undefined ? undefined : comments.find(item => item.id === detailCommentId)
+  const replyTo = detailCommentId === undefined ? editor.replyTo : detailComment ?? null
   const [manualTranslations, setManualTranslations] = useState<Record<number, string>>({})
   const [visibleLimit, setVisibleLimit] = useState(10)
   const loadMoreRef = useRef<HTMLDivElement>(null)
@@ -256,6 +269,16 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   const busy = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
   const [emojiOpen, setEmojiOpen] = useState(false)
+  const [stickerOpen, setStickerOpen] = useState(false)
+  const [uploading, setUploading] = useState(false)
+  const [mediaError, setMediaError] = useState("")
+  const fileInput = useRef<HTMLInputElement>(null)
+  const uploadLock = useRef(false)
+  const active = useRef(false)
+  const latestEditor = useLatest(editor)
+  const latestUpdate = useLatest(updateEditor)
+  const [viewedMedia, setViewedMedia] = useState<(MediaAttachment & { url: string }) | null>(null)
+  useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const draftKey = replyTo?.id ?? 0
   useLayoutEffect(() => {
     if (draftKey && input.current) {
@@ -263,10 +286,31 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       input.current.setSelectionRange(input.current.value.length, input.current.value.length)
     }
   }, [draftKey])
-  const replyTag = replyTo?.author && replyTo.author !== currentUser ? `@${replyTo.author}` : ''
   const rawDraft = drafts[draftKey] || ''
-  const draft = replyTag && (rawDraft === replyTag || rawDraft.startsWith(`${replyTag} `)) ? rawDraft.slice(replyTag.length).trimStart() : rawDraft
-  const canSend = Boolean(draft.trim())
+  const draft = rawDraft
+  const attachments = media[draftKey] ?? []
+  const canSend = !uploading && Boolean(draft.trim() || attachments.length)
+  async function attachFile(file: File) {
+    if (!uploadCommentMedia || uploadLock.current || busy.current || sending) return
+    setMediaError("")
+    if (!file.type.startsWith("image/") || !file.size || file.size > 20 * 1024 * 1024) {
+      setMediaError(trUi("feed.commentMediaInvalid")); return
+    }
+    uploadLock.current = true
+    setUploading(true)
+    try {
+      const uploaded = await uploadCommentMedia(file)
+      if (!active.current) return
+      if (uploaded.length !== 1 || uploaded[0].kind !== "image") throw new Error(trUi("feed.commentMediaFailed"))
+      const current = latestEditor.current
+      latestUpdate.current({ ...current, media: { ...current.media, [draftKey]: uploaded } })
+    } catch {
+      if (active.current) setMediaError(trUi("feed.commentMediaFailed"))
+    } finally {
+      uploadLock.current = false
+      if (active.current) setUploading(false)
+    }
+  }
   const byID = new Map(comments.map((comment) => [comment.id, comment]))
   const rootByID = new Map<number, number>()
   const threads = new Map<number, FeedComment[]>()
@@ -289,7 +333,12 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   })
 
   function reply(comment: FeedComment) {
-    updateEditor({ drafts, replyTo: comment })
+    if (onOpenComment && comment.id > 0) {
+      if (comment.id === detailCommentId) input.current?.focus()
+      else onOpenComment(comment)
+      return
+    }
+    updateEditor({ ...editor, drafts, replyTo: comment })
     const root = rootByID.get(comment.id)
     if (root) {
       setExpandedThreads(current => new Set([...current, root]))
@@ -299,14 +348,14 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   }
 
   async function send() {
-    if (!canSend || busy.current || sending) return
+    if (!canSend || uploadLock.current || busy.current || sending) return
     busy.current = true
     updateEditor({ ...editor, sending: true, error: '' })
     try {
-      const content = replyTag ? `${replyTag} ${draft.trim()}` : draft.trim()
-      const updated = await submit(content, replyTo?.id)
+      const content = draft.trim()
+      const updated = attachments.length ? await submit(content, replyTo?.id, attachments) : await submit(content, replyTo?.id)
       serverPages.reconcile(updated, { author: currentUser, content, parentId: replyTo?.id, root: replyTo ? rootByID.get(replyTo.id) : undefined })
-      updateEditor({ drafts: { ...drafts, [draftKey]: '' }, replyTo: null })
+      updateEditor({ drafts: { ...drafts, [draftKey]: '' }, media: { ...media, [draftKey]: [] }, replyTo: null })
       const root = replyTo && rootByID.get(replyTo.id)
       if (root) setExpandedThreads((current) => new Set([...current, root]))
     } catch (cause) {
@@ -336,19 +385,29 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       title={formatUiDate(comment.createdAt, locale, { dateStyle: 'medium', timeStyle: 'short' })}>{commentTime(comment.createdAt)}</time></>
   }
 
-  function renderComment(comment: FeedComment) {
+  function renderCommentMedia(items?: MediaAttachment[]) {
+    return items?.map(item => item.kind === 'image' && item.url ? (
+      <button type="button" key={item.storageRef} className="mt-2 block max-w-full overflow-hidden rounded-xl border-0! bg-transparent! p-0! shadow-none!" aria-label={trUi("common.ui.viewPhotoNamed", { v1: item.name })} onClick={() => setViewedMedia({ ...item, url: item.url! })}>
+        <img src={item.url} alt={item.name} loading="lazy" decoding="async" className={item.name === 'sticker.png' ? "max-h-32 max-w-full object-contain" : "max-h-64 max-w-full object-contain"} />
+      </button>
+    ) : null)
+  }
+
+  function renderComment(comment: FeedComment, itemVariant: ThreadItemVariant = "reply") {
+    const focused = itemVariant === "focused"
+    const ancestor = itemVariant === "ancestor"
     const parent = comment.parentId ? byID.get(comment.parentId) : undefined
     const authorName = userLabel(comment.authorDisplayName, comment.author)
     const translationKey = JSON.stringify([comment.content, translation.target])
     const wantsTranslation = manualTranslations[comment.id] !== translationKey
     const replyCount = comment.replyCount ?? comments.filter(item => item.parentId === comment.id).length
     return (
-      <div className="feed-comment-row group/comment flex min-w-0 items-start gap-3" data-comment-id={comment.id}>
+      <div className={focused ? "feed-comment-row group/comment grid! min-w-0 grid-cols-[auto_1fr] items-center gap-x-3 gap-y-2 [&>.feed-comment-body]:contents!" : "feed-comment-row group/comment flex min-w-0 items-start gap-3"} data-comment-id={comment.id} data-thread-variant={itemVariant}>
         {variant === 'post-page'
-          ? <UserAvatar username={comment.author} name={authorName} className={comment.parentId ? "feed-comment-avatar size-8! basis-8! shrink-0! rounded-full" : "feed-comment-avatar size-10! basis-10! shrink-0! rounded-full"} />
+          ? <UserAvatar username={comment.author} name={authorName} className={comment.parentId && !focused && !ancestor ? "feed-comment-avatar size-8! basis-8! shrink-0! rounded-full" : "feed-comment-avatar size-10! basis-10! shrink-0! rounded-full"} />
           : <span className="feed-comment-avatar" aria-hidden="true">{authorName.slice(0, 2).toUpperCase()}</span>}
         <div className="feed-comment-body min-w-0 flex-1">
-          <div className="feed-comment-bubble w-full! min-w-0 max-w-full break-words bg-transparent! p-0! text-ui-body text-foreground">
+          <div className={focused ? "contents" : "feed-comment-bubble w-full! min-w-0 max-w-full break-words bg-transparent! p-0! text-ui-body text-foreground"}>
             <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0 text-sm leading-5! [&>span]:leading-5!">
             <strong className="inline-flex! items-baseline self-start m-0! p-0! font-semibold! text-sm! leading-5!">
               {comment.author ? (
@@ -381,26 +440,29 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
               )}
             </div>
             </div>
+            <div className={focused ? "col-span-2 min-w-0 text-base leading-relaxed" : "contents"}>
             {!threadLayout && parent && !comment.content.startsWith(`@${parent.author} `) && <small className="feed-reply-to block text-xs text-muted-foreground">{trUi("chat.reply") + ' '}{userLabel(parent.authorDisplayName, parent.author)}</small>}
             {editingComment === comment.id ? (
               <div className="feed-comment-edit">
                 <textarea maxLength={1000} rows={3} value={editingText} onChange={event => setEditingText(event.target.value)} aria-label={trUi("feed.editComment")} />
                 <div>
                   <button type="button" onClick={() => setEditingComment(null)}>{trUi("common.cancel")}</button>
-                  <button type="button" disabled={commentActionBusy || !editingText.trim()} onClick={() => void runAction(async () => {
+                  <button type="button" disabled={commentActionBusy || (!editingText.trim() && !comment.attachments?.length)} onClick={() => void runAction(async () => {
                     serverPages.reconcile(await onEdit(comment.id, editingText.trim())); setEditingComment(null)
                   })}>{trUi("common.save")}</button>
                 </div>
               </div>
-            ) : <FeedText {...translation} manualTranslation={wantsTranslation} text={comment.content} maxLines={3} mention={parent?.author ? { username: parent.author, label: userLabel(parent.authorDisplayName, parent.author), onOpen: () => onAuthorOpen(parent.author) } : undefined} />}
+            ) : comment.content ? <FeedText {...translation} manualTranslation={wantsTranslation} text={comment.content} maxLines={focused || ancestor ? undefined : 3} mention={parent?.author ? { username: parent.author, label: userLabel(parent.authorDisplayName, parent.author), onOpen: () => onAuthorOpen(parent.author) } : undefined} /> : null}
+            {renderCommentMedia(comment.attachments)}
+            </div>
           </div>
-          <div className="feed-comment-actions flex flex-wrap items-center gap-4! mt-2! pl-0! [&>button]:inline-flex! [&>button]:items-center! [&>button]:justify-center! [&>button]:min-h-7! [&>button>svg]:size-5! [&>button>svg]:stroke-[1.75]! [&>button>svg]:shrink-0 text-ui-label text-muted-foreground">
+          <div className="feed-comment-actions col-span-2 flex flex-wrap items-center gap-4! mt-2! pl-0! [&>button]:inline-flex! [&>button]:items-center! [&>button]:justify-center! [&>button]:min-h-7! [&>button>svg]:size-5! [&>button>svg]:stroke-[1.75]! [&>button>svg]:shrink-0 text-ui-label text-muted-foreground">
             {variant === 'post-page' && onLike && comment.id > 0 && <>
               <CommentHeart id={comment.id} liked={Boolean(comment.liked)} likes={comment.likes} showCount={threadLayout} onLike={stableLike} onError={setCommentActionError} />
               {!threadLayout && <span aria-hidden="true">·</span>}
             </>}
             <button type="button" className="min-h-6! gap-1! border-0! bg-none! bg-transparent! p-0! font-normal text-muted-foreground! hover:underline" disabled={sending} onClick={() => reply(comment)} aria-label={trUi('common.ui.replyTo', { name: authorName })}>{threadLayout ? <><MessageCircle size={20} className="size-5! shrink-0 scale-95" aria-hidden="true" />{replyCount > 0 && <span className="text-sm! font-normal! tabular-nums">{formatPostActionCount(replyCount, locale)}</span>}</> : trUi("chat.reply")}</button>
-            {translation.target && editingComment !== comment.id && <button type="button" className="min-h-6! border-0! bg-transparent! p-0! text-sm! font-normal! text-muted-foreground! hover:underline" aria-pressed={wantsTranslation} onClick={() => setManualTranslations(current => ({ ...current, [comment.id]: wantsTranslation ? translationKey : "" }))}>{trUi(wantsTranslation ? "common.ui.originalContent" : "feed.translateComment")}</button>}
+            {translation.target && comment.content.trim() && editingComment !== comment.id && <button type="button" className="min-h-6! border-0! bg-transparent! p-0! text-sm! font-normal! text-muted-foreground! hover:underline" aria-pressed={wantsTranslation} onClick={() => setManualTranslations(current => ({ ...current, [comment.id]: wantsTranslation ? translationKey : "" }))}>{trUi(wantsTranslation ? "common.ui.originalContent" : "feed.translateComment")}</button>}
           </div>
           {reportingComment === comment.id && <div className="feed-comment-edit">
             <select aria-label={trUi("common.ui.reportCommentReason")} value={reportReason} onChange={event => setReportReason(event.target.value)}>
@@ -450,16 +512,29 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
     observer.observe(sentinel)
     return () => observer.disconnect()
   }, [hasMore, effectiveLimit, roots.length, rootLoading, rootError, serverPages.enabled, loadMoreRoots])
+  // Fetch the first reply page for each displayed root, without expanding the
+  // rest of its conversation. Root pagination still bounds this read-ahead.
+  const replyPreviewRoots = visibleRoots.filter(root =>
+    (root.threadReplyCount ?? root.replyCount ?? 0) > 0 &&
+    serverPages.replies[root.id] === undefined
+  ).map(root => root.id)
+  const replyPreviewKey = replyPreviewRoots.join(',')
+  useEffect(() => {
+    if (!serverPages.enabled || !replyPreviewKey) return
+    for (const id of replyPreviewKey.split(',').map(Number)) loadMoreRoots(id)
+  }, [serverPages.enabled, replyPreviewKey, loadMoreRoots])
   const activeRoot = replyTo ? rootByID.get(replyTo.id) : undefined
-  const pendingComment = pending && !comments.some(comment => comment.id > 0 && comment.author === pending.author && comment.content === pending.content && (comment.parentId ?? null) === (pending.parentId ?? null) && Date.parse(comment.createdAt) >= Date.parse(pending.createdAt)) ? pending : undefined
+  const pendingComment = pending && !comments.some(comment => comment.id > 0 && comment.author === pending.author && comment.content === pending.content && (comment.attachments?.[0]?.storageRef ?? "") === (pending.attachments?.[0]?.storageRef ?? "") && (comment.parentId ?? null) === (pending.parentId ?? null) && Date.parse(comment.createdAt) >= Date.parse(pending.createdAt)) ? pending : undefined
   const ownName = userLabel(session?.user.displayName || comments.find(comment => comment.author === currentUser && comment.authorDisplayName)?.authorDisplayName || (pending?.author === currentUser ? pending.authorDisplayName : undefined), currentUser)
-  const detailComposer = Boolean(composerTarget && !replyTo)
+  const postAuthorName = postAuthor ? userLabel(postAuthorDisplayName, postAuthor) : ''
+  const commentPlaceholder = postAuthorName ? trUi('feed.commentTo', { name: postAuthorName }) : trUi('common.ui.writeCommentPlaceholder')
+  const detailComposer = Boolean(composerTarget && (!replyTo || detailCommentId !== undefined))
   const insertCommentEmoji = (emoji: string) => {
     const field = input.current
     const start = field?.selectionStart ?? draft.length
     const end = field?.selectionEnd ?? start
     const value = draft.slice(0, start) + emoji + draft.slice(end)
-    if (value.length > 1000 - (replyTag ? replyTag.length + 1 : 0)) return
+    if (value.length > 1000) return
     flushSync(() => updateEditor({ ...editor, drafts: { ...drafts, [draftKey]: value } }))
     input.current?.focus()
     input.current?.setSelectionRange(start + emoji.length, start + emoji.length)
@@ -470,12 +545,11 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
          <div className={detailComposer || (threadLayout && replyTo) ? "feed-comment-compose flex! min-w-0 items-center! gap-3! rounded-full border border-border-subtle bg-muted! p-1.5!" : inlineComposer || replyTo ? "feed-comment-compose flex! min-w-0 items-start! gap-2! bg-transparent! p-0!" : "feed-comment-compose"}>
           {variant === 'post-page' && <UserAvatar username={currentUser} name={ownName} className={replyTo ? "feed-comment-composer-avatar size-8! basis-8! shrink-0!" : "feed-comment-composer-avatar size-9! basis-9! shrink-0!"} />}
           <div className={detailComposer || (threadLayout && replyTo) ? "flex min-w-0 flex-1 flex-nowrap items-center gap-2 pr-1" : replyTo ? "flex min-w-0 flex-1 flex-col rounded-2xl bg-muted px-3 py-2 border-0! shadow-none! ring-0!" : inlineComposer ? "flex min-w-0 flex-1 items-center rounded-full bg-muted px-3" : "contents"}>
-          <div className={replyTag ? (threadLayout ? "flex min-w-0 flex-1 flex-nowrap items-center gap-1.5" : "flex w-full min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1") : "contents"}>
-          {replyTag && replyTo && <button type="button" data-slot="reply-mention" className={`static! inline-block! w-auto! h-auto! min-h-0! min-w-0! border-0! bg-transparent! bg-none! shadow-none! p-0! text-ui-body! leading-normal! text-primary! hover:underline ${threadLayout ? "max-w-[45%] shrink truncate whitespace-nowrap! font-medium!" : "max-w-full flex-none! whitespace-normal! break-words [overflow-wrap:anywhere] text-left font-bold!"}`} onClick={() => onAuthorOpen(replyTo.author)}>{userLabel(replyTo.authorDisplayName, replyTo.author)}</button>}
-          <textarea ref={input} className={detailComposer || (threadLayout && replyTo) ? "flex-1 basis-0 w-auto! min-w-0 min-h-9! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:outline-none! px-0! py-2! text-ui-body! leading-normal!" : replyTo ? "flex-1 basis-32 w-auto! min-w-0 min-h-10! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:shadow-none! focus:outline-none! px-0! py-1! text-ui-body! leading-normal outline-none!" : inlineComposer ? "flex-1 min-h-9! py-2! px-0! text-ui-body! leading-normal resize-none! border-0! shadow-none! ring-0! focus:ring-0! focus:shadow-none! outline-none!" : undefined} rows={variant === 'post-page' ? 1 : 2} maxLength={1000 - (replyTag ? replyTag.length + 1 : 0)} disabled={sending}
+          <div className="contents">
+          <textarea ref={input} className={detailComposer || (threadLayout && replyTo) ? "flex-1 basis-0 w-auto! min-w-0 min-h-9! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:outline-none! px-0! py-2! text-ui-body! leading-normal!" : replyTo ? "flex-1 basis-32 w-auto! min-w-0 min-h-10! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:shadow-none! focus:outline-none! px-0! py-1! text-ui-body! leading-normal outline-none!" : inlineComposer ? "flex-1 min-h-9! py-2! px-0! text-ui-body! leading-normal resize-none! border-0! shadow-none! ring-0! focus:ring-0! focus:shadow-none! outline-none!" : undefined} rows={variant === 'post-page' ? 1 : 2} maxLength={1000} disabled={sending}
             aria-label={replyTo ? trUi('common.ui.respondTo', { name: userLabel(replyTo.authorDisplayName, replyTo.author) }) : trUi("common.ui.writeComment")}
-            placeholder={replyTo ? trUi('feed.replyAs', { name: ownName }) : detailComposer ? trUi('feed.commentAs', { name: ownName }) : trUi("common.ui.writeCommentPlaceholder")}
-            value={draft} onChange={(event) => updateEditor({ replyTo, drafts: { ...drafts, [draftKey]: event.target.value } })}
+            placeholder={replyTo ? trUi('feed.replyToPerson', { name: userLabel(replyTo.authorDisplayName, replyTo.author) }) : commentPlaceholder}
+            value={draft} onChange={(event) => updateEditor({ ...editor, replyTo, drafts: { ...drafts, [draftKey]: event.target.value } })}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
                 event.preventDefault()
@@ -490,16 +564,25 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
                 <EmojiPicker onSelect={emoji => { setEmojiOpen(false); insertCommentEmoji(emoji) }} />
               </DropdownMenuContent>
             </DropdownMenu>
-            <button type="button" disabled className={composerToolClass} aria-label={trUi("chat.selectSticker")} title={trUi("chat.selectSticker")}><Sticker size={18} aria-hidden="true" /></button>
-            <button type="button" disabled className={composerToolClass} aria-label={trUi("common.ui.attachMedia")} title={trUi("common.ui.attachMedia")}><ImageIcon size={18} aria-hidden="true" /></button>
+            <DropdownMenu modal={false} open={stickerOpen} onOpenChange={setStickerOpen}>
+              <DropdownMenuTrigger asChild><button type="button" disabled={!uploadCommentMedia || sending || uploading} className={composerToolClass} aria-label={trUi("chat.selectSticker")}><Sticker size={18} aria-hidden="true" /></button></DropdownMenuTrigger>
+              <DropdownMenuContent container={modalContainer} align="end" side="top" className="w-72 max-w-[calc(100vw-24px)] p-0">
+                <StickerPicker disabled={sending || uploading} userId={session?.user.id} onSelect={file => { setStickerOpen(false); void attachFile(file) }} />
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" className="hidden" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void attachFile(file) }} />
+            <button type="button" disabled={!uploadCommentMedia || sending || uploading} className={composerToolClass} aria-label={trUi("common.ui.attachMedia")} onClick={() => fileInput.current?.click()}><ImageIcon size={18} aria-hidden="true" /></button>
           </div>}
-          {replyTo && <div className="flex shrink-0 items-center justify-end gap-2">{!threadLayout && <button type="button" className="static! w-auto! min-w-0! border-0! bg-transparent! bg-none! shadow-none! h-auto! min-h-0! px-2! text-ui-label! text-muted-foreground!" disabled={sending} onClick={() => updateEditor({ drafts, replyTo: null })}>{trUi("common.cancel")}</button>}<button type="submit" className="static! size-9! min-h-9! min-w-9! border-0! bg-transparent! bg-none! shadow-none! text-primary! disabled:opacity-40" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}><SendHorizontal size={20} aria-hidden="true" /></button></div>}
-          {detailComposer && <div className="flex shrink-0 items-center justify-end"><button type="submit" className="static! size-9! min-h-9! min-w-9! border-0! bg-transparent! bg-none! shadow-none! text-primary! disabled:text-muted-foreground!" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}><SendHorizontal size={20} aria-hidden="true" /></button></div>}
+          {replyTo && <div className="flex shrink-0 items-center justify-end gap-2">{!threadLayout && <button type="button" className="static! w-auto! min-w-0! border-0! bg-transparent! bg-none! shadow-none! h-auto! min-h-0! px-2! text-ui-label! text-muted-foreground!" disabled={sending} onClick={() => updateEditor({ ...editor, drafts, replyTo: null })}>{trUi("common.cancel")}</button>}<button type="submit" className="static! size-9! min-h-9! min-w-9! border-0! bg-transparent! bg-none! shadow-none! text-primary! disabled:opacity-40" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}><SendHorizontal size={20} aria-hidden="true" /></button></div>}
+          {detailComposer && !replyTo && <div className="flex shrink-0 items-center justify-end"><button type="submit" className="static! size-9! min-h-9! min-w-9! border-0! bg-transparent! bg-none! shadow-none! text-primary! disabled:text-muted-foreground!" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}><SendHorizontal size={20} aria-hidden="true" /></button></div>}
           {!replyTo && !detailComposer && <button className="grid size-9 shrink-0 place-items-center rounded-full border-0! bg-transparent! bg-none! p-0! text-primary! disabled:text-muted-foreground!" type="submit" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}>
             {variant === 'post-page' ? <SendHorizontal size={21} aria-hidden="true" /> : trUi("common.send")}
           </button>}
           </div>
         </div>
+        {attachments.map(item => <div key={item.storageRef} className="relative mt-2 w-fit max-w-full"><img src={item.url} alt={item.name} className="max-h-24 max-w-full rounded-lg object-contain" /><button type="button" disabled={sending || uploading} className="absolute! right-1 top-1 grid size-7! place-items-center rounded-full border-0! bg-card! p-0! text-foreground! shadow-sm" aria-label={trUi("chat.removePhoto")} onClick={() => updateEditor({ ...editor, media: { ...media, [draftKey]: [] } })}><X size={16} /></button></div>)}
+        {uploading && <p role="status" className="mt-1 text-xs text-muted-foreground">{trUi("feed.commentMediaUploading")}</p>}
+        {mediaError && <p role="alert" className="mt-1 text-xs text-danger">{mediaError}</p>}
         {error && <p role="alert" className="feed-comment-error mt-2 text-sm text-danger">{error}</p>}
       </form>
   )
@@ -519,6 +602,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
               const tag = parent?.author ? `@${parent.author} ` : ""
               return parent && tag && pendingComment.content.startsWith(tag) ? <><strong className="font-medium! text-primary!">{userLabel(parent.authorDisplayName, parent.author)}</strong>{" "}{pendingComment.content.slice(tag.length)}</> : pendingComment.content
             })()}</p>
+            {renderCommentMedia(pendingComment.attachments)}
             <span role="status" className="text-ui-label text-muted-foreground">{trUi('feed.posting')}</span>
           </div>
         </div>
@@ -587,7 +671,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       const replyError = remoteReplyPage?.status === 'error'
       const hasPending = pendingRoot === first.id
       const hasComposer = activeRoot === first.id
-      const showBranches = items.length > 0 || hasPending || hasComposer || remoteHasMore
+      const showBranches = items.length > 0 || hasPending || hasComposer || (remoteHasMore && !replyLoading)
       const branchClass = (last: boolean) => `relative min-w-0 ${last ? '' : 'pb-5'} before:pointer-events-none before:absolute before:-left-6 before:top-0 before:h-4 before:w-4 before:rounded-bl-2xl before:border-b-2 before:border-l-2 before:border-border-subtle before:content-[''] ${last ? '' : "after:pointer-events-none after:absolute after:-left-6 after:top-0 after:bottom-0 after:border-l-2 after:border-border-subtle after:content-['']"}`
       const toggleMore = () => {
         if (remoteHasMore && (showAll || replies.length === 0)) {
@@ -610,7 +694,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
             </ul>}
             {hasPending && <div className={branchClass(!hasComposer)}>{renderPendingComment()}</div>}
             {hasComposer && <div className={branchClass(true)}>{composer}</div>}
-            {(replies.length > 1 || remoteHasMore) && <div className="relative pt-2">
+            {(replies.length > 1 || (remoteHasMore && !replyLoading)) && <div className="relative pt-2">
               {hidden.length > 0 && <span aria-hidden="true" className="pointer-events-none absolute left-4 top-0 h-2 border-l-2 border-border-subtle" />}
               <button type="button" data-slot="reply-more" aria-expanded={showAll && replies.length > 0} disabled={replyLoading} onClick={event => animateReplyToggle(event.currentTarget, toggleMore)}
                 className="inline-flex! w-fit! min-h-7! items-center gap-2 rounded-full border-0! bg-transparent! px-0! py-1! text-ui-label! font-normal! text-muted-foreground! hover:underline">
@@ -646,6 +730,14 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
     )
   }
 
+  if (detailCommentId !== undefined) {
+    return <DetailCommentPage key={detailCommentId} comments={comments} id={detailCommentId} sortOrder={sortOrder}
+      renderComment={renderComment} controls={detailControls}
+      composer={composerTarget ? createPortal(composer, composerTarget) : composer}
+      pending={pendingComment ? renderPendingComment() : null} pendingParent={pendingComment?.parentId}
+      extra={<>{commentActionError && <p role="alert" className="p-4 text-danger">{commentActionError}</p>}{viewedMedia && <MediaViewer items={[viewedMedia]} activeIndex={0} onChange={() => {}} onClose={() => setViewedMedia(null)} />}</>} />
+  }
+
   return (
     <section className="feed-discussion flex min-w-0 flex-col gap-2 m-0! p-0!" aria-label={trUi("feed.comment")}>
       {inlineComposer && preview && (
@@ -670,11 +762,12 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       {visibleReplyTarget && composerTarget && createPortal(
         <div className="flex items-center gap-2 px-4 py-3" data-slot="fixed-comment-return">
           <UserAvatar username={currentUser} name={ownName} className="size-9! shrink-0" />
-          <button type="button" disabled={sending} onClick={() => updateEditor({ drafts, replyTo: null })}
+          <button type="button" disabled={sending} onClick={() => updateEditor({ ...editor, drafts, replyTo: null })}
             className="min-h-11! flex-1 rounded-2xl! border-0! bg-muted! px-3! text-left text-ui-body! text-muted-foreground!">
-            {trUi('feed.commentAs', { name: ownName })}
+            {commentPlaceholder}
           </button>
         </div>, composerTarget)}
+      {viewedMedia && <MediaViewer items={[viewedMedia]} activeIndex={0} onChange={() => {}} onClose={() => setViewedMedia(null)} />}
     </section>
   )
 }

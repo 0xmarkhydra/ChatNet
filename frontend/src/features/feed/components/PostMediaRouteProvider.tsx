@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useRef, useLayoutEffect, type ReactNode } from 'react'
 import { useLocation, useNavigate, type Location } from 'react-router-dom'
-import { feedPostIdFromPath, feedPostMediaPath, feedPostPath, isFeedPostMediaPath } from '../../../shared/utils/feedPostPath'
+import { feedCommentIdFromPath, feedCommentPath, feedPostIdFromPath, feedPostMediaPath, feedPostPath, isFeedPostMediaPath } from '../../../shared/utils/feedPostPath'
 import type { Post } from '../types'
 
 type OpenMedia = { post: Post; index: number; background: Location }
@@ -44,9 +44,14 @@ export function useRoutedPostMedia({ activePost, routedPost, feedRoutePostId, is
 
   useEffect(() => {
     if (background || !routedPost || feedRoutePostId !== routedPost.id || !isFeed) return
-    const canonical = /\/media\/?$/.test(location.pathname)
-      ? feedPostMediaPath(routedPost.id, routedPost.author)
-      : feedPostPath(routedPost.id, routedPost.author)
+    const commentId = feedCommentIdFromPath(location.pathname)
+    const comment = commentId === null ? undefined : routedPost.comments?.find(item => item.id === commentId)
+    if (commentId !== null && !comment) return
+    const canonical = comment
+      ? feedCommentPath(routedPost.id, comment.id, comment.author)
+      : isFeedPostMediaPath(location.pathname)
+        ? feedPostMediaPath(routedPost.id, routedPost.author)
+        : feedPostPath(routedPost.id, routedPost.author)
     if (location.pathname !== canonical) {
       navigate({ pathname: canonical, search: location.search, hash: location.hash }, {
         replace: true,

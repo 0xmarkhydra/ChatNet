@@ -1,6 +1,8 @@
 import type { Dispatch, SetStateAction } from "react";
-import { feedPostPath, feedPostIdFromPath } from "../../../shared/utils/feedPostPath";
+import { feedCommentPath, feedPostPath, feedPostIdFromPath } from "../../../shared/utils/feedPostPath";
 import { useLocation, useNavigate } from "react-router-dom";
+import type { Post } from "../types";
+import type { FeedComment } from "../components/FeedDiscussion";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
 
 export function usePostDetailNavigation({
@@ -48,5 +50,17 @@ export function usePostDetailNavigation({
     return focusedThread?.postId === postId ? focusedThread.rootId : undefined;
   }
 
-  return { closeFeedPostDetails, focusedCommentRootId, openFeedCommentThread, openFeedPostDetails };
+  function openFeedCommentDetail(post: Post, comment: FeedComment) {
+    navigate(feedCommentPath(post.id, comment.id, comment.author));
+  }
+
+  function closeFeedCommentDetail(post: Post, commentId: number) {
+    setFocusedThread(null);
+    const parentId = post.comments.find(comment => comment.id === commentId)?.parentId;
+    const parent = post.comments.find(comment => comment.id === parentId);
+    if (parent) openFeedCommentDetail(post, parent);
+    else navigate(feedPostPath(post.id, post.author));
+  }
+
+  return { closeFeedCommentDetail, closeFeedPostDetails, focusedCommentRootId, openFeedCommentDetail, openFeedCommentThread, openFeedPostDetails };
 }

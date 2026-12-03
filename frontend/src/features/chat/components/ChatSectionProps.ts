@@ -50,7 +50,7 @@ export type ChatSectionProps = {
   nextChatSearchJumpRevision: () => number;
   clearActiveConversationHistory: () => Promise<void>;
   conversationBlocked: boolean;
-  conversationCategories: { categories: ConversationCategory[]; selected: number | null; select: (id: number | null) => void; items: Conversation[]; hasMore: boolean; loading: boolean; busy: boolean; error: string; listError: string; load: (more?: boolean, force?: boolean) => Promise<void>; save: (value: Omit<ConversationCategory, "id">, id?: number) => Promise<boolean>; remove: (id: number) => Promise<boolean>; assign: (id: number, categoryId: number | null) => Promise<boolean>; refreshCategories: (force?: boolean) => Promise<void>; refreshFiltered: () => void; applyAssignment: (id: number, categoryId: number | null) => void; removeClearedConversation: (id: number) => void; };
+  conversationCategories: { categories: ConversationCategory[]; folderOrder: import('../hooks/useConversationCategories').FolderKey[]; moveFolder: (key: import('../hooks/useConversationCategories').FolderKey, direction: -1 | 1) => void; selected: number | null; select: (id: number | null) => void; items: Conversation[]; hasMore: boolean; loading: boolean; busy: boolean; error: string; listError: string; load: (more?: boolean, force?: boolean) => Promise<void>; save: (value: Omit<ConversationCategory, "id">, id?: number) => Promise<boolean>; remove: (id: number) => Promise<boolean>; assign: (id: number, categoryId: number | null) => Promise<boolean>; refreshCategories: (force?: boolean) => Promise<void>; refreshFiltered: () => void; applyAssignment: (id: number, categoryId: number | null) => void; removeClearedConversation: (id: number) => void; };
   conversationDetailsOpen: boolean;
   conversationListSearch: { active: boolean; items: Conversation[]; loading: boolean; loadingMore: boolean; hasMore: boolean; error: string; retry: () => void; loadMore: () => Promise<void>; };
   conversationLoadingMore: boolean;
@@ -137,7 +137,7 @@ export type ChatSectionProps = {
   };
   selectedChannelId: number;
   selectGroupChannel: (channelId: number) => void;
-  sendMessage: (event: FormEvent) => void;
+  sendMessage: (event: FormEvent | null, sticker?: string | File) => void;
   sendLike: () => Promise<void>;
   session: Session;
   setActiveConversationId: Dispatch<SetStateAction<number | null>>;

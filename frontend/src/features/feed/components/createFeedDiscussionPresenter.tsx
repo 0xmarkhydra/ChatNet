@@ -1,6 +1,7 @@
 import type { ComponentProps, Dispatch, SetStateAction } from 'react'
 import { useSession } from '../../../shared/context/SessionContext'
 import { FeedDiscussion, type DiscussionDraft, type FeedComment } from './FeedDiscussion'
+import type { MediaAttachment } from '../../../shared/utils/media'
 import type { Post, CommentSortOrder } from '../types'
 
 type Options = {
@@ -14,7 +15,9 @@ type Options = {
   targetLanguage: string
   translationPreferencesLoaded: boolean
   currentUser: string
-  addComment: (post: Post, content: string, parentId?: number) => Promise<void | FeedComment[]>
+  addComment: (post: Post, content: string, parentId?: number, attachments?: MediaAttachment[]) => Promise<void | FeedComment[]>
+  openCommentDetail?: (post: Post, comment: FeedComment) => void
+  uploadCommentMedia?: (file: File) => Promise<MediaAttachment[]>
   manageFeedComment: (post: Post, commentId: number, method: 'PATCH' | 'DELETE', content?: string) => Promise<void | FeedComment[]>
   reportFeedComment: (commentId: number, reason: string) => Promise<void>
   setCommentLike: (post: Post, commentId: number, liked: boolean) => Promise<void | FeedComment[]>
@@ -27,14 +30,15 @@ type DiscussionArgs = [
   friendUsernames?: ReadonlySet<string>,
   onOpenPost?: (rootId?: number) => void,
   initialExpandedRoot?: number,
+  detailCommentId?: number,
 ]
 
 function discussionProps({
   sortOrder, pendingComments, commentEditors, api, token, targetLanguage,
   translationPreferencesLoaded, currentUser, addComment, manageFeedComment,
-  reportFeedComment, setCommentLike,
+  reportFeedComment, setCommentLike, uploadCommentMedia, openCommentDetail,
 }: Options, [
-  post, onAuthorOpen, showComments = true, friendUsernames, onOpenPost, initialExpandedRoot,
+  post, onAuthorOpen, showComments = true, friendUsernames, onOpenPost, initialExpandedRoot, detailCommentId,
 ]: DiscussionArgs): Omit<ComponentProps<typeof FeedDiscussion>, 'updateEditor'> {
   return {
     variant: 'post-page',
@@ -44,6 +48,8 @@ function discussionProps({
     friendUsernames,
     onOpenPost,
     initialExpandedRoot,
+    detailCommentId,
+    onOpenComment: openCommentDetail ? comment => openCommentDetail(post, comment) : undefined,
     sortOrder,
     pending: pendingComments[post.id],
     comments: post.comments || [],
@@ -51,9 +57,13 @@ function discussionProps({
     api,
     token,
     target: translationPreferencesLoaded ? targetLanguage : '',
-    submit: (content, parentId) => addComment(post, content, parentId),
+    uploadCommentMedia,
+    submit: (content, parentId, attachments) => attachments?.length
+      ? addComment(post, content, parentId, attachments)
+      : addComment(post, content, parentId),
     currentUser,
     postAuthor: post.author,
+    postAuthorDisplayName: post.authorDisplayName,
     onEdit: (commentId, content) => manageFeedComment(post, commentId, 'PATCH', content),
     onDelete: (commentId) => manageFeedComment(post, commentId, 'DELETE'),
     onReport: reportFeedComment,
@@ -69,7 +79,7 @@ export function createFeedDiscussionPresenter({
     const postId = discussion[0].id
     return (
       <FeedDiscussion
-        key={postId}
+        key={discussion[6] === undefined ? postId : `${postId}:${discussion[6]}`}
         {...discussionProps(options, discussion)}
         updateEditor={editor => {
           if (getCurrentSessionId() === options.sessionId) {
@@ -89,7 +99,7 @@ export function FeedDiscussionPresenter({ options, discussion }: {
   const postId = discussion[0].id
   return (
     <FeedDiscussion
-      key={postId}
+      key={discussion[6] === undefined ? postId : `${postId}:${discussion[6]}`}
       {...discussionProps(options, discussion)}
       updateEditor={editor => {
         if (sessionRef.current?.sessionId === options.sessionId) {

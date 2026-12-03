@@ -285,7 +285,7 @@ export default {
   "common.ui.deleteEmptyChannel": "Xóa kênh trống",
   "common.ui.avatarRail": "Thanh avatar và hội thoại",
   "common.ui.findInChats": "Tìm trong danh sách hội thoại",
-  "common.ui.chatCategories": "Phân loại trò chuyện",
+  "common.ui.chatCategories": "Thư mục hội thoại",
   "common.ui.manageChannels": "Quản lý kênh",
   "common.ui.searchInChat": "Tìm trong cuộc trò chuyện",
   "common.ui.aiEnabled": "Cài đặt dịch AI, đang bật",
