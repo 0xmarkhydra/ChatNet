@@ -17,6 +17,7 @@ import 'core/widgets/app_icon.dart';
 import 'core/widgets/app_outline_button.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
+import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'public_post_location.dart';
 import 'post_map_picker.dart';
 import 'feed_story_create_sheet.dart';
@@ -776,14 +777,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final groups = _storyGroups(seen);
     final user = widget.api.user;
     return ColoredBox(
-      color: Colors.white,
+      color: Theme.of(context).colorScheme.surface,
       child: SizedBox(
         height: 208,
         child: ListView(
+          key: const PageStorageKey('feed-story-tray'),
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
           children: [
             _StoryCard(
+              key: const ValueKey('story-create-card'),
               label: tr(context, 'feed.createStory'),
               onTap: uploading ? null : _createStory,
               create: true,
@@ -794,6 +797,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
             for (final group in groups)
               _StoryCard(
+                key: ValueKey('story-group-${group.first['author']}'),
                 label: group.first['author'] == user['username']
                     ? tr(context, 'feed.yourStory')
                     : (group.first['authorDisplayName']?.toString() ??
@@ -2083,12 +2087,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           FeedPostAuthorLine(
-                            name: post['authorDisplayName']?.toString().isNotEmpty == true
+                            name:
+                                post['authorDisplayName']
+                                        ?.toString()
+                                        .isNotEmpty ==
+                                    true
                                 ? post['authorDisplayName'].toString()
                                 : post['author']?.toString() ?? '',
-                            time: _feedRelativeTime(post['createdAt']).replaceFirst(' trước', ''),
+                            time: _feedRelativeTime(
+                              post['createdAt'],
+                            ).replaceFirst(' trước', ''),
                             visibility: post['visibility']?.toString(),
-                            onAuthorTap: () => _openVisitor(post['author']?.toString() ?? ''),
+                            onAuthorTap: () =>
+                                _openVisitor(post['author']?.toString() ?? ''),
                             onTimeTap: () => _openPostDetail(post),
                           ),
                           PublicPostLocationLink(post: post),
@@ -2188,7 +2199,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               original['attachments'],
                             ).isNotEmpty) ...[
                               const SizedBox(height: 7),
-                              FeedPostMedia(items: objects(original['attachments'])),
+                              FeedPostMedia(
+                                items: objects(original['attachments']),
+                              ),
                             ],
                           ],
                         ),
@@ -2381,6 +2394,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
 class _StoryCard extends StatelessWidget {
   const _StoryCard({
+    super.key,
     required this.label,
     required this.onTap,
     required this.author,
@@ -2413,6 +2427,13 @@ class _StoryCard extends StatelessWidget {
   );
 
   Widget _cover() {
+    if (attachment?['kind'] == 'image') {
+      return FeedAttachmentImage(
+        attachment: attachment!,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => _avatarFallback(),
+      );
+    }
     if (text?.isNotEmpty == true) {
       return Container(
         alignment: Alignment.center,
@@ -2437,13 +2458,6 @@ class _StoryCard extends StatelessWidget {
         ),
       );
     }
-    if (attachment?['kind'] == 'image') {
-      return Image.network(
-        attachment!['url']?.toString() ?? '',
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const ColoredBox(color: socoSoftBlue),
-      );
-    }
     return const ColoredBox(
       color: socoNavy,
       child: Center(
@@ -2459,10 +2473,10 @@ class _StoryCard extends StatelessWidget {
       child: SizedBox(
         width: 112,
         child: Material(
-          color: Colors.white,
+          color: Theme.of(context).colorScheme.surface,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: const BorderSide(color: socoLine),
+            borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+            side: BorderSide(color: Theme.of(context).dividerColor),
           ),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -2528,10 +2542,10 @@ class _StoryCard extends StatelessWidget {
                                             strokeWidth: 2,
                                           ),
                                         )
-                                      : const Icon(
-                                          Icons.add,
+                                      : const AppIcon(
+                                          LucideIcons.plus,
                                           color: Colors.white,
-                                          size: 19,
+                                          size: SocoTokens.iconMd,
                                         ),
                                 ),
                               ),
