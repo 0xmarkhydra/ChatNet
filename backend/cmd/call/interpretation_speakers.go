@@ -25,6 +25,8 @@ import (
 
 const speakerPCMSecond = 32000
 const speakerMaxTurn = 5 * speakerPCMSecond
+const speakerMaxSample = 8 * speakerPCMSecond
+const speakerCalibrationTimeout = 30 * time.Second
 
 // Intersection of documented Transcribe languages and the text translation catalog.
 func speakerAwareLanguage(code string) bool {
@@ -82,12 +84,16 @@ func (v *speakerVAD) push(frame []byte, calibration bool) []byte {
 		v.quiet += len(frame)
 	}
 	minVoice := speakerPCMSecond / 2
+	maxPCM := speakerMaxTurn
+	quietLimit := speakerPCMSecond * 2 / 5
 	if calibration {
 		minVoice = speakerPCMSecond * 3 / 2
+		maxPCM = speakerMaxSample
+		quietLimit = speakerPCMSecond * 3 / 4
 	}
 	// Short pauses finalize normal utterances; retain several short phrases in
 	// each calibration sample until enough voiced audio has been collected.
-	if v.quiet >= speakerPCMSecond*2/5 && v.voiced >= minVoice || len(v.pcm) >= speakerMaxTurn {
+	if v.quiet >= quietLimit && v.voiced >= minVoice || len(v.pcm) >= maxPCM {
 		out := v.pcm
 		enough := v.voiced >= minVoice
 		v.reset()
@@ -235,13 +241,60 @@ func speakerWAV(pcm []byte) []byte {
 	return wav
 }
 func speakerTranscribe(ctx context.Context, pcm []byte) ([]timedSpeakerWord, error) {
+	raw, err := speakerTranscribeRaw(ctx, pcm, true)
+	if err != nil {
+		return nil, err
+	}
+	return speakerWords(raw, float64(len(pcm))/speakerPCMSecond)
+}
+
+// Recover the current utterance alone, never expose or translate reference samples
+// if the provider omits time offsets or does not transcribe the end of the clip.
+func speakerPlainText(raw []byte) (string, error) {
+	var response struct {
+		Status string `json:"status"`
+		Steps  []struct {
+			Type    string `json:"type"`
+			Content []struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"content"`
+		} `json:"steps"`
+	}
+	if json.Unmarshal(raw, &response) != nil || response.Status != "completed" {
+		return "", errors.New("transcription unavailable")
+	}
+	var parts []string
+	for _, step := range response.Steps {
+		if step.Type != "model_output" {
+			continue
+		}
+		for _, item := range step.Content {
+			if item.Type == "text" && strings.TrimSpace(item.Text) != "" {
+				parts = append(parts, strings.TrimSpace(item.Text))
+			}
+		}
+	}
+	text := strings.Join(parts, " ")
+	if len(text) > 2000 {
+		return "", errors.New("transcript too large")
+	}
+	return text, nil
+}
+
+func speakerTranscribeRaw(ctx context.Context, pcm []byte, diarize bool) ([]byte, error) {
 	// Official Gemini Transcribe unary API supports speaker and word timestamps.
 	// Inline WAV, no file uploads or stored interaction state.
+	mode := map[string]any{"type": "verbatim"}
+	if diarize {
+		mode["diarization_mode"] = "speaker"
+		mode["timestamp_granularities"] = []string{"word"}
+	}
 	body := map[string]any{
 		"model":             "models/gemini-3.5-transcribe",
 		"store":             false,
 		"input":             []any{map[string]any{"type": "audio", "mime_type": "audio/wav", "data": base64.StdEncoding.EncodeToString(speakerWAV(pcm))}},
-		"generation_config": map[string]any{"transcription_config": map[string]any{"mode": map[string]any{"type": "verbatim", "diarization_mode": "speaker", "timestamp_granularities": []string{"word"}}}},
+		"generation_config": map[string]any{"transcription_config": map[string]any{"mode": mode}},
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -266,7 +319,7 @@ func speakerTranscribe(ctx context.Context, pcm []byte) ([]timedSpeakerWord, err
 	if err != nil || len(result) > 1024*1024 {
 		return nil, errors.New("speaker response unavailable")
 	}
-	return speakerWords(result, float64(len(pcm))/speakerPCMSecond)
+	return result, nil
 }
 func runSpeakerInterpretation(ctx context.Context, cancel context.CancelFunc, client *websocket.Conn, ticket interpretationTicket, send func(any) error) {
 	// Capture only after explicit consent + ready. Samples and pending audio are
@@ -307,8 +360,8 @@ func runSpeakerInterpretation(ctx context.Context, cancel context.CancelFunc, cl
 			return
 		}
 		allowance -= float64(len(frame))
-		if phase < 2 && now.Sub(phaseStart) > 20*time.Second {
-			fail("speaker_calibration")
+		if phase < 2 && now.Sub(phaseStart) > speakerCalibrationTimeout {
+			fail("speaker_sample_timeout")
 			return
 		}
 		if phase == 2 {
@@ -355,11 +408,14 @@ func runSpeakerInterpretation(ctx context.Context, cancel context.CancelFunc, cl
 					return
 				}
 				_, ok := calibratedUtterances(initial, selfEnd, otherStart, otherEnd, turnStart, ticket)
+				initialPhase := "ready"
 				if !ok {
-					fail("speaker_calibration")
-					return
+					// A short reference clip may not have reliable speaker labels.
+					// Keep listening and re-evaluate using the next utterance.
+					initialPhase = "uncertain"
+					log.Printf("ambient speaker calibration uncertain: annotations=%d", len(initial))
 				}
-				if send(map[string]string{"type": "calibration", "phase": "ready"}) != nil {
+				if send(map[string]string{"type": "calibration", "phase": initialPhase}) != nil {
 					cancel()
 					return
 				}
@@ -392,8 +448,30 @@ func runSpeakerInterpretation(ctx context.Context, cancel context.CancelFunc, cl
 							return
 						}
 						utterances, calibrated := calibratedUtterances(words, selfEnd, otherStart, otherEnd, turnStart, ticket)
+						if len(utterances) == 0 {
+							// No usable timestamps in this turn: transcribe only the new
+							// audio without diarization. Direction remains unknown.
+							raw, err := speakerTranscribeRaw(ctx, turn, false)
+							if err != nil {
+								if ctx.Err() == nil {
+									fail("speaker_provider")
+								}
+								return
+							}
+							text, err := speakerPlainText(raw)
+							if err != nil {
+								if ctx.Err() == nil {
+									fail("speaker_provider")
+								}
+								return
+							}
+							if text != "" {
+								utterances = append(utterances, speakerUtterance{"utterance", "unknown", ticket.Source, ticket.Target, text})
+							}
+							calibrated = false
+						}
 						phase := "ready"
-						if !calibrated {
+						if !calibrated || len(utterances) == 0 {
 							phase = "uncertain"
 						}
 						for _, event := range utterances {

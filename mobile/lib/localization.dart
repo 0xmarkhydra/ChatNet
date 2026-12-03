@@ -21,18 +21,18 @@ const uiSourceMessages = <String, String>{
   'calls.ambientVoiceOther': 'Bước 2/2: Đối phương nói một câu ngắn',
   'calls.ambientVoiceChecking': 'Đang kiểm tra hai mẫu giọng…',
   'calls.ambientVoiceReady': 'Đã hiệu chỉnh — bắt đầu trò chuyện',
-  'calls.ambientVoiceUncertain': 'Có lời nói chưa xác định được người nói',
+  'calls.ambientVoiceUncertain': 'Chưa phân biệt rõ giọng — tiếp tục nói',
   'calls.ambientVoiceUnknown': 'Chưa xác định người nói',
   'calls.ambientVoiceChoose': 'Chọn người nói để dịch đúng chiều.',
   'calls.ambientVoiceByLanguage': 'Phân biệt theo ngôn ngữ',
   'calls.ambientVoiceUnsupported':
       'Cặp ngôn ngữ này chỉ hỗ trợ dịch nhanh theo ngôn ngữ, không nhận diện giọng.',
   'calls.ambientVoiceConsent':
-      'Chỉ bắt đầu khi cả hai đồng ý cho AI nghe, đối chiếu mẫu giọng và dịch. Lần lượt nói một câu dài khoảng 2–4 giây; đợi hướng dẫn tiếp theo.',
+      'Chỉ bắt đầu khi cả hai đồng ý cho AI nghe, đối chiếu mẫu giọng và dịch. Lần lượt nói một câu dài khoảng 3–6 giây; đợi hướng dẫn tiếp theo.',
   'calls.ambientVoicePrivacy':
       'Mẫu giọng được giữ trong bộ nhớ phiên và gửi lại cùng từng đoạn nói để AI đối chiếu. ChatNet không lưu bản ghi âm; nhà cung cấp xử lý theo chính sách riêng.',
   'calls.ambientVoiceCalibrationError':
-      'Không phân biệt được hai mẫu giọng. Thử lại ở nơi yên tĩnh hoặc chuyển sang Thủ công.',
+      'Chưa thu đủ mẫu giọng. Mỗi người hãy nói một câu trong 3–6 giây, rồi đợi hướng dẫn. Có thể tắt phân biệt giọng để dịch nhanh.',
   'calls.ambientVoiceProviderError':
       'Dịch vụ nhận diện chưa khả dụng. Kiểm tra backend hoặc tắt phân biệt giọng để thử chế độ nhanh.',
   'calls.ambientPreview': 'Bản dịch tạm',
@@ -225,7 +225,7 @@ const demoEnglishBundle = <String, String>{
   'calls.ambientVoiceOther': 'Step 2/2: Other person speaks',
   'calls.ambientVoiceChecking': 'Checking both voice samples…',
   'calls.ambientVoiceReady': 'Calibrated — start talking',
-  'calls.ambientVoiceUncertain': 'Some speech has an uncertain speaker',
+  'calls.ambientVoiceUncertain': 'Voices uncertain — keep talking',
   'calls.ambientVoiceUnknown': 'Unknown speaker',
   'calls.ambientVoiceChoose':
       'Choose the speaker to translate in the correct direction.',
@@ -233,11 +233,11 @@ const demoEnglishBundle = <String, String>{
   'calls.ambientVoiceUnsupported':
       'This language pair supports fast language-based translation only, not voice attribution.',
   'calls.ambientVoiceConsent':
-      'Start only if both people consent to AI listening, voice comparison and translation. Take turns speaking for 2–4 seconds and wait for the next prompt.',
+      'Start only if both people consent to AI listening, voice comparison and translation. Take turns speaking for 3–6 seconds and wait for the next prompt.',
   'calls.ambientVoicePrivacy':
       'Voice samples stay in session memory and are sent with each speech segment for comparison. ChatNet does not store recordings; the provider processes data under its own policies.',
   'calls.ambientVoiceCalibrationError':
-      'Could not distinguish the two samples. Retry in a quiet place or switch to Manual.',
+      'Not enough voice audio. Each person should speak for 3–6 seconds and wait for the next prompt. Turn off voice attribution for fast translation.',
   'calls.ambientVoiceProviderError':
       'Voice attribution service unavailable. Check the backend or turn off voice attribution to try fast mode.',
   'calls.ambientPreview': 'Draft translation',

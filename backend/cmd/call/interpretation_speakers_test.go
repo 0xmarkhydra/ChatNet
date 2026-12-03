@@ -117,3 +117,35 @@ func TestSpeakerLanguageCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestSpeakerPlainTextWithoutAnnotations(t *testing.T) {
+	raw := []byte(`{"status":"completed","steps":[{"type":"user_input","content":[{"type":"text","text":"reference"}]},{"type":"model_output","content":[{"type":"text","text":"Hello there."}]}]}`)
+	got, err := speakerPlainText(raw)
+	if err != nil || got != "Hello there." {
+		t.Fatalf("text=%q err=%v", got, err)
+	}
+	if _, err = speakerPlainText([]byte(`{"status":"failed"}`)); err == nil {
+		t.Fatal("incomplete response accepted")
+	}
+}
+func TestSpeakerCalibrationAllowsLongerSample(t *testing.T) {
+	quiet := make([]byte, 3200)
+	voice := make([]byte, 3200)
+	for i := 0; i < len(voice)/2; i++ {
+		binary.LittleEndian.PutUint16(voice[2*i:], uint16(int16(math.Sin(float64(i)*.2)*8000)))
+	}
+	gate := speakerVAD{}
+	for i := 0; i < 60; i++ {
+		if got := gate.push(voice, true); got != nil {
+			t.Fatal("sample cut at old five second limit")
+		}
+	}
+	for i := 0; i < 7; i++ {
+		if got := gate.push(quiet, true); got != nil {
+			t.Fatal("premature sample completion")
+		}
+	}
+	if got := gate.push(quiet, true); len(got) == 0 {
+		t.Fatal("sample not completed")
+	}
+}

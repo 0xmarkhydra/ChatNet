@@ -83,9 +83,24 @@ func (s *server) createInterpretationSession(w http.ResponseWriter, r *http.Requ
 }
 
 // Native clients need not send Origin; a one-use authenticated ticket is still
-// mandatory. Browser origins must pass the existing strict allowlist.
+// mandatory. Allow the deployed Flutter Web origin in addition to the web app.
+func interpretationAllowedOrigin(r *http.Request) bool {
+	origins := r.Header.Values("Origin")
+	if len(origins) == 0 {
+		return true
+	}
+	if len(origins) != 1 || origins[0] == "" {
+		return false
+	}
+	origin := origins[0]
+	if origin == "https://chatnet-flutter-web-production.up.railway.app" {
+		return true
+	}
+	return translationAllowedOrigin(r)
+}
+
 var interpretationUpgrader = websocket.Upgrader{
-	CheckOrigin: func(r *http.Request) bool { return r.Header.Get("Origin") == "" || translationAllowedOrigin(r) },
+	CheckOrigin: interpretationAllowedOrigin,
 }
 
 func interpretationSetup(target string) map[string]any {
