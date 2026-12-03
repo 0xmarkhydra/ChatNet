@@ -1721,7 +1721,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _chooseMuteDuration(Json room) async {
     final minutes = await showChatChoiceSheet<int>(
       context,
-      title: 'Tắt thông báo theo thời hạn',
+      title: 'Tắt thông báo',
       options: [
         for (final duration in {
           60: '1 giờ',
@@ -1734,10 +1734,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             label: duration.value,
             leading: const Icon(Icons.timer_outlined, color: socoBlue),
           ),
+        const ChatSheetChoice(
+          value: 0,
+          label: 'Vô thời hạn',
+          leading: Icon(Icons.notifications_off_outlined, color: socoBlue),
+        ),
       ],
     );
     if (mounted && minutes != null) {
-      await _toggleConversationNotifications(room, muteMinutes: minutes);
+      await _toggleConversationNotifications(
+        room,
+        muteMinutes: minutes == 0 ? null : minutes,
+      );
     }
   }
 
@@ -1784,18 +1792,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
               onTap: () {
                 Navigator.pop(sheetContext);
-                _toggleConversationNotifications(room);
+                if (room['muted'] == true) {
+                  _toggleConversationNotifications(room);
+                } else {
+                  _chooseMuteDuration(room);
+                }
               },
             ),
-            if (room['muted'] != true)
-              ListTile(
-                leading: const Icon(Icons.timer_outlined),
-                title: const Text('Tắt theo thời hạn'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _chooseMuteDuration(room);
-                },
-              ),
             ListTile(
               leading: Icon(
                 hasUnread

@@ -637,7 +637,15 @@ void main() {
     await tester.longPress(find.byKey(const ValueKey('rail-room-1')));
     await tester.pumpAndSettle();
     expect(find.text('Tắt thông báo hội thoại'), findsOneWidget);
+    expect(find.text('Tắt theo thời hạn'), findsNothing);
     await tester.tap(find.text('Tắt thông báo hội thoại'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 giờ'), findsOneWidget);
+    expect(find.text('4 giờ'), findsOneWidget);
+    expect(find.text('24 giờ'), findsOneWidget);
+    expect(find.text('7 ngày'), findsOneWidget);
+    expect(api.notificationSettings[1]?['messageNotifications'], isNot(false));
+    await tester.tap(find.text('Vô thời hạn'));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(api.notificationSettings[1]?['messageNotifications'], false);
