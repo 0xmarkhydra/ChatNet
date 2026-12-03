@@ -374,7 +374,7 @@ describe("app route tree", () => {
       expect(app.page()?.textContent).toBe("Current screen");
       expect(app.onMount).toHaveBeenCalledTimes(1);
     }
-    for (const path of ["/contacts/calls", "/contacts/translation"]) {
+    for (const path of ["/contacts/calls", "/contacts/translation", "/contacts/interpretation"]) {
       const app = renderAt(path);
       expect(app.location()).toBe(path);
       expect(app.page()?.getAttribute("data-page")).toBe("contacts");

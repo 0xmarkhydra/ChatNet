@@ -37,9 +37,9 @@ export default defineConfig(({ mode }) => {
     port: 5173,
     strictPort: true,
     proxy: process.env.CHATNET_API_PROXY_TARGET ? {
-      '/api': { target: process.env.CHATNET_API_PROXY_TARGET, changeOrigin: true, secure: true },
+      '/api': { target: process.env.CHATNET_API_PROXY_TARGET, changeOrigin: true, secure: true, ws: true },
     } : process.env.VITE_API_URL?.startsWith('https://') ? {
-      '/api': { target: process.env.VITE_API_URL, changeOrigin: true },
+      '/api': { target: process.env.VITE_API_URL, changeOrigin: true, ws: true },
     } : undefined,
   },
   }
