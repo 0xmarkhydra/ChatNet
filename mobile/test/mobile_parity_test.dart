@@ -449,8 +449,9 @@ void main() {
               .toDouble();
       expect(railVisibleWidth(), closeTo(390, 1));
       final groupRow = find.byKey(const ValueKey('rail-room-1'));
+      final expandedRowSize = tester.getSize(groupRow);
+      final expandedRowElement = tester.element(groupRow);
       final directRow = find.byKey(const ValueKey('rail-room-2'));
-      final groupSize = tester.getSize(groupRow);
       final directSize = tester.getSize(directRow);
 
       await tester.tap(find.text('Sovo Design Team').first);
@@ -463,19 +464,35 @@ void main() {
       expect(railVisibleWidth(), closeTo(70, 1));
       expect(tester.getSize(channel).width, closeTo(320, 1));
       expect(tester.getSize(rail).width, closeTo(390, 1));
-      expect(tester.getSize(groupRow), groupSize);
+      expect(tester.getSize(groupRow), expandedRowSize);
+      expect(tester.element(groupRow), same(expandedRowElement));
       expect(tester.getSize(directRow), directSize);
 
       expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
-      await tester.tapAt(tester.getTopLeft(groupRow) + Offset(35, groupSize.height / 2));
+      await tester.tapAt(tester.getTopLeft(groupRow) + Offset(35, expandedRowSize.height / 2));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       final inFlightRail = railVisibleWidth();
       expect(inFlightRail, greaterThan(70));
       expect(inFlightRail, lessThan(390));
       expect(railVisibleWidth() + channelVisibleWidth(), closeTo(390, 1));
+      expect(tester.getSize(groupRow), expandedRowSize);
       await tester.pumpAndSettle();
       expect(railVisibleWidth(), closeTo(390, 1));
+      expect(find.byKey(const ValueKey('topic-group-back')), findsNothing);
+      expect(find.byKey(const ValueKey('topic-group-menu')), findsNothing);
+      expect(find.byKey(const ValueKey('mobile-header-slot')), findsOneWidget);
+      expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
+      expect(find.byKey(const ValueKey('mobile-chat-menu')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('header-search-open')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('shell-global-search')), 'Linh');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rail-room-1')), findsNothing);
+      expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('header-search-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rail-room-1')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('mobile-channel-picker')),
         findsOneWidget,
@@ -486,6 +503,8 @@ void main() {
       await tester.tap(find.text('Thu gọn cột avatar').last);
       await tester.pumpAndSettle();
       expect(railVisibleWidth(), closeTo(70, 1));
+      expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
+      expect(find.byKey(const ValueKey('header-search-open')), findsNothing);
 
       await tester.tap(find.text('Thảo luận chung'));
       await tester.pumpAndSettle();
