@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
@@ -12,6 +13,9 @@ class ProfileTimeline extends StatefulWidget {
     required this.api,
     this.refreshRequest = 0,
     this.savedOnly = false,
+    this.selectedTab,
+    this.onEditProfile,
+    this.highlights,
     required this.username,
     required this.displayName,
     required this.bio,
@@ -28,6 +32,9 @@ class ProfileTimeline extends StatefulWidget {
   final Api api;
   final int refreshRequest;
   final bool savedOnly;
+  final String? selectedTab;
+  final VoidCallback? onEditProfile;
+  final Widget? highlights;
   final String username;
   final String displayName;
   final String bio;
@@ -45,7 +52,8 @@ class ProfileTimeline extends StatefulWidget {
 }
 
 class _ProfileTimelineState extends State<ProfileTimeline> {
-  String tab = 'posts';
+  String _tab = 'posts';
+  String get tab => widget.selectedTab ?? _tab;
   List<Json> posts = [];
   List<Json> friends = [];
   bool loading = true;
@@ -137,17 +145,21 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
     ];
     return Container(
       key: const ValueKey('profile-timeline'),
-      margin: const EdgeInsets.fromLTRB(9, 0, 9, 12),
+      margin: widget.selectedTab == null
+          ? const EdgeInsets.fromLTRB(9, 0, 9, 12)
+          : EdgeInsets.zero,
       padding: const EdgeInsets.fromLTRB(12, 12, 12, 16),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: socoLine),
-        borderRadius: BorderRadius.circular(18),
+        border: widget.selectedTab == null ? Border.all(color: socoLine) : null,
+        borderRadius: BorderRadius.circular(
+          widget.selectedTab == null ? 18 : 0,
+        ),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!widget.savedOnly)
+          if (!widget.savedOnly && widget.selectedTab == null)
             Row(
               children: [
                 for (final item in items)
@@ -156,7 +168,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       padding: const EdgeInsets.symmetric(horizontal: 2),
                       child: InkWell(
                         key: ValueKey('profile-tab-${item.$1}'),
-                        onTap: () => setState(() => tab = item.$1),
+                        onTap: () => setState(() => _tab = item.$1),
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
                           padding: const EdgeInsets.symmetric(
@@ -191,6 +203,37 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
             ),
           const SizedBox(height: 12),
           if (tab == 'posts') ...[
+            if (!widget.savedOnly && widget.selectedTab != null) ...[
+              _profileDetails(context),
+              const SizedBox(height: 20),
+              _friendsPreview(context),
+              const SizedBox(height: 20),
+              if (widget.highlights != null) widget.highlights!,
+              if (widget.onCreatePost != null)
+                Row(
+                  children: [
+                    UserAvatar(
+                      name: widget.displayName,
+                      username: widget.username,
+                      size: 40,
+                      circular: true,
+                      fetchProfileImage: !widget.api.isDemo,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: widget.onCreatePost,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(tr(context, 'feed.threadPrompt')),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 12),
+              const Divider(height: 8, thickness: 8, color: socoCanvas),
+            ],
             Row(
               children: [
                 Expanded(
@@ -481,4 +524,114 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
       ),
     );
   }
+
+  Widget _profileDetails(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              tr(context, 'profile.details'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          IconButton(
+            tooltip: tr(context, 'profile.editProfile'),
+            onPressed: widget.onEditProfile,
+            icon: const Icon(Icons.edit_outlined, size: 20),
+          ),
+        ],
+      ),
+      for (final detail in [
+        (Icons.location_on_outlined, widget.city),
+        (Icons.work_outline, widget.workplace),
+        (Icons.school_outlined, widget.school),
+      ])
+        if (detail.$2.trim().isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              children: [
+                Icon(detail.$1, size: 20, color: socoMuted),
+                const SizedBox(width: 8),
+                Expanded(child: Text(detail.$2)),
+              ],
+            ),
+          ),
+      TextButton(
+        onPressed: () => widget.onEditProfile?.call(),
+        child: Text(tr(context, 'profile.editProfile')),
+      ),
+    ],
+  );
+
+  Widget _friendsPreview(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              tr(context, 'nav.contacts'),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+          ),
+          TextButton(
+            onPressed: widget.onOpenContacts,
+            child: Text(tr(context, 'profile.allFriends')),
+          ),
+        ],
+      ),
+      Text(
+        '${friends.length} ${tr(context, 'nav.contacts')}',
+        style: const TextStyle(color: socoMuted),
+      ),
+      const SizedBox(height: 8),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final width = (constraints.maxWidth - 16) / 3;
+          return Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final friend in friends.take(6))
+                SizedBox(
+                  width: width,
+                  child: InkWell(
+                    onTap: widget.onViewFriend == null
+                        ? null
+                        : () => widget.onViewFriend!(
+                            friend['username']?.toString() ?? '',
+                          ),
+                    child: Column(
+                      children: [
+                        UserAvatar(
+                          name:
+                              friend['displayName']?.toString() ??
+                              friend['username']?.toString() ??
+                              '',
+                          username: friend['username']?.toString(),
+                          size: width.clamp(44.0, 96.0).toDouble(),
+                          fetchProfileImage: !widget.api.isDemo,
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          friend['displayName']?.toString() ??
+                              friend['username']?.toString() ??
+                              '',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    ],
+  );
 }

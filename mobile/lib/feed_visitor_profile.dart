@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'features/profile/profile.dart';
+import 'localization.dart';
 import 'theme.dart';
-import 'widgets.dart';
 
 /// Visitor page shared by post, comment, and story author actions.
 /// Opening it after dismissing post detail prevents stacked modal backdrops.
@@ -183,105 +184,65 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
           : ListView(
               key: const ValueKey('visitor-profile-content'),
               children: [
-                Container(
-                  color: Colors.white,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ProfileMasthead(
+                  displayName: name,
+                  username: resolvedUsername,
+                  fetchProfileImage: !widget.api.isDemo,
+                  coverUrl:
+                      person?['coverUrl']?.toString() ??
+                      (person?['coverSet'] == true
+                          ? profileAssetUrl(
+                              resolvedUsername,
+                              'cover',
+                              version: person?['updatedAt'],
+                            )
+                          : null),
+                  avatarUrl:
+                      person?['avatarUrl']?.toString() ??
+                      (person?['avatarSet'] == true
+                          ? profileAssetUrl(
+                              resolvedUsername,
+                              'avatar',
+                              version: person?['updatedAt'],
+                            )
+                          : null),
+                  bio: person?['bio']?.toString() ?? '',
+                  city: person?['city']?.toString() ?? '',
+                  friendCount:
+                      person?['friendCount'] is num &&
+                          (person!['friendCount'] as num) > 0
+                      ? "${person['friendCount']} ${tr(context, 'nav.contacts')}"
+                      : null,
+                  actions: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
                     children: [
-                      Container(
-                        height: 104,
-                        width: double.infinity,
-                        alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.all(17),
-                        decoration: const BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [Color(0xFF2870F5), Color(0xFF8156F0)],
-                          ),
-                        ),
-                        child: const Text(
-                          'Khoảnh khắc và những câu chuyện',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
+                      FilledButton.icon(
+                        onPressed: busy ? null : _message,
+                        icon: const Icon(Icons.chat_bubble_outline_rounded),
+                        label: const Text('Nhắn tin'),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            UserAvatar(
-                              name: name,
-                              username: resolvedUsername,
-                              size: 70,
-                              fetchProfileImage: !widget.api.isDemo,
-                            ),
-                            const SizedBox(height: 10),
-                            Text(
-                              name,
-                              style: const TextStyle(
-                                color: socoNavy,
-                                fontSize: 22,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              '@$resolvedUsername',
-                              style: const TextStyle(color: socoMuted),
-                            ),
-                            if (person?['bio']?.toString().isNotEmpty == true)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 9),
-                                child: Text(person!['bio'].toString()),
-                              ),
-                            if (person?['city']?.toString().isNotEmpty == true)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 4),
-                                child: Text(
-                                  person!['city'].toString(),
-                                  style: const TextStyle(color: socoMuted),
-                                ),
-                              ),
-                            const SizedBox(height: 14),
-                            Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                FilledButton.icon(
-                                  onPressed: busy ? null : _message,
-                                  icon: const Icon(
-                                    Icons.chat_bubble_outline_rounded,
-                                  ),
-                                  label: const Text('Nhắn tin'),
-                                ),
-                                if (resolvedUsername !=
-                                    widget.api.user['username'])
-                                  OutlinedButton.icon(
-                                    onPressed:
-                                        busy ||
-                                            (relation == 'none' &&
-                                                person?['allowFriendRequests'] ==
-                                                    false)
-                                        ? null
-                                        : _friendAction,
-                                    icon: Icon(
-                                      relation == 'accepted'
-                                          ? Icons.person_remove_alt_1_outlined
-                                          : Icons.person_add_alt_1_outlined,
-                                    ),
-                                    label: Text(switch (relation) {
-                                      'accepted' => 'Hủy kết bạn',
-                                      'incoming' => 'Chấp nhận kết bạn',
-                                      'outgoing' => 'Hủy lời mời',
-                                      _ => 'Kết bạn',
-                                    }),
-                                  ),
-                              ],
-                            ),
-                          ],
+                      if (resolvedUsername != widget.api.user['username'])
+                        OutlinedButton.icon(
+                          onPressed:
+                              busy ||
+                                  (relation == 'none' &&
+                                      person?['allowFriendRequests'] == false)
+                              ? null
+                              : _friendAction,
+                          icon: Icon(
+                            relation == 'accepted'
+                                ? Icons.person_remove_alt_1_outlined
+                                : Icons.person_add_alt_1_outlined,
+                          ),
+                          label: Text(switch (relation) {
+                            'accepted' => 'Hủy kết bạn',
+                            'incoming' => 'Chấp nhận kết bạn',
+                            'outgoing' => 'Hủy lời mời',
+                            _ => 'Kết bạn',
+                          }),
                         ),
-                      ),
                     ],
                   ),
                 ),
