@@ -41,6 +41,8 @@ describe('Feed route and scroll lifecycle', () => {
         const scroll = feedScroll()
         scroll.scrollTop = 65
         scroll.dispatchEvent(new Event('scroll'))
+        // Simulate a route commit changing the outgoing scroll position.
+        scroll.scrollTop = 63
       })
       await draw('', '/feed', '?post=12')
       expect(host.textContent).toContain('12|top')

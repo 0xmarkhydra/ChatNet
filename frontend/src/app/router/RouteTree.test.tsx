@@ -177,6 +177,24 @@ describe("app route tree", () => {
     }
   });
 
+  it("retains the feed DOM across post and comment history navigation", () => {
+    const app = renderAt("/");
+    const feed = app.page();
+    const navigate = app.container.querySelector<HTMLButtonElement>('[data-testid="navigate-route"]')!;
+    for (const path of ["/alice/post/42", "/alice/post/42/comment/7", "/feed/posts/42"]) {
+      act(() => {
+        navigate.setAttribute("data-target", path);
+        navigate.click();
+      });
+      expect(app.page()).toBe(feed);
+    }
+    for (let i = 0; i < 3; i++) {
+      app.history("Back");
+      expect(app.page()).toBe(feed);
+    }
+    expect(app.location()).toBe("/");
+  });
+
   it("keeps shared page overlays when Profile, Settings or visitors are route-owned", () => {
     for (const path of ["/profile", "/settings/privacy", "/users/alice"]) {
       const app = renderAt(path);

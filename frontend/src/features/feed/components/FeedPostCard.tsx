@@ -68,7 +68,7 @@ export default function FeedPostCard({
 
   const thread = layout === 'thread'
   return (
-    <article data-layout={layout} className={thread ? 'grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 border-0 border-b border-border-subtle bg-card px-5 py-4 app-mobile:px-3' : "feed-post-card flex flex-col gap-y-2 min-w-0 m-0 px-0 pt-[14px] pb-0 overflow-hidden rounded-none border-x-0 border-y border-border-subtle bg-white shadow-none app-desktop:rounded-2xl app-desktop:border-0 app-desktop:shadow-[0_3px_16px_rgba(30,51,96,0.06)] [&>.feed-post-header]:px-4"}>
+    <article data-post-id={post.id} data-layout={layout} className={thread ? 'grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 border-0 border-b border-border-subtle bg-card px-5 py-4 app-mobile:px-3' : "feed-post-card flex flex-col gap-y-2 min-w-0 m-0 px-0 pt-[14px] pb-0 overflow-hidden rounded-none border-x-0 border-y border-border-subtle bg-white shadow-none app-desktop:rounded-2xl app-desktop:border-0 app-desktop:shadow-[0_3px_16px_rgba(30,51,96,0.06)] [&>.feed-post-header]:px-4"}>
         {thread && <button type="button" className="row-span-2 self-start rounded-full border-0 bg-transparent p-0" onClick={() => onAuthorOpen?.(post.author)} aria-label={authorLabel}><UserAvatar username={post.author} name={authorLabel} className="size-10! shrink-0! rounded-full!" /></button>}
         <PostCardHeader layout={layout} post={post} authorLabel={authorLabel} name={name} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames}
           onEditPost={onEditPost} openPost={openPost} apiFetch={apiFetch} syncFeedPost={syncFeedPost}

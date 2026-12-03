@@ -23,10 +23,10 @@ export function usePostDetailNavigation({
     const params = new URLSearchParams((location.pathname === "/" || location.pathname === "/feed") ? location.search : "");
     params.delete("post");
     params.delete("tab");
-    navigate({ pathname: feedPostPath(id, username ?? resolveAuthor?.(id)), search: params.size ? "?" + params : "" }, { state: { threadReturnTo: location.pathname + location.search + location.hash } });
+    navigate({ pathname: feedPostPath(id, username ?? resolveAuthor?.(id)), search: params.size ? "?" + params : "" }, { state: { threadReturnTo: new URLSearchParams(location.search).has('post') ? undefined : location.pathname + location.search + location.hash, threadPushed: !new URLSearchParams(location.search).has('post') } });
   }
 
-  function closeFeedPostDetails() {
+  function closeDetails(mode: 'back' | 'replace') {
     setFocusedThread(null);
     setActivePostId(null);
     const params = new URLSearchParams(location.search);
@@ -35,8 +35,11 @@ export function usePostDetailNavigation({
     const isPostPath = feedPostIdFromPath(location.pathname) !== null;
     if (isPostPath && params.get("ref") === "share") params.delete("ref");
     if (isPostPath || new URLSearchParams(location.search).has("post")) {
-      const returnTo = `/${params.size ? `?${params}` : ""}${location.hash}`;
-      navigate(returnTo, { replace: true, state: location.state });
+      const source = location.state?.threadReturnTo;
+      const validSource = typeof source === 'string' && source.startsWith('/') && !source.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(source);
+      const returnTo = validSource ? source : `/${params.size ? `?${params}` : ""}${location.hash}`;
+      if (mode === 'back' && validSource && location.state?.threadPushed === true) navigate(-1);
+      else navigate(returnTo, { replace: true });
       return returnTo;
     }
   }
@@ -51,16 +54,16 @@ export function usePostDetailNavigation({
   }
 
   function openFeedCommentDetail(post: Post, comment: FeedComment) {
-    navigate(feedCommentPath(post.id, comment.id, comment.author));
+    navigate({ pathname: feedCommentPath(post.id, comment.id, comment.author), search: location.search }, { state: { commentPushed: feedPostIdFromPath(location.pathname) === post.id } });
   }
 
   function closeFeedCommentDetail(post: Post, commentId: number) {
     setFocusedThread(null);
     const parentId = post.comments.find(comment => comment.id === commentId)?.parentId;
     const parent = post.comments.find(comment => comment.id === parentId);
-    if (parent) openFeedCommentDetail(post, parent);
-    else navigate(feedPostPath(post.id, post.author));
+    if (location.state?.commentPushed === true) navigate(-1);
+    else navigate({ pathname: parent ? feedCommentPath(post.id, parent.id, parent.author) : feedPostPath(post.id, post.author), search: location.search }, { replace: true });
   }
 
-  return { closeFeedCommentDetail, closeFeedPostDetails, focusedCommentRootId, openFeedCommentDetail, openFeedCommentThread, openFeedPostDetails };
+  return { closeFeedCommentDetail, closeFeedPostDetails: () => closeDetails('back'), replaceFeedPostDetails: () => closeDetails('replace'), focusedCommentRootId, openFeedCommentDetail, openFeedCommentThread, openFeedPostDetails };
 }

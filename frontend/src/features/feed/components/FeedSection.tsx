@@ -22,6 +22,7 @@ import type { Tab } from "../../../shared/types/navigation";
 import type { Dispatch, RefObject, ReactNode } from "react";
 
 export type FeedSectionProps = {
+  hidden?: boolean;
   activePostId: number | null;
   activeStoryId: number | null;
   actOnFriend: (friend: FriendSearchResult | FriendConnection, decline?: boolean) => Promise<void>;
@@ -80,6 +81,7 @@ export type FeedSectionProps = {
 };
 
 export default function FeedSection({
+  hidden = false,
   activePostId,
   activeStoryId,
   actOnFriend,
@@ -144,7 +146,9 @@ export default function FeedSection({
   const storyDisplayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
   return (
       <div
-            className="feed-view zalo-feed-view social-feed app-mobile:px-0! app-mobile:pb-[max(24px,env(safe-area-inset-bottom))]!"
+            className={`feed-view zalo-feed-view social-feed app-mobile:px-0! app-mobile:pb-[max(24px,env(safe-area-inset-bottom))]! ${hidden ? "hidden!" : ""}`}
+            inert={hidden}
+            aria-hidden={hidden || undefined}
             ref={feedViewRef}
             onScroll={event => onScrollPosition(event.currentTarget.scrollTop)}
           >

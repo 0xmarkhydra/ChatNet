@@ -17,7 +17,7 @@ function mount(router: "memory" | "hash", url = "/?sort=latest") {
     const location = useLocation();
     const navigate = useNavigate();
     const [active, setActive] = useState<number | null>(null);
-    const { focusedCommentRootId, openFeedCommentThread, openFeedPostDetails, closeFeedPostDetails } = usePostDetailNavigation({ sessionId: 'test-session', setActivePostId: setActive });
+    const { focusedCommentRootId, openFeedCommentThread, openFeedPostDetails, closeFeedPostDetails, replaceFeedPostDetails } = usePostDetailNavigation({ sessionId: 'test-session', setActivePostId: setActive });
     return (
       <div>
         <output data-testid="url">{location.pathname + location.search}</output>
@@ -29,10 +29,11 @@ function mount(router: "memory" | "hash", url = "/?sort=latest") {
         <button onClick={() => openFeedPostDetails(0)}>Invalid</button>
         <button onClick={closeFeedPostDetails}>Close</button>
         <button onClick={() => {
-          const returnTo = closeFeedPostDetails();
+          const returnTo = replaceFeedPostDetails();
           navigate("/users/alice", { state: { returnTo } });
         }}>Open profile</button>
         <button onClick={() => navigate(-1)}>Back</button>
+        <button onClick={() => navigate(1)}>Forward</button>
         <output data-testid="returnTo">{location.state?.returnTo}</output>
       </div>
     );
@@ -81,6 +82,15 @@ describe("post details use a permalink", () => {
     expect(app.text("active")).toBe("none");
     app.click("Invalid");
     expect(app.text("active")).toBe("none");
+  });
+
+  it("returns to the exact source entry and preserves forward history", () => {
+    const app = mount("memory", "/users/bob?tab=posts");
+    app.click("Open");
+    app.click("Close");
+    expect(app.text("url")).toBe("/users/bob?tab=posts");
+    app.click("Forward");
+    expect(app.text("url")).toBe("/alice/post/42");
   });
 
   it("removes the post identifier when closing a shared link", () => {
