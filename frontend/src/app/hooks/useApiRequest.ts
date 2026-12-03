@@ -1,4 +1,4 @@
-import { SessionResponseCache, mutationTags } from '../../shared/lib/sessionCache'
+import { SessionResponseCache, SessionCacheInvalidatedError, mutationTags } from '../../shared/lib/sessionCache'
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { useLatest } from '../../shared/hooks/useLatest'
 import type { Session, createSessionClient } from '../../features/auth/lib/session'
@@ -45,9 +45,15 @@ export function useApiRequest({
     responseCache.current.setScope(cacheScope)
     if (write) responseCache.current.invalidate(mutationTags(path))
     const method = (init.method || 'GET').toUpperCase()
-    const warmChannel = method === 'GET' && init.signal && !init.headers && !init.cache && /^\/api\/conversations\/\d+\/channels$/.test(path)
+    const warmChat = method === 'GET' && init.signal && !init.headers && !init.cache && /^\/api\/conversations\/\d+\/(channels|messages)(\?|$)/.test(path)
       ? responseCache.current.consumeWarm(cacheScope, path, init.signal) : undefined
-    const operation = warmChannel ?? (method === 'GET' && !init.signal && !init.headers && init.cache !== 'no-store'
+    // A read receipt or another mutation can invalidate a warm response while
+    // navigation is in progress. The current visit should fetch fresh data,
+    // not report that cache housekeeping was a network failure.
+    const operation = warmChat?.catch(error => {
+      if (error instanceof SessionCacheInvalidatedError && belongsToVisit() && !init.signal?.aborted) return performRequest()
+      throw error
+    }) ?? (method === 'GET' && !init.signal && !init.headers && init.cache !== 'no-store'
       ? responseCache.current.read(cacheScope, path, performRequest, init.cache === 'reload' || init.cache === 'no-cache', warm)
       : performRequest())
     if (dedupeWrite) mutationRequests.current.set(key, operation)

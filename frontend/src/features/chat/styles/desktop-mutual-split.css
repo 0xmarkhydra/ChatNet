@@ -56,7 +56,7 @@
     pointer-events: auto !important;
     box-shadow: none !important;
   }
-  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open > .conversation-panel.group-chat-panel {
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open > .conversation-panel {
     grid-column: 2 !important;
     grid-row: 1;
     width: 100% !important;

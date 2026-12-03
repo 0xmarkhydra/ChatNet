@@ -48,12 +48,12 @@ function setup() {
   const activeConversationIdRef = { current: 42 as number | null }
   const activeChannelIdRef = { current: 0 }
   let current!: ReturnType<typeof useMessageData>
-  function Probe({ session, channelId, jump }: {
-    session: Session; channelId: number; jump?: { conversationId: number; messageId: number; revision: number }
+  function Probe({ session, channelId, jump, conversationId }: {
+    session: Session; channelId: number; conversationId: number; jump?: { conversationId: number; messageId: number; revision: number }
   }) {
     current = useMessageData({
       session, sessionRef, apiFetch: request, setNotice: notice,
-      activeConversationId: 42, activeConversationIdRef, activeChannelId: channelId,
+      activeConversationId: conversationId, activeConversationIdRef, activeChannelId: channelId,
       activeChannelIdRef, activeConversationType: 'direct',
       translationPreferencesLoaded: true, targetLanguage: 'vi',
       setTranslations: vi.fn(), resetMessageChanges: vi.fn(),
@@ -67,11 +67,11 @@ function setup() {
   return {
     host, jobs, notice, purgeConversation, request, setConversations, tabRef,
     get current() { return current },
-    async render(session: Session, channelId = 0, jump?: { conversationId: number; messageId: number; revision: number }) {
+    async render(session: Session, channelId = 0, jump?: { conversationId: number; messageId: number; revision: number }, conversationId = 42) {
       sessionRef.current = session
-      activeConversationIdRef.current = 42
+      activeConversationIdRef.current = conversationId
       activeChannelIdRef.current = channelId
-      await act(async () => root.render(<Probe session={session} channelId={channelId} jump={jump} />))
+      await act(async () => root.render(<Probe session={session} channelId={channelId} jump={jump} conversationId={conversationId} />))
     },
     async respond(index: number, messages: Message[]) {
       await act(async () => {
@@ -84,6 +84,62 @@ function setup() {
 }
 
 describe('chat message pagination visit isolation', () => {
+  it('cancels superseded foreground loads during fast channel switching', async () => {
+    const app = setup()
+    const session = account('A')
+    try {
+      await app.render(session, 0)
+      const firstSignal = app.request.mock.calls[0][1]?.signal
+      await app.render(session, 1)
+      const secondSignal = app.request.mock.calls[1][1]?.signal
+      await app.render(session, 2)
+      expect(firstSignal?.aborted).toBe(true)
+      expect(secondSignal?.aborted).toBe(true)
+      expect(app.request.mock.calls[2][1]?.signal?.aborted).toBe(false)
+      await app.respond(2, [message(30, 42, 2)])
+      await act(async () => app.jobs[0].reject(new Error('cancelled')))
+      await act(async () => app.jobs[1].reject(new Error('cancelled')))
+      expect(app.current.messages.map(item => item.id)).toEqual([30])
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
+  it('only commits the latest conversation during a rapid A → B → C → A sequence', async () => {
+    const app = setup()
+    const session = account('A')
+    try {
+      await app.render(session, 0, undefined, 42)
+      await app.respond(0, [message(10, 42)])
+      await app.render(session, 0, undefined, 43)
+      await app.render(session, 0, undefined, 44)
+      await app.render(session, 0, undefined, 42)
+      expect(app.current.messages.map(item => item.id)).toEqual([10])
+      expect(app.request.mock.calls[1][1]?.signal?.aborted).toBe(true)
+      expect(app.request.mock.calls[2][1]?.signal?.aborted).toBe(true)
+      await app.respond(3, [message(11, 42)])
+      await app.respond(2, [message(99, 44)])
+      await act(async () => app.jobs[1].reject(new Error('old failure')))
+      expect(app.current.messages.map(item => item.id)).toEqual([11])
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
+  it('keeps successfully loaded history if the read receipt fails', async () => {
+    const app = setup()
+    try {
+      app.tabRef.current = 'chat'
+      await app.render(account('A'))
+      await app.respond(0, [message(10)])
+      expect(app.jobs).toHaveLength(2)
+      await act(async () => app.jobs[1].reject(new Error('receipt failed')))
+      expect(app.current.messages.map(item => item.id)).toEqual([10])
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
   it('keeps the unread boundary for the visit even after reconnect returns zero', async () => {
     const app = setup()
     const session = account('A')
