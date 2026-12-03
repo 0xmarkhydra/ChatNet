@@ -626,7 +626,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "post not found")
 		return
 	}
-	attachments, err := mediax.ValidateAttachments(r.Context(), s.storage, "feed", claims.UserID, body.Attachments, 1)
+	attachments, err := mediax.ValidateAttachments(r.Context(), s.storage, "feed", claims.UserID, body.Attachments, mediax.MaxFeedAttachments)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return

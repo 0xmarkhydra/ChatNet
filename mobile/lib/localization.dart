@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-03.1';
+const uiBundleVersion = '2026-12-03.profile-search';
 
 const uiSourceMessages = <String, String>{
   'nav.chat': 'Tin nhắn',
@@ -43,6 +43,13 @@ const uiSourceMessages = <String, String>{
   'common.auto': 'Tự động',
   'common.loading': 'Đang tải...',
   'common.test': 'Test',
+  'profile.editProfile': 'Chỉnh sửa trang cá nhân',
+  'profile.posts': 'Bài viết',
+  'profile.photos': 'Ảnh',
+  'profile.videos': 'Video',
+  'profile.details': 'Chi tiết',
+  'profile.allFriends': 'Xem tất cả bạn bè',
+  'profile.qr': 'QR của tôi',
   'profile.tagline': 'Understand. Connect. Together.',
   'profile.eyebrow': 'Không gian của bạn',
   'profile.description': 'Hồ sơ, ngôn ngữ và quyền riêng tư.',
@@ -129,6 +136,13 @@ const demoEnglishBundle = <String, String>{
   'common.loading': 'Loading...',
   'common.test': 'Test',
   'profile.tagline': 'Understand. Connect. Together.',
+  'profile.editProfile': 'Edit profile',
+  'profile.posts': 'Posts',
+  'profile.photos': 'Photos',
+  'profile.videos': 'Videos',
+  'profile.details': 'Details',
+  'profile.allFriends': 'See all friends',
+  'profile.qr': 'My QR code',
   'profile.eyebrow': 'Your space',
   'profile.description': 'Profile, languages and privacy.',
   'profile.addCover': 'Add cover photo',

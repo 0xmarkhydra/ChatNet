@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
-import 'theme.dart';
-import 'widgets.dart';
+import 'features/profile/profile.dart';
 import 'localization.dart';
 import 'presentation/mobile_header_search.dart';
+import 'theme.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 
 /// Visitor page shared by post, comment, and story author actions.
@@ -184,13 +184,6 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
         : widget.username;
     final relation = _relation;
     final resolvedUsername = person?['username']?.toString() ?? widget.username;
-    final coverUrl = person?['coverSet'] == true
-        ? profileAssetUrl(
-            resolvedUsername,
-            'cover',
-            version: person?['updatedAt'],
-          )
-        : null;
     final media = [
       for (final post in visiblePosts)
         for (final item in objects(post['attachments']))
@@ -249,147 +242,66 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
           : ListView(
               key: const ValueKey('visitor-profile-content'),
               children: [
-                Container(
-                  color: Colors.white,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                ProfileMasthead(
+                  displayName: name,
+                  online: person?['online'] == true,
+                  username: resolvedUsername,
+                  fetchProfileImage: !widget.api.isDemo,
+                  coverUrl:
+                      person?['coverUrl']?.toString() ??
+                      (person?['coverSet'] == true
+                          ? profileAssetUrl(
+                              resolvedUsername,
+                              'cover',
+                              version: person?['updatedAt'],
+                            )
+                          : null),
+                  avatarUrl:
+                      person?['avatarUrl']?.toString() ??
+                      (person?['avatarSet'] == true
+                          ? profileAssetUrl(
+                              resolvedUsername,
+                              'avatar',
+                              version: person?['updatedAt'],
+                            )
+                          : null),
+                  bio: person?['bio']?.toString() ?? '',
+                  city: person?['city']?.toString() ?? '',
+                  friendCount:
+                      person?['friendCount'] is num &&
+                          (person!['friendCount'] as num) > 0
+                      ? "${person['friendCount']} ${tr(context, 'nav.contacts')}"
+                      : null,
+                  actions: Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
                     children: [
-                      Stack(
-                        alignment: Alignment.topCenter,
-                        children: [
-                          SizedBox(
-                            height: 250,
-                            width: double.infinity,
-                            child: DecoratedBox(
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  colors: [
-                                    Color(0xFF2870F5),
-                                    Color(0xFF8156F0),
-                                  ],
-                                ),
-                              ),
-                              child: coverUrl == null
-                                  ? null
-                                  : FeedAttachmentImage(
-                                      attachment: {'url': coverUrl},
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) =>
-                                          const SizedBox.shrink(),
-                                    ),
-                            ),
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 222),
-                            child: Container(
-                              height: 92,
-                              width: double.infinity,
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                borderRadius: BorderRadius.vertical(
-                                  top: Radius.circular(28),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            top: 134,
-                            child: Container(
-                              key: const ValueKey('visitor-profile-avatar'),
-                              height: 180,
-                              width: 180,
-                              padding: const EdgeInsets.all(5),
-                              decoration: const BoxDecoration(
-                                color: Colors.white,
-                                shape: BoxShape.circle,
-                              ),
-                              child: UserAvatar(
-                                name: name,
-                                username: resolvedUsername,
-                                size: 170,
-                                circular: true,
-                                online: person?['online'] == true,
-                                fetchProfileImage: !widget.api.isDemo,
-                              ),
-                            ),
-                          ),
-                        ],
+                      FilledButton.icon(
+                        onPressed: busy ? null : _message,
+                        icon: const Icon(Icons.chat_bubble_outline_rounded),
+                        label: const Text('Nhắn tin'),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Text(
-                              name,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: socoNavy,
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            Text(
-                              '@$resolvedUsername',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(color: socoMuted),
-                            ),
-                            if (person?['bio']?.toString().isNotEmpty == true)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 9),
-                                child: Text(
-                                  person!['bio'].toString(),
-                                  textAlign: TextAlign.center,
-                                ),
-                              ),
-                            if ((person?['friendCount'] as num? ?? 0) > 0)
-                              Text(
-                                '${person!['friendCount']} người bạn',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                            const SizedBox(height: 14),
-                            Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                FilledButton.icon(
-                                  onPressed: busy ? null : _message,
-                                  icon: const Icon(
-                                    Icons.chat_bubble_outline_rounded,
-                                  ),
-                                  label: const Text('Nhắn tin'),
-                                ),
-                                if (resolvedUsername !=
-                                    widget.api.user['username'])
-                                  OutlinedButton.icon(
-                                    onPressed:
-                                        busy ||
-                                            (relation == 'none' &&
-                                                person?['allowFriendRequests'] ==
-                                                    false)
-                                        ? null
-                                        : _friendAction,
-                                    icon: Icon(
-                                      relation == 'accepted'
-                                          ? Icons.person_remove_alt_1_outlined
-                                          : Icons.person_add_alt_1_outlined,
-                                    ),
-                                    label: Text(switch (relation) {
-                                      'accepted' => 'Hủy kết bạn',
-                                      'incoming' => 'Chấp nhận kết bạn',
-                                      'outgoing' => 'Hủy lời mời',
-                                      _ => 'Kết bạn',
-                                    }),
-                                  ),
-                              ],
-                            ),
-                          ],
+                      if (resolvedUsername != widget.api.user['username'])
+                        OutlinedButton.icon(
+                          onPressed:
+                              busy ||
+                                  (relation == 'none' &&
+                                      person?['allowFriendRequests'] == false)
+                              ? null
+                              : _friendAction,
+                          icon: Icon(
+                            relation == 'accepted'
+                                ? Icons.person_remove_alt_1_outlined
+                                : Icons.person_add_alt_1_outlined,
+                          ),
+                          label: Text(switch (relation) {
+                            'accepted' => 'Hủy kết bạn',
+                            'incoming' => 'Chấp nhận kết bạn',
+                            'outgoing' => 'Hủy lời mời',
+                            _ => 'Kết bạn',
+                          }),
                         ),
-                      ),
                     ],
                   ),
                 ),

@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createUiTranslator, UiLocaleContext } from '@/shared/i18n/locale'
 import { CommentComposerTarget } from './commentComposerTarget'
 import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
@@ -467,4 +468,103 @@ it('uses the post owner and selected reply author in the comment placeholder', (
     render(null)
     expect(container.querySelector('textarea')?.placeholder).toBe('Bình luận cho Alice Nguyen...')
   } finally { act(() => root.unmount()) }
+})
+it('opens a URL-neutral image reply composer and keeps multiple uploaded images as a removable carousel', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('IntersectionObserver', class { observe() {} disconnect() {} })
+  const host = document.createElement('div')
+  document.body.appendChild(host)
+  const root = createRoot(host)
+  const upload = vi.fn(async (file: File) => [{
+    storageRef: file.name, name: file.name, kind: 'image' as const,
+    contentType: 'image/png', sizeBytes: file.size, url: 'https://example.invalid/' + file.name,
+  }])
+  const submit = vi.fn(async (_content: string, _parentId?: number, _attachments?: Array<{ storageRef: string }>) => [])
+  const before = window.location.href
+  function Fixture() {
+    const [editor, setEditor] = useState<DiscussionDraft>({ replyTo: null, drafts: {} })
+    return <FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page"
+      comments={[]} editor={editor} updateEditor={setEditor} uploadCommentMedia={upload} postAuthor="alice" postAuthorDisplayName="Alice" postContent="Original post content"
+      submit={submit} onEdit={async () => {}} onDelete={async () => {}}
+      onReport={async () => {}} onAuthorOpen={() => {}} />
+  }
+  try {
+    const render = (locale: string) => act(async () => root.render(
+      <UiLocaleContext.Provider value={{ locale }}><Fixture /></UiLocaleContext.Provider>,
+    ))
+    await render('vi')
+    const open = [...host.querySelectorAll<HTMLButtonElement>('[data-slot="comment-composer-tools"] > button')].at(-1)
+    expect(open).not.toBeNull()
+    const picker = host.querySelector<HTMLInputElement>('[data-slot="reply-composer-file-input"]')
+    expect(picker?.multiple).toBe(true)
+    const chooseFiles = vi.spyOn(picker!, 'click')
+    await act(async () => open?.click())
+    expect(chooseFiles).toHaveBeenCalledOnce()
+    const modal = document.querySelector<HTMLElement>('[data-slot="feed-reply-composer-modal"]')
+    expect(modal).not.toBeNull()
+    expect(modal?.textContent).toContain('Original post content')
+    expect(window.location.href).toBe(before)
+    const one = new File(['first'], 'one.png', { type: 'image/png' })
+    const two = new File(['second'], 'two.png', { type: 'image/png' })
+    expect(document.activeElement).toBe(modal?.querySelector('header button'))
+    async function selectImages(files: File[]) {
+      Object.defineProperty(picker, 'files', { configurable: true, value: files })
+      await act(async () => picker?.dispatchEvent(new Event('change', { bubbles: true })))
+    }
+    await selectImages(Array.from({ length: 13 }, () => one))
+    expect(upload).not.toHaveBeenCalled()
+    for (const locale of ['en', 'zh', 'ja', 'ko', 'vi']) {
+      await render(locale)
+      await selectImages(Array.from({ length: 13 }, () => one))
+      expect(modal?.querySelector('[role="alert"]')?.textContent)
+        .toBe(createUiTranslator(locale)('feed.commentMediaInvalid', { count: 12 }))
+    }
+    await selectImages([one, two])
+    expect(upload).toHaveBeenCalledTimes(2)
+    expect(modal?.querySelectorAll('[data-slot="post-media-carousel"] [data-attachment-index]')).toHaveLength(2)
+    const firstSlide = modal?.querySelector('[data-attachment-index="0"]')
+    const remove = firstSlide?.querySelector<HTMLButtonElement>('button:last-child')
+    expect(remove).not.toBeNull()
+    await act(async () => remove?.click())
+    expect(modal?.querySelectorAll('[data-slot="post-media-carousel"] [data-attachment-index]')).toHaveLength(1)
+    expect(modal?.querySelector('img[alt="two.png"]')).not.toBeNull()
+    const textarea = modal?.querySelector<HTMLTextAreaElement>('textarea')
+    expect(textarea).not.toBeNull()
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Ảnh kèm văn bản')
+      textarea?.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const send = modal?.querySelector<HTMLButtonElement>('footer button')
+    expect(send?.textContent?.trim()).toBe('Gửi')
+    await act(async () => send?.click())
+    expect(submit).toHaveBeenCalledOnce()
+    expect(submit.mock.calls[0]?.[0]).toBe('Ảnh kèm văn bản')
+    expect(submit.mock.calls[0]?.[2]).toEqual([expect.objectContaining({ storageRef: 'two.png' })])
+    expect(document.querySelector('[data-slot="feed-reply-composer-modal"]')).toBeNull()
+    expect(window.location.href).toBe(before)
+    await vi.waitFor(() => expect(document.activeElement).toBe(open))
+
+    let finishUpload: (() => void) | undefined
+    upload.mockImplementationOnce(file => new Promise(resolve => {
+      finishUpload = () => resolve([{
+        storageRef: file.name, name: file.name, kind: 'image',
+        contentType: 'image/png', sizeBytes: file.size, url: 'https://example.invalid/' + file.name,
+      }])
+    }))
+    await act(async () => open?.click())
+    await selectImages([one])
+    const pendingModal = document.querySelector('[data-slot="feed-reply-composer-modal"]')
+    await act(async () => pendingModal?.querySelector<HTMLButtonElement>('header button')?.click())
+    const confirm = document.querySelector('[role="alertdialog"]')
+    expect(confirm).not.toBeNull()
+    await act(async () => confirm?.querySelectorAll('button')[1]?.click())
+    expect(document.querySelector('[data-slot="feed-reply-composer-modal"]')).toBeNull()
+    await act(async () => open?.click())
+    await act(async () => finishUpload?.())
+    expect(finishUpload).toBeTypeOf('function')
+    expect(document.querySelector('img[alt="one.png"]')).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+  }
 })

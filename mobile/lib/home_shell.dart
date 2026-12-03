@@ -383,6 +383,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             settingsRequest: profileSettingsRequest,
             query: tab == SocoTab.profile ? search : '',
             onSearchScopeChanged: _resetSearchScope,
+            onSearchRequested: compact ? _openMobileSearch : null,
+            headerSearch: compact && tab == SocoTab.profile && _mobileSearchOpen
+                ? _expandedHeaderSearch()
+                : null,
             onLogout: widget.onLogout,
             onConnect: _connectProfile,
             onLocaleChanged: widget.onLocaleChanged,
@@ -874,7 +878,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     children: [
                       Column(
                         children: [
-                          if (_showsHeader && !(compact && tab == SocoTab.chat))
+                          if (_showsHeader &&
+                              !(compact &&
+                                  (tab == SocoTab.chat ||
+                                      tab == SocoTab.profile)))
                             AnimatedContainer(
                               key: const ValueKey('mobile-header-slot'),
                               duration: chromeDuration,

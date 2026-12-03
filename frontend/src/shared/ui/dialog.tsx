@@ -9,12 +9,12 @@ const DialogTrigger = DialogPrimitive.Trigger;
 const DialogClose = DialogPrimitive.Close;
 
 function DialogContent({
-  className, children, showCloseButton = true, ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean }) {
+  className, children, showCloseButton = true, portalContainer, ...props
+}: React.ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean; portalContainer?: HTMLElement | null }) {
   const trUi = useUiTranslation()
 
   return (
-    <DialogPrimitive.Portal>
+    <DialogPrimitive.Portal container={portalContainer ?? undefined}>
       <DialogPrimitive.Overlay
         data-slot="dialog-overlay"
         className="fixed inset-0 z-(--soco-z-overlay) bg-black/50"
