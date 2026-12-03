@@ -24,7 +24,7 @@ describe('Feed route and scroll lifecycle', () => {
           ? Number(path.slice('/feed/post/'.length)) : null,
         setActivePostId: setPost,
       })
-      return <><div ref={ref} data-testid="feed-scroll" />
+      return <>{tab === 'feed' && !pathname.startsWith('/feed/post/') && !new URLSearchParams(search).has('post') && <div ref={ref} data-testid="feed-scroll" />}
         <span>{post ?? 'none'}|{scrolled ? 'scrolled' : 'top'}</span></>
     }
     const draw = async (query: string, pathname: string, search: string, tab?: 'feed' | 'chat') => {
@@ -32,15 +32,21 @@ describe('Feed route and scroll lifecycle', () => {
     }
     try {
       await draw('', '/feed', '?post=12')
-      expect(host.textContent).toContain('12|top')
+      expect(host.textContent).toContain('12|scrolled')
+      await draw('', '/feed', '')
       const scroll = host.querySelector<HTMLDivElement>('[data-testid="feed-scroll"]')!
       scroll.scrollTop = 65
+      scroll.dispatchEvent(new Event('scroll'))
+      // The outgoing route can clamp the scroll position during its commit.
+      scroll.scrollTop = 63
       await draw('', '/feed/post/24', '')
       expect(host.textContent).toContain('24|top')
-      expect(scroll.scrollTop).toBe(65)
+      expect(host.querySelector('[data-testid="feed-scroll"]')).toBeNull()
+      await draw('', '/feed', '')
+      expect(host.querySelector<HTMLDivElement>('[data-testid="feed-scroll"]')!.scrollTop).toBe(65)
       await draw('another keyword', '/feed', '')
       expect(host.textContent).toContain('none|top')
-      expect(scroll.scrollTop).toBe(0)
+      expect(host.querySelector<HTMLDivElement>('[data-testid="feed-scroll"]')!.scrollTop).toBe(0)
       await draw('another keyword', '/chat', '')
       expect(host.textContent).toContain('none|top')
     } finally {

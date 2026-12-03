@@ -18,10 +18,10 @@ export function usePostDetailNavigation({
     const params = new URLSearchParams((location.pathname === "/" || location.pathname === "/feed") ? location.search : "");
     params.delete("post");
     params.delete("tab");
-    navigate({ pathname: feedPostPath(id, username ?? resolveAuthor?.(id)), search: params.size ? "?" + params : "" }, { state: { threadReturnTo: location.pathname + location.search + location.hash } });
+    navigate({ pathname: feedPostPath(id, username ?? resolveAuthor?.(id)), search: params.size ? "?" + params : "" }, { state: { threadReturnTo: new URLSearchParams(location.search).has('post') ? undefined : location.pathname + location.search + location.hash, threadPushed: !new URLSearchParams(location.search).has('post') } });
   }
 
-  function closeFeedPostDetails() {
+  function closeDetails(mode: 'back' | 'replace') {
     setActivePostId(null);
     const params = new URLSearchParams(location.search);
     params.delete("post");
@@ -29,11 +29,14 @@ export function usePostDetailNavigation({
     const isPostPath = feedPostIdFromPath(location.pathname) !== null;
     if (isPostPath && params.get("ref") === "share") params.delete("ref");
     if (isPostPath || new URLSearchParams(location.search).has("post")) {
-      const returnTo = `/${params.size ? `?${params}` : ""}${location.hash}`;
-      navigate(returnTo, { replace: true, state: location.state });
+      const source = location.state?.threadReturnTo;
+      const validSource = typeof source === 'string' && source.startsWith('/') && !source.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(source);
+      const returnTo = validSource ? source : `/${params.size ? `?${params}` : ""}${location.hash}`;
+      if (mode === 'back' && validSource && location.state?.threadPushed === true) navigate(-1);
+      else navigate(returnTo, { replace: true });
       return returnTo;
     }
   }
 
-  return { closeFeedPostDetails, openFeedPostDetails };
+  return { closeFeedPostDetails: () => closeDetails('back'), replaceFeedPostDetails: () => closeDetails('replace'), openFeedPostDetails };
 }

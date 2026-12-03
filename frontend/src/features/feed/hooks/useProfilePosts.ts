@@ -2,6 +2,7 @@ import type { Dispatch, RefObject, SetStateAction } from "react";
 import { useApi } from "../../../shared/context/ApiContext";
 import { useSession } from "../../../shared/context/SessionContext";
 import { mergeById } from "../../../shared/utils/optimistic";
+import { appendUniquePosts } from "../utils/feedRequestState";
 import { listMyPosts } from "../api/posts";
 import { FEED_PAGE_SIZE, type Post } from "../types";
 
@@ -69,9 +70,9 @@ export function useProfilePosts({
         setProfilePosts((current) =>
           more
             ? data.reduce((items, post) => mergeById(items, post), current)
-            : data,
+            : force ? data : appendUniquePosts(data, current),
         );
-        setProfileHasMore(data.length === FEED_PAGE_SIZE);
+        if (more || force || profilePosts.length <= FEED_PAGE_SIZE) setProfileHasMore(data.length === FEED_PAGE_SIZE);
       } catch (error) {
         if (
           sessionRef.current?.sessionId === sessionId &&

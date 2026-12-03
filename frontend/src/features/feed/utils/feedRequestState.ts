@@ -27,3 +27,9 @@ export function collapseQuickReposts(items: Post[]): Post[] {
     return true
   })
 }
+/** Refresh known items in place; defer newly arrived items while the reader is away from the top. */
+export function mergeRefreshedPosts(current: Post[], incoming: Post[], preserveOrder: boolean): Post[] {
+  if (!preserveOrder || current.length === 0) return appendUniquePosts(incoming, current)
+  const updates = new Map(incoming.map(post => [post.id, post]))
+  return current.map(post => updates.get(post.id) ?? post)
+}
