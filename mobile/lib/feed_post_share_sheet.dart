@@ -45,7 +45,10 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
     final target = widget.post['repostKind'] == 'quick' && original is Map
         ? (original['id'] as num).toInt()
         : id;
-    return postShareUri(target);
+    final author = widget.post['repostKind'] == 'quick' && original is Map
+        ? original['author']
+        : widget.post['author'];
+    return postShareUri(target, username: author is String ? author : null);
   }
 
   @override
