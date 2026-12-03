@@ -33,6 +33,8 @@ class ProfileScreen extends ConsumerStatefulWidget {
     this.onOpenPost,
     this.onOpenContacts,
     this.onOpenConversation,
+    this.query = '',
+    this.onSearchScopeChanged,
   });
 
   final Api api;
@@ -46,6 +48,8 @@ class ProfileScreen extends ConsumerStatefulWidget {
   final ValueChanged<int>? onOpenPost;
   final VoidCallback? onOpenContacts;
   final ValueChanged<Json>? onOpenConversation;
+  final String query;
+  final VoidCallback? onSearchScopeChanged;
 
   @override
   ConsumerState<ProfileScreen> createState() => _ProfileScreenState();
@@ -192,7 +196,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           schoolController.text.trim() !=
               (profile!['school']?.toString() ?? ''));
 
+  void _changeSection(String next) {
+    if (section == next) return;
+    widget.onSearchScopeChanged?.call();
+    setState(() => section = next);
+  }
+
   void _openEditor() {
+    widget.onSearchScopeChanged?.call();
     _resetProfileDraft();
     setState(() {
       editorReturn = section;
@@ -223,6 +234,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (!mounted || discard != true) return;
     }
     if (!mounted) return;
+    widget.onSearchScopeChanged?.call();
     setState(() {
       if (section == 'editor') {
         _resetProfileDraft();
@@ -611,7 +623,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     IconButton(
                                       tooltip: tr(context, 'profile.settings'),
                                       onPressed: () =>
-                                          setState(() => section = 'settings'),
+                                          _changeSection('settings'),
                                       icon: const Icon(
                                         Icons.menu_rounded,
                                         color: Colors.white,
@@ -635,7 +647,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ),
                                       tooltip: tr(context, 'profile.settings'),
                                       onPressed: () =>
-                                          setState(() => section = 'settings'),
+                                          _changeSection('settings'),
                                       icon: const Icon(
                                         Icons.more_horiz_rounded,
                                         color: Colors.white,
@@ -840,6 +852,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ProfileTimeline(
                       key: ValueKey('timeline-$section'),
                       savedOnly: section == 'saved',
+                      query: widget.query,
+                      onSearchScopeChanged: widget.onSearchScopeChanged,
                       api: widget.api,
                       refreshRequest: widget.refreshRequest,
                       username: username,
@@ -855,7 +869,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       onViewFriend: _openVisitor,
                       friends: friends,
                       onEditProfile: _openEditor,
-                      onSettings: () => setState(() => section = 'settings'),
+                      onSettings: () => _changeSection('settings'),
                       onCreateStory: _createStory,
                       highlights: section == 'overview'
                           ? ProfileExtras(
@@ -1090,48 +1104,53 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     _card(
                       Column(
                         children: [
-                          ListTile(
-                            key: const ValueKey('profile-settings-edit'),
-                            leading: const Icon(Icons.edit_outlined),
-                            title: const Text('Chỉnh sửa trang cá nhân'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: _openEditor,
-                          ),
-                          const Divider(),
-                          ListTile(
-                            key: const ValueKey('profile-settings-qr'),
-                            leading: const Icon(Icons.qr_code_2),
-                            title: const Text('Mã QR trang cá nhân'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: _showQr,
-                          ),
-                          const Divider(),
-                          ListTile(
-                            key: const ValueKey('profile-settings-privacy'),
-                            leading: const Icon(Icons.shield_outlined),
-                            title: const Text('Quyền hiển thị'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => setState(() => section = 'privacy'),
-                          ),
-                          const Divider(),
-                          ListTile(
-                            key: const ValueKey('profile-settings-blocked'),
-                            leading: const Icon(Icons.person_off_outlined),
-                            title: const Text('Người dùng đã chặn'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () {
-                              setState(() => section = 'blocked');
-                              unawaited(_loadBlocked());
-                            },
-                          ),
-                          const Divider(),
-                          ListTile(
-                            key: const ValueKey('profile-settings-saved'),
-                            leading: const Icon(Icons.bookmark_outline),
-                            title: const Text('Bài viết đã lưu'),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () => setState(() => section = 'saved'),
-                          ),
+                          if (_matchesSetting('Chỉnh sửa trang cá nhân'))
+                            ListTile(
+                              key: const ValueKey('profile-settings-edit'),
+                              leading: const Icon(Icons.edit_outlined),
+                              title: const Text('Chỉnh sửa trang cá nhân'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: _openEditor,
+                            ),
+                          if (widget.query.trim().isEmpty) const Divider(),
+                          if (_matchesSetting('Mã QR trang cá nhân'))
+                            ListTile(
+                              key: const ValueKey('profile-settings-qr'),
+                              leading: const Icon(Icons.qr_code_2),
+                              title: const Text('Mã QR trang cá nhân'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: _showQr,
+                            ),
+                          if (widget.query.trim().isEmpty) const Divider(),
+                          if (_matchesSetting('Quyền hiển thị'))
+                            ListTile(
+                              key: const ValueKey('profile-settings-privacy'),
+                              leading: const Icon(Icons.shield_outlined),
+                              title: const Text('Quyền hiển thị'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _changeSection('privacy'),
+                            ),
+                          if (widget.query.trim().isEmpty) const Divider(),
+                          if (_matchesSetting('Người dùng đã chặn'))
+                            ListTile(
+                              key: const ValueKey('profile-settings-blocked'),
+                              leading: const Icon(Icons.person_off_outlined),
+                              title: const Text('Người dùng đã chặn'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () {
+                                _changeSection('blocked');
+                                unawaited(_loadBlocked());
+                              },
+                            ),
+                          if (widget.query.trim().isEmpty) const Divider(),
+                          if (_matchesSetting('Bài viết đã lưu'))
+                            ListTile(
+                              key: const ValueKey('profile-settings-saved'),
+                              leading: const Icon(Icons.bookmark_outline),
+                              title: const Text('Bài viết đã lưu'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => _changeSection('saved'),
+                            ),
                         ],
                       ),
                     ),
@@ -1149,7 +1168,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               blockedError.isEmpty &&
                               blockedUsers.isEmpty)
                             const Text('Chưa chặn người dùng nào.'),
-                          for (final person in blockedUsers)
+                          for (final person in blockedUsers.where(
+                            (person) =>
+                                "${person['displayName'] ?? ''} ${person['username'] ?? ''}"
+                                    .toLowerCase()
+                                    .contains(
+                                      widget.query.trim().toLowerCase(),
+                                    ),
+                          ))
                             ListTile(
                               leading: UserAvatar(
                                 name:
@@ -1245,7 +1271,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 'Ẩn sự hiện diện của bạn trong danh sách.',
                               ),
                             ])
-                              if (privacy![setting.$1] is bool)
+                              if (privacy![setting.$1] is bool &&
+                                  _matchesSetting(
+                                    '${setting.$2} ${setting.$3}',
+                                  ))
                                 SwitchListTile.adaptive(
                                   key: ValueKey('privacy-${setting.$1}'),
                                   contentPadding: EdgeInsets.zero,
@@ -1275,90 +1304,104 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     _card(
                       Column(
                         children: [
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(tr(context, 'profile.autoTranslate')),
-                            subtitle: Text(
-                              tr(context, 'profile.autoTranslateHint'),
-                            ),
-                            value: preferences['autoTranslate'] == true,
-                            onChanged: preferencesBusy
-                                ? null
-                                : (value) =>
-                                      _savePreferences(autoTranslate: value),
-                          ),
-                          const Divider(),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.translate_rounded),
-                            title: Text(
-                              tr(context, 'profile.translationLanguage'),
-                            ),
-                            subtitle: Text(
-                              languageName(
-                                preferences['targetLanguage']?.toString(),
+                          if (_matchesSetting(
+                            tr(context, 'profile.autoTranslate'),
+                          ))
+                            SwitchListTile(
+                              contentPadding: EdgeInsets.zero,
+                              title: Text(tr(context, 'profile.autoTranslate')),
+                              subtitle: Text(
+                                tr(context, 'profile.autoTranslateHint'),
                               ),
+                              value: preferences['autoTranslate'] == true,
+                              onChanged: preferencesBusy
+                                  ? null
+                                  : (value) =>
+                                        _savePreferences(autoTranslate: value),
                             ),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () async {
-                              final target = await showLanguagePicker(
-                                context,
-                                selected:
-                                    preferences['targetLanguage']?.toString() ??
-                                    'vi',
-                                title: tr(
-                                  context,
-                                  'profile.translationLanguage',
+                          if (widget.query.trim().isEmpty) const Divider(),
+                          if (_matchesSetting(
+                            tr(context, 'profile.translationLanguage'),
+                          ))
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.translate_rounded),
+                              title: Text(
+                                tr(context, 'profile.translationLanguage'),
+                              ),
+                              subtitle: Text(
+                                languageName(
+                                  preferences['targetLanguage']?.toString(),
                                 ),
-                              );
-                              if (target != null) {
-                                _savePreferences(target: target);
-                              }
-                            },
-                          ),
-                          const Divider(),
-                          ListTile(
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(Icons.language_rounded),
-                            title: Text(tr(context, 'profile.appLanguage')),
-                            subtitle: Text(
-                              languageName(
-                                preferences['appLocale']?.toString(),
                               ),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () async {
+                                final target = await showLanguagePicker(
+                                  context,
+                                  selected:
+                                      preferences['targetLanguage']
+                                          ?.toString() ??
+                                      'vi',
+                                  title: tr(
+                                    context,
+                                    'profile.translationLanguage',
+                                  ),
+                                );
+                                if (target != null) {
+                                  _savePreferences(target: target);
+                                }
+                              },
                             ),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: () async {
-                              final locale = await showLanguagePicker(
-                                context,
-                                selected:
-                                    preferences['appLocale']?.toString() ??
-                                    'auto',
-                                title: tr(context, 'locale.title'),
-                                allowAuto: true,
-                              );
-                              if (locale != null) {
-                                _savePreferences(appLocale: locale);
-                              }
-                            },
-                          ),
-                          const Divider(),
-                          ListTile(
-                            key: const ValueKey('profile-notifications'),
-                            contentPadding: EdgeInsets.zero,
-                            leading: const Icon(
-                              Icons.notifications_none_rounded,
+                          if (widget.query.trim().isEmpty) const Divider(),
+                          if (_matchesSetting(
+                            tr(context, 'profile.appLanguage'),
+                          ))
+                            ListTile(
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(Icons.language_rounded),
+                              title: Text(tr(context, 'profile.appLanguage')),
+                              subtitle: Text(
+                                languageName(
+                                  preferences['appLocale']?.toString(),
+                                ),
+                              ),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: () async {
+                                final locale = await showLanguagePicker(
+                                  context,
+                                  selected:
+                                      preferences['appLocale']?.toString() ??
+                                      'auto',
+                                  title: tr(context, 'locale.title'),
+                                  allowAuto: true,
+                                );
+                                if (locale != null) {
+                                  _savePreferences(appLocale: locale);
+                                }
+                              },
                             ),
-                            title: Text(tr(context, 'profile.notifications')),
-                            subtitle: const Text(
-                              'Xem lời mời, tin nhắn và bài viết nhắc đến bạn',
+                          if (widget.query.trim().isEmpty) const Divider(),
+                          if (_matchesSetting(
+                            tr(context, 'profile.notifications'),
+                          ))
+                            ListTile(
+                              key: const ValueKey('profile-notifications'),
+                              contentPadding: EdgeInsets.zero,
+                              leading: const Icon(
+                                Icons.notifications_none_rounded,
+                              ),
+                              title: Text(tr(context, 'profile.notifications')),
+                              subtitle: const Text(
+                                'Xem lời mời, tin nhắn và bài viết nhắc đến bạn',
+                              ),
+                              trailing: const Icon(Icons.chevron_right_rounded),
+                              onTap: widget.onNotifications,
                             ),
-                            trailing: const Icon(Icons.chevron_right_rounded),
-                            onTap: widget.onNotifications,
-                          ),
                         ],
                       ),
                     ),
-                  if (section == 'settings')
+                  if (section == 'settings' &&
+                      _matchesSetting(tr(context, 'profile.logout')))
                     Padding(
                       padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
                       child: OutlinedButton.icon(
@@ -1378,6 +1421,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       ),
     );
   }
+
+  bool _matchesSetting(String label) =>
+      label.toLowerCase().contains(widget.query.trim().toLowerCase());
 
   Widget _label(String text) {
     return Padding(

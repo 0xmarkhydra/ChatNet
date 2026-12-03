@@ -30,6 +30,8 @@ class ProfileTimeline extends StatefulWidget {
     this.onSettings,
     this.onCreateStory,
     this.highlights,
+    this.query = '',
+    this.onSearchScopeChanged,
   });
 
   final Api api;
@@ -49,6 +51,8 @@ class ProfileTimeline extends StatefulWidget {
   final List<Json> friends;
   final VoidCallback? onEditProfile, onSettings, onCreateStory;
   final Widget? highlights;
+  final String query;
+  final VoidCallback? onSearchScopeChanged;
 
   @override
   State<ProfileTimeline> createState() => _ProfileTimelineState();
@@ -116,8 +120,17 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
     }
   }
 
+  List<Json> get visiblePosts => posts
+      .where(
+        (post) =>
+            "${post['content'] ?? ''} ${post['author'] ?? ''} ${post['authorDisplayName'] ?? ''} ${objects(post['attachments']).map((item) => item['name']).join(' ')}"
+                .toLowerCase()
+                .contains(widget.query.trim().toLowerCase()),
+      )
+      .toList();
+
   List<(int, Json)> get media => [
-    for (final post in posts)
+    for (final post in visiblePosts)
       for (final item in objects(post['attachments']))
         if (item['kind'] == tab &&
             (item['url']?.toString().isNotEmpty ?? false))
@@ -159,7 +172,11 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                         ),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
-                      onPressed: () => setState(() => tab = item.$1),
+                      onPressed: () {
+                        if (tab == item.$1) return;
+                        widget.onSearchScopeChanged?.call();
+                        setState(() => tab = item.$1);
+                      },
                       child: Text(item.$2),
                     ),
                   ),
@@ -364,7 +381,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
             if (loading) const Center(child: CircularProgressIndicator()),
             if (error.isNotEmpty)
               Text(error, style: const TextStyle(color: Colors.red)),
-            if (!loading && posts.isEmpty && error.isEmpty)
+            if (!loading && visiblePosts.isEmpty && error.isEmpty)
               Padding(
                 padding: EdgeInsets.symmetric(vertical: 18),
                 child: Text(
@@ -373,7 +390,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                       : 'Bạn chưa có bài viết nào.',
                 ),
               ),
-            for (final post in posts)
+            for (final post in visiblePosts)
               Card(
                 key: ValueKey('profile-post-${post['id']}'),
                 elevation: 0,

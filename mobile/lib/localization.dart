@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-02.2';
+const uiBundleVersion = '2026-12-03.1';
 
 const uiSourceMessages = <String, String>{
   'nav.chat': 'Tin nhắn',
   'nav.contacts': 'Bạn bè',
   'nav.discover': 'Quanh đây',
   'nav.feed': 'Bảng tin',
+  'feed.communities': 'Cộng đồng',
   'feed.createStory': 'Tạo tin',
   'feed.yourStory': 'Tin của bạn',
   'feed.threadPrompt': 'Có gì mới?',
@@ -30,7 +31,8 @@ const uiSourceMessages = <String, String>{
   'inbox.topicCreate': 'Tạo topic',
   'inbox.topicSettings': 'Quản lý nhóm',
   'inbox.topicEmpty': 'Chưa có topic nào',
-  'inbox.topicEmptyHint': 'Tạo topic đầu tiên để tổ chức các cuộc trò chuyện trong nhóm.',
+  'inbox.topicEmptyHint':
+      'Tạo topic đầu tiên để tổ chức các cuộc trò chuyện trong nhóm.',
   'inbox.topicEmptyMember': 'Nhóm chưa có topic bổ sung.',
   'inbox.topicNoResults': 'Không tìm thấy topic phù hợp.',
   'inbox.topicNoMessage': 'Chưa có tin nhắn',
@@ -90,6 +92,7 @@ const demoEnglishBundle = <String, String>{
   'nav.contacts': 'Friends',
   'nav.discover': 'Nearby',
   'nav.feed': 'Feed',
+  'feed.communities': 'Communities',
   'feed.createStory': 'Create story',
   'feed.yourStory': 'Your story',
   'feed.threadPrompt': 'What\'s new?',
@@ -113,7 +116,8 @@ const demoEnglishBundle = <String, String>{
   'inbox.topicCreate': 'Create topic',
   'inbox.topicSettings': 'Manage group',
   'inbox.topicEmpty': 'No topics here yet',
-  'inbox.topicEmptyHint': 'Create the first topic to organize group conversations.',
+  'inbox.topicEmptyHint':
+      'Create the first topic to organize group conversations.',
   'inbox.topicEmptyMember': 'There are no additional topics yet.',
   'inbox.topicNoResults': 'No matching topics.',
   'inbox.topicNoMessage': 'No messages yet',
@@ -181,7 +185,8 @@ class UiTranslations extends InheritedWidget {
   final String locale;
 
   static String localeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ?? 'vi';
+      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ??
+      'vi';
 
   static String text(BuildContext context, String key) {
     return context

@@ -4,6 +4,7 @@ import 'api.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'localization.dart';
+import 'presentation/mobile_header_search.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 
 /// Visitor page shared by post, comment, and story author actions.
@@ -35,6 +36,31 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
   bool busy = false;
   String error = '';
   String tab = 'posts';
+  final _searchController = TextEditingController();
+  final _searchFocus = FocusNode();
+  bool _searchOpen = false;
+
+  void _resetSearch() {
+    _searchFocus.unfocus();
+    _searchController.clear();
+    _searchOpen = false;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _searchFocus.dispose();
+    super.dispose();
+  }
+
+  List<Json> get visiblePosts => posts
+      .where(
+        (post) =>
+            "${post['content'] ?? ''} ${post['author'] ?? ''} ${objects(post['attachments']).map((item) => item['name']).join(' ')}"
+                .toLowerCase()
+                .contains(_searchController.text.trim().toLowerCase()),
+      )
+      .toList();
 
   @override
   void initState() {
@@ -166,7 +192,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
           )
         : null;
     final media = [
-      for (final post in posts)
+      for (final post in visiblePosts)
         for (final item in objects(post['attachments']))
           if (item['kind'] == tab &&
               (item['url']?.toString().isNotEmpty ?? false))
@@ -175,14 +201,37 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Trang cá nhân'),
+        title: _searchOpen
+            ? MobileHeaderSearchField(
+                inputKey: const ValueKey('visitor-header-search'),
+                controller: _searchController,
+                focusNode: _searchFocus,
+                onChanged: (_) => setState(() {}),
+              )
+            : const Text('Trang cá nhân'),
         backgroundColor: Colors.white,
         actions: [
-          IconButton(
-            tooltip: 'Làm mới hồ sơ',
-            onPressed: loading ? null : _load,
-            icon: const Icon(Icons.refresh_rounded),
-          ),
+          if (_searchOpen)
+            MobileSearchAction(
+              back: true,
+              onPressed: () => setState(_resetSearch),
+            )
+          else ...[
+            MobileSearchAction(
+              key: const ValueKey('visitor-search-open'),
+              onPressed: () {
+                setState(() => _searchOpen = true);
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (mounted && _searchOpen) _searchFocus.requestFocus();
+                });
+              },
+            ),
+            IconButton(
+              tooltip: 'Làm mới hồ sơ',
+              onPressed: loading ? null : _load,
+              icon: const Icon(Icons.refresh_rounded),
+            ),
+          ],
         ],
       ),
       body: loading && person == null
@@ -357,7 +406,13 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
                           padding: const EdgeInsets.only(right: 4),
                           child: TextButton(
                             key: ValueKey('visitor-tab-${item.$1}'),
-                            onPressed: () => setState(() => tab = item.$1),
+                            onPressed: () {
+                              if (tab == item.$1) return;
+                              setState(() {
+                                _resetSearch();
+                                tab = item.$1;
+                              });
+                            },
                             style: TextButton.styleFrom(
                               backgroundColor: tab == item.$1
                                   ? const Color(0xFFE2ECFF)
@@ -407,7 +462,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
                     ),
                   ),
                   const Divider(thickness: 6, color: socoCanvas),
-                  for (final post in posts)
+                  for (final post in visiblePosts)
                     InkWell(
                       key: ValueKey('visitor-post-${post['id']}'),
                       onTap: widget.onOpenPost == null
@@ -492,7 +547,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
                         ),
                       ),
                     ),
-                  if (!loading && posts.isEmpty)
+                  if (!loading && visiblePosts.isEmpty)
                     const Padding(
                       padding: EdgeInsets.all(24),
                       child: Center(
