@@ -21,7 +21,9 @@
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Sovo uses your temporary location to find nearby people.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Sovo uses the microphone for voice messages and calls.</string>
+	<string>Sovo uses the microphone for voice messages, calls, and in-person interpretation when you choose to listen.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Sovo recognizes speech only when you explicitly start interpretation.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Sovo uses selected photos and videos in chats, stories, and posts.</string>
 	<key>CFBundlePackageType</key>

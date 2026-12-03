@@ -29,6 +29,7 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
           <Route path="requests" element={<PageRoute page="contacts" />} />
           <Route path="calls" element={<PageRoute page="contacts" />} />
           <Route path="translation" element={<PageRoute page="contacts" />} />
+          <Route path="interpretation" element={<PageRoute page="contacts" />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path=":username/post/:postId" element={<LegacyHomeRedirect />} />

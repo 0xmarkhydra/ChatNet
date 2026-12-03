@@ -8,6 +8,8 @@ import 'presentation/friend_list_presenter.dart';
 import 'presentation/contact_friend_profile_sheet.dart';
 import 'presentation/contact_metadata_editor.dart';
 import 'call_translation_settings_screen.dart';
+import 'features/interpretation/presentation/interpretation_screen.dart';
+import 'localization.dart';
 import 'feed_visitor_profile.dart';
 
 import 'api.dart';
@@ -29,6 +31,7 @@ class ContactsScreen extends ConsumerStatefulWidget {
     this.onShowQr,
     this.onOpenSettings,
     this.newFriendRequest = 0,
+    this.visible = true,
   });
 
   final Api api;
@@ -40,6 +43,7 @@ class ContactsScreen extends ConsumerStatefulWidget {
   final VoidCallback? onShowQr;
   final VoidCallback? onOpenSettings;
   final int newFriendRequest;
+  final bool visible;
 
   @override
   ConsumerState<ContactsScreen> createState() => _ContactsScreenState();
@@ -502,13 +506,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final tabs = const [
+    final tabs = [
       'Bạn bè',
       'Nhóm chat',
       'Lời mời',
       'Cuộc gọi',
       'Khám phá',
       'Dịch AI',
+      tr(context, 'calls.ambientTab'),
     ];
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final incomingCount = requests
@@ -628,6 +633,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               5 => CallTranslationSettingsScreen(
                 api: widget.api,
                 onBack: () => setState(() => contactTab = 3),
+              ),
+              6 => InterpretationScreen(
+                api: widget.api,
+                visible: widget.visible,
               ),
               2 => _buildInvites(),
               1 => _buildGroups(),

@@ -168,6 +168,8 @@ func main() {
 	mux.Handle("POST /api/calls/{id}/translation-consent", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setCallTranslationConsent)))
 	mux.Handle("POST /api/calls/{id}/translation-session", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createCallTranslationSession)))
 	mux.HandleFunc("GET /api/calls/{id}/translation-stream", s.streamCallTranslation)
+	mux.Handle("POST /api/calls/interpretation/session", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createInterpretationSession)))
+	mux.HandleFunc("GET /api/calls/interpretation/stream", s.streamInterpretation)
 	mux.Handle("POST /api/calls/{id}/decline", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.declineCall)))
 	mux.Handle("POST /api/calls/{id}/leave", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.leaveCall)))
 	mux.Handle("POST /api/calls/{id}/end", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.endCall)))

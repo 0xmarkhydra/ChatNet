@@ -3,6 +3,70 @@ import 'package:flutter/material.dart';
 const uiBundleVersion = '2026-12-02.2';
 
 const uiSourceMessages = <String, String>{
+  'calls.ambientAuto': 'Tự động hai chiều',
+  'calls.ambientManual': 'Thủ công',
+  'calls.ambientAutoHint':
+      'Chọn hai ngôn ngữ. Bắt đầu một lần, AI tự dịch lời nói sang ngôn ngữ còn lại.',
+  'calls.ambientAutoStart': 'Bắt đầu phiên dịch',
+  'calls.ambientAutoListening': 'Đang dịch hai chiều',
+  'calls.ambientConnecting': 'Đang kết nối phiên dịch…',
+  'calls.ambientAutoError':
+      'Không kết nối được phiên dịch tự động. Thử lại hoặc chuyển sang Thủ công.',
+  'calls.ambientAutoPrivacy':
+      'Âm thanh micro được truyền trực tiếp đến dịch vụ AI qua máy chủ. Không lưu bản ghi âm trong ChatNet; nhà cung cấp có thể xử lý dữ liệu theo chính sách riêng.',
+  'calls.ambientAutoConsent':
+      'Chỉ bắt đầu khi mọi người đồng ý cho AI nghe và dịch hội thoại.',
+  'calls.ambientPreview': 'Bản dịch tạm',
+  'calls.ambientReady': 'Sẵn sàng phiên dịch',
+  'calls.ambientTranscript': 'Nội dung phiên dịch',
+  'calls.ambientConversationHint':
+      'Hai người nói luân phiên. Chọn lượt nói của bạn hoặc đối phương.',
+  'calls.ambientListenHint':
+      'Lắng nghe liên tục và dịch từng đoạn sang ngôn ngữ đã chọn.',
+  'calls.ambientSameLanguage': 'Hãy chọn hai ngôn ngữ khác nhau.',
+  'calls.ambientNoHistory': 'Chưa có phiên dịch được lưu.',
+  'calls.historyShort': 'Lịch sử',
+  'calls.spokenLanguage': 'Ngôn ngữ nói',
+  'calls.targetLanguage': 'Ngôn ngữ nhận bản dịch',
+  'calls.translating': 'Đang dịch',
+  'calls.dataTransparency': 'Minh bạch về dữ liệu',
+  'calls.listening': 'Đang nghe',
+  'calls.ambientTab': 'Phiên dịch',
+  'calls.ambientTitle': 'Phiên dịch hội thoại bên ngoài',
+  'calls.ambientHint':
+      'Nghe cuộc trò chuyện xung quanh và dịch từng câu qua micro.',
+  'calls.ambientPrivacy':
+      'Chỉ sử dụng khi mọi người đồng ý. Nhận diện giọng nói có thể xử lý âm thanh trực tuyến; văn bản được gửi tới AI và bản dịch có thể được lưu đệm phía máy chủ.',
+  'calls.ambientStart': 'Bắt đầu nghe',
+  'calls.ambientStop': 'Dừng nghe',
+  'calls.ambientEmpty': 'Bản dịch sẽ xuất hiện tại đây khi có lời nói.',
+  'calls.ambientUnsupported':
+      'Thiết bị hoặc trình duyệt chưa hỗ trợ nhận diện giọng nói.',
+  'calls.ambientSpeechError':
+      'Không thể nghe. Kiểm tra quyền micro và thử lại.',
+  'calls.ambientTranslateError': 'Không dịch được đoạn này.',
+  'calls.ambientClear': 'Xóa nội dung',
+  'calls.ambientBusy': 'Đang xử lý các đoạn trước. Vui lòng thử lại sau.',
+  'calls.ambientConversation': 'Hội thoại',
+  'calls.ambientListen': 'Lắng nghe',
+  'calls.ambientYou': 'Bạn',
+  'calls.ambientOther': 'Đối phương',
+  'calls.ambientSwap': 'Đổi ngôn ngữ',
+  'calls.ambientRead': 'Đọc bản dịch',
+  'calls.ambientStopRead': 'Dừng đọc',
+  'calls.ambientFace': 'Đối mặt',
+  'calls.ambientFullscreen': 'Toàn màn hình',
+  'calls.ambientCopied': 'Đã sao chép',
+  'calls.ambientActionError':
+      'Không thực hiện được thao tác. Vui lòng thử lại.',
+  'calls.ambientLocalHistory':
+      'Chỉ lưu văn bản trên thiết bị này khi bạn chọn Lưu. Có thể xóa bất kỳ lúc nào.',
+  'calls.ambientOriginal': 'Nguyên văn',
+  'common.retry': 'Thử lại',
+  'common.saved': 'Đã lưu',
+  'common.copy': 'Sao chép',
+  'common.clear': 'Xóa',
+  'common.download': 'Tải xuống',
   'nav.chat': 'Tin nhắn',
   'nav.contacts': 'Bạn bè',
   'nav.discover': 'Quanh đây',
@@ -30,7 +94,8 @@ const uiSourceMessages = <String, String>{
   'inbox.topicCreate': 'Tạo topic',
   'inbox.topicSettings': 'Quản lý nhóm',
   'inbox.topicEmpty': 'Chưa có topic nào',
-  'inbox.topicEmptyHint': 'Tạo topic đầu tiên để tổ chức các cuộc trò chuyện trong nhóm.',
+  'inbox.topicEmptyHint':
+      'Tạo topic đầu tiên để tổ chức các cuộc trò chuyện trong nhóm.',
   'inbox.topicEmptyMember': 'Nhóm chưa có topic bổ sung.',
   'inbox.topicNoResults': 'Không tìm thấy topic phù hợp.',
   'inbox.topicNoMessage': 'Chưa có tin nhắn',
@@ -86,6 +151,70 @@ const uiSourceMessages = <String, String>{
 };
 
 const demoEnglishBundle = <String, String>{
+  'calls.ambientAuto': 'Auto two-way',
+  'calls.ambientManual': 'Manual',
+  'calls.ambientAutoHint':
+      'Choose two languages. Start once and AI translates speech into the other language.',
+  'calls.ambientAutoStart': 'Start interpreting',
+  'calls.ambientAutoListening': 'Interpreting both ways',
+  'calls.ambientConnecting': 'Connecting interpreter…',
+  'calls.ambientAutoError':
+      'Automatic interpretation unavailable. Try again or switch to Manual.',
+  'calls.ambientAutoPrivacy':
+      'Microphone audio is streamed to the AI provider through the server. ChatNet does not store recordings; the provider may process data under its own policies.',
+  'calls.ambientAutoConsent':
+      'Start only when everyone agrees to AI listening and translation.',
+  'calls.ambientPreview': 'Draft translation',
+  'calls.ambientReady': 'Ready to interpret',
+  'calls.ambientTranscript': 'Live transcript',
+  'calls.ambientConversationHint':
+      'Take turns speaking. Choose your microphone or the other person\'s.',
+  'calls.ambientListenHint':
+      'Listen continuously and translate each phrase into the selected language.',
+  'calls.ambientSameLanguage': 'Choose two different languages.',
+  'calls.ambientNoHistory': 'No saved sessions yet.',
+  'calls.historyShort': 'History',
+  'calls.spokenLanguage': 'Spoken language',
+  'calls.targetLanguage': 'Translation language',
+  'calls.translating': 'Translating',
+  'calls.dataTransparency': 'Data transparency',
+  'calls.listening': 'Listening',
+  'calls.ambientTab': 'Interpretation',
+  'calls.ambientTitle': 'In-person interpretation',
+  'calls.ambientHint':
+      'Listen to conversations around you and translate each phrase through your microphone.',
+  'calls.ambientPrivacy':
+      'Use only with everyone’s consent. Speech recognition may process audio online; text is sent to AI and translations may be cached on the server.',
+  'calls.ambientStart': 'Start listening',
+  'calls.ambientStop': 'Stop listening',
+  'calls.ambientEmpty': 'Translations will appear here when someone speaks.',
+  'calls.ambientUnsupported':
+      'Speech recognition is not supported on this device or browser.',
+  'calls.ambientSpeechError':
+      'Unable to listen. Check microphone permission and try again.',
+  'calls.ambientTranslateError': 'Could not translate this segment.',
+  'calls.ambientClear': 'Clear transcript',
+  'calls.ambientBusy':
+      'Previous segments are still processing. Please try again later.',
+  'calls.ambientConversation': 'Conversation',
+  'calls.ambientListen': 'Listen',
+  'calls.ambientYou': 'You',
+  'calls.ambientOther': 'Other person',
+  'calls.ambientSwap': 'Swap languages',
+  'calls.ambientRead': 'Read translation',
+  'calls.ambientStopRead': 'Stop reading',
+  'calls.ambientFace': 'Face to face',
+  'calls.ambientFullscreen': 'Full screen',
+  'calls.ambientCopied': 'Copied',
+  'calls.ambientActionError': 'Unable to complete the action. Try again.',
+  'calls.ambientLocalHistory':
+      'Text is stored on this device only when you choose Save. You can delete it at any time.',
+  'calls.ambientOriginal': 'Original',
+  'common.retry': 'Try again',
+  'common.saved': 'Saved',
+  'common.copy': 'Copy',
+  'common.clear': 'Delete',
+  'common.download': 'Download',
   'nav.chat': 'Messages',
   'nav.contacts': 'Friends',
   'nav.discover': 'Nearby',
@@ -113,7 +242,8 @@ const demoEnglishBundle = <String, String>{
   'inbox.topicCreate': 'Create topic',
   'inbox.topicSettings': 'Manage group',
   'inbox.topicEmpty': 'No topics here yet',
-  'inbox.topicEmptyHint': 'Create the first topic to organize group conversations.',
+  'inbox.topicEmptyHint':
+      'Create the first topic to organize group conversations.',
   'inbox.topicEmptyMember': 'There are no additional topics yet.',
   'inbox.topicNoResults': 'No matching topics.',
   'inbox.topicNoMessage': 'No messages yet',
@@ -181,7 +311,8 @@ class UiTranslations extends InheritedWidget {
   final String locale;
 
   static String localeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ?? 'vi';
+      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ??
+      'vi';
 
   static String text(BuildContext context, String key) {
     return context

@@ -5,10 +5,11 @@ import { Clock3, Search, UsersRound, X } from 'lucide-react'
 import type { Conversation } from '../../chat'
 import type { FriendConnection } from '../types'
 import { CallCenter } from '../../calls'
+import AmbientInterpretation from '../../calls/components/AmbientInterpretation'
 import ContactCallConversationSection from './ContactCallConversationSection'
 import '../styles/unified-contacts.css'
 
-type Section = 'directory' | 'groups' | 'invitations' | 'overview' | 'calls' | 'translation'
+type Section = 'directory' | 'groups' | 'invitations' | 'overview' | 'calls' | 'translation' | 'interpretation'
 
 type Props = {
   contactsContent: ReactNode
@@ -33,6 +34,7 @@ const navItems = [
   { id: 'calls', title: 'calls.history', label: 'common.ui.call' },
   { id: 'overview', title: 'contacts.discoverFriends', label: 'discover.discover' },
   { id: 'translation', title: 'contacts.callTranslation', label: 'chat.aiTranslation' },
+  { id: 'interpretation', title: 'calls.ambientTitle', label: 'calls.ambientTab' },
 ] as const
 
 const paths: Record<Section, string> = {
@@ -42,6 +44,7 @@ const paths: Record<Section, string> = {
   calls: '/contacts/calls',
   overview: '/contacts/overview',
   translation: '/contacts/translation',
+  interpretation: '/contacts/interpretation',
 }
 
 export function contactsSectionFromPath(pathname: string): Section {
@@ -50,6 +53,7 @@ export function contactsSectionFromPath(pathname: string): Section {
   if (pathname === '/contacts/overview') return 'overview'
   if (pathname === '/contacts/calls') return 'calls'
   if (pathname === '/contacts/translation') return 'translation'
+  if (pathname === '/contacts/interpretation') return 'interpretation'
   return 'directory'
 }
 
@@ -102,7 +106,7 @@ export default function UnifiedContactsPage({
       </nav>
     </div>
     <div className="unified-contacts-main">
-      {!mobileSearch && <header className="unified-contacts-heading">
+      {!mobileSearch && section !== 'interpretation' && <header className="unified-contacts-heading">
         <div><h1>{trUi(active.title)}</h1><p>{isCallSection ? trUi('contacts.callHint') : section === 'groups' ? trUi('contacts.groupHint') : trUi('contacts.directoryHint')}</p></div>
         {section === 'calls' && <span className="unified-contacts-heading-note"><Clock3 size={15} />{trUi("common.recent")}</span>}
       </header>}
@@ -123,7 +127,11 @@ export default function UnifiedContactsPage({
           onDirectoryOpen={() => navigateTo('directory')}
           onNavigate={onNavigate}
           onOpenChat={onOpenChat}
-        /> : section === 'groups' ? <div className="unified-contacts-groups">
+        /> : section === 'interpretation' ? <div className="h-full min-h-0 min-w-0 overflow-hidden bg-background">
+          <div className="h-full min-h-0 min-w-0">
+            <AmbientInterpretation key={token} request={request} initialTarget={targetLanguage} accountId={userId} />
+          </div>
+        </div> : section === 'groups' ? <div className="unified-contacts-groups">
           {!mobileSearch && <label className="unified-contacts-group-search">
             <Search size={18} aria-hidden="true" />
             <input value={groupQuery} onChange={event => setGroupQuery(event.target.value)}
