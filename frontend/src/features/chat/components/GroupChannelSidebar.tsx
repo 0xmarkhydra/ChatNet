@@ -104,7 +104,7 @@ export default function GroupChannelSidebar({
       aria-label={trUi("chat.channels")}>
       <div className="desktop-topic-header">{header}</div>
       {headerTarget && createPortal(header, headerTarget)}
-      {(searchOpen || headerQuery !== undefined) && <div className="group-channel-sidebar-topbar">
+      {headerQuery === undefined && <div className="group-channel-sidebar-topbar">
         <label className="group-channel-sidebar-search">
           <Search size={17} aria-hidden="true" />
           <input autoFocus={searchOpen} type="search" aria-label={trUi("common.ui.findChannel")} placeholder={trUi("common.ui.findChannelPlaceholder")}

@@ -1,4 +1,6 @@
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useMemo, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useLatest } from "../../../shared/hooks/useLatest";
+import { createCommentMutationQueue } from "../utils/commentMutationQueue";
 import { useApi } from "../../../shared/context/ApiContext";
 import { useNotice } from "../../../shared/context/NoticeContext";
 import { useSession } from "../../../shared/context/SessionContext";
@@ -6,6 +8,7 @@ import { changeComment, changeCommentLike, reportComment, submitComment } from "
 import type { FeedComment } from "../components/FeedDiscussion";
 import type { MediaAttachment } from "../../../shared/utils/media";
 import type { Post } from "../types";
+import { patchPostCaches, patchPostComments } from "../utils/postCacheMutation";
 
 export type UsePostCommentsDeps = {
   actionLocks: RefObject<Set<string>>;
@@ -33,18 +36,27 @@ export function usePostComments({
   setPosts,
   setProfilePosts,
   setSavedPosts,
-  syncFeedPost,
 }: UsePostCommentsDeps) {
   const { session, sessionRef } = useSession();
   const { apiFetch } = useApi();
   const { setNotice } = useNotice();
+  const visit = useMemo(() => ({ sessionId: session.sessionId, queue: createCommentMutationQueue() }), [session.sessionId]);
+  const latestVisit = useLatest(visit);
+  const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === visit.sessionId;
+  function enqueue<T>(postId: number, work: () => Promise<T>) {
+    return visit.queue.run(postId, async () => {
+      if (!isCurrent()) throw new Error("Phiên đăng nhập đã thay đổi.");
+      return work();
+    });
+  }
+  const caches = { setPosts, setSavedPosts, setProfilePosts, followingFeed, postSearch, patchRoutedPost };
   async function manageFeedComment(
       post: Post,
       commentId: number,
       method: "PATCH" | "DELETE",
       content?: string,
     ) {
-      const sessionId = session?.sessionId;
+      return enqueue(post.id, async () => {
       const response = await changeComment(apiFetch, post.id, commentId, method, content);
       if (!response.ok) {
         const data = (await response.json().catch(() => ({}))) as {
@@ -53,26 +65,31 @@ export function usePostComments({
         throw new Error(data.error || "Không cập nhật được bình luận");
       }
       const updated = (await response.json()) as Post;
-      if (sessionRef.current?.sessionId !== sessionId) return;
-      syncFeedPost(updated);
-      patchRoutedPost?.(post.id, () => updated);
+      if (!isCurrent()) return;
+      if (updated.id !== post.id || !Array.isArray(updated.comments))
+        throw new Error("Không cập nhật được bình luận");
+      ++feedRevisionRef.current;
+      patchPostCaches(caches, post.id, current => patchPostComments(current, updated));
       setNotice(
         method === "PATCH" ? "Đã sửa bình luận." : "Đã xóa bình luận.",
         "success",
       );
       return updated.comments;
+      });
     }
   async function reportFeedComment(commentId: number, reason: string) {
-      const response = await reportComment(apiFetch, commentId, reason);
-      if (!response.ok) throw new Error("Không thể gửi báo cáo bình luận.");
-      setNotice("Đã gửi báo cáo bình luận.", "success");
-    }
+    if (!isCurrent()) throw new Error("Phiên đăng nhập đã thay đổi.");
+    const response = await reportComment(apiFetch, commentId, reason);
+    if (!isCurrent()) throw new Error("Phiên đăng nhập đã thay đổi.");
+    if (!response.ok) throw new Error("Không thể gửi báo cáo bình luận.");
+    setNotice("Đã gửi báo cáo bình luận.", "success");
+  }
   async function addComment(post: Post, content: string, parentId?: number, attachments?: MediaAttachment[]) {
-      const sessionId = session?.sessionId;
       const key = `feed:comment:${post.id}`;
       if (actionLocks.current.has(key))
         throw new Error("Bình luận đang được gửi.");
-      actionLocks.current.add(key);
+      const locks = actionLocks.current;
+      locks.add(key);
       ++feedRevisionRef.current;
       setPendingComments((current) => ({
         ...current,
@@ -87,44 +104,23 @@ export function usePostComments({
         },
       }));
       try {
+        return await enqueue(post.id, async () => {
         const response = await submitComment(apiFetch, post.id, content, parentId, attachments);
         if (!response.ok)
           throw new Error(
             "Chưa xác nhận được bình luận. Bản nháp được giữ lại; kiểm tra bài viết trước khi gửi lại.",
           );
         const updated = (await response.json()) as Post;
-        if (sessionRef.current?.sessionId !== sessionId) return;
+        if (!isCurrent()) return;
         if (updated.id !== post.id || !Array.isArray(updated.comments))
           throw new Error("Phản hồi không hợp lệ. Bản nháp được giữ lại.");
-        setPosts((current) =>
-          current.map((item) =>
-            item.id === updated.id
-              ? { ...item, comments: updated.comments, commentCount: updated.comments.length }
-              : item,
-          ),
-        );
-        setSavedPosts((current) =>
-          current.map((item) =>
-            item.id === updated.id
-              ? { ...item, comments: updated.comments, commentCount: updated.comments.length }
-              : item,
-          ),
-        );
-        setProfilePosts((current) =>
-          current.map((item) =>
-            item.id === updated.id
-              ? { ...item, comments: updated.comments, commentCount: updated.comments.length }
-              : item,
-          ),
-        );
-        followingFeed.syncPost({ ...post, comments: updated.comments, commentCount: updated.comments.length });
-        postSearch.syncPost({ ...post, comments: updated.comments, commentCount: updated.comments.length });
-        patchRoutedPost?.(post.id, current => ({ ...current, comments: updated.comments, commentCount: updated.comments.length }));
+        patchPostCaches(caches, post.id, current => patchPostComments(current, updated));
         return updated.comments;
+        });
       } finally {
-        if (sessionRef.current?.sessionId === sessionId) {
+        if (isCurrent()) {
+          locks.delete(key);
           ++feedRevisionRef.current;
-          actionLocks.current.delete(key);
           setPendingComments((current) => {
             const next = { ...current };
             delete next[post.id];
@@ -135,36 +131,34 @@ export function usePostComments({
     }
 
   async function setCommentLike(post: Post, commentId: number, liked: boolean) {
-    const sessionId = session?.sessionId;
-    if (!sessionId || sessionRef.current?.sessionId !== sessionId) return;
+    if (!isCurrent()) return;
     const key = `feed:comment-like:${post.id}:${commentId}`;
     if (actionLocks.current.has(key))
       throw new Error("Bình luận đang được cập nhật.");
 
-    actionLocks.current.add(key);
+    const locks = actionLocks.current;
+    locks.add(key);
     ++feedRevisionRef.current;
     try {
+      return await enqueue(post.id, async () => {
       const response = await changeCommentLike(apiFetch, post.id, commentId, liked);
-      if (sessionRef.current?.sessionId !== sessionId) return;
+      if (!isCurrent()) return;
       if (!response.ok) throw new Error("Không cập nhật được lượt thích. Hãy thử lại.");
       const updated = (await response.json()) as Post;
-      if (sessionRef.current?.sessionId !== sessionId) return;
+      if (!isCurrent()) return;
       if (updated?.id !== post.id || !Array.isArray(updated.comments) ||
           updated.comments.find((comment) => comment.id === commentId)?.liked !== liked)
         throw new Error("Chưa xác nhận được lượt thích. Hãy thử lại.");
       const confirmed = updated.comments.find(comment => comment.id === commentId)!;
       const patch = (current: Post): Post => ({ ...current, comments: current.comments.map(comment => comment.id === commentId ? { ...comment, liked: confirmed.liked, likes: confirmed.likes } : comment) });
-      const patchList = (current: Post[]) => current.map(item => item.id === post.id ? patch(item) : item);
-      setPosts(patchList);
-      setSavedPosts(patchList);
-      setProfilePosts(patchList);
-      followingFeed.patchPost(post.id, patch);
-      postSearch.patchPost(post.id, patch);
-      patchRoutedPost?.(post.id, patch);
+      patchPostCaches(caches, post.id, patch);
       return updated.comments;
+      });
     } finally {
-      actionLocks.current.delete(key);
-      if (sessionRef.current?.sessionId === sessionId) ++feedRevisionRef.current;
+      if (isCurrent()) {
+        locks.delete(key);
+        ++feedRevisionRef.current;
+      }
     }
   }
 

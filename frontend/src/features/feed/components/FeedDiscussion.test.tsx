@@ -568,3 +568,58 @@ it('opens a URL-neutral image reply composer and keeps multiple uploaded images 
     host.remove()
   }
 })
+
+it('previews a comment edit immediately and restores its draft when the server rejects it', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const comment = { id: 1, author: 'me', content: 'Original comment', createdAt: '2026-11-30T10:00:00Z' }
+  let reject!: (error: Error) => void
+  const onEdit = vi.fn(() => new Promise<void>((_, fail) => { reject = fail }))
+  const noop = async () => {}
+  const row = () => host.querySelector('[data-comment-id="1"]')!
+  try {
+    act(() => root.render(<FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page"
+      comments={[comment]} editor={{ drafts: {}, replyTo: null }} updateEditor={vi.fn()}
+      submit={noop} onEdit={onEdit} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />))
+    act(() => row().querySelector<HTMLButtonElement>('.feed-comment-menu button')!.click())
+    act(() => [...document.body.querySelectorAll('button')].find(button => button.textContent === 'Chỉnh sửa bình luận')!.click())
+    const input = row().querySelector('textarea')!
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(input, 'Edited comment')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    act(() => [...row().querySelectorAll('button')].find(button => button.textContent === 'Lưu')!.click())
+    expect(onEdit).toHaveBeenCalledWith(1, 'Edited comment')
+    expect(row().querySelector('.feed-text p')?.textContent).toBe('Edited comment')
+    await act(async () => reject(new Error('Network failure')))
+    expect(row().querySelector('textarea')?.value).toBe('Edited comment')
+    act(() => [...row().querySelectorAll('button')].find(button => button.textContent === 'Hủy')!.click())
+    expect(row().querySelector('.feed-text p')?.textContent).toBe('Original comment')
+  } finally { act(() => root.unmount()); host.remove() }
+})
+
+it('hides a deleted comment immediately and restores it on failure', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  vi.stubGlobal('confirm', () => true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const comment = { id: 1, author: 'me', content: 'Delete me', createdAt: '2026-11-30T10:00:00Z' }
+  let reject!: (error: Error) => void
+  const onDelete = vi.fn(() => new Promise<void>((_, fail) => { reject = fail }))
+  const noop = async () => {}
+  const row = () => host.querySelector('[data-comment-id="1"]')
+  try {
+    act(() => root.render(<FeedDiscussion api="" token="" target="" currentUser="me" variant="post-page"
+      comments={[comment]} editor={{ drafts: {}, replyTo: null }} updateEditor={vi.fn()}
+      submit={noop} onEdit={noop} onDelete={onDelete} onReport={noop} onAuthorOpen={vi.fn()} />))
+    act(() => row()!.querySelector<HTMLButtonElement>('.feed-comment-menu button')!.click())
+    act(() => [...document.body.querySelectorAll('button')].find(button => button.textContent === 'Xóa bình luận')!.click())
+    expect(onDelete).toHaveBeenCalledWith(1)
+    expect(row()).toBeNull()
+    await act(async () => reject(new Error('Network failure')))
+    expect(row()).not.toBeNull()
+  } finally { act(() => root.unmount()); host.remove() }
+})

@@ -555,5 +555,6 @@ export default {
   "common.ui.profileNavigation": "Điều hướng trang cá nhân",
   "common.ui.accountMenu": "Menu tài khoản",
   "common.ui.storyUnseen": "Có Story chưa xem",
-  "common.ui.storySeen": "Đã xem Story"
+  "common.ui.storySeen": "Đã xem Story",
+  "common.downloadImage": "Tải ảnh",
 } as const

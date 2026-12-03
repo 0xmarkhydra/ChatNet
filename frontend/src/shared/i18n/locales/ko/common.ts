@@ -555,5 +555,6 @@ export default {
   "common.ui.profileNavigation": "프로필 탐색",
   "common.ui.accountMenu": "계정 메뉴",
   "common.ui.storyUnseen": "읽지 않은 스토리가 있습니다",
-  "common.ui.storySeen": "확인한 스토리"
+  "common.ui.storySeen": "확인한 스토리",
+  "common.downloadImage": "이미지 다운로드",
 } as const

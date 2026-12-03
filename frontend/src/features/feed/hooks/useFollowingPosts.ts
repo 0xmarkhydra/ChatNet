@@ -62,7 +62,7 @@ export function useFollowingPosts({
         if (cancelled || id !== revision.current) return
         if (!Array.isArray(posts)) throw new Error('Danh sách bài viết không hợp lệ.')
         loadedScope.current = { sessionId, version: refreshVersion }
-        setState(previous => ({ sessionId, posts: appendUniquePosts(posts, previous.posts), loading: false, loadingMore: false,
+        setState(previous => ({ sessionId, posts, loading: false, loadingMore: false,
           hasMore: previous.posts.length > FEED_PAGE_SIZE ? previous.hasMore : posts.length === FEED_PAGE_SIZE, error: '', loaded: true }))
       } catch {
         if (!cancelled && id === revision.current) {
@@ -131,7 +131,12 @@ export function useFollowingPosts({
   }
 
   return {
-    refresh: () => setRefreshVersion(value => value + 1),
+    refresh: () => {
+      // Keep cached content visible during revalidation, but replace it with
+      // the authoritative first page once the server responds.
+      setState(previous => ({ ...previous, loaded: false, error: '' }))
+      setRefreshVersion(value => value + 1)
+    },
     syncPost,
     patchPost,
     removePost,

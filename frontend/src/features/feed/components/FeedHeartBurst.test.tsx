@@ -85,21 +85,23 @@ describe('post heart burst', () => {
     await act(async () => {})
   })
 
-  it('keeps removing the heart without emitting particles', () => {
+  it('keeps removing the heart without emitting particles', async () => {
     const onLike = vi.fn()
     act(() => root.render(<FeedLikeButton post={{ ...post, myReaction: '❤️' }} busy={false} onLike={onLike} />))
     act(() => host.querySelector('button')!.click())
     expect(animate).not.toHaveBeenCalled()
     expect(onLike).toHaveBeenCalledExactlyOnceWith('❤️')
+    await act(async () => {})
   })
 
-  it('defaults to thumbs up without a heart burst', () => {
+  it('defaults to thumbs up without a heart burst', async () => {
     vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false })))
     const onLike = vi.fn()
     act(() => root.render(<FeedLikeButton post={post} busy={false} onLike={onLike} />))
     act(() => host.querySelector('button')!.click())
     expect(animate).not.toHaveBeenCalled()
     expect(onLike).toHaveBeenCalledExactlyOnceWith('👍')
+    await act(async () => {})
   })
 
   it('bursts when selecting Love from the post reaction picker', async () => {
@@ -109,5 +111,6 @@ describe('post heart burst', () => {
     act(() => host.querySelector<HTMLButtonElement>('[aria-label="Yêu thích"]')!.click())
     expect(animate).toHaveBeenCalledTimes(14)
     expect(react).toHaveBeenCalledExactlyOnceWith(post, '❤️')
+    await act(async () => {})
   })
 })

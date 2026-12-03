@@ -79,8 +79,8 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
         <button type="button" key={id} aria-pressed={tab === id} onClick={() => changeTab(id)}
           className="min-h-control-touch flex-1 rounded-ui-md border-0 bg-transparent text-ui-label text-foreground aria-pressed:bg-accent aria-pressed:text-primary">{label}</button>)}
     </div>
-    {tab === 'create' ? (request ? <CreateStickerPanel userId={userId} request={request} disabled={disabled} onSelect={onSelect} /> : <p role="status">Tính năng AI chưa khả dụng.</p>) : tab === 'personal' ? <PersonalStickerPanel key={userId ?? 'guest'} userId={userId} disabled={disabled} onSelect={onSelect} /> : <>
-    <div className="flex shrink-0 gap-ui-1" role="group" aria-label="Loại sticker">
+    {tab === 'create' ? (request ? <CreateStickerPanel userId={userId} request={request} disabled={disabled} onSelect={onSelect} /> : <p role="status">{trUi('chat.stickerAiUnavailable')}</p>) : tab === 'personal' ? <PersonalStickerPanel key={userId ?? 'guest'} userId={userId} disabled={disabled} onSelect={onSelect} /> : <>
+    <div className="flex shrink-0 gap-ui-1" role="group" aria-label={trUi('chat.stickerType')}>
       {([['still', 'Sticker tĩnh'], ['animated', 'Sticker động']] as const).map(([id, label]) => <button key={id} type="button" aria-pressed={rendition === id} onClick={() => setRendition(id)} className="min-h-control-touch flex-1 rounded-ui-md border-0 bg-transparent text-ui-label aria-pressed:bg-accent">{label}</button>)}
     </div>
     <div className="flex shrink-0 gap-ui-1">
@@ -89,9 +89,9 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
         className="min-h-control-touch min-w-0 flex-1 rounded-ui-md border border-border bg-card px-ui-3 text-foreground" />
     </div>
     <div className="min-h-0 max-h-64 flex-1 overflow-y-auto overscroll-contain">
-      {tab === 'discover' && !onlineEnabled && <p role="status">Chưa cấu hình GIPHY. Bạn vẫn có thể tạo sticker từ ảnh.</p>}
-      {needsRemote && !current && <p role="status">Đang tải sticker...</p>}
-      {current?.error && <div role="alert">{current.error} <button type="button" onClick={() => setRetry(value => value + 1)}>Thử lại</button></div>}
+      {tab === 'discover' && !onlineEnabled && <p role="status">{trUi('chat.stickerGiphyUnconfigured')}</p>}
+      {needsRemote && !current && <p role="status">{trUi('chat.stickerLoading')}</p>}
+      {current?.error && <div role="alert">{current.error} <button type="button" onClick={() => setRetry(value => value + 1)}>{trUi('chat.stickerRetry')}</button></div>}
       {online.length > 0 && <div className={gridClass}>
         {online.map(item => <div key={item.id} className="relative min-w-0">
           <button type="button" disabled={disabled} aria-label={item.title} title={item.title} className={itemClass}
@@ -103,8 +103,8 @@ export default function ChatStickerPicker({ request, onSelect, onSelectOnline, d
       </div>}
       {needsRemote && current && !current.error && <p className="text-ui-caption text-muted-foreground">Powered by GIPHY</p>}
       {tab === 'discover' && current && !current.error && <div className="flex justify-between gap-ui-1">
-        <button type="button" disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 24))}>Trang trước</button>
-        <button type="button" disabled={current.nextOffset === null} onClick={() => { if (current.nextOffset !== null) setOffset(current.nextOffset) }}>Trang sau</button>
+        <button type="button" disabled={offset === 0} onClick={() => setOffset(value => Math.max(0, value - 24))}>{trUi('chat.stickerPrevPage')}</button>
+        <button type="button" disabled={current.nextOffset === null} onClick={() => { if (current.nextOffset !== null) setOffset(current.nextOffset) }}>{trUi('chat.stickerNextPage')}</button>
       </div>}
       {!online.length && (!needsRemote || (current && !current.error)) && !(tab === 'discover' && !onlineEnabled) && <p role="status">{trUi("chat.noSticker")}</p>}
     </div>

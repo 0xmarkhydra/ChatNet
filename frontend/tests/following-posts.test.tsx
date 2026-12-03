@@ -38,7 +38,7 @@ describe('following posts lifecycle', () => {
       expect(container.textContent).toBe('1')
       expect(current?.loading).toBe(false)
       await act(async () => current?.refresh())
-      expect(container.textContent).toBe('')
+      expect(container.textContent).toBe('1')
       expect(current?.loading).toBe(true)
       expect(pending).toHaveLength(2)
       await deliver(1, 2)

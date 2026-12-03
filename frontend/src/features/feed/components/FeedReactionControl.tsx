@@ -8,7 +8,7 @@ import { compactPostActionClassName, formatPostActionCount } from './postCompact
 import { postActionClassName } from './postCardStyles'
 import '../styles/feed-actions.css'
 
-type ReactionPost = Pick<Post, 'liked' | 'myReaction'> & Partial<Pick<Post, 'likes'>>
+type ReactionPost = Pick<Post, 'liked' | 'myReaction'> & Partial<Pick<Post, 'id' | 'likes'>>
 
 export default function FeedReactionControl<T extends ReactionPost>({
   post, busy, react, showCount = false, count,
@@ -23,12 +23,22 @@ export default function FeedReactionControl<T extends ReactionPost>({
   const locale = useUiLocale()
   const compact = count !== undefined
   const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [optimistic, setOptimistic] = useState<{ postId: number; emoji: string } | null>(null)
+  const reactionInFlight = useRef(false)
   const host = useRef<HTMLDivElement>(null)
   const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const ignoreNextClick = useRef(false)
-  const visible = open && !busy
-  const selected = post.myReaction || (post.liked ? '👍' : '')
+  const visible = open && !busy && !pending
+  const confirmed = post.myReaction || (post.liked ? '👍' : '')
+  const selected = optimistic && optimistic.postId === (post.id ?? 0) ? optimistic.emoji : confirmed
+  // The shared feed preview may have already adjusted liked/likes. Count the
+  // local change only when the visible boolean differs from that shared value.
+  const localPreview = Boolean(optimistic && optimistic.postId === (post.id ?? 0))
+  const delta = localPreview && Boolean(selected) !== post.liked ? (selected ? 1 : -1) : 0
+  const visibleLikes = Math.max(0, (post.likes ?? 0) + delta)
+  const visibleCount = count === undefined ? undefined : Math.max(0, count + delta)
   const label = reactionLabel(selected || '👍', trUi)
   const selectedColor = selected === '👍' ? 'text-primary! hover:bg-secondary!'
     : selected === '❤️' ? 'text-reaction-like! hover:bg-reaction-like-hover!'
@@ -67,11 +77,30 @@ export default function FeedReactionControl<T extends ReactionPost>({
   }, [open])
 
   function choose(emoji: string, button: HTMLButtonElement) {
+    if (busy || reactionInFlight.current) return
+    reactionInFlight.current = true
+    setPending(true)
     cancelHold()
     cancelClose()
     setOpen(false)
     if (emoji === '❤️' && selected !== emoji) burstPostHearts(button)
-    void react(post, emoji)
+    const next = selected === emoji ? '' : emoji
+    setOptimistic({ postId: post.id ?? 0, emoji: next })
+    // The server response is authoritative; this component only owns a visual
+    // preview, never retries a possibly committed toggle after a network error.
+    const settle = () => {
+      reactionInFlight.current = false
+      setPending(false)
+      setOptimistic(current => current?.postId === (post.id ?? 0) ? null : current)
+    }
+    try {
+      // Dispatch synchronously: consumers rely on immediate mutation callbacks.
+      const outcome = react(post, emoji)
+      if (outcome === undefined) settle()
+      else void Promise.resolve(outcome).catch(() => undefined).finally(settle)
+    } catch {
+      settle()
+    }
   }
 
   return (
@@ -92,10 +121,10 @@ export default function FeedReactionControl<T extends ReactionPost>({
     >
       <button type="button"
         className={`feed-post-like feed-like-button ${compact ? compactPostActionClassName : postActionClassName} ${selectedColor}`}
-        disabled={busy}
+        disabled={busy || pending}
         aria-label={selected ? trUi('common.ui.unlikePost') : trUi('common.ui.likePost')}
         aria-pressed={Boolean(selected)}
-        aria-busy={busy}
+        aria-busy={busy || Boolean(optimistic && optimistic.postId === post.id)}
         aria-expanded={visible}
         onPointerDown={event => {
           ignoreNextClick.current = false
@@ -117,8 +146,8 @@ export default function FeedReactionControl<T extends ReactionPost>({
         {selected === '❤️' ? <Heart size={20} fill="currentColor" aria-hidden="true" />
           : selected && selected !== '👍' ? <span aria-hidden="true" data-reaction-glyph className="grid size-icon-lg shrink-0 place-items-center text-2xl! leading-none!">{selected}</span>
           : <ThumbsUp size={20} fill={selected === '👍' ? 'currentColor' : 'none'} aria-hidden="true" />}
-        {(!compact || count > 0) && <span>{compact ? formatPostActionCount(count, locale) : selected === '👍' ? trUi('feed.liked') : label}</span>}
-        {!compact && showCount && Boolean(post.likes) && <b>{post.likes}</b>}
+        {(!compact || (visibleCount ?? 0) > 0) && <span>{compact ? formatPostActionCount(visibleCount ?? 0, locale) : selected === '👍' ? trUi('feed.liked') : label}</span>}
+        {!compact && showCount && visibleLikes > 0 && <b>{visibleLikes}</b>}
       </button>
       <div role="group" aria-label={trUi("feed.postReaction")} aria-hidden={!visible} inert={!visible}
         className={`absolute bottom-full left-0 z-50 flex w-max max-w-[calc(100vw-1.5rem)] origin-bottom-left items-center gap-1.5 rounded-full border border-border-subtle bg-card px-2 py-1.5 shadow-ui-md app-desktop:gap-2 app-desktop:px-3 app-desktop:py-2 transition-[opacity,scale,visibility] duration-200 ease-out motion-reduce:transition-none ${visible ? 'visible scale-100 opacity-100' : 'invisible pointer-events-none scale-95 opacity-0'}`}>
