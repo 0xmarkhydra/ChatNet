@@ -10,7 +10,7 @@ const cleanups: Array<() => void> = []
 afterEach(() => { while (cleanups.length) cleanups.pop()?.() })
 
 function FeedFilterProbe() {
-  const { feedFilter, setFeedFilter } = useFeedUiState({ tab: 'feed' })
+  const { feedFilter, setFeedFilter } = useFeedUiState({ tab: 'feed', sessionId: 'test-session' })
   const { pathname, search } = useLocation()
   const navigate = useNavigate()
   return <div>

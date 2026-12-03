@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 const vite = await createServer({
   root: fileURLToPath(new URL('../', import.meta.url)),
   configFile: false, logLevel: 'error',
+  resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
   optimizeDeps: { noDiscovery: true, include: [] },
   server: { middlewareMode: true },
 })

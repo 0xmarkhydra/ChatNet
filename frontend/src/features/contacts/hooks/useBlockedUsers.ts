@@ -1,18 +1,12 @@
-import { useState } from "react";
+import { useScopedState } from "../../../shared/hooks/useScopedState";
 
-export type UseBlockedUsersDeps = {
-
-};
-
-export function useBlockedUsers({
-
-}: UseBlockedUsersDeps) {
-  const [blockedUsers, setBlockedUsers] = useState<
+export function useBlockedUsers({ sessionId }: { sessionId: string }) {
+  const [blockedUsers, setBlockedUsers] = useScopedState<
     Array<{ id: number; username: string; displayName: string }>
-  >([]);
-  const [blockedOpen, setBlockedOpen] = useState(false);
-  const [blockedBusy, setBlockedBusy] = useState(false);
-  const [blockedError, setBlockedError] = useState("");
+  >(sessionId, []);
+  const [blockedOpen, setBlockedOpen] = useScopedState(sessionId, false);
+  const [blockedBusy, setBlockedBusy] = useScopedState(sessionId, false);
+  const [blockedError, setBlockedError] = useScopedState(sessionId, "");
 
   return {
     blockedBusy,

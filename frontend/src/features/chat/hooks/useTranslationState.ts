@@ -44,9 +44,15 @@ export function useTranslationState({
     translationAttempted.current.clear();
   }, [translationScope]);
   const [autoTranslate, setAutoTranslate] = useState(true);
+  const userId = session?.user.id;
+  const [overridesUserId, setOverridesUserId] = useState(userId);
   const [conversationTranslationOverrides, setConversationTranslationOverrides] = useState<ConversationTranslationSettingsMap>(
-    () => session?.user.id ? readConversationTranslationSettings(session.user.id) : {},
+    () => userId ? readConversationTranslationSettings(userId) : {},
   );
+  if (overridesUserId !== userId) {
+    setOverridesUserId(userId);
+    setConversationTranslationOverrides(userId ? readConversationTranslationSettings(userId) : {});
+  }
 
   return {
     autoTranslate,

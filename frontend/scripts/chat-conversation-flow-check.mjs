@@ -87,7 +87,7 @@ try {
     if (path === '/api/conversations/1/messages') return reply([message])
     if (path === '/api/conversations/2/messages') return reply([])
     if (path.endsWith('/e2ee/status')) return reply({ mode: 'legacy', epoch: 0, autoEnabled: false })
-    if (path === '/api/preferences') return reply({ autoTranslate: false, targetLanguage: 'vi' })
+    if (path === '/api/preferences') return reply({ autoTranslate: false, targetLanguage: 'vi', appLocale: 'vi' })
     if (path === '/api/i18n/bundle') return reply({ locale: 'vi', version: 'mock', messages: {}, cache: 'hit' })
     if (path === '/api/conversations/unread') return reply({ unreadCount: 0 })
     return reply([])
