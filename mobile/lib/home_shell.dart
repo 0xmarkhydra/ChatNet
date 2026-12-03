@@ -123,7 +123,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   final _scrollChrome = MobileScrollChrome();
   // Controls scroll-driven visibility of both navigation bars.
   bool get _hideChromeOnScroll => true;
-  bool get _chromeHidden => _hideChromeOnScroll && _scrollChrome.hidden && !(tab == SocoTab.chat && _topicPickerOpen);
+  bool get _chromeHidden =>
+      _hideChromeOnScroll &&
+      _scrollChrome.hidden &&
+      !(tab == SocoTab.chat && _topicPickerOpen);
   SocoTab? _lastChromeTab;
   bool _lastConversationOpen = false;
   bool _chromeFramePending = false;
@@ -269,7 +272,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             createFolderRequest: createFolderRequest,
             mobileChromeHidden: _chromeHidden && !_mobileSearchOpen,
             mobileInboxHeaderBuilder: compact
-                ? (restorePicker) => _inboxHeader(onRestorePicker: restorePicker)
+                ? (restorePicker) =>
+                      _inboxHeader(onRestorePicker: restorePicker)
                 : null,
             resetRequest: chatHomeRequest,
             onUnreadChanged: (count) {
@@ -303,7 +307,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             // The avatar and channel lists have independent scrollports.
             // Do not read every nested Chat scroll notification from IndexedStack.
             onMobileScroll: (notification, source) {
-              if (tab == SocoTab.chat && !conversationOpen && !_topicPickerOpen) {
+              if (tab == SocoTab.chat &&
+                  !conversationOpen &&
+                  !_topicPickerOpen) {
                 _onMobileScroll(notification, source: source);
               }
             },
@@ -442,56 +448,103 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       padding: const EdgeInsets.fromLTRB(10, 2, 10, 5),
       child: SizedBox(
         height: 48,
-        child: _mobileSearchOpen ? _expandedHeaderSearch() : Row(children: [
-              InkWell(
-                key: const ValueKey('header-my-avatar'),
-                borderRadius: BorderRadius.circular(28),
-                onTap: () => _select(SocoTab.profile.index),
-                child: UserAvatar(
-                  name: user['displayName']?.toString() ?? '',
-                  username: user['username']?.toString(),
-                  imageUrl: user['avatarUrl']?.toString(),
-                  circular: true,
-                  size: 36,
-                  fetchProfileImage: !widget.api.isDemo,
-                ),
-              ),
-              const SizedBox(width: 10),
-              const Text('Sovo', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: socoText, letterSpacing: -.4)),
-              const Spacer(),
-              MobileSearchAction(
-                key: const ValueKey('header-search-open'),
-                onPressed: _openMobileSearch,
-              ),
-              MobileHeaderMenu(
-                key: const ValueKey('mobile-chat-menu'),
-                tooltip: 'Menu hội thoại',
-                title: 'Tùy chọn hội thoại',
-                onSelected: (action) {
-                  switch (action) {
-                    case 'create': _createChat();
-                    case 'folder-create': setState(() => createFolderRequest++);
-                    case 'folders': setState(() => folderMenuRequest++);
-                    case 'restore-picker': onRestorePicker?.call();
-                    case 'qr': _showQr(initialScan: true);
-                    case 'notifications': _showNotifications();
-                    case 'settings':
-                      _select(SocoTab.profile.index);
-                      setState(() => profileSettingsRequest++);
-                  }
-                },
-                items: [
-                  const MobileHeaderMenuItem('create', 'Tạo mới', Icons.add_comment_outlined, key: ValueKey('quick-create')),
-                  const MobileHeaderMenuItem('folder-create', 'Tạo thư mục', Icons.create_new_folder_outlined),
-                  const MobileHeaderMenuItem('folders', 'Quản lý thư mục', Icons.folder_outlined),
-                  if (onRestorePicker != null)
-                    const MobileHeaderMenuItem('restore-picker', 'Thu gọn cột avatar', Icons.swap_horiz_rounded),
-                  const MobileHeaderMenuItem('qr', 'Quét QR', Icons.qr_code_scanner_rounded),
-                  const MobileHeaderMenuItem('notifications', 'Thông báo', Icons.notifications_none_rounded),
-                  MobileHeaderMenuItem('settings', tr(context, 'profile.settings'), Icons.settings_outlined),
+        child: _mobileSearchOpen
+            ? _expandedHeaderSearch()
+            : Row(
+                children: [
+                  InkWell(
+                    key: const ValueKey('header-my-avatar'),
+                    borderRadius: BorderRadius.circular(28),
+                    onTap: () => _select(SocoTab.profile.index),
+                    child: UserAvatar(
+                      name: user['displayName']?.toString() ?? '',
+                      username: user['username']?.toString(),
+                      imageUrl: user['avatarUrl']?.toString(),
+                      circular: true,
+                      size: 36,
+                      fetchProfileImage: !widget.api.isDemo,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text(
+                    'Sovo',
+                    style: TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      color: socoText,
+                      letterSpacing: -.4,
+                    ),
+                  ),
+                  const Spacer(),
+                  MobileSearchAction(
+                    key: const ValueKey('header-search-open'),
+                    onPressed: _openMobileSearch,
+                  ),
+                  MobileHeaderMenu(
+                    key: const ValueKey('mobile-chat-menu'),
+                    tooltip: 'Menu hội thoại',
+                    title: 'Tùy chọn hội thoại',
+                    onSelected: (action) {
+                      switch (action) {
+                        case 'create':
+                          _createChat();
+                        case 'folder-create':
+                          setState(() => createFolderRequest++);
+                        case 'folders':
+                          setState(() => folderMenuRequest++);
+                        case 'restore-picker':
+                          onRestorePicker?.call();
+                        case 'qr':
+                          _showQr(initialScan: true);
+                        case 'notifications':
+                          _showNotifications();
+                        case 'settings':
+                          _select(SocoTab.profile.index);
+                          setState(() => profileSettingsRequest++);
+                      }
+                    },
+                    items: [
+                      const MobileHeaderMenuItem(
+                        'create',
+                        'Tạo mới',
+                        Icons.add_comment_outlined,
+                        key: ValueKey('quick-create'),
+                      ),
+                      const MobileHeaderMenuItem(
+                        'folder-create',
+                        'Tạo thư mục',
+                        Icons.create_new_folder_outlined,
+                      ),
+                      const MobileHeaderMenuItem(
+                        'folders',
+                        'Quản lý thư mục',
+                        Icons.folder_outlined,
+                      ),
+                      if (onRestorePicker != null)
+                        const MobileHeaderMenuItem(
+                          'restore-picker',
+                          'Thu gọn cột avatar',
+                          Icons.swap_horiz_rounded,
+                        ),
+                      const MobileHeaderMenuItem(
+                        'qr',
+                        'Quét QR',
+                        Icons.qr_code_scanner_rounded,
+                      ),
+                      const MobileHeaderMenuItem(
+                        'notifications',
+                        'Thông báo',
+                        Icons.notifications_none_rounded,
+                      ),
+                      MobileHeaderMenuItem(
+                        'settings',
+                        tr(context, 'profile.settings'),
+                        Icons.settings_outlined,
+                      ),
+                    ],
+                  ),
                 ],
               ),
-            ]),
       ),
     );
   }
@@ -786,7 +839,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     children: [
                       Column(
                         children: [
-                          if (_showsHeader && !(compact && tab == SocoTab.chat))
+                          if (_showsHeader &&
+                              !(compact &&
+                                  (tab == SocoTab.chat ||
+                                      tab == SocoTab.profile)))
                             AnimatedContainer(
                               key: const ValueKey('mobile-header-slot'),
                               duration: chromeDuration,

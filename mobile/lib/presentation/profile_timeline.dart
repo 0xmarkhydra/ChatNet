@@ -14,6 +14,7 @@ class ProfileTimeline extends StatefulWidget {
     required this.api,
     this.refreshRequest = 0,
     this.savedOnly = false,
+    this.selectedTab,
     required this.username,
     required this.displayName,
     required this.bio,
@@ -35,6 +36,7 @@ class ProfileTimeline extends StatefulWidget {
   final Api api;
   final int refreshRequest;
   final bool savedOnly;
+  final String? selectedTab;
   final String username;
   final String displayName;
   final String bio;
@@ -55,7 +57,8 @@ class ProfileTimeline extends StatefulWidget {
 }
 
 class _ProfileTimelineState extends State<ProfileTimeline> {
-  String tab = 'posts';
+  String _tab = 'posts';
+  String get tab => widget.selectedTab ?? _tab;
   List<Json> posts = [];
   bool loading = true;
   bool loadingMore = false;
@@ -138,7 +141,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!widget.savedOnly)
+          if (!widget.savedOnly && widget.selectedTab == null)
             Row(
               children: [
                 for (final item in items)
@@ -159,7 +162,7 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                         ),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                       ),
-                      onPressed: () => setState(() => tab = item.$1),
+                      onPressed: () => setState(() => _tab = item.$1),
                       child: Text(item.$2),
                     ),
                   ),

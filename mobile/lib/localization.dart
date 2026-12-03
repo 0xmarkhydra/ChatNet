@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-02.2';
+const uiBundleVersion = '2026-12-03.profile';
 
 const uiSourceMessages = <String, String>{
   'nav.chat': 'Tin nhắn',
@@ -30,7 +30,8 @@ const uiSourceMessages = <String, String>{
   'inbox.topicCreate': 'Tạo topic',
   'inbox.topicSettings': 'Quản lý nhóm',
   'inbox.topicEmpty': 'Chưa có topic nào',
-  'inbox.topicEmptyHint': 'Tạo topic đầu tiên để tổ chức các cuộc trò chuyện trong nhóm.',
+  'inbox.topicEmptyHint':
+      'Tạo topic đầu tiên để tổ chức các cuộc trò chuyện trong nhóm.',
   'inbox.topicEmptyMember': 'Nhóm chưa có topic bổ sung.',
   'inbox.topicNoResults': 'Không tìm thấy topic phù hợp.',
   'inbox.topicNoMessage': 'Chưa có tin nhắn',
@@ -41,6 +42,13 @@ const uiSourceMessages = <String, String>{
   'common.auto': 'Tự động',
   'common.loading': 'Đang tải...',
   'common.test': 'Test',
+  'profile.editProfile': 'Chỉnh sửa trang cá nhân',
+  'profile.posts': 'Bài viết',
+  'profile.photos': 'Ảnh',
+  'profile.videos': 'Video',
+  'profile.details': 'Chi tiết',
+  'profile.allFriends': 'Xem tất cả bạn bè',
+  'profile.qr': 'QR của tôi',
   'profile.tagline': 'Understand. Connect. Together.',
   'profile.eyebrow': 'Không gian của bạn',
   'profile.description': 'Hồ sơ, ngôn ngữ và quyền riêng tư.',
@@ -113,7 +121,8 @@ const demoEnglishBundle = <String, String>{
   'inbox.topicCreate': 'Create topic',
   'inbox.topicSettings': 'Manage group',
   'inbox.topicEmpty': 'No topics here yet',
-  'inbox.topicEmptyHint': 'Create the first topic to organize group conversations.',
+  'inbox.topicEmptyHint':
+      'Create the first topic to organize group conversations.',
   'inbox.topicEmptyMember': 'There are no additional topics yet.',
   'inbox.topicNoResults': 'No matching topics.',
   'inbox.topicNoMessage': 'No messages yet',
@@ -125,6 +134,13 @@ const demoEnglishBundle = <String, String>{
   'common.loading': 'Loading...',
   'common.test': 'Test',
   'profile.tagline': 'Understand. Connect. Together.',
+  'profile.editProfile': 'Edit profile',
+  'profile.posts': 'Posts',
+  'profile.photos': 'Photos',
+  'profile.videos': 'Videos',
+  'profile.details': 'Details',
+  'profile.allFriends': 'See all friends',
+  'profile.qr': 'My QR code',
   'profile.eyebrow': 'Your space',
   'profile.description': 'Profile, languages and privacy.',
   'profile.addCover': 'Add cover photo',
@@ -181,7 +197,8 @@ class UiTranslations extends InheritedWidget {
   final String locale;
 
   static String localeOf(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ?? 'vi';
+      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ??
+      'vi';
 
   static String text(BuildContext context, String key) {
     return context
