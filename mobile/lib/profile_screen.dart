@@ -14,6 +14,7 @@ import 'language_picker.dart';
 import 'localization.dart';
 import 'profile_qr.dart';
 import 'profile_extras.dart';
+import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -511,6 +512,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ? profileAssetUrl(username, 'avatar', version: version)
             : null);
     final profileChanged = _dirty;
+    final contacts = section == 'overview' ? ref.watch(contactsProvider) : null;
+    final friends = (contacts?.value?.friends ?? [])
+        .where(
+          (friend) =>
+              friend.status.name == 'accepted' &&
+              friend.blockedByMe != true &&
+              friend.blockedByOther != true,
+        )
+        .map((friend) => friend.toJson())
+        .toList();
     return ColoredBox(
       color: socoCanvas,
       child: ListView(
@@ -558,235 +569,272 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                   if (section == 'overview')
-                    Container(
-                      margin: const EdgeInsets.fromLTRB(0, 0, 0, 9),
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        border: Border.all(color: socoLine),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
+                    ColoredBox(
+                      color: Colors.white,
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Stack(
+                            key: const ValueKey('profile-mobile-hero'),
                             children: [
-                              Container(
-                                height: 112,
+                              SizedBox(
+                                key: const ValueKey('profile-cover'),
+                                height: 250,
                                 width: double.infinity,
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Color(0xFF2563EB),
-                                      Color(0xFF7754EE),
-                                    ],
+                                child: DecoratedBox(
+                                  decoration: const BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        Color(0xFF2563EB),
+                                        Color(0xFF7754EE),
+                                      ],
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                    ),
                                   ),
-                                  image: coverUrl == null
+                                  child: coverUrl == null
                                       ? null
-                                      : DecorationImage(
-                                          image: NetworkImage(coverUrl),
+                                      : FeedAttachmentImage(
+                                          attachment: {'url': coverUrl},
                                           fit: BoxFit.cover,
+                                          errorBuilder: (_, _, _) =>
+                                              const SizedBox.shrink(),
                                         ),
                                 ),
-                                alignment: Alignment.topLeft,
-                                child: coverUrl == null
-                                    ? Padding(
-                                        padding: const EdgeInsets.fromLTRB(
-                                          11,
-                                          13,
-                                          11,
-                                          0,
-                                        ),
-                                        child: Column(
-                                          mainAxisSize: MainAxisSize.min,
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            const Text(
-                                              'Sovo',
-                                              style: TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 23,
-                                                fontWeight: FontWeight.w900,
-                                              ),
-                                            ),
-                                            Text(
-                                              tr(context, 'profile.tagline'),
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      )
-                                    : null,
                               ),
                               Positioned(
-                                right: 10,
-                                bottom: 11,
-                                child: FilledButton.tonalIcon(
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: const Color(0xFF293449),
-                                    minimumSize: const Size(0, 39),
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 9,
+                                top: 8,
+                                left: 12,
+                                right: 12,
+                                child: Row(
+                                  children: [
+                                    IconButton(
+                                      tooltip: tr(context, 'profile.settings'),
+                                      onPressed: () =>
+                                          setState(() => section = 'settings'),
+                                      icon: const Icon(
+                                        Icons.menu_rounded,
+                                        color: Colors.white,
+                                      ),
                                     ),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(11),
+                                    const Spacer(),
+                                    IconButton(
+                                      tooltip: tr(
+                                        context,
+                                        'profile.personalInfo',
+                                      ),
+                                      onPressed: _openEditor,
+                                      icon: const Icon(
+                                        Icons.edit_outlined,
+                                        color: Colors.white,
+                                      ),
                                     ),
+                                    IconButton(
+                                      key: const ValueKey(
+                                        'profile-settings-open',
+                                      ),
+                                      tooltip: tr(context, 'profile.settings'),
+                                      onPressed: () =>
+                                          setState(() => section = 'settings'),
+                                      icon: const Icon(
+                                        Icons.more_horiz_rounded,
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              Positioned(
+                                right: 16,
+                                top: 166,
+                                child: IconButton(
+                                  key: const ValueKey('profile-change-cover'),
+                                  tooltip: tr(
+                                    context,
+                                    profile?['coverSet'] == true
+                                        ? 'profile.changeCover'
+                                        : 'profile.addCover',
                                   ),
                                   onPressed: saving
                                       ? null
                                       : () => _updateImage('cover'),
-                                  icon: const Icon(
-                                    Icons.image_outlined,
-                                    size: 18,
+                                  style: IconButton.styleFrom(
+                                    backgroundColor: Colors.black54,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
                                   ),
-                                  label: Text(
-                                    profile?['coverSet'] == true
-                                        ? tr(context, 'profile.changeCover')
-                                        : tr(context, 'profile.addCover'),
+                                  icon: const Icon(
+                                    Icons.camera_alt_outlined,
+                                    size: 19,
+                                  ),
+                                ),
+                              ),
+                              Padding(
+                                padding: const EdgeInsets.only(top: 222),
+                                child: Container(
+                                  height: 92,
+                                  decoration: const BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.vertical(
+                                      top: Radius.circular(28),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                top: 134,
+                                left: 0,
+                                right: 0,
+                                child: Center(
+                                  child: Container(
+                                    key: const ValueKey('profile-avatar-wrap'),
+                                    width: 180,
+                                    height: 180,
+                                    padding: const EdgeInsets.all(5),
+                                    decoration: const BoxDecoration(
+                                      color: Colors.white,
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: Stack(
+                                      children: [
+                                        UserAvatar(
+                                          name: displayName,
+                                          username: username,
+                                          size: 170,
+                                          online: false,
+                                          circular: true,
+                                          imageUrl: avatarUrl,
+                                          fetchProfileImage: !widget.api.isDemo,
+                                        ),
+                                        Positioned(
+                                          right: 0,
+                                          bottom: 4,
+                                          child: IconButton(
+                                            tooltip: tr(
+                                              context,
+                                              'profile.changeAvatar',
+                                            ),
+                                            onPressed: saving
+                                                ? null
+                                                : () => _updateImage('avatar'),
+                                            style: IconButton.styleFrom(
+                                              backgroundColor: socoSoftBlue,
+                                            ),
+                                            icon: const Icon(
+                                              Icons.camera_alt_outlined,
+                                              size: 19,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                top: 94,
+                                left: 0,
+                                right: 0,
+                                child: Center(
+                                  child: ProfileExtras(
+                                    api: widget.api,
+                                    username: username,
+                                    refreshRequest: widget.refreshRequest,
+                                    noteOnly: true,
                                   ),
                                 ),
                               ),
                             ],
                           ),
                           Padding(
-                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
-                            child: Transform.translate(
-                              offset: const Offset(0, -23),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Stack(
-                                    children: [
-                                      UserAvatar(
-                                        name: displayName,
-                                        username: username,
-                                        size: 67,
-                                        online: false,
-                                        circular: true,
-                                        imageUrl: avatarUrl,
-                                        fetchProfileImage: !widget.api.isDemo,
-                                      ),
-                                      Positioned(
-                                        right: 0,
-                                        bottom: 0,
-                                        child: IconButton(
-                                          tooltip: tr(
-                                            context,
-                                            'profile.changeAvatar',
-                                          ),
-                                          onPressed: saving
-                                              ? null
-                                              : () => _updateImage('avatar'),
-                                          style: IconButton.styleFrom(
-                                            backgroundColor: const Color(
-                                              0xFFF0F3E8,
-                                            ),
-                                            minimumSize: const Size.square(32),
-                                            maximumSize: const Size.square(32),
-                                          ),
-                                          icon: const Icon(
-                                            Icons.image_outlined,
-                                            size: 17,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                            child: Column(
+                              children: [
+                                Text(
+                                  displayName,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    fontSize: 26,
+                                    height: 1.15,
+                                    fontWeight: FontWeight.w700,
+                                    color: socoNavy,
                                   ),
-                                  const SizedBox(width: 9),
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.only(bottom: 7),
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            displayName,
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.titleLarge,
-                                          ),
-                                          Text(
-                                            '@$username',
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.bodySmall,
-                                          ),
-                                          Text(
-                                            widget.api.user['email']
-                                                    ?.toString() ??
-                                                '',
-                                            style: Theme.of(
-                                              context,
-                                            ).textTheme.bodySmall,
-                                          ),
-                                        ],
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '@$username',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                    color: socoMuted,
+                                    fontSize: 15,
+                                  ),
+                                ),
+                                if (friends.isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 4),
+                                    child: Text(
+                                      '${friends.length} người bạn',
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 15,
                                       ),
                                     ),
                                   ),
-                                  IconButton(
-                                    tooltip: 'QR của tôi',
-                                    onPressed: _showQr,
-                                    icon: const Icon(Icons.qr_code_2_rounded),
+                                if ((profile?['bio']?.toString().trim() ?? '')
+                                    .isNotEmpty)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 10),
+                                    child: Text(
+                                      profile!['bio'].toString(),
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(fontSize: 15),
+                                    ),
                                   ),
-                                ],
-                              ),
+                                const SizedBox(height: 12),
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: FilledButton.icon(
+                                        key: const ValueKey(
+                                          'profile-create-story',
+                                        ),
+                                        onPressed: _createStory,
+                                        icon: const Icon(Icons.add, size: 18),
+                                        label: Text(
+                                          tr(context, 'feed.createStory'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      flex: 3,
+                                      child: FilledButton.tonalIcon(
+                                        key: const ValueKey(
+                                          'profile-edit-open',
+                                        ),
+                                        onPressed: _openEditor,
+                                        icon: const Icon(
+                                          Icons.edit_outlined,
+                                          size: 18,
+                                        ),
+                                        label: const Text(
+                                          'Chỉnh sửa trang cá nhân',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
                             ),
                           ),
                         ],
                       ),
-                    ),
-                  if (section == 'overview')
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              key: const ValueKey('profile-create-story'),
-                              onPressed: _createStory,
-                              icon: const Icon(Icons.add, size: 18),
-                              label: const Text(
-                                'Thêm tin',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: FilledButton.tonalIcon(
-                              key: const ValueKey('profile-edit-open'),
-                              onPressed: _openEditor,
-                              icon: const Icon(Icons.edit_outlined, size: 18),
-                              label: const Text(
-                                'Chỉnh sửa',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          IconButton.outlined(
-                            tooltip: 'Cài đặt',
-                            key: const ValueKey('profile-settings-open'),
-                            onPressed: () =>
-                                setState(() => section = 'settings'),
-                            icon: const Icon(Icons.settings_outlined, size: 18),
-                          ),
-                        ],
-                      ),
-                    ),
-                  if (section == 'overview')
-                    ProfileExtras(
-                      api: widget.api,
-                      username: username,
-                      refreshRequest: widget.refreshRequest,
                     ),
                   if (section == 'overview' || section == 'saved')
                     ProfileTimeline(
@@ -805,6 +853,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       onOpenPost: widget.onOpenPost,
                       onOpenContacts: widget.onOpenContacts,
                       onViewFriend: _openVisitor,
+                      friends: friends,
+                      onEditProfile: _openEditor,
+                      onSettings: () => setState(() => section = 'settings'),
+                      onCreateStory: _createStory,
+                      highlights: section == 'overview'
+                          ? ProfileExtras(
+                              api: widget.api,
+                              username: username,
+                              refreshRequest: widget.refreshRequest,
+                              highlightsOnly: true,
+                            )
+                          : null,
                     ),
                   if (section == 'editor')
                     _card(
@@ -831,26 +891,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             decoration: BoxDecoration(
                               color: socoSoftBlue,
                               borderRadius: BorderRadius.circular(14),
-                              image: coverUrl == null
-                                  ? null
-                                  : DecorationImage(
-                                      image: NetworkImage(coverUrl),
-                                      fit: BoxFit.cover,
-                                    ),
                             ),
-                            alignment: Alignment.bottomRight,
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: FilledButton.tonalIcon(
-                                onPressed: saving
-                                    ? null
-                                    : () => _updateImage('cover'),
-                                icon: const Icon(
-                                  Icons.camera_alt_outlined,
-                                  size: 18,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (coverUrl != null)
+                                  FeedAttachmentImage(
+                                    attachment: {'url': coverUrl},
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        const SizedBox.shrink(),
+                                  ),
+                                Positioned(
+                                  bottom: 8,
+                                  right: 8,
+                                  child: FilledButton.tonalIcon(
+                                    onPressed: saving
+                                        ? null
+                                        : () => _updateImage('cover'),
+                                    icon: const Icon(
+                                      Icons.camera_alt_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      tr(context, 'profile.changeCover'),
+                                    ),
+                                  ),
                                 ),
-                                label: const Text('Đổi ảnh bìa'),
-                              ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 8),
