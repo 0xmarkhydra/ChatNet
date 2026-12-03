@@ -73,4 +73,39 @@ describe('feed post sharing', () => {
     await click('Chia sẻ bài viết', true)
     expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/alice/post/42?ref=share`)
   })
+
+  it('previews save immediately and commits the server-confirmed state', async () => {
+    let complete!: (response: Response) => void
+    const request = vi.fn(() => new Promise<Response>(resolve => { complete = resolve }))
+    const onUpdated = vi.fn()
+    act(() => root.render(<FeedPostActions post={{ ...post, saved: false }} mine={false}
+      saveOnly request={request} onUpdated={onUpdated} onDeleted={vi.fn()} onFeedback={onFeedback} />))
+    const button = host.querySelector<HTMLButtonElement>('button')!
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    act(() => button.click())
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    expect(button.disabled).toBe(true)
+    act(() => button.click())
+    expect(request).toHaveBeenCalledTimes(1)
+    await act(async () => complete(new Response(JSON.stringify({ ...post, saved: true }), { status: 200 })))
+    expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ id: 42, saved: true }))
+    expect(onFeedback).toHaveBeenCalledWith('Đã lưu bài viết.', 'success')
+  })
+
+  it('rolls back an optimistic save when the server rejects the toggle', async () => {
+    let complete!: (response: Response) => void
+    const request = vi.fn(() => new Promise<Response>(resolve => { complete = resolve }))
+    const onUpdated = vi.fn()
+    act(() => root.render(<FeedPostActions post={{ ...post, saved: false }} mine={false}
+      saveOnly request={request} onUpdated={onUpdated} onDeleted={vi.fn()} onFeedback={onFeedback} />))
+    const button = host.querySelector<HTMLButtonElement>('button')!
+    act(() => button.click())
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    await act(async () => complete(new Response(JSON.stringify({ error: 'Failed' }), { status: 500 })))
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(button.disabled).toBe(false)
+    expect(onUpdated).not.toHaveBeenCalled()
+    expect(onFeedback).toHaveBeenCalledWith('Failed', 'error')
+  })
+
 })

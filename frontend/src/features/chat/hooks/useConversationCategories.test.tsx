@@ -6,7 +6,20 @@ import type { Session } from '../../../shared/types/session'
 import { orderedFolderKeys, useConversationCategories } from './useConversationCategories'
 
 const cleanups: Array<() => Promise<void>> = []
-beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true) })
+beforeEach(() => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  // Node's --localstorage-file is not guaranteed in CI; use isolated Storage.
+  const entries = new Map<string, string>()
+  const storage: Storage = {
+    get length() { return entries.size },
+    clear: () => entries.clear(),
+    getItem: key => entries.get(key) ?? null,
+    key: index => [...entries.keys()][index] ?? null,
+    removeItem: key => { entries.delete(key) },
+    setItem: (key, value) => { entries.set(key, String(value)) },
+  }
+  vi.stubGlobal('localStorage', storage)
+})
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup()
   vi.unstubAllGlobals()

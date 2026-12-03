@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { Download } from 'lucide-react'
 import type { MediaAttachment } from '../utils/media'
 
@@ -28,6 +29,7 @@ export default function ImageDownloadButton({ image, menu = false, onComplete }:
   menu?: boolean
   onComplete?: () => void
 }) {
+  const trUi = useUiTranslation()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function download() {
@@ -44,9 +46,9 @@ export default function ImageDownloadButton({ image, menu = false, onComplete }:
     }
   }
   return <>
-    <button type="button" aria-label="Tải ảnh" disabled={busy} aria-busy={busy} onClick={() => void download()}>
-      {menu ? <><span aria-hidden="true"><Download size={20} strokeWidth={2} /></span><b>Tải ảnh</b></>
-        : <><Download size={18} aria-hidden="true" /><span>Tải ảnh</span></>}
+    <button type="button" aria-label={trUi('common.downloadImage')} disabled={busy} aria-busy={busy} onClick={() => void download()}>
+      {menu ? <><span aria-hidden="true"><Download size={20} strokeWidth={2} /></span><b>{trUi('common.downloadImage')}</b></>
+        : <><Download size={18} aria-hidden="true" /><span>{trUi('common.downloadImage')}</span></>}
     </button>
     {error && <small role="alert" className="image-download-error">{error}</small>}
   </>

@@ -555,5 +555,6 @@ export default {
   "common.ui.profileNavigation": "个人主页导航",
   "common.ui.accountMenu": "账户菜单",
   "common.ui.storyUnseen": "有未查看的快拍",
-  "common.ui.storySeen": "已查看快拍"
+  "common.ui.storySeen": "已查看快拍",
+  "common.downloadImage": "下载图片",
 } as const

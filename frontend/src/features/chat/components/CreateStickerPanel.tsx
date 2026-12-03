@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { savePersonalSticker } from '../utils/personalStickerStorage'
 import type { ApiRequest } from '@/shared/types/api'
 
 type Props = { userId?: number; request: ApiRequest; disabled: boolean; onSelect: (file: File) => void }
 
 export default function CreateStickerPanel({ userId, request, disabled, onSelect }: Props) {
+  const trUi = useUiTranslation()
   const [photo, setPhoto] = useState<File>()
   const [sticker, setSticker] = useState<File>()
   const [preview, setPreview] = useState('')
@@ -57,7 +59,7 @@ export default function CreateStickerPanel({ userId, request, disabled, onSelect
   }
 
   return <div className="flex min-h-0 flex-col gap-ui-2 overflow-y-auto">
-    <label className="text-ui-label font-medium">Chọn ảnh JPG hoặc PNG (tối đa 8 MB)
+    <label className="text-ui-label font-medium">{trUi('chat.stickerChoosePhoto')}
       <input type="file" accept="image/jpeg,image/png" disabled={busy || saving || disabled} className="mt-ui-1 block w-full text-ui-caption"
         onChange={event => {
           const selected = event.currentTarget.files?.[0]
@@ -69,13 +71,13 @@ export default function CreateStickerPanel({ userId, request, disabled, onSelect
         }} />
     </label>
     {photo && preview && <div className="flex min-h-0 items-center justify-center rounded-ui-md border border-border bg-accent p-ui-2">
-      <img src={preview} alt={sticker ? 'Sticker đã tách nền' : 'Ảnh đã chọn'} className="max-h-40 max-w-full object-contain" />
+      <img src={preview} alt={sticker ? trUi('chat.stickerProcessedAlt') : trUi('chat.stickerSelectedAlt')} className="max-h-40 max-w-full object-contain" />
     </div>}
-    <p className="text-ui-caption text-muted-foreground">Khi nhấn Tách nền AI, ảnh sẽ được gửi đến remove.bg để xử lý. ChatNet không lưu ảnh gốc tại bước này.</p>
-    {!sticker ? <button type="button" disabled={!photo || busy || disabled} onClick={() => void generate()} className="min-h-control-touch rounded-ui-md bg-primary px-ui-3 text-primary-foreground disabled:opacity-50">{busy ? 'AI đang tách chủ thể...' : 'Tách nền AI'}</button>
+    <p className="text-ui-caption text-muted-foreground">{trUi('chat.stickerPrivacy')}</p>
+    {!sticker ? <button type="button" disabled={!photo || busy || disabled} onClick={() => void generate()} className="min-h-control-touch rounded-ui-md bg-primary px-ui-3 text-primary-foreground disabled:opacity-50">{busy ? trUi('chat.stickerAiProcessing') : trUi('chat.stickerRemoveBackground')}</button>
       : <div className="flex gap-ui-2">
-        <button type="button" disabled={disabled || saving} onClick={() => onSelect(sticker)} className="min-h-control-touch flex-1 rounded-ui-md bg-primary px-ui-3 text-primary-foreground">Gửi sticker</button>
-        <button type="button" disabled={disabled || saving || saved || userId === undefined} onClick={() => void save()} className="min-h-control-touch flex-1 rounded-ui-md border border-border px-ui-2 disabled:opacity-50">{saved ? 'Đã lưu' : saving ? 'Đang lưu...' : 'Lưu sticker'}</button>
+        <button type="button" disabled={disabled || saving} onClick={() => onSelect(sticker)} className="min-h-control-touch flex-1 rounded-ui-md bg-primary px-ui-3 text-primary-foreground">{trUi('chat.stickerSend')}</button>
+        <button type="button" disabled={disabled || saving || saved || userId === undefined} onClick={() => void save()} className="min-h-control-touch flex-1 rounded-ui-md border border-border px-ui-2 disabled:opacity-50">{saved ? trUi('chat.stickerSaved') : saving ? trUi('chat.stickerSaving') : trUi('chat.stickerSave')}</button>
       </div>}
     {error && <p role="alert" className="text-ui-label text-danger">{error}</p>}
   </div>

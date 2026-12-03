@@ -555,5 +555,6 @@ export default {
   "common.ui.profileNavigation": "Profile navigation",
   "common.ui.accountMenu": "Account menu",
   "common.ui.storyUnseen": "Unseen story",
-  "common.ui.storySeen": "Story viewed"
+  "common.ui.storySeen": "Story viewed",
+  "common.downloadImage": "Download image",
 } as const

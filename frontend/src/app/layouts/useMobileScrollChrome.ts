@@ -11,6 +11,7 @@ export function useMobileScrollChrome(activeTab?: string) {
   useLayoutEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
+    const chromeCache = feedChrome.current;
 
     const media = window.matchMedia("(max-width: 760px)");
     const header = shell.querySelector<HTMLElement>(":scope > .chatnet-appbar");
@@ -63,7 +64,7 @@ export function useMobileScrollChrome(activeTab?: string) {
     measure();
     const isPostDetail = feedPostIdFromPath(pathname) !== null;
     const feedList = activeTab === "feed" && !isPostDetail && (pathname === "/" || pathname === "/feed");
-    const restoredChrome = feedList && media.matches ? feedChrome.current.get(historyKey) : undefined;
+    const restoredChrome = feedList && media.matches ? chromeCache.get(historyKey) : undefined;
     let skipRestoredScroll = restoredChrome !== undefined;
     // Restore chrome before paint, without animating from the detail page geometry.
     setMotion(false);
@@ -227,12 +228,12 @@ export function useMobileScrollChrome(activeTab?: string) {
 
     return () => {
       if (feedList && media.matches) {
-        feedChrome.current.delete(historyKey);
-        feedChrome.current.set(historyKey, hidden);
-        while (feedChrome.current.size > 50) {
-          const oldest = feedChrome.current.keys().next().value;
+        chromeCache.delete(historyKey);
+        chromeCache.set(historyKey, hidden);
+        while (chromeCache.size > 50) {
+          const oldest = chromeCache.keys().next().value;
           if (oldest === undefined) break;
-          feedChrome.current.delete(oldest);
+          chromeCache.delete(oldest);
         }
       }
       shell.removeEventListener("scroll", onScroll, true);
