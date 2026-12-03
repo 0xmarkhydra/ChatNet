@@ -6,8 +6,8 @@ import { Button } from '@/shared/ui/button'
 import { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog'
 import type { CallRequest } from '../lib/calls'
 import { translateAmbient } from '../api/ambientTranslation'
-import { interpretationLanguages, interpretationOptions, interpretationPair, languageBase } from '../lib/interpretationLanguages'
-import { applyLiveFragment, canUseAmbientLive, startAmbientLive } from '../api/ambientLive'
+import { interpretationLanguages, interpretationOptions, interpretationPair, languageBase, canDistinguishSpeakers } from '../lib/interpretationLanguages'
+import { applyLiveFragment, canUseAmbientLive, startAmbientLive, type SpeakerSide, type CalibrationPhase } from '../api/ambientLive'
 import { LiveTranslationPreview, type Preview } from '../api/liveTranslationPreview'
 
 type RecognitionResult = { isFinal: boolean; 0: { transcript: string } }
@@ -26,7 +26,7 @@ type RecognitionConstructor = new () => Recognition
 const nativeName = (code: string) => interpretationLanguages[code]?.[1] ?? code
 const shortCode = (code: string) => code === 'zh-hant' ? 'ZH-T' : code === 'pt-pt' ? 'PT-PT' : code === 'tl' ? 'FIL' : code.toUpperCase()
 const foldLanguage = (text: string) => text.toLocaleLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g,'d')
-type Segment = { id: number; original: string; source: string; target: string; side: 'self' | 'other'; translation?: string; failed?: boolean }
+type Segment = { id: number; original: string; source: string; target: string; side: SpeakerSide; attribution?: 'voice' | 'language'; translation?: string; failed?: boolean }
 type Mode = 'auto' | 'listen' | 'conversation'
 type View = 'normal' | 'caption' | 'face'
 type SavedSession = { id: string; time: number; segments: Segment[] }
@@ -36,7 +36,7 @@ function loadHistory(key: string): SavedSession[] {
   try {
     const data: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
     if (!Array.isArray(data)) return []
-    return data.filter((item): item is SavedSession => item && typeof item.id === 'string' && typeof item.time === 'number' && Array.isArray(item.segments) && item.segments.every((s: Segment) => s && typeof s.original === 'string' && typeof s.translation === 'string' && typeof s.source === 'string' && typeof s.target === 'string' && typeof s.id === 'number' && ['self','other'].includes(s.side))).slice(0, 10)
+    return data.filter((item): item is SavedSession => item && typeof item.id === 'string' && typeof item.time === 'number' && Array.isArray(item.segments) && item.segments.every((s: Segment) => s && typeof s.original === 'string' && typeof s.translation === 'string' && typeof s.source === 'string' && typeof s.target === 'string' && typeof s.id === 'number' && ['self','other','unknown'].includes(s.side))).slice(0, 10)
   } catch { return [] }
 }
 type Session = { recognition: Recognition; timer?: number }
@@ -71,6 +71,10 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   const [partial, setPartial] = useState('')
   const [preview, setPreview] = useState<Preview | null>(null)
   const [connecting, setConnecting] = useState(false)
+  const [preferVoice, setPreferVoice] = useState(true)
+  const [calibration, setCalibration] = useState<CalibrationPhase | null>(null)
+  const voiceSupported = canDistinguishSpeakers(source,target)
+  const voiceMode = mode === 'auto' && preferVoice && voiceSupported
   const live = useRef<{ stop: () => void } | null>(null)
   const liveOpen = useRef(new Map<string, number>())
   const liveItems = useRef<Segment[]>([])
@@ -110,7 +114,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   useEffect(() => {
     const stopOnHide = () => {
       if (document.visibilityState !== 'hidden') return
-      live.current?.stop(); live.current = null; liveOpen.current.clear(); setConnecting(false)
+      live.current?.stop(); live.current = null; liveOpen.current.clear(); setConnecting(false); setCalibration(null)
       previews.current?.reset()
       closeSession(session.current)
       session.current = null
@@ -119,7 +123,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
       if (utteranceRef.current) { utteranceRef.current = null; window.speechSynthesis?.cancel(); setSpeaking(false) }
       for (const controller of controllers.current.values()) controller.abort()
       controllers.current.clear()
-      setSegments(items => items.map(item => item.translation ? item : { ...item, failed: true }))
+      setSegments(items => items.map(item => item.translation || item.side === 'unknown' ? item : { ...item, failed: true }))
     }
     document.addEventListener('visibilitychange', stopOnHide)
     return () => {
@@ -135,7 +139,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   }, [])
 
   function stop() {
-    live.current?.stop(); live.current = null; liveOpen.current.clear(); setConnecting(false)
+    live.current?.stop(); live.current = null; liveOpen.current.clear(); setConnecting(false); setCalibration(null)
     previews.current?.reset()
     closeSession(session.current)
     session.current = null
@@ -144,6 +148,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   }
 
   function translate(segment: Segment) {
+    if (segment.side === 'unknown' || controllers.current.has(segment.id)) return
     const controller = new AbortController()
     controllers.current.set(segment.id, controller)
     const update = (changes: Partial<Segment>) => {
@@ -169,12 +174,21 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   function start(direction: 'self' | 'other' = side) {
     if (mode === 'auto') {
       if (live.current || !canUseAmbientLive() || speaking || languageBase(source) === languageBase(target) || document.visibilityState === 'hidden') return
-      setError(null); setConnecting(true); setElapsed(0)
+      setError(null); setConnecting(true); setElapsed(0); setCalibration(voiceMode ? 'self' : null)
       liveOpen.current.clear()
       liveItems.current = segments
-      live.current = startAmbientLive({ request, source, target,
+      live.current = startAmbientLive({ request, source, target, speakerAware: voiceMode,
+        onCalibration: phase => { if (live.current) setCalibration(phase) },
+        onUtterance: utterance => {
+          if (!live.current) return
+          const segment: Segment = { id: ++nextId.current, original: utterance.text, source: utterance.source, target: utterance.target, side: utterance.speaker, attribution: 'voice' }
+          if (segment.side !== 'unknown' && controllers.current.size >= 4) {
+            setSegments(items => [...items.slice(-49), { ...segment, failed: true }]); stop(); setError('calls.ambientBusy'); return
+          }
+          setSegments(items => [...items.slice(-49), segment]); if (segment.side !== 'unknown') translate(segment)
+        },
         onReady: () => { setConnecting(false); setListening(true) },
-        onError: () => { stop(); setError('calls.ambientAutoError') },
+        onError: code => { stop(); setError(code === 'speaker_calibration' ? 'calls.ambientVoiceCalibrationError' : code === 'speaker_busy' ? 'calls.ambientBusy' : code === 'speaker_provider' || code === 'provider_unavailable' || code === 'backend_missing' ? 'calls.ambientVoiceProviderError' : 'calls.ambientAutoError') },
         onFragment: fragment => {
           if (!live.current) return
           liveItems.current = applyLiveFragment(liveItems.current, fragment, liveOpen.current, () => ++nextId.current, target)
@@ -252,6 +266,12 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
     catch { setError('calls.ambientSpeechError'); stop() }
   }
 
+  function assignSpeaker(item: Segment, who: 'self' | 'other') {
+    if (item.side !== 'unknown' || controllers.current.size >= 4) return
+    const assigned = { ...item, side: who, source: who === 'self' ? item.target : item.source, target: who === 'self' ? item.source : item.target }
+    setSegments(items => items.map(entry => entry.id === item.id ? assigned : entry)); translate(assigned)
+  }
+
   function clear() {
     liveItems.current = []; liveOpen.current.clear(); previews.current?.reset()
     for (const controller of controllers.current.values()) controller.abort()
@@ -323,6 +343,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   const last = [...segments].reverse().find(item => item.translation)
   const selfLast = [...segments].reverse().find(item => item.translation && item.side === 'self')
   const otherLast = [...segments].reverse().find(item => item.translation && item.side === 'other')
+  const unresolvedSpeaker = [...segments].reverse().find(item => item.side === 'unknown')
   const playbackAvailable = typeof window !== 'undefined' && 'speechSynthesis' in window
   const languageName = (code: string) => {
     const tag = code === 'zh' ? 'zh-Hans' : code === 'pt' ? 'pt-BR' : code === 'tl' ? 'fil' : code
@@ -336,8 +357,9 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   const pickerOptions = (which: 'source' | 'target', value: string) => interpretationOptions(mode,which).filter(code => foldLanguage([code, shortCode(code), ...interpretationLanguages[code], languageName(code)].join(' ')).includes(foldLanguage(languageQuery.trim()))).sort((a,b) => a === b ? 0 : a === value ? -1 : b === value ? 1 : languageName(a).localeCompare(languageName(b), locale === 'auto' ? 'vi' : locale))
   const duration = String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(elapsed % 60).padStart(2, '0')
   const idle = !listening && !speaking && !connecting
-  const status = connecting ? t('calls.ambientConnecting') : listening ? t(mode === 'auto' ? 'calls.ambientAutoListening' : 'calls.listening') : speaking ? t('calls.speaking') : t('calls.ambientReady')
-  const activity = <span className={'flex items-center gap-ui-2 text-ui-label font-medium ' + (listening ? 'text-destructive' : 'text-muted-foreground')}>
+  const calibrationKey: UiCopyKey = calibration === 'self' ? 'calls.ambientVoiceSelf' : calibration === 'other' ? 'calls.ambientVoiceOther' : calibration === 'checking' ? 'calls.ambientVoiceChecking' : calibration === 'uncertain' ? 'calls.ambientVoiceUncertain' : 'calls.ambientVoiceReady'
+  const status = connecting ? t('calls.ambientConnecting') : listening ? t(voiceMode ? calibrationKey : mode === 'auto' ? 'calls.ambientAutoListening' : 'calls.listening') : speaking ? t('calls.speaking') : t('calls.ambientReady')
+  const activity = <span className={'flex min-w-0 items-center gap-ui-2 text-center text-ui-label font-medium ' + (listening ? 'text-destructive' : 'text-muted-foreground')}>
     <span className={'relative flex size-2.5 shrink-0 rounded-full ' + (listening ? 'bg-destructive' : speaking ? 'bg-primary' : 'bg-muted-foreground/50')}>
       {listening && <span className="absolute inset-0 animate-ping rounded-full bg-destructive/50 motion-reduce:animate-none" />}
     </span>{status}{listening && <span className="tabular-nums">{duration}</span>}
@@ -350,11 +372,12 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
     <span className={'mt-1 grid size-8 shrink-0 place-items-center rounded-xl ' + (item.side === 'self' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}><Languages size={16} aria-hidden="true" /></span>
     <div className={'min-w-0 max-w-[85%] rounded-2xl border px-ui-3 py-ui-3 @min-[760px]:max-w-[80%] @min-[760px]:px-ui-4 ' + (item.side === 'self' ? 'rounded-tr-sm border-primary/15 bg-primary/8' : 'rounded-tl-sm border-border bg-card')}>
       <div className="mb-ui-2 flex flex-wrap items-center gap-ui-2 text-ui-label text-muted-foreground">
-        {mode !== 'listen' && <span className="font-semibold">{t(item.side === 'self' ? 'calls.ambientYou' : 'calls.ambientOther')}</span>}
-        <span>{languageName(item.source)}</span><ArrowLeftRight size={12} aria-hidden="true"/><span>{languageName(item.target)}</span>
+        {mode !== 'listen' && <span className="font-semibold">{t(item.side === 'unknown' ? 'calls.ambientVoiceUnknown' : item.attribution === 'language' ? 'calls.ambientVoiceByLanguage' : item.side === 'self' ? 'calls.ambientYou' : 'calls.ambientOther')}</span>}
+        {item.side !== 'unknown' && <><span>{languageName(item.source)}</span><ArrowLeftRight size={12} aria-hidden="true"/><span>{languageName(item.target)}</span></>}
       </div>
       <p className="wrap-anywhere text-sm leading-relaxed text-muted-foreground">{item.original}</p>
-      <div className={'mt-ui-2 wrap-anywhere text-lg leading-relaxed font-semibold @min-[760px]:text-xl ' + (item.failed ? 'text-destructive' : 'text-foreground')} lang={localeFor(item.target)}>{item.translation ?? t(item.failed ? 'calls.ambientTranslateError' : 'calls.translating')}</div>
+      <div className={'mt-ui-2 wrap-anywhere text-lg leading-relaxed font-semibold @min-[760px]:text-xl ' + (item.failed ? 'text-destructive' : 'text-foreground')} lang={localeFor(item.target)}>{item.side === 'unknown' ? t('calls.ambientVoiceChoose') : item.translation ?? t(item.failed ? 'calls.ambientTranslateError' : 'calls.translating')}</div>
+      {item.side === 'unknown' && <div className="mt-2 flex flex-wrap gap-2">{(['self','other'] as const).map(who => <Button key={who} variant="outline" size="sm" onClick={() => assignSpeaker(item,who)}>{t(who === 'self' ? 'calls.ambientYou' : 'calls.ambientOther')}</Button>)}</div>}
       {(item.translation || item.failed) && <div className="mt-ui-2 flex justify-end gap-ui-1">
         {item.translation && <>
           <Button variant="ghost" size="icon" className="size-8 rounded-full text-muted-foreground" aria-label={t('common.copy')} title={t('common.copy')} onClick={() => void copyText(item.translation!)}><Copy size={15}/></Button>
@@ -461,11 +484,11 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
           <Button variant="outline" size="icon" className="size-9 justify-self-center rounded-full bg-muted/50 text-primary @min-[760px]:rotate-90" aria-label={t('calls.ambientSwap')} title={t('calls.ambientSwap')} disabled={!idle || !canSwap} onClick={() => { setSource(target); setTarget(source) }}><ArrowLeftRight size={16}/></Button>
           {selectLanguage(mode !== 'listen' ? 'calls.ambientYou' : 'calls.targetLanguage', target, 'target')}
         </div>
-        {mode === 'auto' && <p className="text-xs leading-relaxed text-muted-foreground">{t('calls.ambientAutoConsent')}</p>}
+        {mode === 'auto' && <><label className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-medium"><input type="checkbox" checked={voiceMode} disabled={!idle || !voiceSupported} onChange={event => setPreferVoice(event.target.checked)}/><span className="min-w-0 flex-1">{t('calls.ambientVoiceToggle')}</span></label><p className="text-xs leading-relaxed text-muted-foreground">{t(voiceMode ? 'calls.ambientVoiceConsent' : 'calls.ambientAutoConsent')}{!voiceSupported && <> {t('calls.ambientVoiceUnsupported')}</>}</p></>}
         {sameLanguage && <p role="status" className="text-ui-label text-destructive">{t('calls.ambientSameLanguage')}</p>}
         <details className="rounded-xl text-ui-label text-muted-foreground @min-[760px]:mt-auto @min-[760px]:border @min-[760px]:border-border @min-[760px]:bg-muted/50 @min-[760px]:p-ui-3">
           <summary className="cursor-pointer font-medium"><ShieldCheck size={14} className="mr-1 inline-block align-text-bottom text-primary"/>{t('calls.dataTransparency')}</summary>
-          <p className="mt-ui-2 leading-relaxed">{t(mode === 'auto' ? 'calls.ambientAutoPrivacy' : 'calls.ambientPrivacy')}</p>
+          <p className="mt-ui-2 leading-relaxed">{t(voiceMode ? 'calls.ambientVoicePrivacy' : mode === 'auto' ? 'calls.ambientAutoPrivacy' : 'calls.ambientPrivacy')}</p>
         </details>
       </aside>
       <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card @min-[760px]:col-start-2 @min-[760px]:row-span-2 @min-[760px]:row-start-1">
@@ -517,6 +540,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
       <p className="max-w-4xl wrap-anywhere text-lg leading-relaxed text-muted-foreground">{partial || last?.original}</p><p className="max-w-4xl wrap-anywhere text-3xl leading-tight font-bold sm:text-5xl">{(partial ? preview?.translation ?? t('calls.translating') : last?.translation) ?? t('calls.ambientEmpty')}</p>
     </div>}
     {error && <p role="alert" className="text-destructive">{t(error)}</p>}
+    {unresolvedSpeaker && <div className="mx-auto w-full max-w-sm shrink-0 space-y-2 rounded-xl border border-border bg-card p-3"><p className="line-clamp-2 wrap-anywhere text-sm text-muted-foreground">{unresolvedSpeaker.original}</p><p className="text-sm font-medium">{t('calls.ambientVoiceChoose')}</p><div className="grid grid-cols-2 gap-2">{(['self','other'] as const).map(who => <Button key={who} variant="outline" onClick={() => assignSpeaker(unresolvedSpeaker,who)}>{t(who === 'self' ? 'calls.ambientYou' : 'calls.ambientOther')}</Button>)}</div></div>}
     <footer className="mx-auto w-full max-w-sm shrink-0">{microphone}</footer>
   </section>
   return view === 'normal' ? content : createPortal(content, document.body)

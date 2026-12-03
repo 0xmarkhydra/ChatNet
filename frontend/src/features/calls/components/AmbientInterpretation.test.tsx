@@ -3,6 +3,8 @@ import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
 import AmbientInterpretation from './AmbientInterpretation'
+import * as ambientLive from '../api/ambientLive'
+import { canDistinguishSpeakers } from '../lib/interpretationLanguages'
 import { UiLocaleContext } from '@/shared/i18n/locale'
 
 class FakeRecognition {
@@ -24,6 +26,7 @@ class FakeRecognition {
 const cleanup: Array<() => void> = []
 afterEach(() => {
   while (cleanup.length) cleanup.pop()?.()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   localStorage.clear()
 })
@@ -203,4 +206,34 @@ it('opens the language picker, searches accent-insensitively, and swaps duplicat
   expect(app.host.querySelector('button[aria-label^="Đối phương:"]')?.textContent).toContain('Tiếng Việt')
   expect(app.host.querySelector('button[aria-label^="Bạn:"]')?.textContent).toContain('English')
   expect(app.request).not.toHaveBeenCalled()
+})
+
+it('calibrates two voices and does not translate an unknown speaker until assigned', async () => {
+  vi.spyOn(ambientLive,'canUseAmbientLive').mockReturnValue(true)
+  let session: Parameters<typeof ambientLive.startAmbientLive>[0] | undefined
+  const stop = vi.fn()
+  vi.spyOn(ambientLive,'startAmbientLive').mockImplementation(options => {session = options; return {stop}})
+  const app = mount()
+  expect(app.host.querySelector<HTMLInputElement>('input[type="checkbox"]')?.checked).toBe(true)
+  app.click('Bắt đầu phiên dịch')
+  expect(session?.speakerAware).toBe(true)
+  act(() => {session?.onReady();session?.onCalibration?.('self')})
+  expect(app.host.textContent).toContain('Bước 1/2')
+  act(() => session?.onCalibration?.('other'))
+  expect(app.host.textContent).toContain('Bước 2/2')
+  act(() => session?.onCalibration?.('checking'))
+  expect(app.host.textContent).toContain('Đang kiểm tra hai mẫu giọng')
+  act(() => session?.onCalibration?.('ready'))
+  await act(async () => session?.onUtterance?.({type:'utterance',source:'vi',target:'en',text:'Chào bạn',speaker:'self'}))
+  expect(app.request).toHaveBeenLastCalledWith('/api/translate', expect.objectContaining({body:JSON.stringify({text:'Chào bạn',target:'en'})}))
+  await act(async () => session?.onUtterance?.({type:'utterance',source:'en',target:'vi',text:'Not sure',speaker:'unknown'}))
+  expect(app.request).toHaveBeenCalledTimes(1)
+  expect(app.host.textContent).toContain('Chưa xác định người nói')
+  await act(async () => Array.from(app.host.querySelectorAll<HTMLButtonElement>('article button')).find(b=>b.textContent?.trim()==='Đối phương')?.click())
+  expect(app.request).toHaveBeenLastCalledWith('/api/translate', expect.objectContaining({body:JSON.stringify({text:'Not sure',target:'vi'})}))
+  expect(app.host.textContent).not.toContain('Chưa xác định người nói')
+  expect(canDistinguishSpeakers('en','vi')).toBe(true)
+  expect(canDistinguishSpeakers('zh-hant','en')).toBe(false)
+  cleanup.pop()?.()
+  expect(stop).toHaveBeenCalled()
 })

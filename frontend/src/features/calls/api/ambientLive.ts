@@ -1,8 +1,11 @@
 import { API } from '@/shared/lib/config'
 import type { CallRequest } from '../lib/calls'
 
+export type SpeakerSide = 'self' | 'other' | 'unknown'
+export type CalibrationPhase = 'self' | 'other' | 'checking' | 'ready' | 'uncertain'
+export type SpeakerUtterance = { type: 'utterance'; source: string; target: string; text: string; speaker: SpeakerSide }
 export type LiveFragment = { type: 'original' | 'translated' | 'boundary'; source: string; target: string; text?: string; finished?: boolean }
-export type LiveSegment = { id: number; source: string; target: string; original: string; translation?: string; side: 'self' | 'other' }
+export type LiveSegment = { id: number; source: string; target: string; original: string; translation?: string; side: SpeakerSide; attribution?: 'voice' | 'language' }
 
 export function applyLiveFragment(items: LiveSegment[], fragment: LiveFragment, open: Map<string, number>, nextId: () => number, ownLanguage: string): LiveSegment[] {
   const key = fragment.target
@@ -14,7 +17,7 @@ export function applyLiveFragment(items: LiveSegment[], fragment: LiveFragment, 
   // and output transcription are independent, not exact word alignments.
   if (!current || (current.original.length + (current.translation?.length ?? 0)) > 1600) {
     id = nextId()
-    current = { id, source: fragment.source, target: fragment.target, original: '', side: fragment.source === ownLanguage ? 'self' : 'other' }
+    current = { id, source: fragment.source, target: fragment.target, original: '', side: fragment.source === ownLanguage ? 'self' : 'other', attribution: 'language' }
     open.set(key, id)
     items = [...items.slice(-49), current]
   }
@@ -31,7 +34,8 @@ export function canUseAmbientLive() {
 
 export function startAmbientLive(options: {
   request: CallRequest; source: string; target: string; onReady: () => void;
-  onFragment: (fragment: LiveFragment) => void; onError: () => void
+  onFragment: (fragment: LiveFragment) => void; onError: (code?: string) => void;
+  speakerAware?: boolean; onCalibration?: (phase: CalibrationPhase) => void; onUtterance?: (utterance: SpeakerUtterance) => void
 }): { stop: () => void } {
   const controller = new AbortController()
   let disposed = false
@@ -54,8 +58,8 @@ export function startAmbientLive(options: {
     if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
     void audio?.close().catch(() => {})
   }
-  const fail = () => { if (!disposed) { stop(); options.onError() } }
-  timer = setTimeout(fail, 25000)
+  const fail = (code?: string) => { if (!disposed) { stop(); options.onError(code) } }
+  timer = setTimeout(() => fail(), 35000)
   void Promise.resolve().then(async () => {
     try {
       // Explicit user action has already occurred; ask for mic permission before
@@ -70,27 +74,28 @@ export function startAmbientLive(options: {
       if (disposed) return
       const response = await options.request('/api/calls/interpretation/session', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ source: options.source, target: options.target, consent: true }), signal: controller.signal,
+        body: JSON.stringify({ source: options.source, target: options.target, consent: true, ...(options.speakerAware ? { speakerAware: true } : {}) }), signal: controller.signal,
       })
-      if (!response.ok) throw new Error('Live session unavailable')
-      const data = await response.json() as { ticket?: string }
+      if (!response.ok) { fail(response.status === 404 ? 'backend_missing' : response.status === 503 ? 'provider_unavailable' : undefined); return }
+      const data = await response.json() as { ticket?: string; speakerAware?: boolean }
       if (disposed) return
       if (!data.ticket) throw new Error('No ticket')
+      if (options.speakerAware && data.speakerAware !== true) { fail('backend_missing'); return }
       const endpoint = new URL('/api/calls/interpretation/stream', API || location.origin)
       endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
       socket = new WebSocket(endpoint)
       socket.onopen = () => socket?.send(JSON.stringify({ ticket: data.ticket }))
-      socket.onerror = fail
-      socket.onclose = fail
+      socket.onerror = () => fail()
+      socket.onclose = () => fail()
       let ready = false
       const aliases: Record<string, string> = { 'zh-hans': 'zh', 'pt-br': 'pt', fil: 'tl', nb: 'no' }
       const normalize = (code: string) => aliases[code.toLowerCase()] ?? code.toLowerCase()
       socket.onmessage = event => {
         if (disposed) return
         try {
-          const message = JSON.parse(event.data) as LiveFragment
-          if (message.type === 'error' as string) { fail(); return }
-          if (message.type === 'ready' as string && !ready) {
+          const message = JSON.parse(event.data) as { type: string; code?: string; phase?: CalibrationPhase; source?: string; target?: string; speaker?: SpeakerSide; text?: string; finished?: boolean }
+          if (message.type === 'error') { fail(message.code); return }
+          if (message.type === 'ready' && !ready) {
             ready = true
             clearTimeout(timer)
             sourceNode = audio!.createMediaStreamSource(stream!)
@@ -109,14 +114,23 @@ export function startAmbientLive(options: {
             options.onReady()
             return
           }
-          if (!ready || !['original','translated','boundary'].includes(message.type)) return
+          if (!ready) return
+          if (options.speakerAware && message.type === 'calibration') {
+            if (message.phase && ['self','other','checking','ready','uncertain'].includes(message.phase)) options.onCalibration?.(message.phase)
+            return
+          }
+          if (!['original','translated','boundary','utterance'].includes(message.type)) return
           const source = normalize(message.source ?? '')
           const target = normalize(message.target ?? '')
           if (!((source === options.source && target === options.target) || (source === options.target && target === options.source))) return
-          options.onFragment({ ...message, source, target })
+          if (message.type === 'utterance') {
+            if (options.speakerAware && typeof message.text === 'string' && message.text.trim() && message.text.length <= 2000 && message.speaker && ['self','other','unknown'].includes(message.speaker)) options.onUtterance?.({ type:'utterance', source, target, text: message.text, speaker: message.speaker })
+            return
+          }
+          if (!options.speakerAware) options.onFragment({ type: message.type as LiveFragment['type'], text: message.text, finished: message.finished, source, target })
         } catch { fail() }
       }
-      stream.getAudioTracks().forEach(track => track.addEventListener('ended', fail, { once: true }))
+      stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => fail(), { once: true }))
     } catch { fail() }
   })
   return { stop }

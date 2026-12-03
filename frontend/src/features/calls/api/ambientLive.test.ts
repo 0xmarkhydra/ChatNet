@@ -16,8 +16,8 @@ it('updates both language directions independently and incrementally', () => {
   update('original','vi','en',' chào')
   update('translated','en','vi',' không?',true)
   expect(segments).toEqual([
-    {id:1, source:'vi',target:'en',side:'self',original:'Xin chào',translation:'Hello'},
-    {id:2, source:'en',target:'vi',side:'other',original:'How are you?',translation:'Bạn khỏe không?'},
+    {id:1, source:'vi',target:'en',side:'self',attribution:'language',original:'Xin chào',translation:'Hello'},
+    {id:2, source:'en',target:'vi',side:'other',attribution:'language',original:'How are you?',translation:'Bạn khỏe không?'},
   ])
   update('boundary','vi','en')
   update('original','vi','en','Cảm ơn')

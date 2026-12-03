@@ -23,10 +23,13 @@ class _Segment {
     this.target,
     this.self, {
     this.translation,
+    this.unknown = false,
+    this.byLanguage = false,
   });
   String original;
-  final String source, target;
-  final bool self;
+  String source, target;
+  bool self, unknown;
+  final bool byLanguage;
   String? translation;
   bool failed = false;
   Json toJson() => {
@@ -34,6 +37,7 @@ class _Segment {
     'source': source,
     'target': target,
     'self': self,
+    'byLanguage': byLanguage,
     'translation': translation,
   };
   static _Segment? fromJson(dynamic raw) {
@@ -50,6 +54,7 @@ class _Segment {
       raw['target'] as String,
       raw['self'] == true,
       translation: raw['translation'] as String,
+      byLanguage: raw['byLanguage'] == true,
     );
   }
 }
@@ -81,6 +86,17 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   String _mode = 'auto';
   bool get _conversation => _mode == 'conversation';
   bool get _auto => _mode == 'auto';
+  bool _preferVoice = true;
+  bool get _voiceSupported => canDistinguishSpeakers(_source, _target);
+  bool get _voiceMode => _auto && _preferVoice && _voiceSupported;
+  String? _calibration;
+  String get _calibrationKey => switch (_calibration) {
+    'self' => 'calls.ambientVoiceSelf',
+    'other' => 'calls.ambientVoiceOther',
+    'checking' => 'calls.ambientVoiceChecking',
+    'uncertain' => 'calls.ambientVoiceUncertain',
+    _ => 'calls.ambientVoiceReady',
+  };
   bool _active = false, _speaking = false, _self = false, _connecting = false;
   AmbientLive? _live;
   final _liveOpen = <String, _Segment>{};
@@ -188,12 +204,33 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     _update(() {
       _connecting = true;
       _error = null;
+      _calibration = _voiceMode ? 'self' : null;
       _elapsed = 0;
     });
     final live = AmbientLive(
       api: widget.api,
       source: _source,
       target: _target,
+      speakerAware: _voiceMode,
+      onCalibration: (phase) {
+        if (!mounted || generation != _generation || !widget.visible) return;
+        _update(() => _calibration = phase);
+      },
+      onUtterance: (utterance) {
+        if (!mounted || generation != _generation || !widget.visible) return;
+        final item = _Segment(
+          utterance.text,
+          utterance.source,
+          utterance.target,
+          utterance.speaker == 'self',
+          unknown: utterance.speaker == 'unknown',
+        );
+        _update(() {
+          if (_segments.length >= 50) _segments.removeAt(0);
+          _segments.add(item);
+        }, followTranscript: true);
+        if (!item.unknown) unawaited(_translate(item));
+      },
       onReady: () {
         if (!mounted || generation != _generation || !widget.visible) return;
         _update(() {
@@ -206,10 +243,19 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           (_) => _update(() => _elapsed++),
         );
       },
-      onError: () {
+      onError: (code) {
         if (!mounted || generation != _generation) return;
         unawaited(_stop());
-        _update(() => _error = 'calls.ambientAutoError');
+        _update(
+          () => _error = switch (code) {
+            'speaker_calibration' => 'calls.ambientVoiceCalibrationError',
+            'speaker_busy' => 'calls.ambientBusy',
+            'speaker_provider' ||
+            'provider_unavailable' ||
+            'backend_missing' => 'calls.ambientVoiceProviderError',
+            _ => 'calls.ambientAutoError',
+          },
+        );
       },
       onFragment: (fragment) {
         if (!mounted || generation != _generation || !widget.visible) return;
@@ -228,6 +274,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               fragment.source,
               fragment.target,
               fragment.source == _target,
+              byLanguage: true,
             );
             if (_segments.length >= 50) _segments.removeAt(0);
             _segments.add(item);
@@ -340,6 +387,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     _update(() {
       _active = false;
       _connecting = false;
+      _calibration = null;
       _partial = '';
     });
     final stopping = Future.wait<void>([
@@ -368,7 +416,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   }
 
   Future<void> _translate(_Segment item, {Future<String>? reuse}) async {
-    if (_pending.contains(item)) return;
+    if (item.unknown || _pending.contains(item)) return;
     if (_pending.length + (_preview.busy && reuse == null ? 1 : 0) >= 4) {
       _update(() {
         item.failed = true;
@@ -402,6 +450,37 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       _pending.remove(item);
     }
   }
+
+  void _assignSpeaker(_Segment item, bool self) {
+    if (!item.unknown || _pending.length >= 4 || !_segments.contains(item)) {
+      return;
+    }
+    _update(() {
+      if (self) {
+        final from = item.source;
+        item.source = item.target;
+        item.target = from;
+      }
+      item.self = self;
+      item.unknown = false;
+    });
+    unawaited(_translate(item));
+  }
+
+  Widget _speakerChoices(_Segment item) => Wrap(
+    spacing: 6,
+    runSpacing: 4,
+    children: [
+      OutlinedButton(
+        onPressed: () => _assignSpeaker(item, true),
+        child: Text(t('calls.ambientYou')),
+      ),
+      OutlinedButton(
+        onPressed: () => _assignSpeaker(item, false),
+        child: Text(t('calls.ambientOther')),
+      ),
+    ],
+  );
 
   Future<void> _read(_Segment item) async {
     if (_speaking || item.translation == null) return;
@@ -948,7 +1027,11 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     _connecting
         ? 'calls.ambientConnecting'
         : _active
-        ? (_auto ? 'calls.ambientAutoListening' : 'calls.listening')
+        ? (_voiceMode
+              ? _calibrationKey
+              : _auto
+              ? 'calls.ambientAutoListening'
+              : 'calls.listening')
         : _speaking
         ? 'calls.speaking'
         : 'calls.ambientReady',
@@ -972,12 +1055,15 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
         const SizedBox(width: 8),
-        Text(
-          _status,
-          style: TextStyle(
-            color: color,
-            fontWeight: FontWeight.w600,
-            fontSize: 12,
+        Flexible(
+          child: Text(
+            _status,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.w600,
+              fontSize: 12,
+            ),
           ),
         ),
         if (_active) ...[
@@ -1158,6 +1244,14 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             Icons.mic_rounded,
             enabled ? () => _start(false) : null,
           ),
+        if (showClear && _segments.any((item) => item.unknown)) ...[
+          Text(
+            t('calls.ambientVoiceChoose'),
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 12),
+          ),
+          _speakerChoices(_segments.lastWhere((item) => item.unknown)),
+        ],
         if (showClear)
           TextButton.icon(
             onPressed: _segments.isEmpty ? null : _clear,
@@ -1314,30 +1408,38 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                     if (_mode != 'listen')
                       Text(
                         t(
-                          item.self ? 'calls.ambientYou' : 'calls.ambientOther',
+                          item.unknown
+                              ? 'calls.ambientVoiceUnknown'
+                              : item.byLanguage
+                              ? 'calls.ambientVoiceByLanguage'
+                              : item.self
+                              ? 'calls.ambientYou'
+                              : 'calls.ambientOther',
                         ),
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                    Text(
-                      '${_languages[item.source]!.$5} ${_languages[item.source]!.$2}',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    if (!item.unknown) ...[
+                      Text(
+                        '${_languages[item.source]!.$5} ${_languages[item.source]!.$2}',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                      Icon(
+                        Icons.arrow_forward,
+                        size: 12,
                         color: colors.onSurfaceVariant,
                       ),
-                    ),
-                    Icon(
-                      Icons.arrow_forward,
-                      size: 12,
-                      color: colors.onSurfaceVariant,
-                    ),
-                    Text(
-                      '${_languages[item.target]!.$5} ${_languages[item.target]!.$2}',
-                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                        color: colors.onSurfaceVariant,
+                      Text(
+                        '${_languages[item.target]!.$5} ${_languages[item.target]!.$2}',
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
-                    ),
+                    ],
                   ],
                 ),
                 const SizedBox(height: 7),
@@ -1351,12 +1453,14 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 ),
                 const SizedBox(height: 7),
                 Text(
-                  item.translation ??
-                      t(
-                        item.failed
-                            ? 'calls.ambientTranslateError'
-                            : 'calls.translating',
-                      ),
+                  item.unknown
+                      ? t('calls.ambientVoiceChoose')
+                      : item.translation ??
+                            t(
+                              item.failed
+                                  ? 'calls.ambientTranslateError'
+                                  : 'calls.translating',
+                            ),
                   style: TextStyle(
                     color: item.failed ? colors.error : colors.onSurface,
                     fontSize: 19,
@@ -1364,7 +1468,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                if (item.translation != null)
+                if (item.unknown)
+                  _speakerChoices(item)
+                else if (item.translation != null)
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -1414,7 +1520,13 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       builder: (dialogContext) => AlertDialog(
         title: Text(t('calls.dataTransparency')),
         content: Text(
-          t(_auto ? 'calls.ambientAutoPrivacy' : 'calls.ambientPrivacy'),
+          t(
+            _voiceMode
+                ? 'calls.ambientVoicePrivacy'
+                : _auto
+                ? 'calls.ambientAutoPrivacy'
+                : 'calls.ambientPrivacy',
+          ),
         ),
         actions: [
           TextButton(
@@ -1623,11 +1735,41 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 Expanded(child: target),
               ],
             ),
-          if (_auto)
+          if (_auto) ...[
+            Material(
+              color: Colors.transparent,
+              child: SwitchListTile.adaptive(
+                key: const ValueKey('interpretation-speaker-toggle'),
+                contentPadding: EdgeInsets.zero,
+                visualDensity: VisualDensity.compact,
+                title: Text(
+                  t('calls.ambientVoiceToggle'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                value: _voiceMode,
+                onChanged:
+                    _active ||
+                        _connecting ||
+                        _speaking ||
+                        _stopping != null ||
+                        !_voiceSupported
+                    ? null
+                    : (value) => _update(() => _preferVoice = value),
+              ),
+            ),
             Padding(
               padding: const EdgeInsets.only(top: 5),
               child: Text(
-                t('calls.ambientAutoConsent'),
+                t(
+                  !_voiceSupported
+                      ? 'calls.ambientVoiceUnsupported'
+                      : _voiceMode
+                      ? 'calls.ambientVoiceConsent'
+                      : 'calls.ambientAutoConsent',
+                ),
                 style: TextStyle(
                   color: colors.onSurfaceVariant,
                   fontSize: 10,
@@ -1635,6 +1777,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 ),
               ),
             ),
+          ],
           if (interpretationLanguageBase(_source) ==
               interpretationLanguageBase(_target))
             Padding(
