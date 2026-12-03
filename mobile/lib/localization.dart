@@ -66,10 +66,10 @@ const uiSourceMessages = <String, String>{
   'profile.translationLanguageHint': 'Giữ nguyên sau khi F5/mở lại app',
   'profile.appLanguage': 'Ngôn ngữ ứng dụng',
   'profile.appLanguageHint': 'Tự động theo thiết bị hoặc chọn ngôn ngữ riêng',
-  'profile.install': 'Cài SocCO vào điện thoại',
+  'profile.install': 'Cài Sovo vào điện thoại',
   'profile.logout': 'Đăng xuất',
   'locale.title': 'Ngôn ngữ ứng dụng',
-  'locale.subtitle': 'Giao diện SocCO sẽ dùng ngôn ngữ này',
+  'locale.subtitle': 'Giao diện Sovo sẽ dùng ngôn ngữ này',
   'locale.device': 'Theo ngôn ngữ thiết bị',
   'locale.deviceHint': 'Tự nhận diện ngôn ngữ của điện thoại hoặc trình duyệt',
   'locale.searchPlaceholder': 'Tìm ngôn ngữ, quốc gia hoặc mã...',
@@ -150,10 +150,10 @@ const demoEnglishBundle = <String, String>{
   'profile.translationLanguageHint': 'Saved when you reopen the app',
   'profile.appLanguage': 'App language',
   'profile.appLanguageHint': 'Follow your device or choose a language',
-  'profile.install': 'Install SocCO',
+  'profile.install': 'Install Sovo',
   'profile.logout': 'Log out',
   'locale.title': 'App language',
-  'locale.subtitle': 'SocCO will use this language',
+  'locale.subtitle': 'Sovo will use this language',
   'locale.device': 'Use device language',
   'locale.deviceHint': 'Detect your phone or browser language',
   'locale.searchPlaceholder': 'Search language, country or code...',
@@ -173,10 +173,15 @@ class UiTranslations extends InheritedWidget {
   const UiTranslations({
     super.key,
     required this.messages,
+    this.locale = 'vi',
     required super.child,
   });
 
   final Map<String, String> messages;
+  final String locale;
+
+  static String localeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ?? 'vi';
 
   static String text(BuildContext context, String key) {
     return context
@@ -188,7 +193,7 @@ class UiTranslations extends InheritedWidget {
 
   @override
   bool updateShouldNotify(UiTranslations oldWidget) =>
-      oldWidget.messages != messages;
+      oldWidget.messages != messages || oldWidget.locale != locale;
 }
 
 String tr(BuildContext context, String key) =>

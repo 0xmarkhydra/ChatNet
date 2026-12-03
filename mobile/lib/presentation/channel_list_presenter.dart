@@ -1,4 +1,5 @@
 import '../models/json_readers.dart';
+import 'conversation_list_presenter.dart';
 
 /// Immutable channel row data mirroring the mobile PWA channel sidebar.
 class ChannelPreview {
@@ -108,16 +109,5 @@ List<ChannelPreview> channelPreviews(
       .toList();
 }
 
-String channelPreviewTime(String? value, {DateTime? now}) {
-  if (value == null || value.isEmpty) return '';
-  final parsed = DateTime.tryParse(value)?.toLocal();
-  if (parsed == null) return '';
-  final current = (now ?? DateTime.now()).toLocal();
-  String two(int value) => value.toString().padLeft(2, '0');
-  if (parsed.year == current.year &&
-      parsed.month == current.month &&
-      parsed.day == current.day) {
-    return '${two(parsed.hour)}:${two(parsed.minute)}';
-  }
-  return '${two(parsed.day)}/${two(parsed.month)}';
-}
+String channelPreviewTime(String? value, {DateTime? now, String locale = 'vi'}) =>
+    conversationPreviewTime(value, now: now, locale: locale);

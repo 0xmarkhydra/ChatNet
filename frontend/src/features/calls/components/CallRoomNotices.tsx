@@ -26,7 +26,7 @@ export default function CallRoomNotices({ mediaPermissionError, mediaType, roomC
             <div className="call-notice-icon"><Mic size={18} /></div>
             <div className="call-notice-copy">
               <strong>{trUi("calls.microphonePermission")}{mediaType === 'video' ? ' / camera' : ''}</strong>
-              <span>{mediaPermissionError} {isDesktopBuild ? 'Nếu đã chặn, hãy bật quyền SocCO trong cài đặt quyền riêng tư của hệ điều hành.' : 'Nếu đã chặn, hãy bật quyền trong cài đặt trình duyệt.'}</span>
+              <span>{mediaPermissionError} {isDesktopBuild ? 'Nếu đã chặn, hãy bật quyền Sovo trong cài đặt quyền riêng tư của hệ điều hành.' : 'Nếu đã chặn, hãy bật quyền trong cài đặt trình duyệt.'}</span>
             </div>
             <button type="button" disabled={!roomConnected || permissionRetrying}
               onClick={() => void requestCallMediaPermission()}>{trUi("calls.grantPermission")}</button>

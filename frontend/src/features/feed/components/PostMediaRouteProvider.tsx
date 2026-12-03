@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useMemo, useState, useRef, useLayoutEffect, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, useRef, useLayoutEffect, type ReactNode } from 'react'
 import { useLocation, useNavigate, type Location } from 'react-router-dom'
-import { feedPostIdFromPath, feedPostMediaPath, feedPostPath, isFeedPostMediaPath } from '../../../shared/utils/feedPostPath'
+import { feedCommentIdFromPath, feedCommentPath, feedPostIdFromPath, feedPostMediaPath, feedPostPath, isFeedPostMediaPath } from '../../../shared/utils/feedPostPath'
 import type { Post } from '../types'
 
 type OpenMedia = { post: Post; index: number; background: Location }
@@ -26,6 +26,39 @@ export function usePostMediaRoute() {
   const context = useContext(MediaRouteContext)
   if (!context) throw new Error('PostMediaRouteProvider is missing')
   return context
+}
+
+export function useRoutedPostMedia({ activePost, routedPost, feedRoutePostId, isFeed }: {
+  activePost: Post | null
+  routedPost: Post | null
+  feedRoutePostId: number
+  isFeed: boolean
+}) {
+  const location = useLocation()
+  const navigate = useNavigate()
+  const { routePostId, background, show } = usePostMediaRoute()
+
+  useEffect(() => {
+    show(!background && routePostId !== null && activePost?.id === routePostId ? activePost : null)
+  }, [background, routePostId, activePost, show])
+
+  useEffect(() => {
+    if (background || !routedPost || feedRoutePostId !== routedPost.id || !isFeed) return
+    const commentId = feedCommentIdFromPath(location.pathname)
+    const comment = commentId === null ? undefined : routedPost.comments?.find(item => item.id === commentId)
+    if (commentId !== null && !comment) return
+    const canonical = comment
+      ? feedCommentPath(routedPost.id, comment.id, comment.author)
+      : isFeedPostMediaPath(location.pathname)
+        ? feedPostMediaPath(routedPost.id, routedPost.author)
+        : feedPostPath(routedPost.id, routedPost.author)
+    if (location.pathname !== canonical) {
+      navigate({ pathname: canonical, search: location.search, hash: location.hash }, {
+        replace: true,
+        state: location.state,
+      })
+    }
+  }, [routedPost, feedRoutePostId, isFeed, location, navigate, background])
 }
 
 export function PostMediaRouteProvider({ children }: { children: ReactNode }) {

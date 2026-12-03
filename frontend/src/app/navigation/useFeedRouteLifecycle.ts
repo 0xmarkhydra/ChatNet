@@ -1,15 +1,16 @@
-import { useEffect, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import type { Tab } from '../../shared/types/navigation'
 
 type Options = {
   tab: Tab
+  sessionId: string
+  feedFilter: string
   searchKey: string
   feedViewRef: RefObject<HTMLDivElement | null>
   setSearchHasScrolled: Dispatch<SetStateAction<boolean>>
   pathname: string
   search: string
   historyKey?: string
-  sessionId?: string | null
   getPostIdFromPath: (pathname: string) => number | null
   setActivePostId: Dispatch<SetStateAction<number | null>>
 }
@@ -39,7 +40,7 @@ function restore(container: HTMLDivElement, snapshot: Snapshot): boolean {
 
 /** Keep scroll snapshots for list visits only; detail pages must not overwrite them. */
 export function useFeedRouteLifecycle({
-  tab, searchKey, feedViewRef, setSearchHasScrolled,
+  tab, feedFilter, searchKey, feedViewRef, setSearchHasScrolled,
   pathname, search, historyKey, sessionId, getPostIdFromPath, setActivePostId,
 }: Options) {
   const snapshots = useRef(new Map<string, Snapshot>())
@@ -47,20 +48,23 @@ export function useFeedRouteLifecycle({
   const routeId = getPostIdFromPath(pathname)
   const legacyId = Number(new URLSearchParams(search).get('post'))
   const listActive = tab === 'feed' && routeId === null && !(Number.isSafeInteger(legacyId) && legacyId > 0)
-  const key = listActive ? JSON.stringify([historyKey ?? pathname, search, searchKey]) : null
+  const key = listActive ? JSON.stringify([historyKey ?? pathname, search, feedFilter, searchKey]) : null
 
   useLayoutEffect(() => {
     if (scope.current !== sessionId) {
       snapshots.current.clear()
       scope.current = sessionId
     }
-    if (!key) return
+    if (!key) {
+      setSearchHasScrolled(false)
+      return
+    }
     const container = feedViewRef.current
     if (!container) return
     const saved = snapshots.current.get(key)
     const restored = saved ? restore(container, saved) : false
     if (!saved) container.scrollTop = 0
-    setSearchHasScrolled(container.scrollTop > 0)
+    setSearchHasScrolled(Boolean(searchKey) && container.scrollTop > 0)
     const remember = () => {
       snapshots.current.delete(key)
       snapshots.current.set(key, capture(container))
@@ -108,11 +112,15 @@ export function useFeedRouteLifecycle({
       // Route commits can already have changed the scrollport geometry here.
       // Preserve the last live snapshot rather than measuring the outgoing layout.
     }
-  }, [key, sessionId, feedViewRef, setSearchHasScrolled])
+  }, [key, sessionId, searchKey, feedViewRef, setSearchHasScrolled])
 
   useEffect(() => {
     if (tab !== 'feed') return
     const id = routeId ?? legacyId
     setActivePostId(Number.isSafeInteger(id) && id > 0 ? id : null)
   }, [tab, routeId, legacyId, setActivePostId])
+
+  return useCallback((top: number) => {
+    if (listActive && searchKey && top > 0) setSearchHasScrolled(true)
+  }, [listActive, searchKey, setSearchHasScrolled])
 }

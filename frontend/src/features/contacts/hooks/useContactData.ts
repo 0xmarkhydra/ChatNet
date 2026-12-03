@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import type { AppDataContext } from '../../../shared/types/api'
 import type { FriendConnection } from '../types'
@@ -26,6 +26,20 @@ export function useContactData({
   useEffect(() => () => {
     friendSyncAbort.current?.abort()
   }, [scope])
+  const clearFriendConnections = useCallback(() => {
+    friendSyncAbort.current?.abort()
+    ++friendSyncRequest.current
+    setFriends([])
+    setFriendRequests([])
+    setContactMetadata({})
+    setFriendSyncSessionId('')
+    setFriendSyncError('')
+    setFriendSyncBusy(false)
+  }, [
+    setFriends, setFriendRequests, setContactMetadata,
+    setFriendSyncSessionId, setFriendSyncError, setFriendSyncBusy,
+  ])
+
   async function refreshFriendConnections() {
     const sessionId = sessionRef.current?.sessionId
     if (!sessionId) return
@@ -93,11 +107,9 @@ export function useContactData({
     setContactMetadata,
     friendSyncRequest,
     friendSyncSessionId,
-    setFriendSyncSessionId,
     friendSyncError,
-    setFriendSyncError,
     friendSyncBusy,
-    setFriendSyncBusy,
+    clearFriendConnections,
     refreshFriendConnections,
   }
 }

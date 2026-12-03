@@ -67,3 +67,11 @@ export function createGroupChannel(
     body: JSON.stringify({ name: channel.name, description: channel.description }),
   });
 }
+
+export function updateConversationReadState(request: ApiRequest, conversationId: number, unread: boolean) {
+  return request(`/api/conversations/${conversationId}/read-state`, {
+    method: "PUT",
+    headers: JSON_HEADERS,
+    body: JSON.stringify({ unread }),
+  });
+}

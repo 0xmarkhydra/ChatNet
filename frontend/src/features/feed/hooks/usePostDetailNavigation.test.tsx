@@ -17,12 +17,15 @@ function mount(router: "memory" | "hash", url = "/?sort=latest") {
     const location = useLocation();
     const navigate = useNavigate();
     const [active, setActive] = useState<number | null>(null);
-    const { openFeedPostDetails, closeFeedPostDetails, replaceFeedPostDetails } = usePostDetailNavigation({ setActivePostId: setActive });
+    const { focusedCommentRootId, openFeedCommentThread, openFeedPostDetails, closeFeedPostDetails, replaceFeedPostDetails } = usePostDetailNavigation({ sessionId: 'test-session', setActivePostId: setActive });
     return (
       <div>
         <output data-testid="url">{location.pathname + location.search}</output>
         <output data-testid="active">{active ?? "none"}</output>
         <button onClick={() => openFeedPostDetails(42, "alice")}>Open</button>
+        <button onClick={() => openFeedCommentThread(42, 7)}>Open thread</button>
+        <button onClick={() => openFeedCommentThread(42)}>Open all comments</button>
+        <output data-testid="thread">{focusedCommentRootId(42) ?? "none"}</output>
         <button onClick={() => openFeedPostDetails(0)}>Invalid</button>
         <button onClick={closeFeedPostDetails}>Close</button>
         <button onClick={() => {
@@ -61,6 +64,14 @@ afterEach(() => {
 });
 
 describe("post details use a permalink", () => {
+  it("keeps a selected thread associated with its post and clears it for the full discussion", () => {
+    const app = mount("memory");
+    app.click("Open thread");
+    expect(app.text("thread")).toBe("7");
+    app.click("Open all comments");
+    expect(app.text("thread")).toBe("none");
+  });
+
   it("navigates to a permalink and closes to the feed", () => {
     const app = mount("memory");
     app.click("Open");

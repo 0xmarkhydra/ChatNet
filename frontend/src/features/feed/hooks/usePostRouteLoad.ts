@@ -5,6 +5,7 @@ import type { ApiRequest } from '../../../shared/types/api'
 import type { Session } from '../../../shared/types/session'
 import type { Tab } from '../../../shared/types/navigation'
 import type { Post } from '../types'
+import { requestPostDetail } from '../api/posts'
 
 type Options = {
   sessionId: string | null
@@ -44,7 +45,7 @@ export function usePostRouteLoad({
     let cancelled = false
     const isCurrent = () => !cancelled && sessionRef.current?.sessionId === sessionId
 
-    void callbacks.current.request('/api/posts/' + id + (includeComments ? '' : '?comments=none'))
+    void requestPostDetail(callbacks.current.request, id, includeComments)
       .then(async (response) => {
         if (!response.ok)
           throw new Error(response.status === 404

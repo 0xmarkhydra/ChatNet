@@ -95,7 +95,7 @@ try {
     if(path==='/api/groups/150/join'&&method==='POST')return route.fulfill(json({conversationId:150,status:'pending'}))
     if(path==='/api/conversations/91/community'&&method==='GET')return route.fulfill(json(profile))
     if(path==='/api/conversations/91/community'&&method==='PATCH'){Object.assign(profile,JSON.parse(req.postData()||'{}'));payloads.push({...profile});return route.fulfill(json(profile))}
-    if(path==='/api/conversations/120/community'&&method==='GET')return route.fulfill(json({id:120,name:'SocCo Product Community',description:'Chia sẻ ý tưởng và sản phẩm',topic:'',rules:'',visibility:'public',memberCount:3}))
+    if(path==='/api/conversations/120/community'&&method==='GET')return route.fulfill(json({id:120,name:'Sovo Product Community',description:'Chia sẻ ý tưởng và sản phẩm',topic:'',rules:'',visibility:'public',memberCount:3}))
     if(path.endsWith('/notification-settings')&&method==='GET')return route.fulfill(json(prefs))
     if(path.endsWith('/notification-settings')&&method==='PUT'){Object.assign(prefs,JSON.parse(req.postData()||'{}'));return route.fulfill(json(prefs))}
     if(path==='/api/conversations/91/shared'&&method==='GET') {

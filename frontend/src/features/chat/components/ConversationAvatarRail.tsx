@@ -1,4 +1,4 @@
-import { useUiTranslation } from '@/shared/i18n/locale'
+import { useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { conversationPreview } from '../utils/conversationPreview'
 import { inboxTopicLabel } from '../utils/groupChannels'
 import { useEffect, useRef } from 'react'
@@ -9,7 +9,7 @@ import ConversationRailEmpty from './ConversationRailEmpty'
 import ConversationRailMenu from './ConversationRailMenu'
 import { Search, RefreshCw } from 'lucide-react'
 import ConversationAvatar from './ConversationAvatar'
-import { formatTime } from '../../../shared/utils/format'
+import { formatConversationTime } from '../../../shared/utils/format'
 import type { Conversation } from '../types'
 import { orderedFolderKeys, type FolderKey } from '../hooks/useConversationCategories'
 import '../styles/conversation-avatar-rail.css'
@@ -57,6 +57,7 @@ export default function ConversationAvatarRail({
   onEntryContextMenu, onEntryPointerDown, onEntryPointerMove, onEntryPointerEnd, desktop = false,
 }: ConversationRailProps & { desktop?: boolean }) {
   const trUi = useUiTranslation()
+  const uiLocale = useUiLocale()
 
   const prefix = desktop ? 'desktop-conversation-rail' : 'conversation-avatar-rail'
   const showDetails = expanded || keepDetailsMounted
@@ -192,11 +193,11 @@ export default function ConversationAvatarRail({
                   <strong>{conversation.pinnedAt && <Pin className="conversation-rail-pin" size={12} aria-label={trUi("common.pinned")} />} {conversation.name}</strong>
                   <ConversationRailStatus category={category} muted={conversation.muted} />
                 </span>
-                {desktop ? <span className="desktop-conversation-rail-time-space" aria-hidden="true" /> : <time>{formatTime(conversation.lastMessageAt)}</time>}
+                {desktop ? <span className="desktop-conversation-rail-time-space" aria-hidden="true" /> : <time>{formatConversationTime(conversation.lastMessageAt, uiLocale)}</time>}
               </span>
               {conversation.type === 'group' && conversation.hasTopics && <span className="chat-inbox-topic-line" title={inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}># {inboxTopicLabel(conversation, trUi('chat.generalDiscussion'))}</span>}
               <span className={`${prefix}-meta-bottom`}>
-                <small>{conversation.type === 'group' && conversation.lastMessage && conversation.lastMessageSender && <b className="chat-inbox-sender">{conversation.lastMessageSenderId === currentUserId ? trUi('common.you') : conversation.lastMessageSender}: </b>}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</small>
+                <small>{conversation.lastMessage && (conversation.lastMessageSender || (currentUserId != null && conversation.lastMessageSenderId === currentUserId)) && <b className="chat-inbox-sender">{currentUserId != null && conversation.lastMessageSenderId === currentUserId ? trUi('common.you') : conversation.lastMessageSender}: </b>}{conversationPreview(conversation.lastMessage) || (conversation.type === 'group' ? `${conversation.memberCount} thành viên` : trUi("chat.startChat"))}</small>
               </span>
             </span>
             {hasUnread && (
@@ -209,7 +210,7 @@ export default function ConversationAvatarRail({
             <div key={conversation.id} className={`desktop-conversation-rail-row${conversation.hasTopics ? ' has-topics' : ''}`}>
               {entry}
               <div className="desktop-conversation-rail-time-actions">
-                <time>{formatTime(conversation.lastMessageAt)}</time>
+                <time>{formatConversationTime(conversation.lastMessageAt, uiLocale)}</time>
                 <button type="button" className="desktop-conversation-rail-more-action"
                   aria-label={trUi("common.ui.conversationOptionsName", { v1: String(conversation.name) })} aria-haspopup="dialog"
                   title={trUi("chat.chatOptions")}

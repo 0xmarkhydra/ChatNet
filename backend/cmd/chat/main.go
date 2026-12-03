@@ -165,6 +165,7 @@ func main() {
 	mux.Handle("DELETE /api/users/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.stopNearby)))
 	mux.Handle("GET /api/friends", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listFriends)))
 	mux.Handle("GET /api/contacts/{id}/common-groups", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommonGroups)))
+	mux.Handle("POST /api/chat/stickers/create", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createAISticker)))
 	mux.Handle("GET /api/chat/quick-replies", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listQuickReplies)))
 	mux.Handle("PUT /api/chat/quick-replies/{key}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.mutateQuickReply)))
 	mux.Handle("DELETE /api/chat/quick-replies/{key}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.mutateQuickReply)))
@@ -674,8 +675,8 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		       COALESCE(latest.created_at,c.created_at),
 		       CASE WHEN c.type='group' THEN ARRAY(SELECT gc.name::text FROM group_channels gc WHERE gc.conversation_id=c.id AND gc.deleted_at IS NULL ORDER BY gc.id) ELSE ARRAY[]::text[] END,
 		       CASE WHEN c.type='group' AND latest.id IS NOT NULL THEN COALESCE(topic.name,'Thảo luận chung') ELSE '' END,
-		       CASE WHEN c.type='group' THEN COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,'') ELSE '' END,
-		       CASE WHEN c.type='group' THEN COALESCE(latest.user_id,0) ELSE 0 END,
+		       COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,''),
+		       COALESCE(latest.user_id,0),
 		       COALESCE((SELECT COUNT(*) FROM messages m WHERE m.conversation_id=c.id
              AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
              AND m.id>CASE WHEN c.type='group' THEN COALESCE((

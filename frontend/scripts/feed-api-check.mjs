@@ -22,6 +22,8 @@ const last = () => calls[calls.length - 1]
 const JSON_HEADERS = { 'Content-Type': 'application/json' }
 
 // ---- posts
+await posts.requestPostDetail(request, 42)
+assert.deepEqual(last(), { path: '/api/posts/42?comments=none', init: undefined })
 await posts.listMyPosts(request, { before: 0, force: false })
 assert.deepEqual(last(), { path: `/api/posts?scope=mine&limit=${types.FEED_PAGE_SIZE}&comments=preview`, init: {} })
 await posts.listMyPosts(request, { before: 42, force: true })

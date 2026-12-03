@@ -112,7 +112,7 @@ test('exclude hides ChatNet before capturing and restores it after a cancellatio
   assert.equal(f.state.visible, true)
 })
 
-test('fast Windows path samples only after hiding SocCO and skips Electron enumeration', async t => {
+test('fast Windows path samples only after hiding Sovo and skips Electron enumeration', async t => {
   const f = fixture(t, 'win32', true)
   assert.equal(await f.run('exclude'), true)
   assert.deepEqual(f.trace, ['opacity:0', 'hide', 'fast', 'select', 'crop', 'opacity:1', 'showInactive', 'focus'])

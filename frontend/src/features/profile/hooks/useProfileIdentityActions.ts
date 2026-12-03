@@ -1,4 +1,6 @@
-import type { FormEvent, RefObject } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type FormEvent, type RefObject } from 'react'
+import { useLatest } from '../../../shared/hooks/useLatest'
+import { loadOwnProfile, updateOwnProfile, updateOwnProfileMedia } from '../api/profile'
 import type { ApiRequest, Notice } from '../../../shared/types/api'
 import type { Session } from '../../../shared/types/session'
 import type { ProfileMediaState, ProfileUpdateResponse } from '../types'
@@ -31,12 +33,13 @@ type Options = Pick<ProfileState,
   apiFetch: ApiRequest
   saveSession: (next: Session) => void
   setNotice: Notice
+  onLoadError: () => void
   uploadMediaFiles: (files: File[], scope: 'chat' | 'feed' | 'story' | 'profile') => Promise<MediaAttachment[]>
 }
 
 /** Profile identity/media operations and session-safe updates. No presentation ownership. */
 export function useProfileIdentityActions({
-  session, sessionRef, apiFetch, saveSession, setNotice, uploadMediaFiles,
+  session, sessionRef, apiFetch, saveSession, setNotice, uploadMediaFiles, onLoadError,
   isProfileDesktop,
   profileSaving,
   profileBusy,
@@ -55,13 +58,22 @@ export function useProfileIdentityActions({
   setProfileBusy,
   setProfileEditorOpen,
 }: Options) {
+  const sessionId = session?.sessionId;
+  const visit = useMemo(() => ({ sessionId }), [sessionId]);
+  const activeVisitRef = useRef<typeof visit | null>(null);
+  useLayoutEffect(() => {
+    activeVisitRef.current = visit;
+    return () => { activeVisitRef.current = null; };
+  }, [visit]);
+  const isCurrentVisit = () => activeVisitRef.current === visit &&
+    sessionRef.current?.sessionId === visit.sessionId;
+
   async function loadProfileMedia() {
     if (!session?.token) return;
-    const sessionId = session.sessionId;
-    const response = await apiFetch("/api/profile");
+    const response = await loadOwnProfile(apiFetch);
     if (!response.ok) return;
     const profile = (await response.json()) as ProfileMediaState;
-    if (sessionRef.current?.sessionId !== sessionId) return;
+    if (!isCurrentVisit()) return;
     avatarRefreshVersions.set(profile.username, profile.updatedAt);
     setProfileMedia(profile);
     setProfileDisplayNameDraft(profile.displayName);
@@ -70,6 +82,21 @@ export function useProfileIdentityActions({
     setProfileCityDraft(profile.city ?? "");
     setProfilePublicDetailsDraft({ workplace: profile.workplace ?? "", school: profile.school ?? "" });
   }
+
+  const loadProfileMediaRef = useLatest(loadProfileMedia);
+  const loadErrorRef = useLatest(onLoadError);
+  const hasSessionToken = Boolean(session?.token);
+  useEffect(() => {
+    if (!hasSessionToken) {
+      setProfileMedia(null);
+      return;
+    }
+    let active = true;
+    void loadProfileMediaRef.current().catch(() => {
+      if (active) loadErrorRef.current();
+    });
+    return () => { active = false; };
+  }, [session?.sessionId, hasSessionToken, loadProfileMediaRef, loadErrorRef, setProfileMedia]);
 
   async function saveProfileIdentity(event: FormEvent) {
     event.preventDefault();
@@ -88,15 +115,12 @@ export function useProfileIdentityActions({
 
     setProfileSaving(true);
     try {
-      const response = await apiFetch("/api/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ displayName, username, bio, city, workplace, school }),
-      });
+      const response = await updateOwnProfile(apiFetch, { displayName, username, bio, city, workplace, school });
       const result = (await response.json().catch(() => null)) as
         | (ProfileUpdateResponse & { error?: string })
         | null;
-      if (sessionRef.current?.sessionId !== session.sessionId) return;
+      const currentSession = sessionRef.current;
+      if (!currentSession || !isCurrentVisit()) return;
       if (!response.ok || !result?.token) {
         throw new Error(
           result?.error || "Không cập nhật được thông tin cá nhân.",
@@ -124,7 +148,7 @@ export function useProfileIdentityActions({
       setProfilePublicDetailsDraft({ workplace: result.workplace ?? "", school: result.school ?? "" });
 
       const nextSession: Session = {
-        ...sessionRef.current,
+        ...currentSession,
         token: result.token,
         user: {
           ...session.user,
@@ -136,7 +160,7 @@ export function useProfileIdentityActions({
       setNotice("Đã lưu thông tin hồ sơ.", "success");
       if (isProfileDesktop) setProfileEditorOpen(false);
     } catch (error) {
-      if (sessionRef.current?.sessionId === session.sessionId)
+      if (isCurrentVisit())
         setNotice(
           error instanceof Error
             ? error.message
@@ -144,7 +168,7 @@ export function useProfileIdentityActions({
           "error",
         );
     } finally {
-      if (sessionRef.current?.sessionId === session.sessionId)
+      if (isCurrentVisit())
         setProfileSaving(false);
     }
   }
@@ -159,21 +183,14 @@ export function useProfileIdentityActions({
     setProfileBusy(kind);
     try {
       const [attachment] = file ? await uploadMediaFiles([file], "profile") : [null];
-      if (sessionRef.current?.sessionId !== session.sessionId) return false;
+      if (!isCurrentVisit()) return false;
       if (file && !attachment) throw new Error("Không upload được ảnh.");
 
-      const response = await apiFetch("/api/profile/media", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          kind,
-          attachment: attachment ? attachmentRequestBody(attachment) : null,
-        }),
-      });
+      const response = await updateOwnProfileMedia(apiFetch, kind, attachment ? attachmentRequestBody(attachment) : null);
       const result = (await response.json().catch(() => null)) as
         | (ProfileMediaState & { error?: string })
         | null;
-      if (sessionRef.current?.sessionId !== session.sessionId) return false;
+      if (!isCurrentVisit()) return false;
       if (!response.ok || !result) {
         throw new Error(result?.error || "Không cập nhật được ảnh hồ sơ.");
       }
@@ -187,7 +204,7 @@ export function useProfileIdentityActions({
       );
       return true;
     } catch (error) {
-      if (sessionRef.current?.sessionId === session.sessionId)
+      if (isCurrentVisit())
         setNotice(
           error instanceof Error
             ? error.message
@@ -196,10 +213,10 @@ export function useProfileIdentityActions({
         );
       return false;
     } finally {
-      if (sessionRef.current?.sessionId === session.sessionId)
+      if (isCurrentVisit())
         setProfileBusy(null);
     }
   }
 
-  return { loadProfileMedia, saveProfileIdentity, updateProfileImage }
+  return { saveProfileIdentity, updateProfileImage }
 }

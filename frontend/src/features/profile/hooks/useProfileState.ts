@@ -31,18 +31,14 @@ export function useProfileState({ sessionId }: UseProfileStateDeps) {
   const profilePagingBusy = useRef(false);
   const profileIdentityRef = useRef<HTMLButtonElement>(null);
   const profileHeadingRef = useRef<HTMLHeadingElement>(null);
-  const [profileMedia, setProfileMedia] = useState<ProfileMediaState | null>(
-    null,
-  );
-  const [profileBusy, setProfileBusy] = useState<"avatar" | "cover" | null>(
-    null,
-  );
-  const [profileDisplayNameDraft, setProfileDisplayNameDraft] = useState("");
-  const [profileUsernameDraft, setProfileUsernameDraft] = useState("");
-  const [profileBioDraft, setProfileBioDraft] = useState("");
-  const [profileCityDraft, setProfileCityDraft] = useState("");
-  const [profilePublicDetailsDraft, setProfilePublicDetailsDraft] = useState<ProfilePublicDetails>({ workplace: "", school: "" });
-  const [profileSaving, setProfileSaving] = useState(false);
+  const [profileMedia, setProfileMedia] = useScopedState<ProfileMediaState | null>(sessionId, null);
+  const [profileBusy, setProfileBusy] = useScopedState<"avatar" | "cover" | null>(sessionId, null);
+  const [profileDisplayNameDraft, setProfileDisplayNameDraft] = useScopedState(sessionId, "");
+  const [profileUsernameDraft, setProfileUsernameDraft] = useScopedState(sessionId, "");
+  const [profileBioDraft, setProfileBioDraft] = useScopedState(sessionId, "");
+  const [profileCityDraft, setProfileCityDraft] = useScopedState(sessionId, "");
+  const [profilePublicDetailsDraft, setProfilePublicDetailsDraft] = useScopedState<ProfilePublicDetails>(sessionId, { workplace: "", school: "" });
+  const [profileSaving, setProfileSaving] = useScopedState(sessionId, false);
 
   return {
     isProfileDesktop,

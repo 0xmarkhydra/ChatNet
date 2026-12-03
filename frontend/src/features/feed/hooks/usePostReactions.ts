@@ -8,8 +8,9 @@ import type { Post } from "../types";
 export type UsePostReactionsDeps = {
   actionLocks: RefObject<Set<string>>;
   feedRevisionRef: RefObject<number>;
-  followingFeed: { syncPost: (post: Post) => void };
-  postSearch: { syncPost: (post: Post) => void };
+  followingFeed: { patchPost: (id: number, update: (post: Post) => Post) => void };
+  postSearch: { patchPost: (id: number, update: (post: Post) => Post) => void };
+  patchRoutedPost: (id: number, update: (post: Post) => Post) => void;
   refreshPosts: () => Promise<void>;
   setLikePreviews: Dispatch<SetStateAction<Record<number, boolean>>>;
   setPosts: Dispatch<SetStateAction<Post[]>>;
@@ -23,6 +24,7 @@ export function usePostReactions({
   feedRevisionRef,
   followingFeed,
   postSearch,
+  patchRoutedPost,
   refreshPosts,
   setLikePreviews,
   setPosts,
@@ -51,41 +53,21 @@ export function usePostReactions({
         ) {
           throw new Error(updated.error || "Không cập nhật được lượt thích.");
         }
-        setPosts((current) =>
-          current.map((item) =>
-            item.id === updated.id
-              ? { ...item, liked: updated.liked, likes: updated.likes, myReaction: updated.myReaction, reactions: updated.reactions }
-              : item,
-          ),
-        );
-        setSavedPosts((current) =>
-          current.map((item) =>
-            item.id === updated.id
-              ? { ...item, liked: updated.liked, likes: updated.likes, myReaction: updated.myReaction, reactions: updated.reactions }
-              : item,
-          ),
-        );
-        setProfilePosts((current) =>
-          current.map((item) =>
-            item.id === updated.id
-              ? { ...item, liked: updated.liked, likes: updated.likes, myReaction: updated.myReaction, reactions: updated.reactions }
-              : item,
-          ),
-        );
-        followingFeed.syncPost({
-          ...post,
+        const patchReaction = (current: Post): Post => ({
+          ...current,
           liked: updated.liked,
           likes: updated.likes,
           myReaction: updated.myReaction,
           reactions: updated.reactions,
         });
-        postSearch.syncPost({
-          ...post,
-          liked: updated.liked,
-          likes: updated.likes,
-          myReaction: updated.myReaction,
-          reactions: updated.reactions,
-        });
+        const patchCollection = (current: Post[]) =>
+          current.map(item => item.id === post.id ? patchReaction(item) : item);
+        setPosts(patchCollection);
+        setSavedPosts(patchCollection);
+        setProfilePosts(patchCollection);
+        followingFeed.patchPost(post.id, patchReaction);
+        postSearch.patchPost(post.id, patchReaction);
+        patchRoutedPost(post.id, patchReaction);
       } catch (error) {
         if (sessionRef.current?.sessionId === sessionId) void refreshPosts();
         if (sessionRef.current?.sessionId === sessionId)

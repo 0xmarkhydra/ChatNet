@@ -1,5 +1,5 @@
 /*
- * Tailwind utilities for new SocCO shared UI only.
+ * Tailwind utilities for new Sovo shared UI only.
  * Preflight is intentionally disabled: existing feature CSS owns element defaults.
  */
 @layer theme, base, components, utilities;

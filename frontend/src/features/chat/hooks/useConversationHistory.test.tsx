@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, useState } from 'react'
+import { useLayoutEffect, act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -61,7 +61,9 @@ function setup() {
   function Probe({ session, id }: { session: Session; id: number }) {
     const location = useLocation()
     const navigate = useNavigate()
-    const panel = useChatPanelState({ activeConversationId: id, sessionId: session.sessionId })
+    const panel = useChatPanelState({ sessionId: session.sessionId, chatVisible: true })
+    const { setActiveConversationId } = panel
+    useLayoutEffect(() => { setActiveConversationId(id) }, [id, setActiveConversationId])
     const [messages, setMessages] = useState([])
     const cache = { current: { invalidate } }
     const hook = useConversationHistory({

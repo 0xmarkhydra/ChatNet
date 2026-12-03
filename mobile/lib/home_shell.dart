@@ -396,7 +396,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 SizedBox(width: compact ? 6 : 10),
                 if (compact)
                   Text(
-                    'SocCO',
+                    'Sovo',
                     style: TextStyle(
                       fontSize: tab == SocoTab.chat ? 16 : 18,
                       fontWeight: FontWeight.w800,
@@ -406,7 +406,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   )
                 else
                   const GradientText(
-                    'SocCO',
+                    'Sovo',
                     style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
                   ),
                 if (!compact && hint.isNotEmpty) ...[
@@ -450,7 +450,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 ),
               ),
               const SizedBox(width: 10),
-              const Text('SocCO', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: socoText, letterSpacing: -.4)),
+              const Text('Sovo', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: socoText, letterSpacing: -.4)),
               const Spacer(),
               PopupMenuButton<String>(
                 key: const ValueKey('inbox-header-menu'),

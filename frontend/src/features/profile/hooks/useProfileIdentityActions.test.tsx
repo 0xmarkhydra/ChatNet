@@ -35,7 +35,7 @@ describe('useProfileIdentityActions', () => {
     })
     const opts = {
       session, sessionRef, apiFetch: request, saveSession: saved, setNotice: notice,
-      uploadMediaFiles: vi.fn(),
+      uploadMediaFiles: vi.fn(), onLoadError: vi.fn(),
       isProfileDesktop: true, profileSaving: false, profileBusy: null,
       profileDisplayNameDraft: 'After', profileUsernameDraft: 'after',
       profileBioDraft: 'Bio', profileCityDraft: 'Hanoi',
@@ -53,7 +53,6 @@ describe('useProfileIdentityActions', () => {
     }
     try {
       await act(async () => root.render(<Probe />))
-      await act(async () => actions.loadProfileMedia())
       expect(calls[0].path).toBe('/api/profile')
       expect(mediaSetter).toHaveBeenCalledWith(expect.objectContaining({ username: 'before' }))
       await act(async () => actions.saveProfileIdentity({ preventDefault: vi.fn() } as unknown as FormEvent))

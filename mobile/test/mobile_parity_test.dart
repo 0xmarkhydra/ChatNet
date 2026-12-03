@@ -167,7 +167,7 @@ void main() {
     await tester.enterText(composer(), 'Nháp riêng Alex');
     await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Thiết kế UI'));
     await tester.pumpAndSettle();
@@ -296,7 +296,7 @@ void main() {
       api.rooms[2]['manualUnread'] = true;
       api.rooms[2]['unreadCount'] = 0;
       await openMobile(tester, api);
-      await tester.tap(find.text('SocCO Design Team').first);
+      await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
       final rail = find.byKey(const ValueKey('mobile-avatar-viewport'));
       final seam =
@@ -449,7 +449,7 @@ void main() {
               .toDouble();
       expect(railVisibleWidth(), closeTo(390, 1));
 
-      await tester.tap(find.text('SocCO Design Team').first);
+      await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('mobile-avatar-rail')), findsOneWidget);
       expect(
@@ -505,7 +505,7 @@ void main() {
         {'id': 9, 'name': 'Kỹ thuật', 'description': 'Thảo luận kỹ thuật'},
       ];
       await openMobile(tester, api);
-      await tester.tap(find.text('SocCO Design Team').first);
+      await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
       final rail = find.byKey(const ValueKey('mobile-avatar-viewport'));
       double seam() => tester
@@ -537,7 +537,7 @@ void main() {
   ) async {
     final api = DemoApi();
     await openMobile(tester, api);
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
 
@@ -562,7 +562,7 @@ void main() {
   ) async {
     final api = DemoApi();
     await openMobile(tester, api);
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Thảo luận chung'));
     await tester.pumpAndSettle();
@@ -637,7 +637,15 @@ void main() {
     await tester.longPress(find.byKey(const ValueKey('rail-room-1')));
     await tester.pumpAndSettle();
     expect(find.text('Tắt thông báo hội thoại'), findsOneWidget);
+    expect(find.text('Tắt theo thời hạn'), findsNothing);
     await tester.tap(find.text('Tắt thông báo hội thoại'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 giờ'), findsOneWidget);
+    expect(find.text('4 giờ'), findsOneWidget);
+    expect(find.text('24 giờ'), findsOneWidget);
+    expect(find.text('7 ngày'), findsOneWidget);
+    expect(api.notificationSettings[1]?['messageNotifications'], isNot(false));
+    await tester.tap(find.text('Vô thời hạn'));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(api.notificationSettings[1]?['messageNotifications'], false);

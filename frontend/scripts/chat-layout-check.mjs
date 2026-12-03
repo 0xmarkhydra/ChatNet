@@ -39,7 +39,7 @@ try {
     const conversations = [
       {id:101,type:'direct',name:'Linh Anh',otherUserId:2,otherUsername:'linhanh',memberCount:2,
         lastMessage:'Chiều nay mình gặp ở quán cũ nhé',lastMessageAt:today,unreadCount:0,online:true,createdAt:today},
-      {id:102,type:'group',name:'Team ChatNet',memberCount:3,lastMessage:'Minh Anh: đã cập nhật file UI',lastMessageAt:today,unreadCount:3,online:false,createdAt:today},
+      {id:102,type:'group',name:'Team ChatNet',hasTopics:true,memberCount:3,lastMessage:'Minh Anh: đã cập nhật file UI',lastMessageAt:today,unreadCount:3,online:false,createdAt:today},
       {id:103,type:'direct',name:'David Chen',otherUserId:3,otherUsername:'david',memberCount:2,lastMessage:'Ok, mình sẽ xem lại ngay.',lastMessageAt:today,unreadCount:1,online:false,createdAt:today},
       {id:104,type:'direct',name:'Phương Linh',otherUserId:4,otherUsername:'phuong',memberCount:2,lastMessage:'Cảm ơn nhé!',lastMessageAt:today,unreadCount:0,online:false,createdAt:today},
     ]
@@ -71,6 +71,7 @@ try {
         if (p === '/api/conversations') return json(conversations)
         if (p === '/api/conversations/memberships') return json({ids:conversations.map(c=>c.id),nextAfter:null})
         if (p === '/api/conversations/101/messages') return json(messages)
+        if (p === '/api/conversations/102/channels') return json([{id:7, conversationId:102, name:'Planning'}])
         if (p === '/api/conversation-categories') return json([])
         if (p === '/api/friends') return json([{id:2,username:'linhanh',displayName:'Linh Anh',online:true,status:'accepted',updatedAt:today}])
         if (p === '/api/preferences/translation') return json({targetLanguage:'en',autoTranslate:false})
@@ -78,21 +79,23 @@ try {
         if (p === '/api/push/config') return json({configured:false})
         return json([])
       })
-      await page.goto(origin)
+      await page.goto(origin + '/chat')
       // Initial desktop/mobile navigation is avatar-first; the legacy list
       // remains mounted but intentionally hidden until the rail is expanded.
-      const firstConversation = page.locator('.desktop-conversation-rail-row button:visible, .conversation-avatar-rail-item:visible').first()
+      const firstConversation = page.locator('.desktop-conversation-rail-entry:visible, .conversation-avatar-rail-item:visible').first()
       await firstConversation.waitFor({state:'visible'})
       await firstConversation.click()
       await page.locator('.social-chat-layout.has-active').waitFor({state:'visible'})
       assert.equal(await page.locator('.social-chat-ai-banner').count(), 0,
         'Translation settings must no longer take space above the composer')
-      const translationButton = page.locator('.chat-head .translate-controls .translation-toolbar-toggle')
-      await translationButton.waitFor({state:'visible'})
-      await translationButton.click()
-      await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'visible'})
-      await page.keyboard.press('Escape')
-      await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'hidden'})
+      if (width > 760) {
+        const translationButton = page.locator('.chat-head .translate-controls .translation-toolbar-toggle')
+        await translationButton.waitFor({state:'visible'})
+        await translationButton.click()
+        await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'visible'})
+        await page.keyboard.press('Escape')
+        await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'hidden'})
+      }
       // Icon-only manual translation follows each bubble, not a chip below it.
       for (const [messageId, direction] of [[1, 'incoming'], [2, 'outgoing']]) {
         const placement = await page.locator(`[data-message-id="${messageId}"]`).evaluate(message => {
@@ -306,7 +309,7 @@ try {
       await page.locator('.social-chat-details').waitFor({state:'detached'})
       if (width === 1586) {
         assert.equal(await page.locator('.conversation-pin-menu-trigger').count(), 0, 'no ellipsis beside conversations')
-        await page.locator('.desktop-conversation-rail-row button:visible').first().click({button:'right'})
+        await page.locator('.desktop-conversation-rail-entry:visible').first().click({button:'right'})
         await page.getByRole('button', {name:'Ghim cuộc trò chuyện'}).waitFor({state:'visible'})
         await page.keyboard.press('Escape')
         await page.locator('[data-message-id="1"] .bubble').click({button:'right'})
@@ -315,7 +318,7 @@ try {
       }
       if (width === 390) {
         await page.getByRole('button', {name:'Quay lại danh sách'}).click()
-        await page.locator('.conversation-avatar-rail-item:visible').nth(1).click()
+        await page.locator('.conversation-avatar-rail-item.has-topics:visible').click()
         // The group uses a channel picker on mobile; the translation toolbar
         // is intentionally hidden until a channel is selected. Test the picker.
         const picker = page.locator('.social-chat-layout.group-channel-workspace.mobile-rail-picker-view')

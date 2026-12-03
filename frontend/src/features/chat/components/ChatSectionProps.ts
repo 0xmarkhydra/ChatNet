@@ -130,10 +130,14 @@ export type ChatSectionProps = {
   replyingTo: Message | null;
   retryQueuedChatMessages: () => Promise<void>;
   searchInConversationList: boolean;
-  mobileHeaderSearch?: { open: boolean; onSurfaceChange: (surface: "conversations" | "channels") => void; channelQuery: string; registerRailToggle: (handler: (() => void) | null) => void };
+  mobileHeaderSearch?: {
+    onSurfaceChange: (surface: "conversations" | "channels") => void;
+    channelQuery: string;
+    registerActions: (actions: MobileChatHeaderActions | null) => void;
+  };
   selectedChannelId: number;
   selectGroupChannel: (channelId: number) => void;
-  sendMessage: (event: FormEvent) => void;
+  sendMessage: (event: FormEvent | null, sticker?: string | File) => void;
   sendLike: () => Promise<void>;
   session: Session;
   setActiveConversationId: Dispatch<SetStateAction<number | null>>;
@@ -192,4 +196,9 @@ export type ChatSectionProps = {
   visibleConversations: Conversation[];
   visibleLanguageOptions: LanguageOption[];
   visibleMessages: Message[];
+};
+
+export type MobileChatHeaderActions = {
+  prepareSearch: () => void;
+  toggleRail: () => void;
 };

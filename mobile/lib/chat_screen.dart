@@ -1721,7 +1721,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _chooseMuteDuration(Json room) async {
     final minutes = await showChatChoiceSheet<int>(
       context,
-      title: 'Tắt thông báo theo thời hạn',
+      title: 'Tắt thông báo',
       options: [
         for (final duration in {
           60: '1 giờ',
@@ -1734,10 +1734,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             label: duration.value,
             leading: const Icon(Icons.timer_outlined, color: socoBlue),
           ),
+        const ChatSheetChoice(
+          value: 0,
+          label: 'Vô thời hạn',
+          leading: Icon(Icons.notifications_off_outlined, color: socoBlue),
+        ),
       ],
     );
     if (mounted && minutes != null) {
-      await _toggleConversationNotifications(room, muteMinutes: minutes);
+      await _toggleConversationNotifications(
+        room,
+        muteMinutes: minutes == 0 ? null : minutes,
+      );
     }
   }
 
@@ -1784,18 +1792,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
               onTap: () {
                 Navigator.pop(sheetContext);
-                _toggleConversationNotifications(room);
+                if (room['muted'] == true) {
+                  _toggleConversationNotifications(room);
+                } else {
+                  _chooseMuteDuration(room);
+                }
               },
             ),
-            if (room['muted'] != true)
-              ListTile(
-                leading: const Icon(Icons.timer_outlined),
-                title: const Text('Tắt theo thời hạn'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _chooseMuteDuration(room);
-                },
-              ),
             ListTile(
               leading: Icon(
                 hasUnread
@@ -4303,7 +4306,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                         if (pinned) ...[const SizedBox(width: 3), const Icon(Icons.push_pin_rounded, size: 13, color: socoMuted)],
                                       ])),
                                       const SizedBox(width: 8),
-                                      Text(displayTime(room['lastMessageAt']), maxLines: 1, style: const TextStyle(color: socoMuted, fontSize: 12, height: 1.2)),
+                                      Text(conversationPreviewTime(room['lastMessageAt'], locale: UiTranslations.localeOf(context)), maxLines: 1, style: const TextStyle(color: socoMuted, fontSize: 12, height: 1.2)),
                                     ]),
                                     const SizedBox(height: 4),
                                     if (hasTopics) ...[
@@ -4316,7 +4319,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     ],
                                     Row(children: [
                                       Expanded(child: Text.rich(TextSpan(style: const TextStyle(fontSize: 15, height: 1.25, color: socoMuted), children: [
-                                        if (group && sender.isNotEmpty && raw.isNotEmpty) TextSpan(text: '$sender: ', style: const TextStyle(color: socoText, fontWeight: FontWeight.w600)),
+                                        if (sender.isNotEmpty && raw.isNotEmpty) TextSpan(text: '$sender: ', style: const TextStyle(color: socoText, fontWeight: FontWeight.w600)),
                                         TextSpan(text: preview),
                                       ]), key: ValueKey('rail-preview-${room['id']}'), maxLines: 1, overflow: TextOverflow.ellipsis)),
                                       if (showBadge) ...[
@@ -4429,6 +4432,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   itemCount: filtered.length,
                   itemBuilder: (context, index) {
                     final room = filtered[index];
+                    final sender = room['lastMessageSenderId'] != null && room['lastMessageSenderId'] == widget.api.user['id']
+                        ? tr(context, 'inbox.you')
+                        : room['lastMessageSender']?.toString() ?? '';
                     final selected = active?['id'] == room['id'];
                     final unread = (room['unreadCount'] as num?)?.toInt() ?? 0;
                     return Padding(
@@ -4500,8 +4506,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                   ),
                                                 ),
                                                 Text(
-                                                  displayTime(
+                                                  conversationPreviewTime(
                                                     room['lastMessageAt'],
+                                                    locale: UiTranslations.localeOf(context),
                                                   ),
                                                   style: Theme.of(
                                                     context,
@@ -4518,10 +4525,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                 ?.toString()
                                                                 .isNotEmpty ==
                                                             true
-                                                        ? conversationMessagePreview(
-                                                            room['lastMessage']
-                                                                .toString(),
-                                                          )
+                                                        ? '${sender.isNotEmpty ? '$sender: ' : ''}${conversationMessagePreview(room['lastMessage'].toString())}'
                                                         : room['type'] ==
                                                               'group'
                                                         ? '${room['memberCount']} thành viên'

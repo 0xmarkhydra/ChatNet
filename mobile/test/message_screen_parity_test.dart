@@ -57,7 +57,7 @@ void main() {
     api.channels[1]!.last['avatarUrl'] = 'https://example.invalid/channel.png';
     api.preferences['autoTranslate'] = false;
     await openChatParityDemo(tester, api);
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('mobile-channel-5')));
     await tester.pumpAndSettle();
@@ -176,10 +176,10 @@ void main() {
       expect(entries.last.initials, 'BD');
       expect(
         channelPreviewTime(
-          '2026-11-17T10:05:00+07:00',
+          '2026-11-17T10:05:00',
           now: DateTime(2026, 11, 18),
         ),
-        '17/11',
+        'Th 3',
       );
       expect(channelPreviewTime('not a timestamp'), '');
     },
@@ -203,7 +203,7 @@ void main() {
       find.descendant(of: cluster, matching: find.byType(UserAvatar)),
       findsNWidgets(3),
     );
-    expect(find.text('SocCO Design Team'), findsOneWidget);
+    expect(find.text('Sovo Design Team'), findsOneWidget);
     // Allow pending demo requests to finish independently of dock animations.
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
@@ -213,7 +213,7 @@ void main() {
     tester,
   ) async {
     await openChatParityDemo(tester, DemoApi());
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Thảo luận chung'));
     await tester.pumpAndSettle();
@@ -276,7 +276,7 @@ void main() {
     tester,
   ) async {
     await openChatParityDemo(tester, DemoApi());
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Thảo luận chung'));
     await tester.pumpAndSettle();
@@ -364,7 +364,7 @@ void main() {
         'muted': true,
       });
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('SocCO Design Team').first);
+      await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
 
       expect(tester.widget<Text>(find.byKey(const ValueKey('topic-preview-5'))).textSpan!.toPlainText(), 'Bạn: Đã sửa màu nền');
