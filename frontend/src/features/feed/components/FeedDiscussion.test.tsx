@@ -523,7 +523,7 @@ it('opens a URL-neutral image reply composer and keeps multiple uploaded images 
     expect(upload).toHaveBeenCalledTimes(2)
     expect(modal?.querySelectorAll('[data-slot="post-media-carousel"] [data-attachment-index]')).toHaveLength(2)
     const firstSlide = modal?.querySelector('[data-attachment-index="0"]')
-    const remove = firstSlide?.querySelector('button:last-child')
+    const remove = firstSlide?.querySelector<HTMLButtonElement>('button:last-child')
     expect(remove).not.toBeNull()
     await act(async () => remove?.click())
     expect(modal?.querySelectorAll('[data-slot="post-media-carousel"] [data-attachment-index]')).toHaveLength(1)

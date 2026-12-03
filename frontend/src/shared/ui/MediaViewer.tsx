@@ -58,7 +58,7 @@ export default function MediaViewer({
 
   useLayoutEffect(() => {
     if (variant !== 'fullscreen' || !viewport || !hasActiveItem) return
-    viewport.scrollLeft = initialIndex.current * viewport.clientWidth
+    viewport.scrollTo({ left: initialIndex.current * viewport.clientWidth, behavior: 'instant' })
     let width = viewport.clientWidth
     const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
       if (viewport.clientWidth === width) return
