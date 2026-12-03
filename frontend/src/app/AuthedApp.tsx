@@ -506,7 +506,7 @@ export default function AuthedApp({
   const [status, setStatus] = useState("Đang kết nối...");
   const isStandalone = useAppInstallState(() => {
     setInstallPrompt(null);
-    setNotice("SocCO đã được cài vào thiết bị");
+    setNotice("Sovo đã được cài vào thiết bị");
   });
   const [pushConfigured, setPushConfigured] = useState(false);
   const [pushAppId, setPushAppId] = useState("");

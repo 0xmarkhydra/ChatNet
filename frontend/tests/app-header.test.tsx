@@ -24,7 +24,7 @@ describe("shared application header", () => {
       const header = host.querySelector("header");
       expect(header?.getAttribute("aria-label")).toBe("Thanh công cụ chính");
       expect(header?.querySelector("h1")?.textContent).toBe("Tin nhắn");
-      expect(header?.querySelector(".appbar-brand")?.textContent).toBe("SocCO");
+      expect(header?.querySelector(".appbar-brand")?.textContent).toBe("Sovo");
       expect(header?.querySelector(".appbar-start h1")?.textContent).toBe("Tin nhắn");
       expect(header?.querySelector(".appbar-center input[type=search]")).not.toBeNull();
       expect(header?.querySelector(".appbar-end .appbar-actions")).not.toBeNull();
@@ -62,7 +62,7 @@ describe("shared application header", () => {
       expect(controls).not.toBeNull();
       expect(controls?.querySelector(".appbar-center input[type=search]")).not.toBeNull();
       expect(controls?.querySelector(".appbar-end .appbar-actions button")?.textContent).toBe("Thông báo");
-      expect(host.querySelector(".appbar-brand")?.textContent).toBe("SocCO");
+      expect(host.querySelector(".appbar-brand")?.textContent).toBe("Sovo");
     } finally {
       await act(async () => root.unmount());
       (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previous;

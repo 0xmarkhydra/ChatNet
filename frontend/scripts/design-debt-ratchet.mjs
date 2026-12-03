@@ -69,7 +69,7 @@ if (improved.length) {
 if (regressions.length) {
   console.error(`\nFAIL: ${regressions.length} file/metric pair(s) got worse than the baseline:`)
   regressions.slice(0, 40).forEach((line) => console.error('  ' + line))
-  console.error('\nUse an existing SocCO token or utility instead (see docs/engineering/UI_FOUNDATION.md).')
+  console.error('\nUse an existing Sovo token or utility instead (see docs/engineering/UI_FOUNDATION.md).')
   console.error('If a value is legitimately fixed (SVG, canvas, third-party), add "design-debt-ignore: <reason>" on that line.')
   process.exit(1)
 }

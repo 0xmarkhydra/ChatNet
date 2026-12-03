@@ -71,6 +71,7 @@ try {
         if (p === '/api/conversations') return json(conversations)
         if (p === '/api/conversations/memberships') return json({ids:conversations.map(c=>c.id),nextAfter:null})
         if (p === '/api/conversations/101/messages') return json(messages)
+        if (p === '/api/conversations/102/channels') return json([{id:7, conversationId:102, name:'Planning'}])
         if (p === '/api/conversation-categories') return json([])
         if (p === '/api/friends') return json([{id:2,username:'linhanh',displayName:'Linh Anh',online:true,status:'accepted',updatedAt:today}])
         if (p === '/api/preferences/translation') return json({targetLanguage:'en',autoTranslate:false})
@@ -317,7 +318,7 @@ try {
       }
       if (width === 390) {
         await page.getByRole('button', {name:'Quay lại danh sách'}).click()
-        await page.locator('.conversation-avatar-rail-item:visible').nth(1).click()
+        await page.locator('.conversation-avatar-rail-item.has-topics:visible').click()
         // The group uses a channel picker on mobile; the translation toolbar
         // is intentionally hidden until a channel is selected. Test the picker.
         const picker = page.locator('.social-chat-layout.group-channel-workspace.mobile-rail-picker-view')

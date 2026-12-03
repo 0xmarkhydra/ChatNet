@@ -133,7 +133,7 @@ export function usePushSettings({
       setNotice(
         isDesktopBuild
           ? "Desktop không phát được âm báo hệ thống. Kiểm tra thiết bị âm thanh và âm lượng Windows."
-          : "Trình duyệt chưa cho phép phát âm thanh. Hãy thử lại sau khi chạm vào SocCO.",
+          : "Trình duyệt chưa cho phép phát âm thanh. Hãy thử lại sau khi chạm vào Sovo.",
         "warning",
       );
   }
@@ -178,7 +178,7 @@ export function usePushSettings({
     const isiOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
     if (isiOS && !isStandalone && !pushEnabled) {
       setNotice(
-        "Trên iPhone: thêm SocCO vào Màn hình chính trước, rồi mở app và bật thông báo.",
+        "Trên iPhone: thêm Sovo vào Màn hình chính trước, rồi mở app và bật thông báo.",
       );
       return;
     }
@@ -199,7 +199,7 @@ export function usePushSettings({
 
       if (state.permission === "denied") {
         setNotice(
-          "Thông báo đang bị chặn. Hãy mở cài đặt của trình duyệt/PWA → Notifications → Allow rồi quay lại SocCO.",
+          "Thông báo đang bị chặn. Hãy mở cài đặt của trình duyệt/PWA → Notifications → Allow rồi quay lại Sovo.",
         );
       } else if (state.permission === "unsupported") {
         setNotice("Thiết bị hoặc trình duyệt này chưa hỗ trợ Web Push.");
@@ -208,9 +208,9 @@ export function usePushSettings({
           "Chưa bật được thông báo. Vui lòng thử lại và chọn Cho phép.",
         );
       } else if (state.optedIn) {
-        setNotice("Đã bật thông báo SocCO.");
+        setNotice("Đã bật thông báo Sovo.");
       } else {
-        setNotice("Đã tắt thông báo SocCO");
+        setNotice("Đã tắt thông báo Sovo");
       }
     } catch {
       if (!isCurrentSession(startedVisit)) return;

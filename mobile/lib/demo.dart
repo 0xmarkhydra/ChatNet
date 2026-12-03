@@ -52,7 +52,7 @@ class DemoApi extends Api {
     {
       'id': 1,
       'type': 'group',
-      'name': 'SocCO Design Team',
+      'name': 'Sovo Design Team',
       'memberCount': 4,
       'unreadCount': 0,
       'online': true,
@@ -196,7 +196,7 @@ class DemoApi extends Api {
       'id': 1,
       'author': 'Linh Nguyễn',
       'content':
-          'Một góc làm việc, một ý tưởng mới.\nHẹn cả nhóm ở buổi demo SocCO sáng mai!',
+          'Một góc làm việc, một ý tưởng mới.\nHẹn cả nhóm ở buổi demo Sovo sáng mai!',
       'likes': 24,
       'liked': false,
       'comments': [
@@ -990,7 +990,7 @@ class DemoApi extends Api {
           ...person,
           'avatarSet': false,
           'coverSet': false,
-          'bio': 'Kết nối với bạn bè trên SocCO',
+          'bio': 'Kết nối với bạn bè trên Sovo',
           'city': 'Việt Nam',
           'allowFriendRequests': true,
           'updatedAt': DateTime.now().toIso8601String(),

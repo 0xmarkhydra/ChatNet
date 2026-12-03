@@ -216,9 +216,9 @@ export default function CallCenter({ request, userId, token, conversations, targ
 
   return (
     <div className={'call-center' + (embedded ? ' is-embedded' : '') + (contactMode ? ' is-contact-panel' : '')}>
-      <aside className="call-center-sidebar" aria-label={trUi("common.ui.navigationNamed", { v1: "SocCo" })}>
+      <aside className="call-center-sidebar" aria-label={trUi("common.ui.navigationNamed", { v1: "Sovo" })}>
         <div className="call-center-brand">
-          <span className="call-center-logo">S</span><span><strong>SocCo</strong><small>ChatNet · Kết nối cộng đồng</small></span>
+          <img className="call-center-logo" src="/soco-mark.svg" width="40" height="40" alt="" /><span><strong>Sovo</strong><small>ChatNet · Kết nối cộng đồng</small></span>
         </div>
         <nav className="call-center-navigation" aria-label={trUi("common.ui.navigation")}>
           <button type="button" onClick={() => onNavigate('feed')}><span className="call-nav-symbol"><CalendarDays size={19} /></span>{trUi("feed.feed")}</button>

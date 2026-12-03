@@ -1,4 +1,4 @@
-// Measures hardcoded design values that should become SocCO tokens or Tailwind utilities.
+// Measures hardcoded design values that should become Sovo tokens or Tailwind utilities.
 // Counting is deterministic so the same source always yields the same numbers (see design-debt-ratchet.mjs).
 //
 // A line can opt out with a comment that states why, e.g.

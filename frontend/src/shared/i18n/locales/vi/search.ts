@@ -1,7 +1,7 @@
 export default {
   "search.recent": "Tìm kiếm gần đây",
   "search.resultType": "Loại kết quả",
-  "search.searchSocco": "Tìm kiếm trên SocCo",
+  "search.searchSocco": "Tìm kiếm trên Sovo",
   "search.openSearch": "Mở tìm kiếm",
   "search.allPlaceholder": "Tìm người, bài viết, cộng đồng, sản phẩm…",
   "search.saved": "Đã lưu tìm kiếm",

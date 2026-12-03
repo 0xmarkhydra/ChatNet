@@ -64,7 +64,7 @@ export default function DesktopBootstrap() {
   if (startup.phase === 'ready') return <><App initialSession={startup.session} /><DesktopScreenPicker /></>
   return (
     <main className="desktop-startup" aria-live="polite">
-      <h1>SocCO</h1>
+      <h1>Sovo</h1>
       {startup.phase === 'loading' ? <p role="status">{trUi("common.ui.desktopRestoring")}</p> : <>
         <p role="alert">{trUi(startup.message)}</p>
         <button type="button" onClick={() => setAttempt((value) => value + 1)}>{trUi("common.retry")}</button>

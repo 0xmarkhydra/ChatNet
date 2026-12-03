@@ -110,7 +110,7 @@ class _SocoAppState extends State<SocoApp> {
         messages: messages,
         locale: uiLocale,
         child: MaterialApp(
-          title: 'SocCO',
+          title: 'Sovo',
           debugShowCheckedModeBanner: false,
           theme: buildSocoTheme(),
           home: api.session == null
