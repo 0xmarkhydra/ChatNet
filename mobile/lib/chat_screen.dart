@@ -1401,12 +1401,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         unawaited(_animateRail(false));
         return;
       }
-      if (hasTopics) {
-        _pendingGroupSwitch = room;
-        unawaited(_prefetchSwitchChannels(room));
-        return;
-      }
-      _cancelGroupSwitch();
+      _pendingGroupSwitch = room;
+      if (hasTopics) unawaited(_prefetchSwitchChannels(room));
+      return;
     }
     // Reversing the same picker must not invalidate its pending API result.
     if (hasTopics &&
@@ -1415,12 +1412,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _toggleAvatarSplit();
       return;
     }
-    if (hasTopics && pickerGroup != null && active == null) {
+    if (pickerGroup != null && active == null) {
       _pendingGroupSwitch = room;
       final revision = ++_groupSwitchRevision;
-      unawaited(_prefetchSwitchChannels(room));
-      // Retract the old pane from its current position, then reveal the new
-      // group. The API request proceeds concurrently with the animation.
+      if (hasTopics) unawaited(_prefetchSwitchChannels(room));
+      // Finish retracting the old pane before opening any target room.
+      // The latest tap wins while the current animation completes.
       await _animateRail(true);
       if (!mounted || revision != _groupSwitchRevision) return;
       final next = _pendingGroupSwitch;
@@ -4245,48 +4242,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             final raw = room['lastMessage']?.toString() ?? '';
                             final preview = raw.isNotEmpty ? conversationMessagePreview(raw) : tr(context, group ? 'inbox.group' : 'inbox.start');
                             final showBadge = unread > 0 || room['manualUnread'] == true;
-                            if (compactRail) {
-                              return Align(
-                                alignment: Alignment.centerLeft,
-                                child: SizedBox(
-                                  width: 70,
-                                  height: 68,
-                                  child: Semantics(
-                                    selected: selected,
-                                    button: true,
-                                    label: room['name']?.toString() ?? '',
-                                    child: InkWell(
-                                      key: ValueKey('rail-room-${room['id']}'),
-                                      onTap: () => _openRoom(room),
-                                      onLongPress: () => _roomActions(room),
-                                      child: Stack(
-                                        alignment: Alignment.center,
-                                        clipBehavior: Clip.none,
-                                        children: [
-                                          ConversationAvatarView(room: room, size: 50, fetchProfileImage: !widget.api.isDemo),
-                                          if (selected)
-                                            Positioned(
-                                              left: 0, top: 9, bottom: 9,
-                                              child: Container(
-                                                width: 4,
-                                                decoration: const BoxDecoration(
-                                                  color: Color(0xFF4B98D9),
-                                                  borderRadius: BorderRadius.horizontal(right: Radius.circular(4)),
-                                                ),
-                                              ),
-                                            ),
-                                          if (showBadge)
-                                            Positioned(
-                                              right: 3, bottom: 7,
-                                              child: _inboxBadge(unread, muted, railBadge: true),
-                                            ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            }
+                            // One full-width row in both split states. The shared
+                            // viewport clips it without changing its height or avatar.
                             return InkWell(
                               key: ValueKey('rail-room-${room['id']}'),
                               onTap: () => _openRoom(room),
@@ -4296,7 +4253,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 decoration: BoxDecoration(color: selected ? socoSoftBlue : Colors.transparent, borderRadius: BorderRadius.circular(12)),
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                                 child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                                  ConversationAvatarView(room: room, size: 50, fetchProfileImage: !widget.api.isDemo),
+                                  Stack(
+                                    clipBehavior: Clip.none,
+                                    children: [
+                                      ConversationAvatarView(room: room, size: 50, fetchProfileImage: !widget.api.isDemo),
+                                      if (compactRail && showBadge)
+                                        Positioned(
+                                          right: -3, bottom: -2,
+                                          child: _inboxBadge(unread, muted, railBadge: true),
+                                        ),
+                                    ],
+                                  ),
                                   const SizedBox(width: 12),
                                   Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                                     Row(children: [
