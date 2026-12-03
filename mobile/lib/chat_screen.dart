@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'core/widgets/mobile_subtab_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
@@ -3226,135 +3227,61 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
       ];
 
+  int _folderIndex(
+    List<({ChatListFilter filter, int? category, String name})> tabs,
+  ) => tabs.indexWhere(
+    (tab) => tab.filter == roomFilter && tab.category == _railCategoryId,
+  );
+
   void _swipeFolder(double velocity) {
-    if (_showTopicPickerHeader || velocity.abs() < 350) return;
+    if (_showTopicPickerHeader) return;
     final tabs = _folderTabs;
-    final current = tabs.indexWhere(
-      (tab) => tab.filter == roomFilter && tab.category == _railCategoryId,
+    MobileSubtabBar.selectAdjacent(
+      index: _folderIndex(tabs),
+      count: tabs.length,
+      velocity: velocity,
+      onSelected: (index) =>
+          _selectFolder(tabs[index].filter, category: tabs[index].category),
     );
-    final next = current + (velocity < 0 ? 1 : -1);
-    if (next < 0 || next >= tabs.length) return;
-    final tab = tabs[next];
-    _selectFolder(tab.filter, category: tab.category);
   }
 
-  Widget _mobileFolderTabs() => Padding(
-    padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
-    child: Row(
-      children: [
-        Expanded(
-          child: Container(
-            height: 38,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: const Color(0xFFF0F1F3)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x14000000),
-                  blurRadius: 3,
-                  offset: Offset(0, 1),
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.all(3),
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              children: [
-                for (final tab in _folderTabs)
-                  Builder(
-                    builder: (context) {
-                      final selected =
-                          tab.filter == roomFilter &&
-                          tab.category == _railCategoryId;
-                      final count =
-                          tab.category == null &&
-                              tab.filter == ChatListFilter.all
-                          ? _inboxUnread
-                          : filterConversations(
-                                  conversations,
-                                  filter: tab.filter,
-                                )
-                                .where(
-                                  (room) =>
-                                      (tab.category == null ||
-                                          ((room['categoryId'] as num?)
-                                                      ?.toInt() ??
-                                                  0) ==
-                                              tab.category) &&
-                                      (((room['unreadCount'] as num?)
-                                                      ?.toInt() ??
-                                                  0) >
-                                              0 ||
-                                          room['manualUnread'] == true),
-                                )
-                                .length;
-                      return Semantics(
-                        selected: selected,
-                        button: true,
-                        child: InkWell(
-                          key: ValueKey(
-                            'chat-folder-${tab.category ?? tab.filter.name}',
-                          ),
-                          borderRadius: BorderRadius.circular(20),
-                          onTap: () =>
-                              _selectFolder(tab.filter, category: tab.category),
-                          onLongPress: tab.category != null
-                              ? _manageFolders
-                              : null,
-                          child: AnimatedContainer(
-                            duration: MediaQuery.disableAnimationsOf(context)
-                                ? Duration.zero
-                                : const Duration(milliseconds: 180),
-                            curve: Curves.easeOutCubic,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: selected
-                                  ? const Color(0xFFE8F0F7)
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  tab.name,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    color: selected
-                                        ? const Color(0xFF397FB8)
-                                        : const Color(0xFF74787D),
-                                    fontWeight: selected
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
-                                  ),
-                                ),
-                                if (count > 0) ...[
-                                  const SizedBox(width: 5),
-                                  _inboxBadge(
-                                    count,
-                                    false,
-                                    compact: true,
-                                    folderBadge: true,
-                                  ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-              ],
-            ),
-          ),
-        ),
+  Widget _mobileFolderTabs() {
+    final tabs = _folderTabs;
+    final badges = <int, Widget>{};
+    for (var i = 0; i < tabs.length; i++) {
+      final tab = tabs[i];
+      final count = tab.category == null && tab.filter == ChatListFilter.all
+          ? _inboxUnread
+          : filterConversations(conversations, filter: tab.filter)
+                .where(
+                  (room) =>
+                      (tab.category == null ||
+                          ((room['categoryId'] as num?)?.toInt() ?? 0) ==
+                              tab.category) &&
+                      (((room['unreadCount'] as num?)?.toInt() ?? 0) > 0 ||
+                          room['manualUnread'] == true),
+                )
+                .length;
+      if (count > 0) {
+        badges[i] = _inboxBadge(count, false, compact: true, folderBadge: true);
+      }
+    }
+    return MobileSubtabBar(
+      labels: [for (final tab in tabs) tab.name],
+      tabKeys: [
+        for (final tab in tabs)
+          ValueKey('chat-folder-${tab.category ?? tab.filter.name}'),
       ],
-    ),
-  );
+      selectedIndex: _folderIndex(tabs),
+      onSelected: (index) =>
+          _selectFolder(tabs[index].filter, category: tabs[index].category),
+      badges: badges,
+      longPressActions: {
+        for (var i = 0; i < tabs.length; i++)
+          if (tabs[i].category != null) i: _manageFolders,
+      },
+    );
+  }
 
   Future<void> _reloadGroupChannels(int roomId) async {
     final epoch = widget.api.generation;
@@ -4417,7 +4344,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             )
             .toList();
 
-    final hiddenFilters = compactRail || widget.mobileChromeHidden;
+    final hiddenFilters =
+        compactRail; // Vertical scroll only hides the main chrome.
     final visibleIndices = {
       for (var i = 0; i < visible.length; i++)
         'rail-room-${visible[i]['id']}': i,

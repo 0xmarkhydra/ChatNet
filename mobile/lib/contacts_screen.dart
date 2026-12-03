@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'core/widgets/mobile_subtab_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -542,112 +543,163 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       color: socoCanvas,
       child: Column(
         children: [
-          Container(
-            width: double.infinity,
-            padding: compact
-                ? const EdgeInsets.fromLTRB(12, 5, 12, 5)
-                : const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-            color: Colors.white,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
+          if (compact)
+            ColoredBox(
+              color: Colors.white,
+              child: MobileSubtabBar(
+                key: const ValueKey('contacts-fixed-tabs'),
+                scrollKey: const ValueKey('contacts-horizontal-tabs'),
+                labels: tabs,
+                tabKeys: [
                   for (var index = 0; index < tabs.length; index++)
-                    Padding(
-                      padding: EdgeInsets.only(right: compact ? 5 : 14),
-                      child: Semantics(
-                        button: true,
-                        selected: contactTab == index,
-                        child: Material(
-                          color: contactTab == index
-                              ? selectedBackground
-                              : Colors.transparent,
-                          borderRadius: BorderRadius.circular(14),
-                          clipBehavior: Clip.antiAlias,
-                          child: InkWell(
-                            key: ValueKey('contacts-tab-$index'),
-                            onTap: () => _selectContactTab(index),
-                            child: Container(
-                              constraints: BoxConstraints(
-                                minHeight: compact ? 34 : 44,
-                              ),
-                              alignment: Alignment.center,
-                              padding: EdgeInsets.symmetric(
-                                horizontal: compact ? 12 : 20,
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    tabs[index],
-                                    style: TextStyle(
-                                      fontSize: compact ? 12 : 14,
-                                      fontWeight: contactTab == index
-                                          ? FontWeight.w700
-                                          : FontWeight.w500,
-                                      color: contactTab == index
-                                          ? selectedColor
-                                          : const Color(0xFF64799E),
+                    ValueKey('contacts-tab-$index'),
+                ],
+                selectedIndex: contactTab,
+                onSelected: _selectContactTab,
+                badges: {
+                  if (incomingCount > 0)
+                    2: Container(
+                      key: const ValueKey('contacts-invitation-count'),
+                      constraints: const BoxConstraints(
+                        minWidth: 18,
+                        minHeight: 18,
+                      ),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE94164),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        incomingCount > 99 ? '99+' : '$incomingCount',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                },
+              ),
+            )
+          else
+            Container(
+              width: double.infinity,
+              padding: compact
+                  ? const EdgeInsets.fromLTRB(12, 5, 12, 5)
+                  : const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              color: Colors.white,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var index = 0; index < tabs.length; index++)
+                      Padding(
+                        padding: EdgeInsets.only(right: compact ? 5 : 14),
+                        child: Semantics(
+                          button: true,
+                          selected: contactTab == index,
+                          child: Material(
+                            color: contactTab == index
+                                ? selectedBackground
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(14),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: ValueKey('contacts-tab-$index'),
+                              onTap: () => _selectContactTab(index),
+                              child: Container(
+                                constraints: BoxConstraints(
+                                  minHeight: compact ? 34 : 44,
+                                ),
+                                alignment: Alignment.center,
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: compact ? 12 : 20,
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Text(
+                                      tabs[index],
+                                      style: TextStyle(
+                                        fontSize: compact ? 12 : 14,
+                                        fontWeight: contactTab == index
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                        color: contactTab == index
+                                            ? selectedColor
+                                            : const Color(0xFF64799E),
+                                      ),
                                     ),
-                                  ),
-                                  if (index == 2 && incomingCount > 0) ...[
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      key: const ValueKey(
-                                        'contacts-invitation-count',
-                                      ),
-                                      constraints: const BoxConstraints(
-                                        minWidth: 21,
-                                        minHeight: 21,
-                                      ),
-                                      alignment: Alignment.center,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: const Color(0xFFE94164),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        incomingCount > 99
-                                            ? '99+'
-                                            : '$incomingCount',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 11,
+                                    if (index == 2 && incomingCount > 0) ...[
+                                      const SizedBox(width: 8),
+                                      Container(
+                                        key: const ValueKey(
+                                          'contacts-invitation-count',
+                                        ),
+                                        constraints: const BoxConstraints(
+                                          minWidth: 21,
+                                          minHeight: 21,
+                                        ),
+                                        alignment: Alignment.center,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: const Color(0xFFE94164),
+                                          borderRadius: BorderRadius.circular(
+                                            12,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          incomingCount > 99
+                                              ? '99+'
+                                              : '$incomingCount',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 11,
+                                          ),
                                         ),
                                       ),
-                                    ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ),
           Expanded(
-            child: switch (contactTab) {
-              3 => CallHistoryScreen(
-                api: widget.api,
-                query: widget.query,
-                onOpenConversation: widget.onOpenConversation,
-                onOpenContacts: () => _selectContactTab(0),
-                onSearchScopeChanged: widget.onSearchScopeChanged,
-              ),
-              5 => CallTranslationSettingsScreen(
-                api: widget.api,
-                onBack: () => _selectContactTab(3),
-              ),
-              2 => _buildInvites(),
-              1 => _buildGroups(),
-              4 => _buildDiscover(),
-              _ => _buildFriends(context),
-            },
+            child: GestureDetector(
+              onHorizontalDragEnd: compact
+                  ? (details) => MobileSubtabBar.selectAdjacent(
+                      index: contactTab,
+                      count: tabs.length,
+                      velocity: details.primaryVelocity ?? 0,
+                      onSelected: _selectContactTab,
+                    )
+                  : null,
+              child: switch (contactTab) {
+                3 => CallHistoryScreen(
+                  api: widget.api,
+                  query: widget.query,
+                  onOpenConversation: widget.onOpenConversation,
+                  onOpenContacts: () => _selectContactTab(0),
+                  onSearchScopeChanged: widget.onSearchScopeChanged,
+                ),
+                5 => CallTranslationSettingsScreen(
+                  api: widget.api,
+                  onBack: () => _selectContactTab(3),
+                ),
+                2 => _buildInvites(),
+                1 => _buildGroups(),
+                4 => _buildDiscover(),
+                _ => _buildFriends(context),
+              },
+            ),
           ),
         ],
       ),
@@ -1176,6 +1228,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
+          key: const ValueKey('contacts-friends-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 32),
           children: [
