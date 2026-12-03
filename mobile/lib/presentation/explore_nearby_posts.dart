@@ -14,9 +14,11 @@ class ExploreNearbyPosts extends StatefulWidget {
     required this.preview,
     required this.onViewAll,
     this.onOpenPost,
+    this.query = '',
   });
   final Api api;
   final bool preview;
+  final String query;
   final VoidCallback onViewAll;
   final ValueChanged<int>? onOpenPost;
 
@@ -160,6 +162,15 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
     }
   }
 
+  List<Json> get visiblePosts => posts
+      .where(
+        (post) =>
+            "${post['content'] ?? ''} ${post['author'] ?? ''} ${post['authorDisplayName'] ?? ''}"
+                .toLowerCase()
+                .contains(widget.query.trim().toLowerCase()),
+      )
+      .toList();
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -265,7 +276,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
             ),
           ),
         ),
-      if (!locating && !loading && error.isEmpty && posts.isEmpty)
+      if (!locating && !loading && error.isEmpty && visiblePosts.isEmpty)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(20),
@@ -277,7 +288,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
             ),
           ),
         ),
-      for (final post in (widget.preview ? posts.take(3) : posts))
+      for (final post in (widget.preview ? visiblePosts.take(3) : visiblePosts))
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),

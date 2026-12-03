@@ -1,7 +1,7 @@
 import DetailCommentPage from './DetailCommentPage'
 import { CommentDetailControls, type ThreadItemVariant } from './commentDetailControls'
 import type { FeedComment } from '../commentTypes'
-import { useUiTranslation, useUiLocale, formatUiRelativeTime, formatUiDate, resolveUiCopyLocale } from '@/shared/i18n/locale'
+import { useUiTranslation, useUiLocale, formatUiRelativeTime, formatUiDate, formatUiNumber, resolveUiCopyLocale } from '@/shared/i18n/locale'
 import { userLabel } from '../../../shared/utils/userLabel'
 import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
@@ -13,6 +13,8 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent } from '../../..
 import EmojiPicker from '../../../shared/ui/EmojiPicker'
 import StickerPicker from '../../../shared/ui/StickerPicker'
 import MediaViewer from '../../../shared/ui/MediaViewer'
+import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../../shared/ui/dialog'
 import type { MediaAttachment } from '../../../shared/utils/media'
 import { formatPostActionCount } from './postCompactActions'
 import UserAvatar from '../../../shared/ui/UserAvatar'
@@ -24,9 +26,12 @@ import { useCommentPages } from '../hooks/useCommentPages'
 import type { CommentSortOrder } from '../types'
 export type { FeedComment } from '../types'
 
+type CommentImage = MediaAttachment & { url: string }
+
 type TranslationProps = { api: string; token: string; target: string }
 export type DiscussionDraft = { replyTo: FeedComment | null; drafts: Record<number, string>; media?: Record<number, MediaAttachment[]>; sending?: boolean; error?: string }
 const translationCache = new Map<string, string>()
+const MAX_COMMENT_IMAGES = 12
 
 export function FeedText({ text, api, token, target, maxLines, onExpand, mention, manualTranslation, inlineTranslation = false }: TranslationProps & {
   text: string
@@ -161,7 +166,7 @@ const CommentHeart = memo(function CommentHeart({ id, liked, likes, showCount, o
   </button>
 }, (a, b) => a.id === b.id && a.liked === b.liked && a.likes === b.likes && a.showCount === b.showCount && a.onLike === b.onLike && a.onError === b.onError)
 
-export function FeedDiscussion({ comments: sourceComments, postId, commentCount, pending, submit, uploadCommentMedia, editor, updateEditor, currentUser, postAuthor, postAuthorDisplayName, onEdit, onDelete, onReport, onLike, onAuthorOpen, variant = 'default', sortOrder = 'oldest', showComments = true, friendUsernames, onOpenPost, initialExpandedRoot, detailCommentId, onOpenComment, ...translation }: TranslationProps & {
+export function FeedDiscussion({ comments: sourceComments, postId, commentCount, pending, submit, uploadCommentMedia, editor, updateEditor, currentUser, postAuthor, postAuthorDisplayName, postContent, onEdit, onDelete, onReport, onLike, onAuthorOpen, variant = 'default', sortOrder = 'oldest', showComments = true, friendUsernames, onOpenPost, initialExpandedRoot, detailCommentId, onOpenComment, ...translation }: TranslationProps & {
   comments: FeedComment[]
   postId?: number
   commentCount?: number
@@ -173,6 +178,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   currentUser: string
   postAuthor?: string
   postAuthorDisplayName?: string
+  postContent?: string
   onEdit: (id: number, content: string) => Promise<void | FeedComment[]>
   onDelete: (id: number) => Promise<void | FeedComment[]>
   onReport: (id: number, reason: string) => Promise<void>
@@ -268,16 +274,21 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   const error = editor.error || ''
   const busy = useRef(false)
   const input = useRef<HTMLTextAreaElement>(null)
+  const modalCancel = useRef<HTMLButtonElement>(null)
+  const mediaButton = useRef<HTMLButtonElement>(null)
   const [emojiOpen, setEmojiOpen] = useState(false)
   const [stickerOpen, setStickerOpen] = useState(false)
+  const [replyComposerOpen, setReplyComposerOpen] = useState(false)
+  const [discardOpen, setDiscardOpen] = useState(false)
+  const replyComposerDraft = useRef<{ key: number; text: string; attachments: MediaAttachment[]; mediaError: string; error?: string } | null>(null)
   const [uploading, setUploading] = useState(false)
   const [mediaError, setMediaError] = useState("")
   const fileInput = useRef<HTMLInputElement>(null)
-  const uploadLock = useRef(false)
+  const uploadLock = useRef<symbol | null>(null)
   const active = useRef(false)
   const latestEditor = useLatest(editor)
   const latestUpdate = useLatest(updateEditor)
-  const [viewedMedia, setViewedMedia] = useState<(MediaAttachment & { url: string }) | null>(null)
+  const [viewedMedia, setViewedMedia] = useState<{ items: CommentImage[]; activeIndex: number; modal?: boolean } | null>(null)
   useEffect(() => { active.current = true; return () => { active.current = false } }, [])
   const draftKey = replyTo?.id ?? 0
   useLayoutEffect(() => {
@@ -290,27 +301,67 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   const draft = rawDraft
   const attachments = media[draftKey] ?? []
   const canSend = !uploading && Boolean(draft.trim() || attachments.length)
-  async function attachFile(file: File) {
-    if (!uploadCommentMedia || uploadLock.current || busy.current || sending) return
-    setMediaError("")
-    if (!file.type.startsWith("image/") || !file.size || file.size > 20 * 1024 * 1024) {
-      setMediaError(trUi("feed.commentMediaInvalid")); return
+  function openReplyComposer() {
+    if (busy.current || sending || uploadLock.current || replyComposerDraft.current) return
+    replyComposerDraft.current = { key: draftKey, text: draft, attachments, mediaError, error: editor.error }
+    flushSync(() => setReplyComposerOpen(true))
+    fileInput.current?.click()
+  }
+
+  function discardReplyComposer() {
+    const previous = replyComposerDraft.current
+    if (!previous || busy.current || sending) return
+    const current = latestEditor.current
+    replyComposerDraft.current = null
+    uploadLock.current = null
+    setUploading(false)
+    setMediaError(previous.mediaError)
+    latestUpdate.current({
+      ...current,
+      error: previous.error,
+      drafts: { ...current.drafts, [previous.key]: previous.text },
+      media: { ...current.media, [previous.key]: previous.attachments },
+    })
+    setDiscardOpen(false)
+    setReplyComposerOpen(false)
+  }
+
+  async function attachFiles(files: File[]) {
+    if (!uploadCommentMedia || uploadLock.current || busy.current || sending || files.length === 0) return
+    setMediaError('')
+    const existing = latestEditor.current.media?.[draftKey] ?? []
+    if (files.length + existing.length > MAX_COMMENT_IMAGES || files.some(file => !file.type.startsWith('image/') || !file.size || file.size > 20 * 1024 * 1024)) {
+      setMediaError(trUi('feed.commentMediaInvalid', { count: formatUiNumber(MAX_COMMENT_IMAGES, locale) }))
+      return
     }
-    uploadLock.current = true
+    const upload = Symbol()
+    uploadLock.current = upload
     setUploading(true)
     try {
-      const uploaded = await uploadCommentMedia(file)
-      if (!active.current) return
-      if (uploaded.length !== 1 || uploaded[0].kind !== "image") throw new Error(trUi("feed.commentMediaFailed"))
-      const current = latestEditor.current
-      latestUpdate.current({ ...current, media: { ...current.media, [draftKey]: uploaded } })
+      let nextAttachments = existing
+      for (const file of files) {
+        const uploaded = await uploadCommentMedia(file)
+        if (!active.current || uploadLock.current !== upload) return
+        if (uploaded.length !== 1 || uploaded[0].kind !== 'image') throw new Error(trUi('feed.commentMediaFailed'))
+        const current = latestEditor.current
+        nextAttachments = [...nextAttachments, ...uploaded]
+        latestUpdate.current({ ...current, media: { ...current.media, [draftKey]: nextAttachments } })
+      }
     } catch {
-      if (active.current) setMediaError(trUi("feed.commentMediaFailed"))
+      if (active.current && uploadLock.current === upload) setMediaError(trUi('feed.commentMediaFailed'))
     } finally {
-      uploadLock.current = false
-      if (active.current) setUploading(false)
+      if (uploadLock.current === upload) {
+        uploadLock.current = null
+        if (active.current) setUploading(false)
+      }
     }
   }
+  function removeAttachment(index: number) {
+    if (busy.current || sending || uploadLock.current) return
+    updateEditor({ ...editor, media: { ...media, [draftKey]: attachments.filter((_, i) => i !== index) } })
+    setMediaError('')
+  }
+
   const byID = new Map(comments.map((comment) => [comment.id, comment]))
   const rootByID = new Map<number, number>()
   const threads = new Map<number, FeedComment[]>()
@@ -356,6 +407,9 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       const updated = attachments.length ? await submit(content, replyTo?.id, attachments) : await submit(content, replyTo?.id)
       serverPages.reconcile(updated, { author: currentUser, content, parentId: replyTo?.id, root: replyTo ? rootByID.get(replyTo.id) : undefined })
       updateEditor({ drafts: { ...drafts, [draftKey]: '' }, media: { ...media, [draftKey]: [] }, replyTo: null })
+      replyComposerDraft.current = null
+      setMediaError('')
+      setReplyComposerOpen(false)
       const root = replyTo && rootByID.get(replyTo.id)
       if (root) setExpandedThreads((current) => new Set([...current, root]))
     } catch (cause) {
@@ -385,12 +439,30 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       title={formatUiDate(comment.createdAt, locale, { dateStyle: 'medium', timeStyle: 'short' })}>{commentTime(comment.createdAt)}</time></>
   }
 
+  function openCommentMedia(items: MediaAttachment[], index: number, modal = false) {
+    const selected = items[index]
+    const images = items.filter((item): item is CommentImage => item.kind === 'image' && Boolean(item.url))
+    const activeIndex = images.findIndex(item => item === selected)
+    if (activeIndex >= 0) setViewedMedia({ items: images, activeIndex, modal })
+  }
+
+  const commentMediaViewer = viewedMedia && <MediaViewer {...viewedMedia} variant="fullscreen"
+    onChange={activeIndex => setViewedMedia(current => current && { ...current, activeIndex })}
+    onClose={() => setViewedMedia(null)} />
+
   function renderCommentMedia(items?: MediaAttachment[]) {
-    return items?.map(item => item.kind === 'image' && item.url ? (
-      <button type="button" key={item.storageRef} className="mt-2 block max-w-full overflow-hidden rounded-xl border-0! bg-transparent! p-0! shadow-none!" aria-label={trUi("common.ui.viewPhotoNamed", { v1: item.name })} onClick={() => setViewedMedia({ ...item, url: item.url! })}>
-        <img src={item.url} alt={item.name} loading="lazy" decoding="async" className={item.name === 'sticker.png' ? "max-h-32 max-w-full object-contain" : "max-h-64 max-w-full object-contain"} />
+    const images = items?.filter((item): item is CommentImage => item.kind === 'image' && Boolean(item.url))
+    if (!images?.length) return null
+    if (images.length === 1) {
+      const [image] = images
+      return <button type="button" className="mt-2 block max-w-full overflow-hidden rounded-xl border-0! bg-transparent! p-0! shadow-none!"
+        aria-label={trUi('common.ui.viewPhotoNamed', { v1: image.name })} onClick={() => openCommentMedia(images, 0)}>
+        <img src={image.url} alt={image.name} loading="lazy" decoding="async" className={image.name === 'sticker.png' ? 'max-h-32 max-w-full object-contain' : 'max-h-64 max-w-full object-contain'} />
       </button>
-    ) : null)
+    }
+    return <div className="mt-2 min-w-0 max-w-full" data-slot="comment-media-carousel">
+      <MediaAttachmentsView items={images} layout="carousel" retainImageSource onImageClick={index => openCommentMedia(images, index)} />
+    </div>
   }
 
   function renderComment(comment: FeedComment, itemVariant: ThreadItemVariant = "reply") {
@@ -540,6 +612,89 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
     input.current?.setSelectionRange(start + emoji.length, start + emoji.length)
   }
   const composerToolClass = 'static! inline-grid! size-8! min-h-0! min-w-0! shrink-0 place-items-center rounded-full border-0! bg-transparent! bg-none! p-0! text-muted-foreground! shadow-none! hover:text-foreground! focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40'
+  const quotedContent = replyTo ? replyTo.content : postContent
+  const quotedName = replyTo ? userLabel(replyTo.authorDisplayName, replyTo.author) : postAuthorName
+  const composerModal = <>
+  <input type="file" multiple accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" hidden ref={fileInput} data-slot="reply-composer-file-input"
+    onChange={event => {
+      const files = Array.from(event.target.files ?? [])
+      event.target.value = ''
+      if (replyComposerDraft.current) void attachFiles(files)
+    }} />
+  <Dialog open={replyComposerOpen} onOpenChange={open => { if (!open && !busy.current && !sending) setDiscardOpen(true) }}>
+    <DialogContent portalContainer={modalContainer} showCloseButton={false} data-slot="feed-reply-composer-modal"
+      aria-describedby={undefined}
+      onOpenAutoFocus={event => { event.preventDefault(); modalCancel.current?.focus({ preventScroll: true }) }}
+      onCloseAutoFocus={event => { event.preventDefault(); (mediaButton.current ?? input.current)?.focus({ preventScroll: true }) }}
+      className="flex h-dvh max-h-dvh w-full max-w-none flex-col gap-0 overflow-hidden rounded-none border-0 p-0! transition-[translate] duration-300 ease-out starting:translate-y-[50dvh] motion-reduce:transition-none app-desktop:h-auto app-desktop:max-h-[85dvh] app-desktop:max-w-xl app-desktop:rounded-2xl app-desktop:border">
+      <header className="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+        <button ref={modalCancel} type="button" className="min-h-11 justify-self-start rounded-lg border-0 bg-transparent px-2 text-sm text-foreground hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring" disabled={sending} onClick={() => setDiscardOpen(true)}>{trUi('common.cancel')}</button>
+        <DialogTitle className="col-start-2 text-base font-semibold">{trUi(replyTo ? 'feed.replyComposerTitle' : 'feed.comment')}</DialogTitle>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pb-4 pt-2 app-desktop:px-6">
+        <div className="flex gap-3 pb-3">
+          <div className="flex w-9 shrink-0 flex-col items-center gap-2 self-stretch">
+            <UserAvatar username={replyTo?.author ?? postAuthor ?? currentUser} name={quotedName || ownName} className="size-9! shrink-0!" />
+            <span className="min-h-3 w-0.5 flex-1 rounded-full bg-border-subtle" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1 pb-1 text-sm">
+            <strong className="font-semibold">{quotedName}</strong>
+            {quotedContent && <p className="m-0 mt-0.5 line-clamp-3 whitespace-pre-wrap break-words text-foreground">{quotedContent}</p>}
+          </div>
+        </div>
+        <div className="flex gap-3">
+          <div className="flex w-9 shrink-0 flex-col items-center gap-2 self-stretch">
+            <UserAvatar username={currentUser} name={ownName} className="size-9! shrink-0!" />
+            <span className="w-0.5 flex-1 rounded-full bg-border-subtle" aria-hidden="true" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <strong className="block text-sm font-semibold">{ownName}</strong>
+            <textarea rows={1} maxLength={1000} disabled={sending}
+              aria-label={trUi('common.ui.writeComment')}
+              placeholder={replyTo ? trUi('feed.replyToPerson', { name: quotedName }) : commentPlaceholder}
+              className="mt-0.5 block max-h-32 min-h-7 w-full field-sizing-content resize-none border-0! bg-transparent! p-0! text-base leading-6 text-foreground [box-shadow:none]! outline-none! focus-visible:outline-none! placeholder:text-muted-foreground"
+              value={draft} onChange={event => updateEditor({ ...editor, replyTo, drafts: { ...drafts, [draftKey]: event.target.value } })} />
+            {attachments.length > 0 && <div className="mt-2 min-w-0 [&_[data-slot=post-media-carousel]_img]:max-h-[min(52dvh,36rem)]" data-slot="reply-composer-attachments">
+              <MediaAttachmentsView items={attachments} layout="carousel" onImageClick={index => openCommentMedia(attachments, index, true)} onRemove={uploading || sending ? undefined : removeAttachment} />
+            </div>}
+            <button type="button" disabled={!uploadCommentMedia || uploading || sending || attachments.length >= MAX_COMMENT_IMAGES}
+              className="mt-1 inline-flex min-h-11 items-center gap-2 rounded-lg border-0 bg-transparent p-0 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40"
+              onClick={() => fileInput.current?.click()}>
+              <ImageIcon size={21} aria-hidden="true" />{trUi('feed.commentAddPhotos')}
+            </button>
+            {uploading && <p role="status" className="mt-1 text-sm text-muted-foreground">{trUi('feed.commentMediaUploading')}</p>}
+            {mediaError && <p role="alert" className="mt-1 break-words text-sm text-danger">{mediaError}</p>}
+            {error && <p role="alert" className="mt-1 break-words text-sm text-danger">{error}</p>}
+          </div>
+        </div>
+      </div>
+      <footer className="flex! shrink-0 items-center justify-between gap-3 border-t border-border-subtle bg-card px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] app-desktop:px-6">
+        <span className="text-xs tabular-nums text-muted-foreground">{attachments.length > 0 && `${formatUiNumber(attachments.length, locale)}/${formatUiNumber(MAX_COMMENT_IMAGES, locale)}`}</span>
+        <button type="button" disabled={!canSend || sending} onClick={() => void send()}
+          className="min-h-11 rounded-full border-0 bg-primary px-5 text-sm font-semibold text-primary-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-40">
+          {trUi('common.send')}
+        </button>
+      </footer>
+    </DialogContent>
+  </Dialog>
+    <Dialog open={discardOpen} onOpenChange={setDiscardOpen}>
+      <DialogContent portalContainer={modalContainer} showCloseButton={false} role="alertdialog" data-slot="feed-reply-composer-discard"
+        onCloseAutoFocus={event => {
+          event.preventDefault()
+          if (replyComposerDraft.current) modalCancel.current?.focus()
+        }}
+        className="flex flex-col gap-3 p-5!">
+        <DialogTitle>{trUi('feed.commentDiscardTitle')}</DialogTitle>
+        <DialogDescription>{trUi('feed.commentDiscardDescription')}</DialogDescription>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="min-h-11 rounded-lg border-0 bg-muted px-3 text-sm text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => setDiscardOpen(false)}>{trUi('feed.commentKeepEditing')}</button>
+          <button type="button" className="min-h-11 rounded-lg border border-danger bg-transparent px-3 text-sm font-semibold text-danger focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={discardReplyComposer}>{trUi('feed.commentDiscardConfirm')}</button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  </>
   const composer = (
       <form className={replyTo ? "feed-comment-form mt-2! min-w-0 border-0! bg-transparent! shadow-none! p-0!" : detailComposer ? "feed-comment-form m-0! border-0! bg-transparent! p-0!" : "feed-comment-form m-0! p-0!"} data-slot={replyTo ? 'reply-composer' : 'comment-composer'} onSubmit={(event) => { event.preventDefault(); void send() }}>
          <div className={detailComposer || (threadLayout && replyTo) ? "feed-comment-compose flex! min-w-0 items-center! gap-3! rounded-full border border-border-subtle bg-muted! p-1.5!" : inlineComposer || replyTo ? "feed-comment-compose flex! min-w-0 items-start! gap-2! bg-transparent! p-0!" : "feed-comment-compose"}>
@@ -567,11 +722,10 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
             <DropdownMenu modal={false} open={stickerOpen} onOpenChange={setStickerOpen}>
               <DropdownMenuTrigger asChild><button type="button" disabled={!uploadCommentMedia || sending || uploading} className={composerToolClass} aria-label={trUi("chat.selectSticker")}><Sticker size={18} aria-hidden="true" /></button></DropdownMenuTrigger>
               <DropdownMenuContent container={modalContainer} align="end" side="top" className="w-72 max-w-[calc(100vw-24px)] p-0">
-                <StickerPicker disabled={sending || uploading} userId={session?.user.id} onSelect={file => { setStickerOpen(false); void attachFile(file) }} />
+                <StickerPicker disabled={sending || uploading} userId={session?.user.id} onSelect={file => { setStickerOpen(false); void attachFiles([file]) }} />
               </DropdownMenuContent>
             </DropdownMenu>
-            <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/heic,image/heif" className="hidden" onChange={event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) void attachFile(file) }} />
-            <button type="button" disabled={!uploadCommentMedia || sending || uploading} className={composerToolClass} aria-label={trUi("common.ui.attachMedia")} onClick={() => fileInput.current?.click()}><ImageIcon size={18} aria-hidden="true" /></button>
+            <button ref={mediaButton} type="button" disabled={!uploadCommentMedia || sending || uploading} className={composerToolClass} aria-label={trUi("common.ui.attachMedia")} onClick={openReplyComposer}><ImageIcon size={18} aria-hidden="true" /></button>
           </div>}
           {replyTo && <div className="flex shrink-0 items-center justify-end gap-2">{!threadLayout && <button type="button" className="static! w-auto! min-w-0! border-0! bg-transparent! bg-none! shadow-none! h-auto! min-h-0! px-2! text-ui-label! text-muted-foreground!" disabled={sending} onClick={() => updateEditor({ ...editor, drafts, replyTo: null })}>{trUi("common.cancel")}</button>}<button type="submit" className="static! size-9! min-h-9! min-w-9! border-0! bg-transparent! bg-none! shadow-none! text-primary! disabled:opacity-40" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}><SendHorizontal size={20} aria-hidden="true" /></button></div>}
           {detailComposer && !replyTo && <div className="flex shrink-0 items-center justify-end"><button type="submit" className="static! size-9! min-h-9! min-w-9! border-0! bg-transparent! bg-none! shadow-none! text-primary! disabled:text-muted-foreground!" disabled={sending || !canSend} aria-label={trUi("common.ui.sendComment")}><SendHorizontal size={20} aria-hidden="true" /></button></div>}
@@ -580,7 +734,9 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
           </button>}
           </div>
         </div>
-        {attachments.map(item => <div key={item.storageRef} className="relative mt-2 w-fit max-w-full"><img src={item.url} alt={item.name} className="max-h-24 max-w-full rounded-lg object-contain" /><button type="button" disabled={sending || uploading} className="absolute! right-1 top-1 grid size-7! place-items-center rounded-full border-0! bg-card! p-0! text-foreground! shadow-sm" aria-label={trUi("chat.removePhoto")} onClick={() => updateEditor({ ...editor, media: { ...media, [draftKey]: [] } })}><X size={16} /></button></div>)}
+        {attachments.length > 0 && !replyComposerOpen && <div className="mt-2 min-w-0 max-w-full">
+          <MediaAttachmentsView items={attachments} layout="carousel" onImageClick={index => openCommentMedia(attachments, index)} onRemove={uploading || sending ? undefined : removeAttachment} />
+        </div>}
         {uploading && <p role="status" className="mt-1 text-xs text-muted-foreground">{trUi("feed.commentMediaUploading")}</p>}
         {mediaError && <p role="alert" className="mt-1 text-xs text-danger">{mediaError}</p>}
         {error && <p role="alert" className="feed-comment-error mt-2 text-sm text-danger">{error}</p>}
@@ -735,7 +891,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       renderComment={renderComment} controls={detailControls}
       composer={composerTarget ? createPortal(composer, composerTarget) : composer}
       pending={pendingComment ? renderPendingComment() : null} pendingParent={pendingComment?.parentId}
-      extra={<>{commentActionError && <p role="alert" className="p-4 text-danger">{commentActionError}</p>}{viewedMedia && <MediaViewer items={[viewedMedia]} activeIndex={0} onChange={() => {}} onClose={() => setViewedMedia(null)} />}</>} />
+      extra={<>{composerModal}{commentActionError && <p role="alert" className="p-4 text-danger">{commentActionError}</p>}{commentMediaViewer}</>} />
   }
 
   return (
@@ -767,7 +923,8 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
             {commentPlaceholder}
           </button>
         </div>, composerTarget)}
-      {viewedMedia && <MediaViewer items={[viewedMedia]} activeIndex={0} onChange={() => {}} onClose={() => setViewedMedia(null)} />}
+      {composerModal}
+      {commentMediaViewer}
     </section>
   )
 }

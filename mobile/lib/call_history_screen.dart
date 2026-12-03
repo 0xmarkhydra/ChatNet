@@ -16,19 +16,20 @@ class CallHistoryScreen extends ConsumerStatefulWidget {
     required this.onOpenConversation,
     this.query = '',
     this.onOpenContacts,
+    this.onSearchScopeChanged,
   });
 
   final Api api;
   final ValueChanged<Json> onOpenConversation;
   final String query;
   final VoidCallback? onOpenContacts;
+  final VoidCallback? onSearchScopeChanged;
 
   @override
   ConsumerState<CallHistoryScreen> createState() => _CallHistoryScreenState();
 }
 
 class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
-  final callSearchController = TextEditingController();
   List<Json> calls = [];
   List<Json> conversations = [];
   String filter = 'all';
@@ -39,12 +40,6 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
   void initState() {
     super.initState();
     _refresh();
-  }
-
-  @override
-  void dispose() {
-    callSearchController.dispose();
-    super.dispose();
   }
 
   Future<void> _refresh() async {
@@ -389,12 +384,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
         action: FilledButton(onPressed: _refresh, child: const Text('Thử lại')),
       );
     }
-    final query =
-        (callSearchController.text.trim().isNotEmpty
-                ? callSearchController.text
-                : widget.query)
-            .toLowerCase()
-            .trim();
+    final query = widget.query.toLowerCase().trim();
     final visible = calls.where((call) {
       final matches =
           query.isEmpty || _callName(call).toLowerCase().contains(query);
@@ -456,35 +446,6 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: SizedBox(
-              height: 42,
-              child: TextField(
-                key: const ValueKey('calls-local-search'),
-                controller: callSearchController,
-                onChanged: (_) => setState(() {}),
-                decoration: InputDecoration(
-                  hintText: 'Tìm cuộc gọi...',
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: callSearchController.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: 'Xóa tìm kiếm cuộc gọi',
-                          onPressed: () => setState(callSearchController.clear),
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                  isDense: true,
-                  filled: true,
-                  fillColor: Colors.white,
-                  border: OutlineInputBorder(
-                    borderSide: const BorderSide(color: socoLine),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-              ),
-            ),
-          ),
           Container(
             color: Colors.white,
             padding: const EdgeInsets.fromLTRB(12, 9, 12, 8),
@@ -519,7 +480,11 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                           color: filter == item.$1 ? socoBlue : socoMuted,
                           fontWeight: FontWeight.w600,
                         ),
-                        onSelected: (_) => setState(() => filter = item.$1),
+                        onSelected: (_) {
+                          if (filter == item.$1) return;
+                          widget.onSearchScopeChanged?.call();
+                          setState(() => filter = item.$1);
+                        },
                       ),
                     ),
                   IconButton(

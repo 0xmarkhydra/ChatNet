@@ -300,16 +300,30 @@ void main() {
   testWidgets('search can filter people and be cleared in place', (
     tester,
   ) async {
-    await openDiscover(tester, DemoApi());
-    await scanPeople(tester);
-    await tester.enterText(
-      find.byKey(const ValueKey('nearby-search')),
-      'hoang',
+    final api = DemoApi();
+    final query = ValueNotifier<String>('');
+    addTearDown(query.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<String>(
+            valueListenable: query,
+            builder: (_, value, _) => DiscoverScreen(api: api, query: value),
+          ),
+        ),
+      ),
     );
+    await tester.pumpAndSettle();
+    await scanPeople(tester);
+    expect(find.byKey(const ValueKey('nearby-search')), findsNothing);
+    query.value = 'hoang';
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('nearby-person-4')), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-person-2')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('nearby-clear-query')));
+    query.value = '';
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('nearby-person-2')), findsOneWidget);
   });

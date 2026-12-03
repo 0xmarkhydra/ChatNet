@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/contacts_screen.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
 
 Future<void> openContacts(WidgetTester tester, DemoApi api) async {
@@ -19,27 +20,29 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    final search = find.byKey(const ValueKey('friends-search-bar'));
     final tab = find.byKey(const ValueKey('contacts-tab-0'));
     final row = find.byKey(const ValueKey('friend-row-2'));
-    final add = find.ancestor(
-      of: find.text('Kết bạn mới'),
-      matching: find.byType(FilledButton),
-    );
+    final add = find.byKey(const ValueKey('friends-add-button'));
     expect(tester.getSize(tab).height, lessThanOrEqualTo(36));
-    expect(tester.getSize(search).height, lessThanOrEqualTo(48));
     expect(tester.getSize(row).height, lessThanOrEqualTo(56));
     expect(tester.getSize(add).height, lessThanOrEqualTo(32));
-    await tester.enterText(
-      find.byKey(const ValueKey('friends-local-search')),
+    expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('shell-global-search'));
+    expect(tester.getSize(search).height, lessThanOrEqualTo(48));
+    await tester.enterText(search, 'hoang');
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(search).controller!.text, 'hoang');
+    expect(
+      tester.widget<ContactsScreen>(find.byType(ContactsScreen)).query,
       'hoang',
     );
+    expect(row, findsNothing);
+    expect(find.byKey(const ValueKey('contact-search-4')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
     await tester.pumpAndSettle();
-    expect(tester.getSize(search).height, lessThanOrEqualTo(48));
-    expect(
-      tester.getSize(find.byKey(const ValueKey('contact-search-4'))).height,
-      lessThanOrEqualTo(60),
-    );
+    expect(row, findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -329,18 +332,38 @@ void main() {
     );
   });
 
-  testWidgets('search directory includes users who are not yet friends', (
+  testWidgets('header search stays in the active contact subpage', (
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.enterText(
-      find.byKey(const ValueKey('friends-local-search')),
-      'hoang',
-    );
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
     await tester.pumpAndSettle();
-    expect(find.text('Kết quả tìm kiếm'), findsOneWidget);
-    expect(find.byKey(const ValueKey('contact-search-4')), findsOneWidget);
-    expect(find.text('Kết bạn'), findsOneWidget);
+    final search = find.byKey(const ValueKey('shell-global-search'));
+    await tester.enterText(search, 'không có ai');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
+    final groups = find.byKey(const ValueKey('contacts-tab-1'));
+    await tester.ensureVisible(groups);
+    await tester.tap(groups);
+    await tester.pumpAndSettle();
+    expect(search, findsNothing);
+    expect(find.byKey(const ValueKey('contacts-group-search')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('contacts-groups-screen')),
+      findsOneWidget,
+    );
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    await tester.enterText(search, 'không có nhóm nào');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('contacts-groups-screen')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('call history has statistics, search and details', (
@@ -354,15 +377,17 @@ void main() {
     expect(find.text('Cuộc gọi tháng này'), findsOneWidget);
     expect(find.text('Thời lượng cuộc gọi gần nhất'), findsOneWidget);
     expect(find.text('Cuộc gọi nhỡ'), findsWidgets);
-    expect(find.byKey(const ValueKey('calls-local-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('calls-local-search')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
     await tester.enterText(
-      find.byKey(const ValueKey('calls-local-search')),
+      find.byKey(const ValueKey('shell-global-search')),
       'không có ai',
     );
     await tester.pumpAndSettle();
     expect(find.text('Không có kết quả phù hợp'), findsOneWidget);
     expect(find.text('Mở danh bạ'), findsOneWidget);
-    await tester.tap(find.byTooltip('Xóa tìm kiếm cuộc gọi'));
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
     await tester.pumpAndSettle();
     expect(find.text('Cuộc gọi gần đây'), findsOneWidget);
   });

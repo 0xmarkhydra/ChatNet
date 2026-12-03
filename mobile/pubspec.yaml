@@ -53,6 +53,9 @@ dependencies:
   speech_to_text: ^7.5.0
   flutter_tts: ^4.2.5
   web_socket_channel: ^3.0.3
+  lucide_icons_flutter: 3.1.25
+  shadcn_ui: 0.59.0
+
 
 dev_dependencies:
   flutter_test:

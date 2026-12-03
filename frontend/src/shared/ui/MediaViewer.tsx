@@ -2,6 +2,7 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { useDragToDismiss } from '../hooks/useDragToDismiss'
 import { createPortal } from 'react-dom'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { ModalPortalContext } from './modalPortalContext'
 import { ChevronLeft, ChevronRight, ArrowLeft, ArrowRight, ExternalLink, X } from 'lucide-react'
 import type { MediaAttachment } from '../utils/media'
@@ -24,9 +25,10 @@ function MediaViewerDisplay({ item, fullscreen = false }: { item: PreviewMedia; 
 }
 
 export default function MediaViewer({
-  items, activeIndex, onChange, onClose, variant = 'default',
+  items, activeIndex, onChange, onClose, variant = 'default', modal = false,
 }: {
   variant?: 'default' | 'fullscreen'
+  modal?: boolean
   items: PreviewMedia[]
   activeIndex: number
   onChange: (index: number) => void
@@ -38,15 +40,16 @@ export default function MediaViewer({
   const item = items[activeIndex]
   const hasActiveItem = Boolean(item)
   const closeButton = useRef<HTMLButtonElement>(null)
-  const dialog = useRef<HTMLDivElement>(null)
-  const slideViewport = useRef<HTMLDivElement>(null)
+  const [dialog, setDialog] = useState<HTMLDivElement | null>(null)
+  const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
+  const launchFocus = useRef<HTMLElement | null>(null)
   const initialIndex = useRef(activeIndex)
   const currentSlide = useRef({ activeIndex, onChange })
   const gesture = useRef<{ id: number; x: number; left: number } | null>(null)
   const [dragging, setDragging] = useState(false)
   const suppressClick = useRef(false)
 
-  const { dismissOffset, dismissHeight, dismissAnimating, updateDismiss, settleDismiss } = useDragToDismiss(dialog, variant === 'fullscreen' && hasActiveItem, portalContainer, onClose)
+  const { dismissOffset, dismissHeight, dismissAnimating, updateDismiss, settleDismiss } = useDragToDismiss(dialog, variant === 'fullscreen' && hasActiveItem, onClose)
   const touchDismiss = useRef<{ id: number; x: number; y: number; axis: 'x' | 'y' | null } | null>(null)
 
   useLayoutEffect(() => {
@@ -54,9 +57,8 @@ export default function MediaViewer({
   }, [activeIndex, onChange])
 
   useLayoutEffect(() => {
-    const viewport = slideViewport.current
     if (variant !== 'fullscreen' || !viewport || !hasActiveItem) return
-    viewport.scrollLeft = initialIndex.current * viewport.clientWidth
+    viewport.scrollTo({ left: initialIndex.current * viewport.clientWidth, behavior: 'instant' })
     let width = viewport.clientWidth
     const resize = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(() => {
       if (viewport.clientWidth === width) return
@@ -65,21 +67,19 @@ export default function MediaViewer({
     })
     resize?.observe(viewport)
     return () => resize?.disconnect()
-  }, [variant, hasActiveItem, portalContainer])
+  }, [variant, hasActiveItem, viewport])
 
   const navigate = useCallback((index: number) => {
     if (index < 0 || index >= items.length) return
-    const viewport = slideViewport.current
     if (variant !== 'fullscreen' || !viewport) {
       onChange(index)
       return
     }
     const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     viewport.scrollTo({ left: index * viewport.clientWidth, behavior: reducedMotion ? 'instant' : 'smooth' })
-  }, [items.length, variant, onChange])
+  }, [items.length, variant, viewport, onChange])
 
   function syncSlide() {
-    const viewport = slideViewport.current
     if (!viewport?.clientWidth) return
     const index = Math.max(0, Math.min(items.length - 1, Math.round(viewport.scrollLeft / viewport.clientWidth)))
     if (index !== currentSlide.current.activeIndex) {
@@ -108,7 +108,7 @@ export default function MediaViewer({
       if (!touch.axis && Math.max(Math.abs(dx), Math.abs(dy)) > 8) touch.axis = Math.abs(dy) > Math.abs(dx) * 1.3 ? 'y' : 'x'
       if (touch.axis === 'y') {
         suppressClick.current = true
-        updateDismiss(dy, dialog.current?.clientHeight || window.innerHeight)
+        updateDismiss(dy, dialog?.clientHeight || window.innerHeight)
       }
       return
     }
@@ -124,8 +124,8 @@ export default function MediaViewer({
   function finishSwipe(event: PointerEvent<HTMLDivElement>) {
     if (touchDismiss.current?.id === event.pointerId) {
       touchDismiss.current = null
-      if (event.type === 'pointercancel') updateDismiss(0, dialog.current?.clientHeight || window.innerHeight)
-      else settleDismiss(dialog.current?.clientHeight || window.innerHeight)
+      if (event.type === 'pointercancel') updateDismiss(0, dialog?.clientHeight || window.innerHeight)
+      else settleDismiss(dialog?.clientHeight || window.innerHeight)
       return
     }
     if (gesture.current?.id !== event.pointerId) return
@@ -135,29 +135,29 @@ export default function MediaViewer({
     navigate(Math.round(viewport.scrollLeft / viewport.clientWidth))
   }
   useEffect(() => {
-    if (!hasActiveItem) return
-    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (!hasActiveItem || !dialog) return
+    launchFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const oldOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     closeButton.current?.focus()
     return () => {
       document.body.style.overflow = oldOverflow
-      previousFocus?.focus({ preventScroll: true })
+      if (!modal) launchFocus.current?.focus({ preventScroll: true })
     }
-  }, [hasActiveItem])
+  }, [dialog, hasActiveItem, modal])
 
   useEffect(() => {
     if (!hasActiveItem) return
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Tab') {
-        const focusable = dialog.current?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), video[controls], audio[controls]')
+        const focusable = dialog?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), video[controls], audio[controls]')
         if (!focusable?.length) return
         const first = focusable[0]
         const last = focusable[focusable.length - 1]
-        if (event.shiftKey && (document.activeElement === first || !dialog.current?.contains(document.activeElement))) {
+        if (event.shiftKey && (document.activeElement === first || !dialog?.contains(document.activeElement))) {
           event.preventDefault()
           last.focus()
-        } else if (!event.shiftKey && (document.activeElement === last || !dialog.current?.contains(document.activeElement))) {
+        } else if (!event.shiftKey && (document.activeElement === last || !dialog?.contains(document.activeElement))) {
           event.preventDefault()
           first.focus()
         }
@@ -180,20 +180,21 @@ export default function MediaViewer({
     }
     window.addEventListener('keydown', onKeyDown, true)
     return () => window.removeEventListener('keydown', onKeyDown, true)
-  }, [activeIndex, hasActiveItem, items.length, navigate, onClose])
+  }, [activeIndex, dialog, hasActiveItem, items.length, navigate, onClose])
 
   if (!item) return null
 
-  if (variant === 'fullscreen') return createPortal(
-    <div ref={dialog} role="dialog" aria-modal="true" aria-label={trUi("common.ui.viewMedia")}
+  if (variant === 'fullscreen') {
+    const fullscreen = <div ref={setDialog} role="dialog" aria-modal="true" aria-label={trUi("common.ui.viewMedia")}
       className="pointer-events-auto fixed inset-0 z-[10000] flex h-dvh w-full items-center justify-center overflow-hidden overscroll-none text-white transition-[opacity,scale] duration-250 ease-out starting:scale-[0.97] starting:opacity-0 motion-reduce:transition-none"
       style={{ backgroundColor: `rgba(0,0,0,${1 - Math.min(1, dismissOffset / (dismissHeight * 0.75))})`, transitionProperty: dismissAnimating ? 'background-color, opacity, scale' : undefined }}
       onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }}>
+      {modal && <DialogPrimitive.Title className="sr-only">{trUi("common.ui.viewMedia")}</DialogPrimitive.Title>}
       <button ref={closeButton} type="button" aria-label={trUi("common.ui.closeMediaViewer")} onClick={onClose}
         className="absolute left-4 top-[max(16px,env(safe-area-inset-top))] z-10 grid size-11 place-items-center rounded-full! border-0! bg-white/10! p-0! text-white/70! hover:bg-white/20! focus-visible:outline-white"><X size={20} aria-hidden="true" /></button>
       {activeIndex > 0 && <button type="button" aria-label={trUi("common.ui.previousPhoto")} onClick={() => navigate(activeIndex - 1)}
         className="absolute left-4 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full! border-0! bg-white/10! p-0! text-white/70! hover:bg-white/20!"><ArrowLeft size={20} aria-hidden="true" /></button>}
-      <div ref={slideViewport}
+      <div ref={setViewport}
         className={`relative flex h-full w-full min-w-0 overflow-x-auto overflow-y-hidden overscroll-none touch-pan-x select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${dragging ? 'snap-none' : 'snap-x snap-mandatory'}`}
         style={{ transform: `translate3d(0,${dismissOffset}px,0) scale(${1 - Math.min(0.18, dismissOffset / 1800)})`, opacity: 1 - Math.min(1, dismissOffset / (dismissHeight * 0.85)), transition: dismissAnimating ? 'transform 260ms ease-out, opacity 260ms ease-out' : undefined }}
         onScroll={syncSlide}
@@ -207,13 +208,24 @@ export default function MediaViewer({
       </div>
       {activeIndex + 1 < items.length && <button type="button" aria-label={trUi("common.ui.nextPhoto")} onClick={() => navigate(activeIndex + 1)}
         className="absolute right-4 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full! border-0! bg-white/10! p-0! text-white/70! hover:bg-white/20!"><ArrowRight size={20} aria-hidden="true" /></button>}
-    </div>, portalContainer ?? document.body,
-  )
+    </div>
+
+    if (!modal) return createPortal(fullscreen, portalContainer ?? document.body)
+    return <DialogPrimitive.Root open onOpenChange={open => { if (!open) onClose() }}>
+      <DialogPrimitive.Portal container={portalContainer ?? undefined}>
+        <DialogPrimitive.Content asChild aria-describedby={undefined}
+          onOpenAutoFocus={event => event.preventDefault()}
+          onCloseAutoFocus={event => { event.preventDefault(); launchFocus.current?.focus({ preventScroll: true }) }}>
+          {fullscreen}
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
+  }
 
   return createPortal(
     <div
       className="media-viewer-backdrop"
-      ref={dialog}
+      ref={setDialog}
       role="dialog"
       aria-modal="true"
       aria-label={trUi("common.ui.viewMedia")}

@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
+import 'core/theme/soco_shad_theme.dart';
 
 import 'state/app_providers.dart';
 
@@ -113,6 +115,10 @@ class _SocoAppState extends State<SocoApp> {
           title: 'Sovo',
           debugShowCheckedModeBanner: false,
           theme: buildSocoTheme(),
+          builder: (context, child) => ShadTheme(
+            data: socoShadTheme,
+            child: ShadAppBuilder(child: child),
+          ),
           home: api.session == null
               ? AuthScreen(
                   api: api,
