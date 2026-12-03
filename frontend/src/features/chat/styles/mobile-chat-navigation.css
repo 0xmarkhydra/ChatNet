@@ -10,7 +10,7 @@
 @property --chatnet-picker-rail-width {
   syntax: '<length-percentage>';
   inherits: true;
-  initial-value: 56px;
+  initial-value: 70px;
 }
 @media (max-width: 760px) {
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.mobile-conversation-rail-visible {
@@ -18,8 +18,8 @@
     width: 100%;
     min-width: 0;
     overflow: hidden;
-    --chatnet-picker-rail-width: 56px;
-    --chatnet-picker-compact-width: 56px;
+    --chatnet-picker-rail-width: 70px;
+    --chatnet-picker-compact-width: 70px;
     /* No start delay: a reverse tap continues from the current frame without
        a brief pause at the divider. */
     transition: none;
@@ -152,8 +152,8 @@
 
 @media (max-width: 350px) {
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.mobile-conversation-rail-visible.mobile-rail-picker-view {
-    --chatnet-picker-rail-width: 52px;
-    --chatnet-picker-compact-width: 52px;
+    --chatnet-picker-rail-width: 70px;
+    --chatnet-picker-compact-width: 70px;
   }
 }
 
@@ -306,4 +306,66 @@
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view > :is(.conversation-avatar-rail,.group-channel-sidebar) { transition: none !important; }
+}
+
+/* Topic screen shares a header across both mobile panes. The header is
+   portaled outside the animated/clipped pane, so back stays accessible. */
+.mobile-topic-header-slot { display: none; }
+@media (max-width: 760px) {
+  .modern-shell.app-layout:has(.mobile-rail-picker-view) > .chatnet-appbar { display: none !important; }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view {
+    --topic-header-height: 60px;
+    --chatnet-picker-compact-width: 70px;
+    --chatnet-picker-rail-width: 70px;
+  }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view > .conversation-avatar-rail {
+    padding-top: var(--topic-header-height) !important;
+    background: #f6f6f6 !important;
+  }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.mobile-conversation-rail-visible.mobile-rail-picker-view > .group-channel-sidebar {
+    padding-top: var(--topic-header-height) !important;
+    border: 0 !important;
+    border-left: 1px solid #e5e5e5 !important;
+    background: var(--soco-surface);
+  }
+  .modern-shell.app-layout .mobile-rail-picker-view .desktop-topic-header { display: none; }
+  .modern-shell.app-layout .mobile-rail-picker-view > .mobile-topic-header-slot {
+    display: block; position: absolute; inset: 0 0 auto; height: var(--topic-header-height); z-index: 60;
+  }
+  .modern-shell.app-layout .mobile-topic-header-slot > .chat-topic-header {
+    height: 100%; box-sizing: border-box;
+  }
+  /* Preserve the full row geometry; the moving clip-path hides the metadata. */
+  .modern-shell.app-layout .mobile-rail-picker-view[data-split-expanded="false"] .conversation-avatar-rail-item :is(.conversation-avatar-rail-count,.conversation-rail-compact-status,.conversation-avatar-rail-selected-check) { visibility: hidden !important; }
+  .modern-shell.app-layout .mobile-rail-picker-view .conversation-avatar-rail-top,
+  .modern-shell.app-layout .mobile-rail-picker-view .conversation-avatar-rail-divider { display: none !important; }
+  .modern-shell.app-layout .mobile-rail-picker-view .chat-topic-create-footer { margin-bottom: 84px; }
+}
+/* The selected direct chat is already live while the old picker exits.
+   Only the outgoing channel surface moves; it cannot intercept touches. */
+@media (max-width: 760px) {
+  .modern-shell.app-layout .social-chat-layout.mobile-rail-chat-view.picker-exiting > .group-channel-sidebar {
+    display: flex !important;
+    position: absolute !important;
+    inset: 0 0 0 var(--chatnet-picker-compact-width,70px) !important;
+    width: calc(100% - var(--chatnet-picker-compact-width,70px)) !important;
+    max-width: calc(100% - var(--chatnet-picker-compact-width,70px)) !important;
+    height: 100% !important;
+    z-index: 45 !important;
+    visibility: visible !important;
+    pointer-events: none !important;
+    transform: none !important;
+    transition: none !important;
+    animation: chat-picker-exit 180ms cubic-bezier(.22,1,.36,1) both !important;
+  }
+  @keyframes chat-picker-exit {
+    from { translate: 0 0; opacity: .65; }
+    to { translate: 100% 0; opacity: 0; }
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .modern-shell.app-layout .social-chat-layout.mobile-rail-chat-view.picker-exiting > .group-channel-sidebar {
+    animation: none !important;
+    display: none !important;
+  }
 }

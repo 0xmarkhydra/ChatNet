@@ -192,7 +192,7 @@
   white-space: nowrap;
   border: 0;
 }
-/* Hallmark · component: audience picker · genre: modern-minimal · theme: SocCO · v2.0.0
+/* Hallmark · component: audience picker · genre: modern-minimal · theme: Sovo · v2.0.0
    The selected audience carries the accent. Quiet rows keep every choice easy to scan. */
 .smart-post-composer .smart-composer-audience {
   --audience-ink: var(--soco-text);

@@ -1,6 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useState } from "react";
-import { Bell, BellOff, Pin, PinOff, Trash2, Tag, Check, Mail, MailOpen } from "lucide-react";
+import { Bell, BellOff, Pin, PinOff, Trash2, Folder, Check, Mail, MailOpen } from "lucide-react";
 import { type SetStateAction } from "react";
 import { type Conversation } from "../types";
 import type { Dispatch } from "react";
@@ -70,26 +70,31 @@ export default function ConversationActionDialog({
                   <span aria-hidden="true">{activeConversationAction.unreadCount || activeConversationAction.manualUnread ? <MailOpen size={19}/> : <Mail size={19}/>}</span>
                   <b>{activeConversationAction.unreadCount || activeConversationAction.manualUnread ? trUi("chat.markRead") : trUi("chat.markUnread")}</b>
                 </button>}
-                <button type="button" disabled={notificationBusy} onClick={() => { close(); void onToggleNotifications(activeConversationAction); }}>
+                <button type="button" disabled={notificationBusy}
+                  aria-expanded={activeConversationAction.muted ? undefined : muting}
+                  onClick={() => {
+                    if (activeConversationAction.muted) { close(); void onToggleNotifications(activeConversationAction); }
+                    else { setMuting(value => !value); setClassifying(false); }
+                  }}>
                   <span aria-hidden="true">{activeConversationAction.muted ? <Bell size={19} /> : <BellOff size={19} />}</span>
                   <b>{activeConversationAction.muted ? trUi("common.enableNotice") : trUi("chat.mute")}</b>
                 </button>
-                {!activeConversationAction.muted && <>
-                  <button type="button" disabled={notificationBusy} aria-expanded={muting} onClick={() => setMuting(value => !value)}>
-                    <span aria-hidden="true"><BellOff size={19} /></span><b>Tắt theo thời hạn</b>
-                  </button>
-                  {muting && [[60, '1 giờ'], [240, '4 giờ'], [1440, '24 giờ'], [10080, '7 ngày']].map(([minutes, label]) => (
-                    <button type="button" key={minutes} disabled={notificationBusy} onClick={() => { close(); void onToggleNotifications(activeConversationAction, Number(minutes)); }}><span aria-hidden="true"><BellOff size={16}/></span><b>{label}</b></button>
+                {!activeConversationAction.muted && muting && <>
+                  {([ [60, "chat.mute1Hour"], [240, "chat.mute4Hours"], [1440, "chat.mute24Hours"], [10080, "chat.mute7Days"] ] as const).map(([minutes, label]) => (
+                    <button type="button" key={minutes} disabled={notificationBusy} onClick={() => { close(); void onToggleNotifications(activeConversationAction, minutes); }}><span aria-hidden="true"><BellOff size={16}/></span><b>{trUi(label)}</b></button>
                   ))}
+                  <button type="button" disabled={notificationBusy} onClick={() => { close(); void onToggleNotifications(activeConversationAction); }}>
+                    <span aria-hidden="true"><BellOff size={16}/></span><b>{trUi("chat.muteForever")}</b>
+                  </button>
                 </>}
-                <button type="button" aria-expanded={classifying} disabled={categoryBusy} onClick={() => setClassifying(value => !value)}>
-                  <span aria-hidden="true"><Tag size={19} /></span><b>{trUi("chat.categories")}</b>
+                <button type="button" aria-expanded={classifying} disabled={categoryBusy} onClick={() => { setClassifying(value => !value); setMuting(false); }}>
+                  <span aria-hidden="true"><Folder size={19} /></span><b>{trUi("chat.categories")}</b>
                 </button>
-                {classifying && [{ id: 0, name: 'Chưa phân loại', color: 'slate' }, ...categories].map(category => (
+                {classifying && [{ id: 0, name: trUi("chat.uncategorized"), color: 'slate' }, ...categories].map(category => (
                   <button type="button" key={category.id} disabled={categoryBusy}
                     aria-pressed={(activeConversationAction.categoryId || 0) === category.id}
                     onClick={async () => { if (await onAssignCategory(activeConversationAction.id, category.id || null)) close(); }}>
-                    <span aria-hidden="true">{(activeConversationAction.categoryId || 0) === category.id ? <Check size={18} /> : <Tag size={18} />}</span>
+                    <span aria-hidden="true">{(activeConversationAction.categoryId || 0) === category.id ? <Check size={18} /> : <Folder size={18} />}</span>
                     <b>{category.name}</b>
                   </button>
                 ))}

@@ -57,7 +57,7 @@ export default function CommunityGroupWizard({ friends, userId, myName, step, on
       {step === 1 && <div className="cg-create-info">
         <section className="cg-fields">
           <h2>{trUi("chat.groupInfo")}</h2><p className="cg-muted">Đặt tên và chọn cách mọi người tham gia cộng đồng.</p>
-          <label>Tên nhóm *<input type="text" aria-label={trUi("chat.groupName")} maxLength={120} value={name} onChange={e=>{setName(e.target.value);setValidation('')}} placeholder="SocCo Product Community"/></label>
+          <label>Tên nhóm *<input type="text" aria-label={trUi("chat.groupName")} maxLength={120} value={name} onChange={e=>{setName(e.target.value);setValidation('')}} placeholder="Sovo Product Community"/></label>
           <label>{trUi("common.description")}<input type="text" aria-label={trUi("common.description")} value={description} maxLength={300} onChange={e=>setDescription(e.target.value)} placeholder={trUi("common.ui.communityDescriptionExample")}/></label>
           <label>{trUi("common.topic")}<input type="text" aria-label={trUi("common.topic")} value={topic} maxLength={100} onChange={e=>setTopic(e.target.value)} placeholder={trUi("common.ui.communityTopicExample")}/></label>
           <strong>{trUi("common.access")}</strong>

@@ -78,3 +78,70 @@ func (s *server) listPostReactionUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "hasMore": hasMore})
 }
+func (s *server) listCommentReactionUsers(w http.ResponseWriter, r *http.Request) {
+	postID, ok := feedID(w, r.PathValue("id"))
+	if !ok { return }
+	commentID, ok := feedID(w, r.PathValue("commentId"))
+	if !ok { return }
+	offset := 0
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		parsed, err := strconv.Atoi(raw)
+		if err != nil || parsed < 0 || parsed > 10000 {
+			httpx.Error(w, http.StatusBadRequest, "invalid offset")
+			return
+		}
+		offset = parsed
+	}
+	emoji := r.URL.Query().Get("emoji")
+	if len(emoji) > 32 {
+		httpx.Error(w, http.StatusBadRequest, "invalid emoji")
+		return
+	}
+	claims, _ := authx.ClaimsFromContext(r.Context())
+	rows, err := s.db.Query(r.Context(), `
+		SELECT COALESCE(participant.user_id,0), COALESCE(participant.username,''), COALESCE(participant.display_name,'')
+		FROM comments c JOIN posts p ON p.id=c.post_id
+		LEFT JOIN LATERAL (
+			SELECT l.user_id, u.username, u.display_name
+			FROM comment_likes l JOIN users u ON u.id=l.user_id
+			WHERE l.comment_id=c.id AND ($5='' OR $5='❤️')
+			AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+				(b.blocker_id=$2 AND b.blocked_id=l.user_id) OR
+				(b.blocked_id=$2 AND b.blocker_id=l.user_id))
+			ORDER BY l.user_id DESC LIMIT 51 OFFSET $4
+		) participant ON true
+		WHERE p.id=$1 AND c.id=$3 AND `+feedAccessSQL+`
+		AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+			(b.blocker_id=$2 AND b.blocked_id=c.user_id) OR
+			(b.blocked_id=$2 AND b.blocker_id=c.user_id))
+		ORDER BY participant.user_id DESC
+	`, postID, claims.UserID, commentID, offset, emoji)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot load reaction users")
+		return
+	}
+	defer rows.Close()
+	items := make([]reactionUser, 0, 50)
+	visible, hasMore := false, false
+	for rows.Next() {
+		visible = true
+		var item reactionUser
+		if err := rows.Scan(&item.UserID, &item.Username, &item.DisplayName); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "cannot read reaction users")
+			return
+		}
+		if item.UserID == 0 { continue }
+		if len(items) == 50 { hasMore = true; break }
+		item.Emoji = "❤️"
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot read reaction users")
+		return
+	}
+	if !visible {
+		httpx.Error(w, http.StatusNotFound, "comment not found")
+		return
+	}
+	httpx.JSON(w, http.StatusOK, map[string]any{"items":items,"hasMore":hasMore})
+}

@@ -245,154 +245,63 @@ class SocoBottomNavigationBar extends StatelessWidget {
     final index = selected.index;
     return SizedBox(
       key: const ValueKey('bottom-navigation'),
-      height: 56,
-      child: Stack(
-        fit: StackFit.expand,
-        clipBehavior: Clip.none,
-        children: [
-          navigationGlass(),
-          Padding(
-            // Four pixels of PWA padding plus its one-pixel border.
-            padding: const EdgeInsets.all(5),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                const gap = 4.0;
-                final buttonWidth =
-                    (constraints.maxWidth - gap * (_destinations.length - 1)) /
-                    _destinations.length;
-                return Stack(
-                  children: [
-                    AnimatedPositioned(
-                      duration: reducedMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 280),
-                      curve: Curves.easeOutCubic,
-                      left: (buttonWidth + gap) * index + 2,
-                      top: 1,
-                      width: buttonWidth - 4,
-                      height: 44,
-                      child: Container(
-                        key: const ValueKey('nav-selection-indicator'),
-                        decoration: BoxDecoration(
-                          color: const Color(0x294F46E5),
-                          borderRadius: BorderRadius.circular(23),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      spacing: gap,
-                      children: [
-                        for (final item in _destinations)
-                          Expanded(
-                            child: Semantics(
-                              button: true,
-                              selected: selected == item.tab,
-                              label: tr(context, item.label),
-                              child: _DockButton(
-                                key: ValueKey('nav-${item.tab.name}'),
-                                onTap: () => onSelected(item.tab),
-                                reducedMotion: reducedMotion,
-                                child: SizedBox.expand(
-                                  child: Center(
-                                    child: AnimatedScale(
-                                      scale: selected == item.tab ? 1.04 : 1,
-                                      duration: reducedMotion
-                                          ? Duration.zero
-                                          : const Duration(milliseconds: 220),
-                                      curve: Curves.easeOutCubic,
-                                      child: SizedBox(
-                                        width: 40,
-                                        height: 28,
-                                        child: Stack(
-                                          clipBehavior: Clip.none,
-                                          alignment: Alignment.center,
-                                          children: [
-                                            if (item.tab == SocoTab.profile)
-                                              Center(
-                                                child: _profileAvatar(
-                                                  selected:
-                                                      selected == item.tab,
-                                                ),
-                                              )
-                                            else
-                                              IconTheme(
-                                                data: IconThemeData(
-                                                  color: selected == item.tab
-                                                      ? const Color(0xFF4338CA)
-                                                      : const Color(0xFF4B5563),
-                                                ),
-                                                child: SocoIcon(
-                                                  item.icon,
-                                                  size: 22,
-                                                  strokeWidth:
-                                                      selected == item.tab
-                                                      ? 1.9
-                                                      : 1.7,
-                                                ),
-                                              ),
-                                            if (item.tab == SocoTab.chat &&
-                                                unreadTotal > 0)
-                                              Positioned(
-                                                right: -6,
-                                                top: -2,
-                                                child: Container(
-                                                  constraints:
-                                                      const BoxConstraints(
-                                                        minWidth: 30,
-                                                        minHeight: 22,
-                                                      ),
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 4,
-                                                      ),
-                                                  alignment: Alignment.center,
-                                                  decoration: BoxDecoration(
-                                                    color: const Color(
-                                                      0xFFEA4759,
-                                                    ),
-                                                    border: Border.all(
-                                                      color: const Color(
-                                                        0xE6FFFFFF,
-                                                      ),
-                                                      width: 2,
-                                                    ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          12,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    unreadTotal > 99
-                                                        ? '99+'
-                                                        : '$unreadTotal',
-                                                    style: const TextStyle(
-                                                      fontSize: 9,
-                                                      height: 1,
-                                                      color: Colors.white,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
+      height: 61,
+      child: Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
+        navigationGlass(),
+        Padding(
+          padding: const EdgeInsets.all(4),
+          child: LayoutBuilder(builder: (context, constraints) {
+            const gap = 3.0;
+            final buttonWidth = (constraints.maxWidth - gap * (_destinations.length - 1)) / _destinations.length;
+            return Stack(children: [
+              AnimatedPositioned(
+                duration: reducedMotion ? Duration.zero : const Duration(milliseconds: 280),
+                curve: Curves.easeOutCubic,
+                left: (buttonWidth + gap) * index,
+                top: 0,
+                width: buttonWidth,
+                height: constraints.maxHeight,
+                child: Container(
+                  key: const ValueKey('nav-selection-indicator'),
+                  decoration: BoxDecoration(color: socoBlue.withValues(alpha: .12), borderRadius: BorderRadius.circular(26)),
+                ),
+              ),
+              Row(spacing: gap, children: [
+                for (final item in _destinations)
+                  Expanded(child: Semantics(
+                    button: true,
+                    selected: selected == item.tab,
+                    label: tr(context, item.label),
+                    child: _DockButton(
+                      key: ValueKey('nav-${item.tab.name}'),
+                      onTap: () => onSelected(item.tab),
+                      reducedMotion: reducedMotion,
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        SizedBox(width: 40, height: 28, child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                          if (item.tab == SocoTab.profile)
+                            _profileAvatar(selected: selected == item.tab)
+                          else
+                            IconTheme(
+                              data: IconThemeData(color: selected == item.tab ? socoBlue : socoMuted),
+                              child: SocoIcon(item.icon, size: 23, strokeWidth: selected == item.tab ? 1.9 : 1.7),
                             ),
-                          ),
-                      ],
+                          if (item.tab == SocoTab.chat && unreadTotal > 0)
+                            Positioned(right: -3, top: -2, child: Container(
+                              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                              padding: const EdgeInsets.symmetric(horizontal: 3),
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(color: socoBlue, border: Border.all(color: Colors.white, width: 1.5), borderRadius: BorderRadius.circular(12)),
+                              child: Text(unreadTotal > 999 ? '999+' : '$unreadTotal', style: const TextStyle(color: Colors.white, fontSize: 10, height: 1, fontWeight: FontWeight.w700)),
+                            )),
+                        ])),
+                      ]),
                     ),
-                  ],
-                );
-              },
-            ),
-          ),
-        ],
-      ),
+                  )),
+              ]),
+            ]);
+          }),
+        ),
+      ]),
     );
   }
 

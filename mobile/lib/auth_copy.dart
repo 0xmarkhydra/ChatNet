@@ -10,8 +10,8 @@ const authLanguages = {
 const authCopy = {
   'vi': {
     'welcome': "Chào mừng trở lại",
-    'createSocco': "Tạo tài khoản SocCo",
-    'discoverCommunity': "Đăng nhập để khám phá cộng đồng SocCo.",
+    'createSocco': "Tạo tài khoản Sovo",
+    'discoverCommunity': "Đăng nhập để khám phá cộng đồng Sovo.",
     'connectEmail': "Bắt đầu kết nối cùng mọi người qua email.",
     'hidePassword': "Ẩn mật khẩu",
     'showPassword': "Hiện mật khẩu",
@@ -55,8 +55,8 @@ const authCopy = {
   },
   'en': {
     'welcome': "Welcome back",
-    'createSocco': "Create a SocCo account",
-    'discoverCommunity': "Sign in to explore the SocCo community.",
+    'createSocco': "Create a Sovo account",
+    'discoverCommunity': "Sign in to explore the Sovo community.",
     'connectEmail': "Start connecting with people using email.",
     'hidePassword': "Hide password",
     'showPassword': "Show password",
@@ -100,8 +100,8 @@ const authCopy = {
   },
   'zh': {
     'welcome': "欢迎回来",
-    'createSocco': "创建 SocCo 账户",
-    'discoverCommunity': "登录以探索 SocCo 社区。",
+    'createSocco': "创建 Sovo 账户",
+    'discoverCommunity': "登录以探索 Sovo 社区。",
     'connectEmail': "使用邮箱开始与他人连接。",
     'hidePassword': "隐藏密码",
     'showPassword': "显示密码",
@@ -142,8 +142,8 @@ const authCopy = {
   },
   'ja': {
     'welcome': "おかえりなさい",
-    'createSocco': "SocCo アカウントを作成",
-    'discoverCommunity': "ログインして SocCo コミュニティを探索しましょう。",
+    'createSocco': "Sovo アカウントを作成",
+    'discoverCommunity': "ログインして Sovo コミュニティを探索しましょう。",
     'connectEmail': "メールで人とつながりましょう。",
     'hidePassword': "パスワードを隠す",
     'showPassword': "パスワードを表示",
@@ -184,8 +184,8 @@ const authCopy = {
   },
   'ko': {
     'welcome': "다시 오신 것을 환영합니다",
-    'createSocco': "SocCo 계정 만들기",
-    'discoverCommunity': "로그인하여 SocCo 커뮤니티를 탐색하세요.",
+    'createSocco': "Sovo 계정 만들기",
+    'discoverCommunity': "로그인하여 Sovo 커뮤니티를 탐색하세요.",
     'connectEmail': "이메일로 사람들과 연결을 시작하세요.",
     'hidePassword': "비밀번호 숨기기",
     'showPassword': "비밀번호 보기",

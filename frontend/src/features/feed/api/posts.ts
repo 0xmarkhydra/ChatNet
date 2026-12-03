@@ -15,8 +15,12 @@ export type SharedPostPreview = {
   mediaLabel?: string;
 };
 
+export function requestPostDetail(request: ApiRequest, id: number, includeComments = false) {
+  return request(`/api/posts/${id}${includeComments ? "" : "?comments=none"}`);
+}
+
 export async function getSharedPostPreview(request: ApiRequest, id: number): Promise<SharedPostPreview | null> {
-  const response = await request(`/api/posts/${id}`, { cache: "no-store" });
+  const response = await request(`/api/posts/${id}?comments=none`, { cache: "no-store" });
   if (!response.ok) return null;
   const post = await response.json() as Post | null;
   if (post?.id !== id || typeof post.author !== "string" || typeof post.content !== "string") return null;
@@ -40,7 +44,7 @@ export function listMyPosts(
   { before, force }: { before: number; force: boolean },
 ) {
   return request(
-    `/api/posts?scope=mine&limit=${FEED_PAGE_SIZE}${before ? "&before=" + before : ""}`,
+    `/api/posts?scope=mine&limit=${FEED_PAGE_SIZE}${before ? "&before=" + before : ""}&comments=preview`,
     force ? { cache: "reload" } : {},
   );
 }

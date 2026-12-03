@@ -17,30 +17,43 @@ describe('Feed route and scroll lifecycle', () => {
       const ref = useRef<HTMLDivElement>(null)
       const [scrolled, setScrolled] = useState(true)
       const [post, setPost] = useState<number | null>(null)
-      useFeedRouteLifecycle({
-        tab, searchKey: query.trim().toLocaleLowerCase('vi-VN'),
+      const rememberScroll = useFeedRouteLifecycle({
+        tab, sessionId: 'viewer-session', feedFilter: 'all', searchKey: query.trim().toLocaleLowerCase('vi-VN'),
         feedViewRef: ref, setSearchHasScrolled: setScrolled,
         pathname, search, getPostIdFromPath: path => path.startsWith('/feed/post/')
           ? Number(path.slice('/feed/post/'.length)) : null,
         setActivePostId: setPost,
       })
-      return <><div ref={ref} data-testid="feed-scroll" />
+      const isDetails = pathname.startsWith('/feed/post/') || new URLSearchParams(search).has('post')
+      return <>{tab === 'feed' && !isDetails && (
+        <div ref={ref} data-testid="feed-scroll" onScroll={event => rememberScroll(event.currentTarget.scrollTop)} />
+      )}
         <span>{post ?? 'none'}|{scrolled ? 'scrolled' : 'top'}</span></>
     }
     const draw = async (query: string, pathname: string, search: string, tab?: 'feed' | 'chat') => {
       await act(async () => root.render(<Probe query={query} pathname={pathname} search={search} tab={tab} />))
     }
     try {
+      await draw('', '/feed', '')
+      const feedScroll = () => host.querySelector<HTMLDivElement>('[data-testid="feed-scroll"]')!
+      expect(host.textContent).toContain('none|top')
+      await act(async () => {
+        const scroll = feedScroll()
+        scroll.scrollTop = 65
+        scroll.dispatchEvent(new Event('scroll'))
+        // Simulate a route commit changing the outgoing scroll position.
+        scroll.scrollTop = 63
+      })
       await draw('', '/feed', '?post=12')
       expect(host.textContent).toContain('12|top')
-      const scroll = host.querySelector<HTMLDivElement>('[data-testid="feed-scroll"]')!
-      scroll.scrollTop = 65
+      expect(feedScroll()).toBeNull()
       await draw('', '/feed/post/24', '')
       expect(host.textContent).toContain('24|top')
-      expect(scroll.scrollTop).toBe(65)
+      await draw('', '/feed', '')
+      expect(feedScroll().scrollTop).toBe(65)
       await draw('another keyword', '/feed', '')
       expect(host.textContent).toContain('none|top')
-      expect(scroll.scrollTop).toBe(0)
+      expect(feedScroll().scrollTop).toBe(0)
       await draw('another keyword', '/chat', '')
       expect(host.textContent).toContain('none|top')
     } finally {

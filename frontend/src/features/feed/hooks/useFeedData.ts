@@ -2,7 +2,7 @@ import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } 
 import type { AppDataContext } from '../../../shared/types/api'
 import { FEED_PAGE_SIZE, type Post } from '../types'
 import { useFeedStories } from './useFeedStories'
-import { appendUniquePosts, isCurrentFeedRefresh } from '../utils/feedRequestState'
+import { appendUniquePosts, isCurrentFeedRefresh, mergeRefreshedPosts } from '../utils/feedRequestState'
 import { useLatest } from '../../../shared/hooks/useLatest'
 type Options = AppDataContext & {
   actionLocks: RefObject<Set<string>>
@@ -33,7 +33,7 @@ export function useFeedData({
   const postsPagingBusy = useRef(false)
   const { stories, setStories, refreshStories } = useFeedStories({ session, sessionRef, apiFetch, setStatus, setNotice })
 
-  async function refreshPosts() {
+  async function refreshPosts(options?: { preserveOrder?: boolean }) {
     const revision = feedRevision.current
     const request = ++feedLoads.current
     const sessionId = session?.sessionId
@@ -42,7 +42,7 @@ export function useFeedData({
       { sessionId: sessionRef.current?.sessionId, revision: feedRevision.current, sequence: feedLoads.current },
     )
     try {
-      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}`)
+      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&comments=preview`)
       if (!response.ok) {
         if (isCurrentRefresh() && postsLengthRef.current === 0) setPostsPagingError(true)
         return
@@ -50,10 +50,7 @@ export function useFeedData({
       const data = (await response.json()) as Post[]
       if (!isCurrentRefresh() ||
         [...actionLocks.current].some((key) => key.startsWith('feed:'))) return
-      setPosts((current) => {
-        const ids = new Set(data.map((item) => item.id))
-        return [...data, ...current.filter((item) => !ids.has(item.id))]
-      })
+      setPosts(current => mergeRefreshedPosts(current, data, options?.preserveOrder === true))
       if (postsLengthRef.current === 0) setPostsPagingError(false)
       if (data.length < FEED_PAGE_SIZE) setHasMorePosts(false)
       else if (postsLengthRef.current === 0) setHasMorePosts(true)
@@ -72,7 +69,7 @@ export function useFeedData({
     setPostsLoadingMore(true)
     setPostsPagingError(false)
     try {
-      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&before=${before}`)
+      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&before=${before}&comments=preview`)
       if (!response.ok) throw new Error('Không tải thêm được bài viết')
       const data = (await response.json()) as Post[]
       if (sessionRef.current?.sessionId !== sessionId) return
@@ -105,13 +102,13 @@ export function useFeedData({
     setSavedPagingError(false)
     try {
       const before = more ? '&before=' + Math.min(...savedPosts.map(p => p.id)) : ''
-      const response = await apiFetch('/api/posts?scope=saved&limit=' + FEED_PAGE_SIZE + before,
+      const response = await apiFetch('/api/posts?scope=saved&limit=' + FEED_PAGE_SIZE + before + '&comments=preview',
         mode === 'refresh' ? { cache: 'reload' } : {})
       if (!response.ok) throw new Error('Không tải được các bài đã lưu.')
       const data = await response.json() as Post[]
       if (!current()) return
-      setSavedPosts(existing => more ? appendUniquePosts(existing, data) : data)
-      setHasMoreSavedPosts(data.length === FEED_PAGE_SIZE)
+      setSavedPosts(existing => more ? appendUniquePosts(existing, data) : mode === 'refresh' ? data : appendUniquePosts(data, existing))
+      if (more || mode === 'refresh' || savedPosts.length <= FEED_PAGE_SIZE) setHasMoreSavedPosts(data.length === FEED_PAGE_SIZE)
       if (!more) {
         setSavedLoadedSession(sessionId)
         query.loadedAt = Date.now()

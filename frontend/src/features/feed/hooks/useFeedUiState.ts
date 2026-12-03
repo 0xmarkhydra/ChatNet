@@ -2,16 +2,17 @@ import { useCallback, useState, useRef, type Dispatch, type SetStateAction } fro
 import { useLocation, useNavigate } from "react-router-dom";
 import { feedFilterFromSearch, feedFilterSearch, type FeedFilter } from "../utils/feedFilterRoute";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
-import { type DiscussionDraft } from "../components/FeedDiscussion";
+import type { DiscussionDraft, FeedComment } from "../components/FeedDiscussion";
 import type { Tab } from "../../../shared/types/navigation";
-import type { StoryDraft } from "../types";
+import type { CommentSortOrder, Post, StoryDraft } from "../types";
 
 export type UseFeedUiStateDeps = {
   tab: Tab;
+  sessionId: string;
 };
 
 export function useFeedUiState({
-  tab,
+  tab, sessionId,
 }: UseFeedUiStateDeps) {
   const [feedCommunitiesOpen, setFeedCommunitiesOpen] = useState(false);
   const location = useLocation();
@@ -36,12 +37,13 @@ export function useFeedUiState({
   const feedViewRef = useRef<HTMLDivElement>(null);
   const [searchHasScrolled, setSearchHasScrolled] = useState(false);
   const [activePostId, setActivePostId] = useState<number | null>(null);
-  const [commentSortOrder, setCommentSortOrder] = useState<'newest' | 'oldest'>('newest');
-  const [activeStoryId, setActiveStoryId] = useState<number | null>(null);
-  const [storyBusy, setStoryBusy] = useState(false);
-  const [commentEditors, setCommentEditors] = useState<
-    Record<number, DiscussionDraft>
-  >({});
+  const [commentSortOrder, setCommentSortOrder] = useState<CommentSortOrder>('newest');
+  const [activeStoryId, setActiveStoryId] = useScopedState<number | null>(sessionId, null);
+  const [storyBusy, setStoryBusy] = useScopedState(sessionId, false);
+  const [commentEditors, setCommentEditors] = useScopedState<Record<number, DiscussionDraft>>(sessionId, {});
+  const [pendingPost, setPendingPost] = useScopedState<Post | null>(sessionId, null);
+  const [pendingComments, setPendingComments] = useScopedState<Record<number, FeedComment>>(sessionId, {});
+  const [likePreviews, setLikePreviews] = useScopedState<Record<number, boolean>>(sessionId, {});
 
   return {
     activePostId,
@@ -54,6 +56,9 @@ export function useFeedUiState({
     feedComposerOpen,
     feedFilter,
     feedViewRef,
+    likePreviews,
+    pendingComments,
+    pendingPost,
     searchHasScrolled,
     setActivePostId,
     setActiveStoryId,
@@ -64,6 +69,9 @@ export function useFeedUiState({
     setFeedCommunitiesOpen,
     setFeedComposerOpen,
     setFeedFilter,
+    setLikePreviews,
+    setPendingComments,
+    setPendingPost,
     setSearchHasScrolled,
     setStoryBusy,
     setStoryDraft,

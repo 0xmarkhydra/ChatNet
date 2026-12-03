@@ -15,28 +15,28 @@ import type { FriendSearchResult, FriendConnection } from "../../contacts";
 import { type Conversation } from "../../chat";
 import { type PendingStoryView, type Post, type Story, type StoryDraft } from "../types";
 import type { ProfileMediaState } from "../../profile";
-import { type Session } from "../../../shared/types/session";
+import { useSession } from "../../../shared/context/SessionContext";
+import { useApi } from "../../../shared/context/ApiContext";
 import { type SetStateAction } from "react";
 import type { Tab } from "../../../shared/types/navigation";
 import type { Dispatch, RefObject, ReactNode } from "react";
 
 export type FeedSectionProps = {
+  hidden?: boolean;
   activePostId: number | null;
   activeStoryId: number | null;
   actOnFriend: (friend: FriendSearchResult | FriendConnection, decline?: boolean) => Promise<void>;
-  addFeedFiles: (files: File[]) => Promise<void>;
-  apiFetch: (path: string, init?: RequestInit) => Promise<Response>;
   conversationLoadingMore: boolean;
   conversations: Conversation[];
   feedCommunitiesOpen: boolean;
   feedFilter: "all" | "following" | "latest" | "saved";
-  feedFiltersPill: { hostRef: (node: HTMLDivElement | null) => void; activeRef: (node: HTMLButtonElement | null) => void; pillRef: (node: HTMLSpanElement | null) => void; };
   feedInfiniteScrollRef: RefObject<HTMLDivElement | null>;
   feedLoadingMore: boolean;
   feedInitialLoading: boolean;
   feedPagingError: boolean;
   feedSearchActive: boolean;
   feedViewRef: RefObject<HTMLDivElement | null>;
+  onScrollPosition: (top: number) => void;
   followingFeed: { refresh: () => void; syncPost: (post: Post) => void; removePost: (id: number) => void; posts: Post[]; loading: boolean; loadingMore: boolean; hasMore: boolean; error: string; loadMore: () => Promise<void>; };
   friendBusyIds: Set<number>;
   friendRequests: FriendConnection[];
@@ -61,18 +61,15 @@ export type FeedSectionProps = {
   refreshPosts: () => Promise<void>;
   renderPosts: (items: Post[], showSave?: boolean, onOpen?: (id: number) => void, layout?: "classic" | "thread") => ReactNode[];
   searchedPosts: Post[];
-  session: Session;
   setActiveConversationId: Dispatch<SetStateAction<number | null>>;
   setActivePostId: Dispatch<SetStateAction<number | null>>;
   setActiveStoryId: Dispatch<SetStateAction<number | null>>;
   setChatListFilter: Dispatch<SetStateAction<"all" | "unread" | "groups">>;
   setFeedCheckInOpen: Dispatch<SetStateAction<boolean>>;
-  setFeedCommunitiesOpen: Dispatch<SetStateAction<boolean>>;
   setFeedComposerOpen: Dispatch<SetStateAction<boolean>>;
   setFeedFilter: Dispatch<SetStateAction<"all" | "following" | "latest" | "saved">>;
   setPosts: Dispatch<SetStateAction<Post[]>>;
   setSavedPosts: Dispatch<SetStateAction<Post[]>>;
-  setSearchHasScrolled: Dispatch<SetStateAction<boolean>>;
   setStories: Dispatch<SetStateAction<Story[]>>;
   setStoryDraft: Dispatch<SetStateAction<StoryDraft | null>>;
   stories: Story[];
@@ -84,10 +81,10 @@ export type FeedSectionProps = {
 };
 
 export default function FeedSection({
+  hidden = false,
   activePostId,
   activeStoryId,
   actOnFriend,
-  apiFetch,
   conversationLoadingMore,
   conversations,
   feedCommunitiesOpen,
@@ -98,6 +95,7 @@ export default function FeedSection({
   feedPagingError,
   feedSearchActive,
   feedViewRef,
+  onScrollPosition,
   followingFeed,
   friendBusyIds,
   friendRequests,
@@ -122,7 +120,6 @@ export default function FeedSection({
   refreshPosts,
   renderPosts,
   searchedPosts,
-  session,
   setActiveConversationId,
   setActivePostId,
   setActiveStoryId,
@@ -132,7 +129,6 @@ export default function FeedSection({
   setFeedFilter,
   setPosts,
   setSavedPosts,
-  setSearchHasScrolled,
   setStories,
   setStoryDraft,
   stories,
@@ -143,17 +139,18 @@ export default function FeedSection({
   switchTab,
 }: FeedSectionProps) {
   const trUi = useUiTranslation()
+  const { session } = useSession();
+  const { apiFetch } = useApi();
 
   const seenStories = useSeenStories(session.sessionId);
   const storyDisplayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
   return (
       <div
-            className="feed-view zalo-feed-view social-feed app-mobile:px-0! app-mobile:pb-[max(24px,env(safe-area-inset-bottom))]!"
+            className={`feed-view zalo-feed-view social-feed app-mobile:px-0! app-mobile:pb-[max(24px,env(safe-area-inset-bottom))]! ${hidden ? "hidden!" : ""}`}
+            inert={hidden}
+            aria-hidden={hidden || undefined}
             ref={feedViewRef}
-            onScroll={(event) => {
-              if (feedSearchActive && event.currentTarget.scrollTop > 0)
-                setSearchHasScrolled(true);
-            }}
+            onScroll={event => onScrollPosition(event.currentTarget.scrollTop)}
           >
             <FeedModeration
               request={apiFetch}

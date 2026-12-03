@@ -26,7 +26,7 @@ const session = {
 const chats = [
   { id: 101, type: 'direct', name: 'Linh Anh', otherUserId: 2, otherUsername: 'linhanh', memberCount: 2,
     categoryId: 5, pinnedAt: now, unreadCount: 2, online: true, lastMessage: 'Xin chào', createdAt: now, lastMessageAt: now },
-  { id: 102, type: 'group', name: 'SocCo Design Team', memberCount: 4,
+  { id: 102, type: 'group', name: 'Sovo Design Team', memberCount: 4,
     avatarMembers: ['linhanh', 'nam', 'viewer'], muted: true, unreadCount: 4, online: false, lastMessage: 'Có tin mới', createdAt: now, lastMessageAt: now },
   { id: 103, type: 'direct', name: 'Nam', otherUserId: 3, otherUsername: 'nam', memberCount: 2,
     unreadCount: 0, online: false, lastMessage: 'Hẹn gặp', createdAt: now, lastMessageAt: now },
@@ -185,15 +185,15 @@ try {
     fullWidth((await measure()).rail,'conversation list')
     const listSearchBounds = await rail.locator('.conversation-avatar-rail-search-line').boundingBox()
     const listRailBounds = await rail.boundingBox()
-    const listNameOrigin = await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"] .conversation-avatar-rail-meta').evaluate(el => ({x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y}))
-    const listAvatarOrigin = await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"] .conversation-avatar-rail-photo').boundingBox()
+    const listNameOrigin = await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"] .conversation-avatar-rail-meta').evaluate(el => ({x:el.getBoundingClientRect().x,y:el.getBoundingClientRect().y}))
+    const listAvatarOrigin = await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"] .conversation-avatar-rail-photo').boundingBox()
     assert.ok(listSearchBounds && listRailBounds,
       width+'px the expanded avatar list has its conversation search input')
     assert.equal(await rail.locator('.conversation-avatar-rail-item').count(),4,
       width+'px all chats and groups appear in the same full-width list')
     assert.equal(await rail.locator('.conversation-avatar-rail-meta:visible').count(),4,
       width+'px names and previews remain visible')
-    assert.equal(await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"] .conversation-avatar-member').count(),3,
+    assert.equal(await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"] .conversation-avatar-member').count(),3,
       width+'px group avatar uses its three participants')
     assert.equal(await panel.isVisible(),false,
       width+'px full-width list must not display the chat pane behind it')
@@ -391,7 +391,7 @@ try {
     }
 
     if (compactOnly) {
-      await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"]').click()
+      await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"]').click()
       await picker.getByRole('button',{name:/Mở kênh Hỏi đáp/}).click()
       await verifyChannelChat()
       assert.deepEqual(pageErrors, [])
@@ -401,7 +401,7 @@ try {
     }
 
     // Screen 2b: group opens the *joined* narrow avatar dock + channel picker.
-    await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"]').click()
+    await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"]').click()
     // This rail is remounted during navigation: wait for an intermediate frame
     // rather than sampling at a fixed wall-clock delay after the click.
     await page.waitForFunction(compactWidth => {
@@ -432,11 +432,11 @@ try {
     // meta has a nonzero box; do not confuse that frame with a position jump.
     const slidingNameOrigin = await (await page.waitForFunction(() => {
       const el = document.querySelector(
-        '.conversation-avatar-rail-item[title="SocCo Design Team"] .conversation-avatar-rail-meta')
+        '.conversation-avatar-rail-item[title="Sovo Design Team"] .conversation-avatar-rail-meta')
       const box = el?.getBoundingClientRect()
       return box && box.width > 10 && box.x > 0 ? {x:box.x,y:box.y} : false
     }, null, {timeout:1200})).jsonValue()
-    const slidingAvatarOrigin = await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"] .conversation-avatar-rail-photo').boundingBox()
+    const slidingAvatarOrigin = await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"] .conversation-avatar-rail-photo').boundingBox()
     assert.ok(listNameOrigin && slidingNameOrigin && listAvatarOrigin && slidingAvatarOrigin &&
       Math.abs(listNameOrigin.x - slidingNameOrigin.x) < 1.5 &&
       Math.abs(listAvatarOrigin.x - slidingAvatarOrigin.x) < 1.5 &&
@@ -656,7 +656,7 @@ try {
       expanded: el.dataset.splitExpanded,
     }))
     assert.ok(movingToOtherGroup.expanded === 'true' &&
-      movingToOtherGroup.currentGroup === 'SocCo Design Team' &&
+      movingToOtherGroup.currentGroup === 'Sovo Design Team' &&
       movingToOtherGroup.width > (width <= 350 ? 52 : 56) + 8 &&
       movingToOtherGroup.width < width,
       width+'px group A remains rendered while its channels retract before switching to B: '+
@@ -681,7 +681,7 @@ try {
       return root?.dataset.splitExpanded === 'false' &&
         Math.abs(root.querySelector('.conversation-avatar-rail').getBoundingClientRect().width - compact) < 1.5
     }, width <= 350 ? 52 : 56, {timeout:2500})
-    await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"]').click()
+    await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"]').click()
     await picker.getByRole('button',{name:/Mở kênh Hỏi đáp/}).waitFor({state:'visible'})
     await page.waitForFunction(compact => {
       const root = document.querySelector('.social-chat-layout.mobile-rail-picker-view')
@@ -697,7 +697,7 @@ try {
       const avatar = el.querySelector('.conversation-avatar-rail')?.getBoundingClientRect()
       const picker = el.querySelector('.group-channel-sidebar')?.getBoundingClientRect()
       return {
-        oldGroup: Boolean(el.querySelector('.conversation-avatar-rail-item[title="SocCo Design Team"].selected')),
+        oldGroup: Boolean(el.querySelector('.conversation-avatar-rail-item[title="Sovo Design Team"].selected')),
         expanding: el.dataset.splitExpanded === 'true',
         stillPicker: el.classList.contains('mobile-rail-picker-view'),
         railWidth: avatar?.width,
@@ -721,7 +721,7 @@ try {
       width+'px direct conversation opens after sliding the group picker away')
     await panel.getByRole('button',{name:'Quay lại danh sách'}).click()
     await rail.waitFor({state:'visible'})
-    await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"]').click()
+    await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"]').click()
     await picker.getByRole('button',{name:/Mở kênh Hỏi đáp/}).waitFor({state:'visible'})
     await page.waitForTimeout(800)
     const reopenedAfterDirect = await layout.evaluate(root => ({
@@ -746,7 +746,7 @@ try {
 
     // Returning to the full avatar list only moves the divider. Both
     // existing panes remain mounted and keep their search/filter state.
-    await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"]').click()
+    await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"]').click()
     await page.waitForFunction(() => {
       const layout = document.querySelector('.social-chat-layout')
       const dock = layout?.querySelector('.conversation-avatar-rail')
@@ -766,7 +766,7 @@ try {
     }, null, {timeout: 1800})
     fullWidth((await measure()).rail, 'avatar list after closing channel picker')
     const cachedChannelFetches = channelFetches
-    await rail.locator('.conversation-avatar-rail-item[title="SocCo Design Team"]').click()
+    await rail.locator('.conversation-avatar-rail-item[title="Sovo Design Team"]').click()
     await picker.getByRole('button',{name:/Mở kênh Hỏi đáp/}).waitFor({state:'visible'})
     await page.waitForTimeout(470)
     assert.equal(channelFetches,cachedChannelFetches,
@@ -789,7 +789,7 @@ try {
     assert.equal(await rail.getAttribute('data-expanded'),'false',
       width+'px avatar dock is compact in picker')
     await picker.getByRole('button',{name:/Mở kênh Thảo luận chung/}).click()
-    await panel.locator('.group-room-title > strong').getByText('SocCo Design Team').waitFor()
+    await panel.locator('.group-room-title > strong').getByText('Sovo Design Team').waitFor()
     fullWidth((await measure()).chat,'general-channel chat')
     await panel.getByRole('button',{name:'Quay lại danh sách kênh'}).click()
     await picker.getByRole('button',{name:/Mở kênh Hỏi đáp/}).waitFor({state:'visible'})
@@ -828,7 +828,7 @@ try {
     }
     await incoming(102, 1, 'Tin mới ở nhóm', 7)
     await page.waitForFunction(() =>
-      document.querySelectorAll('.conversation-avatar-rail-item')[1]?.title === 'SocCo Design Team',
+      document.querySelectorAll('.conversation-avatar-rail-item')[1]?.title === 'Sovo Design Team',
       null,{timeout:2500})
     assert.equal((await orderedTitles())[0], 'Linh Anh',
       width+'px a pinned conversation remains first after a group message')
@@ -839,7 +839,7 @@ try {
       document.querySelectorAll('.conversation-avatar-rail-item')[1]?.title === 'Nam',
       null,{timeout:2500})
     assert.deepEqual((await orderedTitles()).slice(0,3),
-      ['Linh Anh','Nam','SocCo Design Team'],
+      ['Linh Anh','Nam','Sovo Design Team'],
       width+'px recent direct message goes above previous group activity')
     await incoming(104, 3, 'Tin mới tại Product Updates', 9)
     await page.waitForFunction(() =>

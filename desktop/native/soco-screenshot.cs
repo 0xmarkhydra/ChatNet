@@ -32,7 +32,7 @@ internal static class Screenshot
             }
             catch (EntryPointNotFoundException) { SetProcessDpiAwareness(2); }
 
-            // Wait for the compositor instead of sleeping after hiding SocCO.
+            // Wait for the compositor instead of sleeping after hiding Sovo.
             if (DwmFlush() != 0) return 3;
             using (var image = new Bitmap(width, height, PixelFormat.Format32bppRgb))
             {

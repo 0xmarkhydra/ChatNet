@@ -1,4 +1,4 @@
-name: SocCO Desktop core checks
+name: Sovo Desktop core checks
 
 on:
   push:

@@ -11,7 +11,7 @@ html,body{height:100%;margin:0}body{background:#101727}svg{width:21px;height:21p
 </style>
 <div class="story-screen-backdrop">
  <div class="story-screen">
-  <div class="story-screen-topbar"><div class="story-screen-brand"><strong>SocCo</strong><span>Khoảnh khắc</span></div><button class="story-screen-close">Đóng</button></div>
+  <div class="story-screen-topbar"><div class="story-screen-brand"><strong>Sovo</strong><span>Khoảnh khắc</span></div><button class="story-screen-close">Đóng</button></div>
   <aside class="story-screen-people"><header><h2>Khoảnh khắc mới</h2><p>2 người vừa đăng tin</p></header><div class="story-screen-people-list"></div></aside>
   <section class="story-screen-stage"><div class="story-screen-media"></div></section>
   <aside class="story-screen-insights" aria-label="Thông tin Story">

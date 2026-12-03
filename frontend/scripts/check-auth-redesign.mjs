@@ -17,7 +17,7 @@ try {
   await server.listen()
   const origin = 'http://127.0.0.1:' + server.httpServer.address().port
   browser = await chromium.launch({ channel: 'chrome', headless: true })
-  const context = await browser.newContext({ serviceWorkers: 'block' })
+  const context = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block' })
   const requests = []
   const session = {
     token: 'test.' + Buffer.from(JSON.stringify({ exp: 4102444800 })).toString('base64url') + '.signed',
@@ -81,7 +81,7 @@ try {
   assert.ok(requests.some(request => request.path === '/api/auth/login' && request.data.password === 'a-strong-password'))
   console.log('PASS đăng nhập mật khẩu: hiển thị/ẩn, lỗi, phiên đăng nhập')
 
-  const contextSignup = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 1124, height: 704 } })
+  const contextSignup = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 1124, height: 704 } })
   await contextSignup.route('http://localhost:8080/**', async route => {
     const request = route.request()
     const path = new URL(request.url()).pathname
@@ -104,7 +104,7 @@ try {
       requests.push({ path, data: request.postDataJSON() })
       return json(request.postDataJSON())
     }
-    if (path === '/api/preferences') return json({ appLocale: 'auto', targetLanguage: 'en', autoTranslate: false })
+    if (path === '/api/preferences') return json({ appLocale: 'en', targetLanguage: 'en', autoTranslate: false })
     return json([])
   })
   const signup = await contextSignup.newPage()
@@ -140,7 +140,7 @@ try {
   assert.equal(await signup.evaluate(() => localStorage.getItem('chatnet-app-locale')), 'vi')
   console.log('PASS OTP: lỗi, gửi lại, xác minh, thiết lập ba bước, đồng bộ ngôn ngữ')
 
-  const mobileContext = await browser.newContext({ serviceWorkers: 'block', viewport: { width: 320, height: 568 } })
+  const mobileContext = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block', viewport: { width: 320, height: 568 } })
   // Mobile previews opened via http://192.168.x.x are not secure contexts:
   // randomUUID is absent, but getRandomValues is still available.
   await mobileContext.addInitScript(() => {
@@ -168,9 +168,9 @@ try {
     return json([])
   })
   const mobile = await mobileContext.newPage()
+  mobile.on('pageerror', error => jsErrors.push(error.message))
   await mobile.goto(origin)
-  await mobile.getByRole('heading', { name: /Chào mừng trở lại/ }).waitFor()
-  assert.ok(await mobile.getByRole('button', { name: 'Đăng nhập', exact: true }).last().isVisible())
+  await mobile.getByRole('button', { name: 'Đăng nhập', exact: true }).last().waitFor({ state: 'visible' })
   assert.ok(await mobile.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
   await mobile.screenshot({ path: resolve(output, 'auth-login-mobile.png'), fullPage: true })
   console.log('PASS responsive 320px; no horizontal overflow')
@@ -188,7 +188,7 @@ try {
   assert.ok(mobileSession.sessionId && mobileSession.sessionId !== session.sessionId,
     'HTTP/LAN OTP login must create a fresh session ID without randomUUID')
   console.log('PASS mobile HTTP/LAN OTP verification without crypto.randomUUID')
-  const failingContext = await browser.newContext({ serviceWorkers: 'block' })
+  const failingContext = await browser.newContext({ locale: 'vi-VN', serviceWorkers: 'block' })
   await failingContext.route('http://localhost:8080/**', async (route) => {
     if (route.request().method() === 'OPTIONS') {
       return route.fulfill({ status: 204, headers: {

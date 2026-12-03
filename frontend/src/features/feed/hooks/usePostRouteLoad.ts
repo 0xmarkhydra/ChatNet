@@ -5,6 +5,7 @@ import type { ApiRequest } from '../../../shared/types/api'
 import type { Session } from '../../../shared/types/session'
 import type { Tab } from '../../../shared/types/navigation'
 import type { Post } from '../types'
+import { requestPostDetail } from '../api/posts'
 
 type Options = {
   sessionId: string | null
@@ -13,6 +14,7 @@ type Options = {
   tab: Tab
   routeSearch: string
   routePostId: number | null
+  detailCommentId?: number | null
   request: ApiRequest
   setTab: (tab: Tab) => void
   setPosts: Dispatch<SetStateAction<Post[]>>
@@ -23,13 +25,14 @@ type Options = {
 
 /** Load a shared post URL without leaking late responses into another login visit. */
 export function usePostRouteLoad({
-  sessionId, sessionToken, sessionRef, tab, routeSearch, routePostId, request,
+  sessionId, sessionToken, sessionRef, tab, routeSearch, routePostId, detailCommentId, request,
   setTab, setPosts, setActivePostId, onError, patchRef,
 }: Options) {
   const callbacks = useLatest({ request, setTab, setPosts, setActivePostId, onError })
   // A deep-linked post may be absent from the current Feed page; keep it outside
   // the ordered Feed collection so opening comments never changes the timeline.
-  const [loaded, setLoaded] = useState<{ sessionId: string; post: Post } | null>(null)
+  const includeComments = detailCommentId != null
+  const [loaded, setLoaded] = useState<{ sessionId: string; post: Post; includeComments: boolean } | null>(null)
 
   useEffect(() => {
     if (!sessionToken || !sessionId || sessionRef.current?.sessionId !== sessionId) return
@@ -42,7 +45,7 @@ export function usePostRouteLoad({
     let cancelled = false
     const isCurrent = () => !cancelled && sessionRef.current?.sessionId === sessionId
 
-    void callbacks.current.request('/api/posts/' + id)
+    void requestPostDetail(callbacks.current.request, id, includeComments)
       .then(async (response) => {
         if (!response.ok)
           throw new Error(response.status === 404
@@ -54,9 +57,9 @@ export function usePostRouteLoad({
         if (!isCurrent()) return
         // Refresh an existing Feed card in place; never prepend a viewed post.
         callbacks.current.setPosts(current => current.map(item =>
-          item.id === post.id ? post : item,
+          item.id === post.id ? { ...post, comments: item.comments } : item,
         ))
-        setLoaded({ sessionId, post })
+        setLoaded({ sessionId, post, includeComments })
         callbacks.current.setActivePostId?.(post.id)
       })
       .catch((error) => {
@@ -64,7 +67,7 @@ export function usePostRouteLoad({
           callbacks.current.onError(error instanceof Error ? error.message : 'Không thể mở bài viết.')
       })
     return () => { cancelled = true }
-  }, [sessionId, sessionToken, sessionRef, tab, routeSearch, routePostId, callbacks])
+  }, [sessionId, sessionToken, sessionRef, tab, routeSearch, routePostId, includeComments, callbacks])
 
   useEffect(() => {
     if (!patchRef) return
@@ -73,5 +76,5 @@ export function usePostRouteLoad({
   }, [patchRef, sessionId])
 
   const currentId = routePostId ?? Number(new URLSearchParams(routeSearch).get('post'))
-  return loaded?.sessionId === sessionId && loaded.post.id === currentId ? loaded.post : null
+  return loaded?.sessionId === sessionId && loaded.post.id === currentId && (!includeComments || loaded.includeComments) ? loaded.post : null
 }

@@ -144,12 +144,13 @@ async function waitForSubscription(
 }
 
 async function emitState(OneSignal: OneSignalAPI) {
-  if (!stateHandler) return
+  const handler = stateHandler
+  if (!handler) return
   let state = snapshot(OneSignal)
   if (state.optedIn && !state.subscriptionId) {
     state = await waitForSubscription(OneSignal)
   }
-  await stateHandler(state)
+  if (handler === stateHandler) await handler(state)
 }
 
 async function initializeSDK(OneSignal: OneSignalAPI, appId: string) {
@@ -190,6 +191,7 @@ async function initializeSDK(OneSignal: OneSignalAPI, appId: string) {
 export async function setupOneSignal(
   appId: string,
   onStateChange?: (state: PushState) => void | Promise<void>,
+  signal?: AbortSignal,
 ): Promise<PushState> {
   if (desktopMode) return desktopUnsupported()
   if (!appId) {
@@ -203,7 +205,13 @@ export async function setupOneSignal(
   const OneSignal = await getSDK()
   await initializeSDK(OneSignal, appId)
 
+  if (signal?.aborted) return snapshot(OneSignal)
   stateHandler = onStateChange || null
+  if (signal && onStateChange) {
+    signal.addEventListener('abort', () => {
+      if (stateHandler === onStateChange) stateHandler = null
+    }, { once: true })
+  }
 
   if (!listenersBound) {
     OneSignal.Notifications.addEventListener?.('permissionChange', () => {

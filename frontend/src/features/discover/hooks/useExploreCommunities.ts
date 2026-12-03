@@ -10,9 +10,10 @@ export function useExploreCommunities(request: ApiRequest, sessionId: string, ac
   const [joiningId, setJoiningId] = useState<number | null>(null)
   const [joinMessage, setJoinMessage] = useState('')
   const joiningRef = useRef(false)
+  const loaded = useRef<{ sessionId: string; refresh: number } | null>(null)
 
   useEffect(() => {
-    if (!active) return
+    if (!active || (loaded.current?.sessionId === sessionId && loaded.current.refresh === refresh)) return
     const controller = new AbortController()
     void listExploreCommunities(request, controller.signal).then(async response => {
       if (!response.ok) throw exploreHttpError(response, 'Không tải được cộng đồng công khai.')
@@ -21,7 +22,10 @@ export function useExploreCommunities(request: ApiRequest, sessionId: string, ac
       const items = data.filter((item): item is PublicCommunity =>
         typeof item === 'object' && item !== null && typeof item.id === 'number' &&
         typeof item.name === 'string' && item.visibility === 'public')
-      if (!controller.signal.aborted) setState({ status: 'ready', items, error: '' })
+      if (!controller.signal.aborted) {
+        loaded.current = { sessionId, refresh }
+        setState({ status: 'ready', items, error: '' })
+      }
     }).catch((error: unknown) => {
       if (!controller.signal.aborted) setState(previous => ({
         ...previous, status: 'error',

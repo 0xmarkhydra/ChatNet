@@ -5,6 +5,7 @@ import '../../../../localization.dart';
 import '../../../../media_viewer.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
+import 'feed_attachment_image.dart';
 
 class FeedPostMedia extends StatefulWidget {
   const FeedPostMedia({super.key, required this.items});
@@ -82,14 +83,13 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
           child: item['kind'] == 'image'
-              ? Image.network(
-                  item['url']?.toString() ?? '',
+              ? FeedAttachmentImage(
+                  attachment: item,
                   fit: fit,
-                  gaplessPlayback: true,
                   errorBuilder: (_, _, _) {
                     final latestUrl = widget.items.length > index ? widget.items[index]['url']?.toString() ?? '' : '';
                     if (latestUrl.isNotEmpty && latestUrl != item['url']) {
-                      return Image.network(latestUrl, fit: fit, gaplessPlayback: true, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined));
+                      return FeedAttachmentImage(attachment: widget.items[index], fit: fit, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined));
                     }
                     return const SizedBox(
                     height: 120,
@@ -302,8 +302,8 @@ class FeedImageViewerState extends State<FeedImageViewer>
                       minScale: 1,
                       maxScale: 5,
                       child: Center(
-                        child: Image.network(
-                          widget.images[_index]['url']?.toString() ?? '',
+                        child: FeedAttachmentImage(
+                          attachment: widget.images[_index],
                           key: ValueKey('feed-gallery-image-$_index'),
                           fit: BoxFit.contain,
                           errorBuilder: (_, _, _) => const Icon(

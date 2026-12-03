@@ -140,9 +140,9 @@ export default function ConversationHeader({ activeConversation, changeAutoTrans
 <header className="chat-head">
                     <div className="room-info">
                       <button className="mobile-back" type="button"
-                        aria-label={activeConversation.type === "group" ? trUi("common.ui.backChannels") : trUi("common.ui.backList")}
+                        aria-label={activeConversation.type === "group" && (activeConversation.hasTopics || selectedChannelId !== 0) ? trUi("common.ui.backChannels") : trUi("common.ui.backList")}
                         onClick={() => {
-                          if (activeConversation.type === "group") {
+                          if (activeConversation.type === "group" && (activeConversation.hasTopics || selectedChannelId !== 0)) {
                             setMobileChannelSelected(false);
                             setChannelSidebarOpen(true);
                           } else setActiveConversationId(null);
@@ -155,11 +155,11 @@ export default function ConversationHeader({ activeConversation, changeAutoTrans
                           <>
                             <div className="group-room-title">
                               <strong title={selectedRoomTitle}>{selectedRoomTitle}</strong>
-                              <button type="button" className="group-channel-sidebar-toggle"
+                              {(activeConversation.hasTopics || selectedChannelId !== 0) && <button type="button" className="group-channel-sidebar-toggle"
                                 aria-label={trUi("chat.openChannels")}
                                 onClick={() => { setMobileChannelSelected(false); setChannelSidebarOpen(true); }}>
                                 <Hash size={18} aria-hidden="true" />
-                              </button>
+                              </button>}
                             </div>
                             <div className="room-subtitle group-room-subtitle">
                               {selectedChannelId === 0 ? <>

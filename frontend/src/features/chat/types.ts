@@ -57,6 +57,11 @@ export type Conversation = {
   avatarMembers?: string[]
   muted?: boolean
 
+  hasTopics?: boolean
+  topicNames?: string[]
+  lastMessageTopic?: string
+  lastMessageSender?: string
+  lastMessageSenderId?: number
   lastMessage: string
   lastMessageAt?: string
   online: boolean

@@ -966,7 +966,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   }
 
   Widget _actions() {
-    final liked = post['liked'] == true;
+    final reaction = post['myReaction']?.toString() ?? '';
+    final liked = post['liked'] == true || reaction.isNotEmpty;
     final saved = post['saved'] == true;
     Widget action(
       String key,
@@ -1012,6 +1013,14 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         ),
       ),
     );
+    if (post['repostKind'] == 'quick') {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: action('post-detail-share', tr(context, 'feed.repost'),
+          LucideIcons.repeat2, (post['repostCount'] as num?)?.toInt() ?? 0,
+          () => widget.onShare(post)),
+      );
+    }
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 0, 8, 4),
       color: Theme.of(context).colorScheme.surface,
@@ -1026,9 +1035,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             liking
                 ? null
                 : () => _like(
-                    emoji: liked
-                        ? post['myReaction']?.toString() ?? '👍'
-                        : '❤️',
+                    emoji: reaction.isNotEmpty ? reaction : (liked ? '👍' : '❤️'),
                   ),
             color: liked ? SocoTokens.reactionLike : socoMuted,
             longPress: liking ? null : _chooseReaction,
@@ -1406,12 +1413,12 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     _postArticle(),
                     _actions(),
                   ],
-                  _thread(),
+                  if (post['repostKind'] != 'quick') _thread(),
                   const SizedBox(height: 18),
                 ],
               ),
             ),
-            Container(
+            if (post['repostKind'] != 'quick') Container(
               decoration: BoxDecoration(
                 color: surface,
                 border: Border(

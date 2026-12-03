@@ -234,7 +234,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
       <div className="flex flex-wrap items-start gap-4 px-2.5 py-3 sm:gap-6 sm:px-7 sm:py-6">
       <aside className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5 lg:w-70 lg:flex-none">
         <div className="grid gap-2 rounded-ui-lg border border-border bg-card p-3 sm:p-4">
-          <h2 className="hidden text-ui-subtitle font-extrabold lg:block">Chợ SocCo</h2>
+          <h2 className="hidden text-ui-subtitle font-extrabold lg:block">Chợ Sovo</h2>
           <nav aria-label={trUi("common.ui.marketplace")} className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] lg:grid">
             {tabs.map(({ id, label, Icon }) => (
               <button key={id} type="button" aria-pressed={view === id}
@@ -276,7 +276,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
         {!loading && loaded && view === 'products' && <>
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-ui-lg bg-(image:--soco-gradient) px-5 py-4 text-white sm:px-6 sm:py-5">
             <div className="grid min-w-0 gap-1">
-              <h2 className="text-ui-section font-bold leading-tight sm:text-ui-page">Mua bán an tâm ngay trong SocCo</h2>
+              <h2 className="text-ui-section font-bold leading-tight sm:text-ui-page">Mua bán an tâm ngay trong Sovo</h2>
               <p className="text-ui-label opacity-90">Xem người bán và nhắn trực tiếp trước khi chốt đơn.</p>
             </div>
             <button type="button" onClick={() => setView('sell')} className="min-h-control-md flex-none cursor-pointer rounded-ui-md border-0 bg-white px-4 text-ui-body font-bold text-primary hover:bg-secondary">Bắt đầu bán hàng</button>

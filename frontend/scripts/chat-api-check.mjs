@@ -73,6 +73,10 @@ await pins.setConversationPinned(request, 5, false)
 expect('/api/conversations/5/pin', { method: 'DELETE' })
 
 // ---- conversations
+await conversations.updateConversationReadState(request, 5, true)
+expect('/api/conversations/5/read-state', { method: 'PUT', headers: JSON_HEADERS, body: '{"unread":true}' })
+await conversations.updateConversationReadState(request, 5, false)
+expect('/api/conversations/5/read-state', { method: 'PUT', headers: JSON_HEADERS, body: '{"unread":false}' })
 await conversations.listConversations(request, 30)
 expect('/api/conversations?limit=30', undefined)
 await conversations.listConversations(request, 30, 60)

@@ -23,17 +23,17 @@ const assert = (condition, message) => { if (!condition) throw new Error(message
 const conversations = [
   { id: 1, name: 'Minh Anh', type: 'direct', otherUserId: 2, otherUsername: 'minhanh', memberCount: 2, unreadCount: 1, lastMessage: 'Xin chào', online: true,
     createdAt: '2026-10-02T07:00:00Z', lastMessageAt: '2026-10-02T07:00:00Z' },
-  { id: 3, name: 'Nhóm SocCO', type: 'group', memberCount: 5, unreadCount: 0, lastMessage: 'Đang làm giao diện',
+  { id: 3, name: 'Nhóm Sovo', type: 'group', memberCount: 5, unreadCount: 0, lastMessage: 'Đang làm giao diện',
     online: false, createdAt: '2026-10-02T07:00:00Z', lastMessageAt: '2026-10-02T07:00:00Z' },
 ]
 const session = {
   token: 'mock.' + Buffer.from(JSON.stringify({ exp: 4102444800 })).toString('base64url') + '.signed',
   refreshToken: 'm'.repeat(43), sessionId: 'app-layout-smoke',
-  user: { id: 1, username: 'soco_user', displayName: 'SocCO Tester', email: 'test@example.com' },
+  user: { id: 1, username: 'soco_user', displayName: 'Sovo Tester', email: 'test@example.com' },
 }
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'Authorization, Content-Type', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS' }
 const portraitImageUrl = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="900" viewBox="0 0 360 900"><rect width="360" height="900" fill="#f3f6fa"/><rect x="0" y="0" width="65" height="65" fill="#f24"/><rect x="295" y="0" width="65" height="65" fill="#2ac"/><rect x="0" y="835" width="65" height="65" fill="#4a2"/><rect x="295" y="835" width="65" height="65" fill="#f90"/></svg>')
-let storedProfile = { username: 'soco_user', displayName: 'SocCO Tester', bio: '', city: '', avatarSet: false, coverSet: false, updatedAt: '2026-11-05T09:00:00Z' }
+let storedProfile = { username: 'soco_user', displayName: 'Sovo Tester', bio: '', city: '', avatarSet: false, coverSet: false, updatedAt: '2026-11-05T09:00:00Z' }
 let profileUpdatePayload = null
 let storedPrivacy = { searchableByUsername: true, searchableByName: true, searchableByEmail: false, allowFriendRequests: true, showOnlineStatus: true }
 const fixturePost = {
@@ -71,6 +71,7 @@ const mediaOnly = process.argv.includes('--media-only')
 const headerOnly = process.argv.includes('--header-only')
 const postHeaderOnly = process.argv.includes('--post-header-only')
 const commentsOnly = process.argv.includes('--comments-only')
+const storyTextOnly = process.argv.includes('--story-text-only')
 const postPreviewOnly = process.argv.includes('--post-preview-only')
 const postProfileOnly = process.argv.includes('--socco-67-only')
 let genericPreviewRequests = 0
@@ -174,7 +175,7 @@ try {
     if (path === '/api/conversations') return json(conversations)
     if (path === '/api/conversation-categories') return json([])
     if (path.endsWith('/messages')) return json([])
-    if (path.endsWith('/members')) return json([{ id: 1, username: 'soco_user', displayName: 'SocCO Tester', role: 'owner', online: true }])
+    if (path.endsWith('/members')) return json([{ id: 1, username: 'soco_user', displayName: 'Sovo Tester', role: 'owner', online: true }])
     if (path.endsWith('/group-settings')) return json({ requireApproval: false, adminCanInvite: true, adminCanApprove: true, adminCanEditInfo: true })
     if (/\/(invites|join-requests|admin-audit)$/.test(path)) return json([])
     if (path === '/api/friends') return json(process.argv.includes('--smart-composer-only') ? [
@@ -212,7 +213,7 @@ try {
         const id = kind === 'quick' ? 89 : 90
         const originalPost = { ...fixturePost }
         feedPosts.unshift({
-          id, author: 'soco_user', authorDisplayName: 'SocCO Tester', content, likes: 0, liked: false,
+          id, author: 'soco_user', authorDisplayName: 'Sovo Tester', content, likes: 0, liked: false,
           comments: [], visibility: 'public', createdAt: new Date().toISOString(), repostKind: kind, originalPost,
         })
         if (kind === 'quick') fixturePost.myRepostId = id
@@ -229,11 +230,21 @@ try {
       return json({ ...fixturePost })
     }
     if (path === '/api/posts/88/save' && req.method() === 'POST') { fixturePost.saved = !fixturePost.saved; return json({ ...fixturePost }) }
+    if (path === '/api/posts/88/comments' && req.method() === 'GET') {
+      const root = Number(new URL(req.url()).searchParams.get('root'))
+      const roots = fixturePost.comments.filter(comment => !comment.parentId)
+      return json({
+        items: root ? fixturePost.comments.filter(comment => comment.parentId === root) : roots,
+        totalCount: fixturePost.comments.length,
+        rootCount: roots.length,
+        hasMore: false,
+      })
+    }
     if (path === '/api/posts/88/comments' && req.method() === 'POST') {
       lastCommentPayload = req.postDataJSON()
       commentRequests++
       fixturePost.comments = [...fixturePost.comments, {
-        id: 500 + commentRequests, author: 'soco_user', authorDisplayName: 'SocCO Tester',
+        id: 500 + commentRequests, author: 'soco_user', authorDisplayName: 'Sovo Tester',
         content: lastCommentPayload.content, parentId: lastCommentPayload.parentId ?? null,
         createdAt: new Date().toISOString(),
       }]
@@ -253,7 +264,7 @@ try {
       const params = new URL(req.url()).searchParams
       if (req.method() === 'POST') {
         lastFeedCreated = req.postDataJSON()
-        createdFeedPost = { id: 101, author: 'soco_user', authorDisplayName: 'SocCO Tester',
+        createdFeedPost = { id: 101, author: 'soco_user', authorDisplayName: 'Sovo Tester',
           content: lastFeedCreated.content, likes: 0, liked: false, saved: false, comments: [],
           attachments: [], visibility: lastFeedCreated.visibility || 'public',
           background: lastFeedCreated.background || '',
@@ -269,7 +280,7 @@ try {
       if (params.get('q')) return json(feedPosts.filter(post=>post.content.toLowerCase().includes(params.get('q').toLowerCase())))
       if (params.get('author') === 'minhanh') return json(feedPosts)
       if (params.get('scope') === 'mine') return json([{
-        id: 91, author: 'soco_user', authorDisplayName: 'SocCO Tester',
+        id: 91, author: 'soco_user', authorDisplayName: 'Sovo Tester',
         content: 'Bài viết kiểm thử giao diện trang cá nhân',
         likes: 3, liked: false, comments: [], visibility: 'public',
         attachments: [{
@@ -290,7 +301,7 @@ try {
     }
     if (path === '/api/stories' && req.method() === 'POST') {
       lastStoryCreated = req.postDataJSON()
-      const details = { author: 'soco_user', authorDisplayName: 'SocCO Tester',
+      const details = { author: 'soco_user', authorDisplayName: 'Sovo Tester',
         createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 86400000).toISOString() }
       if (lastStoryCreated.text) {
         if (rejectNextTextStory) {
@@ -323,7 +334,7 @@ try {
       if (req.method() === 'PUT') storedPrivacy = { ...storedPrivacy, ...req.postDataJSON() }
       return json(storedPrivacy)
     }
-    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: 'auto' })
+    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: commentsOnly || storyTextOnly ? 'vi' : 'auto' })
     if (path === '/api/i18n/bundle') return json({ locale: 'vi', version: 'mock', messages: {}, cache: 'hit' })
     if (path === '/api/users/nearby') return json({ users: [], expiresAt: new Date().toISOString() })
     return json({})
@@ -399,7 +410,7 @@ try {
     await page.getByRole('button', { name: 'Gửi qua chat' }).click()
     const pickerBounds = await receiver.boundingBox()
     assert(pickerBounds && pickerBounds.x >= 0 && pickerBounds.x + pickerBounds.width <= 390, 'Chat picker fits mobile viewport')
-    await receiver.getByRole('button', { name: 'Nhóm SocCO' }).click()
+    await receiver.getByRole('button', { name: 'Nhóm Sovo' }).click()
     await receiver.getByRole('button', { name: 'Gửi', exact: true }).click()
     await receiver.waitFor({ state: 'detached' })
     assert(postShareMessages[1]?.path === '/api/conversations/3/messages' &&
@@ -413,7 +424,7 @@ try {
   if (postProfileOnly) {
     fixturePost.comments = [
       { id: 501, author: 'phuonglinh', authorDisplayName: 'Phương Linh', content: 'Bình luận thử', createdAt: fixturePost.createdAt },
-      { id: 502, parentId: 501, author: 'soco_user', authorDisplayName: 'SocCO Tester', content: 'Phản hồi thử', createdAt: fixturePost.createdAt },
+      { id: 502, parentId: 501, author: 'soco_user', authorDisplayName: 'Sovo Tester', content: 'Phản hồi thử', createdAt: fixturePost.createdAt },
     ]
     const feedURL = origin + '/feed?sort=latest'
     const card = page.locator('.feed-post-card').first()
@@ -443,7 +454,7 @@ try {
 
     await page.goto(origin + '/feed?tab=feed&post=88&sort=latest')
     await details.getByRole('button', { name: 'Xem 1 phản hồi' }).click()
-    await details.getByRole('button', { name: 'SocCO Tester', exact: true }).press('Enter')
+    await details.getByRole('button', { name: 'Sovo Tester', exact: true }).press('Enter')
     await page.waitForURL(origin + '/profile')
     await details.waitFor({ state: 'detached' })
     await page.goBack()
@@ -653,8 +664,8 @@ try {
     await inline.getByRole('textbox', { name: 'Viết bình luận' }).fill('Bình luận thử ngay trong bảng tin')
     await inline.getByRole('button', { name: 'Gửi bình luận' }).click()
     await inline.locator('.feed-comment-bubble').getByText('Bình luận thử ngay trong bảng tin', { exact: true }).waitFor()
-    await inline.getByRole('button', { name: 'Trả lời SocCO Tester' }).click()
-    await inline.getByRole('textbox', { name: 'Phản hồi SocCO Tester' }).fill('Phản hồi thử trong bảng tin')
+    await inline.getByRole('button', { name: 'Trả lời Sovo Tester' }).click()
+    await inline.getByRole('textbox', { name: 'Phản hồi Sovo Tester' }).fill('Phản hồi thử trong bảng tin')
     await inline.getByRole('button', { name: 'Gửi bình luận' }).click()
     await inline.locator('.feed-comment-replies .feed-comment-bubble').getByText('Phản hồi thử trong bảng tin').waitFor()
     const checkCommentTools = async (host) => {
@@ -1029,9 +1040,9 @@ try {
   await page.goto(origin)
   const sidebar = page.locator('.app-sidebar')
   await sidebar.waitFor()
-  if (process.argv.includes('--story-text-only')) {
+  if (storyTextOnly) {
     const enterFeed = async () => {
-      await page.locator('.app-sidebar').getByRole('button', { name: 'Bảng tin' }).click()
+      await page.goto(origin + '/feed')
       await page.locator('.social-feed').waitFor({ state: 'visible' })
     }
     await enterFeed()
@@ -1081,13 +1092,17 @@ try {
     const rejected = page.waitForResponse(response => response.url().endsWith('/api/stories') && response.status() === 500)
     await publish.click()
     await rejected
-    await composer.getByRole('alert').waitFor()
-    assert(await draft.inputValue() === text, 'Failed publish must retain draft')
-    await publish.click()
     await composer.waitFor({ state: 'hidden' })
+    const failed = page.locator('[data-slot="story-tray"]').getByRole('alert')
+    const published = page.waitForResponse(response => response.url().endsWith('/api/stories') &&
+      response.request().method() === 'POST' && response.ok())
+    await failed.getByRole('button', { name: 'Thử lại' }).click()
+    await published
+    await failed.waitFor({ state: 'hidden' })
     assert(lastStoryCreated?.text === text && lastStoryCreated?.background === 'teal'
       && !('attachment' in lastStoryCreated) && presignedUploads === 0, 'Text Story must be posted without media upload')
-    const viewer = page.getByRole('dialog', { name: 'Khoảnh khắc của SocCO Tester' })
+    await page.getByRole('button', { name: 'Xem tin của bạn', exact: true }).click()
+    const viewer = page.getByRole('dialog', { name: 'Khoảnh khắc của Sovo Tester' })
     const content = viewer.locator('.story-screen-text')
     await content.waitFor()
     assert(await content.getAttribute('data-story-background') === 'teal'
@@ -1096,7 +1111,7 @@ try {
     await page.reload()
     await enterFeed()
     await page.setViewportSize({ width: 390, height: 844 })
-    await page.getByRole('button', { name: 'Xem Story của SocCO Tester' }).click()
+    await page.getByRole('button', { name: 'Xem tin của bạn', exact: true }).click()
     await content.waitFor()
     assert(await content.locator('p').isVisible(), 'Persisted text story must render on mobile')
     await viewer.getByRole('button', { name: 'Đóng', exact: true }).click()
@@ -1115,11 +1130,15 @@ try {
     })
     await composer.locator('.smart-story-frame img').waitFor({ state: 'visible' })
     assert(presignedUploads === 0, 'Media preview must not upload before publish')
+    const mediaPublished = page.waitForResponse(response => response.url().endsWith('/api/stories') &&
+      response.request().method() === 'POST' && response.ok())
     await publish.click()
+    await mediaPublished
     await composer.waitFor({ state: 'hidden' })
     assert(presignedUploads === 1 && lastStoryCreated?.attachment?.storageRef?.startsWith('story/1/'),
       'Media Story must publish using the unchanged attachment payload')
-    await viewer.locator('.story-screen-media img').waitFor({ state: 'visible' })
+    await page.getByRole('button', { name: 'Xem tin của bạn', exact: true }).click()
+    await viewer.getByRole('img', { name: 'story-test.png' }).waitFor({ state: 'visible' })
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
     console.log('Story PASS: responsive chooser layout, text preview, validation, failed publish, mobile viewer and media upload')
     await browser.close()
@@ -1166,110 +1185,149 @@ try {
     server.kill()
     process.exit(0)
   }
-  // A compact sidebar must not draw a vertical scrollbar over the chat content.
-  const navScrollbars = await sidebar.locator('.app-sidebar-nav').evaluate(node => ({
-    scrollbarWidth: getComputedStyle(node).scrollbarWidth,
-    overflowY: getComputedStyle(node).overflowY,
-  }))
-  assert(navScrollbars.scrollbarWidth === 'none' && navScrollbars.overflowY === 'auto',
-    'Navigation should remain scrollable without a visible scrollbar: ' + JSON.stringify(navScrollbars))
-  await sidebar.getByRole('button', { name: 'Tin nhắn' }).click()
-  const chatList = page.locator('.desktop-conversation-rail')
-  await chatList.waitFor({ state: 'visible' })
-  await chatList.locator('.desktop-conversation-rail-entry').first().waitFor({ state: 'visible' })
-  assert(await chatList.locator('.desktop-conversation-rail-scroller').evaluate(node => getComputedStyle(node).overflowX === 'hidden'),
-    'Avatar conversation rail must not show an accidental horizontal scrollbar')
+  if (commentsOnly) {
+    await page.goto(origin + '/feed')
+  } else {
+    // A compact sidebar must not draw a vertical scrollbar over the chat content.
+    const navScrollbars = await sidebar.locator('.app-sidebar-nav').evaluate(node => ({
+      scrollbarWidth: getComputedStyle(node).scrollbarWidth,
+      overflowY: getComputedStyle(node).overflowY,
+    }))
+    assert(navScrollbars.scrollbarWidth === 'none' && navScrollbars.overflowY === 'auto',
+      'Navigation should remain scrollable without a visible scrollbar: ' + JSON.stringify(navScrollbars))
+    await sidebar.getByRole('button', { name: 'Tin nhắn' }).click()
+    const chatList = page.locator('.desktop-conversation-rail')
+    await chatList.waitFor({ state: 'visible' })
+    await chatList.locator('.desktop-conversation-rail-entry').first().waitFor({ state: 'visible' })
+    assert(await chatList.locator('.desktop-conversation-rail-scroller').evaluate(node => getComputedStyle(node).overflowX === 'hidden'),
+      'Avatar conversation rail must not show an accidental horizontal scrollbar')
 
-  // Hover must stay open across the entire 250px flyout, not just the 76px icon rail.
-  const mainBeforeHover = await page.locator('.modern-frame').boundingBox()
-  const firstNavButton = sidebar.getByRole('button', { name: 'Bảng tin' })
-  const firstNavBounds = await firstNavButton.boundingBox()
-  const navY = firstNavBounds.y + firstNavBounds.height / 2
-  await page.mouse.move(45, navY)
-  await page.waitForTimeout(300)
-  for (const x of [120, 190, 240]) {
-    await page.mouse.move(x, navY)
-    await page.waitForTimeout(80)
-    const bounds = await sidebar.boundingBox()
-    assert(bounds && Math.abs(bounds.width - 250) < 2,
-      'Sidebar must remain expanded throughout its full hover area at x=' + x)
-    assert(await firstNavButton.locator('span').evaluate(node => getComputedStyle(node).opacity === '1'),
-      'Sidebar label must stay visible across the flyout at x=' + x)
+    // Hover must stay open across the entire 250px flyout, not just the 76px icon rail.
+    const mainBeforeHover = await page.locator('.modern-frame').boundingBox()
+    const firstNavButton = sidebar.getByRole('button', { name: 'Bảng tin' })
+    const firstNavBounds = await firstNavButton.boundingBox()
+    const navY = firstNavBounds.y + firstNavBounds.height / 2
+    await page.mouse.move(45, navY)
+    await page.waitForTimeout(300)
+    for (const x of [120, 190, 240]) {
+      await page.mouse.move(x, navY)
+      await page.waitForTimeout(80)
+      const bounds = await sidebar.boundingBox()
+      assert(bounds && Math.abs(bounds.width - 250) < 2,
+        'Sidebar must remain expanded throughout its full hover area at x=' + x)
+      assert(await firstNavButton.locator('span').evaluate(node => getComputedStyle(node).opacity === '1'),
+        'Sidebar label must stay visible across the flyout at x=' + x)
+    }
+    const mainDuringHover = await page.locator('.modern-frame').boundingBox()
+    assert(mainBeforeHover && mainDuringHover &&
+      Math.abs(mainBeforeHover.x - mainDuringHover.x) < 1 &&
+      Math.abs(mainBeforeHover.width - mainDuringHover.width) < 1,
+      'Hover flyout must not move or resize the main page')
+    await page.mouse.click(170, navY)
+    await page.locator('.social-feed').waitFor({ state: 'visible' })
+    await page.mouse.move(270, navY)
+    await page.waitForTimeout(100)
+    assert(Math.abs((await sidebar.boundingBox()).width - 76) < 2,
+      'Sidebar must collapse only after the pointer leaves the 250px flyout')
+
+    // Desktop social feed layout and interactions.
+    await sidebar.getByRole('button', { name: 'Bảng tin' }).click()
   }
-  const mainDuringHover = await page.locator('.modern-frame').boundingBox()
-  assert(mainBeforeHover && mainDuringHover &&
-    Math.abs(mainBeforeHover.x - mainDuringHover.x) < 1 &&
-    Math.abs(mainBeforeHover.width - mainDuringHover.width) < 1,
-    'Hover flyout must not move or resize the main page')
-  await page.mouse.click(170, navY)
-  await page.locator('.social-feed').waitFor({ state: 'visible' })
-  await page.mouse.move(270, navY)
-  await page.waitForTimeout(100)
-  assert(Math.abs((await sidebar.boundingBox()).width - 76) < 2,
-    'Sidebar must collapse only after the pointer leaves the 250px flyout')
-
-  // Desktop social feed layout and interactions.
-  await sidebar.getByRole('button', { name: 'Bảng tin' }).click()
   const feed = page.locator('.social-feed')
   await feed.waitFor({ state: 'visible' })
-  const feedCards = feed.locator('.social-feed-center .feed-post-card')
+  const feedCards = feed.locator(commentsOnly ? '.social-feed-center article[data-layout="thread"]' : '.social-feed-center .feed-post-card')
   await feedCards.first().waitFor({ state: 'visible' })
   if (commentsOnly) {
-    const inlineComments = feedCards.first().locator('.feed-inline-comments')
-    const inlineComposer = inlineComments.getByRole('textbox', { name: 'Viết bình luận' })
-    assert(await inlineComposer.isVisible() && await inlineComments.locator('.feed-comment-threads').count() === 0,
-      'Feed cards must show the direct composer without expanding the comment thread')
-    await inlineComposer.focus()
-    const composerStyles = await inlineComposer.evaluate(node => {
-      const style = getComputedStyle(node)
-      return { borderWidth: style.borderTopWidth, outline: style.outlineStyle, shadow: style.boxShadow }
-    })
-    assert(composerStyles.borderWidth === '0px' && composerStyles.outline === 'none' && composerStyles.shadow === 'none',
-      'Inline composer must not draw a blue focus border or ring: ' + JSON.stringify(composerStyles))
-    const sendIconAlignment = await inlineComments.getByRole('button', { name: 'Gửi bình luận' }).evaluate(button => {
-      const buttonRect = button.getBoundingClientRect()
-      const icon = button.querySelector('svg')
-      if (!icon) throw new Error('Inline send icon is missing')
-      const iconRect = icon.getBoundingClientRect()
-      return {
-        horizontal: Math.abs((buttonRect.left + buttonRect.width / 2) - (iconRect.left + iconRect.width / 2)),
-        vertical: Math.abs((buttonRect.top + buttonRect.height / 2) - (iconRect.top + iconRect.height / 2)),
-      }
-    })
-    assert(sendIconAlignment.horizontal < 1 && sendIconAlignment.vertical < 1,
-      'Inline send icon must be centered in its button: ' + JSON.stringify(sendIconAlignment))
-    const topSpacing = await inlineComments.evaluate(node => ({
-      sectionMargin: getComputedStyle(node).marginTop,
-      sectionPadding: getComputedStyle(node).paddingTop,
-      formMargin: node.querySelector('.feed-comment-form') ? getComputedStyle(node.querySelector('.feed-comment-form')).marginTop : 'missing',
-    }))
-    assert(topSpacing.sectionMargin === '0px' && topSpacing.sectionPadding === '6px' && topSpacing.formMargin === '0px',
-      'Inline composer top spacing should stay compact and balanced: ' + JSON.stringify(topSpacing))
-    const directComment = 'Bình luận trực tiếp từ bảng tin'
-    const directCommentResponse = page.waitForResponse(response =>
-      response.url().includes('/api/posts/88/comments') && response.request().method() === 'POST')
-    await inlineComposer.fill(directComment)
-    await inlineComposer.press('Enter')
-    assert((await directCommentResponse).ok() && commentRequests === 1 && lastCommentPayload?.content === directComment,
-      'Direct composer must submit a comment through the existing post comments API')
-    const commentsPage = page.locator('.post-comments-page')
     await feedCards.first().getByRole('button', { name: 'Mở bài viết để bình luận' }).click()
-    await commentsPage.locator('.post-comments-thread-heading h2').waitFor({ state: 'visible' })
-    const originalScroll = await commentsPage.locator('.post-comments-original').evaluate(node => {
-      const previousHeight = node.style.height
-      node.style.height = '120px'
-      const hasOverflow = node.scrollHeight > node.clientHeight
-      node.scrollTop = 120
-      const scrollTop = node.scrollTop
-      node.style.height = previousHeight
-      return { overflow: getComputedStyle(node).overflow, hasOverflow, scrollTop }
+    const commentsPage = page.locator('[data-slot="post-detail-scroll"]')
+    await commentsPage.locator('.post-comments-thread-heading').waitFor({ state: 'visible' })
+
+    const comment = 'Bình luận từ chi tiết bài viết'
+    const commentComposer = commentsPage.locator('[data-slot="post-detail-composer"]')
+    const viewport = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: 800 })
+    const inlineText = commentComposer.getByRole('textbox', { name: 'Viết bình luận' })
+    await inlineText.fill(comment)
+    const [picker] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      commentComposer.getByRole('button', { name: 'Đính kèm ảnh hoặc video' }).click(),
+    ])
+    const replyDialog = page.getByRole('dialog', { name: 'Bình luận' })
+    const dialogText = replyDialog.getByRole('textbox')
+    await picker.setFiles({
+      name: 'reply.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZQAAAAASUVORK5CYII=', 'base64'),
     })
-    assert(originalScroll.overflow === 'clip' && originalScroll.hasOverflow && originalScroll.scrollTop === 0,
-      'Original post content must be non-scrollable even when content overflows: ' + JSON.stringify(originalScroll))
-    assert(await commentsPage.locator('.feed-comment-threads .feed-comment-bubble').getByText(directComment).isVisible(),
-      'A direct feed comment must remain visible in the full post discussion')
-    console.log('Post comments PASS: direct feed composer, existing comment API, thread display and non-scrollable post column')
+    const uploadedPhoto = replyDialog.getByRole('img', { name: 'reply.png' })
+    await uploadedPhoto.waitFor({ state: 'visible' })
+    await replyDialog.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+    await dialogText.focus()
+    const focusStyle = await dialogText.evaluate(node => {
+      const { outlineStyle, borderWidth, boxShadow } = getComputedStyle(node)
+      return { outlineStyle, borderWidth, boxShadow }
+    })
+    assert(focusStyle.outlineStyle === 'none' && focusStyle.borderWidth === '0px' && focusStyle.boxShadow === 'none',
+      'The focused reply field must remain borderless: ' + JSON.stringify(focusStyle))
+    const photoBox = await uploadedPhoto.boundingBox()
+    const textboxBox = await dialogText.boundingBox()
+    const sendButton = replyDialog.locator('footer button')
+    const sendBox = await sendButton.boundingBox()
+    assert(await sendButton.isEnabled(), 'An uploaded photo makes the reply ready to send')
+    assert(photoBox && textboxBox && photoBox.y - textboxBox.y - textboxBox.height <= 16,
+      'The uploaded photo must sit directly below the reply field')
+    const dialogBox = await replyDialog.boundingBox()
+    const footerInset = dialogBox && sendBox ? dialogBox.y + dialogBox.height - sendBox.y - sendBox.height : Infinity
+    const dialogLayout = await replyDialog.evaluate(node => [node, ...node.children].map(element => {
+      const styles = getComputedStyle(element)
+      return [element.tagName, styles.display, styles.position, styles.height, styles.flex, styles.paddingBottom, styles.marginBottom]
+    }))
+    assert(footerInset >= 0 && footerInset <= 32, 'Send must stay at the bottom of the mobile dialog: ' + JSON.stringify({ footerInset, dialogBox, sendBox, dialogLayout, viewport: page.viewportSize() }))
+    await uploadedPhoto.click()
+    const mediaSlide = page.locator('[data-slot="media-slide"]:visible')
+    await mediaSlide.waitFor({ state: 'visible' })
+    const touch = await page.context().newCDPSession(page)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 190, y: 290 }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 190, y: 555 }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await mediaSlide.waitFor({ state: 'hidden' })
+    await touch.detach()
+    await uploadedPhoto.waitFor({ state: 'visible' })
+    await dialogText.fill('Nội dung chỉnh sửa trong hộp ảnh')
+    await replyDialog.getByRole('button', { name: 'Hủy' }).click()
+    const discard = page.getByRole('alertdialog', { name: 'Bỏ thay đổi?' })
+    await discard.getByRole('button', { name: 'Tiếp tục soạn' }).click()
+    await uploadedPhoto.waitFor({ state: 'visible' })
+    await replyDialog.getByRole('button', { name: 'Hủy' }).click()
+    await discard.getByRole('button', { name: 'Bỏ thay đổi' }).click()
+    await replyDialog.waitFor({ state: 'hidden' })
+    await page.setViewportSize(viewport)
+    assert(await inlineText.inputValue() === comment, 'Discarding the photo composer must preserve the inline draft')
+    assert(await commentComposer.getByRole('img', { name: 'reply.png' }).count() === 0, 'Discarded photos must stay out of the inline draft')
+    await commentComposer.getByRole('button', { name: 'Gửi bình luận' }).click()
+    const row = commentsPage.locator('[data-comment-id="501"]')
+    await row.getByText(comment, { exact: true }).waitFor()
+    assert(commentRequests === 1 && lastCommentPayload?.content === comment && !lastCommentPayload.attachments?.length,
+      'The detail composer must submit through the existing comments API')
+
+    const reply = 'Phản hồi bình luận bài viết'
+    await row.getByRole('button', { name: 'Trả lời Sovo Tester' }).click()
+    const replyComposer = commentsPage.locator('[data-slot="reply-composer"]')
+    await replyComposer.getByRole('textbox').fill(reply)
+    await replyComposer.getByRole('button', { name: 'Gửi bình luận' }).click()
+    await commentsPage.locator('[data-comment-id="502"]').getByText(reply, { exact: true }).waitFor()
+    assert(commentRequests === 2 && lastCommentPayload?.parentId === 501,
+      'Reply submission must preserve the parent comment ID')
+    await page.goto(origin + '/minhanh/post/88/media')
+    const postSlide = page.locator('[data-slot="media-slide"]:visible')
+    await postSlide.waitFor({ state: 'visible' })
+    await page.keyboard.press('Escape')
+    await postSlide.waitFor({ state: 'hidden' })
+
+    assert(errors.length === 0, 'Comments smoke test must not throw browser errors: ' + JSON.stringify(errors))
+
+    console.log('Post comments PASS: feed navigation, nested reply, swipe dismissal in the photo composer and fullscreen post media')
     await browser.close()
+    browser = null
     server.kill('SIGTERM')
     process.exit(0)
   }
@@ -2250,8 +2308,8 @@ try {
   assert(await commentsPage.locator('.feed-comment-row .feed-comment-actions > button').count() >= 2 &&
     await commentsPage.locator('.feed-comment-menu > button').first().isVisible(),
     'post comments comment rows must expose Like, Reply and the three-dot menu')
-  await commentsPage.getByRole('button', { name: 'Trả lời SocCO Tester' }).click()
-  await commentsPage.getByRole('textbox', { name: 'Phản hồi SocCO Tester' }).fill('Phản hồi bình luận bài viết')
+  await commentsPage.getByRole('button', { name: 'Trả lời Sovo Tester' }).click()
+  await commentsPage.getByRole('textbox', { name: 'Phản hồi Sovo Tester' }).fill('Phản hồi bình luận bài viết')
   await commentsPage.getByRole('button', { name: 'Gửi bình luận' }).click()
   await commentsPage.locator('.feed-comment-threads .feed-comment-bubble').getByText('Phản hồi bình luận bài viết').waitFor()
   assert(commentRequests === 2 && lastCommentPayload?.parentId === 501,
@@ -2408,20 +2466,20 @@ try {
   assert(profileUpdatePayload === null, 'Discard must not save unsaved identity fields')
   await profile.getByRole('button', { name: 'Chỉnh sửa hồ sơ' }).click()
   await editor.waitFor({ state: 'visible' })
-  assert(await editor.getByRole('textbox', { name: 'Tên hiển thị' }).inputValue() === 'SocCO Tester', 'Cancel must restore saved display name')
+  assert(await editor.getByRole('textbox', { name: 'Tên hiển thị' }).inputValue() === 'Sovo Tester', 'Cancel must restore saved display name')
   assert(await editor.getByRole('textbox', { name: 'Tiểu sử' }).inputValue() === '', 'Cancel must reset unsaved bio')
   await editor.getByRole('switch', { name: 'Tìm theo tên hiển thị' }).click()
   await page.waitForFunction(() => Array.from(document.querySelectorAll('.profile-editor-privacy-row button')).some(button =>
     button.getAttribute('aria-label') === 'Tìm theo tên hiển thị' && button.getAttribute('aria-checked') === 'false'))
   assert(storedPrivacy.searchableByName === false, 'Privacy switch must persist its own backend setting')
-  await editor.getByRole('textbox', { name: 'Tên hiển thị' }).fill('SocCO Test Mới')
+  await editor.getByRole('textbox', { name: 'Tên hiển thị' }).fill('Sovo Test Mới')
   await editor.getByRole('textbox', { name: 'Tiểu sử' }).fill('Yêu công nghệ, du lịch và những câu chuyện đẹp')
   await editor.getByRole('textbox', { name: 'Thành phố' }).fill('Hà Nội, Việt Nam')
   await editor.locator('.profile-editor-preview-about').getByText('Hà Nội, Việt Nam').waitFor()
   await editor.getByRole('button', { name: 'Lưu hồ sơ' }).click()
   await profile.waitFor({ state: 'visible' })
   assert(profileUpdatePayload?.bio === 'Yêu công nghệ, du lịch và những câu chuyện đẹp' &&
-    profileUpdatePayload?.city === 'Hà Nội, Việt Nam' && profileUpdatePayload?.displayName === 'SocCO Test Mới',
+    profileUpdatePayload?.city === 'Hà Nội, Việt Nam' && profileUpdatePayload?.displayName === 'Sovo Test Mới',
     'Profile editor must save display name, bio and city through /api/profile: ' + JSON.stringify(profileUpdatePayload))
   await profile.getByText('Hà Nội, Việt Nam').first().waitFor()
   assert(await profile.getByText('Yêu công nghệ, du lịch và những câu chuyện đẹp').count() > 0, 'Saved bio should appear on profile')

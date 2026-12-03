@@ -1,15 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../localization.dart';
 import '../models/json_readers.dart';
 import 'channel_list_presenter.dart';
 import 'chat_rich_media.dart';
-import 'mobile_header_search.dart';
 
-/// PWA-style channel picker connected to the same animated avatar boundary.
-/// Search remains owned by the parent so expanding/collapsing the avatar rail
-/// never discards the query or selected channel.
-class MobileChannelPicker extends StatefulWidget {
+/// Topic list beneath the shared group header. The parent owns search,
+/// permission checks and conversation navigation.
+class MobileChannelPicker extends StatelessWidget {
   const MobileChannelPicker({
     super.key,
     required this.group,
@@ -20,6 +19,9 @@ class MobileChannelPicker extends StatefulWidget {
     required this.selectedId,
     required this.onSearchChanged,
     required this.onSelect,
+    this.canCreate = false,
+    this.onCreate,
+    this.currentUserId,
   });
 
   final JsonMap group;
@@ -30,322 +32,173 @@ class MobileChannelPicker extends StatefulWidget {
   final int selectedId;
   final VoidCallback onSearchChanged;
   final ValueChanged<int> onSelect;
+  final bool canCreate;
+  final int? currentUserId;
+  final VoidCallback? onCreate;
 
-  @override
-  State<MobileChannelPicker> createState() => _MobileChannelPickerState();
-}
-
-class _MobileChannelPickerState extends State<MobileChannelPicker> {
-  bool _searchOpen = false;
-  final _searchFocus = FocusNode();
-
-  @override
-  void dispose() {
-    _searchFocus.dispose();
-    super.dispose();
-  }
-
-  JsonMap get group => widget.group;
-  List<JsonMap> get channels => widget.channels;
-  JsonMap? get generalChannel => widget.generalChannel;
-  TextEditingController get searchController => widget.searchController;
-  bool get loading => widget.loading;
-  int get selectedId => widget.selectedId;
-  VoidCallback get onSearchChanged => widget.onSearchChanged;
-  ValueChanged<int> get onSelect => widget.onSelect;
-
-  static const _tones = [
-    Color(0xFFEAF0FF),
-    Color(0xFFFCECE8),
-    Color(0xFFE7F6ED),
-    Color(0xFFF3EDFB),
-    Color(0xFFFFF2DB),
-    Color(0xFFE6F4F8),
-  ];
-
-  static const _toneText = [
-    Color(0xFF477BE2),
-    Color(0xFFCA7264),
-    Color(0xFF449B71),
-    Color(0xFF9870C4),
-    Color(0xFFB78A44),
-    Color(0xFF478CA1),
-  ];
+  static const _accent = Color(0xFF4B98D9);
+  static const _muted = Color(0xFF8B9095);
 
   @override
   Widget build(BuildContext context) {
-    final entries = channelPreviews(
-      channels,
-      generalChannel: generalChannel,
-      query: searchController.text,
-    );
+    final searching = searchController.text.trim().isNotEmpty;
+    final entries = channelPreviews(channels,
+      generalChannel: generalChannel, query: searchController.text);
     return Material(
       color: Colors.white,
-      child: Column(
-        children: [
-          SizedBox(
-            height: 58,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-              child: _searchOpen
-                  ? Row(
-                      children: [
-                        MobileSearchAction(
-                          key: const ValueKey('channel-search-close'),
-                          back: true,
-                          onPressed: () {
-                            _searchFocus.unfocus();
-                            setState(() {
-                              _searchOpen = false;
-                              searchController.clear();
-                            });
-                            onSearchChanged();
-                          },
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: MobileHeaderSearchField(
-                            inputKey: const ValueKey('mobile-channel-search'),
-                            controller: searchController,
-                            focusNode: _searchFocus,
-                            onChanged: (_) => onSearchChanged(),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(left: BorderSide(color: Color(0xFFE5E5E5))),
+        ),
+        child: Column(
+          children: [
+            Expanded(
+              child: loading
+                  ? const Center(child: CircularProgressIndicator())
+                  : entries.isEmpty
+                  ? Center(child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(tr(context, 'inbox.topicNoResults'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 14, color: _muted)),
+                    ))
+                  : CustomScrollView(
+                      key: const ValueKey('mobile-channel-picker'),
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.symmetric(horizontal: 10),
+                          sliver: SliverList.builder(
+                            itemCount: entries.length,
+                            itemBuilder: (context, index) => _topicRow(context, entries[index]),
                           ),
                         ),
+                        if (!searching && channels.isEmpty)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: Center(child: Padding(
+                              padding: const EdgeInsets.all(22),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.forum_outlined, size: 84, color: _accent),
+                                  const SizedBox(height: 18),
+                                  Text(tr(context, 'inbox.topicEmpty'),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+                                  const SizedBox(height: 10),
+                                  Text(tr(context, canCreate ? 'inbox.topicEmptyHint' : 'inbox.topicEmptyMember'),
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(fontSize: 14, color: _muted)),
+                                ],
+                              ),
+                            )),
+                          ),
                       ],
-                    )
-                  : Align(
-                      alignment: Alignment.centerRight,
-                      child: MobileSearchAction(
-                        key: const ValueKey('channel-search-open'),
-                        onPressed: () {
-                          setState(() => _searchOpen = true);
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            if (mounted && _searchOpen) {
-                              _searchFocus.requestFocus();
-                            }
-                          });
-                        },
-                      ),
                     ),
             ),
-          ),
-          Expanded(
-            child: loading
-                ? const Center(child: CircularProgressIndicator())
-                : entries.isEmpty
-                ? const Center(
-                    child: Padding(
-                      padding: EdgeInsets.all(16),
-                      child: Text(
-                        'Không tìm thấy kênh phù hợp.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: Color(0xFF91A0B4),
-                        ),
+            if (canCreate && !loading && !searching && MediaQuery.viewInsetsOf(context).bottom == 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 14, 88),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        onPressed: onCreate,
+                        child: Text(tr(context, 'inbox.topicCreateHint'),
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: _muted, fontSize: 14)),
                       ),
                     ),
-                  )
-                : ListView.builder(
-                    key: const ValueKey('mobile-channel-picker'),
-                    padding: const EdgeInsets.fromLTRB(10, 13, 10, 12),
-                    itemCount: entries.length,
-                    itemBuilder: (context, index) {
-                      final channel = entries[index];
-                      final selected = channel.id == selectedId;
-                      return Padding(
-                        padding: EdgeInsets.zero,
-                        child: DecoratedBox(
-                          decoration: const BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(color: Color(0xFFEEF2FA)),
-                            ),
-                          ),
-                          child: Material(
-                            color: selected
-                                ? const Color(0xFFEAF1FF)
-                                : Colors.transparent,
-                            borderRadius: BorderRadius.circular(9),
-                            clipBehavior: Clip.antiAlias,
-                            child: InkWell(
-                              key: ValueKey('mobile-channel-${channel.id}'),
-                              onTap: () => onSelect(channel.id),
-                              child: Container(
-                                constraints: const BoxConstraints(
-                                  minHeight: 75,
-                                ),
-                                padding: const EdgeInsets.fromLTRB(
-                                  9,
-                                  12,
-                                  0,
-                                  12,
-                                ),
-                                child: Row(
-                                  children: [
-                                    _avatar(channel, selected),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Row(
-                                                  children: [
-                                                    Flexible(
-                                                      child: Text(
-                                                        channel.name,
-                                                        maxLines: 1,
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
-                                                        style: const TextStyle(
-                                                          fontSize: 14,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                          color: Color(
-                                                            0xFF1E2B41,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ),
-                                                    if (channel.muted) ...[
-                                                      const SizedBox(width: 4),
-                                                      const Icon(
-                                                        Icons
-                                                            .notifications_off_outlined,
-                                                        size: 13,
-                                                        color: Color(
-                                                          0xFF8999B4,
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ],
-                                                ),
-                                              ),
-                                              if (channel
-                                                  .lastMessageAt
-                                                  .isNotEmpty)
-                                                Text(
-                                                  channelPreviewTime(
-                                                    channel.lastMessageAt,
-                                                  ),
-                                                  style: const TextStyle(
-                                                    fontSize: 11,
-                                                    color: Color(0xFF8997AB),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 5),
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  channel.lastMessage.isEmpty
-                                                      ? 'Chưa có tin nhắn'
-                                                      : conversationMessagePreview(
-                                                          channel.lastMessage,
-                                                        ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 12,
-                                                    color: Color(0xFF7B899F),
-                                                  ),
-                                                ),
-                                              ),
-                                              if (channel.unreadCount > 0)
-                                                Container(
-                                                  margin: const EdgeInsets.only(
-                                                    left: 4,
-                                                  ),
-                                                  height: 23,
-                                                  constraints:
-                                                      const BoxConstraints(
-                                                        minWidth: 23,
-                                                      ),
-                                                  alignment: Alignment.center,
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 6,
-                                                      ),
-                                                  decoration: BoxDecoration(
-                                                    color: const Color(
-                                                      0xFF3473E7,
-                                                    ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          12,
-                                                        ),
-                                                  ),
-                                                  child: Text(
-                                                    channel.unreadCount > 99
-                                                        ? '99+'
-                                                        : '${channel.unreadCount}',
-                                                    style: const TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: 11,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                    ),
-                                                  ),
-                                                ),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-          ),
-        ],
+                    FloatingActionButton(
+                      heroTag: 'topic-create-${group['id']}',
+                      key: const ValueKey('topic-create-action'),
+                      tooltip: tr(context, 'inbox.topicCreate'),
+                      backgroundColor: _accent,
+                      foregroundColor: Colors.white,
+                      elevation: 1,
+                      shape: const CircleBorder(),
+                      onPressed: onCreate,
+                      child: const Icon(Icons.post_add_rounded, size: 26),
+                    ),
+                  ],
+                ),
+              )
+            else
+              SizedBox(height: searching || MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : 88),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _avatar(ChannelPreview channel, bool selected) {
-    final imageUrl = resolveAvatarImageUrl(
-      channel.id == 0 ? group['avatarUrl']?.toString() : channel.avatarUrl,
-    );
-    final fallback = DecoratedBox(
-      decoration: BoxDecoration(
-        color: selected ? const Color(0xFF477BE2) : _tones[channel.tone],
-        shape: BoxShape.circle,
+  Widget _topicRow(BuildContext context, ChannelPreview channel) {
+    final preview = conversationMessagePreview(channel.lastMessage);
+    final sender = preview.isEmpty ? '' : (channel.lastMessageSenderId != null && channel.lastMessageSenderId == currentUserId ? tr(context, 'inbox.you') : channel.lastMessageSender);
+    final avatarUrl = channel.id == 0 ? null : resolveAvatarImageUrl(channel.avatarUrl);
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(bottom: BorderSide(color: Color(0xFFECECEC))),
       ),
-      child: Center(
-        child: Text(
-          channel.initials,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w800,
-            color: selected ? Colors.white : _toneText[channel.tone],
+      child: InkWell(
+        key: ValueKey('mobile-channel-${channel.id}'),
+        onTap: () => onSelect(channel.id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  if (avatarUrl != null && avatarUrl.isNotEmpty)
+                    ClipOval(child: Image.network(avatarUrl, width: 20, height: 20,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(Icons.tag, size: 20, color: _muted)))
+                  else
+                    Icon(Icons.tag_rounded, size: 20,
+                      color: channel.id == 0 ? const Color(0xFFBFC3C6) : _accent),
+                  const SizedBox(width: 5),
+                  Expanded(child: Text(channel.id == 0 ? tr(context, 'inbox.general') : channel.name,
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Color(0xFF222222)))),
+                  if (channel.muted)
+                    const Padding(padding: EdgeInsets.only(right: 4),
+                      child: Icon(Icons.notifications_off_outlined, size: 13, color: _muted)),
+                  if (channel.lastMessageAt.isNotEmpty)
+                    Text(channelPreviewTime(channel.lastMessageAt, locale: UiTranslations.localeOf(context)),
+                      style: const TextStyle(fontSize: 12, color: _muted)),
+                ],
+              ),
+              const SizedBox(height: 5),
+              Row(
+                children: [
+                  Expanded(child: Text.rich(
+                    TextSpan(
+                      style: TextStyle(fontSize: 15, color: preview.isEmpty ? _muted : const Color(0xFF666666)),
+                      children: [
+                        if (sender.isNotEmpty) TextSpan(text: '$sender: ', style: const TextStyle(color: Color(0xFF397FB8), fontWeight: FontWeight.w600)),
+                        TextSpan(text: preview.isEmpty ? tr(context, 'inbox.topicNoMessage') : preview),
+                      ],
+                    ),
+                    key: ValueKey('topic-preview-${channel.id}'),
+                    maxLines: 1, overflow: TextOverflow.ellipsis,
+                  )),
+                  if (channel.unreadCount > 0)
+                    Container(
+                      margin: const EdgeInsets.only(left: 5),
+                      constraints: const BoxConstraints(minWidth: 20, minHeight: 20),
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(color: channel.muted ? const Color(0xFFBFC3C6) : _accent,
+                        borderRadius: BorderRadius.circular(14)),
+                      child: Text('${channel.unreadCount}',
+                        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w600)),
+                    ),
+                ],
+              ),
+            ],
           ),
         ),
       ),
-    );
-    return SizedBox.square(
-      dimension: 44,
-      child: imageUrl == null || imageUrl.isEmpty
-          ? fallback
-          : ClipOval(
-              child: Image.network(
-                imageUrl,
-                fit: BoxFit.cover,
-                webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
-                frameBuilder: (_, child, frame, synchronous) =>
-                    frame != null || synchronous ? child : fallback,
-                errorBuilder: (_, _, _) => fallback,
-              ),
-            ),
     );
   }
 }

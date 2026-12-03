@@ -60,6 +60,52 @@ class RetryDemoApi extends RealtimeDemoApi {
 }
 
 void main() {
+  testWidgets('group inbox lists all topics on one ellipsized line', (tester) async {
+    final api = DemoApi();
+    api.channels[1]!.addAll([
+      {'id': 6, 'name': 'Công việc'},
+      {'id': 7, 'name': 'Một tên topic rất dài cần được rút gọn'},
+    ]);
+    await openMobile(tester, api);
+    final topic = tester.widget<Text>(find.byKey(const ValueKey('rail-topic-1')));
+    expect(topic.data, 'Thảo luận chung, Thiết kế UI, Công việc, Một tên topic rất dài cần được rút gọn');
+    expect(topic.maxLines, 1);
+    expect(topic.overflow, TextOverflow.ellipsis);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a new group opens a normal chat until its owner creates a topic', (tester) async {
+    final api = DemoApi();
+    final room = object(await api.request('POST', '/api/conversations/groups', {
+      'name': 'Nhóm mới không topic',
+      'usernames': <String>[],
+    }));
+    final id = (room['id'] as num).toInt();
+    expect(room['hasTopics'], isFalse);
+    await openMobile(tester, api);
+    await tester.tap(find.byKey(ValueKey('rail-room-$id')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
+    expect(find.text('Nhóm mới không topic'), findsOneWidget);
+    expect(find.text('Thảo luận chung'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pumpAndSettle();
+    final create = find.text('Tạo kênh');
+    await tester.ensureVisible(create);
+    await tester.tap(create);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('channel-create-name')), 'Công việc');
+    await tester.tap(find.text('Tạo kênh').last);
+    await tester.pumpAndSettle();
+    expect(api.channels[id]!.where((item) => item['id'] != 0).single['name'], 'Công việc');
+    expect(find.text('Công việc'), findsWidgets);
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
+    expect(find.text('Thảo luận chung'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'realtime ignores unrelated events and does not repeat read acknowledgements in hidden chat',
     (tester) async {
@@ -124,7 +170,7 @@ void main() {
     await tester.enterText(composer(), 'Nháp riêng Alex');
     await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Thiết kế UI'));
     await tester.pumpAndSettle();
@@ -253,7 +299,7 @@ void main() {
       api.rooms[2]['manualUnread'] = true;
       api.rooms[2]['unreadCount'] = 0;
       await openMobile(tester, api);
-      await tester.tap(find.text('SocCO Design Team').first);
+      await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
       final rail = find.byKey(const ValueKey('mobile-avatar-viewport'));
       final seam =
@@ -401,34 +447,55 @@ void main() {
           .getClip(tester.getSize(rail))
           .width;
       double channelVisibleWidth() =>
-          (334 - tester.widget<Transform>(channel).transform.getTranslation().x)
-              .clamp(0.0, 334.0)
+          (320 - tester.widget<Transform>(channel).transform.getTranslation().x)
+              .clamp(0.0, 320.0)
               .toDouble();
       expect(railVisibleWidth(), closeTo(390, 1));
+      final groupRow = find.byKey(const ValueKey('rail-room-1'));
+      final expandedRowSize = tester.getSize(groupRow);
+      final expandedRowElement = tester.element(groupRow);
+      final directRow = find.byKey(const ValueKey('rail-room-2'));
+      final directSize = tester.getSize(directRow);
 
-      await tester.tap(find.text('SocCO Design Team').first);
+      await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('mobile-avatar-rail')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('mobile-channel-picker')),
         findsOneWidget,
       );
-      expect(railVisibleWidth(), closeTo(56, 1));
-      expect(tester.getSize(channel).width, closeTo(334, 1));
+      expect(railVisibleWidth(), closeTo(70, 1));
+      expect(tester.getSize(channel).width, closeTo(320, 1));
       expect(tester.getSize(rail).width, closeTo(390, 1));
+      expect(tester.getSize(groupRow), expandedRowSize);
+      expect(tester.element(groupRow), same(expandedRowElement));
+      expect(tester.getSize(directRow), directSize);
 
-      expect(find.byKey(const ValueKey('mobile-avatar-toggle')), findsNothing);
-      await tester.tap(find.byKey(const ValueKey('mobile-chat-menu')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Mở rộng cột avatar').last);
+      expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
+      await tester.tapAt(tester.getTopLeft(groupRow) + Offset(35, expandedRowSize.height / 2));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       final inFlightRail = railVisibleWidth();
-      expect(inFlightRail, greaterThan(56));
+      expect(inFlightRail, greaterThan(70));
       expect(inFlightRail, lessThan(390));
       expect(railVisibleWidth() + channelVisibleWidth(), closeTo(390, 1));
+      expect(tester.getSize(groupRow), expandedRowSize);
       await tester.pumpAndSettle();
       expect(railVisibleWidth(), closeTo(390, 1));
+      expect(find.byKey(const ValueKey('topic-group-back')), findsNothing);
+      expect(find.byKey(const ValueKey('topic-group-menu')), findsNothing);
+      expect(find.byKey(const ValueKey('mobile-header-slot')), findsOneWidget);
+      expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
+      expect(find.byKey(const ValueKey('mobile-chat-menu')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('header-search-open')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('shell-global-search')), 'Linh');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rail-room-1')), findsNothing);
+      expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('header-search-close')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rail-room-1')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('mobile-channel-picker')),
         findsOneWidget,
@@ -438,14 +505,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Thu gọn cột avatar').last);
       await tester.pumpAndSettle();
-      expect(railVisibleWidth(), closeTo(56, 1));
+      expect(railVisibleWidth(), closeTo(70, 1));
+      expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
+      expect(find.byKey(const ValueKey('header-search-open')), findsNothing);
 
       await tester.tap(find.text('Thảo luận chung'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('bottom-navigation')), findsNothing);
       await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
-      expect(railVisibleWidth(), closeTo(56, 1));
+      expect(railVisibleWidth(), closeTo(70, 1));
       expect(
         find.byKey(const ValueKey('mobile-channel-picker')),
         findsOneWidget,
@@ -464,7 +533,7 @@ void main() {
         {'id': 9, 'name': 'Kỹ thuật', 'description': 'Thảo luận kỹ thuật'},
       ];
       await openMobile(tester, api);
-      await tester.tap(find.text('SocCO Design Team').first);
+      await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
       final rail = find.byKey(const ValueKey('mobile-avatar-viewport'));
       double seam() => tester
@@ -472,19 +541,30 @@ void main() {
           .clipper!
           .getClip(tester.getSize(rail))
           .width;
-      expect(seam(), closeTo(56, 1));
-      final other = find.text('Nhóm Kỹ thuật').first;
-      await tester.tapAt(Offset(28, tester.getCenter(other).dy));
+      expect(seam(), closeTo(70, 1));
+      final other = find.byKey(const ValueKey('rail-room-4'));
+      await tester.tapAt(tester.getTopLeft(other) + Offset(35, tester.getSize(other).height / 2));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      expect(seam(), greaterThan(56));
+      expect(seam(), greaterThan(70));
       expect(seam(), lessThan(390));
       await tester.pump(const Duration(milliseconds: 200));
       expect(seam(), greaterThan(350));
       await tester.pumpAndSettle();
-      expect(seam(), closeTo(56, 1));
+      expect(seam(), closeTo(70, 1));
       expect(find.text('Kỹ thuật'), findsOneWidget);
       expect(find.text('Thiết kế UI'), findsNothing);
+      // Direct users use the same outgoing slide before chat replaces the picker.
+      final direct = find.byKey(const ValueKey('rail-room-2'));
+      await tester.tapAt(tester.getTopLeft(direct) + Offset(35, tester.getSize(direct).height / 2));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(seam(), greaterThan(70));
+      expect(seam(), lessThan(390));
+      expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
+      expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -496,7 +576,7 @@ void main() {
   ) async {
     final api = DemoApi();
     await openMobile(tester, api);
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
 
@@ -521,7 +601,7 @@ void main() {
   ) async {
     final api = DemoApi();
     await openMobile(tester, api);
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Thảo luận chung'));
     await tester.pumpAndSettle();
@@ -584,7 +664,8 @@ void main() {
     await tester.tap(oldGroup);
     await tester.pumpAndSettle();
     expect(find.text('Nhóm thảo luận cũ'), findsWidgets);
-    expect(find.text('Thảo luận chung'), findsWidgets);
+    expect(find.text('Thảo luận chung'), findsNothing);
+    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
   });
 
   testWidgets('muting groups preserves @mention notifications like PWA', (
@@ -595,7 +676,15 @@ void main() {
     await tester.longPress(find.byKey(const ValueKey('rail-room-1')));
     await tester.pumpAndSettle();
     expect(find.text('Tắt thông báo hội thoại'), findsOneWidget);
+    expect(find.text('Tắt theo thời hạn'), findsNothing);
     await tester.tap(find.text('Tắt thông báo hội thoại'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 giờ'), findsOneWidget);
+    expect(find.text('4 giờ'), findsOneWidget);
+    expect(find.text('24 giờ'), findsOneWidget);
+    expect(find.text('7 ngày'), findsOneWidget);
+    expect(api.notificationSettings[1]?['messageNotifications'], isNot(false));
+    await tester.tap(find.text('Vô thời hạn'));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
     expect(api.notificationSettings[1]?['messageNotifications'], false);

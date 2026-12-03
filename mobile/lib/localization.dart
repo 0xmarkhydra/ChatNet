@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-03.2';
+const uiBundleVersion = '2026-12-03.feed-profile';
 
 const uiSourceMessages = <String, String>{
   'nav.chat': 'Tin nhắn',
   'nav.contacts': 'Bạn bè',
   'nav.discover': 'Quanh đây',
   'nav.feed': 'Bảng tin',
+  'feed.communities': 'Cộng đồng',
   'feed.createStory': 'Tạo tin',
   'feed.yourStory': 'Tin của bạn',
   'feed.threadPrompt': 'Có gì mới?',
@@ -46,12 +47,38 @@ const uiSourceMessages = <String, String>{
   'feed.nextImage': 'Ảnh tiếp theo',
   'nav.profile': 'Cá nhân',
   'common.search': 'Tìm kiếm',
+  'inbox.search': 'Tìm hội thoại',
+  'inbox.all': 'Tất cả',
+  'inbox.you': 'Bạn',
+  'inbox.group': 'Nhóm hội thoại',
+  'inbox.start': 'Bắt đầu trò chuyện',
+  'inbox.general': 'Thảo luận chung',
+  'inbox.topicBack': 'Quay lại hội thoại',
+  'inbox.topicMembers': 'thành viên',
+  'inbox.topicMenu': 'Tùy chọn nhóm',
+  'inbox.topicOpenGeneral': 'Mở thảo luận chung',
+  'inbox.topicCreate': 'Tạo topic',
+  'inbox.topicSettings': 'Quản lý nhóm',
+  'inbox.topicEmpty': 'Chưa có topic nào',
+  'inbox.topicEmptyHint':
+      'Tạo topic đầu tiên để tổ chức các cuộc trò chuyện trong nhóm.',
+  'inbox.topicEmptyMember': 'Nhóm chưa có topic bổ sung.',
+  'inbox.topicNoResults': 'Không tìm thấy topic phù hợp.',
+  'inbox.topicNoMessage': 'Chưa có tin nhắn',
+  'inbox.topicCreateHint': 'Nhấn để tạo topic',
   'common.save': 'Lưu thay đổi',
   'common.saving': 'Đang lưu...',
   'common.close': 'Đóng',
   'common.auto': 'Tự động',
   'common.loading': 'Đang tải...',
   'common.test': 'Test',
+  'profile.editProfile': 'Chỉnh sửa trang cá nhân',
+  'profile.posts': 'Bài viết',
+  'profile.photos': 'Ảnh',
+  'profile.videos': 'Video',
+  'profile.details': 'Chi tiết',
+  'profile.allFriends': 'Xem tất cả bạn bè',
+  'profile.qr': 'QR của tôi',
   'profile.tagline': 'Understand. Connect. Together.',
   'profile.eyebrow': 'Không gian của bạn',
   'profile.description': 'Hồ sơ, ngôn ngữ và quyền riêng tư.',
@@ -77,10 +104,10 @@ const uiSourceMessages = <String, String>{
   'profile.translationLanguageHint': 'Giữ nguyên sau khi F5/mở lại app',
   'profile.appLanguage': 'Ngôn ngữ ứng dụng',
   'profile.appLanguageHint': 'Tự động theo thiết bị hoặc chọn ngôn ngữ riêng',
-  'profile.install': 'Cài SocCO vào điện thoại',
+  'profile.install': 'Cài Sovo vào điện thoại',
   'profile.logout': 'Đăng xuất',
   'locale.title': 'Ngôn ngữ ứng dụng',
-  'locale.subtitle': 'Giao diện SocCO sẽ dùng ngôn ngữ này',
+  'locale.subtitle': 'Giao diện Sovo sẽ dùng ngôn ngữ này',
   'locale.device': 'Theo ngôn ngữ thiết bị',
   'locale.deviceHint': 'Tự nhận diện ngôn ngữ của điện thoại hoặc trình duyệt',
   'locale.searchPlaceholder': 'Tìm ngôn ngữ, quốc gia hoặc mã...',
@@ -101,6 +128,7 @@ const demoEnglishBundle = <String, String>{
   'nav.contacts': 'Friends',
   'nav.discover': 'Nearby',
   'nav.feed': 'Feed',
+  'feed.communities': 'Communities',
   'feed.createStory': 'Create story',
   'feed.yourStory': 'Your story',
   'feed.threadPrompt': 'What\'s new?',
@@ -140,6 +168,25 @@ const demoEnglishBundle = <String, String>{
   'feed.nextImage': 'Next image',
   'nav.profile': 'Profile',
   'common.search': 'Search',
+  'inbox.search': 'Search Chats',
+  'inbox.all': 'All Chats',
+  'inbox.you': 'You',
+  'inbox.group': 'Group conversation',
+  'inbox.start': 'Start a conversation',
+  'inbox.general': 'General',
+  'inbox.topicBack': 'Back to chats',
+  'inbox.topicMembers': 'members',
+  'inbox.topicMenu': 'Group options',
+  'inbox.topicOpenGeneral': 'Open General',
+  'inbox.topicCreate': 'Create topic',
+  'inbox.topicSettings': 'Manage group',
+  'inbox.topicEmpty': 'No topics here yet',
+  'inbox.topicEmptyHint':
+      'Create the first topic to organize group conversations.',
+  'inbox.topicEmptyMember': 'There are no additional topics yet.',
+  'inbox.topicNoResults': 'No matching topics.',
+  'inbox.topicNoMessage': 'No messages yet',
+  'inbox.topicCreateHint': 'Tap to create a topic',
   'common.save': 'Save changes',
   'common.saving': 'Saving...',
   'common.close': 'Close',
@@ -147,6 +194,13 @@ const demoEnglishBundle = <String, String>{
   'common.loading': 'Loading...',
   'common.test': 'Test',
   'profile.tagline': 'Understand. Connect. Together.',
+  'profile.editProfile': 'Edit profile',
+  'profile.posts': 'Posts',
+  'profile.photos': 'Photos',
+  'profile.videos': 'Videos',
+  'profile.details': 'Details',
+  'profile.allFriends': 'See all friends',
+  'profile.qr': 'My QR code',
   'profile.eyebrow': 'Your space',
   'profile.description': 'Profile, languages and privacy.',
   'profile.addCover': 'Add cover photo',
@@ -172,10 +226,10 @@ const demoEnglishBundle = <String, String>{
   'profile.translationLanguageHint': 'Saved when you reopen the app',
   'profile.appLanguage': 'App language',
   'profile.appLanguageHint': 'Follow your device or choose a language',
-  'profile.install': 'Install SocCO',
+  'profile.install': 'Install Sovo',
   'profile.logout': 'Log out',
   'locale.title': 'App language',
-  'locale.subtitle': 'SocCO will use this language',
+  'locale.subtitle': 'Sovo will use this language',
   'locale.device': 'Use device language',
   'locale.deviceHint': 'Detect your phone or browser language',
   'locale.searchPlaceholder': 'Search language, country or code...',
@@ -195,10 +249,16 @@ class UiTranslations extends InheritedWidget {
   const UiTranslations({
     super.key,
     required this.messages,
+    this.locale = 'vi',
     required super.child,
   });
 
   final Map<String, String> messages;
+  final String locale;
+
+  static String localeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<UiTranslations>()?.locale ??
+      'vi';
 
   static String text(BuildContext context, String key) {
     return context
@@ -210,7 +270,7 @@ class UiTranslations extends InheritedWidget {
 
   @override
   bool updateShouldNotify(UiTranslations oldWidget) =>
-      oldWidget.messages != messages;
+      oldWidget.messages != messages || oldWidget.locale != locale;
 }
 
 String tr(BuildContext context, String key) =>

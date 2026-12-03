@@ -27,6 +27,15 @@ const emptyState: SearchState = {
   error: "",
 };
 
+// Keep only recent queries. Active pagination is never truncated mid-visit.
+function rememberSearch(cache: Record<string, SearchState>, key: string, state: SearchState) {
+  const next = { ...cache };
+  delete next[key];
+  if (state.posts.length <= 200) next[key] = { ...state, loadingMore: false };
+  while (Object.keys(next).length > 10) delete next[Object.keys(next)[0]];
+  return next;
+}
+
 export function usePostSearch({
   query,
   scope,
@@ -43,10 +52,12 @@ export function usePostSearch({
   // The query and scope belong to the cursor. Never append a page from a previous search.
   const normalizedQuery = query.trim().toLocaleLowerCase("vi-VN");
   const key =
-    enabled && sessionId && normalizedQuery
+    sessionId && normalizedQuery
       ? JSON.stringify([sessionId, scope, normalizedQuery])
       : "";
   const currentKey = useLatest(key);
+  const loadedKey = useRef<string | null>(null);
+  const [cache, setCache] = useScopedState<Record<string, SearchState>>(sessionId ?? null, {});
   const requestRef = useLatest(request);
   const searchController = useRef<AbortController | null>(null);
   const pagingController = useRef<AbortController | null>(null);
@@ -61,18 +72,28 @@ export function usePostSearch({
     SEARCH_PAGE_SIZE +
     (scope === "saved" ? "&scope=saved" : scope === "following" ? "&scope=following" : "") +
     "&q=" +
-    encodeURIComponent(normalizedQuery);
+    encodeURIComponent(normalizedQuery) + '&comments=preview';
+
+  const cached = cache[key];
+  const cacheRef = useLatest(cache);
+  useEffect(() => () => { loadedKey.current = null }, [key, retryNumber]);
 
   useEffect(() => {
     pagingController.current?.abort();
     pagingController.current = null;
     pagingBusy.current = false;
-    if (!key) return;
+    if (!key || !enabled) return;
 
     const abort = new AbortController();
     searchController.current = abort;
 
-    const timer = window.setTimeout(async () => {
+    const visit = JSON.stringify([key, retryNumber]);
+    const cachedVisit = cacheRef.current[key];
+    if (cachedVisit && loadedKey.current !== visit) {
+      loadedKey.current = visit;
+      setState(cachedVisit);
+    }
+    const timer = loadedKey.current === visit ? undefined : window.setTimeout(async () => {
       try {
         const response = await requestRef.current(baseUrl, {
           signal: abort.signal,
@@ -81,14 +102,17 @@ export function usePostSearch({
         if (!response.ok) throw new Error("Không thể tìm kiếm bài viết.");
         const posts = (await response.json()) as Post[];
         if (abort.signal.aborted || currentKey.current !== key) return;
-        setState({
+        loadedKey.current = visit;
+        const result = {
           key,
           posts,
           loading: false,
           loadingMore: false,
           hasMore: posts.length === SEARCH_PAGE_SIZE,
           error: "",
-        });
+        };
+        setState(result);
+        setCache(previous => rememberSearch(previous, key, result));
       } catch {
         if (abort.signal.aborted || currentKey.current !== key) return;
         setState({
@@ -106,23 +130,24 @@ export function usePostSearch({
       pagingController.current?.abort();
       pagingController.current = null;
       pagingBusy.current = false;
+      setState(previous => previous.loadingMore ? { ...previous, loadingMore: false } : previous);
     };
-  }, [key, baseUrl, retryNumber, requestRef, currentKey, setState]);
+  }, [key, enabled, baseUrl, retryNumber, requestRef, currentKey, setState, cacheRef, setCache]);
 
   const current =
-    state.key === key ? state : { ...emptyState, loading: Boolean(key) };
+    state.key === key ? state : cached ?? { ...emptyState, loading: enabled && Boolean(key) };
 
   async function loadMore(retryOnError = false) {
     if (
-      !key ||
-      state.key !== key ||
+      !enabled || !key ||
+      current.key !== key ||
       pagingBusy.current ||
-      !state.hasMore ||
-      state.loading ||
-      (state.error && !retryOnError)
+      !current.hasMore ||
+      current.loading ||
+      (current.error && !retryOnError)
     )
       return;
-    const before = state.posts[state.posts.length - 1]?.id;
+    const before = current.posts[current.posts.length - 1]?.id;
     if (!before) return;
     pagingBusy.current = true;
     const abort = new AbortController();
@@ -138,20 +163,13 @@ export function usePostSearch({
       if (!response.ok) throw new Error("Không thể tải thêm kết quả.");
       const posts = (await response.json()) as Post[];
       if (abort.signal.aborted || currentKey.current !== key) return;
-      setState((previous) => {
-        if (previous.key !== key) return previous;
-        const existing = new Set(previous.posts.map((post) => post.id));
-        return {
-          ...previous,
-          posts: [
-            ...previous.posts,
-            ...posts.filter((post) => !existing.has(post.id)),
-          ],
-          hasMore: posts.length === SEARCH_PAGE_SIZE,
-          loadingMore: false,
-          error: "",
-        };
-      });
+      const append = (previous: SearchState): SearchState => {
+        const existing = new Set(previous.posts.map(post => post.id));
+        return { ...previous, posts: [...previous.posts, ...posts.filter(post => !existing.has(post.id))],
+          hasMore: posts.length === SEARCH_PAGE_SIZE, loadingMore: false, error: "" };
+      };
+      setState(previous => previous.key === key ? append(previous) : previous);
+      setCache(previous => previous[key] ? rememberSearch(previous, key, append(previous[key])) : previous);
     } catch {
       if (!abort.signal.aborted && currentKey.current === key) {
         setState((previous) =>
@@ -173,6 +191,11 @@ export function usePostSearch({
   }
 
   function syncPost(updated: Post) {
+    setCache(previous => Object.fromEntries(Object.entries(previous).map(([cachedKey, value]) => {
+      const [, cachedScope, cachedQuery] = JSON.parse(cachedKey) as [string, string, string];
+      const matches = [updated.content, updated.author, updated.authorDisplayName || ''].some(text => foldVietnamese(text).includes(foldVietnamese(cachedQuery)));
+      return [cachedKey, { ...value, posts: value.posts.filter(post => post.id !== updated.id || (matches && (cachedScope !== 'saved' || updated.saved))).map(post => post.id === updated.id ? updated : post) }];
+    })));
     const matchesQuery = [updated.content, updated.author, updated.authorDisplayName || '']
       .some(value => foldVietnamese(value).includes(foldVietnamese(normalizedQuery)))
     setState((previous) => ({
@@ -184,9 +207,11 @@ export function usePostSearch({
   }
 
   function patchPost(id: number, update: (post: Post) => Post) {
+    setCache(previous => Object.fromEntries(Object.entries(previous).map(([k, value]) => [k, { ...value, posts: value.posts.map(post => post.id === id ? update(post) : post) }])));
     setState(previous => previous.key === key ? { ...previous, posts: previous.posts.map(post => post.id === id ? update(post) : post) } : previous)
   }
   function removePost(id: number) {
+    setCache(previous => Object.fromEntries(Object.entries(previous).map(([k, value]) => [k, { ...value, posts: value.posts.filter(post => post.id !== id) }])));
     setState((previous) => ({
       ...previous,
       posts: previous.posts.filter((post) => post.id !== id),
@@ -202,7 +227,10 @@ export function usePostSearch({
     loadMore,
     retry: () => {
       if (state.key === key && state.posts.length > 0 && state.error) void loadMore(true)
-      else setRetryNumber((previous) => previous + 1)
+      else {
+        setCache(previous => { const next = { ...previous }; delete next[key]; return next; });
+        setRetryNumber(previous => previous + 1);
+      }
     },
     syncPost,
     patchPost,

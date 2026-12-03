@@ -8,7 +8,10 @@ import 'state/app_providers.dart';
 import 'data/chat_local_state.dart';
 import 'presentation/mobile_avatar_channel_split.dart';
 import 'presentation/mobile_channel_picker.dart';
+import 'presentation/mobile_header_search.dart';
+import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_reverse_scroll_region.dart';
+import 'presentation/mobile_edge_back.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
 import 'presentation/conversation_photo_editor.dart';
@@ -41,12 +44,18 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.requestedConversation,
     this.openConversationRequest = 0,
     this.createRequest = 0,
+    this.folderMenuRequest = 0,
+    this.createFolderRequest = 0,
+    this.mobileChromeHidden = false,
+    this.mobileInboxHeaderBuilder,
     this.resetRequest = 0,
     this.visible = true,
     this.onUnreadChanged,
     this.onMobileScroll,
     this.onMobileReverseScroll,
     this.onSearchRequested,
+    this.onSearchScopeChanged,
+    this.onTopicPickerChanged,
   });
 
   final Api api;
@@ -55,9 +64,15 @@ class ChatScreen extends ConsumerStatefulWidget {
   final Json? requestedConversation;
   final int openConversationRequest;
   final int createRequest;
+  final int folderMenuRequest;
+  final int createFolderRequest;
+  final bool mobileChromeHidden;
+  final Widget Function(VoidCallback? restorePicker)? mobileInboxHeaderBuilder;
   final int resetRequest;
   final bool visible;
   final VoidCallback? onSearchRequested;
+  final VoidCallback? onSearchScopeChanged;
+  final ValueChanged<bool>? onTopicPickerChanged;
   final ValueChanged<int>? onUnreadChanged;
 
   /// Forward only the visible inbox/channel scrollers to the shared chrome.
@@ -78,6 +93,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   int? mentionRoomId;
   int mentionLoadSequence = 0;
   final channelSearchController = TextEditingController();
+  final _topicSearchFocus = FocusNode();
+  bool _topicSearchOpen = false;
+  bool _reportedTopicPicker = false;
+  int? _topicPermissionRoom;
+  int? _topicPermissionEpoch;
+  bool _canCreateTopic = false;
   final messageSearchController = TextEditingController();
   final scrollController = ScrollController(keepScrollOffset: false);
   final showLatest = ValueNotifier<bool>(false);
@@ -205,7 +226,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   List<Json> messages = [];
   // View-only translation choices must survive replacement of message DTOs.
   final _originalMessageIds = <int>{};
-  // In-memory, session-bound history for very recent revisits only.
+  // Bounded, session/room/channel/language-scoped history, revalidated on open.
   final recentHistory = <String, ({DateTime at, List<Json> rows})>{};
   int historyCacheRevision = 0;
   String _historyKey(Json room, int channel, String language) =>
@@ -227,7 +248,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           .map((row) => Map<String, dynamic>.from(row))
           .toList(),
     );
-    while (recentHistory.length > 6) {
+    while (recentHistory.length > 10) {
       recentHistory.remove(recentHistory.keys.first);
     }
   }
@@ -238,13 +259,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ((room['unreadCount'] as num?)?.toInt() ?? 0) > 0) {
       return null;
     }
-    final cached = recentHistory.remove(
-      _historyKey(room, channel, targetLanguage),
-    );
+    final key = _historyKey(room, channel, targetLanguage);
+    final cached = recentHistory.remove(key);
     if (cached == null ||
-        DateTime.now().difference(cached.at) > const Duration(seconds: 5)) {
+        DateTime.now().difference(cached.at) > const Duration(seconds: 30)) {
       return null;
     }
+    recentHistory[key] = cached;
     return cached.rows.map((row) => Map<String, dynamic>.from(row)).toList();
   }
 
@@ -308,7 +329,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     final group = conversations
-        .where((room) => room['type'] == 'group')
+        .where((room) => room['type'] == 'group' && room['hasTopics'] == true)
         .firstOrNull;
     if (group == null) return;
     try {
@@ -324,6 +345,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   bool notificationBusy = false;
   bool pinnedExpanded = false;
   bool searchingMessages = false;
+  final _messageSearchFocus = FocusNode();
   String? searchSenderId;
   DateTimeRange? searchDates;
   List<Json>? serverSearchResults;
@@ -374,6 +396,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       reverseDuration: const Duration(milliseconds: 260),
     );
     _refresh();
+    unawaited(_refreshFolders());
     scrollController.addListener(_syncMessageScroll);
     avatarScrollController.addListener(_checkConversationScroll);
     conversationListScrollController.addListener(_checkConversationScroll);
@@ -392,6 +415,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       pendingAttachments = [];
       replyingTo = null;
       unawaited(_initLocal());
+      _folderRevision++;
+      _folderPageRevision++;
+      _folderLoading = false;
+      _folderHasMore = false;
+      _folderIds = null;
+      _folderError = '';
+      _folderCategories = [];
+      _inboxUnread = 0;
+      _railCategoryId = null;
+
+      roomFilter = ChatListFilter.all;
+      unawaited(_refreshFolders());
     }
     if (widget.visible && !oldWidget.visible) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -426,6 +461,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           channels = [];
           channelSearchController.clear();
         });
+      });
+    }
+    if (widget.createFolderRequest != oldWidget.createFolderRequest ||
+        widget.folderMenuRequest != oldWidget.folderMenuRequest) {
+      final createOnly =
+          widget.createFolderRequest != oldWidget.createFolderRequest;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.visible)
+          unawaited(_manageFolders(createOnly: createOnly));
       });
     }
     if (widget.createRequest != oldWidget.createRequest) {
@@ -554,6 +598,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   void _checkConversationScroll() {
+    if (_railCategoryId != null &&
+        (pickerGroup == null || railExpandedTarget) &&
+        avatarScrollController.hasClients &&
+        avatarScrollController.position.extentAfter < 120) {
+      if (_folderHasMore && !_folderLoading)
+        unawaited(_loadFolderPage(more: true));
+      return;
+    }
     if (!hasMoreConversations || conversationLoadingMore) return;
     final avatarNearEnd =
         avatarScrollController.hasClients &&
@@ -579,6 +631,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           revision == unreadRequestRevision &&
           count is num &&
           count >= 0) {
+        if (_inboxUnread != count.toInt())
+          setState(() => _inboxUnread = count.toInt());
         widget.onUnreadChanged?.call(count.toInt());
       }
     } catch (_) {
@@ -691,6 +745,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       }
       await _refresh();
       if (!mounted || epoch != widget.api.generation) return;
+      if (full || events.any((event) => event['type'] == 'category.updated')) {
+        await _refreshFolders();
+      }
+      if (mounted && _railCategoryId != null) {
+        await _loadFolderPage();
+      }
+      if (!mounted || epoch != widget.api.generation) return;
       if (pickerId != null &&
           pickerGroup?['id'] == pickerId &&
           (full || events.any((event) => matches(event, pickerId)))) {
@@ -700,6 +761,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (replacement != null) setState(() => pickerGroup = replacement);
         try {
           await _reloadGroupChannels((pickerId as num).toInt());
+        } catch (_) {}
+      }
+      if (!mounted || epoch != widget.api.generation) return;
+      // Another owner/device may create the first topic while this group
+      // is open as an ordinary chat. Keep its current timeline intact.
+      if (active?['id'] == roomId &&
+          active?['type'] == 'group' &&
+          active?['hasTopics'] == true &&
+          pickerGroup == null &&
+          roomId is num) {
+        try {
+          await _reloadGroupChannels(roomId.toInt());
         } catch (_) {}
       }
       if (!mounted || epoch != widget.api.generation) return;
@@ -766,7 +839,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     setState(() {
       active = conversation;
       selectedChannelId = channelId;
-      if (conversation['type'] == 'group') pickerGroup = conversation;
+      if (conversation['type'] == 'group' &&
+          (conversation['hasTopics'] == true || channelId != 0)) {
+        pickerGroup = conversation;
+      } else {
+        pickerGroup = null;
+        channels = [];
+        generalChannel = null;
+      }
       if (changedConversation) {
         _originalMessageIds.clear();
         messages = warm ?? [];
@@ -948,8 +1028,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         setState(() {
           error = value.toString();
           loading = false;
-          if (warm != null ||
-              (value is ApiError && [401, 403, 404].contains(value.status))) {
+          // Preserve this room's cached messages on a transient failure.
+          // Never retain a timeline after an authorization or membership failure.
+          if (value is ApiError && [401, 403, 404].contains(value.status)) {
+            recentHistory.remove(
+              _historyKey(conversation, channelId, targetLanguage),
+            );
             messages = [];
           }
         });
@@ -984,7 +1068,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
       if (!mounted || epoch != widget.api.generation) return;
       readAcknowledged[scope] = latest;
-      if (!group) {
+      if (!group ||
+          (channel == 0 &&
+              room['hasTopics'] != true &&
+              pickerGroup?['id'] != room['id'])) {
         setState(() {
           conversations = conversations
               .map(
@@ -1265,6 +1352,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   bool railExpandedTarget = true;
+  // The picker stays mounted when retracted; header ownership follows the
+  // visible pane, not the retained group payload.
+  bool get _showTopicPickerHeader =>
+      pickerGroup != null &&
+      (!railExpandedTarget || _pendingGroupSwitch != null);
   Json? _pendingGroupSwitch;
   int _groupSwitchRevision = 0;
   void _cancelGroupSwitch() {
@@ -1274,7 +1366,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   static const _railCurve = Cubic(.22, 1, .36, 1);
   Future<void> _animateRail(bool expanded) async {
-    railExpandedTarget = expanded;
+    if (railExpandedTarget != expanded && mounted) {
+      setState(() => railExpandedTarget = expanded);
+    } else {
+      railExpandedTarget = expanded;
+    }
     final target = expanded ? 1.0 : 0.0;
     final remaining = (target - railSplitController.value).abs();
     final ms = ((expanded ? 220 : 260) * remaining).round();
@@ -1299,6 +1395,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void _toggleAvatarSplit() {
     if (pickerGroup == null || active != null) return;
     _cancelGroupSwitch();
+    if (!railExpandedTarget) {
+      _topicSearchFocus.unfocus();
+      setState(() {
+        _topicSearchOpen = false;
+        channelSearchController.clear();
+      });
+    }
     unawaited(_animateRail(!railExpandedTarget));
   }
 
@@ -1313,32 +1416,59 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _openRoom(Json room) async {
+    // A partial navigation payload may omit the topic flag. Prefer the
+    // conversation list's metadata; new groups explicitly return false.
+    if (room['type'] == 'group' && room['hasTopics'] is! bool) {
+      final known = conversations
+          .where((item) => item['id'] == room['id'])
+          .firstOrNull;
+      if (known?['hasTopics'] is bool) {
+        room = {...room, ...known!};
+      } else {
+        final request = ++railNavigationGeneration;
+        final epoch = widget.api.generation;
+        try {
+          final rows = await _requestChannels(room['id']);
+          if (!mounted ||
+              request != railNavigationGeneration ||
+              epoch != widget.api.generation)
+            return;
+          room = {
+            ...room,
+            'hasTopics': rows.any((item) => (item['id'] as num?)?.toInt() != 0),
+          };
+        } catch (error) {
+          if (mounted &&
+              request == railNavigationGeneration &&
+              epoch == widget.api.generation) {
+            _show('Không xác định được danh sách kênh: $error');
+          }
+          return;
+        }
+      }
+    }
+    final hasTopics = room['type'] == 'group' && room['hasTopics'] == true;
     if (_pendingGroupSwitch != null) {
       if (room['id'] == pickerGroup?['id']) {
         _cancelGroupSwitch();
         unawaited(_animateRail(false));
         return;
       }
-      if (room['type'] == 'group') {
-        _pendingGroupSwitch = room;
-        unawaited(_prefetchSwitchChannels(room));
-        return;
-      }
-      _cancelGroupSwitch();
+      _pendingGroupSwitch = room;
+      if (hasTopics) unawaited(_prefetchSwitchChannels(room));
+      return;
     }
     // Reversing the same picker must not invalidate its pending API result.
-    if (room['type'] == 'group' &&
-        pickerGroup?['id'] == room['id'] &&
-        active == null) {
+    if (hasTopics && pickerGroup?['id'] == room['id'] && active == null) {
       _toggleAvatarSplit();
       return;
     }
-    if (room['type'] == 'group' && pickerGroup != null && active == null) {
+    if (pickerGroup != null && active == null) {
       _pendingGroupSwitch = room;
       final revision = ++_groupSwitchRevision;
-      unawaited(_prefetchSwitchChannels(room));
-      // Retract the old pane from its current position, then reveal the new
-      // group. The API request proceeds concurrently with the animation.
+      if (hasTopics) unawaited(_prefetchSwitchChannels(room));
+      // Finish retracting the old pane before opening any target room.
+      // The latest tap wins while the current animation completes.
       await _animateRail(true);
       if (!mounted || revision != _groupSwitchRevision) return;
       final next = _pendingGroupSwitch;
@@ -1347,8 +1477,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       room = next;
     }
     final navigation = ++railNavigationGeneration;
-    if (room['type'] != 'group') {
+    if (room['type'] != 'group' || room['hasTopics'] != true) {
+      _topicSearchFocus.unfocus();
       setState(() {
+        _topicSearchOpen = false;
         pickerGroup = null;
         channels = [];
         generalChannel = null;
@@ -1377,6 +1509,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ?.where((item) => (item['id'] as num?)?.toInt() == 0)
           .firstOrNull;
       channelSearchController.clear();
+      _topicSearchOpen = false;
+      selectedChannelId = 0;
       channelsLoading = cachedChannels == null;
     });
     widget.onConversationChanged(false);
@@ -1393,7 +1527,43 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           pickerGroup?['id'] != room['id']) {
         return;
       }
+      if (!data.any((item) => (item['id'] as num?)?.toInt() != 0)) {
+        final ordinary = {
+          ...room,
+          'hasTopics': false,
+          'topicNames': <String>[],
+        };
+        setState(() {
+          pickerGroup = null;
+          channels = [];
+          generalChannel = null;
+          channelsLoading = false;
+          conversations = conversations
+              .map(
+                (item) => item['id'] == room['id']
+                    ? {...item, 'hasTopics': false, 'topicNames': <String>[]}
+                    : item,
+              )
+              .toList();
+        });
+        railExpandedTarget = true;
+        railSplitController.value = 1;
+        await _loadMessages(ordinary);
+        return;
+      }
+      final topicNames = data
+          .where((item) => (item['id'] as num?)?.toInt() != 0)
+          .map((item) => item['name'].toString())
+          .toList();
       setState(() {
+        pickerGroup = {...pickerGroup!, 'topicNames': topicNames};
+        conversations = conversations
+            .map(
+              (item) => item['id'] == room['id']
+                  ? {...item, 'topicNames': topicNames}
+                  : item,
+            )
+            .toList();
         generalChannel = data
             .where((item) => (item['id'] as num?)?.toInt() == 0)
             .firstOrNull;
@@ -1416,6 +1586,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _openChannel(int id) async {
     final group = pickerGroup;
     if (group == null) return;
+    _topicSearchFocus.unfocus();
     await _loadMessages(group, channelId: id);
   }
 
@@ -1544,7 +1715,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  Future<void> _classifyConversation(Json room) async {
+  Future<void> _moveConversationToFolder(Json room) async {
     try {
       final categories = objects(
         await widget.api.request('GET', '/api/conversation-categories'),
@@ -1552,16 +1723,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (!mounted) return;
       final selected = await showChatChoiceSheet<int>(
         context,
-        title: 'Phân loại hội thoại',
+        title: 'Chuyển vào thư mục',
         options: [
           for (final category in [
-            <String, dynamic>{'id': 0, 'name': 'Chưa phân loại'},
+            <String, dynamic>{'id': 0, 'name': 'Không thuộc thư mục'},
             ...categories,
           ])
             ChatSheetChoice(
               value: (category['id'] as num).toInt(),
               label: category['name']?.toString() ?? '',
-              leading: const Icon(Icons.sell_outlined, color: socoBlue),
+              leading: const Icon(Icons.folder_outlined, color: socoBlue),
             ),
         ],
         selected: ((room['categoryId'] ?? 0) as num).toInt(),
@@ -1583,9 +1754,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           active!['categoryId'] = selected == 0 ? null : selected;
         }
       });
-      _show('Đã cập nhật phân loại hội thoại.');
+      if (_railCategoryId != null) unawaited(_loadFolderPage());
+      _show('Đã cập nhật thư mục hội thoại.');
     } catch (error) {
-      if (mounted) _show('Không cập nhật được phân loại: $error');
+      if (mounted) _show('Không cập nhật được thư mục: $error');
     }
   }
 
@@ -1614,7 +1786,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _chooseMuteDuration(Json room) async {
     final minutes = await showChatChoiceSheet<int>(
       context,
-      title: 'Tắt thông báo theo thời hạn',
+      title: 'Tắt thông báo',
       options: [
         for (final duration in {
           60: '1 giờ',
@@ -1627,10 +1799,18 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             label: duration.value,
             leading: const Icon(Icons.timer_outlined, color: socoBlue),
           ),
+        const ChatSheetChoice(
+          value: 0,
+          label: 'Vô thời hạn',
+          leading: Icon(Icons.notifications_off_outlined, color: socoBlue),
+        ),
       ],
     );
     if (mounted && minutes != null) {
-      await _toggleConversationNotifications(room, muteMinutes: minutes);
+      await _toggleConversationNotifications(
+        room,
+        muteMinutes: minutes == 0 ? null : minutes,
+      );
     }
   }
 
@@ -1677,18 +1857,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
               onTap: () {
                 Navigator.pop(sheetContext);
-                _toggleConversationNotifications(room);
+                if (room['muted'] == true) {
+                  _toggleConversationNotifications(room);
+                } else {
+                  _chooseMuteDuration(room);
+                }
               },
             ),
-            if (room['muted'] != true)
-              ListTile(
-                leading: const Icon(Icons.timer_outlined),
-                title: const Text('Tắt theo thời hạn'),
-                onTap: () {
-                  Navigator.pop(sheetContext);
-                  _chooseMuteDuration(room);
-                },
-              ),
             ListTile(
               leading: Icon(
                 hasUnread
@@ -1713,11 +1888,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               },
             ),
             ListTile(
-              leading: const Icon(Icons.sell_outlined),
-              title: const Text('Phân loại hội thoại'),
+              leading: const Icon(Icons.folder_outlined),
+              title: const Text('Chuyển vào thư mục'),
               onTap: () {
                 Navigator.pop(sheetContext);
-                _classifyConversation(room);
+                _moveConversationToFolder(room);
               },
             ),
           ],
@@ -2782,240 +2957,467 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
-  Future<void> _focusConversationSearch() async {
-    // Keep the group picker mounted while the shared avatar boundary expands.
-    if (pickerGroup != null && active == null && !railExpandedTarget) {
-      await _animateRail(true);
-    }
-    if (!mounted) return;
-    widget.onSearchRequested?.call();
-  }
-
   int? _railCategoryId;
-  String? _railCategoryName;
+  List<Json> _folderCategories = [];
+  int _folderRevision = 0;
+  int _folderPageRevision = 0;
+  int _folderOffset = 0;
+  bool _folderHasMore = false;
+  bool _folderLoading = false;
+  String _folderError = '';
+  Set<dynamic>? _folderIds;
 
-  Future<void> _chooseRailCategory() async {
+  int _inboxUnread = 0;
+
+  Widget _inboxBadge(
+    int unread,
+    bool muted, {
+    Key? key,
+    bool compact = false,
+    bool folderBadge = false,
+    bool railBadge = false,
+  }) => Container(
+    key: key,
+    constraints: BoxConstraints(
+      minWidth: compact ? 18 : 20,
+      minHeight: compact ? 18 : 20,
+    ),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    alignment: Alignment.center,
+    decoration: BoxDecoration(
+      color: folderBadge
+          ? const Color(0xFF73A5D9)
+          : muted
+          ? (railBadge ? const Color(0xFFBFC3C6) : socoMuted)
+          : socoBlue,
+      border: railBadge
+          ? Border.all(color: const Color(0xFFF6F6F6), width: 1.5)
+          : null,
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Text(
+      unread == 0
+          ? '•'
+          : compact && unread > 999
+          ? '999+'
+          : '$unread',
+      maxLines: 1,
+      style: TextStyle(
+        color: Colors.white,
+        fontSize: compact ? 11 : 13,
+        fontWeight: FontWeight.w600,
+        height: 1.15,
+      ),
+    ),
+  );
+
+  Future<void> _refreshFolders() async {
+    final revision = ++_folderRevision;
+    final api = widget.api;
     try {
-      final categories = objects(
-        await widget.api.request('GET', '/api/conversation-categories'),
+      final data = objects(
+        await api.request('GET', '/api/conversation-categories'),
       );
-      if (!mounted) return;
-      final selected = await showChatChoiceSheet<int>(
-        context,
-        title: 'Phân loại hội thoại',
-        options: [
-          const ChatSheetChoice(
-            value: -1,
-            label: 'Tất cả phân loại',
-            leading: Icon(Icons.sell_outlined, color: socoBlue),
-          ),
-          const ChatSheetChoice(
-            value: 0,
-            label: 'Chưa phân loại',
-            leading: Icon(Icons.label_off_outlined, color: socoBlue),
-          ),
-          for (final category in categories)
-            if (category['id'] is num)
-              ChatSheetChoice(
-                value: (category['id'] as num).toInt(),
-                label: category['name']?.toString() ?? '',
-                leading: const Icon(Icons.sell_outlined, color: socoBlue),
-              ),
-        ],
-        selected: _railCategoryId ?? -1,
-      );
-      if (!mounted || selected == null) return;
+      if (!mounted ||
+          !identical(api, widget.api) ||
+          revision != _folderRevision)
+        return;
       setState(() {
-        _railCategoryId = selected == -1 ? null : selected;
-        _railCategoryName = selected == -1
-            ? null
-            : selected == 0
-            ? 'Chưa phân loại'
-            : categories
-                  .where((item) => item['id'] == selected)
-                  .firstOrNull?['name']
-                  ?.toString();
+        _folderCategories = data;
+        if ((_railCategoryId ?? 0) > 0 &&
+            !data.any((c) => c['id'] == _railCategoryId)) {
+          _railCategoryId = null;
+
+          _folderIds = null;
+          _folderPageRevision++;
+          _folderLoading = false;
+          _folderError = '';
+        }
       });
-      if (pickerGroup != null && active == null && !railExpandedTarget) {
-        await _animateRail(true);
-      }
-    } catch (error) {
-      if (mounted) _show('Không tải được phân loại: $error');
+    } catch (_) {
+      /* Preserve last successful folders during a network outage. */
     }
   }
 
-  Widget _mobileRailMenu() {
-    bool expanded() => pickerGroup == null || railExpandedTarget;
-    PopupMenuItem<String> item(
-      String value,
-      String label,
-      IconData icon, {
-      bool selected = true,
-      bool chevron = false,
-    }) => PopupMenuItem<String>(
-      value: value,
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: Row(
-        children: [
-          Opacity(
-            opacity: selected ? 1 : 0,
-            child: Icon(icon, size: 18, color: const Color(0xFF3971DC)),
-          ),
-          const SizedBox(width: 11),
-          Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: Color(0xFF263B55),
+  Future<void> _loadFolderPage({bool more = false}) async {
+    final category = _railCategoryId;
+    if (category == null || (more && (_folderLoading || !_folderHasMore)))
+      return;
+    final revision = ++_folderPageRevision;
+    final api = widget.api;
+    final offset = more ? _folderOffset : 0;
+    setState(() {
+      _folderLoading = true;
+      _folderError = '';
+    });
+    try {
+      final page = objects(
+        await api.request(
+          'GET',
+          '/api/conversations?limit=25&category=$category&offset=$offset',
+        ),
+      );
+      if (!mounted ||
+          !identical(api, widget.api) ||
+          revision != _folderPageRevision ||
+          category != _railCategoryId)
+        return;
+      setState(() {
+        _folderOffset = offset + page.length;
+        _folderHasMore = page.length == 25;
+        _folderIds = {
+          ...(more ? _folderIds ?? <dynamic>{} : <dynamic>{}),
+          ...page.map((room) => room['id']),
+        };
+        final updated = {for (final room in page) room['id']: room};
+        conversations = [
+          for (final room in conversations) updated.remove(room['id']) ?? room,
+          ...updated.values,
+        ]..sort(compareConversationRows);
+      });
+    } catch (error) {
+      if (mounted && revision == _folderPageRevision)
+        setState(() => _folderError = 'Không tải được thư mục: $error');
+    } finally {
+      if (mounted && revision == _folderPageRevision)
+        setState(() => _folderLoading = false);
+    }
+  }
+
+  void _selectFolder(ChatListFilter filter, {int? category}) {
+    if (roomFilter == filter && _railCategoryId == category) return;
+    widget.onSearchScopeChanged?.call();
+    setState(() {
+      roomFilter = filter;
+      _railCategoryId = category;
+
+      _folderPageRevision++;
+      _folderIds = null;
+      _folderOffset = 0;
+      _folderLoading = false;
+      _folderHasMore = false;
+      _folderError = '';
+    });
+    if (avatarScrollController.hasClients) avatarScrollController.jumpTo(0);
+    if (category != null) unawaited(_loadFolderPage());
+  }
+
+  Future<void> _refreshFolderInbox() async {
+    await _refresh();
+    await _refreshFolders();
+    if (mounted && _railCategoryId != null) await _loadFolderPage();
+  }
+
+  Future<void> _manageFolders({bool createOnly = false}) async {
+    await _refreshFolders();
+    if (!mounted) return;
+    final choice = createOnly
+        ? -1
+        : await showChatChoiceSheet<int>(
+            context,
+            title: 'Thư mục hội thoại',
+            options: [
+              const ChatSheetChoice(
+                value: -1,
+                label: 'Tạo thư mục',
+                leading: Icon(Icons.add_rounded, color: socoBlue),
               ),
+              for (final category in _folderCategories)
+                ChatSheetChoice(
+                  value: (category['id'] as num).toInt(),
+                  label: category['name'].toString(),
+                  leading: const Icon(Icons.folder_outlined, color: socoBlue),
+                ),
+            ],
+          );
+    if (!mounted || choice == null) return;
+    final category = _folderCategories
+        .where((c) => c['id'] == choice)
+        .firstOrNull;
+    final controller = TextEditingController(
+      text: category?['name']?.toString() ?? '',
+    );
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(category == null ? 'Tạo thư mục' : 'Sửa thư mục'),
+        content: TextField(
+          controller: controller,
+          maxLength: 40,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'Tên thư mục'),
+        ),
+        actions: [
+          if (category != null)
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'delete'),
+              child: const Text('Xóa'),
             ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Hủy'),
           ),
-          if (chevron)
-            const Icon(
-              Icons.expand_more_rounded,
-              size: 17,
-              color: Color(0xFF536B90),
-            ),
+          TextButton(
+            onPressed: () {
+              if (controller.text.trim().isNotEmpty)
+                Navigator.pop(context, 'save');
+            },
+            child: const Text('Lưu'),
+          ),
         ],
       ),
     );
-    return PopupMenuButton<String>(
-      key: const ValueKey('mobile-chat-menu'),
-      tooltip: 'Menu hội thoại',
-      position: PopupMenuPosition.under,
-      offset: const Offset(4, 8),
-      padding: EdgeInsets.zero,
-      iconSize: 26,
-      icon: const Icon(Icons.menu_rounded, size: 26, color: Color(0xFF2B66E8)),
-      constraints: BoxConstraints.tightFor(
-        width: (MediaQuery.sizeOf(context).width - 24).clamp(0.0, 292.0),
-      ),
-      color: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      elevation: 8,
-      shadowColor: const Color(0x332B3152),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(15),
-        side: const BorderSide(color: Color(0xFFDCE5F4)),
-      ),
-      menuPadding: const EdgeInsets.all(8),
-      onSelected: (choice) {
-        switch (choice) {
-          case 'search':
-            unawaited(_focusConversationSearch());
-          case 'create':
-            unawaited(_newChat());
-          case 'toggle':
-            _toggleAvatarSplit();
-          case 'category':
-            unawaited(_chooseRailCategory());
-          case 'category-clear':
-            setState(() {
-              _railCategoryId = null;
-              _railCategoryName = null;
-            });
-          case 'all':
-          case 'unread':
-          case 'groups':
-            setState(() {
-              roomFilter = switch (choice) {
-                'unread' => ChatListFilter.unread,
-                'groups' => ChatListFilter.groups,
-                _ => ChatListFilter.all,
-              };
-            });
-            if (!expanded()) unawaited(_animateRail(true));
-        }
-      },
-      itemBuilder: (context) => [
-        const PopupMenuItem<String>(
-          enabled: false,
-          height: 34,
-          padding: EdgeInsets.symmetric(horizontal: 10),
-          child: Text(
-            'Tùy chọn hội thoại',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF70819A),
+    final name = controller.text.trim();
+    controller.dispose();
+    if (!mounted || result == null) return;
+    try {
+      if (result == 'delete') {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Xóa thư mục?'),
+            content: const Text('Các hội thoại vẫn được giữ lại.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Hủy'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Xóa'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || confirmed != true) return;
+        await widget.api.request(
+          'DELETE',
+          '/api/conversation-categories/$choice',
+        );
+      } else {
+        await widget.api.request(
+          category == null ? 'POST' : 'PUT',
+          category == null
+              ? '/api/conversation-categories'
+              : '/api/conversation-categories/$choice',
+          {'name': name, 'color': category?['color'] ?? 'blue'},
+        );
+      }
+      await _refreshFolderInbox();
+    } catch (error) {
+      if (mounted) _show('Không cập nhật được thư mục: $error');
+    }
+  }
+
+  List<({ChatListFilter filter, int? category, String name})> get _folderTabs =>
+      [
+        (
+          filter: ChatListFilter.all,
+          category: null,
+          name: tr(context, 'inbox.all'),
+        ),
+        (filter: ChatListFilter.unread, category: null, name: 'Chưa đọc'),
+        (filter: ChatListFilter.groups, category: null, name: 'Nhóm'),
+        for (final category in _folderCategories)
+          (
+            filter: ChatListFilter.all,
+            category: (category['id'] as num).toInt(),
+            name: category['name'].toString(),
+          ),
+      ];
+
+  void _swipeFolder(double velocity) {
+    if (_showTopicPickerHeader || velocity.abs() < 350) return;
+    final tabs = _folderTabs;
+    final current = tabs.indexWhere(
+      (tab) => tab.filter == roomFilter && tab.category == _railCategoryId,
+    );
+    final next = current + (velocity < 0 ? 1 : -1);
+    if (next < 0 || next >= tabs.length) return;
+    final tab = tabs[next];
+    _selectFolder(tab.filter, category: tab.category);
+  }
+
+  Widget _mobileFolderTabs() => Padding(
+    padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
+    child: Row(
+      children: [
+        Expanded(
+          child: Container(
+            height: 38,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: const Color(0xFFF0F1F3)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x14000000),
+                  blurRadius: 3,
+                  offset: Offset(0, 1),
+                ),
+              ],
+            ),
+            padding: const EdgeInsets.all(3),
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                for (final tab in _folderTabs)
+                  Builder(
+                    builder: (context) {
+                      final selected =
+                          tab.filter == roomFilter &&
+                          tab.category == _railCategoryId;
+                      final count =
+                          tab.category == null &&
+                              tab.filter == ChatListFilter.all
+                          ? _inboxUnread
+                          : filterConversations(
+                                  conversations,
+                                  filter: tab.filter,
+                                )
+                                .where(
+                                  (room) =>
+                                      (tab.category == null ||
+                                          ((room['categoryId'] as num?)
+                                                      ?.toInt() ??
+                                                  0) ==
+                                              tab.category) &&
+                                      (((room['unreadCount'] as num?)
+                                                      ?.toInt() ??
+                                                  0) >
+                                              0 ||
+                                          room['manualUnread'] == true),
+                                )
+                                .length;
+                      return Semantics(
+                        selected: selected,
+                        button: true,
+                        child: InkWell(
+                          key: ValueKey(
+                            'chat-folder-${tab.category ?? tab.filter.name}',
+                          ),
+                          borderRadius: BorderRadius.circular(20),
+                          onTap: () =>
+                              _selectFolder(tab.filter, category: tab.category),
+                          onLongPress: tab.category != null
+                              ? _manageFolders
+                              : null,
+                          child: AnimatedContainer(
+                            duration: MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 180),
+                            curve: Curves.easeOutCubic,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: selected
+                                  ? const Color(0xFFE8F0F7)
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  tab.name,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    color: selected
+                                        ? const Color(0xFF397FB8)
+                                        : const Color(0xFF74787D),
+                                    fontWeight: selected
+                                        ? FontWeight.w700
+                                        : FontWeight.w600,
+                                  ),
+                                ),
+                                if (count > 0) ...[
+                                  const SizedBox(width: 5),
+                                  _inboxBadge(
+                                    count,
+                                    false,
+                                    compact: true,
+                                    folderBadge: true,
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+              ],
             ),
           ),
         ),
-        item('search', 'Tìm hội thoại', Icons.search_rounded),
-        item(
-          'all',
-          'Tất cả',
-          Icons.check_rounded,
-          selected: roomFilter == ChatListFilter.all,
-        ),
-        item(
-          'unread',
-          'Chưa đọc',
-          Icons.check_rounded,
-          selected: roomFilter == ChatListFilter.unread,
-        ),
-        item(
-          'groups',
-          'Nhóm',
-          Icons.check_rounded,
-          selected: roomFilter == ChatListFilter.groups,
-        ),
-        item(
-          'category',
-          _railCategoryName ?? 'Phân loại',
-          Icons.sell_outlined,
-          chevron: true,
-        ),
-        if (_railCategoryId != null)
-          item('category-clear', 'Xóa lọc phân loại', Icons.close_rounded),
-        item('create', 'Tạo cuộc trò chuyện', Icons.add_comment_outlined),
-        if (pickerGroup != null && active == null)
-          item(
-            'toggle',
-            expanded() ? 'Thu gọn cột avatar' : 'Mở rộng cột avatar',
-            Icons.swap_horiz_rounded,
-          ),
       ],
-    );
-  }
+    ),
+  );
 
   Future<void> _reloadGroupChannels(int roomId) async {
     final epoch = widget.api.generation;
     final navigation = railNavigationGeneration;
     final data = await _requestChannels(roomId);
     if (!mounted ||
-        pickerGroup?['id'] != roomId ||
+        (pickerGroup?['id'] != roomId && active?['id'] != roomId) ||
         epoch != widget.api.generation ||
         navigation != railNavigationGeneration) {
       return;
     }
+    final topicRows = data
+        .where((item) => (item['id'] as num?)?.toInt() != 0)
+        .toList();
+    final hasTopics = topicRows.isNotEmpty;
+    final room = (active?['id'] == roomId ? active : pickerGroup)!;
+    final topicNames = topicRows
+        .map((item) => item['name'].toString())
+        .toList();
+    final updated = <String, dynamic>{
+      ...room,
+      'hasTopics': hasTopics,
+      'topicNames': topicNames,
+    };
+    if (data.isNotEmpty && data.every((item) => item['unreadCount'] is num)) {
+      updated['unreadCount'] = data.fold<int>(
+        0,
+        (sum, item) => sum + (item['unreadCount'] as num).toInt(),
+      );
+    }
+    final selectedRemoved =
+        active?['id'] == roomId &&
+        selectedChannelId != 0 &&
+        !topicRows.any((item) => item['id'] == selectedChannelId);
+    final hadPicker = pickerGroup?['id'] == roomId;
     setState(() {
-      generalChannel = data
-          .where((item) => (item['id'] as num?)?.toInt() == 0)
-          .firstOrNull;
-      channels = data
-          .where((item) => (item['id'] as num?)?.toInt() != 0)
+      generalChannel = hasTopics
+          ? data.where((item) => (item['id'] as num?)?.toInt() == 0).firstOrNull
+          : null;
+      channels = topicRows;
+      conversations = conversations
+          .map(
+            (item) => item['id'] == roomId
+                ? {
+                    ...item,
+                    'hasTopics': hasTopics,
+                    'topicNames': topicNames,
+                    if (updated.containsKey('unreadCount'))
+                      'unreadCount': updated['unreadCount'],
+                  }
+                : item,
+          )
           .toList();
-      if (data.isNotEmpty && data.every((item) => item['unreadCount'] is num)) {
-        final total = data.fold<int>(
-          0,
-          (sum, item) => sum + (item['unreadCount'] as num).toInt(),
-        );
-        conversations = conversations
-            .map(
-              (item) =>
-                  item['id'] == roomId ? {...item, 'unreadCount': total} : item,
-            )
-            .toList();
-        pickerGroup = {...pickerGroup!, 'unreadCount': total};
-        if (active?['id'] == roomId) {
-          active = {...active!, 'unreadCount': total};
-        }
-      }
+      pickerGroup = hasTopics ? updated : null;
+      if (active?['id'] == roomId) active = updated;
     });
+    if (!hasTopics || !hadPicker) {
+      railExpandedTarget = !hasTopics;
+      railSplitController.value = hasTopics ? 0 : 1;
+    }
+    if (selectedRemoved && mounted && active?['id'] == roomId) {
+      await _loadMessages(updated, channelId: 0);
+    }
   }
 
   Future<void> _editChannelField(Json room, Json channel, String field) async {
@@ -3127,6 +3529,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         '/api/conversations/$roomId/channels/$channelId',
       );
       if (!mounted) return;
+      _invalidateChannelWarm();
       _closeConversation();
       setState(() => selectedChannelId = 0);
       await _reloadGroupChannels(roomId);
@@ -3134,6 +3537,195 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     } catch (error) {
       _show('Không xóa được kênh: $error');
     }
+  }
+
+  bool _isGroupSurface(int roomId) =>
+      active?['id'] == roomId ||
+      (active == null && pickerGroup?['id'] == roomId);
+
+  Future<void> _loadTopicPermission(Json room) async {
+    final id = (room['id'] as num?)?.toInt();
+    final epoch = widget.api.generation;
+    if (id == null ||
+        (_topicPermissionRoom == id && _topicPermissionEpoch == epoch))
+      return;
+    _topicPermissionRoom = id;
+    _topicPermissionEpoch = epoch;
+    _canCreateTopic = false;
+    try {
+      final members = objects(
+        await widget.api.request('GET', '/api/conversations/$id/members'),
+      );
+      if (!mounted ||
+          _topicPermissionRoom != id ||
+          epoch != widget.api.generation)
+        return;
+      setState(() {
+        _canCreateTopic = members.any(
+          (member) =>
+              member['id'] == widget.api.user['id'] &&
+              member['role'] == 'owner',
+        );
+      });
+    } catch (_) {
+      // Do not expose creation controls when ownership cannot be confirmed.
+    }
+  }
+
+  void _leaveTopicPicker() {
+    _cancelGroupSwitch();
+    railNavigationGeneration++;
+    _topicSearchFocus.unfocus();
+    setState(() {
+      pickerGroup = null;
+      channels = [];
+      generalChannel = null;
+      channelsLoading = false;
+      _topicSearchOpen = false;
+      channelSearchController.clear();
+    });
+    railExpandedTarget = true;
+    railSplitController.value = 1;
+  }
+
+  Widget _topicGroupHeader(Json room) {
+    final canCreate =
+        _topicPermissionRoom == room['id'] &&
+        _topicPermissionEpoch == widget.api.generation &&
+        _canCreateTopic;
+    return Material(
+      color: Colors.white,
+      child: Container(
+        height: 55,
+        decoration: const BoxDecoration(
+          border: Border(bottom: BorderSide(color: Color(0xFFE8E8E8))),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(
+          children: [
+            IconButton(
+              key: const ValueKey('topic-group-back'),
+              tooltip: tr(context, 'inbox.topicBack'),
+              style: IconButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                foregroundColor: socoText,
+              ),
+              onPressed: () {
+                if (_topicSearchOpen) {
+                  _topicSearchFocus.unfocus();
+                  setState(() {
+                    _topicSearchOpen = false;
+                    channelSearchController.clear();
+                  });
+                } else {
+                  _leaveTopicPicker();
+                }
+              },
+              icon: const Icon(Icons.arrow_back_rounded, size: 23),
+            ),
+            if (_topicSearchOpen)
+              Expanded(
+                child: MobileHeaderSearchField(
+                  inputKey: const ValueKey('mobile-channel-search'),
+                  controller: channelSearchController,
+                  focusNode: _topicSearchFocus,
+                  onChanged: (_) => setState(() {}),
+                ),
+              )
+            else ...[
+              ConversationAvatarView(
+                room: room,
+                size: 40,
+                fetchProfileImage: !widget.api.isDemo,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: InkWell(
+                  onTap: () => _openGroupSettings(room),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        room['name']?.toString() ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: socoText,
+                        ),
+                      ),
+                      Text(
+                        "${room['memberCount'] ?? 0} ${tr(context, 'inbox.topicMembers')}",
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13, color: socoMuted),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              MobileSearchAction(
+                key: const ValueKey('channel-search-open'),
+                onPressed: () {
+                  setState(() => _topicSearchOpen = true);
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (mounted && _topicSearchOpen)
+                      _topicSearchFocus.requestFocus();
+                  });
+                },
+              ),
+              MobileHeaderMenu(
+                key: const ValueKey('topic-group-menu'),
+                tooltip: tr(context, 'inbox.topicMenu'),
+                title: tr(context, 'inbox.topicMenu'),
+                onSelected: (action) {
+                  if (action == 'general') _openChannel(0);
+                  if (action == 'create' && canCreate)
+                    _createGroupChannel(room);
+                  if (action == 'settings') _openGroupSettings(room);
+                },
+                items: [
+                  MobileHeaderMenuItem(
+                    'general',
+                    tr(context, 'inbox.topicOpenGeneral'),
+                    Icons.forum_outlined,
+                  ),
+                  if (canCreate)
+                    MobileHeaderMenuItem(
+                      'create',
+                      tr(context, 'inbox.topicCreate'),
+                      Icons.add_rounded,
+                    ),
+                  MobileHeaderMenuItem(
+                    'settings',
+                    tr(context, 'inbox.topicSettings'),
+                    Icons.settings_outlined,
+                  ),
+                ],
+              ),
+            ],
+            if (_topicSearchOpen)
+              IconButton(
+                key: const ValueKey('channel-search-close'),
+                tooltip: tr(context, 'common.close'),
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.transparent,
+                ),
+                onPressed: () {
+                  _topicSearchFocus.unfocus();
+                  setState(() {
+                    _topicSearchOpen = false;
+                    channelSearchController.clear();
+                  });
+                },
+                icon: const Icon(Icons.close_rounded),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _createGroupChannel(Json room) async {
@@ -3183,7 +3775,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     name.dispose();
     topic.dispose();
-    if (details == null || !mounted || active?['id'] != roomId) return;
+    if (details == null || !mounted || !_isGroupSurface(roomId)) return;
     try {
       final created = object(
         await widget.api.request(
@@ -3193,10 +3785,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ),
       );
       final id = (created['id'] as num?)?.toInt();
+      _invalidateChannelWarm();
       await _reloadGroupChannels(roomId);
-      if (!mounted || active?['id'] != roomId) return;
+      if (!mounted || !_isGroupSurface(roomId)) return;
       if (id != null) {
-        await _loadMessages(room, channelId: id);
+        await _loadMessages({
+          ...room,
+          ...?(active ?? pickerGroup),
+          'hasTopics': true,
+        }, channelId: id);
       }
       _show('Đã tạo kênh hội thoại.');
     } catch (error) {
@@ -3659,7 +4256,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     searchDebounce?.cancel();
     messageController.dispose();
     messageFocus.dispose();
+    _topicSearchFocus.dispose();
     channelSearchController.dispose();
+    _messageSearchFocus.dispose();
     messageSearchController.dispose();
     scrollController.removeListener(_syncMessageScroll);
     scrollController.dispose();
@@ -3677,21 +4276,63 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _queueRealtime(next.value!);
       }
     });
-    final filtered = filterConversations(conversations, query: widget.query);
+    final topicPicker = _showTopicPickerHeader;
+    if (topicPicker != _reportedTopicPicker) {
+      _reportedTopicPicker = topicPicker;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            _reportedTopicPicker == topicPicker &&
+            _showTopicPickerHeader == topicPicker) {
+          widget.onTopicPickerChanged?.call(topicPicker);
+        }
+      });
+    }
+    if (topicPicker && active == null) {
+      final room = pickerGroup!;
+      if (_topicPermissionRoom != room['id'] ||
+          _topicPermissionEpoch != widget.api.generation) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && pickerGroup?['id'] == room['id'])
+            unawaited(_loadTopicPermission(room));
+        });
+      }
+    }
+    final filtered = filterConversations(
+      conversations,
+      query: topicPicker ? '' : widget.query,
+    );
     return LayoutBuilder(
       builder: (context, constraints) {
-        final split = constraints.maxWidth >= 760;
-        if (!split && active != null) return _conversationPane();
+        final split = constraints.maxWidth > 760;
         if (!split) {
           final width = constraints.maxWidth;
-          final compactRailWidth = width <= 350 ? 52.0 : 56.0;
-          return MobileAvatarChannelSplit(
-            animation: railSplitController,
-            width: width,
-            compactRailWidth: compactRailWidth,
-            showChannels: pickerGroup != null,
-            avatarRail: _mobileConversationRail(filtered),
-            channelPicker: pickerGroup != null ? _mobileChannelList() : null,
+          const compactRailWidth = 70.0;
+          return MobileSwipeBack(
+            onBack: _closeConversation,
+            conversationKey: active == null
+                ? null
+                : ValueKey('chat-${active!['id']}-$selectedChannelId'),
+            conversation: active == null ? null : _conversationPane(),
+            background: Column(
+              children: [
+                if (topicPicker)
+                  _topicGroupHeader(pickerGroup!)
+                else if (widget.mobileInboxHeaderBuilder != null)
+                  _mobileInboxHeaderSlot(),
+                Expanded(
+                  child: MobileAvatarChannelSplit(
+                    animation: railSplitController,
+                    width: width,
+                    compactRailWidth: compactRailWidth,
+                    showChannels: pickerGroup != null,
+                    avatarRail: _mobileConversationRail(filtered),
+                    channelPicker: pickerGroup != null
+                        ? _mobileChannelList()
+                        : null,
+                  ),
+                ),
+              ],
+            ),
           );
         }
         return Row(
@@ -3719,17 +4360,68 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  Widget _mobileInboxHeaderSlot() {
+    const height = 55.0;
+    final hidden = widget.mobileChromeHidden;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 540);
+    return AnimatedContainer(
+      key: const ValueKey('mobile-header-slot'),
+      duration: duration,
+      curve: Curves.easeInOutCubic,
+      height: hidden ? 0 : height,
+      child: ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.bottomCenter,
+          minHeight: height,
+          maxHeight: height,
+          child: IgnorePointer(
+            ignoring: hidden,
+            child: ExcludeSemantics(
+              excluding: hidden,
+              child: AnimatedOpacity(
+                duration: duration,
+                curve: Curves.easeInOutCubic,
+                opacity: hidden ? 0 : 1,
+                child: widget.mobileInboxHeaderBuilder!(
+                  pickerGroup != null && railExpandedTarget && active == null
+                      ? _toggleAvatarSplit
+                      : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   /// One-column mobile inbox: the same entry view shown by the PWA.
   /// Groups open the existing channel picker; direct contacts open their chat.
   Widget _mobileConversationRail(List<Json> filtered) {
-    final visible = filterConversations(filtered, filter: roomFilter)
-        .where(
-          (room) =>
-              _railCategoryId == null ||
-              ((room['categoryId'] as num?)?.toInt() ?? 0) == _railCategoryId,
-        )
-        .toList();
+    final compactRail = pickerGroup != null && !railExpandedTarget;
+    final folderFiltered = !compactRail && _railCategoryId != null;
+    final visible =
+        filterConversations(
+              filtered,
+              filter: compactRail ? ChatListFilter.all : roomFilter,
+            )
+            .where(
+              (room) =>
+                  compactRail ||
+                  _railCategoryId == null ||
+                  (((room['categoryId'] as num?)?.toInt() ?? 0) ==
+                          _railCategoryId &&
+                      (_folderIds == null || _folderIds!.contains(room['id']))),
+            )
+            .toList();
 
+    final hiddenFilters = compactRail || widget.mobileChromeHidden;
+    final visibleIndices = {
+      for (var i = 0; i < visible.length; i++)
+        'rail-room-${visible[i]['id']}': i,
+    };
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
         if (notification.depth == 0) {
@@ -3740,33 +4432,49 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: MobileReverseScrollRegion(
         onReverseScroll: widget.onMobileReverseScroll,
         child: Material(
-          color: Colors.white,
+          color: compactRail ? const Color(0xFFF6F6F6) : Colors.white,
           child: Column(
             children: [
-              SizedBox(
-                height: 58,
-                child: DecoratedBox(
-                  decoration: const BoxDecoration(
-                    color: Colors.white,
-                    border: Border(
-                      bottom: BorderSide(color: Color(0xFFE4EBF6)),
-                    ),
-                  ),
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: SizedBox(
-                        width: 36,
-                        height: 36,
-                        child: _mobileRailMenu(),
+              AnimatedContainer(
+                key: const ValueKey('mobile-filter-slot'),
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 540),
+                curve: Curves.easeInOutCubic,
+                height: hiddenFilters ? 0 : 46,
+                child: ClipRect(
+                  child: OverflowBox(
+                    alignment: Alignment.bottomCenter,
+                    minHeight: 46,
+                    maxHeight: 46,
+                    child: IgnorePointer(
+                      ignoring: hiddenFilters,
+                      child: ExcludeSemantics(
+                        excluding: hiddenFilters,
+                        child: AnimatedOpacity(
+                          duration: MediaQuery.disableAnimationsOf(context)
+                              ? Duration.zero
+                              : const Duration(milliseconds: 540),
+                          curve: Curves.easeInOutCubic,
+                          opacity: hiddenFilters ? 0 : 1,
+                          child: _mobileFolderTabs(),
+                        ),
                       ),
                     ),
                   ),
                 ),
               ),
+              if (!compactRail &&
+                  _folderError.isNotEmpty &&
+                  _railCategoryId != null)
+                TextButton(
+                  onPressed: () => _loadFolderPage(),
+                  child: Text(_folderError),
+                ),
               Expanded(
-                child: loading && conversations.isEmpty
+                child:
+                    (loading && conversations.isEmpty) ||
+                        (folderFiltered && _folderLoading && visible.isEmpty)
                     ? const Center(child: CircularProgressIndicator())
                     : error.isNotEmpty && conversations.isEmpty
                     ? EmptyState(
@@ -3778,229 +4486,361 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           child: const Text('Thử lại'),
                         ),
                       )
-                    : RefreshIndicator(
-                        onRefresh: _refresh,
-                        child: ListView.builder(
-                          key: const ValueKey('mobile-avatar-rail'),
-                          controller: avatarScrollController,
-                          // Clamp overscroll on both platforms: only the inbox
-                          // viewport moves, never its search header or bottom tabs.
-                          physics: const ClampingScrollPhysics(
-                            parent: AlwaysScrollableScrollPhysics(),
-                          ),
-                          // The floating footer overlays the list by 72px.
-                          // Reserve its clearance INSIDE the scroller, not as an
-                          // additional blank app-shell/footer strip.
-                          padding: const EdgeInsets.fromLTRB(5, 6, 5, 104),
-                          itemCount: visible.isEmpty
-                              ? 1
-                              : visible.length + (hasMoreConversations ? 1 : 0),
-                          itemBuilder: (context, index) {
-                            if (visible.isEmpty) {
-                              return const Padding(
-                                padding: EdgeInsets.only(top: 100),
-                                child: EmptyState(
-                                  icon: Icons.forum_outlined,
-                                  title: 'Không có hội thoại',
-                                  description: 'Thử tìm kiếm theo tên.',
-                                ),
-                              );
-                            }
-                            if (index >= visible.length) {
-                              return Center(
-                                child: TextButton(
-                                  onPressed: conversationLoadingMore
-                                      ? null
-                                      : _loadMoreConversations,
-                                  child: Text(
-                                    conversationLoadingMore
-                                        ? 'Đang tải thêm…'
-                                        : 'Tải thêm hội thoại',
+                    : GestureDetector(
+                        onHorizontalDragEnd: !_showTopicPickerHeader
+                            ? (details) =>
+                                  _swipeFolder(details.primaryVelocity ?? 0)
+                            : null,
+                        child: RefreshIndicator(
+                          onRefresh: _refreshFolderInbox,
+                          child: ListView.builder(
+                            key: const ValueKey('mobile-avatar-rail'),
+                            controller: avatarScrollController,
+                            // Clamp overscroll on both platforms: only the inbox
+                            // viewport moves, never its search header or bottom tabs.
+                            physics: const ClampingScrollPhysics(
+                              parent: AlwaysScrollableScrollPhysics(),
+                            ),
+                            // The floating footer overlays the list by 72px.
+                            // Reserve its clearance INSIDE the scroller, not as an
+                            // additional blank app-shell/footer strip.
+                            padding: const EdgeInsets.fromLTRB(0, 4, 0, 104),
+                            itemCount:
+                                (visible.isEmpty ? 1 : visible.length) +
+                                ((folderFiltered
+                                        ? _folderHasMore
+                                        : hasMoreConversations)
+                                    ? 1
+                                    : 0),
+                            findChildIndexCallback: (key) =>
+                                key is ValueKey<String>
+                                ? visibleIndices[key.value]
+                                : null,
+                            itemBuilder: (context, index) {
+                              if (visible.isEmpty && index == 0) {
+                                return const Padding(
+                                  padding: EdgeInsets.only(top: 100),
+                                  child: EmptyState(
+                                    icon: Icons.forum_outlined,
+                                    title: 'Không có hội thoại',
+                                    description: 'Thử tìm kiếm theo tên.',
                                   ),
-                                ),
-                              );
-                            }
-                            final room = visible[index];
-                            final unread =
-                                (room['unreadCount'] as num?)?.toInt() ?? 0;
-                            final pinned =
-                                room['pinnedAt']?.toString().isNotEmpty == true;
-                            final muted = room['muted'] == true;
-                            final selected =
-                                pickerGroup?['id'] == room['id'] ||
-                                active?['id'] == room['id'];
-                            return InkWell(
-                              key: ValueKey('rail-room-${room['id']}'),
-                              onTap: () => _openRoom(room),
-                              onLongPress: () => _roomActions(room),
-                              child: Container(
-                                decoration: BoxDecoration(
-                                  color: selected
-                                      ? const Color(0xFFEDF3FF)
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                  vertical: 4,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Stack(
-                                      clipBehavior: Clip.none,
-                                      children: [
-                                        ConversationAvatarView(
-                                          room: room,
-                                          size: 38,
-                                          fetchProfileImage: !widget.api.isDemo,
+                                );
+                              }
+                              if (index >= visible.length) {
+                                if (compactRail) {
+                                  return Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: SizedBox(
+                                      width: 70,
+                                      height: 48,
+                                      child: IconButton(
+                                        tooltip: 'Tải thêm hội thoại',
+                                        onPressed: conversationLoadingMore
+                                            ? null
+                                            : _loadMoreConversations,
+                                        icon: const Icon(
+                                          Icons.more_horiz_rounded,
                                         ),
-                                        if (unread > 0 ||
-                                            room['manualUnread'] == true)
-                                          Positioned(
-                                            left: -2,
-                                            top: -2,
-                                            child: Semantics(
-                                              label: unread > 0
-                                                  ? '$unread tin chưa đọc'
-                                                  : 'Đánh dấu chưa đọc',
-                                              child: Container(
-                                                key: ValueKey(
-                                                  'rail-unread-${room['id']}',
-                                                ),
-                                                constraints:
-                                                    const BoxConstraints(
-                                                      minWidth: 18,
+                                      ),
+                                    ),
+                                  );
+                                }
+                                return Center(
+                                  child: TextButton(
+                                    onPressed:
+                                        (folderFiltered
+                                            ? _folderLoading
+                                            : conversationLoadingMore)
+                                        ? null
+                                        : folderFiltered
+                                        ? () => _loadFolderPage(more: true)
+                                        : _loadMoreConversations,
+                                    child: Text(
+                                      (folderFiltered
+                                              ? _folderLoading
+                                              : conversationLoadingMore)
+                                          ? 'Đang tải thêm…'
+                                          : 'Tải thêm hội thoại',
+                                    ),
+                                  ),
+                                );
+                              }
+                              final room = visible[index];
+                              final unread =
+                                  (room['unreadCount'] as num?)?.toInt() ?? 0;
+                              final pinned =
+                                  room['pinnedAt']?.toString().isNotEmpty ==
+                                  true;
+                              final muted = room['muted'] == true;
+                              final selected =
+                                  pickerGroup?['id'] == room['id'] ||
+                                  active?['id'] == room['id'];
+                              final group = room['type'] == 'group';
+                              final hasTopics =
+                                  group && room['hasTopics'] == true;
+                              final general = tr(context, 'inbox.general');
+                              final legacyTopic =
+                                  room['lastMessageTopic']?.toString() ?? '';
+                              final names = room['topicNames'];
+                              final topics = [
+                                general,
+                                if (names is List)
+                                  ...names.whereType<String>().where(
+                                    (name) => name.trim().isNotEmpty,
+                                  )
+                                else if (legacyTopic.isNotEmpty &&
+                                    legacyTopic != general &&
+                                    legacyTopic != 'Thảo luận chung')
+                                  legacyTopic,
+                              ].join(', ');
+                              final sender =
+                                  room['lastMessageSenderId'] ==
+                                          widget.api.user['id'] &&
+                                      room['lastMessageSenderId'] != null
+                                  ? tr(context, 'inbox.you')
+                                  : room['lastMessageSender']?.toString() ?? '';
+                              final raw = room['lastMessage']?.toString() ?? '';
+                              final preview = raw.isNotEmpty
+                                  ? conversationMessagePreview(raw)
+                                  : tr(
+                                      context,
+                                      group ? 'inbox.group' : 'inbox.start',
+                                    );
+                              final showBadge =
+                                  unread > 0 || room['manualUnread'] == true;
+                              // One full-width row in both split states. The shared
+                              // viewport clips it without changing its height or avatar.
+                              return InkWell(
+                                key: ValueKey('rail-room-${room['id']}'),
+                                onTap: () => _openRoom(room),
+                                onLongPress: () => _roomActions(room),
+                                child: Container(
+                                  constraints: BoxConstraints(
+                                    minHeight: hasTopics ? 84 : 70,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? socoSoftBlue
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 8,
+                                  ),
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.center,
+                                    children: [
+                                      SizedBox(
+                                        width: 50,
+                                        height: 50,
+                                        child: Stack(
+                                          clipBehavior: Clip.none,
+                                          alignment: Alignment.center,
+                                          children: [
+                                            ConversationAvatarView(
+                                              room: room,
+                                              size: 50,
+                                              fetchProfileImage:
+                                                  !widget.api.isDemo,
+                                            ),
+                                            if (showBadge)
+                                              Positioned(
+                                                right: -6,
+                                                bottom: -3,
+                                                child: IgnorePointer(
+                                                  child: AnimatedOpacity(
+                                                    duration:
+                                                        MediaQuery.disableAnimationsOf(
+                                                          context,
+                                                        )
+                                                        ? Duration.zero
+                                                        : const Duration(
+                                                            milliseconds: 120,
+                                                          ),
+                                                    opacity: compactRail
+                                                        ? 1
+                                                        : 0,
+                                                    child: _inboxBadge(
+                                                      unread,
+                                                      muted,
+                                                      railBadge: true,
                                                     ),
-                                                height: 18,
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 3,
-                                                    ),
-                                                alignment: Alignment.center,
-                                                decoration: BoxDecoration(
-                                                  color: socoBlue,
-                                                  borderRadius:
-                                                      BorderRadius.circular(10),
-                                                  border: Border.all(
-                                                    color: Colors.white,
-                                                    width: 1.5,
-                                                  ),
-                                                ),
-                                                child: Text(
-                                                  unread > 99
-                                                      ? '99+'
-                                                      : unread == 0
-                                                      ? '•'
-                                                      : '$unread',
-                                                  style: const TextStyle(
-                                                    color: Colors.white,
-                                                    fontSize: 9,
-                                                    fontWeight: FontWeight.w800,
-                                                    height: 1,
                                                   ),
                                                 ),
                                               ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(width: 11),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Row(
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 12),
+                                      Expanded(
+                                        child: ExcludeSemantics(
+                                          excluding: compactRail,
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              if (pinned) ...[
-                                                const Icon(
-                                                  Icons.push_pin_rounded,
-                                                  size: 13,
-                                                  color: socoBlue,
-                                                ),
-                                                const SizedBox(width: 3),
-                                              ],
-                                              Expanded(
-                                                child: Text(
-                                                  room['name']?.toString() ??
-                                                      '',
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: const TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight: FontWeight.w800,
-                                                    color: Color(0xFF253650),
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Row(
+                                                      children: [
+                                                        Flexible(
+                                                          child: Text(
+                                                            room['name']
+                                                                    ?.toString() ??
+                                                                '',
+                                                            maxLines: 1,
+                                                            overflow:
+                                                                TextOverflow
+                                                                    .ellipsis,
+                                                            style: TextStyle(
+                                                              fontSize: 16,
+                                                              height: 1.25,
+                                                              fontWeight:
+                                                                  unread > 0
+                                                                  ? FontWeight
+                                                                        .w700
+                                                                  : FontWeight
+                                                                        .w600,
+                                                              color: socoText,
+                                                            ),
+                                                          ),
+                                                        ),
+                                                        if (muted) ...[
+                                                          const SizedBox(
+                                                            width: 4,
+                                                          ),
+                                                          const Icon(
+                                                            Icons
+                                                                .notifications_off_outlined,
+                                                            size: 14,
+                                                            color: socoMuted,
+                                                          ),
+                                                        ],
+                                                        if (pinned) ...[
+                                                          const SizedBox(
+                                                            width: 3,
+                                                          ),
+                                                          const Icon(
+                                                            Icons
+                                                                .push_pin_rounded,
+                                                            size: 13,
+                                                            color: socoMuted,
+                                                          ),
+                                                        ],
+                                                      ],
+                                                    ),
                                                   ),
+                                                  const SizedBox(width: 8),
+                                                  Text(
+                                                    conversationPreviewTime(
+                                                      room['lastMessageAt'],
+                                                      locale:
+                                                          UiTranslations.localeOf(
+                                                            context,
+                                                          ),
+                                                    ),
+                                                    maxLines: 1,
+                                                    style: const TextStyle(
+                                                      color: socoMuted,
+                                                      fontSize: 12,
+                                                      height: 1.2,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                              const SizedBox(height: 4),
+                                              if (hasTopics) ...[
+                                                Row(
+                                                  children: [
+                                                    const Icon(
+                                                      Icons.tag_rounded,
+                                                      size: 15,
+                                                      color: socoMuted,
+                                                    ),
+                                                    const SizedBox(width: 4),
+                                                    Expanded(
+                                                      child: Text(
+                                                        topics,
+                                                        key: ValueKey(
+                                                          'rail-topic-${room['id']}',
+                                                        ),
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: const TextStyle(
+                                                          fontSize: 14,
+                                                          height: 1.2,
+                                                          color: socoMuted,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ],
                                                 ),
+                                                const SizedBox(height: 4),
+                                              ],
+                                              Row(
+                                                children: [
+                                                  Expanded(
+                                                    child: Text.rich(
+                                                      TextSpan(
+                                                        style: const TextStyle(
+                                                          fontSize: 15,
+                                                          height: 1.25,
+                                                          color: socoMuted,
+                                                        ),
+                                                        children: [
+                                                          if (sender
+                                                                  .isNotEmpty &&
+                                                              raw.isNotEmpty)
+                                                            TextSpan(
+                                                              text: '$sender: ',
+                                                              style: const TextStyle(
+                                                                color: socoText,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w600,
+                                                              ),
+                                                            ),
+                                                          TextSpan(
+                                                            text: preview,
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      key: ValueKey(
+                                                        'rail-preview-${room['id']}',
+                                                      ),
+                                                      maxLines: 1,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                    ),
+                                                  ),
+                                                  if (showBadge) ...[
+                                                    const SizedBox(width: 6),
+                                                    _inboxBadge(
+                                                      unread,
+                                                      muted,
+                                                      key: ValueKey(
+                                                        'rail-unread-${room['id']}',
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ],
                                               ),
                                             ],
                                           ),
-                                          const SizedBox(height: 3),
-                                          Text(
-                                            room['lastMessage']
-                                                        ?.toString()
-                                                        .isNotEmpty ==
-                                                    true
-                                                ? conversationMessagePreview(
-                                                    room['lastMessage']
-                                                        .toString(),
-                                                  )
-                                                : room['type'] == 'group'
-                                                ? 'Nhóm hội thoại'
-                                                : 'Bắt đầu trò chuyện',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              color: unread > 0
-                                                  ? socoText
-                                                  : const Color(0xFF8494B0),
-                                              fontWeight: unread > 0
-                                                  ? FontWeight.w600
-                                                  : FontWeight.w400,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Text(
-                                          displayTime(room['lastMessageAt']),
-                                          style: const TextStyle(
-                                            color: Color(0xFF8A9AB5),
-                                            fontSize: 10,
-                                          ),
                                         ),
-                                        if (room['categoryId'] != null ||
-                                            muted) ...[
-                                          const SizedBox(height: 6),
-                                          Icon(
-                                            muted
-                                                ? Icons
-                                                      .notifications_off_outlined
-                                                : Icons.sell_rounded,
-                                            size: 16,
-                                            color: muted
-                                                ? socoMuted
-                                                : const Color(0xFF9F3D21),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                    const SizedBox(width: 5),
-                                  ],
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            );
-                          },
+                              );
+                            },
+                          ),
                         ),
                       ),
               ),
@@ -4023,6 +4863,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       child: MobileChannelPicker(
         key: ValueKey(pickerGroup!['id']),
         group: pickerGroup!,
+        currentUserId: (widget.api.user['id'] as num?)?.toInt(),
         channels: channels,
         generalChannel: generalChannel,
         searchController: channelSearchController,
@@ -4030,6 +4871,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         selectedId: selectedChannelId,
         onSearchChanged: () => setState(() {}),
         onSelect: _openChannel,
+        canCreate:
+            _topicPermissionRoom == pickerGroup?['id'] &&
+            _topicPermissionEpoch == widget.api.generation &&
+            _canCreateTopic,
+        onCreate: () {
+          final group = pickerGroup;
+          if (group != null) unawaited(_createGroupChannel(group));
+        },
       ),
     ),
   );
@@ -4097,6 +4946,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   itemCount: filtered.length,
                   itemBuilder: (context, index) {
                     final room = filtered[index];
+                    final sender =
+                        room['lastMessageSenderId'] != null &&
+                            room['lastMessageSenderId'] == widget.api.user['id']
+                        ? tr(context, 'inbox.you')
+                        : room['lastMessageSender']?.toString() ?? '';
                     final selected = active?['id'] == room['id'];
                     final unread = (room['unreadCount'] as num?)?.toInt() ?? 0;
                     return Padding(
@@ -4168,8 +5022,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                   ),
                                                 ),
                                                 Text(
-                                                  displayTime(
+                                                  conversationPreviewTime(
                                                     room['lastMessageAt'],
+                                                    locale:
+                                                        UiTranslations.localeOf(
+                                                          context,
+                                                        ),
                                                   ),
                                                   style: Theme.of(
                                                     context,
@@ -4186,10 +5044,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                 ?.toString()
                                                                 .isNotEmpty ==
                                                             true
-                                                        ? conversationMessagePreview(
-                                                            room['lastMessage']
-                                                                .toString(),
-                                                          )
+                                                        ? '${sender.isNotEmpty ? '$sender: ' : ''}${conversationMessagePreview(room['lastMessage'].toString())}'
                                                         : room['type'] ==
                                                               'group'
                                                         ? '${room['memberCount']} thành viên'
@@ -4451,34 +5306,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ),
       child: Column(
         children: [
-          SizedBox(
-            height: 40,
-            child: TextField(
-              key: const ValueKey('conversation-message-search'),
-              controller: messageSearchController,
-              autofocus: true,
-              onChanged: (_) {
-                setState(() {});
-                _scheduleMessageSearch();
-              },
-              decoration: InputDecoration(
-                hintText: 'Tìm trong hội thoại',
-                prefixIcon: const Icon(Icons.search_rounded, size: 19),
-                suffixIcon: messageSearchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Xóa từ khóa',
-                        onPressed: () {
-                          setState(messageSearchController.clear);
-                          _scheduleMessageSearch();
-                        },
-                        icon: const Icon(Icons.close_rounded, size: 18),
-                      ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 7),
-              ),
-            ),
-          ),
-          const SizedBox(height: 7),
           Row(
             children: [
               const Icon(
@@ -4599,7 +5426,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ? null
         : channels.where((item) => item['id'] == selectedChannelId).firstOrNull;
     final activeChannel = selectedChannelId == 0
-        ? 'Thảo luận chung'
+        ? (room['hasTopics'] == true
+              ? tr(context, 'inbox.general')
+              : room['name']?.toString() ?? '')
         : selectedChannel?['name']?.toString() ?? 'Kênh';
     final channelTopic =
         selectedChannel?['description']?.toString().trim() ?? '';
@@ -4631,146 +5460,181 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ),
                   ],
                 ),
-                child: Row(
-                  children: [
-                    if (compact)
-                      IconButton(
-                        tooltip: 'Quay lại',
-                        style: IconButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          minimumSize: const Size(24, 34),
-                          maximumSize: const Size(24, 34),
-                          padding: EdgeInsets.zero,
-                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                          visualDensity: VisualDensity.standard,
-                        ),
-                        onPressed: _closeConversation,
-                        icon: const Icon(
-                          Icons.arrow_back_ios_new_rounded,
-                          size: 20,
-                        ),
-                      ),
-                    if (compact) const SizedBox(width: 4),
-                    room['type'] == 'group' && selectedChannelId != 0
-                        ? UserAvatar(
-                            name: activeChannel,
-                            imageUrl: selectedChannel?['avatarUrl']?.toString(),
-                            size: compact ? 36 : 42,
-                            group: true,
-                            fetchProfileImage: false,
-                          )
-                        : ConversationAvatarView(
-                            room: room,
-                            size: compact ? 36 : 42,
-                            fetchProfileImage: !widget.api.isDemo,
-                          ),
-                    SizedBox(width: compact ? 4 : 11),
-                    Expanded(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
+                child: searchingMessages
+                    ? Row(
                         children: [
-                          Text(
-                            room['type'] == 'group'
-                                ? activeChannel
-                                : room['name']?.toString() ?? '',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: socoNavy,
-                              fontSize: compact ? 13 : 16,
-                              height: compact ? 20 / 13 : null,
-                              fontWeight: FontWeight.w700,
+                          MobileSearchAction(
+                            back: true,
+                            onPressed: () {
+                              setState(() {
+                                searchingMessages = false;
+                                messageSearchController.clear();
+                                searchSenderId = null;
+                                searchDates = null;
+                              });
+                              _scheduleMessageSearch();
+                            },
+                          ),
+                          Expanded(
+                            child: MobileHeaderSearchField(
+                              inputKey: const ValueKey(
+                                'conversation-message-search',
+                              ),
+                              controller: messageSearchController,
+                              focusNode: _messageSearchFocus,
+                              onChanged: (_) {
+                                setState(() {});
+                                _scheduleMessageSearch();
+                              },
                             ),
                           ),
-                          Text(
-                            room['type'] == 'group'
-                                ? groupSubtitle
-                                : room['online'] == true
-                                ? '● Đang hoạt động'
-                                : 'Chat riêng',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall
-                                ?.copyWith(
-                                  fontSize: compact ? 10 : null,
-                                  height: compact ? 1.6 : null,
+                        ],
+                      )
+                    : Row(
+                        children: [
+                          if (compact)
+                            IconButton(
+                              tooltip: 'Quay lại',
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.transparent,
+                                minimumSize: const Size(24, 34),
+                                maximumSize: const Size(24, 34),
+                                padding: EdgeInsets.zero,
+                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                visualDensity: VisualDensity.standard,
+                              ),
+                              onPressed: _closeConversation,
+                              icon: const Icon(
+                                Icons.arrow_back_ios_new_rounded,
+                                size: 20,
+                              ),
+                            ),
+                          if (compact) const SizedBox(width: 4),
+                          room['type'] == 'group' && selectedChannelId != 0
+                              ? UserAvatar(
+                                  name: activeChannel,
+                                  imageUrl: selectedChannel?['avatarUrl']
+                                      ?.toString(),
+                                  size: compact ? 36 : 42,
+                                  group: true,
+                                  fetchProfileImage: false,
+                                )
+                              : ConversationAvatarView(
+                                  room: room,
+                                  size: compact ? 36 : 42,
+                                  fetchProfileImage: !widget.api.isDemo,
                                 ),
+                          SizedBox(width: compact ? 4 : 11),
+                          Expanded(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  room['type'] == 'group'
+                                      ? activeChannel
+                                      : room['name']?.toString() ?? '',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: socoNavy,
+                                    fontSize: compact ? 13 : 16,
+                                    height: compact ? 20 / 13 : null,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                Text(
+                                  room['type'] == 'group'
+                                      ? groupSubtitle
+                                      : room['online'] == true
+                                      ? '● Đang hoạt động'
+                                      : 'Chat riêng',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        fontSize: compact ? 10 : null,
+                                        height: compact ? 1.6 : null,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          _chatAction(
+                            tooltip: 'Gọi thoại',
+                            compact: compact,
+                            veryNarrow: veryNarrow,
+                            onPressed: () => showCallSurface(
+                              context,
+                              api: widget.api,
+                              conversation: room,
+                              video: false,
+                            ),
+                            icon: Icons.call_outlined,
+                          ),
+                          SizedBox(width: actionGap),
+                          _chatAction(
+                            tooltip: 'Gọi video',
+                            compact: compact,
+                            veryNarrow: veryNarrow,
+                            onPressed: () => showCallSurface(
+                              context,
+                              api: widget.api,
+                              conversation: room,
+                              video: true,
+                            ),
+                            icon: Icons.videocam_outlined,
+                          ),
+                          SizedBox(width: actionGap),
+                          _chatAction(
+                            tooltip: searchingMessages
+                                ? 'Đóng tìm kiếm'
+                                : 'Tìm tin nhắn',
+                            compact: compact,
+                            veryNarrow: veryNarrow,
+                            onPressed: () {
+                              setState(() {
+                                searchingMessages = !searchingMessages;
+                                if (!searchingMessages) {
+                                  messageSearchController.clear();
+                                  searchSenderId = null;
+                                  searchDates = null;
+                                }
+                              });
+                              _scheduleMessageSearch();
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (mounted && searchingMessages)
+                                  _messageSearchFocus.requestFocus();
+                              });
+                            },
+                            icon: searchingMessages
+                                ? Icons.close_rounded
+                                : Icons.search_rounded,
+                          ),
+                          SizedBox(width: actionGap),
+                          _chatAction(
+                            key: const ValueKey('chat-translation-action'),
+                            tooltip: 'Cài đặt dịch AI',
+                            compact: compact,
+                            veryNarrow: veryNarrow,
+                            onPressed: _showTranslationSettings,
+                            icon: Icons.translate_rounded,
+                          ),
+                          SizedBox(width: actionGap),
+                          _chatAction(
+                            key: const ValueKey('chat-more-actions'),
+                            tooltip: room['type'] == 'group'
+                                ? selectedChannelId == 0
+                                      ? 'Thông tin nhóm'
+                                      : 'Thông tin kênh'
+                                : 'Thông tin hội thoại',
+                            compact: compact,
+                            veryNarrow: veryNarrow,
+                            onPressed: () => _showConversationInformation(room),
+                            icon: Icons.more_horiz_rounded,
                           ),
                         ],
                       ),
-                    ),
-                    _chatAction(
-                      tooltip: 'Gọi thoại',
-                      compact: compact,
-                      veryNarrow: veryNarrow,
-                      onPressed: () => showCallSurface(
-                        context,
-                        api: widget.api,
-                        conversation: room,
-                        video: false,
-                      ),
-                      icon: Icons.call_outlined,
-                    ),
-                    SizedBox(width: actionGap),
-                    _chatAction(
-                      tooltip: 'Gọi video',
-                      compact: compact,
-                      veryNarrow: veryNarrow,
-                      onPressed: () => showCallSurface(
-                        context,
-                        api: widget.api,
-                        conversation: room,
-                        video: true,
-                      ),
-                      icon: Icons.videocam_outlined,
-                    ),
-                    SizedBox(width: actionGap),
-                    _chatAction(
-                      tooltip: searchingMessages
-                          ? 'Đóng tìm kiếm'
-                          : 'Tìm tin nhắn',
-                      compact: compact,
-                      veryNarrow: veryNarrow,
-                      onPressed: () {
-                        setState(() {
-                          searchingMessages = !searchingMessages;
-                          if (!searchingMessages) {
-                            messageSearchController.clear();
-                            searchSenderId = null;
-                            searchDates = null;
-                          }
-                        });
-                        _scheduleMessageSearch();
-                      },
-                      icon: searchingMessages
-                          ? Icons.close_rounded
-                          : Icons.search_rounded,
-                    ),
-                    SizedBox(width: actionGap),
-                    _chatAction(
-                      key: const ValueKey('chat-translation-action'),
-                      tooltip: 'Cài đặt dịch AI',
-                      compact: compact,
-                      veryNarrow: veryNarrow,
-                      onPressed: _showTranslationSettings,
-                      icon: Icons.translate_rounded,
-                    ),
-                    SizedBox(width: actionGap),
-                    _chatAction(
-                      key: const ValueKey('chat-more-actions'),
-                      tooltip: room['type'] == 'group'
-                          ? selectedChannelId == 0
-                                ? 'Thông tin nhóm'
-                                : 'Thông tin kênh'
-                          : 'Thông tin hội thoại',
-                      compact: compact,
-                      veryNarrow: veryNarrow,
-                      onPressed: () => _showConversationInformation(room),
-                      icon: Icons.more_horiz_rounded,
-                    ),
-                  ],
-                ),
               ),
               if (room['type'] == 'direct') _friendBar(),
               if (searchingMessages) _messageSearchPanel(),
@@ -5006,11 +5870,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   ),
                   controller: scrollController,
                   center: unreadCenterKey,
+                  physics: const ClampingScrollPhysics(),
                   slivers: [
                     SliverPadding(
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       sliver: SliverList.builder(
                         itemCount: anchor + 1,
+                        findChildIndexCallback: (key) {
+                          final index = key is ValueKey
+                              ? indices[key.value]
+                              : null;
+                          return index != null && index < anchor
+                              ? anchor - 1 - index
+                              : null;
+                        },
                         itemBuilder: (_, i) => i == anchor
                             ? _olderControl()
                             : row(rows[anchor - 1 - i]),
@@ -5022,6 +5895,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       sliver: SliverList.builder(
                         itemCount:
                             rows.length - anchor + (tail.isNotEmpty ? 1 : 0),
+                        findChildIndexCallback: (key) {
+                          final index = key is ValueKey
+                              ? indices[key.value]
+                              : null;
+                          return index != null && index >= anchor
+                              ? index - anchor
+                              : null;
+                        },
                         itemBuilder: (_, i) => i == rows.length - anchor
                             ? tailEvents()
                             : row(rows[anchor + i], marker: i == 0),
@@ -5035,6 +5916,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   ),
                   controller: scrollController,
                   reverse: true,
+                  physics: const ClampingScrollPhysics(),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 14,
                     vertical: 16,
@@ -5049,7 +5931,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   },
                   findChildIndexCallback: (key) {
                     if (key is! ValueKey) return null;
-                    final index = rows.indexWhere((m) => m['id'] == key.value);
+                    final index = indices[key.value] ?? -1;
                     return index < 0
                         ? null
                         : rows.length - 1 - index + (tail.isNotEmpty ? 1 : 0);

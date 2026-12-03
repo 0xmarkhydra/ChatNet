@@ -68,7 +68,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool loadingCommunities = false;
   bool moreCommunities = false;
   List<Json> communities = [];
-  String communitySearch = '';
   String communityError = '';
   bool morePosts = false;
   bool moreSaved = false;
@@ -90,7 +89,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   List<Json> _searchResults = [];
   bool _searching = false, _searchMore = false;
   String _searchError = '';
-  bool get _searchActive => widget.query.trim().isNotEmpty;
+  bool get _searchActive =>
+      !widget.showCommunities && widget.query.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -108,7 +108,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   @override
   void didUpdateWidget(covariant FeedScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.query != oldWidget.query) {
+    if (widget.query != oldWidget.query ||
+        widget.showCommunities != oldWidget.showCommunities) {
       _autoPageBlocked = false;
       _schedulePostSearch();
     }
@@ -195,7 +196,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _communitiesPanel() {
-    final query = communitySearch.trim().toLowerCase();
+    final query = widget.query.trim().toLowerCase();
     final visible =
         communities
             .where(
@@ -249,14 +250,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             style: TextStyle(fontSize: 13, color: socoMuted),
           ),
           const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('feed-communities-search'),
-            onChanged: (text) => setState(() => communitySearch = text),
-            decoration: const InputDecoration(
-              hintText: 'Tìm cộng đồng...',
-              prefixIcon: Icon(Icons.search_rounded),
-            ),
-          ),
           if (loadingCommunities) const LinearProgressIndicator(),
           if (communityError.isNotEmpty)
             Padding(
@@ -2191,14 +2184,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               maxLines: 4,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            if (objects(original['attachments']).isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 7),
-                                child: Text(
-                                  'Bài viết có tệp phương tiện',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
+                            if (objects(
+                              original['attachments'],
+                            ).isNotEmpty) ...[
+                              const SizedBox(height: 7),
+                              FeedPostMedia(items: objects(original['attachments'])),
+                            ],
                           ],
                         ),
                       ),

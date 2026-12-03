@@ -1,7 +1,7 @@
 export default {
   "search.recent": "최근 검색",
   "search.resultType": "결과 유형",
-  "search.searchSocco": "SocCo에서 검색",
+  "search.searchSocco": "Sovo에서 검색",
   "search.openSearch": "검색 열기",
   "search.allPlaceholder": "사람, 게시물, 커뮤니티, 상품 검색…",
   "search.saved": "검색이 저장되었습니다",

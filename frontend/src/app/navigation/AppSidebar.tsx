@@ -107,7 +107,7 @@ export default function AppSidebar({
     <aside className="app-sidebar" aria-label={t("nav.sidebar")}>
       <div className="app-sidebar-brand">
         <span className="app-sidebar-logo"><img src="/soco-mark.svg" alt="" width="40" height="40" /></span>
-        <span className="app-sidebar-brand-copy"><strong>SocCo</strong><small>{t("nav.community")}</small></span>
+        <span className="app-sidebar-brand-copy"><strong>Sovo</strong><small>{t("nav.community")}</small></span>
       </div>
       <nav className="app-sidebar-nav" aria-label={t("nav.sections")} ref={navRef}>
         <span ref={pillRef} className="sidebar-liquid-pill" aria-hidden="true" />

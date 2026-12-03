@@ -25,7 +25,7 @@ export function createOpenMentionPost({
   async function openMentionPost(mention: PostMentionNotification) {
     if (!isCurrentMentionVisit()) return;
     try {
-      const response = await apiFetch(`/api/posts/${mention.postId}`, { cache: "no-store" });
+      const response = await apiFetch(`/api/posts/${mention.postId}?comments=preview`, { cache: "no-store" });
       if (!response.ok) throw new Error(response.status === 404
         ? "Bài viết không tồn tại hoặc bạn không còn quyền xem."
         : "Không mở được bài viết.");

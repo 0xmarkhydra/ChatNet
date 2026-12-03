@@ -95,7 +95,7 @@ class _CallSurfaceState extends State<_CallSurface> {
                       ),
                       const SizedBox(width: 8),
                       const Text(
-                        'SocCO SECURE CALL',
+                        'Sovo SECURE CALL',
                         style: TextStyle(
                           color: Colors.white70,
                           fontSize: 12,

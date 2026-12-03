@@ -77,7 +77,7 @@ try {
           && response.request().method() === 'GET' && response.ok()),
         page.goto(origin + '/feed', { waitUntil: 'domcontentloaded' }),
       ])
-      await page.waitForFunction(prefix => document.title.startsWith(prefix), expected ? '(' + expected + ') SocCO' : 'SocCO')
+      await page.waitForFunction(prefix => document.title.startsWith(prefix), expected ? '(' + expected + ') Sovo' : 'Sovo')
       const chat = scope.getByRole('button', { name: /^Tin nhắn/ })
       await chat.waitFor()
       const badge = chat.locator('b')
