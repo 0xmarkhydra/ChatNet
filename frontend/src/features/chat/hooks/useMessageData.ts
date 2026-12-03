@@ -227,7 +227,7 @@ export function useMessageData({
     const pageSize = jump ? 80 : MESSAGE_PAGE_SIZE
     const page = { conversationId, target: targetLanguage, channelId }
     const requestedPages = [
-      listMessages(apiFetch, { ...page, limit: pageSize, before: jump ? jump.messageId + 1 : undefined }, jump ? signal : undefined),
+      listMessages(apiFetch, { ...page, limit: pageSize, before: jump ? jump.messageId + 1 : undefined }, signal),
       ...(jump ? [listMessages(apiFetch, { ...page, limit: 200 }, signal)] : []),
     ]
     Promise.all(requestedPages)
@@ -309,10 +309,12 @@ export function useMessageData({
         setTranslations(restored)
         setHistoryResult({ request: historyRequest, state: 'ready' })
         if (!canMarkConversationRead(activeConversationIdRef.current, conversationId, tabRef.current, document.visibilityState, !isDesktopBuild || document.hasFocus())) return
-        const read = activeConversationType === 'group'
-          ? await markChannelRead(apiFetch, conversationId, channelId)
-          : await markConversationRead(apiFetch, conversationId)
-        if (!read.ok || !isCurrent()) return
+        // Receipts are best effort: a failed receipt must never turn a
+        // successfully loaded timeline into a history error.
+        const read = await (activeConversationType === 'group'
+          ? markChannelRead(apiFetch, conversationId, channelId)
+          : markConversationRead(apiFetch, conversationId)).catch(() => null)
+        if (!read?.ok || !isCurrent()) return
         refreshDesktopUnread()
         if (activeConversationType === 'group') {
           window.dispatchEvent(new CustomEvent('chatnet:channel-read',{detail:{conversationId,channelId}}))

@@ -57,6 +57,46 @@ function mountApi() {
 afterEach(() => vi.restoreAllMocks())
 
 describe('app API request visit ownership', () => {
+  it('refetches foreground history when a previous room read invalidates its warm response', async () => {
+    const probe = mountApi()
+    try {
+      await probe.render(account('A'))
+      const path = '/api/conversations/42/messages?target=vi&channelId=0&limit=40'
+      const warm = probe.api.prefetchChat(path).catch(() => undefined)
+      const controller = new AbortController()
+      const foreground = probe.api.apiFetch(path, { signal: controller.signal })
+      expect(probe.request).toHaveBeenCalledTimes(1)
+      const receipt = probe.api.apiFetch('/api/conversations/41/read', { method: 'POST' })
+      probe.pending[1].resolve(Response.json({}))
+      await receipt
+      probe.pending[0].resolve(Response.json([{ id: 1 }]))
+      await warm
+      await vi.waitFor(() => expect(probe.request).toHaveBeenCalledTimes(3))
+      probe.pending[2].resolve(Response.json([{ id: 2 }]))
+      expect(await (await foreground).json()).toEqual([{ id: 2 }])
+    } finally { await probe.close() }
+  })
+
+  it('does not refetch invalidated warm history after its foreground visit is aborted', async () => {
+    const probe = mountApi()
+    try {
+      await probe.render(account('A'))
+      const path = '/api/conversations/42/messages?target=vi&channelId=0&limit=40'
+      const warm = probe.api.prefetchChat(path).catch(() => undefined)
+      const controller = new AbortController()
+      const foreground = probe.api.apiFetch(path, { signal: controller.signal })
+      const aborted = expect(foreground).rejects.toBeDefined()
+      controller.abort()
+      await aborted
+      const receipt = probe.api.apiFetch('/api/conversations/41/read', { method: 'POST' })
+      probe.pending[1].resolve(Response.json({}))
+      await receipt
+      probe.pending[0].resolve(Response.json([{ id: 1 }]))
+      await warm
+      expect(probe.request).toHaveBeenCalledTimes(2)
+    } finally { await probe.close() }
+  })
+
   it('rejects a stale GET result after switching A → B → A', async () => {
     const probe = mountApi()
     try {

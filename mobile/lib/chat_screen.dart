@@ -1430,12 +1430,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         unawaited(_animateRail(false));
         return;
       }
-      if (hasTopics) {
-        _pendingGroupSwitch = room;
-        unawaited(_prefetchSwitchChannels(room));
-        return;
-      }
-      _cancelGroupSwitch();
+      _pendingGroupSwitch = room;
+      if (hasTopics) unawaited(_prefetchSwitchChannels(room));
+      return;
     }
     // Reversing the same picker must not invalidate its pending API result.
     if (hasTopics &&
@@ -1444,12 +1441,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _toggleAvatarSplit();
       return;
     }
-    if (hasTopics && pickerGroup != null && active == null) {
+    if (pickerGroup != null && active == null) {
       _pendingGroupSwitch = room;
       final revision = ++_groupSwitchRevision;
-      unawaited(_prefetchSwitchChannels(room));
-      // Retract the old pane from its current position, then reveal the new
-      // group. The API request proceeds concurrently with the animation.
+      if (hasTopics) unawaited(_prefetchSwitchChannels(room));
+      // Finish retracting the old pane before opening any target room.
+      // The latest tap wins while the current animation completes.
       await _animateRail(true);
       if (!mounted || revision != _groupSwitchRevision) return;
       final next = _pendingGroupSwitch;
@@ -4223,6 +4220,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             final raw = room['lastMessage']?.toString() ?? '';
                             final preview = raw.isNotEmpty ? conversationMessagePreview(raw) : tr(context, group ? 'inbox.group' : 'inbox.start');
                             final showBadge = unread > 0 || room['manualUnread'] == true;
+                            // One full-width row in both split states. The shared
+                            // viewport clips it without changing its height or avatar.
                             return InkWell(
                               key: ValueKey('rail-room-${room['id']}'),
                               onTap: () => _openRoom(room),

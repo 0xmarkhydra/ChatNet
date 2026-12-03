@@ -481,6 +481,7 @@ export default function AuthedApp({
     setSearchHasScrolled,
     pathname: routeLocation.pathname,
     search: routeLocation.search,
+    historyKey: routeLocation.key,
     getPostIdFromPath: feedPostIdFromPath,
     setActivePostId,
   });
@@ -983,7 +984,7 @@ export default function AuthedApp({
   const { createPost, draftBeforeEdit, editingPost, openEditPost, postAttachments, postBackground, postEditBusy, postFeelingId, postTaggedFriends, postText, postVisibility, restoreDraftAfterEdit, setEditingPost, setPostAttachments, setPostBackground, setPostEditBusy, setPostFeelingId, setPostTaggedFriends, setPostText, setPostVisibility, setShowPostBackgrounds, showPostBackgrounds } = usePostComposer({ actionLocks, feedCheckInLocation, feedCheckInOpen, feedRevisionRef: feedRevision, friends, mediaUploading, name, pendingPost, setFeedCheckInLocation, setFeedCheckInOpen, setFeedComposerOpen, setPendingPost, setPosts, setPostSubmitError, setProfileComposerOpen, setProfilePosts, syncFeedPost, tab });
   const { like } = usePostReactions({ patchRoutedPost, actionLocks, feedRevisionRef: feedRevision, followingFeed, postSearch, refreshPosts, setLikePreviews, setPosts, setProfilePosts, setSavedPosts });
   const { addComment, manageFeedComment, reportFeedComment, setCommentLike } = usePostComments({ patchRoutedPost, actionLocks, feedRevisionRef: feedRevision, followingFeed, name, postSearch, setPendingComments, setPosts, setProfilePosts, setSavedPosts, syncFeedPost });
-  const { closeFeedCommentDetail, closeFeedPostDetails, focusedCommentRootId, openFeedCommentDetail, openFeedCommentThread, openFeedPostDetails } = usePostDetailNavigation({ sessionId: session.sessionId, setActivePostId, resolveAuthor: id => [...visiblePosts, ...visibleProfilePosts, ...savedPosts, ...postSearch.posts, ...followingFeed.posts, ...(routedPost ? [routedPost] : [])].find(post => post.id === id)?.author });
+  const { closeFeedCommentDetail, closeFeedPostDetails, replaceFeedPostDetails, focusedCommentRootId, openFeedCommentDetail, openFeedCommentThread, openFeedPostDetails } = usePostDetailNavigation({ sessionId: session.sessionId, setActivePostId, resolveAuthor: id => [...visiblePosts, ...visibleProfilePosts, ...savedPosts, ...postSearch.posts, ...followingFeed.posts, ...(routedPost ? [routedPost] : [])].find(post => post.id === id)?.author });
 
   const { clearActiveConversationHistory, clearSelectedConversationHistory } = useConversationHistory({ activeConversationId, activeConversationIdRef, conversations, historyActionBusy, refreshConversations, onHistoryCleared: (id) => {
     if (routeConversationId === id) navigate(TAB_PATH.chat, { replace: true });
@@ -1332,7 +1333,7 @@ export default function AuthedApp({
     enabled: tab === "feed" && Boolean(session?.token),
     sessionId: session?.sessionId ?? null,
     sessionToken: session?.token ?? null,
-    refreshPosts,
+    refreshPosts: () => refreshPosts({ preserveOrder: feedPostIdFromPath(routeLocation.pathname) !== null || !feedViewRef.current || feedViewRef.current.scrollTop > 0 }),
     refreshStories,
   });
 
@@ -1589,7 +1590,7 @@ export default function AuthedApp({
   );
 
   function openPostDetailProfile(username: string) {
-    const returnTo = closeFeedPostDetails();
+    const returnTo = replaceFeedPostDetails();
     openVisitor(username, returnTo);
   }
 
@@ -2455,7 +2456,8 @@ export default function AuthedApp({
         )}
 
         </>,
-        feed: (feedRoutePostId > 0 ? (!activePost ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6"><button type="button" onClick={closeFeedPostDetails} className="rounded-lg border border-border px-4 py-2">{uiBundle["copy.common.close"]}</button></div> : null) : <FeedSection
+        feed: (<>{feedRoutePostId > 0 && !activePost ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6"><button type="button" onClick={closeFeedPostDetails} className="rounded-lg border border-border px-4 py-2">{uiBundle["copy.common.close"]}</button></div> : null}<FeedSection
+          hidden={feedRoutePostId > 0}
           activePostId={activePostId}
           activeStoryId={activeStoryId}
           actOnFriend={actOnFriend}
@@ -2523,7 +2525,7 @@ export default function AuthedApp({
           retryStory={retryStory}
           cancelStory={cancelStory}
           switchTab={switchTab}
-        />),
+        /></>),
         afterFeed: <>
 
 

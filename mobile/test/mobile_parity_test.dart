@@ -451,6 +451,8 @@ void main() {
       final groupRow = find.byKey(const ValueKey('rail-room-1'));
       final expandedRowSize = tester.getSize(groupRow);
       final expandedRowElement = tester.element(groupRow);
+      final directRow = find.byKey(const ValueKey('rail-room-2'));
+      final directSize = tester.getSize(directRow);
 
       await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
@@ -464,6 +466,7 @@ void main() {
       expect(tester.getSize(rail).width, closeTo(390, 1));
       expect(tester.getSize(groupRow), expandedRowSize);
       expect(tester.element(groupRow), same(expandedRowElement));
+      expect(tester.getSize(directRow), directSize);
 
       expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
       await tester.tapAt(tester.getTopLeft(groupRow) + Offset(35, expandedRowSize.height / 2));
@@ -548,6 +551,17 @@ void main() {
       expect(seam(), closeTo(70, 1));
       expect(find.text('Kỹ thuật'), findsOneWidget);
       expect(find.text('Thiết kế UI'), findsNothing);
+      // Direct users use the same outgoing slide before chat replaces the picker.
+      final direct = find.byKey(const ValueKey('rail-room-2'));
+      await tester.tapAt(tester.getTopLeft(direct) + Offset(35, tester.getSize(direct).height / 2));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(seam(), greaterThan(70));
+      expect(seam(), lessThan(390));
+      expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
+      expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
