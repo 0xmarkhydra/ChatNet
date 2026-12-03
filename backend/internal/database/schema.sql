@@ -234,6 +234,15 @@ ALTER TABLE posts ADD COLUMN IF NOT EXISTS background VARCHAR(16) NOT NULL DEFAU
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS publish_location JSONB;
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS idx_posts_visibility_id ON posts(visibility,id DESC);
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS community_id BIGINT REFERENCES conversations(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_posts_community_id ON posts(community_id,id DESC) WHERE community_id IS NOT NULL;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS topic_name VARCHAR(80) NOT NULL DEFAULT '';
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS topic_key VARCHAR(160) NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_posts_topic_key ON posts(topic_key,id DESC) WHERE topic_key <> '' AND visibility='public' AND community_id IS NULL;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS topic_names TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS topic_keys TEXT[] NOT NULL DEFAULT '{}';
+UPDATE posts SET topic_names=ARRAY[topic_name::text], topic_keys=ARRAY[topic_key::text] WHERE topic_key<>'' AND cardinality(topic_keys)=0;
+CREATE INDEX IF NOT EXISTS idx_posts_topic_keys ON posts USING GIN(topic_keys) WHERE visibility='public' AND community_id IS NULL;
 
 -- Durable per-user notification for an explicit friend tag on a post.
 -- Uniqueness prevents duplicate alerts when the post is edited repeatedly.

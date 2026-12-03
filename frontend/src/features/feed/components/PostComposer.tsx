@@ -2,13 +2,14 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { lazy, Suspense, useLayoutEffect, useState } from 'react'
 import { checkInDisplayName, formatMapCheckIn } from '../utils/publicPostLocation'
 const PostMapPicker = lazy(() => import('./PostMapPicker'))
-import { MapPin, X } from 'lucide-react'
+import { Hash, MapPin, X } from 'lucide-react'
 import FeedComposerIconButton from './FeedComposerIconButton'
 import { userLabel } from '../../../shared/utils/userLabel'
 import { feelingPostLine } from '../utils/feelings'
 import PostTagPicker, { type TaggedFriend } from './PostTagPicker'
 import PostFeelingPicker from './PostFeelingPicker'
 import PostAudiencePicker from './PostAudiencePicker'
+import PostTopicPicker from './PostTopicPicker'
 import type { Dispatch, SetStateAction, RefObject, FormEvent } from 'react'
 import type { Post } from '../types'
 import type { MediaAttachment } from '../../../shared/utils/media'
@@ -17,6 +18,8 @@ import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
 
 type Props = {
   name: string
+  postTopic?: string[] | null
+  setPostTopic?: (value: string[] | null) => void
   popup?: boolean
   editingPost?: Post | null
   editBusy?: boolean
@@ -53,6 +56,7 @@ type Props = {
 
 export default function PostComposer({
   name, popup = false, editingPost, editBusy = false, displayName, submitError,
+  postTopic = null, setPostTopic,
   checkInOpen = false, checkInLocation = '', setCheckInLocation, setCheckInOpen,
   createPost, postComposerRef, postBackground, pendingPost, postText, setPostText,
   taggableFriends, taggedFriends, setTaggedFriends, feelingId, setFeelingId,
@@ -107,7 +111,7 @@ export default function PostComposer({
     .filter(Boolean).join('\n')).length
   const overLimit = contentLength > 5000
   const isPosting = !!pendingPost || editBusy || mediaUploading === 'feed'
-  const postAudience = <PostAudiencePicker value={postVisibility} disabled={isPosting} onChange={setPostVisibility} />
+  const postAudience = editingPost?.communityId ? <span className="text-xs text-muted-foreground">{trUi('feed.community')}</span> : postTopic !== null ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Hash size={14} />{trUi('common.public')}</span> : <PostAudiencePicker value={postVisibility} disabled={isPosting} onChange={setPostVisibility} />
 
   return (
     <form className={`post-box zalo-post-composer smart-post-composer ${popup ? 'profile-popup-composer' : ''}`} onSubmit={createPost}>
@@ -128,6 +132,7 @@ export default function PostComposer({
           maxLength={5000}
         />
       </div>
+      {setPostTopic && !editingPost?.communityId && <PostTopicPicker value={postTopic} onChange={setPostTopic} disabled={isPosting || !!editingPost} />}
       <input ref={feedAlbumInputRef} className="hidden-media-input" type="file" accept="image/*,video/*" multiple
         aria-label={trUi("common.ui.choosePostMedia")}
         onChange={event => {
@@ -222,7 +227,7 @@ export default function PostComposer({
       {checkInOpen && !location && <p className="smart-composer-hint">{trUi('feed.selectLocationHint')}</p>}
        {submitError && <p className="profile-post-error" role="alert">{submitError}</p>}
       {(popup || postText.trim() || postAttachments.length > 0 || checkInOpen || taggedFriends.length > 0 || feelingId) && (
-        <button className="feed-submit" disabled={isPosting || !!mediaUploading || overLimit || (checkInOpen && !location) ||
+        <button className="feed-submit" disabled={isPosting || !!mediaUploading || overLimit || (postTopic !== null && postTopic.length === 0) || (checkInOpen && !location) ||
           (!postText.trim() && postAttachments.length === 0 && !location && taggedFriends.length === 0 && !feelingId)}>{isPosting ? trUi("common.processing") : editingPost ? trUi("common.saveChanges") : trUi('feed.publishShort')}</button>
       )}
     </form>

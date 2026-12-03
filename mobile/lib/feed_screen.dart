@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
 import 'presentation/feed_list_presenter.dart';
+import 'presentation/post_topic_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -64,6 +65,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool loadingCommunities = false;
   bool moreCommunities = false;
   List<Json> communities = [];
+  Json? activeCommunity;
+  List<String>? postTopic;
+  List<Json> communityPosts = [];
+  bool communityPostsBusy = false;
+  bool communityPostsMore = false;
+  String communityPostsError = '';
+  int communityRevision = 0;
   String communitySearch = '';
   String communityError = '';
   bool morePosts = false;
@@ -112,6 +120,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openComposer();
       });
+    }
+    if (!widget.showCommunities && oldWidget.showCommunities) {
+      communityRevision++;
+      activeCommunity = null;
+      communityPosts = [];
+      communityPostsBusy = false;
     }
     if (widget.showCommunities && !oldWidget.showCommunities) {
       _loadCommunities();
@@ -190,6 +204,55 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     widget.onToggleCommunities?.call();
   }
 
+  Future<void> _openCommunityFeed(Json room, {bool append = false}) async {
+    if (append && (communityPostsBusy || communityPosts.isEmpty)) return;
+    final revision = ++communityRevision;
+    final id = room['id'];
+    final before = append ? '&before=${communityPosts.last['id']}' : '';
+    setState(() {
+      activeCommunity = room;
+      communityPostsBusy = true;
+      communityPostsError = '';
+      if (!append) {
+        communityPosts = [];
+        communityPostsMore = false;
+      }
+    });
+    try {
+      final result = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?communityId=$id&limit=15&comments=preview$before',
+        ),
+      );
+      if (!mounted || revision != communityRevision) return;
+      setState(() {
+        final known = communityPosts.map((p) => p['id']).toSet();
+        communityPosts = append
+            ? [...communityPosts, ...result.where((p) => known.add(p['id']))]
+            : result;
+        communityPostsMore = result.length == 15;
+      });
+    } catch (err) {
+      if (mounted && revision == communityRevision) {
+        setState(() => communityPostsError = err.toString());
+      }
+    } finally {
+      if (mounted && revision == communityRevision) {
+        setState(() => communityPostsBusy = false);
+      }
+    }
+  }
+
+  void _closeCommunityFeed() {
+    communityRevision++;
+    setState(() {
+      activeCommunity = null;
+      communityPosts = [];
+      communityPostsBusy = false;
+    });
+  }
+
   Widget _communitiesPanel() {
     final query = communitySearch.trim().toLowerCase();
     final visible =
@@ -241,7 +304,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ],
           ),
           const Text(
-            'Chọn một cộng đồng để mở cuộc trò chuyện trong Tin nhắn.',
+            'Chọn cộng đồng để xem bài viết hoặc trò chuyện nhóm.',
             style: TextStyle(fontSize: 13, color: socoMuted),
           ),
           const SizedBox(height: 10),
@@ -304,8 +367,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   ],
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => widget.onOpenConversation?.call(room),
+                trailing: IconButton(
+                  tooltip: 'Trò chuyện',
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  onPressed: () => widget.onOpenConversation?.call(room),
+                ),
+                onTap: () => _openCommunityFeed(room),
               ),
             ),
           if (moreCommunities)
@@ -494,6 +561,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         for (final p in posts)
           if (p['id'] == id) updated else p,
       ];
+      communityPosts = [
+        for (final p in communityPosts)
+          if (p['id'] == id) updated else p,
+      ];
       _searchResults = [
         for (final p in _searchResults)
           if (p['id'] == id) updated else p,
@@ -566,7 +637,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       _show('Nội dung bài viết vượt quá 5.000 ký tự.');
       return false;
     }
-    final visibility = postVisibility;
+    final topics = postTopic;
+    if (topics != null &&
+        (topics.isEmpty ||
+            topics.length > 5 ||
+            topics.any(
+              (name) => name.trim().isEmpty || name.runes.length > 80,
+            ))) {
+      _show('Vui lòng chọn ít nhất một chủ đề hợp lệ.');
+      return false;
+    }
+    final visibility = topics == null ? postVisibility : 'public';
     setState(() => posting = true);
     try {
       final location = visibility == 'public'
@@ -579,12 +660,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           'attachments': attachments,
           'visibility': visibility,
           'background': postBackground,
+          if (topics != null) 'topics': topics,
           'publishLocation': ?location,
         }),
       );
       if (!mounted) return false;
       setState(() {
         posts = [post, ...posts];
+        if (activeCommunity != null &&
+            post['communityId'] == activeCommunity?['id']) {
+          communityPosts = [post, ...communityPosts];
+        }
+        postTopic = null;
         postController.clear();
         attachments = [];
         postBackground = '';
@@ -1171,6 +1258,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           if (mounted) {
             setState(() {
               posts.removeWhere((item) => item['id'] == id);
+              communityPosts.removeWhere((item) => item['id'] == id);
               savedPosts.removeWhere((item) => item['id'] == id);
             });
           }
@@ -1553,6 +1641,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Future<void> _openComposer() async {
+    if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -1618,32 +1707,80 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                 ),
                               ),
                             ),
-                            DropdownButton<String>(
-                              value: postVisibility,
-                              underline: const SizedBox.shrink(),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'public',
-                                  child: Text('Công khai'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'friends',
-                                  child: Text('Bạn bè'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'private',
-                                  child: Text('Riêng tư'),
-                                ),
-                              ],
-                              onChanged: (value) {
-                                if (value == null) return;
-                                setState(() => postVisibility = value);
-                                refreshSheet(() {});
-                              },
+                            if (postTopic == null)
+                              DropdownButton<String>(
+                                value: postVisibility,
+                                underline: const SizedBox.shrink(),
+                                items: const [
+                                  DropdownMenuItem(
+                                    value: 'public',
+                                    child: Text('Công khai'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'friends',
+                                    child: Text('Bạn bè'),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: 'private',
+                                    child: Text('Riêng tư'),
+                                  ),
+                                ],
+                                onChanged: (value) {
+                                  if (value == null) return;
+                                  setState(() => postVisibility = value);
+                                  refreshSheet(() {});
+                                },
+                              ),
+                          ],
+                        ),
+                        const Text(
+                          'Nơi đăng bài',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        Wrap(
+                          spacing: 8,
+                          children: [
+                            ChoiceChip(
+                              avatar: const Icon(Icons.person_outline),
+                              label: const Text('Trang cá nhân'),
+                              selected: postTopic == null,
+                              onSelected: posting
+                                  ? null
+                                  : (_) {
+                                      setState(() => postTopic = null);
+                                      refreshSheet(() {});
+                                    },
+                            ),
+                            ChoiceChip(
+                              avatar: const Icon(Icons.tag),
+                              label: const Text('Chủ đề'),
+                              selected: postTopic != null,
+                              onSelected: posting
+                                  ? null
+                                  : (_) {
+                                      setState(
+                                        () =>
+                                            postTopic = postTopic ?? <String>[],
+                                      );
+                                      refreshSheet(() {});
+                                    },
                             ),
                           ],
                         ),
-                        if (postVisibility == 'public')
+                        if (postTopic != null)
+                          PostTopicPicker(
+                            api: widget.api,
+                            selected: postTopic!,
+                            disabled: posting,
+                            onChanged: (topics) {
+                              setState(() => postTopic = topics);
+                              refreshSheet(() {});
+                            },
+                          ),
+                        if (postTopic != null || postVisibility == 'public')
                           const Text(
                             publicPostLocationNotice,
                             style: TextStyle(fontSize: 12),
@@ -1908,7 +2045,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     return ColoredBox(
       color: socoCanvas,
       child: RefreshIndicator(
-        onRefresh: () => _searchActive
+        onRefresh: () => widget.showCommunities
+            ? (activeCommunity == null
+                  ? _loadCommunities()
+                  : _openCommunityFeed(activeCommunity!))
+            : _searchActive
             ? _searchPosts(++_searchRevision)
             : showingSaved
             ? _loadSaved()
@@ -1918,9 +2059,71 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           child: CustomScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              if (widget.showCommunities)
-                SliverToBoxAdapter(child: _feedWidth(_communitiesPanel()))
-              else ...[
+              if (widget.showCommunities) ...[
+                if (activeCommunity == null)
+                  SliverToBoxAdapter(child: _feedWidth(_communitiesPanel()))
+                else ...[
+                  SliverToBoxAdapter(
+                    child: _feedWidth(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListTile(
+                            leading: IconButton(
+                              icon: const Icon(Icons.arrow_back),
+                              onPressed: _closeCommunityFeed,
+                            ),
+                            title: Text(
+                              activeCommunity?['name']?.toString() ?? '',
+                            ),
+                            trailing: IconButton(
+                              tooltip: 'Trò chuyện',
+                              icon: const Icon(Icons.chat_bubble_outline),
+                              onPressed: () => widget.onOpenConversation?.call(
+                                activeCommunity!,
+                              ),
+                            ),
+                          ),
+                          if (communityPostsBusy)
+                            const LinearProgressIndicator(),
+                          if (communityPostsError.isNotEmpty)
+                            TextButton(
+                              onPressed: () =>
+                                  _openCommunityFeed(activeCommunity!),
+                              child: Text(communityPostsError),
+                            ),
+                          if (!communityPostsBusy &&
+                              communityPostsError.isEmpty &&
+                              communityPosts.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Text('Chưa có bài viết trong cộng đồng.'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) =>
+                          _feedWidth(_post(communityPosts[index])),
+                      childCount: communityPosts.length,
+                    ),
+                  ),
+                  if (communityPostsMore)
+                    SliverToBoxAdapter(
+                      child: TextButton(
+                        onPressed: communityPostsBusy
+                            ? null
+                            : () => _openCommunityFeed(
+                                activeCommunity!,
+                                append: true,
+                              ),
+                        child: const Text('Tải thêm'),
+                      ),
+                    ),
+                ],
+              ] else ...[
                 SliverToBoxAdapter(
                   child: _feedWidth(
                     Column(
@@ -2055,6 +2258,37 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (post['topics'] is List || post['topic'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      ((post['topics'] as List?)
+                                  ?.whereType<String>()
+                                  .toList() ??
+                              [
+                                if (post['topic'] is String)
+                                  post['topic'] as String,
+                              ])
+                          .map((name) => '# $name')
+                          .join('  '),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: socoMuted,
+                      ),
+                    ),
+                  ),
+                if (post['communityName'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      'Cộng đồng · ${post['communityName']}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: socoMuted,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
                 if (post['repostKind'] == 'quick')
                   const Padding(
                     padding: EdgeInsets.only(bottom: 6),

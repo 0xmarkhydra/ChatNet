@@ -4,6 +4,7 @@ import 'api.dart';
 import 'discover_screen.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
+import 'presentation/explore_topic_communities.dart';
 
 /// Mirrors the PWA Explore shell. The category strip is a sibling of the
 /// vertically scrollable content, never a sticky child that can be covered by
@@ -33,6 +34,8 @@ class ExploreScreen extends StatefulWidget {
 class _ExploreScreenState extends State<ExploreScreen> {
   ExploreCategory category = ExploreCategory.all;
   int scanRequest = 0;
+  final topicListKey = GlobalKey<ExploreTopicCommunitiesState>();
+  final topicPreviewKey = GlobalKey<ExploreTopicCommunitiesState>();
   List<Json> communities = [];
   List<Json> nearbyUsers = [];
   List<Json> suggestedUsers = [];
@@ -310,16 +313,39 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _scroll(String view, List<Widget> sections) => ListView(
-    key: ValueKey('explore-scroll-$view'),
-    padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
-    children: [
-      for (var i = 0; i < sections.length; i++) ...[
-        if (i > 0) const SizedBox(height: 20),
-        sections[i],
+  Widget _scroll(String view, List<Widget> sections) {
+    final list = ListView(
+      key: ValueKey('explore-scroll-$view'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      children: [
+        for (var i = 0; i < sections.length; i++) ...[
+          if (i > 0) const SizedBox(height: 20),
+          sections[i],
+        ],
       ],
-    ],
-  );
+    );
+    if (view != 'all' && view != 'communities') return list;
+    return RefreshIndicator(
+      onRefresh: () async {
+        await (view == 'all' ? topicPreviewKey : topicListKey).currentState
+            ?.refresh();
+      },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (view == 'communities' &&
+              notification.depth == 0 &&
+              notification is ScrollUpdateNotification &&
+              (notification.scrollDelta ?? 0) > 0 &&
+              notification.metrics.extentAfter < 180) {
+            topicListKey.currentState?.loadNext();
+          }
+          return false;
+        },
+        child: list,
+      ),
+    );
+  }
 
   Widget _section({required String heading, required Widget child}) => Material(
     color: Colors.white,
@@ -708,8 +734,19 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ],
           ),
         ),
+      _section(
+        heading: 'Cộng đồng chủ đề',
+        child: ExploreTopicCommunities(
+          key: topicPreviewKey,
+          api: widget.api,
+          query: widget.query,
+          enabled: category == ExploreCategory.all,
+          preview: true,
+          onOpenPost: widget.onOpenPost,
+        ),
+      ),
       if (communities.isNotEmpty || loading || error.isNotEmpty)
-        _section(heading: 'Cộng đồng đang hoạt động', child: _communityList()),
+        _section(heading: 'Nhóm chat', child: _communityList()),
       ExploreNearbyPosts(
         key: const ValueKey('explore-posts-preview'),
         api: widget.api,
@@ -745,7 +782,17 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
     ]),
     ExploreCategory.communities => _scroll('communities', [
-      _section(heading: 'Cộng đồng đang hoạt động', child: _communityList()),
+      _section(
+        heading: 'Cộng đồng chủ đề',
+        child: ExploreTopicCommunities(
+          key: topicListKey,
+          api: widget.api,
+          query: widget.query,
+          enabled: category == ExploreCategory.communities,
+          onOpenPost: widget.onOpenPost,
+        ),
+      ),
+      _section(heading: 'Nhóm chat', child: _communityList()),
     ]),
     ExploreCategory.recent => DiscoverScreen(
       key: const ValueKey('explore-nearby-scanner'),

@@ -107,6 +107,11 @@ class FeedPost {
     this.originalPost,
     this.repostCount,
     this.myRepostId,
+    this.topics,
+    this.topic,
+    this.topicKey,
+    this.communityId,
+    this.communityName,
   });
 
   final int id;
@@ -129,6 +134,11 @@ class FeedPost {
   final JsonMap? originalPost;
   final int? repostCount;
   final int? myRepostId;
+  final List<String>? topics;
+  final String? topic;
+  final String? topicKey;
+  final int? communityId;
+  final String? communityName;
 
   factory FeedPost.fromJson(JsonMap json) => FeedPost(
     id: requiredField<int>(json, 'id'),
@@ -160,6 +170,11 @@ class FeedPost {
         : jsonMap(json['originalPost']),
     repostCount: optionalField<int>(json, 'repostCount'),
     myRepostId: optionalField<int>(json, 'myRepostId'),
+    topics: (json['topics'] as List?)?.whereType<String>().toList(),
+    topic: optionalField<String>(json, 'topic'),
+    topicKey: optionalField<String>(json, 'topicKey'),
+    communityId: optionalField<int>(json, 'communityId'),
+    communityName: optionalField<String>(json, 'communityName'),
   );
 
   FeedPost copyWith({
@@ -185,6 +200,11 @@ class FeedPost {
     Object? myRepostId = absent,
   }) => FeedPost(
     id: id ?? this.id,
+    topics: topics,
+    topic: topic,
+    topicKey: topicKey,
+    communityId: communityId,
+    communityName: communityName,
     author: author ?? this.author,
     content: content ?? this.content,
     likes: likes ?? this.likes,
@@ -253,6 +273,11 @@ class FeedPost {
     if (originalPost != null) 'originalPost': originalPost,
     if (repostCount != null) 'repostCount': repostCount,
     if (myRepostId != null) 'myRepostId': myRepostId,
+    if (topics != null) 'topics': topics,
+    if (topic != null) 'topic': topic,
+    if (topicKey != null) 'topicKey': topicKey,
+    if (communityId != null) 'communityId': communityId,
+    if (communityName != null) 'communityName': communityName,
   };
 }
 
