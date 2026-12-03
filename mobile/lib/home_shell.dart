@@ -495,10 +495,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     ),
                   ),
                   const Spacer(),
-                  MobileSearchAction(
-                    key: const ValueKey('header-search-open'),
-                    onPressed: _openMobileSearch,
-                  ),
                   MobileHeaderMenu(
                     key: const ValueKey('mobile-chat-menu'),
                     tooltip: 'Menu hội thoại',
@@ -562,6 +558,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         Icons.settings_outlined,
                       ),
                     ],
+                  ),
+                  MobileSearchAction(
+                    key: const ValueKey('header-search-open'),
+                    onPressed: _openMobileSearch,
                   ),
                 ],
               ),
