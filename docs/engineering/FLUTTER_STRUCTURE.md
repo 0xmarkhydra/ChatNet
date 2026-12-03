@@ -2,7 +2,7 @@
 
 Tài liệu này mô tả cấu trúc **đích** của `mobile/lib`. Hiện repo chưa đạt cấu trúc này: nhiều file vẫn nằm ở `lib/` gốc. Quy tắc là: code mới đi đúng cấu trúc đích; file cũ chỉ được di chuyển khi đụng tới và phải theo luật ở mục 6.
 
-Đọc tài liệu này trước khi sửa bất kỳ file nào trong `mobile/`. Cũng xem [AGENT_FILE_OWNERSHIP.md](AGENT_FILE_OWNERSHIP.md).
+Đọc tài liệu này trước khi sửa bất kỳ file nào trong `mobile/`. Cũng đọc [FLUTTER_UI_STANDARDS.md](FLUTTER_UI_STANDARDS.md) (bắt buộc cho UI Flutter) và [AGENT_FILE_OWNERSHIP.md](AGENT_FILE_OWNERSHIP.md). Khi chuyển Web/PWA sang Flutter, tuân theo [PROMPT_JS_TO_DART.md](../../mobile/PROMPT_JS_TO_DART.md) cùng quy chuẩn UI.
 
 ## 1. Cây thư mục đích
 
@@ -106,7 +106,7 @@ Bảng này là gợi ý. Khi chuyển một file, kiểm tra lại import thự
 
 ## 5. Quy tắc cho agent
 
-1. Đọc tài liệu này và `AGENT_FILE_OWNERSHIP.md` trước khi sửa `mobile/`.
+1. Đọc tài liệu này, `FLUTTER_UI_STANDARDS.md` và `AGENT_FILE_OWNERSHIP.md` trước khi sửa `mobile/`.
 2. Mỗi feature có một owner. Chỉ sửa file trong feature được giao. Nếu cần sửa file của feature khác hoặc `core/`, dừng lại và hỏi.
 3. Code mới đặt đúng vị trí trong cây đích. Không thêm file mới vào `lib/` gốc.
 4. Không di chuyển file không liên quan đến nhiệm vụ.

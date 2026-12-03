@@ -19,10 +19,10 @@ Widget navigationGlass() => IgnorePointer(
         box-sizing: border-box;
         border: 1px solid rgba(255, 255, 255, .45);
         border-radius: 28px;
-        background: rgba(255, 255, 255, .32);
+        background: rgba(255, 255, 255, .90);
         box-shadow: 0 6px 22px rgba(17, 24, 39, .12), inset 0 1px 0 rgba(255, 255, 255, .5);
-        -webkit-backdrop-filter: blur(12px) saturate(135%);
-        backdrop-filter: blur(12px) saturate(135%);
+        -webkit-backdrop-filter: blur(24px) saturate(135%);
+        backdrop-filter: blur(24px) saturate(135%);
       ''');
     },
   ),

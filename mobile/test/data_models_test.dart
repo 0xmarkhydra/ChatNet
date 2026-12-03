@@ -163,6 +163,64 @@ void main() {
     expect(Story.fromJson(story.toJson()).attachment?.kind, MediaKind.image);
   });
 
+  test('feed pagination and comment metadata survive DTO round trip', () {
+    final comment = <String, dynamic>{
+      'id': 3,
+      'author': 'alex',
+      'content': 'Reply',
+      'createdAt': stamp,
+      'parentId': 1,
+      'liked': true,
+      'likes': 4,
+      'replyCount': 2,
+      'threadReplyCount': 5,
+      'attachments': [
+        {
+          'name': 'reply.png',
+          'kind': 'image',
+          'url': 'https://example.com/reply.png',
+        },
+      ],
+    };
+    final post = FeedPost.fromJson({
+      'id': 9,
+      'author': 'linh',
+      'content': 'Post',
+      'likes': 0,
+      'liked': false,
+      'createdAt': stamp,
+      'comments': [comment],
+      'commentCount': 12,
+    });
+    expect(post.commentCount, 12);
+    expect(post.comments.single.toJson(), comment);
+    expect(post.copyWith(likes: 1).commentCount, 12);
+    expect(post.comments.single.copyWith(liked: false).threadReplyCount, 5);
+    expect(FeedPost.fromJson(post.toJson()).commentCount, 12);
+    final page = FeedCommentPage.fromJson({
+      'items': [comment],
+      'totalCount': 12,
+      'rootCount': 3,
+      'hasMore': true,
+      'nextCursor': 'cursor-2',
+      'focused': comment,
+    });
+    expect(page.items.single.likes, 4);
+    expect(page.focused?.id, 3);
+    expect(page.nextCursor, 'cursor-2');
+    expect(page.totalCount, 12);
+    expect(page.rootCount, 3);
+    expect(page.hasMore, isTrue);
+    expect(
+      () => FeedCommentPage.fromJson({
+        'items': [],
+        'totalCount': 12,
+        'hasMore': true,
+      }),
+      throwsFormatException,
+    );
+  });
+
   test('friend, group channel and identity preserve types', () {
     final friend = FriendConnection.fromJson({
       'id': 3,

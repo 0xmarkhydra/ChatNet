@@ -250,7 +250,8 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('topic-group-back')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
-    expect(find.byKey(const ValueKey('shell-global-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+    expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

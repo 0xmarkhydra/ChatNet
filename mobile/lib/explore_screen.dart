@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
 import 'discover_screen.dart';
@@ -19,6 +20,7 @@ class ExploreScreen extends StatefulWidget {
     this.onOpenConversation,
     this.onViewPosts,
     this.onOpenPost,
+    this.onSearchScopeChanged,
   });
 
   final Api api;
@@ -26,6 +28,7 @@ class ExploreScreen extends StatefulWidget {
   final ValueChanged<Json>? onOpenConversation;
   final VoidCallback? onViewPosts;
   final ValueChanged<int>? onOpenPost;
+  final VoidCallback? onSearchScopeChanged;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -240,10 +243,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   void _select(ExploreCategory next) {
     if (category == next) return;
+    widget.onSearchScopeChanged?.call();
     setState(() => category = next);
   }
 
   void _scanNearby() {
+    if (category != ExploreCategory.recent) widget.onSearchScopeChanged?.call();
     setState(() {
       category = ExploreCategory.recent;
       scanRequest++;
@@ -251,6 +256,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _tabs() {
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return ColoredBox(
+        color: Colors.white,
+        child: MobileSubtabBar(
+          key: const ValueKey('explore-fixed-tabs'),
+          scrollKey: const ValueKey('explore-horizontal-tabs'),
+          labels: titles,
+          tabKeys: [
+            for (final view in ExploreCategory.values)
+              ValueKey('explore-tab-${view.name}'),
+          ],
+          selectedIndex: category.index,
+          onSelected: (index) => _select(ExploreCategory.values[index]),
+        ),
+      );
+    }
     return Container(
       key: const ValueKey('explore-fixed-tabs'),
       width: double.infinity,
@@ -549,7 +570,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
         .toSet()
         .toList();
     final groups = communities
-        .where((g) => topic == null || g['topic']?.toString().trim() == topic)
+        .where(
+          (g) =>
+              (topic == null || g['topic']?.toString().trim() == topic) &&
+              "${g['name'] ?? ''} ${g['topic'] ?? ''} ${g['description'] ?? ''}"
+                  .toLowerCase()
+                  .contains(widget.query.trim().toLowerCase()),
+        )
         .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -568,15 +595,21 @@ class _ExploreScreenState extends State<ExploreScreen> {
                 ChoiceChip(
                   label: const Text('Tất cả'),
                   selected: topic == null,
-                  onSelected: (_) => setState(() => topic = null),
+                  onSelected: (_) {
+                    if (topic == null) return;
+                    widget.onSearchScopeChanged?.call();
+                    setState(() => topic = null);
+                  },
                 ),
                 const SizedBox(width: 8),
                 for (final option in topics) ...[
                   ChoiceChip(
                     label: Text(option),
                     selected: topic == option,
-                    onSelected: (_) =>
-                        setState(() => topic = topic == option ? null : option),
+                    onSelected: (_) {
+                      widget.onSearchScopeChanged?.call();
+                      setState(() => topic = topic == option ? null : option);
+                    },
                   ),
                   const SizedBox(width: 8),
                 ],
@@ -750,6 +783,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ExploreNearbyPosts(
         key: const ValueKey('explore-posts-preview'),
         api: widget.api,
+        query: widget.query,
         preview: true,
         onViewAll: () => _select(ExploreCategory.posts),
         onOpenPost: widget.onOpenPost,
@@ -776,6 +810,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ExploreNearbyPosts(
         key: const ValueKey('explore-posts-full'),
         api: widget.api,
+        query: widget.query,
         preview: false,
         onViewAll: () {},
         onOpenPost: widget.onOpenPost,
@@ -798,6 +833,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       key: const ValueKey('explore-nearby-scanner'),
       api: widget.api,
       query: widget.query,
+      onSearchScopeChanged: widget.onSearchScopeChanged,
       onOpenConversation: widget.onOpenConversation,
       scanRequest: scanRequest,
       onRelationshipChanged: _loadRelationships,
@@ -818,11 +854,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
           // Keep the Nearby scanner mounted when switching categories so an
           // active geolocation scan and its results are not discarded.
           Expanded(
-            child: IndexedStack(
-              index: category.index,
-              children: [
-                for (final view in ExploreCategory.values) _bodyFor(view),
-              ],
+            child: GestureDetector(
+              onHorizontalDragEnd: MediaQuery.sizeOf(context).width <= 760
+                  ? (details) => MobileSubtabBar.selectAdjacent(
+                      index: category.index,
+                      count: ExploreCategory.values.length,
+                      velocity: details.primaryVelocity ?? 0,
+                      onSelected: (index) =>
+                          _select(ExploreCategory.values[index]),
+                    )
+                  : null,
+              child: IndexedStack(
+                index: category.index,
+                children: [
+                  for (final view in ExploreCategory.values) _bodyFor(view),
+                ],
+              ),
             ),
           ),
         ],

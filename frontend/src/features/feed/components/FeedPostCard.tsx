@@ -1,5 +1,8 @@
 import UserAvatar from '../../../shared/ui/UserAvatar'
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { Repeat2 } from 'lucide-react'
+import { useUiTranslation } from '@/shared/i18n/locale'
+import { requestPostDetail } from '../api/posts'
 import FeedRepostAction from './FeedRepostAction'
 import FeedRepostPreview from './FeedRepostPreview'
 import { userLabel } from '../../../shared/utils/userLabel'
@@ -38,7 +41,49 @@ type Props = {
   taggedNames?: Record<string, string>;
 };
 
-export default function FeedPostCard({
+export default function FeedPostCard(props: Props) {
+  if (props.post.repostKind === 'quick' && props.post.originalPost) {
+    return <QuickRepostCard key={`${props.name}:${props.post.id}:${props.post.originalPost.id}`} {...props} />
+  }
+  return <OriginalPostCard {...props} />
+}
+
+function QuickRepostCard(props: Props) {
+  const { post, apiFetch, name, onAuthorOpen } = props
+  const trUi = useUiTranslation()
+  const source = post.originalPost!
+  const [original, setOriginal] = useState<Post | null>(null)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let active = true
+    void requestPostDetail(apiFetch, source.id).then(async response => {
+      if (!response.ok) throw new Error('source unavailable')
+      const data = await response.json() as Post
+      if (data.id !== source.id || data.repostKind) throw new Error('invalid source')
+      if (active) setOriginal(data)
+    }).catch(() => { if (active) setFailed(true) })
+    return () => { active = false }
+  }, [apiFetch, source.id, name])
+
+  const label = userLabel(post.authorDisplayName, post.author)
+  const attribution = <div className="flex items-center gap-2 px-5 pt-3 text-sm font-medium text-muted-foreground app-mobile:px-3" data-slot="repost-attribution">
+    <Repeat2 size={16} aria-hidden="true" />
+    {onAuthorOpen ? <button type="button" className="border-0! bg-transparent! p-0! text-inherit! hover:underline" onClick={() => onAuthorOpen(post.author)}>{trUi('feed.authorReposted', { name: label })}</button> : <span>{trUi('feed.authorReposted', { name: label })}</span>}
+  </div>
+  return <div data-post-id={post.id} className="min-w-0 bg-card">
+    {attribution}
+    {original ? <OriginalPostCard {...props} post={original} discussion={undefined} syncFeedPost={updated => { if (updated.id === source.id) setOriginal(updated); props.syncFeedPost(updated) }} like={async (item, emoji) => {
+      await props.like(item, emoji)
+      const response = await requestPostDetail(apiFetch, source.id).catch(() => null)
+      if (response?.ok) setOriginal(await response.json() as Post)
+    }} /> : <button type="button" className="flex w-full min-w-0 items-start gap-3 border-0! bg-transparent! px-5 py-4 text-left text-foreground" onClick={() => props.setActivePostId(source.id)}>
+      <UserAvatar username={source.author} name={userLabel(source.authorDisplayName, source.author)} className="size-10! shrink-0! rounded-full!" />
+      <span className="grid min-w-0 flex-1 gap-1"><strong>{userLabel(source.authorDisplayName, source.author)}</strong>{!failed && <span className="whitespace-pre-wrap break-words">{parsePostExtras(source.content).caption}</span>}<span className="text-sm text-muted-foreground">{trUi('feed.originalPost')}</span></span>
+    </button>}
+  </div>
+}
+
+function OriginalPostCard({
   post,
   name,
   ownDisplayName,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'feed_story_viewer.dart';
 import 'theme.dart';
+import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 
 class ProfileExtras extends StatefulWidget {
   const ProfileExtras({
@@ -10,10 +11,14 @@ class ProfileExtras extends StatefulWidget {
     required this.api,
     required this.username,
     required this.refreshRequest,
+    this.noteOnly = false,
+    this.highlightsOnly = false,
   });
   final Api api;
   final String username;
   final int refreshRequest;
+  final bool noteOnly;
+  final bool highlightsOnly;
   @override
   State<ProfileExtras> createState() => _ProfileExtrasState();
 }
@@ -69,45 +74,47 @@ class _ProfileExtrasState extends State<ProfileExtras> {
       highlightError = '';
     });
     await Future.wait([
-      () async {
-        try {
-          final result = object(
-            await widget.api.request('GET', '/api/profile/note'),
-          );
-          if (mounted && request == revision) {
-            setState(
-              () => _setNote(
-                result['note'] is Map ? object(result['note']) : null,
+      if (!widget.highlightsOnly)
+        () async {
+          try {
+            final result = object(
+              await widget.api.request('GET', '/api/profile/note'),
+            );
+            if (mounted && request == revision) {
+              setState(
+                () => _setNote(
+                  result['note'] is Map ? object(result['note']) : null,
+                ),
+              );
+            }
+          } catch (_) {
+            if (mounted && request == revision) {
+              setState(() => noteError = 'Không tải được ghi chú.');
+            }
+          }
+        }(),
+      if (!widget.noteOnly)
+        () async {
+          try {
+            final data = objects(
+              await widget.api.request(
+                'GET',
+                '/api/stories/highlights?username=${Uri.encodeQueryComponent(widget.username)}',
               ),
             );
+            if (mounted && request == revision) {
+              setState(
+                () => highlights = data
+                    .where((story) => story['id'] is num)
+                    .toList(),
+              );
+            }
+          } catch (_) {
+            if (mounted && request == revision) {
+              setState(() => highlightError = 'Không tải được Tin nổi bật.');
+            }
           }
-        } catch (_) {
-          if (mounted && request == revision) {
-            setState(() => noteError = 'Không tải được ghi chú.');
-          }
-        }
-      }(),
-      () async {
-        try {
-          final data = objects(
-            await widget.api.request(
-              'GET',
-              '/api/stories/highlights?username=${Uri.encodeQueryComponent(widget.username)}',
-            ),
-          );
-          if (mounted && request == revision) {
-            setState(
-              () => highlights = data
-                  .where((story) => story['id'] is num)
-                  .toList(),
-            );
-          }
-        } catch (_) {
-          if (mounted && request == revision) {
-            setState(() => highlightError = 'Không tải được Tin nổi bật.');
-          }
-        }
-      }(),
+        }(),
     ]);
     if (mounted && request == revision) setState(() => loading = false);
   }
@@ -210,27 +217,40 @@ class _ProfileExtrasState extends State<ProfileExtras> {
     );
   }
 
+  Widget _noteButton() => TextButton.icon(
+    key: const ValueKey('profile-note'),
+    style: TextButton.styleFrom(
+      backgroundColor: Colors.white,
+      foregroundColor: socoNavy,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      shape: const StadiumBorder(),
+    ),
+    onPressed: loading || noteBusy ? null : _editNote,
+    icon: const Icon(Icons.chat_bubble_outline, size: 16),
+    label: Text(
+      noteError.isNotEmpty
+          ? 'Tải lại ghi chú'
+          : note?['content']?.toString() ?? 'Chia sẻ suy nghĩ...',
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.fromLTRB(14, 0, 14, 12),
-    child: Padding(
-      padding: const EdgeInsets.all(12),
+  Widget build(BuildContext context) {
+    if (widget.noteOnly) {
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 210),
+        child: _noteButton(),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextButton.icon(
-            key: const ValueKey('profile-note'),
-            onPressed: loading || noteBusy ? null : _editNote,
-            icon: const Icon(Icons.chat_bubble_outline, size: 18),
-            label: Text(
-              noteError.isNotEmpty
-                  ? 'Tải lại ghi chú'
-                  : note?['content']?.toString() ?? 'Chia sẻ suy nghĩ...',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
-          const Divider(),
+          if (!widget.highlightsOnly) _noteButton(),
+          if (!widget.highlightsOnly) const Divider(),
           Row(
             children: [
               const Expanded(
@@ -282,8 +302,8 @@ class _ProfileExtrasState extends State<ProfileExtras> {
                                   media['kind'] == 'image' &&
                                       (media['url']?.toString().isNotEmpty ??
                                           false)
-                                  ? Image.network(
-                                      media['url'].toString(),
+                                  ? FeedAttachmentImage(
+                                      attachment: media,
                                       fit: BoxFit.cover,
                                       errorBuilder: (_, _, _) => const Icon(
                                         Icons.broken_image_outlined,
@@ -329,8 +349,8 @@ class _ProfileExtrasState extends State<ProfileExtras> {
             ),
         ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _NoteDialog extends StatefulWidget {

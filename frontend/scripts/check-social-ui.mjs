@@ -1244,11 +1244,69 @@ try {
 
     const comment = 'Bình luận từ chi tiết bài viết'
     const commentComposer = commentsPage.locator('[data-slot="post-detail-composer"]')
-    await commentComposer.getByRole('textbox', { name: 'Viết bình luận' }).fill(comment)
+    const viewport = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: 800 })
+    const inlineText = commentComposer.getByRole('textbox', { name: 'Viết bình luận' })
+    await inlineText.fill(comment)
+    const [picker] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      commentComposer.getByRole('button', { name: 'Đính kèm ảnh hoặc video' }).click(),
+    ])
+    const replyDialog = page.getByRole('dialog', { name: 'Bình luận' })
+    const dialogText = replyDialog.getByRole('textbox')
+    await picker.setFiles({
+      name: 'reply.png', mimeType: 'image/png',
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZQAAAAASUVORK5CYII=', 'base64'),
+    })
+    const uploadedPhoto = replyDialog.getByRole('img', { name: 'reply.png' })
+    await uploadedPhoto.waitFor({ state: 'visible' })
+    await replyDialog.evaluate(node => Promise.all(node.getAnimations().map(animation => animation.finished)))
+    await dialogText.focus()
+    const focusStyle = await dialogText.evaluate(node => {
+      const { outlineStyle, borderWidth, boxShadow } = getComputedStyle(node)
+      return { outlineStyle, borderWidth, boxShadow }
+    })
+    assert(focusStyle.outlineStyle === 'none' && focusStyle.borderWidth === '0px' && focusStyle.boxShadow === 'none',
+      'The focused reply field must remain borderless: ' + JSON.stringify(focusStyle))
+    const photoBox = await uploadedPhoto.boundingBox()
+    const textboxBox = await dialogText.boundingBox()
+    const sendButton = replyDialog.locator('footer button')
+    const sendBox = await sendButton.boundingBox()
+    assert(await sendButton.isEnabled(), 'An uploaded photo makes the reply ready to send')
+    assert(photoBox && textboxBox && photoBox.y - textboxBox.y - textboxBox.height <= 16,
+      'The uploaded photo must sit directly below the reply field')
+    const dialogBox = await replyDialog.boundingBox()
+    const footerInset = dialogBox && sendBox ? dialogBox.y + dialogBox.height - sendBox.y - sendBox.height : Infinity
+    const dialogLayout = await replyDialog.evaluate(node => [node, ...node.children].map(element => {
+      const styles = getComputedStyle(element)
+      return [element.tagName, styles.display, styles.position, styles.height, styles.flex, styles.paddingBottom, styles.marginBottom]
+    }))
+    assert(footerInset >= 0 && footerInset <= 32, 'Send must stay at the bottom of the mobile dialog: ' + JSON.stringify({ footerInset, dialogBox, sendBox, dialogLayout, viewport: page.viewportSize() }))
+    await uploadedPhoto.click()
+    const mediaSlide = page.locator('[data-slot="media-slide"]:visible')
+    await mediaSlide.waitFor({ state: 'visible' })
+    const touch = await page.context().newCDPSession(page)
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 190, y: 290 }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 190, y: 555 }] })
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await mediaSlide.waitFor({ state: 'hidden' })
+    await touch.detach()
+    await uploadedPhoto.waitFor({ state: 'visible' })
+    await dialogText.fill('Nội dung chỉnh sửa trong hộp ảnh')
+    await replyDialog.getByRole('button', { name: 'Hủy' }).click()
+    const discard = page.getByRole('alertdialog', { name: 'Bỏ thay đổi?' })
+    await discard.getByRole('button', { name: 'Tiếp tục soạn' }).click()
+    await uploadedPhoto.waitFor({ state: 'visible' })
+    await replyDialog.getByRole('button', { name: 'Hủy' }).click()
+    await discard.getByRole('button', { name: 'Bỏ thay đổi' }).click()
+    await replyDialog.waitFor({ state: 'hidden' })
+    await page.setViewportSize(viewport)
+    assert(await inlineText.inputValue() === comment, 'Discarding the photo composer must preserve the inline draft')
+    assert(await commentComposer.getByRole('img', { name: 'reply.png' }).count() === 0, 'Discarded photos must stay out of the inline draft')
     await commentComposer.getByRole('button', { name: 'Gửi bình luận' }).click()
     const row = commentsPage.locator('[data-comment-id="501"]')
     await row.getByText(comment, { exact: true }).waitFor()
-    assert(commentRequests === 1 && lastCommentPayload?.content === comment,
+    assert(commentRequests === 1 && lastCommentPayload?.content === comment && !lastCommentPayload.attachments?.length,
       'The detail composer must submit through the existing comments API')
 
     const reply = 'Phản hồi bình luận bài viết'
@@ -1259,9 +1317,15 @@ try {
     await commentsPage.locator('[data-comment-id="502"]').getByText(reply, { exact: true }).waitFor()
     assert(commentRequests === 2 && lastCommentPayload?.parentId === 501,
       'Reply submission must preserve the parent comment ID')
+    await page.goto(origin + '/minhanh/post/88/media')
+    const postSlide = page.locator('[data-slot="media-slide"]:visible')
+    await postSlide.waitFor({ state: 'visible' })
+    await page.keyboard.press('Escape')
+    await postSlide.waitFor({ state: 'hidden' })
+
     assert(errors.length === 0, 'Comments smoke test must not throw browser errors: ' + JSON.stringify(errors))
 
-    console.log('Post comments PASS: Feed card navigation, detail composer, comments API and nested reply')
+    console.log('Post comments PASS: feed navigation, nested reply, swipe dismissal in the photo composer and fullscreen post media')
     await browser.close()
     browser = null
     server.kill('SIGTERM')

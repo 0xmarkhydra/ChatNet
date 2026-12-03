@@ -27,6 +27,10 @@ class FeedComment {
     this.authorDisplayName,
     this.updatedAt,
     this.liked,
+    this.likes,
+    this.replyCount,
+    this.threadReplyCount,
+    this.attachments,
   });
 
   final int id;
@@ -37,6 +41,10 @@ class FeedComment {
   final String? authorDisplayName;
   final String? updatedAt;
   final bool? liked;
+  final int? likes;
+  final int? replyCount;
+  final int? threadReplyCount;
+  final List<MediaAttachment>? attachments;
 
   factory FeedComment.fromJson(JsonMap json) => FeedComment(
     id: requiredField<int>(json, 'id'),
@@ -47,6 +55,10 @@ class FeedComment {
     authorDisplayName: optionalField<String>(json, 'authorDisplayName'),
     updatedAt: optionalField<String>(json, 'updatedAt'),
     liked: optionalField<bool>(json, 'liked'),
+    likes: optionalField<int>(json, 'likes'),
+    replyCount: optionalField<int>(json, 'replyCount'),
+    threadReplyCount: optionalField<int>(json, 'threadReplyCount'),
+    attachments: optionalObjects(json, 'attachments', MediaAttachment.fromJson),
   );
 
   FeedComment copyWith({
@@ -58,6 +70,10 @@ class FeedComment {
     Object? authorDisplayName = absent,
     Object? updatedAt = absent,
     Object? liked = absent,
+    Object? likes = absent,
+    Object? replyCount = absent,
+    Object? threadReplyCount = absent,
+    Object? attachments = absent,
   }) => FeedComment(
     id: id ?? this.id,
     author: author ?? this.author,
@@ -71,6 +87,16 @@ class FeedComment {
         ? this.updatedAt
         : updatedAt as String?,
     liked: identical(liked, absent) ? this.liked : liked as bool?,
+    likes: identical(likes, absent) ? this.likes : likes as int?,
+    replyCount: identical(replyCount, absent)
+        ? this.replyCount
+        : replyCount as int?,
+    threadReplyCount: identical(threadReplyCount, absent)
+        ? this.threadReplyCount
+        : threadReplyCount as int?,
+    attachments: identical(attachments, absent)
+        ? this.attachments
+        : attachments as List<MediaAttachment>?,
   );
 
   JsonMap toJson() => {
@@ -82,7 +108,50 @@ class FeedComment {
     if (authorDisplayName != null) 'authorDisplayName': authorDisplayName,
     if (updatedAt != null) 'updatedAt': updatedAt,
     if (liked != null) 'liked': liked,
+    if (likes != null) 'likes': likes,
+    if (replyCount != null) 'replyCount': replyCount,
+    if (threadReplyCount != null) 'threadReplyCount': threadReplyCount,
+    if (attachments != null)
+      'attachments': attachments!.map((item) => item.toJson()).toList(),
   };
+}
+
+enum CommentSortOrder { newest, oldest, engagement }
+
+class FeedCommentPage {
+  const FeedCommentPage({
+    required this.items,
+    required this.totalCount,
+    required this.hasMore,
+    this.rootCount,
+    this.nextCursor,
+    this.focused,
+  });
+
+  final List<FeedComment> items;
+  final int totalCount;
+  final bool hasMore;
+  final int? rootCount;
+  final String? nextCursor;
+  final FeedComment? focused;
+
+  factory FeedCommentPage.fromJson(JsonMap json) {
+    final hasMore = requiredField<bool>(json, 'hasMore');
+    final cursor = optionalField<String>(json, 'nextCursor');
+    if (hasMore && (cursor == null || cursor.isEmpty)) {
+      throw const FormatException('Missing comment page cursor');
+    }
+    return FeedCommentPage(
+      items: requiredObjects(json, 'items', FeedComment.fromJson),
+      totalCount: requiredField<int>(json, 'totalCount'),
+      hasMore: hasMore,
+      rootCount: optionalField<int>(json, 'rootCount'),
+      nextCursor: cursor,
+      focused: json['focused'] == null
+          ? null
+          : FeedComment.fromJson(jsonMap(json['focused'])),
+    );
+  }
 }
 
 class FeedPost {
@@ -93,6 +162,7 @@ class FeedPost {
     required this.likes,
     required this.liked,
     required this.comments,
+    this.commentCount,
     required this.createdAt,
     this.authorDisplayName,
     this.myReaction,
@@ -120,6 +190,7 @@ class FeedPost {
   final int likes;
   final bool liked;
   final List<FeedComment> comments;
+  final int? commentCount;
   final String createdAt;
   final String? authorDisplayName;
   final String? myReaction;
@@ -147,6 +218,7 @@ class FeedPost {
     likes: requiredField<int>(json, 'likes'),
     liked: requiredField<bool>(json, 'liked'),
     comments: requiredObjects(json, 'comments', FeedComment.fromJson),
+    commentCount: optionalField<int>(json, 'commentCount'),
     createdAt: requiredField<String>(json, 'createdAt'),
     authorDisplayName: optionalField<String>(json, 'authorDisplayName'),
     myReaction: optionalField<String>(json, 'myReaction'),
@@ -184,6 +256,7 @@ class FeedPost {
     int? likes,
     bool? liked,
     List<FeedComment>? comments,
+    Object? commentCount = absent,
     String? createdAt,
     Object? authorDisplayName = absent,
     Object? myReaction = absent,
@@ -210,6 +283,9 @@ class FeedPost {
     likes: likes ?? this.likes,
     liked: liked ?? this.liked,
     comments: comments ?? this.comments,
+    commentCount: identical(commentCount, absent)
+        ? this.commentCount
+        : commentCount as int?,
     createdAt: createdAt ?? this.createdAt,
     authorDisplayName: identical(authorDisplayName, absent)
         ? this.authorDisplayName
@@ -257,6 +333,7 @@ class FeedPost {
     'likes': likes,
     'liked': liked,
     'comments': comments.map((item) => item.toJson()).toList(),
+    if (commentCount != null) 'commentCount': commentCount,
     'createdAt': createdAt,
     if (authorDisplayName != null) 'authorDisplayName': authorDisplayName,
     if (myReaction != null) 'myReaction': myReaction,
