@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-03.profile';
+const uiBundleVersion = '2026-12-03.profile-search';
 
 const uiSourceMessages = <String, String>{
   'nav.chat': 'Tin nhắn',
   'nav.contacts': 'Bạn bè',
   'nav.discover': 'Quanh đây',
   'nav.feed': 'Bảng tin',
+  'feed.communities': 'Cộng đồng',
   'feed.createStory': 'Tạo tin',
   'feed.yourStory': 'Tin của bạn',
   'feed.threadPrompt': 'Có gì mới?',
@@ -98,6 +99,7 @@ const demoEnglishBundle = <String, String>{
   'nav.contacts': 'Friends',
   'nav.discover': 'Nearby',
   'nav.feed': 'Feed',
+  'feed.communities': 'Communities',
   'feed.createStory': 'Create story',
   'feed.yourStory': 'Your story',
   'feed.threadPrompt': 'What\'s new?',

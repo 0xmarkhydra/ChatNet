@@ -5,6 +5,7 @@ import 'presentation/notification_presenter.dart';
 import 'presentation/notification_store.dart';
 import 'presentation/conversation_avatar.dart';
 import 'theme.dart';
+import 'presentation/mobile_header_search.dart';
 import 'widgets.dart';
 
 Future<void> showNotificationSheet(
@@ -51,6 +52,17 @@ class _NotificationSheet extends StatefulWidget {
 
 class _NotificationSheetState extends State<_NotificationSheet> {
   final searchController = TextEditingController();
+  final searchFocus = FocusNode();
+  bool searchOpen = false;
+
+  void _closeSearch() {
+    searchFocus.unfocus();
+    setState(() {
+      searchOpen = false;
+      searchController.clear();
+    });
+  }
+
   List<MobileNotification> get notifications => widget.store.items;
   bool get loading => widget.store.loading;
   int? busyFriendId;
@@ -74,6 +86,7 @@ class _NotificationSheetState extends State<_NotificationSheet> {
   @override
   void dispose() {
     widget.store.removeListener(_onStoreChanged);
+    searchFocus.dispose();
     searchController.dispose();
     super.dispose();
   }
@@ -165,55 +178,65 @@ class _NotificationSheetState extends State<_NotificationSheet> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 4, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: searchOpen
+                ? Row(
                     children: [
-                      Text(
-                        'Thông báo',
-                        style: Theme.of(context).textTheme.titleLarge,
+                      MobileSearchAction(back: true, onPressed: _closeSearch),
+                      Expanded(
+                        child: MobileHeaderSearchField(
+                          inputKey: const ValueKey(
+                            'notification-header-search',
+                          ),
+                          controller: searchController,
+                          focusNode: searchFocus,
+                          onChanged: (_) => setState(() {}),
+                        ),
                       ),
-                      Text(
-                        '$unread thông báo chưa đọc',
-                        style: const TextStyle(fontSize: 12, color: socoMuted),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Thông báo',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            Text(
+                              '$unread thông báo chưa đọc',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: socoMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      MobileSearchAction(
+                        key: const ValueKey('notification-search-open'),
+                        onPressed: () {
+                          setState(() => searchOpen = true);
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && searchOpen)
+                              searchFocus.requestFocus();
+                          });
+                        },
+                      ),
+                      IconButton(
+                        tooltip: 'Làm mới thông báo',
+                        key: const ValueKey('notification-refresh'),
+                        onPressed: loading ? null : _load,
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                      IconButton(
+                        tooltip: 'Đóng',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close_rounded),
                       ),
                     ],
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Làm mới thông báo',
-                  key: const ValueKey('notification-refresh'),
-                  onPressed: loading ? null : _load,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-                IconButton(
-                  tooltip: 'Đóng',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 9),
-            child: TextField(
-              controller: searchController,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Tìm thông báo...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Xóa tìm kiếm',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => setState(searchController.clear),
-                      ),
-                isDense: true,
-              ),
-            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -231,7 +254,11 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                         key: ValueKey('notification-filter-${entry.$1}'),
                         label: Center(child: Text(entry.$2)),
                         selected: filter == entry.$1,
-                        onSelected: (_) => setState(() => filter = entry.$1),
+                        onSelected: (_) {
+                          if (filter == entry.$1) return;
+                          _closeSearch();
+                          setState(() => filter = entry.$1);
+                        },
                       ),
                     ),
                   ),
