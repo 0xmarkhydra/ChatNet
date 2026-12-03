@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
+import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_scroll_chrome.dart';
 import 'presentation/soco_bottom_navigation.dart';
 
@@ -105,6 +106,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Json? requestedConversation;
   int openConversationRequest = 0;
   int createChatRequest = 0;
+  int folderMenuRequest = 0;
+  int createFolderRequest = 0;
   int chatHomeRequest = 0;
   int createPostRequest = 0;
   int openPostRequest = 0;
@@ -248,7 +251,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     SocoTab.profile => '',
   };
 
-  Widget _screens() {
+  Widget _screens(bool compact) {
     _visitedTabs.add(tab);
     return IndexedStack(
       index: tab.index,
@@ -262,6 +265,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             requestedConversation: requestedConversation,
             openConversationRequest: openConversationRequest,
             createRequest: createChatRequest,
+            folderMenuRequest: folderMenuRequest,
+            createFolderRequest: createFolderRequest,
+            mobileChromeHidden: _chromeHidden && !_mobileSearchOpen,
+            mobileInboxHeaderBuilder: compact
+                ? (restorePicker) => _inboxHeader(onRestorePicker: restorePicker)
+                : null,
             resetRequest: chatHomeRequest,
             onUnreadChanged: (count) {
               if (mounted) {
@@ -425,17 +434,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     );
   }
 
-  Widget _inboxHeader() {
+  Widget _inboxHeader({VoidCallback? onRestorePicker}) {
     final user = widget.api.user;
     return Container(
       key: const ValueKey('web-appbar'),
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(10, 2, 10, 5),
-      child: Column(
-        children: [
-          SizedBox(
-            height: 48,
-            child: Row(children: [
+      child: SizedBox(
+        height: 48,
+        child: _mobileSearchOpen ? _expandedHeaderSearch() : Row(children: [
               InkWell(
                 key: const ValueKey('header-my-avatar'),
                 borderRadius: BorderRadius.circular(28),
@@ -452,13 +459,20 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               const SizedBox(width: 10),
               const Text('Sovo', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w700, color: socoText, letterSpacing: -.4)),
               const Spacer(),
-              PopupMenuButton<String>(
-                key: const ValueKey('inbox-header-menu'),
-                tooltip: 'Tùy chọn',
-                icon: const Icon(Icons.more_vert_rounded, color: socoText, size: 24),
+              MobileSearchAction(
+                key: const ValueKey('header-search-open'),
+                onPressed: _openMobileSearch,
+              ),
+              MobileHeaderMenu(
+                key: const ValueKey('mobile-chat-menu'),
+                tooltip: 'Menu hội thoại',
+                title: 'Tùy chọn hội thoại',
                 onSelected: (action) {
                   switch (action) {
                     case 'create': _createChat();
+                    case 'folder-create': setState(() => createFolderRequest++);
+                    case 'folders': setState(() => folderMenuRequest++);
+                    case 'restore-picker': onRestorePicker?.call();
                     case 'qr': _showQr(initialScan: true);
                     case 'notifications': _showNotifications();
                     case 'settings':
@@ -466,32 +480,18 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                       setState(() => profileSettingsRequest++);
                   }
                 },
-                itemBuilder: (context) => [
-                  const PopupMenuItem(value: 'create', key: ValueKey('quick-create'), child: Text('Tạo mới')),
-                  const PopupMenuItem(value: 'qr', child: Text('Quét QR')),
-                  const PopupMenuItem(value: 'notifications', child: Text('Thông báo')),
-                  PopupMenuItem(value: 'settings', child: Text(tr(context, 'profile.settings'))),
+                items: [
+                  const MobileHeaderMenuItem('create', 'Tạo mới', Icons.add_comment_outlined, key: ValueKey('quick-create')),
+                  const MobileHeaderMenuItem('folder-create', 'Tạo thư mục', Icons.create_new_folder_outlined),
+                  const MobileHeaderMenuItem('folders', 'Quản lý thư mục', Icons.folder_outlined),
+                  if (onRestorePicker != null)
+                    const MobileHeaderMenuItem('restore-picker', 'Thu gọn cột avatar', Icons.swap_horiz_rounded),
+                  const MobileHeaderMenuItem('qr', 'Quét QR', Icons.qr_code_scanner_rounded),
+                  const MobileHeaderMenuItem('notifications', 'Thông báo', Icons.notifications_none_rounded),
+                  MobileHeaderMenuItem('settings', tr(context, 'profile.settings'), Icons.settings_outlined),
                 ],
               ),
             ]),
-          ),
-          const SizedBox(height: 4),
-          Focus(
-            onFocusChange: (focused) {
-              if (!mounted || _mobileSearchOpen == focused) return;
-              if (focused) _scrollChrome.reveal();
-              setState(() => _mobileSearchOpen = focused);
-            },
-            child: MobileHeaderSearchField(
-              inputKey: const ValueKey('shell-global-search'),
-              controller: searchController,
-              focusNode: _headerSearchFocus,
-              hintText: tr(context, 'inbox.search'),
-              onChanged: (value) => setState(() => search = value),
-              onSubmitted: _submitMobileSearch,
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -746,7 +746,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       builder: (context, constraints) {
         final compact = constraints.maxWidth <= 760;
         final framed = !compact;
-        final headerHeight = compact ? (tab == SocoTab.chat ? 99.0 : 68.0) : 76.0;
+        final headerHeight = compact ? 68.0 : 76.0;
         final chromeDuration =
             compact && !MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 540)
@@ -786,10 +786,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     children: [
                       Column(
                         children: [
-                          if (_showsHeader &&
-                              !(compact &&
-                                  tab == SocoTab.chat &&
-                                  (conversationOpen || _topicPickerOpen)))
+                          if (_showsHeader && !(compact && tab == SocoTab.chat))
                             AnimatedContainer(
                               key: const ValueKey('mobile-header-slot'),
                               duration: chromeDuration,
@@ -842,7 +839,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                               },
                               child: KeyedSubtree(
                                 key: contentKey,
-                                child: _screens(),
+                                child: _screens(compact),
                               ),
                             ),
                           ),

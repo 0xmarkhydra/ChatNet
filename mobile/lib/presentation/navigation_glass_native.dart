@@ -42,11 +42,11 @@ Widget navigationGlass() {
             1,
             0,
           ]),
-          inner: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+          inner: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
         ),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0x40FFFFFF),
+            color: const Color(0xE6FFFFFF),
             borderRadius: radius,
             border: Border.all(color: const Color(0x73FFFFFF)),
           ),

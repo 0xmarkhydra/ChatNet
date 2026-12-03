@@ -294,11 +294,6 @@ class SocoBottomNavigationBar extends StatelessWidget {
                               child: Text(unreadTotal > 999 ? '999+' : '$unreadTotal', style: const TextStyle(color: Colors.white, fontSize: 10, height: 1, fontWeight: FontWeight.w700)),
                             )),
                         ])),
-                        const SizedBox(height: 2),
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 2),
-                          child: Text(tr(context, item.label), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: buttonWidth >= 64 ? 12 : 10, height: 1.15, color: selected == item.tab ? socoBlue : socoText, fontWeight: selected == item.tab ? FontWeight.w700 : FontWeight.w500)),
-                        ),
                       ]),
                     ),
                   )),
