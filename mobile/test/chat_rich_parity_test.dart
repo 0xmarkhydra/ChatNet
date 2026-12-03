@@ -46,7 +46,7 @@ void main() {
     (tester) async {
       final api = DemoApi()..preferences['autoTranslate'] = false;
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('SocCO Design Team').first);
+      await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('mobile-channel-5')));
       await tester.pumpAndSettle();

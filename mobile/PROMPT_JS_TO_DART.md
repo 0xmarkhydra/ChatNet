@@ -70,7 +70,7 @@ Dùng null safety; hạn chế dynamic, ép kiểu và toán tử ! không có c
 
 Style của PWA đến từ nhiều lớp, phải xét đủ:
 - Utility Tailwind v4 trong className của TSX; token ánh xạ ở frontend/src/styles/tailwind.css (Preflight tắt).
-- Token SocCo trong frontend/src/styles/soco-theme.css; quy tắc dùng ở docs/engineering/DESIGN_SYSTEM.md. Phía Flutter đối chiếu mobile/lib/theme.dart.
+- Token Sovo trong frontend/src/styles/soco-theme.css; quy tắc dùng ở docs/engineering/DESIGN_SYSTEM.md. Phía Flutter đối chiếu mobile/lib/theme.dart.
 - CSS cũ trải trên nhiều file. Tìm class/selector trên toàn frontend/src và xét thứ tự import trong frontend/src/main.tsx (cùng specificity và layer thì file nạp sau thắng), kể cả CSS được import từ component.
 - Style và animation đặt bằng JavaScript (style.setProperty, classList, đo getBoundingClientRect).
 

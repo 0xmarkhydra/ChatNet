@@ -106,7 +106,7 @@ export async function runCssGuard(baseRef, env = process.env, command = execFile
     console.log(`PASS: ${findings.length} CSS additions explicitly approved by ${env.CSS_APPROVER_LOGIN} on this PR head`)
     return true
   }
-  console.error(`FAIL: ${findings.length} new CSS line(s) found. Use Tailwind utilities and SocCO tokens.`)
+  console.error(`FAIL: ${findings.length} new CSS line(s) found. Use Tailwind utilities and Sovo tokens.`)
   for (const finding of findings.slice(0, 35)) {
     console.error(` - ${finding.path}:${finding.line}: ${finding.snippet}`)
   }

@@ -1,4 +1,4 @@
-/* Numeric unread badge shared by the notification bells across SocCo. */
+/* Numeric unread badge shared by the notification bells across Sovo. */
 .appbar-icon-button.notification-appbar .appbar-badge-count {
   position: absolute;
   top: -3px;
@@ -22,7 +22,7 @@
   z-index: 1;
 }
 
-/* Full-page notifications for the SocCo desktop layout. */
+/* Full-page notifications for the Sovo desktop layout. */
 .np-screen{
  --np-ink:#1a2c4b;--np-muted:#8290ad;
  box-sizing:border-box;width:100%;height:100%;min-height:0;overflow:auto;

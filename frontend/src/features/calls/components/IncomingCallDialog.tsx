@@ -20,7 +20,7 @@ export default function IncomingCallDialog({ incoming, incomingName, otherUserna
 
   return (
 <div className="incoming-call-layer" role="dialog" aria-modal="true" aria-label={trUi("calls.incomingCall")}>
-          <span className="incoming-call-brand">SocCo</span>
+          <span className="incoming-call-brand">Sovo</span>
           <div className="incoming-call-layout">
             <div className="incoming-call-card">
               <strong className="incoming-call-title">{trUi("calls.incomingCall")}</strong>
@@ -48,7 +48,7 @@ export default function IncomingCallDialog({ incoming, incomingName, otherUserna
             <div className="incoming-call-information">
               <section className="incoming-call-info-box">
                 <strong>ⓘ &nbsp; Quyền truy cập thiết bị</strong>
-                <p>Khi trả lời, SocCo cần quyền truy cập {incoming.mediaType === 'video' ? 'camera và microphone' : 'microphone'} trên thiết bị của bạn.</p>
+                <p>Khi trả lời, Sovo cần quyền truy cập {incoming.mediaType === 'video' ? 'camera và microphone' : 'microphone'} trên thiết bị của bạn.</p>
                 {incoming.mediaType === 'video' && <button type="button" disabled={busy} onClick={() => void checkIncomingPermission('camera')}><Video size={15} /> Camera · Kiểm tra quyền</button>}
                 <button type="button" disabled={busy} onClick={() => void checkIncomingPermission('microphone')}><Mic size={15} /> Microphone · Kiểm tra quyền</button>
                 {incomingPermission && <small role="status">{incomingPermission}</small>}

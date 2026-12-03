@@ -25,7 +25,7 @@ const session = {
 const now = new Date().toISOString()
 const conversations = [
   { id: 101, type: 'direct', name: 'Linh Anh', otherUserId: 2, otherUsername: 'linhanh', memberCount: 2, unreadCount: 2, online: true, lastMessage: 'Hẹn gặp lại nhé!', lastMessageAt: now, createdAt: now },
-  { id: 102, type: 'group', name: 'SocCo Design Team', memberCount: 4, unreadCount: 0, online: false, lastMessage: 'Cập nhật giao diện', lastMessageAt: now, createdAt: now },
+  { id: 102, type: 'group', name: 'Sovo Design Team', memberCount: 4, unreadCount: 0, online: false, lastMessage: 'Cập nhật giao diện', lastMessageAt: now, createdAt: now },
 ]
 const messages = [
   { id: 201, conversationId: 101, senderId: 2, sender: 'linhanh', senderDisplayName: 'Linh Anh', text: 'Xin chào bạn!', createdAt: now, attachments: [], readByUserIds: [] },
@@ -208,7 +208,7 @@ try {
         // Selecting a group keeps activeConversation set while the joined
         // channel picker is shown. The bottom tabs must still be available
         // both before and after tapping the same avatar to retract it.
-        const groupAvatar = list.getByRole('button', { name: /Mở nhóm SocCo Design Team/ })
+        const groupAvatar = list.getByRole('button', { name: /Mở nhóm Sovo Design Team/ })
         await groupAvatar.click()
         await page.locator('.social-chat-layout.mobile-rail-picker-view').waitFor({ state: 'visible' })
         await page.waitForTimeout(600)
@@ -536,7 +536,7 @@ try {
         await toolbar.getByRole('button', { name: 'Chuyển tiếp tin nhắn' }).click()
         const picker = page.getByRole('dialog', { name: 'Chuyển tiếp tin nhắn' })
         await picker.waitFor({ state: 'visible' })
-        await picker.getByRole('button', { name: /SocCo Design Team/ }).click()
+        await picker.getByRole('button', { name: /Sovo Design Team/ }).click()
         await picker.waitFor({ state: 'hidden' })
         assert.equal(forwardedPayload?.text, 'Ừ', 'Forward should send the original message to another conversation')
         assert.equal(forwardedPayload?.forwarded, true, 'Forward request must persist forwarding metadata')
@@ -700,7 +700,7 @@ try {
       console.log('PASS: newsfeed reaction participant list on PWA phone')
     }
     assert.deepEqual(errors, [], width + ': unexpected browser JS errors')
-    console.log('PASS: adaptive SocCo layout at ' + width + 'px')
+    console.log('PASS: adaptive Sovo layout at ' + width + 'px')
     await context.close()
   }
 } finally {

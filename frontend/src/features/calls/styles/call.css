@@ -602,7 +602,7 @@
 @media(prefers-reduced-motion:reduce) {
   .call-participant-tile,.secure-call-controls button,.secure-call-controls button svg,.call-live-panel {transition:none!important;animation:none!important;}
 }
-/* SocCo calls visual refresh. Existing LiveKit/E2EE media behavior is unchanged. */
+/* Sovo calls visual refresh. Existing LiveKit/E2EE media behavior is unchanged. */
 .incoming-call-layer {
   display:flex; align-items:center; justify-content:center; flex-direction:column;
   background:#11203a; color:var(--soco-surface); padding:45px 16px 22px;

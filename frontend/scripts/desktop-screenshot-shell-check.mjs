@@ -8,7 +8,7 @@ import { _electron } from 'playwright'
 // Anonymous packaged Windows fixture. Never invokes OS capture with an authenticated session.
 assert.equal(process.platform, 'win32', 'Run this packaged smoke on Windows')
 const executablePath = process.env.SOCO_TEST_EXECUTABLE
-  || fileURLToPath(new URL('../../desktop/release/win-unpacked/SocCO.exe', import.meta.url))
+  || fileURLToPath(new URL('../../desktop/release/win-unpacked/Sovo.exe', import.meta.url))
 await access(executablePath)
 const profile = await mkdtemp(join(tmpdir(), 'soco-screenshot-shell-'))
 let application

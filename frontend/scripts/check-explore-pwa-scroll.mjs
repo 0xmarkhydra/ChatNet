@@ -34,7 +34,7 @@ try {
       ${css}
       </style></head><body>
       <main class="modern-shell app-layout">
-        <header class="chatnet-appbar app-unified-header"><span class="appbar-brand">SocCO</span></header>
+        <header class="chatnet-appbar app-unified-header"><span class="appbar-brand">Sovo</span></header>
         <div class="mobile-search-dock"><input aria-label="Tìm kiếm" /></div>
         <section class="modern-frame" data-route-page="discover">
           <div class="explore-shell">
