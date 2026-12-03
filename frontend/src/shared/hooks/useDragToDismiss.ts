@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 /** Owns vertical dismissal independently of native horizontal slide scrolling. */
-export function useDragToDismiss(dialog: RefObject<HTMLDivElement | null>, enabled: boolean, portalContainer: HTMLElement | null, onClose: () => void) {
+export function useDragToDismiss(element: HTMLDivElement | null, enabled: boolean, onClose: () => void) {
   const [dismissOffset, setDismissOffset] = useState(0)
   const [dismissHeight, setDismissHeight] = useState(800)
   const [dismissAnimating, setDismissAnimating] = useState(false)
@@ -36,7 +36,6 @@ export function useDragToDismiss(dialog: RefObject<HTMLDivElement | null>, enabl
   }, [])
 
   useEffect(() => {
-    const element = dialog.current
     if (!enabled || !element) return
     let axis: 'x' | 'y' | null = null
     let previousAt = -Infinity
@@ -73,7 +72,7 @@ export function useDragToDismiss(dialog: RefObject<HTMLDivElement | null>, enabl
     }
     element.addEventListener('wheel', wheel, { passive: false, capture: true })
     return () => { clearTimeout(settleTimer); element.removeEventListener('wheel', wheel, true) }
-  }, [enabled, dialog, portalContainer, updateDismiss, settleDismiss])
+  }, [element, enabled, updateDismiss, settleDismiss])
 
   return { dismissOffset, dismissHeight, dismissAnimating, updateDismiss, settleDismiss }
 }
