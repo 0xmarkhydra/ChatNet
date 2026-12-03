@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
 import 'discover_screen.dart';
@@ -252,6 +253,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _tabs() {
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return ColoredBox(
+        color: Colors.white,
+        child: MobileSubtabBar(
+          key: const ValueKey('explore-fixed-tabs'),
+          scrollKey: const ValueKey('explore-horizontal-tabs'),
+          labels: titles,
+          tabKeys: [
+            for (final view in ExploreCategory.values)
+              ValueKey('explore-tab-${view.name}'),
+          ],
+          selectedIndex: category.index,
+          onSelected: (index) => _select(ExploreCategory.values[index]),
+        ),
+      );
+    }
     return Container(
       key: const ValueKey('explore-fixed-tabs'),
       width: double.infinity,
@@ -790,11 +807,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
           // Keep the Nearby scanner mounted when switching categories so an
           // active geolocation scan and its results are not discarded.
           Expanded(
-            child: IndexedStack(
-              index: category.index,
-              children: [
-                for (final view in ExploreCategory.values) _bodyFor(view),
-              ],
+            child: GestureDetector(
+              onHorizontalDragEnd: MediaQuery.sizeOf(context).width <= 760
+                  ? (details) => MobileSubtabBar.selectAdjacent(
+                      index: category.index,
+                      count: ExploreCategory.values.length,
+                      velocity: details.primaryVelocity ?? 0,
+                      onSelected: (index) =>
+                          _select(ExploreCategory.values[index]),
+                    )
+                  : null,
+              child: IndexedStack(
+                index: category.index,
+                children: [
+                  for (final view in ExploreCategory.values) _bodyFor(view),
+                ],
+              ),
             ),
           ),
         ],
