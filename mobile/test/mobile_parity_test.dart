@@ -5,6 +5,9 @@ import 'package:soco/app.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
+import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/core/widgets/app_outline_button.dart';
+import 'package:shadcn_ui/shadcn_ui.dart' show ShadInput;
 
 Future<void> openMobile(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -819,9 +822,24 @@ void main() {
       await openMobile(tester, api);
       await tester.tap(find.byKey(const ValueKey('nav-feed')));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Bình luận').first);
+      expect(find.byType(AppOutlineButton), findsOneWidget);
+      final commentAction = find.byKey(const ValueKey('feed-post-comment-1'));
+      await tester.scrollUntilVisible(
+        commentAction,
+        150,
+        scrollable: find
+            .descendant(
+              of: find.byType(CustomScrollView).first,
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Bình luận').first);
+      expect(
+        find.descendant(of: commentAction, matching: find.byType(AppIcon)),
+        findsOneWidget,
+      );
+      await tester.tap(commentAction);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-detail-like')), findsOneWidget);
@@ -831,10 +849,9 @@ void main() {
         findsOneWidget,
       );
 
-      await tester.enterText(
-        find.byKey(const ValueKey('post-detail-comment-input')),
-        'Bình luận từ Flutter Dart',
-      );
+      final input = find.byKey(const ValueKey('post-detail-comment-input'));
+      expect(tester.widget(input), isA<ShadInput>());
+      await tester.enterText(input, 'Bình luận từ Flutter Dart');
       await tester.tap(find.byKey(const ValueKey('post-detail-send-comment')));
       await tester.pumpAndSettle();
       expect(

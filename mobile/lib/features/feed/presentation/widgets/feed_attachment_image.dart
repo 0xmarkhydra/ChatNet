@@ -35,6 +35,7 @@ class FeedAttachmentImage extends StatelessWidget {
     return Image.network(
       url,
       fit: fit,
+      gaplessPlayback: true,
       // Signed object-storage images may be displayable in an HTML img
       // even when the Flutter web renderer cannot fetch their bytes via CORS.
       webHtmlElementStrategy: WebHtmlElementStrategy.fallback,

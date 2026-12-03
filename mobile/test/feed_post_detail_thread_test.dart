@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/demo.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:soco/state/app_providers.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/feed_post_detail.dart';
 
 void main() {
@@ -8,10 +11,13 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final api = DemoApi();
     await tester.pumpWidget(
-      MaterialApp(
+      ProviderScope(
+        overrides: [apiProvider.overrideWithValue(api)],
+        child: MaterialApp(
         home: FeedPostDetail(
-          api: DemoApi(),
+          api: api,
           initialPost: {
             'id': 1,
             'author': 'alex',
@@ -26,6 +32,7 @@ void main() {
           onPostAction: (_, _) async {},
           onCommentAction: (_, _, _) async => null,
         ),
+        ),
       ),
     );
     await tester.pumpAndSettle();
@@ -35,7 +42,7 @@ void main() {
     tester,
   ) async {
     await openDetail(tester);
-    expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+    expect(find.byIcon(LucideIcons.heart), findsOneWidget);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('post-detail-focus-comment')),
