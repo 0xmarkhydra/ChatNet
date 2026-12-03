@@ -4,6 +4,7 @@ import 'api.dart';
 import 'features/profile/profile.dart';
 import 'localization.dart';
 import 'theme.dart';
+import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 
 /// Visitor page shared by post, comment, and story author actions.
 /// Opening it after dismissing post detail prevents stacked modal backdrops.
@@ -33,6 +34,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
   bool loading = true;
   bool busy = false;
   String error = '';
+  String tab = 'posts';
 
   @override
   void initState() {
@@ -156,8 +158,15 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
         : widget.username;
     final relation = _relation;
     final resolvedUsername = person?['username']?.toString() ?? widget.username;
+    final media = [
+      for (final post in posts)
+        for (final item in objects(post['attachments']))
+          if (item['kind'] == tab &&
+              (item['url']?.toString().isNotEmpty ?? false))
+            (post, item),
+    ];
     return Scaffold(
-      backgroundColor: socoCanvas,
+      backgroundColor: Colors.white,
       appBar: AppBar(
         title: const Text('Trang cá nhân'),
         backgroundColor: Colors.white,
@@ -186,6 +195,7 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
               children: [
                 ProfileMasthead(
                   displayName: name,
+                  online: person?['online'] == true,
                   username: resolvedUsername,
                   fetchProfileImage: !widget.api.isDemo,
                   coverUrl:
@@ -246,120 +256,208 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
                     ],
                   ),
                 ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(15, 20, 15, 5),
-                  child: Text(
-                    'Dòng thời gian',
-                    style: TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.w800,
-                      color: socoNavy,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Row(
+                    children: [
+                      for (final item in [
+                        ('posts', 'Bài viết'),
+                        ('image', 'Ảnh'),
+                        ('video', 'Video'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 4),
+                          child: TextButton(
+                            key: ValueKey('visitor-tab-${item.$1}'),
+                            onPressed: () => setState(() => tab = item.$1),
+                            style: TextButton.styleFrom(
+                              backgroundColor: tab == item.$1
+                                  ? const Color(0xFFE2ECFF)
+                                  : Colors.transparent,
+                              foregroundColor: tab == item.$1
+                                  ? socoBlue
+                                  : socoNavy,
+                              minimumSize: const Size(0, 44),
+                              shape: const StadiumBorder(),
+                            ),
+                            child: Text(item.$2),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (tab == 'posts') ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          tr(context, 'profile.personalInfo'),
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        for (final detail in [
+                          (Icons.location_on_outlined, person?['city']),
+                          (Icons.work_outline, person?['workplace']),
+                          (Icons.school_outlined, person?['school']),
+                        ])
+                          if (detail.$2?.toString().trim().isNotEmpty == true)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 5),
+                              child: Row(
+                                children: [
+                                  Icon(detail.$1, color: socoMuted, size: 20),
+                                  const SizedBox(width: 10),
+                                  Expanded(child: Text(detail.$2.toString())),
+                                ],
+                              ),
+                            ),
+                      ],
                     ),
                   ),
-                ),
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(15, 0, 15, 12),
-                  child: Text(
-                    'Các bài viết được chia sẻ với bạn',
-                    style: TextStyle(color: socoMuted),
-                  ),
-                ),
-                for (final post in posts)
-                  InkWell(
-                    key: ValueKey('visitor-post-${post['id']}'),
-                    onTap: widget.onOpenPost == null
-                        ? null
-                        : () => widget.onOpenPost!(post),
-                    child: Container(
-                      padding: const EdgeInsets.all(15),
-                      margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        border: Border.all(color: socoLine),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            name,
-                            style: const TextStyle(
-                              color: socoNavy,
-                              fontWeight: FontWeight.w800,
+                  const Divider(thickness: 6, color: socoCanvas),
+                  for (final post in posts)
+                    InkWell(
+                      key: ValueKey('visitor-post-${post['id']}'),
+                      onTap: widget.onOpenPost == null
+                          ? null
+                          : () => widget.onOpenPost!(post),
+                      child: Container(
+                        padding: const EdgeInsets.all(15),
+                        margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          border: Border.all(color: socoLine),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              name,
+                              style: const TextStyle(
+                                color: socoNavy,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            post['content']?.toString() ?? '',
-                            maxLines: 8,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          if (objects(post['attachments']).isNotEmpty) ...[
-                            const SizedBox(height: 9),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: SizedBox(
-                                width: double.infinity,
-                                height: 125,
-                                child: Image.network(
-                                  objects(
-                                        post['attachments'],
-                                      ).first['url']?.toString() ??
-                                      '',
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => const ColoredBox(
-                                    color: Color(0xFFE8EDF7),
-                                    child: Center(
-                                      child: Icon(
-                                        Icons.image_outlined,
-                                        size: 36,
-                                        color: socoMuted,
+                            const SizedBox(height: 8),
+                            Text(
+                              post['content']?.toString() ?? '',
+                              maxLines: 8,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (objects(post['attachments']).isNotEmpty) ...[
+                              const SizedBox(height: 8),
+                              for (final item in objects(post['attachments']))
+                                if (item['kind'] == 'image')
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 6),
+                                    child: ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxHeight: 440,
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: FeedAttachmentImage(
+                                          attachment: item,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (_, _, _) => const Icon(
+                                            Icons.broken_image_outlined,
+                                            color: socoMuted,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),
+                            ],
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Text(
+                                  '${post['likes'] ?? 0} lượt thích',
+                                  style: const TextStyle(
+                                    color: socoMuted,
+                                    fontSize: 12,
+                                  ),
                                 ),
-                              ),
+                                const Spacer(),
+                                const Icon(
+                                  Icons.open_in_new_rounded,
+                                  color: socoBlue,
+                                  size: 15,
+                                ),
+                                const SizedBox(width: 4),
+                                const Text(
+                                  'Xem bài viết',
+                                  style: TextStyle(
+                                    color: socoBlue,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Text(
-                                '${post['likes'] ?? 0} lượt thích',
-                                style: const TextStyle(
-                                  color: socoMuted,
-                                  fontSize: 12,
-                                ),
-                              ),
-                              const Spacer(),
-                              const Icon(
-                                Icons.open_in_new_rounded,
-                                color: socoBlue,
-                                size: 15,
-                              ),
-                              const SizedBox(width: 4),
-                              const Text(
-                                'Xem bài viết',
-                                style: TextStyle(
-                                  color: socoBlue,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                        ),
                       ),
                     ),
-                  ),
-                if (!loading && posts.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(24),
-                    child: Center(
-                      child: Text(
-                        'Người này chưa có bài viết để hiển thị.',
-                        style: TextStyle(color: socoMuted),
+                  if (!loading && posts.isEmpty)
+                    const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Center(
+                        child: Text(
+                          'Người này chưa có bài viết để hiển thị.',
+                          style: TextStyle(color: socoMuted),
+                        ),
                       ),
+                    ),
+                ] else if (media.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Text(
+                      tab == 'image' ? 'Chưa có ảnh.' : 'Chưa có video.',
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: GridView.builder(
+                      key: const ValueKey('visitor-media-grid'),
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                            crossAxisCount: 3,
+                            mainAxisSpacing: 6,
+                            crossAxisSpacing: 6,
+                          ),
+                      itemCount: media.length,
+                      itemBuilder: (_, index) {
+                        final item = media[index];
+                        return InkWell(
+                          onTap: () => widget.onOpenPost?.call(item.$1),
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(8),
+                            child: item.$2['kind'] == 'image'
+                                ? FeedAttachmentImage(
+                                    attachment: item.$2,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        const Icon(Icons.broken_image_outlined),
+                                  )
+                                : const ColoredBox(
+                                    color: socoSoftBlue,
+                                    child: Center(
+                                      child: Icon(Icons.play_circle_outline),
+                                    ),
+                                  ),
+                          ),
+                        );
+                      },
                     ),
                   ),
               ],

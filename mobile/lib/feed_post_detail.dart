@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'public_post_location.dart';
 import 'media_viewer.dart';
 import 'reaction_participants_sheet.dart';
@@ -300,8 +301,8 @@ class _FeedPostDetailState extends State<FeedPostDetail> {
           color: const Color(0xFFE8EDF7),
         ),
         child: kind == 'image' && url.isNotEmpty
-            ? Image.network(
-                url,
+            ? FeedAttachmentImage(
+                attachment: attachment,
                 fit: BoxFit.cover,
                 errorBuilder: (ctx, error, stack) => const Icon(
                   Icons.broken_image_outlined,
@@ -459,10 +460,13 @@ class _FeedPostDetailState extends State<FeedPostDetail> {
 
   Widget _actions() {
     final likes = (post['likes'] as num?)?.toInt() ?? 0;
-    final comments = objects(post['comments']).length;
+    final comments =
+        (post['commentCount'] as num?)?.toInt() ??
+        objects(post['comments']).length;
     final shares = (post['repostCount'] as num?)?.toInt() ?? 0;
     final liked = post['liked'] == true;
-    final emoji = post['myReaction']?.toString() ?? (liked ? '👍' : '');
+    final emoji = post['myReaction']?.toString() ?? '';
+    final reacted = liked || emoji.isNotEmpty;
     final reactions = objects(post['reactions']);
     final summaries = reactions.isEmpty && likes > 0
         ? <Json>[
@@ -495,16 +499,28 @@ class _FeedPostDetailState extends State<FeedPostDetail> {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               icon,
-              const SizedBox(width: 5),
-              Text(
-                '$count',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+              if (count > 0) ...[
+                const SizedBox(width: 5),
+                Text('$count', style: const TextStyle(fontSize: 13)),
+              ],
             ],
           ),
+        ),
+      );
+    }
+
+    if (post['repostKind'] == 'quick') {
+      return ColoredBox(
+        color: Colors.white,
+        child: Row(
+          children: [
+            compact(
+              'post-detail-share',
+              const Icon(Icons.repeat_rounded, size: 19),
+              shares,
+              () => widget.onShare(post),
+            ),
+          ],
         ),
       );
     }
@@ -536,19 +552,17 @@ class _FeedPostDetailState extends State<FeedPostDetail> {
             children: [
               compact(
                 'post-detail-like',
-                emoji.isNotEmpty && emoji != '👍'
-                    ? Text(emoji, style: const TextStyle(fontSize: 18))
-                    : Icon(
-                        liked
-                            ? Icons.thumb_up_rounded
-                            : Icons.thumb_up_outlined,
-                        size: 19,
-                        color: liked
-                            ? Theme.of(context).colorScheme.primary
-                            : socoMuted,
-                      ),
+                Icon(
+                  reacted ? Icons.favorite : Icons.favorite_border,
+                  size: 20,
+                  color: reacted ? Colors.red : socoMuted,
+                ),
                 likes,
-                liking ? null : () => _like(),
+                liking
+                    ? null
+                    : () => _like(
+                        emoji: emoji.isNotEmpty ? emoji : (liked ? '👍' : '❤️'),
+                      ),
                 onLongPress: liking
                     ? null
                     : () async {
@@ -615,7 +629,7 @@ class _FeedPostDetailState extends State<FeedPostDetail> {
             children: [
               Expanded(
                 child: Text(
-                  'Bình luận (${replies.length})',
+                  'Bình luận (${(post['commentCount'] as num?)?.toInt() ?? replies.length})',
                   style: const TextStyle(
                     fontWeight: FontWeight.w800,
                     color: socoNavy,
@@ -700,67 +714,68 @@ class _FeedPostDetailState extends State<FeedPostDetail> {
                 children: [
                   _postArticle(),
                   _actions(),
-                  _thread(),
+                  if (post['repostKind'] != 'quick') _thread(),
                   const SizedBox(height: 18),
                 ],
               ),
             ),
-            Container(
-              color: Colors.white,
-              padding: EdgeInsets.fromLTRB(
-                12,
-                8,
-                12,
-                MediaQuery.viewInsetsOf(context).bottom > 0 ? 7 : 13,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (replyingTo != null)
+            if (post['repostKind'] != 'quick')
+              Container(
+                color: Colors.white,
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  8,
+                  12,
+                  MediaQuery.viewInsetsOf(context).bottom > 0 ? 7 : 13,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (replyingTo != null)
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Trả lời @${replyingTo!['author']}',
+                              style: const TextStyle(
+                                color: socoBlue,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            onPressed: () => setState(() => replyingTo = null),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                        ],
+                      ),
                     Row(
                       children: [
                         Expanded(
-                          child: Text(
-                            'Trả lời @${replyingTo!['author']}',
-                            style: const TextStyle(
-                              color: socoBlue,
-                              fontSize: 12,
+                          child: TextField(
+                            key: const ValueKey('post-detail-comment-input'),
+                            controller: commentController,
+                            focusNode: commentFocus,
+                            enabled: !submitting,
+                            minLines: 1,
+                            maxLines: 3,
+                            decoration: const InputDecoration(
+                              hintText: 'Viết bình luận...',
+                              isDense: true,
                             ),
                           ),
                         ),
                         IconButton(
-                          onPressed: () => setState(() => replyingTo = null),
-                          icon: const Icon(Icons.close_rounded, size: 18),
+                          key: const ValueKey('post-detail-send-comment'),
+                          tooltip: 'Gửi bình luận',
+                          onPressed: submitting ? null : _submit,
+                          icon: const Icon(Icons.send_rounded, color: socoBlue),
                         ),
                       ],
                     ),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          key: const ValueKey('post-detail-comment-input'),
-                          controller: commentController,
-                          focusNode: commentFocus,
-                          enabled: !submitting,
-                          minLines: 1,
-                          maxLines: 3,
-                          decoration: const InputDecoration(
-                            hintText: 'Viết bình luận...',
-                            isDense: true,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        key: const ValueKey('post-detail-send-comment'),
-                        tooltip: 'Gửi bình luận',
-                        onPressed: submitting ? null : _submit,
-                        icon: const Icon(Icons.send_rounded, color: socoBlue),
-                      ),
-                    ],
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),

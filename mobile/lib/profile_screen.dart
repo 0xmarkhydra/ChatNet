@@ -15,6 +15,7 @@ import 'language_picker.dart';
 import 'localization.dart';
 import 'profile_qr.dart';
 import 'profile_extras.dart';
+import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -525,34 +526,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
           const Spacer(),
-          PopupMenuButton<String>(
+          IconButton(
             tooltip: tr(context, 'profile.settings'),
+            onPressed: () => setState(() => section = 'settings'),
             icon: const Icon(
               Icons.settings_outlined,
               size: 20,
               color: socoMuted,
             ),
-            onSelected: (value) => setState(() {
-              if (value == 'settings') {
-                section = 'settings';
-              } else {
-                _profileTab = value;
-              }
-            }),
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'about',
-                child: Text(tr(context, 'profile.details')),
-              ),
-              PopupMenuItem(
-                value: 'friends',
-                child: Text(tr(context, 'nav.contacts')),
-              ),
-              PopupMenuItem(
-                value: 'settings',
-                child: Text(tr(context, 'profile.settings')),
-              ),
-            ],
           ),
         ],
       ),
@@ -584,6 +565,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             ? profileAssetUrl(username, 'avatar', version: version)
             : null);
     final profileChanged = _dirty;
+    final contacts = section == 'overview' ? ref.watch(contactsProvider) : null;
+    final friends = (contacts?.value?.friends ?? [])
+        .where(
+          (friend) =>
+              friend.status.name == 'accepted' &&
+              friend.blockedByMe != true &&
+              friend.blockedByOther != true,
+        )
+        .map((friend) => friend.toJson())
+        .toList();
     if (section == 'overview') {
       return ColoredBox(
         color: Colors.white,
@@ -726,19 +717,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       SliverToBoxAdapter(
                         child: SizedBox(
                           key: _profileTabsKey,
-                          child: Visibility(
-                            visible: !_profileTabsPinned,
-                            maintainSize: true,
-                            maintainAnimation: true,
-                            maintainState: true,
-                            child: _buildProfileTabs(context),
-                          ),
+                          child: _profileTabsPinned
+                              ? const SizedBox(height: 56)
+                              : _buildProfileTabs(context),
                         ),
                       ),
                       SliverToBoxAdapter(
                         child: ProfileTimeline(
                           key: const ValueKey('timeline-overview'),
                           selectedTab: _profileTab,
+                          friends: friends,
+                          onCreateStory: _createStory,
                           onEditProfile: _openEditor,
                           highlights: ProfileExtras(
                             api: widget.api,
@@ -896,6 +885,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       onOpenPost: widget.onOpenPost,
                       onOpenContacts: widget.onOpenContacts,
                       onViewFriend: _openVisitor,
+                      friends: friends,
+                      onEditProfile: _openEditor,
+                      onSettings: () => setState(() => section = 'settings'),
+                      onCreateStory: _createStory,
+                      highlights: section == 'overview'
+                          ? ProfileExtras(
+                              api: widget.api,
+                              username: username,
+                              refreshRequest: widget.refreshRequest,
+                              highlightsOnly: true,
+                            )
+                          : null,
                     ),
                   if (section == 'editor')
                     _card(
@@ -922,26 +923,34 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             decoration: BoxDecoration(
                               color: socoSoftBlue,
                               borderRadius: BorderRadius.circular(14),
-                              image: coverUrl == null
-                                  ? null
-                                  : DecorationImage(
-                                      image: NetworkImage(coverUrl),
-                                      fit: BoxFit.cover,
-                                    ),
                             ),
-                            alignment: Alignment.bottomRight,
-                            child: Padding(
-                              padding: const EdgeInsets.all(8),
-                              child: FilledButton.tonalIcon(
-                                onPressed: saving
-                                    ? null
-                                    : () => _updateImage('cover'),
-                                icon: const Icon(
-                                  Icons.camera_alt_outlined,
-                                  size: 18,
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (coverUrl != null)
+                                  FeedAttachmentImage(
+                                    attachment: {'url': coverUrl},
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) =>
+                                        const SizedBox.shrink(),
+                                  ),
+                                Positioned(
+                                  bottom: 8,
+                                  right: 8,
+                                  child: FilledButton.tonalIcon(
+                                    onPressed: saving
+                                        ? null
+                                        : () => _updateImage('cover'),
+                                    icon: const Icon(
+                                      Icons.camera_alt_outlined,
+                                      size: 18,
+                                    ),
+                                    label: Text(
+                                      tr(context, 'profile.changeCover'),
+                                    ),
+                                  ),
                                 ),
-                                label: const Text('Đổi ảnh bìa'),
-                              ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 8),

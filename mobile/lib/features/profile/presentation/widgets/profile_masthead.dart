@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../theme.dart';
+import '../../../feed/presentation/widgets/feed_attachment_image.dart';
 import '../../../../widgets.dart';
 
 /// Shared native masthead for own and visitor profiles.
@@ -11,6 +12,7 @@ class ProfileMasthead extends StatelessWidget {
     required this.username,
     required this.fetchProfileImage,
     this.coverUrl,
+    this.online = false,
     this.avatarUrl,
     this.bio = '',
     this.city = '',
@@ -24,6 +26,7 @@ class ProfileMasthead extends StatelessWidget {
   final String username;
   final bool fetchProfileImage;
   final String? coverUrl;
+  final bool online;
   final String? avatarUrl;
   final String bio;
   final String city;
@@ -55,8 +58,8 @@ class ProfileMasthead extends StatelessWidget {
                     decoration: const BoxDecoration(gradient: socoGradient),
                     child: coverUrl == null || coverUrl!.isEmpty
                         ? null
-                        : Image.network(
-                            coverUrl!,
+                        : FeedAttachmentImage(
+                            attachment: {'url': coverUrl!},
                             fit: BoxFit.cover,
                             errorBuilder: (_, _, _) => const SizedBox.expand(),
                           ),
@@ -94,7 +97,7 @@ class ProfileMasthead extends StatelessWidget {
                           username: username,
                           size: 170,
                           circular: true,
-                          online: false,
+                          online: online,
                           imageUrl: avatarUrl,
                           fetchProfileImage: fetchProfileImage,
                         ),

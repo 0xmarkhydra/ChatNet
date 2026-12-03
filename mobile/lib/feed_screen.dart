@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'feed_post_detail.dart';
+import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'public_post_location.dart';
 import 'post_map_picker.dart';
 import 'feed_story_create_sheet.dart';
@@ -2208,14 +2209,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               maxLines: 4,
                               overflow: TextOverflow.ellipsis,
                             ),
-                            if (objects(original['attachments']).isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 7),
-                                child: Text(
-                                  'Bài viết có tệp phương tiện',
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
+                            if (objects(
+                              original['attachments'],
+                            ).isNotEmpty) ...[
+                              const SizedBox(height: 7),
+                              _mediaCarousel(objects(original['attachments'])),
+                            ],
                           ],
                         ),
                       ),
@@ -2429,8 +2428,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: item['kind'] == 'image'
-                ? Image.network(
-                    item['url']?.toString() ?? '',
+                ? FeedAttachmentImage(
+                    attachment: item,
                     fit: single ? BoxFit.contain : BoxFit.cover,
                     errorBuilder: (_, _, _) => const SizedBox(
                       height: 120,
@@ -2476,8 +2475,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   Widget _mediaTile(Json item) {
     if (item['kind'] == 'image') {
-      return Image.network(
-        item['url']?.toString() ?? '',
+      return FeedAttachmentImage(
+        attachment: item,
         fit: BoxFit.cover,
         errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFFE8EDFA)),
       );
@@ -2622,8 +2621,8 @@ class _FeedImageViewerState extends State<_FeedImageViewer>
                       minScale: 1,
                       maxScale: 5,
                       child: Center(
-                        child: Image.network(
-                          widget.item['url']?.toString() ?? '',
+                        child: FeedAttachmentImage(
+                          attachment: widget.item,
                           fit: BoxFit.contain,
                           errorBuilder: (_, _, _) => const Icon(
                             Icons.broken_image_outlined,
