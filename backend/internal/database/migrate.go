@@ -98,6 +98,9 @@ var commentAttachmentsSQL string
 //go:embed migrations/025_activity_notifications.sql
 var activityNotificationsSQL string
 
+//go:embed migrations/026_story_music.sql
+var storyMusicSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -201,6 +204,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, activityNotificationsSQL); err != nil {
 		return fmt.Errorf("apply activity notifications migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, storyMusicSQL); err != nil {
+		return fmt.Errorf("apply story music migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
