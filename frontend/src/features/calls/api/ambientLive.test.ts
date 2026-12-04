@@ -77,7 +77,7 @@ it('reports a refused microphone permission and closes the audio context', async
   expect(mock.options.request).not.toHaveBeenCalled()
 })
 
-it.each([true, false])('plays both directions and captures continuously with AEC=%s', async (aec) => {
+it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=%s', async (aec) => {
   let ws!: { readyState: number; bufferedAmount: number; onopen: () => void; onmessage: (event: {data:string}) => void; send: ReturnType<typeof vi.fn> }
   let context!: { currentTime: number }
   const capture = { port: { onmessage: null as null | ((event: {data:ArrayBuffer})=>void) }, connect: vi.fn(), disconnect: vi.fn() }
@@ -122,18 +122,19 @@ it.each([true, false])('plays both directions and captures continuously with AEC
   expect(player.port.postMessage).toHaveBeenLastCalledWith({type:'end',sequence:1})
   expect(onSpeaking).toHaveBeenLastCalledWith(true)
   capture.port.onmessage?.({data:frame})
-  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual(aec ? [1,2] : [0,0])
+  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
   player.port.onmessage?.({data:{type:'idle',sequence:1}})
   expect(player.port.postMessage.mock.calls.map(call=>[call[0].type,call[0].sequence])).toEqual([['audio',1],['end',1],['audio',2],['end',2]])
   expect(onSpeaking).toHaveBeenLastCalledWith(true)
   context.currentTime = 1
   player.port.onmessage?.({data:{type:'idle',sequence:2}})
-  expect(onSpeaking).toHaveBeenLastCalledWith(false)
+  expect(onSpeaking).toHaveBeenLastCalledWith(true)
   capture.port.onmessage?.({data:frame})
-  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual(aec ? [1,2] : [0,0])
-  context.currentTime = 1.3
+  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
+  context.currentTime = 1.5
   capture.port.onmessage?.({data:frame})
   expect(ws.send).toHaveBeenLastCalledWith(frame)
+  expect(onSpeaking).toHaveBeenLastCalledWith(false)
   receive({type:'audio',source:'en',target:'vi',data:'AQI='})
   session.setAudioEnabled?.(false)
   expect(player.port.postMessage).toHaveBeenLastCalledWith({type:'reset',sequence:4})
@@ -145,6 +146,19 @@ it.each([true, false])('plays both directions and captures continuously with AEC
   expect(onError).not.toHaveBeenCalled()
   receive({type:'audio',source:'en',target:'vi',data:'AQI='})
   expect(player.port.postMessage.mock.calls.at(-1)?.[0].type).toBe('audio')
+  // Six alternating genuine utterances; simulated microphone echo is never sent.
+  for (let turn = 0; turn < 6; turn++) {
+    const source = turn % 2 ? 'en' : 'vi', target = turn % 2 ? 'vi' : 'en'
+    const seq = player.port.postMessage.mock.calls.at(-1)?.[0].sequence
+    player.port.onmessage?.({data:{type:'idle',sequence:seq}})
+    context.currentTime += 0.6
+    capture.port.onmessage?.({data:frame})
+    expect(ws.send).toHaveBeenLastCalledWith(frame)
+    receive({type:'audio',source,target,data:'AQI='})
+    capture.port.onmessage?.({data:frame})
+    expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
+    receive({type:'boundary',source,target})
+  }
   session.stop()
   expect(onError).not.toHaveBeenCalled()
 })

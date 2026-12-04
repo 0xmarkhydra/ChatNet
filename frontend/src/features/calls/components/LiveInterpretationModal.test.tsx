@@ -148,7 +148,7 @@ it('enables translated audio by default, supports mute and ignores speaking call
   expect(live.audio).toBe(true)
   expect(setAudioEnabled).toHaveBeenLastCalledWith(true)
   act(() => { live.onReady(); live.onSpeaking?.(true) })
-  expect(document.querySelector('[role="status"]')?.textContent).toBe('Đang nói')
+  expect(document.querySelector('[role="status"]')?.textContent).toBe('Đang phát bản dịch · chờ nghe tiếp')
   act(() => toggle.click())
   expect(setAudioEnabled).toHaveBeenLastCalledWith(false)
   expect(toggle.getAttribute('aria-pressed')).toBe('false')
