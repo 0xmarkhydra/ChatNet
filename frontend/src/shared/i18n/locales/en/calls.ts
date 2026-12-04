@@ -71,6 +71,8 @@ export default {
   "calls.ambientStop": "Stop listening",
   "calls.ambientEmpty": "Translations will appear here when someone speaks.",
   "calls.ambientUnsupported": "Speech recognition is not supported on this device or browser.",
+  "calls.ambientSecureContext": "Microphone access requires HTTPS or localhost. Open the HTTPS version of ChatNet.",
+  "calls.ambientLiveUnsupported": "This browser does not support live interpretation. Try Manual or Listening mode.",
   "calls.ambientSpeechError": "Unable to listen. Check microphone permission and try again.",
   "calls.ambientTranslateError": "Could not translate this segment.",
   "calls.ambientClear": "Clear transcript",

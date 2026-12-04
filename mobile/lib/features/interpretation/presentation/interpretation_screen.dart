@@ -87,6 +87,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   bool get _conversation => _mode == 'conversation';
   bool get _auto => _mode == 'auto';
   bool _preferVoice = true;
+  bool _settingsExpanded = true;
   bool get _voiceSupported => canDistinguishSpeakers(_source, _target);
   bool get _voiceMode => _auto && _preferVoice && _voiceSupported;
   String? _calibration;
@@ -176,6 +177,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             interpretationLanguageBase(_target)) {
       return;
     }
+    _update(() => _settingsExpanded = false);
     if (_auto) {
       await _startAuto();
       return;
@@ -1463,7 +1465,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                             ),
                   style: TextStyle(
                     color: item.failed ? colors.error : colors.onSurface,
-                    fontSize: 19,
+                    fontSize: 22,
                     height: 1.35,
                     fontWeight: FontWeight.w700,
                   ),
@@ -1881,7 +1883,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 physics: embedded ? const NeverScrollableScrollPhysics() : null,
                 padding: EdgeInsets.all(wide ? 14 : 7),
                 children: [
-                  ..._segments.map((item) => _bubble(item, wide ? 600 : 280)),
+                  ..._segments.map((item) => _bubble(item, wide ? 800 : 520)),
                   if (_partial.isNotEmpty)
                     Container(
                       padding: const EdgeInsets.all(10),
@@ -1911,7 +1913,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                               _draft!.translation,
                               style: TextStyle(
                                 color: colors.onSurface,
-                                fontSize: 18,
+                                fontSize: 22,
                                 fontWeight: FontWeight.w700,
                               ),
                             ),
@@ -2107,7 +2109,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 760;
         final compact = constraints.maxHeight < 620;
-        final padding = wide ? 18.0 : 8.0;
+        final padding = wide ? 12.0 : 6.0;
         final header = _panel(
           Row(
             children: [
@@ -2193,9 +2195,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             SizedBox(
-                              width: (constraints.maxWidth * .31).clamp(
+                              width: (constraints.maxWidth * .25).clamp(
+                                220.0,
                                 260.0,
-                                320.0,
                               ),
                               child: Column(
                                 children: [
@@ -2232,15 +2234,26 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
-                                          _settings(false, compact: compact),
-                                          const SizedBox(height: 6),
+                                          OutlinedButton.icon(
+                                            key: const ValueKey('interpretation-settings-toggle'),
+                                            onPressed: () => _update(() =>
+                                                _settingsExpanded = !_settingsExpanded),
+                                            icon: Icon(_settingsExpanded
+                                                ? Icons.expand_less
+                                                : Icons.expand_more),
+                                            label: Text('${t('common.settings')} · ${_source.toUpperCase()} ↔ ${_target.toUpperCase()}'),
+                                          ),
+                                          if (_settingsExpanded) ...[
+                                            _settings(false, compact: true),
+                                            const SizedBox(height: 6),
+                                          ],
                                           _transcriptPanel(
                                             false,
                                             embedded: true,
                                             minBodyHeight:
-                                                (area.maxHeight - 250).clamp(
-                                                  150.0,
-                                                  480.0,
+                                                (area.maxHeight - 90).clamp(
+                                                  220.0,
+                                                  700.0,
                                                 ),
                                           ),
                                         ],
@@ -2251,7 +2264,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                               ),
                             ),
                             const SizedBox(height: 6),
-                            _controlPanel(false, compact: compact),
+                            _controlPanel(false, compact: true),
                           ],
                         ),
                 ),

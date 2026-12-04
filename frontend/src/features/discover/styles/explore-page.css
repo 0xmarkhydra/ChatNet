@@ -478,6 +478,33 @@
   }
 }
 
+/* Unlike the feed, the interpreter has a persistent microphone footer.
+   Reserve the floating navigation outside its inner transcript scroller. */
+.explore-shell > .explore-interpretation-pane {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+.explore-interpretation-pane > section:not(.fixed) {
+  flex: 1 0 auto;
+  height: auto;
+  min-height: 0;
+  /* A definite flex basis prevents percentage-height children from extending
+     below the available pane after its navigation padding is applied. */
+  flex-basis: 0;
+}
+@media (max-width: 760px) {
+  .explore-shell > .explore-interpretation-pane {
+    padding-bottom: var(--bottom-nav-space, 80px);
+    scroll-padding-bottom: var(--bottom-nav-space, 80px);
+  }
+  .explore-interpretation-pane > section:not(.fixed) {
+    min-height: 280px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .explore-skeleton { animation: none; }
 }

@@ -64,8 +64,16 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   const [source, setSource] = useState(normalized === 'en' ? 'vi' : 'en')
   const [listening, setListening] = useState(false)
   const [error, setError] = useState<UiCopyKey | null>(null)
-  const [segments, setSegments] = useState<Segment[]>([])
+  const [segments, setSegmentState] = useState<Segment[]>([])
+  const segmentsRef = useRef<Segment[]>([])
+  // All asynchronous producers share the latest transcript, not a render snapshot.
+  function setSegments(update: Segment[] | ((items: Segment[]) => Segment[])) {
+    const next = typeof update === 'function' ? update(segmentsRef.current) : update
+    segmentsRef.current = next
+    setSegmentState(next)
+  }
   const [mode, setMode] = useState<Mode>('auto')
+  const [settingsExpanded, setSettingsExpanded] = useState(true)
   const [view, setView] = useState<View>('normal')
   const [side, setSide] = useState<'self' | 'other'>('other')
   const [partial, setPartial] = useState('')
@@ -77,7 +85,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   const voiceMode = mode === 'auto' && preferVoice && voiceSupported
   const live = useRef<{ stop: () => void } | null>(null)
   const liveOpen = useRef(new Map<string, number>())
-  const liveItems = useRef<Segment[]>([])
+  const liveGeneration = useRef(0)
   const previews = useRef<LiveTranslationPreview | null>(null)
   const [elapsed, setElapsed] = useState(0)
   const [speaking, setSpeaking] = useState(false)
@@ -93,7 +101,9 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   const session = useRef<Session | null>(null)
   const controllers = useRef(new Map<number, AbortController>())
   const nextId = useRef(0)
-  const supported = mode === 'auto' ? canUseAmbientLive() : Boolean(recognitionConstructor())
+  const secureContext = typeof window !== 'undefined' && window.isSecureContext !== false
+  const supported = secureContext && (mode === 'auto' ? canUseAmbientLive() : Boolean(recognitionConstructor()))
+  const unsupportedMessage = !secureContext ? 'calls.ambientSecureContext' : mode === 'auto' ? 'calls.ambientLiveUnsupported' : 'calls.ambientUnsupported'
   const names = new Intl.DisplayNames([locale === 'auto' ? 'vi' : locale], { type: 'language' })
 
   useEffect(() => {
@@ -115,14 +125,19 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   useEffect(() => {
     if (view === 'normal') return
     const onKey = (event: KeyboardEvent) => { if (event.key === 'Escape') setView('normal') }
+    document.body.classList.add('interpretation-fullscreen-active')
     document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
+    return () => {
+      document.body.classList.remove('interpretation-fullscreen-active')
+      document.removeEventListener('keydown', onKey)
+    }
   }, [view])
   useEffect(() => {
     const openSessions = liveOpen.current
     const inFlightTranslations = controllers.current
     const stopOnHide = () => {
       if (document.visibilityState !== 'hidden') return
+      ++liveGeneration.current
       live.current?.stop(); live.current = null; liveOpen.current.clear(); setConnecting(false); setCalibration(null)
       previews.current?.reset()
       closeSession(session.current)
@@ -137,6 +152,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
     document.addEventListener('visibilitychange', stopOnHide)
     return () => {
       document.removeEventListener('visibilitychange', stopOnHide)
+      ++liveGeneration.current
       live.current?.stop(); live.current = null; openSessions.clear()
       previews.current?.reset(false)
       if (utteranceRef.current) { utteranceRef.current = null; window.speechSynthesis?.cancel() }
@@ -148,12 +164,15 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   }, [])
 
   function stop() {
+    ++liveGeneration.current
     live.current?.stop(); live.current = null; liveOpen.current.clear(); setConnecting(false); setCalibration(null)
     previews.current?.reset()
     closeSession(session.current)
     session.current = null
     setListening(false)
     setPartial('')
+    // A disconnected streaming turn cannot finish; keep its text retryable.
+    setSegments(items => items.map(item => item.original && !item.translation && item.side !== 'unknown' && !controllers.current.has(item.id) ? { ...item, failed: true } : item))
   }
 
   function translate(segment: Segment) {
@@ -181,27 +200,28 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   }
 
   function start(direction: 'self' | 'other' = side) {
+    if (!secureContext) return
     if (mode === 'auto') {
       if (live.current || !canUseAmbientLive() || speaking || languageBase(source) === languageBase(target) || document.visibilityState === 'hidden') return
       setError(null); setConnecting(true); setElapsed(0); setCalibration(voiceMode ? 'self' : null)
       liveOpen.current.clear()
-      liveItems.current = segments
+      const generation = ++liveGeneration.current
+      const isCurrent = () => liveGeneration.current === generation
       live.current = startAmbientLive({ request, source, target, speakerAware: voiceMode,
-        onCalibration: phase => { if (live.current) setCalibration(phase) },
+        onCalibration: phase => { if (isCurrent()) setCalibration(phase) },
         onUtterance: utterance => {
-          if (!live.current) return
+          if (!isCurrent()) return
           const segment: Segment = { id: ++nextId.current, original: utterance.text, source: utterance.source, target: utterance.target, side: utterance.speaker, attribution: 'voice' }
           if (segment.side !== 'unknown' && controllers.current.size >= 4) {
             setSegments(items => [...items.slice(-49), { ...segment, failed: true }]); stop(); setError('calls.ambientBusy'); return
           }
           setSegments(items => [...items.slice(-49), segment]); if (segment.side !== 'unknown') translate(segment)
         },
-        onReady: () => { setConnecting(false); setListening(true) },
-        onError: code => { stop(); setError((code === 'speaker_calibration' || code === 'speaker_sample_timeout') ? 'calls.ambientVoiceCalibrationError' : code === 'speaker_busy' ? 'calls.ambientBusy' : code === 'speaker_provider' || code === 'provider_unavailable' || code === 'backend_missing' ? 'calls.ambientVoiceProviderError' : 'calls.ambientAutoError') },
+        onReady: () => { if (isCurrent()) { setConnecting(false); setListening(true) } },
+        onError: code => { if (!isCurrent()) return; stop(); setError(code === 'microphone_permission' ? 'calls.ambientSpeechError' : (code === 'speaker_calibration' || code === 'speaker_sample_timeout') ? 'calls.ambientVoiceCalibrationError' : code === 'speaker_busy' ? 'calls.ambientBusy' : code === 'speaker_provider' || code === 'provider_unavailable' || code === 'backend_missing' ? 'calls.ambientVoiceProviderError' : 'calls.ambientAutoError') },
         onFragment: fragment => {
-          if (!live.current) return
-          liveItems.current = applyLiveFragment(liveItems.current, fragment, liveOpen.current, () => ++nextId.current, target)
-          setSegments(liveItems.current)
+          if (!isCurrent()) return
+          setSegments(items => applyLiveFragment(items, fragment, liveOpen.current, () => ++nextId.current, target))
         },
       })
       return
@@ -282,7 +302,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   }
 
   function clear() {
-    liveItems.current = []; liveOpen.current.clear(); previews.current?.reset()
+    liveOpen.current.clear(); previews.current?.reset()
     for (const controller of controllers.current.values()) controller.abort()
     controllers.current.clear()
     setSegments([])
@@ -317,8 +337,9 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
     const a = document.createElement('a')
     a.href = url
     a.download = 'chatnet-interpretation.txt'
-    a.click()
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    document.body.append(a)
+    try { a.click() } catch { setNotice('calls.ambientActionError') }
+    finally { a.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 30000) }
   }
 
   function persist(items: SavedSession[]) {
@@ -349,6 +370,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   const ready = supported && !sameLanguage && !speaking
   const hasTranslation = segments.some(item => item.translation)
   const last = [...segments].reverse().find(item => item.translation)
+  const latest = segments.at(-1)
   const selfLast = [...segments].reverse().find(item => item.translation && item.side === 'self')
   const otherLast = [...segments].reverse().find(item => item.translation && item.side === 'other')
   const unresolvedSpeaker = [...segments].reverse().find(item => item.side === 'unknown')
@@ -366,7 +388,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   const duration = String(Math.floor(elapsed / 60)).padStart(2, '0') + ':' + String(elapsed % 60).padStart(2, '0')
   const idle = !listening && !speaking && !connecting
   const calibrationKey: UiCopyKey = calibration === 'self' ? 'calls.ambientVoiceSelf' : calibration === 'other' ? 'calls.ambientVoiceOther' : calibration === 'checking' ? 'calls.ambientVoiceChecking' : calibration === 'uncertain' ? 'calls.ambientVoiceUncertain' : 'calls.ambientVoiceReady'
-  const status = connecting ? t('calls.ambientConnecting') : listening ? t(voiceMode ? calibrationKey : mode === 'auto' ? 'calls.ambientAutoListening' : 'calls.listening') : speaking ? t('calls.speaking') : t('calls.ambientReady')
+  const status = !supported ? t(unsupportedMessage) : connecting ? t('calls.ambientConnecting') : listening ? t(voiceMode ? calibrationKey : mode === 'auto' ? 'calls.ambientAutoListening' : 'calls.listening') : speaking ? t('calls.speaking') : t('calls.ambientReady')
   const activity = <span className={'flex min-w-0 items-center gap-ui-2 text-center text-ui-label font-medium ' + (listening ? 'text-destructive' : 'text-muted-foreground')}>
     <span className={'relative flex size-2.5 shrink-0 rounded-full ' + (listening ? 'bg-destructive' : speaking ? 'bg-primary' : 'bg-muted-foreground/50')}>
       {listening && <span className="absolute inset-0 animate-ping rounded-full bg-destructive/50 motion-reduce:animate-none" />}
@@ -378,13 +400,13 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   </div>
   const displaySegment = (item: Segment) => <article key={item.id} className={'group flex w-full items-start gap-ui-2 ' + (item.side === 'self' ? 'flex-row-reverse' : '')}>
     <span className={'mt-1 grid size-8 shrink-0 place-items-center rounded-xl ' + (item.side === 'self' ? 'bg-primary text-primary-foreground' : 'bg-muted text-muted-foreground')}><Languages size={16} aria-hidden="true" /></span>
-    <div className={'min-w-0 max-w-[85%] rounded-2xl border px-ui-3 py-ui-3 @min-[760px]:max-w-[80%] @min-[760px]:px-ui-4 ' + (item.side === 'self' ? 'rounded-tr-sm border-primary/15 bg-primary/8' : 'rounded-tl-sm border-border bg-card')}>
+    <div className={'min-w-0 max-w-[90%] rounded-2xl border px-ui-3 py-ui-3 @min-[760px]:max-w-[90%] @min-[760px]:px-ui-4 ' + (item.side === 'self' ? 'rounded-tr-sm border-primary/15 bg-primary/8' : 'rounded-tl-sm border-border bg-card')}>
       <div className="mb-ui-2 flex flex-wrap items-center gap-ui-2 text-ui-label text-muted-foreground">
         {mode !== 'listen' && <span className="font-semibold">{t(item.side === 'unknown' ? 'calls.ambientVoiceUnknown' : item.attribution === 'language' ? 'calls.ambientVoiceByLanguage' : item.side === 'self' ? 'calls.ambientYou' : 'calls.ambientOther')}</span>}
         {item.side !== 'unknown' && <><span>{languageName(item.source)}</span><ArrowLeftRight size={12} aria-hidden="true"/><span>{languageName(item.target)}</span></>}
       </div>
       <p className="wrap-anywhere text-sm leading-relaxed text-muted-foreground">{item.original}</p>
-      <div className={'mt-ui-2 wrap-anywhere text-lg leading-relaxed font-semibold @min-[760px]:text-xl ' + (item.failed ? 'text-destructive' : 'text-foreground')} lang={localeFor(item.target)}>{item.side === 'unknown' ? t('calls.ambientVoiceChoose') : item.translation ?? t(item.failed ? 'calls.ambientTranslateError' : 'calls.translating')}</div>
+      <div className={'mt-ui-2 wrap-anywhere text-xl leading-relaxed font-semibold @min-[760px]:text-2xl ' + (item.failed ? 'text-destructive' : 'text-foreground')} lang={localeFor(item.target)}>{item.side === 'unknown' ? t('calls.ambientVoiceChoose') : item.translation ?? t(item.failed ? 'calls.ambientTranslateError' : 'calls.translating')}</div>
       {item.side === 'unknown' && <div className="mt-2 flex flex-wrap gap-2">{(['self','other'] as const).map(who => <Button key={who} variant="outline" size="sm" onClick={() => assignSpeaker(item,who)}>{t(who === 'self' ? 'calls.ambientYou' : 'calls.ambientOther')}</Button>)}</div>}
       {(item.translation || item.failed) && <div className="mt-ui-2 flex justify-end gap-ui-1">
         {item.translation && <>
@@ -442,33 +464,34 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   </Dialog>
   const micClass = "h-auto min-h-12 w-full min-w-0 rounded-2xl px-ui-3 py-ui-2 text-center text-sm leading-tight font-semibold whitespace-normal @min-[760px]:min-h-14"
   const microphone = <div className="flex min-w-0 flex-col items-center gap-ui-2">
-    <div className="flex min-h-7 w-full items-center justify-center rounded-lg bg-muted/50 px-2 py-1.5">{activity}</div>
+    <div role="status" className="flex min-h-6 w-full items-center justify-center rounded-lg bg-muted/50 px-2 py-1">{activity}</div>
     {wave}
+    {!supported && secureContext && mode === 'auto' && recognitionConstructor() && <Button variant="outline" size="sm" className="w-full" onClick={() => { changeMode('conversation'); setSettingsExpanded(true); setView('normal') }}>{t('calls.ambientManual')}</Button>}
     {speaking ? <Button size="lg" variant="outline" className={micClass} onClick={() => { utteranceRef.current = null; window.speechSynthesis.cancel(); setSpeaking(false) }}><Square size={18}/>{t('calls.ambientStopRead')}</Button> :
       connecting ? <Button variant="outline" size="lg" className={micClass} onClick={stop}><Square size={18}/>{t('common.cancel')}</Button> :
       listening ? <Button variant="destructive" size="lg" className={micClass} onClick={stop}><Square size={18}/>{t('calls.ambientStop')}</Button> :
-      mode !== 'conversation' ? <Button size="lg" className={micClass + " shadow-sm"} disabled={!ready} onClick={() => start('other')}><Mic size={20}/>{t(mode === 'auto' ? 'calls.ambientAutoStart' : 'calls.ambientStart')}</Button> :
+      mode !== 'conversation' ? <Button size="lg" className={micClass + " shadow-sm"} disabled={!ready} onClick={() => { setSettingsExpanded(false); start('other') }}><Mic size={20}/>{t(mode === 'auto' ? 'calls.ambientAutoStart' : 'calls.ambientStart')}</Button> :
       <div className="grid w-full grid-cols-2 gap-2">
-        <Button className={micClass + " gap-1.5"} disabled={!ready} onClick={() => start('self')}><Mic size={18}/><span className="truncate">{t('calls.ambientYou')}</span></Button>
-        <Button variant="outline" className={micClass + " gap-1.5"} disabled={!ready} onClick={() => start('other')}><Mic size={18}/><span className="truncate">{t('calls.ambientOther')}</span></Button>
+        <Button className={micClass + " gap-1.5"} disabled={!ready} onClick={() => { setSettingsExpanded(false); start('self') }}><Mic size={18}/><span className="truncate">{t('calls.ambientYou')}</span></Button>
+        <Button variant="outline" className={micClass + " gap-1.5"} disabled={!ready} onClick={() => { setSettingsExpanded(false); start('other') }}><Mic size={18}/><span className="truncate">{t('calls.ambientOther')}</span></Button>
       </div>}
   </div>
   const toolbar = <div className="grid grid-cols-4 items-stretch gap-1.5 border-t border-border-subtle pt-ui-2">
-    <Button variant="outline" className="h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientFace')} aria-label={t('calls.ambientFace')} disabled={mode === 'listen'} onClick={() => setView('face')}>
-      <RotateCw size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('calls.ambientFace')}</span>
+    <Button variant="outline" className="h-auto min-h-11 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientFace')} aria-label={t('calls.ambientFace')} disabled={mode === 'listen'} onClick={() => setView('face')}>
+      <RotateCw size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal hidden @min-[760px]:block [@media(max-height:680px)]:hidden">{t('calls.ambientFace')}</span>
     </Button>
-    <Button variant="outline" className="h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientRead')} aria-label={t('calls.ambientRead')} disabled={!last || speaking || !playbackAvailable} onClick={() => { if (last) speak(last) }}>
-      <Volume2 size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('calls.ambientRead')}</span>
+    <Button variant="outline" className="h-auto min-h-11 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientRead')} aria-label={t('calls.ambientRead')} disabled={!last || speaking || !playbackAvailable} onClick={() => { if (last) speak(last) }}>
+      <Volume2 size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal hidden @min-[760px]:block [@media(max-height:680px)]:hidden">{t('calls.ambientRead')}</span>
     </Button>
-    <Button variant="outline" className="h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.download')} aria-label={t('common.download')} disabled={!hasTranslation} onClick={download}>
-      <Download size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('common.download')}</span>
+    <Button variant="outline" className="h-auto min-h-11 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.download')} aria-label={t('common.download')} disabled={!hasTranslation} onClick={download}>
+      <Download size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal hidden @min-[760px]:block [@media(max-height:680px)]:hidden">{t('common.download')}</span>
     </Button>
-    <Button variant="outline" className="h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.save')} aria-label={t('common.save')} disabled={!hasTranslation || listening || connecting || accountId === undefined} onClick={() => save(Date.now())}>
-      <Save size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('common.save')}</span>
+    <Button variant="outline" className="h-auto min-h-11 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.save')} aria-label={t('common.save')} disabled={!hasTranslation || listening || connecting || accountId === undefined} onClick={() => save(Date.now())}>
+      <Save size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal hidden @min-[760px]:block [@media(max-height:680px)]:hidden">{t('common.save')}</span>
     </Button>
   </div>
 
-  const content = view === 'normal' ? <section className="@container mx-auto flex h-full min-h-0 w-full min-w-0 max-w-[1280px] flex-col gap-ui-2 bg-background p-ui-2 text-foreground md:gap-ui-4 md:p-ui-4" aria-labelledby="ambient-interpretation-title">
+  const content = view === 'normal' ? <section className="@container mx-auto flex min-h-0 w-full min-w-0 max-w-[1440px] flex-1 flex-col gap-ui-2 bg-background p-ui-2 text-foreground md:gap-ui-4 md:p-ui-4" aria-labelledby="ambient-interpretation-title">
     <header className="flex shrink-0 items-center justify-between gap-ui-2 rounded-2xl border border-border bg-card px-ui-3 py-ui-2 @min-[760px]:px-ui-4 @min-[760px]:py-ui-3">
       <div className="flex min-w-0 items-center gap-ui-3">
         <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary @min-[760px]:size-12"><AudioLines size={25}/></div>
@@ -482,9 +505,11 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
         <Button variant="outline" size="icon" className="size-10 rounded-xl" onClick={() => setView('caption')} aria-label={t('calls.ambientFullscreen')} title={t('calls.ambientFullscreen')}><Maximize size={18}/></Button>
       </div>
     </header>
-    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-ui-2 @min-[760px]:grid @min-[760px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] @min-[760px]:grid-rows-[minmax(0,1fr)_auto] @min-[760px]:gap-ui-4">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-ui-2 @min-[760px]:grid @min-[760px]:grid-cols-[minmax(220px,260px)_minmax(0,1fr)] @min-[760px]:grid-rows-[minmax(0,1fr)_auto] @min-[760px]:gap-ui-4">
       <div ref={mobileScrollRef} data-testid="interpretation-scroll" className="flex min-h-0 min-w-0 flex-1 flex-col gap-ui-2 overflow-y-auto overscroll-contain @min-[760px]:contents">
-      <aside className="flex shrink-0 min-w-0 flex-col gap-ui-3 rounded-2xl border border-border bg-card p-ui-3 [&>*]:shrink-0 @min-[760px]:min-h-0 @min-[760px]:col-start-1 @min-[760px]:row-start-1 @min-[760px]:overflow-y-auto @min-[760px]:overscroll-contain @min-[760px]:p-ui-4">
+      <aside className="flex shrink-0 min-w-0 flex-col gap-ui-1 rounded-xl border border-border bg-card p-ui-2 @min-[760px]:min-h-0 @min-[760px]:col-start-1 @min-[760px]:row-start-1 @min-[760px]:overflow-y-auto @min-[760px]:overscroll-contain @min-[760px]:p-ui-3">
+        <Button variant="ghost" size="sm" className="h-9 w-full justify-between @min-[760px]:hidden" aria-expanded={settingsExpanded} aria-controls="interpretation-settings" onClick={() => setSettingsExpanded(value => !value)}><span className="min-w-0 truncate">{t("common.settings")} · {shortCode(source)} ↔ {shortCode(target)}</span><ChevronDown size={16} className={settingsExpanded ? "rotate-180" : ""}/></Button>
+        <div id="interpretation-settings" className={(settingsExpanded ? "flex" : "hidden") + " min-w-0 flex-col gap-ui-2 @min-[760px]:flex [&>*]:shrink-0"}>
         <div className="grid grid-cols-3 items-stretch gap-1 rounded-2xl border border-border/60 bg-muted/60 p-1 @min-[760px]:grid-cols-1">
           {(['auto', 'conversation', 'listen'] as const).map(value => <Button key={value} variant={mode === value ? 'default' : 'ghost'} className={"h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl px-1 py-2 text-xs font-semibold whitespace-normal @min-[760px]:min-h-11 @min-[760px]:flex-row @min-[760px]:justify-start @min-[760px]:gap-2.5 @min-[760px]:px-3 " + (mode === value ? "shadow-sm" : "text-muted-foreground hover:text-foreground")} aria-pressed={mode === value} disabled={!idle} onClick={() => changeMode(value)}>
             {value === 'auto' ? <AudioLines size={17}/> : value === 'conversation' ? <MessagesSquare size={17}/> : <Headphones size={17}/>}
@@ -503,15 +528,16 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
           <summary className="cursor-pointer font-medium"><ShieldCheck size={14} className="mr-1 inline-block align-text-bottom text-primary"/>{t('calls.dataTransparency')}</summary>
           <p className="mt-ui-2 leading-relaxed">{t(voiceMode ? 'calls.ambientVoicePrivacy' : mode === 'auto' ? 'calls.ambientAutoPrivacy' : 'calls.ambientPrivacy')}</p>
         </details>
+        </div>
       </aside>
-      <div className="flex min-h-[200px] min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card @min-[760px]:min-h-0 @min-[760px]:col-start-2 @min-[760px]:row-span-2 @min-[760px]:row-start-1">
+      <div className="flex min-h-[280px] min-w-0 flex-[1_0_auto] flex-col overflow-hidden rounded-xl border border-border bg-card @min-[760px]:min-h-0 @min-[760px]:col-start-2 @min-[760px]:row-span-2 @min-[760px]:row-start-1">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-ui-2 border-b border-border px-ui-3 py-ui-2 @min-[760px]:px-ui-4 @min-[760px]:py-ui-3">
           <div className="flex min-w-0 items-center gap-ui-2"><Captions size={18} className="shrink-0 text-primary"/><h3 className="wrap-anywhere text-sm font-semibold">{t('calls.ambientTranscript')}</h3>{segments.length > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{segments.length}</span>}</div>
           <Button variant="ghost" size="sm" className="h-9 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive" disabled={!segments.length && !partial} onClick={clear}><Trash2 size={15}/>{t('calls.ambientClear')}</Button>
         </div>
         <div ref={logRef} className="flex min-h-[150px] flex-1 flex-col gap-ui-3 bg-muted/25 p-ui-3 @min-[760px]:min-h-0 @min-[760px]:overflow-y-auto @min-[760px]:overscroll-contain @min-[760px]:gap-ui-4 @min-[760px]:p-ui-5" role="log" aria-live="polite">
           {!segments.length && !partial && <div className="flex flex-1 flex-col items-center justify-center gap-ui-3 px-2 py-ui-3 text-center">
-            <div className="relative grid size-[64px] place-items-center rounded-full border border-primary/15 bg-primary/5 @min-[760px]:size-[112px]">
+            <div className="relative grid size-[64px] place-items-center rounded-full border border-primary/15 bg-primary/5 @min-[760px]:size-[80px]">
               <div className="grid size-11 place-items-center rounded-full bg-primary/10 text-primary @min-[760px]:size-20"><Languages size={32} strokeWidth={1.65}/></div>
               <span className="absolute -right-1 bottom-0 grid size-8 place-items-center rounded-full border-2 border-card bg-primary text-primary-foreground"><Mic size={16}/></span>
             </div>
@@ -519,18 +545,17 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
             <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">{t('calls.ambientEmpty')}</p>
           </div>}
           {segments.map(displaySegment)}
-          {partial && <div className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-ui-3" aria-live="off"><span className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><AudioLines size={15}/>{t('calls.listening')}</span><p className="wrap-anywhere text-sm text-foreground">{partial}</p>{preview && <p className="mt-2 wrap-anywhere text-lg font-semibold">{preview.translation}<span className="ml-2 text-xs font-normal text-muted-foreground">{t('calls.ambientPreview')}</span></p>}</div>}
+          {partial && <div className="rounded-xl border border-dashed border-primary/40 bg-primary/5 p-ui-3" aria-live="off"><span className="mb-1 flex items-center gap-2 text-xs font-medium text-primary"><AudioLines size={15}/>{t('calls.listening')}</span><p className="wrap-anywhere text-sm text-foreground">{partial}</p>{preview && <p className="mt-2 wrap-anywhere text-xl font-semibold">{preview.translation}<span className="ml-2 text-xs font-normal text-muted-foreground">{t('calls.ambientPreview')}</span></p>}</div>}
         </div>
-        {(!supported || error || notice) && <div className="shrink-0 border-t border-border px-ui-3 py-ui-2 text-ui-label">
-          {!supported && <p role="status" className="text-muted-foreground">{t('calls.ambientUnsupported')}</p>}
+        {(error || notice) && <div className="shrink-0 border-t border-border px-ui-3 py-ui-2 text-ui-label">
           {error && <p role="alert" className="text-destructive">{t(error)}</p>}
           {notice && <p role="status">{t(notice)}</p>}
         </div>}
       </div>
       </div>
-      <footer data-testid="interpretation-controls" className="flex shrink-0 flex-col gap-ui-2 rounded-2xl border border-border bg-card px-ui-2 py-ui-2 shadow-ui-sm @min-[760px]:col-start-1 @min-[760px]:row-start-2 @min-[760px]:gap-ui-3 @min-[760px]:p-ui-4">
+      <div role="group" aria-label={t("calls.ambientTitle")} data-testid="interpretation-controls" className="flex shrink-0 flex-col gap-ui-2 rounded-2xl border border-border bg-card px-ui-2 py-ui-2 shadow-ui-sm @min-[760px]:col-start-1 @min-[760px]:row-start-2 @min-[760px]:gap-ui-3 @min-[760px]:p-ui-4">
         {microphone}{toolbar}
-      </footer>
+      </div>
       {historyOpen && <div className="absolute inset-0 z-20 flex items-start justify-end bg-background/70 p-ui-2" onClick={() => setHistoryOpen(false)}>
         <section className="flex max-h-full w-full max-w-sm flex-col gap-ui-3 rounded-2xl border border-border bg-card p-ui-4 shadow-lg" onClick={event => event.stopPropagation()} aria-label={t('calls.historyShort')}>
           <div className="flex items-center justify-between"><h3 className="flex items-center gap-2 font-semibold"><History size={18}/>{t('calls.historyShort')}</h3><Button variant="ghost" size="icon" aria-label={t('common.close')} onClick={() => setHistoryOpen(false)}><X size={18}/></Button></div>
@@ -545,17 +570,18 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
         </section>
       </div>}
     </div>
-  </section> : <section className="fixed inset-0 z-[100] flex min-h-0 flex-col gap-ui-3 overflow-y-auto bg-background p-ui-4 text-foreground" aria-labelledby="ambient-interpretation-title">
+  </section> : <section className="interpretation-fullscreen fixed inset-0 z-[1000] flex min-h-0 flex-col gap-ui-3 overflow-y-auto bg-background p-ui-4 text-foreground" aria-labelledby="ambient-interpretation-title">
     <header className="flex shrink-0 items-center justify-between gap-ui-3"><h2 id="ambient-interpretation-title" className="flex items-center gap-2 font-semibold"><Captions size={20}/>{t(view === 'face' ? 'calls.ambientFace' : 'calls.ambientFullscreen')}</h2><Button variant="outline" size="icon" aria-label={t('common.close')} onClick={() => setView('normal')}><X size={20}/></Button></header>
     {view === 'face' ? <div className="flex min-h-0 flex-1 flex-col gap-ui-3 text-center">
       <div className="flex min-h-0 flex-1 rotate-180 flex-col justify-center gap-ui-2 overflow-auto rounded-3xl border border-border bg-muted p-ui-4"><small className="text-muted-foreground">{languageName(source)}</small><p className="wrap-anywhere text-2xl font-semibold sm:text-4xl">{selfLast?.translation ?? t('calls.ambientEmpty')}</p></div>
       <div className="flex min-h-0 flex-1 flex-col justify-center gap-ui-2 overflow-auto rounded-3xl bg-primary/10 p-ui-4"><small className="text-primary">{languageName(target)}</small><p className="wrap-anywhere text-2xl font-semibold sm:text-4xl">{otherLast?.translation ?? t('calls.ambientEmpty')}</p></div>
     </div> : <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-ui-4 overflow-y-auto rounded-3xl bg-muted/50 p-ui-4 text-center" role="log" aria-live="polite">
-      <p className="max-w-4xl wrap-anywhere text-lg leading-relaxed text-muted-foreground">{partial || last?.original}</p><p className="max-w-4xl wrap-anywhere text-3xl leading-tight font-bold sm:text-5xl">{(partial ? preview?.translation ?? t('calls.translating') : last?.translation) ?? t('calls.ambientEmpty')}</p>
+      <p className="max-w-4xl wrap-anywhere text-lg leading-relaxed text-muted-foreground">{partial || latest?.original}</p><p className="max-w-4xl wrap-anywhere text-3xl leading-tight font-bold sm:text-5xl">{partial ? preview?.translation ?? t('calls.translating') : latest ? latest.side === 'unknown' ? t('calls.ambientVoiceChoose') : latest.translation ?? t(latest.failed ? 'calls.ambientTranslateError' : 'calls.translating') : t('calls.ambientEmpty')}</p>
     </div>}
     {error && <p role="alert" className="text-destructive">{t(error)}</p>}
+    {latest?.failed && !partial && view === 'caption' && <Button variant="outline" className="mx-auto shrink-0" onClick={() => { if (controllers.current.size >= 4 || controllers.current.has(latest.id)) return; setSegments(items => items.map(item => item.id === latest.id ? { ...item, failed: false } : item)); translate(latest) }}>{t('common.retry')}</Button>}
     {unresolvedSpeaker && <div className="mx-auto w-full max-w-sm shrink-0 space-y-2 rounded-xl border border-border bg-card p-3"><p className="line-clamp-2 wrap-anywhere text-sm text-muted-foreground">{unresolvedSpeaker.original}</p><p className="text-sm font-medium">{t('calls.ambientVoiceChoose')}</p><div className="grid grid-cols-2 gap-2">{(['self','other'] as const).map(who => <Button key={who} variant="outline" onClick={() => assignSpeaker(unresolvedSpeaker,who)}>{t(who === 'self' ? 'calls.ambientYou' : 'calls.ambientOther')}</Button>)}</div></div>}
-    <footer className="mx-auto w-full max-w-sm shrink-0">{microphone}</footer>
+    <div role="group" aria-label={t("calls.ambientTitle")} className="mx-auto w-full max-w-sm shrink-0">{microphone}</div>
   </section>
   return view === 'normal' ? content : createPortal(content, document.body)
 }

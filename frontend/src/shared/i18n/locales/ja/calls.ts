@@ -71,6 +71,8 @@ export default {
   "calls.ambientStop": "聞き取り停止",
   "calls.ambientEmpty": "発話があると翻訳がここに表示されます。",
   "calls.ambientUnsupported": "この端末またはブラウザーは音声認識に対応していません。",
+  "calls.ambientSecureContext": "マイクへのアクセスには HTTPS または localhost が必要です。ChatNet の HTTPS 版を開いてください。",
+  "calls.ambientLiveUnsupported": "このブラウザーはリアルタイム通訳に対応していません。手動または聞き取りモードをお試しください。",
   "calls.ambientSpeechError": "聞き取りができません。マイクの権限を確認して再試行してください。",
   "calls.ambientTranslateError": "この部分を翻訳できませんでした。",
   "calls.ambientClear": "履歴を消去",

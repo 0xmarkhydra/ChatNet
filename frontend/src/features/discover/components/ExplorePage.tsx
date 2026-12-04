@@ -133,8 +133,8 @@ function ExplorePageContent(props: DiscoverSectionProps) {
       {tabs.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined}
         className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}>{trUi(item.title)}</button>)}
     </nav>
-    {tab === 'interpretation' ? <main className="box-border flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-background pb-[var(--bottom-nav-space,0px)]" aria-label={trUi('calls.ambientTitle')}>
-      <AmbientInterpretation request={props.request} initialTarget={props.interpretation?.initialTarget} accountId={props.interpretation?.accountId} />
+    {tab === 'interpretation' ? <main className="explore-interpretation-pane box-border flex min-h-0 min-w-0 flex-1 flex-col bg-background" aria-label={trUi('calls.ambientTitle')}>
+      <AmbientInterpretation key={props.interpretation?.accountId ?? 'guest'} request={props.request} initialTarget={props.interpretation?.initialTarget} accountId={props.interpretation?.accountId} />
     </main> : <main className="explore-page">
       <h1 className="explore-visually-hidden">{trUi("discover.discover")}</h1>
 
