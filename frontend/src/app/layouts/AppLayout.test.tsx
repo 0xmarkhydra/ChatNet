@@ -28,6 +28,7 @@ it("renders header and sidebar around the outlet without extra DOM wrappers", ()
     }, []);
     return (
       <AppLayout
+        interpretation={{ request: vi.fn(), accountId: 1 }}
         className="app-shell modern-shell app-layout"
         sidebar={<aside className="app-sidebar">Navigation</aside>}
         overlays={<div data-testid="overlay">Overlay</div>}
@@ -79,7 +80,7 @@ it("renders header and sidebar around the outlet without extra DOM wrappers", ()
   const app = container.querySelector("main");
   expect(app?.children.length).toBe(7);
   expect(Array.from(app?.children ?? []).map(child => child.tagName.toLowerCase())).toEqual([
-    "aside", "div", "header", "output", "section", "div", "a",
+    "aside", "div", "header", "output", "section", "div", "button",
   ]);
   expect(container.querySelector(".modern-frame")?.parentElement).toBe(app);
   expect(container.querySelector('[data-testid="page"]')?.textContent).toBe("Stable page content");
@@ -102,13 +103,18 @@ it("renders header and sidebar around the outlet without extra DOM wrappers", ()
 
   for (const destination of ["chat", "thread"]) {
     act(() => container.querySelector<HTMLAnchorElement>(`[data-testid="${destination}"]`)!.click());
-    expect(container.querySelector('[data-testid="global-interpretation-shortcut"]')).not.toBeNull();
+    expect(Boolean(container.querySelector('[data-testid="global-interpretation-shortcut"]'))).toBe(destination === "chat");
   }
-  const shortcut = container.querySelector<HTMLAnchorElement>('[data-testid="global-interpretation-shortcut"]')!;
-  expect(shortcut.getAttribute("href")).toBe("/discover?tab=interpretation");
+  act(() => container.querySelector<HTMLAnchorElement>('[data-testid="chat"]')!.click());
+  const shortcut = container.querySelector<HTMLButtonElement>('[data-testid="global-interpretation-shortcut"]')!;
+  expect(shortcut.getAttribute("aria-haspopup")).toBe("dialog");
   expect(shortcut.querySelector(".interpretation-shortcut-label")?.textContent).toBe(shortcut.getAttribute("aria-label"));
   act(() => shortcut.click());
   expect(container.querySelector('[data-testid="global-interpretation-shortcut"]')).toBeNull();
+  expect(document.querySelectorAll(".live-interpretation-modal")).toHaveLength(1);
+  act(() => document.querySelector<HTMLButtonElement>(".live-interpretation-heading button")!.click());
+  expect(document.querySelector(".live-interpretation-modal")).toBeNull();
+  expect(container.querySelector('[data-testid="global-interpretation-shortcut"]')).not.toBeNull();
 
   dispose.push(() => {
     act(() => root.unmount());

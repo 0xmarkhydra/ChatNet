@@ -9,7 +9,6 @@ import { useExploreCommunities } from '../hooks/useExploreCommunities'
 import CommunitySuggestions from './CommunitySuggestions'
 import TopicCommunities from './TopicCommunities'
 import ExplorePosts from './ExplorePosts'
-import { AmbientInterpretation } from '../../calls'
 import { useExplorePeople } from '../hooks/useExplorePeople'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { Button } from '../../../shared/ui/button'
@@ -28,7 +27,7 @@ const tabs: { id: ExploreTab; title: UiCopyKey }[] = [
 ]
 
 function parseTab(value: string | null): ExploreTab {
-  return tabs.find(tab => tab.id === value)?.id ?? 'all'
+  return value === 'interpretation' ? 'all' : tabs.find(tab => tab.id === value)?.id ?? 'all'
 }
 
 function friendLabel(relationship: ReturnType<DiscoverSectionProps['friendRelationship']>, trUi: ReturnType<typeof useUiTranslation>) {
@@ -65,8 +64,9 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   const showCommunities = tab === 'communities' || (tab === 'all' && (communities.status !== 'ready' || filteredCommunities.length > 0))
 
   function setTab(value: ExploreTab) {
-    if (value === tab) return
     const next = new URLSearchParams(params)
+    if (value === 'interpretation') { next.set('interpretation', '1'); setParams(next); return }
+    if (value === tab) return
     if (value === 'all') next.delete('tab')
     else next.set('tab', value)
     setParams(next)
@@ -133,9 +133,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
       {tabs.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined}
         className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}>{trUi(item.title)}</button>)}
     </nav>
-    {tab === 'interpretation' ? <main className="explore-interpretation-pane box-border flex min-h-0 min-w-0 flex-1 flex-col bg-background" aria-label={trUi('calls.ambientTitle')}>
-      <AmbientInterpretation key={props.interpretation?.accountId ?? 'guest'} request={props.request} initialTarget={props.interpretation?.initialTarget} accountId={props.interpretation?.accountId} />
-    </main> : <main className="explore-page">
+    <main className="explore-page">
       <h1 className="explore-visually-hidden">{trUi("discover.discover")}</h1>
 
     {tab === 'all' && <>
@@ -218,6 +216,6 @@ function ExplorePageContent(props: DiscoverSectionProps) {
         {tips}
       </aside>}
     </div>}
-    </main>}
+    </main>
   </div>
 }

@@ -1746,6 +1746,7 @@ export default function AuthedApp({
   return (
     <UiLocaleContext.Provider value={uiLocaleContext}>
     <AppLayout
+      interpretation={{ request: apiFetch, initialTarget: targetLanguage, accountId: session.user.id }}
       activeTab={tab}
       className={`app-shell modern-shell app-layout ${tab === "contacts" || tab === "notifications" ? "friends-layout-active" : ""} ${tab === "chat" && activeConversation && !desktopSection ? "conversation-open" : ""} ${tab === "chat" && !desktopSection && translationSettingsConversationId === null ? "chat-rail-screen" : ""}`}
       sidebar={
