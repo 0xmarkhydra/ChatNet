@@ -501,20 +501,19 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 }
 
 func geminiLiveSetup(target string) map[string]any {
-	return map[string]any{
-		"setup": map[string]any{
-			"model": "models/" + geminiTranslationModel,
-			"generationConfig": map[string]any{
-				"responseModalities":       []string{"AUDIO"},
-				"inputAudioTranscription":  map[string]any{},
-				"outputAudioTranscription": map[string]any{},
-				"translationConfig": map[string]any{
-					"targetLanguageCode": target,
-					"echoTargetLanguage": false,
-				},
-			},
+	return liveTranslationSetup(geminiTranslationModel, target)
+}
+
+func liveTranslationSetup(model, target string) map[string]any {
+	return map[string]any{"setup": map[string]any{
+		"model":                    "models/" + strings.TrimPrefix(model, "models/"),
+		"inputAudioTranscription":  map[string]any{},
+		"outputAudioTranscription": map[string]any{},
+		"generationConfig": map[string]any{
+			"responseModalities": []string{"AUDIO"},
+			"translationConfig":  map[string]any{"targetLanguageCode": target, "echoTargetLanguage": false},
 		},
-	}
+	}}
 }
 
 func publicGeminiLiveError(err error) string {

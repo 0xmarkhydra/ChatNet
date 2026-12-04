@@ -25,17 +25,13 @@ func TestLiveTranslationSetup(t *testing.T) {
 	if !ok || tr["targetLanguageCode"] != "vi" {
 		t.Fatal("target language missing")
 	}
-	if _, ok := config["inputAudioTranscription"]; !ok {
-		t.Fatal("input transcript must be in generationConfig")
-	}
-	if _, ok := config["outputAudioTranscription"]; !ok {
-		t.Fatal("output transcript must be in generationConfig")
-	}
-	if _, wrong := setup["inputAudioTranscription"]; wrong {
-		t.Fatal("input transcript must not be a top-level setup field")
-	}
-	if _, wrong := setup["outputAudioTranscription"]; wrong {
-		t.Fatal("output transcript must not be a top-level setup field")
+	for _, key := range []string{"inputAudioTranscription", "outputAudioTranscription"} {
+		if _, ok := setup[key]; !ok {
+			t.Fatalf("%s must be in setup", key)
+		}
+		if _, wrong := config[key]; wrong {
+			t.Fatalf("%s must not be in generationConfig", key)
+		}
 	}
 	raw, _ := json.Marshal(setup)
 	if len(raw) == 0 {

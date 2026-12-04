@@ -70,6 +70,31 @@ it('releases the microphone on pagehide and unmount and ignores stale callbacks'
   expect(stop).toHaveBeenCalledTimes(2)
 })
 
+it('reconnects once after a live disconnect and cancels pending retry when closed', () => {
+  vi.useFakeTimers()
+  try {
+    vi.spyOn(api, 'canUseAmbientLive').mockReturnValue(true)
+    const stop = vi.fn()
+    const sessions: Parameters<typeof api.startAmbientLive>[0][] = []
+    vi.spyOn(api, 'startAmbientLive').mockImplementation(options => { sessions.push(options); return { stop } })
+    mount(<LiveInterpretationModal request={vi.fn()} onClose={vi.fn()}/>)
+    click('Bắt đầu phiên dịch')
+    act(() => { sessions[0].onReady(); sessions[0].onError('provider_disconnected') })
+    expect(button('Hủy')).toBeTruthy()
+    act(() => vi.advanceTimersByTime(1200))
+    expect(sessions).toHaveLength(2)
+    act(() => { sessions[1].onReady(); sessions[1].onError('network_disconnected') })
+    act(() => vi.advanceTimersByTime(3000))
+    expect(sessions).toHaveLength(2)
+    expect(document.querySelector('[role="alert"]')).toBeTruthy()
+    click('Bắt đầu phiên dịch')
+    act(() => { sessions[2].onReady(); sessions[2].onError('provider_disconnected') })
+    click('Hủy')
+    act(() => vi.advanceTimersByTime(3000))
+    expect(sessions).toHaveLength(3)
+  } finally { vi.useRealTimers() }
+})
+
 it('drags without opening the modal and opens on a subsequent click', () => {
   const onOpen = vi.fn(), onPosition = vi.fn()
   const {host} = mount(<InterpretationShortcut onOpen={onOpen} position={null} onPosition={onPosition}/>)

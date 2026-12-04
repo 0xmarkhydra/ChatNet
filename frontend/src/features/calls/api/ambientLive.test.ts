@@ -101,7 +101,7 @@ it('plays audio in both directions and gates microphone during playback and acou
   const session = startAmbientLive({request:vi.fn(async()=>new Response(JSON.stringify({ticket:'ticket'}))),source:'en',target:'vi',audio:true,onReady:vi.fn(),onFragment:vi.fn(),onError,onSpeaking})
   await vi.waitFor(()=>expect(ws).toBeDefined())
   ws.onopen()
-  expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ticket:'ticket',audio:true}))
+  expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ticket:'ticket',audio:true,strictDirection:true}))
   const receive = (value:object) => ws.onmessage({data:JSON.stringify(value)})
   receive({type:'ready',audio:true})
   const frame = new Uint8Array([1,2]).buffer

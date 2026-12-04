@@ -24,6 +24,8 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
   function setSegments(items: LiveSegment[]) { segmentsRef.current = items; setSegmentState(items) }
   const session = useRef<ReturnType<typeof startAmbientLive> | null>(null)
   const generation = useRef(0)
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const audioEnabledRef = useRef(true)
   const openTurns = useRef(new Map<string, number>())
   const nextId = useRef(0)
   const log = useRef<HTMLDivElement>(null)
@@ -40,6 +42,7 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
 
   const release = useCallback(() => {
     generation.current++
+    clearTimeout(retryTimer.current)
     session.current?.stop()
     session.current = null
     openTurns.current.clear()
@@ -66,7 +69,7 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
     if (log.current) log.current.scrollTop = log.current.scrollHeight
   }, [segments])
 
-  function start() {
+  function start(retry = false) {
     if (session.current || !supported || document.visibilityState === 'hidden') return
     setError(null)
     setAudioUnavailable(false)
@@ -74,13 +77,24 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
     openTurns.current.clear()
     const id = ++generation.current
     const current = () => generation.current === id
+    let connected = false
     session.current = startAmbientLive({
       request, source, target, speakerAware: false, audio: true,
       onSpeaking: value => { if (current()) setSpeaking(value) },
       onAudioUnavailable: () => { if (current()) setAudioUnavailable(true) },
-      onReady: () => { if (current()) setPhase('live') },
+      onReady: () => { if (current()) { connected = true; setPhase('live') } },
       onError: code => {
         if (!current()) return
+        if (connected && !retry && (code === 'network_disconnected' || code === 'provider_disconnected') && document.visibilityState !== 'hidden' && navigator.onLine) {
+          release()
+          setSpeaking(false)
+          setPhase('connecting')
+          const reconnectGeneration = generation.current
+          retryTimer.current = setTimeout(() => {
+            if (generation.current === reconnectGeneration && document.visibilityState !== 'hidden') start(true)
+          }, 1200)
+          return
+        }
         stop()
         setError(code === 'microphone_permission' ? 'calls.ambientSpeechError' : 'calls.ambientModalError')
       },
@@ -91,7 +105,7 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
         setSegments(applyLiveFragment(segmentsRef.current, fragment, openTurns.current, () => ++nextId.current, target))
       },
     })
-    session.current.setAudioEnabled?.(audioEnabled)
+    session.current.setAudioEnabled?.(audioEnabledRef.current)
   }
 
   function change(which: 'source' | 'target', value: string) {
@@ -149,10 +163,10 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
         {error && <p role="alert" className="text-destructive text-sm">{t(error)}</p>}
         {audioUnavailable && <p role="alert" className="text-xs text-muted-foreground text-center">{t('calls.ambientAudioUnavailable')}</p>}
         <div className="grid w-full min-w-0 grid-cols-[48px_minmax(0,1fr)] items-center gap-2">
-        <Button variant="outline" size="icon" className="size-12 shrink-0" aria-label={t('calls.ambientAudio')} aria-pressed={audioEnabled} disabled={audioUnavailable} onClick={() => { const next = !audioEnabled; setAudioEnabled(next); session.current?.setAudioEnabled?.(next) }}>
+        <Button variant="outline" size="icon" className="size-12 shrink-0" aria-label={t('calls.ambientAudio')} aria-pressed={audioEnabled} disabled={audioUnavailable} onClick={() => { const next = !audioEnabled; audioEnabledRef.current = next; setAudioEnabled(next); session.current?.setAudioEnabled?.(next) }}>
           {audioEnabled ? <Volume2 size={20}/> : <VolumeX size={20}/>}
         </Button>
-        <Button size="lg" className="live-mic-button w-full min-w-0 shrink whitespace-normal px-3 text-center" variant={active ? 'destructive' : 'default'} disabled={(!supported && !active) || Boolean(picker)} onClick={active ? stop : start}>
+        <Button size="lg" className="live-mic-button w-full min-w-0 shrink whitespace-normal px-3 text-center" variant={active ? 'destructive' : 'default'} disabled={(!supported && !active) || Boolean(picker)} onClick={active ? stop : () => start()}>
           {active ? <Square size={18}/> : <Mic size={20}/>}
           {t(phase === 'connecting' ? 'common.cancel' : active ? 'calls.ambientStop' : 'calls.ambientAutoStart')}
         </Button>
