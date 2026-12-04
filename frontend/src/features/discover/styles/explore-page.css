@@ -8,6 +8,10 @@
   background: var(--soco-canvas);
   color: var(--soco-text);
   display: grid;
+  /* A constrained scroll viewport must not shrink implicit rows to a card's
+     minimum height: its wrapped text and actions determine the full row. */
+  grid-auto-rows: max-content;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: 24px;
 }
@@ -102,8 +106,8 @@
   padding: 28px 32px;
   isolation: isolate;
   min-height: 245px;
-  display: flex;
-  align-items: center;
+  display: grid;
+  align-content: center;
 }
 .explore-feature::before, .explore-feature::after {
   content: '';
@@ -128,7 +132,7 @@
   background: #7c3aed;
   opacity: .55;
 }
-.explore-feature-content { position: relative; z-index: 1; min-width: 0; max-width: 680px; }
+.explore-feature-content { position: relative; z-index: 1; min-width: 0; width: 100%; max-width: 680px; overflow-wrap: anywhere; }
 .explore-feature h2 {
   color: var(--soco-surface);
   font-size: 26px;
@@ -144,7 +148,10 @@
 }
 .explore-feature-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 22px; }
 .explore-feature-actions button {
+  min-width: 0;
   min-height: 44px;
+  white-space: normal;
+  overflow-wrap: anywhere;
   display: inline-flex;
   justify-content: center;
   align-items: center;
