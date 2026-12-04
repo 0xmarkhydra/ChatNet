@@ -81,6 +81,8 @@ export default {
   "feed.justNow": "Just now",
   "feed.justPosted": "Just posted",
   "feed.snapBadge": "SNAP",
+  "feed.gpsShort": "GPS",
+  "feed.checkInShort": "Check-in",
   "feed.deviceLocation": "Device location",
   "feed.selectedCheckIn": "Selected check-in",
   "feed.snapBadgeHint": "Captured with SOVO camera",

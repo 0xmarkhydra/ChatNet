@@ -81,6 +81,8 @@ export default {
   "feed.justNow": "Vừa xong",
   "feed.justPosted": "Vừa đăng",
   "feed.snapBadge": "SNAP",
+  "feed.gpsShort": "GPS",
+  "feed.checkInShort": "Check-in",
   "feed.deviceLocation": "Vị trí từ thiết bị",
   "feed.selectedCheckIn": "Check-in tự chọn",
   "feed.snapBadgeHint": "Chụp trực tiếp bằng camera SOVO",

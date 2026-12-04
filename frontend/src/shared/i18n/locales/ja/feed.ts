@@ -81,6 +81,8 @@ export default {
   "feed.justNow": "たった今",
   "feed.justPosted": "投稿したばかり",
   "feed.snapBadge": "SNAP",
+  "feed.gpsShort": "GPS",
+  "feed.checkInShort": "チェックイン",
   "feed.deviceLocation": "端末の位置情報",
   "feed.selectedCheckIn": "選択したチェックイン",
   "feed.snapBadgeHint": "SOVO カメラで撮影",
