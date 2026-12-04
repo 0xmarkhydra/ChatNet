@@ -172,4 +172,6 @@ export default {
   "feed.reactionVerified": "Reaction verified with the server.",
   "feed.reactionUnconfirmed": "The server has not confirmed the reaction change.",
   "feed.reactionVerifyFailed": "Could not verify the reaction.",
+  "feed.storyUnconfirmed": "Story unconfirmed",
+  "feed.storyUnconfirmedNotice": "We cannot confirm whether your story was posted. Check your stories before creating another to avoid duplicates."
 } as const

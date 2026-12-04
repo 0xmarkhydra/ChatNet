@@ -1,6 +1,7 @@
 import { useMemo, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { useUiTranslation } from "@/shared/i18n/locale";
 import { useLatest } from "../../../shared/hooks/useLatest";
+import { createSessionMutationEngine } from "../../../shared/lib/mutationEngine";
 import { useApi } from "../../../shared/context/ApiContext";
 import { useNotice } from "../../../shared/context/NoticeContext";
 import { useSession } from "../../../shared/context/SessionContext";
@@ -43,6 +44,7 @@ export function usePostReactions({
   const visit = useMemo(() => ({ sessionId: session?.sessionId }), [session?.sessionId]);
   const latestVisit = useLatest(visit);
   const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === visit.sessionId;
+  const engine = useMemo(() => createSessionMutationEngine(), []);
   async function like(post: Post, emoji = "👍") {
       const sessionId = session?.sessionId;
       if (!sessionId || !isCurrent()) return;
@@ -51,44 +53,46 @@ export function usePostReactions({
       if (locks.has(key)) return;
       locks.add(key);
       ++feedRevisionRef.current;
-      setLikePreviews((current) => ({ ...current, [post.id]: nextPostReactionPreview(post, emoji) }));
       let needsRefresh = false;
+      const caches = { setPosts, setSavedPosts, setProfilePosts, followingFeed, postSearch, patchRoutedPost };
+      const patchReaction = (updated: Post) => {
+        patchPostCaches(caches, post.id, current => ({
+          ...current, liked: updated.liked, likes: updated.likes,
+          myReaction: updated.myReaction, reactions: updated.reactions,
+        }));
+      };
       try {
-        const response = await reactToPost(apiFetch, post.id, emoji);
-        const updated = (await response.json()) as Post & { error?: string };
-        if (!isCurrent()) return;
-        if (
-          !response.ok ||
-          updated.id !== post.id ||
-          typeof updated.liked !== "boolean" ||
-          !Number.isFinite(updated.likes)
-        ) {
-          throw new Error(updated.error || "Không cập nhật được lượt thích.");
-        }
-        const patchReaction = (current: Post): Post => ({
-          ...current,
-          liked: updated.liked,
-          likes: updated.likes,
-          myReaction: updated.myReaction,
-          reactions: updated.reactions,
+        await engine.runOptimistic(key, {
+          isCurrent,
+          preview: () => setLikePreviews(current => ({ ...current, [post.id]: nextPostReactionPreview(post, emoji) })),
+          request: async () => {
+            const response = await reactToPost(apiFetch, post.id, emoji);
+            const updated = (await response.json()) as Post & { error?: string };
+            if (!response.ok || updated?.id !== post.id ||
+                typeof updated.liked !== "boolean" || !Number.isFinite(updated.likes))
+              throw new Error(updated?.error || "Không cập nhật được lượt thích.");
+            return updated;
+          },
+          commit: patchReaction,
+          // A toggle can succeed even when its ACK is lost. Only a GET may
+          // resolve the final state; reverting blindly would be misleading.
+          rollback: () => {},
         });
-        patchPostCaches({ setPosts, setSavedPosts, setProfilePosts, followingFeed, postSearch, patchRoutedPost }, post.id, patchReaction);
       } catch (error) {
         needsRefresh = true;
         if (isCurrent()) {
-          // POST /like and /reactions are toggles. After a lost ACK the
-          // backend may already have committed; GET rather than replaying.
-          const confirmed = await readAuthoritativePostAfterFailure(apiFetch, post.id);
+          let confirmed: Post | null = null;
+          try {
+            confirmed = await engine.reconcile({
+              method: "POST",
+              isCurrent,
+              path: `/api/posts/${post.id}/${emoji === "👍" ? "like" : "reactions"}`,
+              read: () => readAuthoritativePostAfterFailure(apiFetch, post.id),
+              commit: value => { if (value) patchReaction(value); },
+            });
+          } catch { /* stale session or GET unavailable */ }
           if (isCurrent()) {
             if (confirmed) {
-              patchPostCaches(
-                { setPosts, setSavedPosts, setProfilePosts, followingFeed, postSearch, patchRoutedPost },
-                post.id,
-                current => ({
-                  ...current, liked: confirmed.liked, likes: confirmed.likes,
-                  myReaction: confirmed.myReaction, reactions: confirmed.reactions,
-                }),
-              );
               needsRefresh = false;
               const expected = (post.myReaction || (post.liked ? "👍" : "")) === emoji ? "" : emoji;
               const actual = confirmed.liked ? (confirmed.myReaction || "👍") : "";

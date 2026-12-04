@@ -63,6 +63,18 @@ describe('StoryTray', () => {
     expect(onCancel).toHaveBeenCalled()
   })
 
+  it('does not offer a blind Story POST retry after an uncertain server acknowledgement', async () => {
+    const onRetry = vi.fn()
+    const onCancel = vi.fn()
+    await render(new Set(), { pending: { status: 'unconfirmed', percent: null, kind: 'Chữ' }, onRetry, onCancel })
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Chưa xác nhận Story')
+    expect([...host.querySelectorAll('button')].some(button => button.textContent === 'Thử lại')).toBe(false)
+    const cancel = [...host.querySelectorAll('button')].find(button => button.textContent === 'Hủy')!
+    await act(async () => cancel.click())
+    expect(onRetry).not.toHaveBeenCalled()
+    expect(onCancel).toHaveBeenCalledOnce()
+  })
+
   it('drops focus after a pointer open but keeps it for the keyboard', async () => {
     await render(new Set())
     const card = host.querySelector('button[aria-label^="Xem Story của binh"]') as HTMLButtonElement

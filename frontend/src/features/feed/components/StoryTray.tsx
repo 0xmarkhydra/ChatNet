@@ -73,14 +73,14 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
       )}
       <div ref={stripRef} onScroll={measure} className="flex gap-ui-2 overflow-x-auto pb-ui-1 [scrollbar-width:none]">
         {pending ? (
-          <div role={pending.status === 'failed' ? 'alert' : 'status'} aria-label={pending.status === 'failed' ? trUi("common.ui.storyFailed") : trUi("common.ui.storyPosting")}
-            className={cn('relative grid h-46 w-28 flex-none place-content-center justify-items-center gap-ui-2 overflow-hidden rounded-ui-md bg-(image:--soco-gradient) p-ui-2 text-center text-white', pending.status === 'failed' && 'ring-2 ring-destructive ring-inset')}>
+          <div role={pending.status !== 'posting' ? 'alert' : 'status'} aria-label={pending.status === 'unconfirmed' ? trUi("feed.storyUnconfirmed") : pending.status === 'failed' ? trUi("common.ui.storyFailed") : trUi("common.ui.storyPosting")}
+            className={cn('relative grid h-46 w-28 flex-none place-content-center justify-items-center gap-ui-2 overflow-hidden rounded-ui-md bg-(image:--soco-gradient) p-ui-2 text-center text-white', pending.status !== 'posting' && 'ring-2 ring-destructive ring-inset')}>
             <span aria-hidden="true" className="absolute inset-0 bg-black/55" />
-            {pending.status === 'failed' ? (
+            {pending.status !== 'posting' ? (
               <>
                 <AlertCircle size={28} aria-hidden="true" className="relative" />
-                <span className="relative text-ui-label font-semibold">{trUi("common.ui.storyFailed")}</span>
-                <button type="button" onClick={onRetry} className="relative min-h-control-touch cursor-pointer rounded-full border-0 bg-white px-ui-3 text-ui-label font-bold text-foreground">{trUi("common.retry")}</button>
+                <span className="relative text-ui-label font-semibold">{pending.status === 'unconfirmed' ? trUi("feed.storyUnconfirmed") : trUi("common.ui.storyFailed")}</span>
+                {pending.status === 'failed' && <button type="button" onClick={onRetry} className="relative min-h-control-touch cursor-pointer rounded-full border-0 bg-white px-ui-3 text-ui-label font-bold text-foreground">{trUi("common.retry")}</button>}
                 <button type="button" onClick={onCancel} className="relative min-h-control-touch cursor-pointer border-0 bg-transparent p-0 text-ui-label font-semibold text-white underline">{trUi("common.cancel")}</button>
               </>
             ) : (

@@ -172,4 +172,6 @@ export default {
   "feed.reactionVerified": "서버에서 반응을 확인했습니다.",
   "feed.reactionUnconfirmed": "서버에서 반응 변경을 확인하지 못했습니다.",
   "feed.reactionVerifyFailed": "좋아요 상태를 확인할 수 없습니다.",
+  "feed.storyUnconfirmed": "스토리 미확인",
+  "feed.storyUnconfirmedNotice": "스토리 게시 여부를 확인할 수 없습니다. 중복 게시를 방지하려면 다시 게시하기 전에 내 스토리를 확인하세요."
 } as const

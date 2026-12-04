@@ -9,12 +9,14 @@ import { type Conversation } from "../../chat";
 import { useSession } from "../../../shared/context/SessionContext";
 import { useApi } from "../../../shared/context/ApiContext";
 import { useNotice } from "../../../shared/context/NoticeContext";
-import { type SetStateAction, useMemo, useState } from "react";
-import { createMutationCoordinator } from "../../../shared/lib/mutationCoordinator";
+import { type SetStateAction, useMemo, useRef } from "react";
+import { useScopedState } from "../../../shared/hooks/useScopedState";
+import { useUiTranslation } from "@/shared/i18n/locale";
+import { createSessionMutationEngine } from "../../../shared/lib/mutationEngine";
 import { useLatest } from "../../../shared/hooks/useLatest";
 import type { Dispatch, RefObject } from "react";
 
-export type PendingStory = { input: { file: File } | TextStoryInput; status: "posting" | "failed" };
+export type PendingStory = { input: { file: File } | TextStoryInput; status: "posting" | "failed" | "unconfirmed" };
 
 export type UseStoryActionsDeps = {
   mediaUploading: "chat" | "feed" | "story" | "profile" | null;
@@ -50,14 +52,19 @@ export function useStoryActions({
   const { session, sessionRef } = useSession();
   const { apiFetch } = useApi();
   const { setNotice } = useNotice();
-  const [pendingStory, setPendingStory] = useState<PendingStory | null>(null);
-  const storyMutations = useMemo(() => createMutationCoordinator(), []);
+  const trUi = useUiTranslation();
+  const [pendingStory, setPendingStory] = useScopedState<PendingStory | null>(session?.sessionId ?? null, null);
   const visit = useMemo(() => ({ sessionId: session?.sessionId }), [session?.sessionId]);
   const latestVisit = useLatest(visit);
+  const storyMutations = useMemo(() => createSessionMutationEngine(), []);
+  const activePublishingSessions = useRef(new Set<string>());
   async function publishStory(input: { file: File } | TextStoryInput) {
     const sessionId = session?.sessionId;
-    if (!sessionId) return;
+    if (!sessionId || activePublishingSessions.current.has(sessionId)) return;
+    activePublishingSessions.current.add(sessionId);
+    const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === sessionId;
     setStoryBusy(true);
+    let requestStarted = false;
     try {
       let body: Parameters<typeof submitStory>[1];
       if ("file" in input) {
@@ -67,14 +74,23 @@ export function useStoryActions({
       } else {
         body = { ...input, text: input.text.trim() };
       }
-      if (sessionRef.current?.sessionId !== sessionId) return;
-      const response = await submitStory(apiFetch, body);
-      const result = (await response.json().catch(() => null)) as
-        | (Story & { error?: string })
-        | null;
-      if (sessionRef.current?.sessionId !== sessionId) return;
-      if (!response.ok || !result?.id || ("attachment" in body ? !result.attachment : !result.text || !result.background))
-        throw new Error("text" in body ? "Không đăng được tin văn bản. Vui lòng thử lại." : result?.error || "Không đăng được Story");
+      if (!isCurrent()) return;
+      const result = await storyMutations.runOptimistic(`story:create:${sessionId}`, {
+        isCurrent,
+        preview: () => {},
+        request: async () => {
+          requestStarted = true;
+          const response = await submitStory(apiFetch, body);
+          const value = (await response.json().catch(() => null)) as (Story & { error?: string }) | null;
+          if (!response.ok || !value?.id || ("attachment" in body ? !value.attachment : !value.text || !value.background))
+            throw new Error("text" in body ? "Không đăng được tin văn bản. Vui lòng thử lại." : value?.error || "Không đăng được Story");
+          return value;
+        },
+        commit: () => {},
+        // No create-story idempotency contract: an uncertain ACK is not retried.
+        rollback: () => {},
+      });
+      if (!isCurrent()) return;
       setStories((current) => [
         result,
         ...current.filter((item) => item.id !== result.id),
@@ -82,18 +98,23 @@ export function useStoryActions({
       setPendingStory(null);
       setNotice("Đã đăng Story.", "success");
     } catch (error) {
-      if (sessionRef.current?.sessionId === sessionId) {
-        setPendingStory({ input, status: "failed" });
+      if (isCurrent()) {
+        // Once a POST was sent, a timeout/invalid ACK cannot prove that the
+        // backend did not create the Story. Do not expose a blind retry.
+        setPendingStory({ input, status: requestStarted ? "unconfirmed" : "failed" });
         setNotice(
-          error instanceof Error ? error.message : "Không đăng được Story",
+          requestStarted ? trUi("feed.storyUnconfirmedNotice")
+            : error instanceof Error ? error.message : "Không đăng được Story",
+          requestStarted ? "warning" : "error",
         );
       }
     } finally {
-      if (sessionRef.current?.sessionId === sessionId) setStoryBusy(false);
+      activePublishingSessions.current.delete(sessionId);
+      if (isCurrent()) setStoryBusy(false);
     }
   }
   async function createStory(input: { file: File } | TextStoryInput) {
-    if (!session?.sessionId || storyBusy || ("file" in input && mediaUploading)) return false;
+    if (!session?.sessionId || storyBusy || activePublishingSessions.current.has(session.sessionId) || ("file" in input && mediaUploading)) return false;
     if ("text" in input) {
       const length = storyTextLength(input.text);
       if (!length || length > STORY_TEXT_LIMIT) return false;
@@ -104,12 +125,12 @@ export function useStoryActions({
     return true;
   }
   function retryStory() {
-    if (!pendingStory || pendingStory.status !== "failed" || storyBusy || mediaUploading) return;
+    if (!session?.sessionId || activePublishingSessions.current.has(session.sessionId) || !pendingStory || pendingStory.status !== "failed" || storyBusy || mediaUploading) return;
     setPendingStory({ ...pendingStory, status: "posting" });
     void publishStory(pendingStory.input);
   }
   function cancelStory() {
-    if (pendingStory?.status === "failed") setPendingStory(null);
+    if (pendingStory?.status === "failed" || pendingStory?.status === "unconfirmed") setPendingStory(null);
   }
   async function deleteStory(story: Story) {
     if (story.author !== name || storyBusy || !window.confirm("Xóa Story này?"))
@@ -119,7 +140,7 @@ export function useStoryActions({
     const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === sessionId;
     setStoryBusy(true);
     try {
-      await storyMutations.run(`story:${sessionId}:${story.id}:delete`, {
+      await storyMutations.runOptimistic(`story:${sessionId}:${story.id}:delete`, {
         isCurrent,
         // No automatic retry of a DELETE without an idempotency contract.
         preview: () => {

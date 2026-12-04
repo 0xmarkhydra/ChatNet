@@ -172,4 +172,6 @@ export default {
   "feed.reactionVerified": "Đã xác minh cảm xúc từ máy chủ.",
   "feed.reactionUnconfirmed": "Máy chủ chưa xác nhận thay đổi cảm xúc.",
   "feed.reactionVerifyFailed": "Không thể xác minh lượt thích.",
+  "feed.storyUnconfirmed": "Chưa xác nhận Story",
+  "feed.storyUnconfirmedNotice": "Không thể xác nhận Story đã đăng hay chưa. Hãy kiểm tra tin của bạn trước khi đăng lại để tránh tạo bản trùng."
 } as const
