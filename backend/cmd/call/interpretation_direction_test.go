@@ -33,6 +33,26 @@ func TestInterpretationDirectionGate(t *testing.T) {
 	}
 }
 
+func TestConfirmedDirectionKeepsUnlabeledContinuation(t *testing.T) {
+	g := interpretationDirectionGate{source: "vi", target: "en"}
+	first := []byte(`{"serverContent":{"inputTranscription":{"text":"Xin chào","languageCode":"vi"}}}`)
+	next := []byte(`{"serverContent":{"inputTranscription":{"text":" bạn hôm nay thế nào?"}}}`)
+	if len(g.accept(first)) != 1 {
+		t.Fatal("missing first fragment")
+	}
+	frames := g.accept(next)
+	if len(frames) != 1 {
+		t.Fatal("missing continuation")
+	}
+	events := interpretationEventsForDirection(frames[0], "vi", "en", true)
+	if len(events) != 1 || events[0].Text != " bạn hôm nay thế nào?" {
+		t.Fatalf("lost continuation: %+v", events)
+	}
+	if len(interpretationEvents(next, "vi", "en")) != 0 {
+		t.Fatal("legacy mode changed")
+	}
+}
+
 func TestInterpretationDirectionGateBoundsAndReset(t *testing.T) {
 	g := interpretationDirectionGate{source: "en", target: "vi"}
 	unknown := []byte(`{"serverContent":{"outputTranscription":{"text":"Hello"}}}`)

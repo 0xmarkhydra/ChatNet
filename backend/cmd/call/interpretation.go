@@ -138,6 +138,10 @@ func interpretationLanguageMatches(code, expected string) bool {
 }
 
 func interpretationEvents(raw []byte, source, target string) []interpretationEvent {
+	return interpretationEventsForDirection(raw, source, target, false)
+}
+
+func interpretationEventsForDirection(raw []byte, source, target string, confirmed bool) []interpretationEvent {
 	var message struct {
 		ServerContent struct {
 			Input        interpretationTranscript `json:"inputTranscription"`
@@ -152,7 +156,7 @@ func interpretationEvents(raw []byte, source, target string) []interpretationEve
 	events := []interpretationEvent{}
 	// Only associate input text with a direction if the provider supplied a
 	// matching language tag. Never infer a person's identity from their voice.
-	if len(c.Input.Text) <= 4000 && c.Input.Text != "" && interpretationLanguageMatches(c.Input.Language, source) {
+	if len(c.Input.Text) <= 4000 && c.Input.Text != "" && (interpretationLanguageMatches(c.Input.Language, source) || (confirmed && c.Input.Language == "")) {
 		events = append(events, interpretationEvent{"original", source, target, c.Input.Text, c.Input.Finished})
 	}
 	// The fixed target model suppresses target-language echo; reject explicitly
@@ -353,7 +357,7 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 							}
 						}
 					}
-					for _, event := range interpretationEvents(frame, d.source, d.target) {
+					for _, event := range interpretationEventsForDirection(frame, d.source, d.target, hello.StrictDirection) {
 						if send(event) != nil {
 							return
 						}

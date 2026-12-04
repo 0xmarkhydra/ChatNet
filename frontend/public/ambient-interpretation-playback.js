@@ -2,7 +2,7 @@
 class AmbientInterpretationPlayback extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.ring = new Int16Array(24000 * 15);
+    this.ring = new Int16Array(24000 * 60);
     this.read = 0;
     this.write = 0;
     this.count = 0;
