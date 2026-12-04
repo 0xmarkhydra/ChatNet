@@ -74,22 +74,28 @@ export function usePostMentions({ sessionId, notificationsTab, apiFetch, onReadE
     }
   }, [sessionId, notificationsTab, setMentions, requestRef])
 
-  async function readPostMention(id: number) {
-    if (!isCurrentVisit()) return
-    const mention = mentions.find(item => item.id === id)
-    if (!mention || mention.readAt) return
+  async function manageNotification(id: number | null, action: 'read' | 'unread' | 'hide') {
+    if (!isCurrentVisit() || (id === null && action !== 'read')) return
+    const path = id === null ? '/api/feed/mentions/read-all' : `/api/feed/mentions/${id}/${action}`
     try {
-      const response = await apiFetch(`/api/feed/mentions/${id}/read`, { method: 'POST' })
-      if (!response.ok) throw new Error('Không đánh dấu được thông báo.')
+      const response = await apiFetch(path, { method: 'POST' })
+      if (!response.ok) throw new Error('notification update failed')
       if (!isCurrentVisit()) return
       mutationRevision.current++
-      setMentions(current => current.map(item => item.id === id
-        ? { ...item, readAt: new Date().toISOString() } : item))
+      const readAt = new Date().toISOString()
+      setMentions(current => action === 'hide' ? current.filter(item => item.id !== id)
+        : current.map(item => id === null || item.id === id
+          ? { ...item, readAt: action === 'read' ? item.readAt || readAt : null } : item))
+      window.dispatchEvent(new Event('chatnet:feed-notification-updated'))
     } catch {
-      if (isCurrentVisit())
-        errorRef.current('Không đánh dấu được thông báo. Vui lòng thử lại.')
+      if (isCurrentVisit()) errorRef.current('Không đánh dấu được thông báo. Vui lòng thử lại.')
     }
   }
 
-  return { mentions, readPostMention, isCurrentVisit }
+  async function readPostMention(id: number) {
+    const mention = mentions.find(item => item.id === id)
+    if (mention && !mention.readAt) await manageNotification(id, 'read')
+  }
+
+  return { mentions, readPostMention, manageNotification, isCurrentVisit }
 }

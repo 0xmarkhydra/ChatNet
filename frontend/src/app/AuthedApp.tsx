@@ -466,7 +466,7 @@ export default function AuthedApp({
       setProfileEditorOpen(false);
     }
   }, [tab, profileTimelineOpen, desktopProfileOverview, setProfileComposerOpen, setProfileEditorOpen]);
-  const { mentions: postMentions, readPostMention, isCurrentVisit: isCurrentMentionVisit } = usePostMentions({
+  const { mentions: postMentions, readPostMention, manageNotification, isCurrentVisit: isCurrentMentionVisit } = usePostMentions({
     sessionId: session?.sessionId ?? null,
     notificationsTab: tab === "notifications",
     apiFetch,
@@ -1957,6 +1957,7 @@ export default function AuthedApp({
             openVisitor,
             postMentions,
             readPostMention,
+            manageNotification,
             setActiveConversationId: selectRoutedConversation,
             setContactsScreen,
             setDesktopProfileSettings,

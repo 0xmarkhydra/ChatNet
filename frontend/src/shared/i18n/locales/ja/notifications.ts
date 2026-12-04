@@ -140,5 +140,13 @@ export default {
   "notifications.repostedPost": "再投稿された投稿",
   "notifications.quotedPost": "引用された投稿",
   "notifications.posterProfile": "投稿者のプロフィールを見る",
-  "notifications.readMessageHint": "メッセージを開いて読み、未読状態を更新してください。"
+  "notifications.readMessageHint": "メッセージを開いて読み、未読状態を更新してください。",
+  "notifications.reactionSubtitle": "あなたの投稿にリアクションしました",
+  "notifications.commentSubtitle": "あなたの投稿にコメントしました",
+  "notifications.replySubtitle": "あなたのコメントに返信しました",
+  "notifications.groupActivitySubtitle": "グループアクティビティを作成しました",
+  "notifications.groupVoteSubtitle": "グループの投票に参加しました",
+  "notifications.relatedCount": "関連する通知 {count} 件",
+  "notifications.markUnread": "未読にする",
+  "notifications.hideItem": "通知を非表示にする",
 } as const

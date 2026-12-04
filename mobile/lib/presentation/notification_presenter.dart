@@ -26,7 +26,9 @@ List<MobileNotification> buildMobileNotifications({
   required Iterable<Json> requests,
   required Iterable<Json> conversations,
   required Iterable<Json> mentions,
+  String Function(String)? translate,
 }) {
+  String label(String key, String fallback) => translate?.call(key) ?? fallback;
   final notifications = <MobileNotification>[
     for (final friend in requests)
       if (friend['direction'] == 'incoming' &&
@@ -39,7 +41,10 @@ List<MobileNotification> buildMobileNotifications({
               friend['displayName']?.toString() ??
               friend['username']?.toString() ??
               '',
-          subtitle: 'đã gửi cho bạn lời mời kết bạn',
+          subtitle: label(
+            'notifications.friendSubtitle',
+            'đã gửi cho bạn lời mời kết bạn',
+          ),
           date: friend['updatedAt']?.toString() ?? '',
           data: friend,
         ),
@@ -50,7 +55,10 @@ List<MobileNotification> buildMobileNotifications({
           key: 'chat:${room['id']}',
           kind: 'message',
           title: room['name']?.toString() ?? 'Cuộc trò chuyện',
-          subtitle: 'có $count tin nhắn chưa đọc',
+          subtitle: label(
+            'notifications.messageSubtitle',
+            'có {count} tin nhắn chưa đọc',
+          ).replaceAll('{count}', '$count'),
           date:
               room['lastMessageAt']?.toString() ??
               room['createdAt']?.toString() ??
@@ -67,9 +75,38 @@ List<MobileNotification> buildMobileNotifications({
               mention['author']?.toString() ??
               '',
           subtitle: switch (mention['kind']?.toString()) {
-            'repost' => 'đã đăng lại bài viết của bạn',
-            'quote' => 'đã trích dẫn bài viết của bạn',
-            _ => 'đã gắn thẻ bạn trong một bài viết',
+            'repost' => label(
+              'notifications.repostSubtitle',
+              'đã đăng lại bài viết của bạn',
+            ),
+            'quote' => label(
+              'notifications.quoteSubtitle',
+              'đã trích dẫn bài viết của bạn',
+            ),
+            'reaction' => label(
+              'notifications.reactionSubtitle',
+              'đã bày tỏ cảm xúc về bài viết của bạn',
+            ),
+            'comment' => label(
+              'notifications.commentSubtitle',
+              'đã bình luận bài viết của bạn',
+            ),
+            'reply' => label(
+              'notifications.replySubtitle',
+              'đã trả lời bình luận của bạn',
+            ),
+            'group_activity' => label(
+              'notifications.groupActivitySubtitle',
+              'đã tạo hoạt động trong nhóm',
+            ),
+            'group_vote' => label(
+              'notifications.groupVoteSubtitle',
+              'đã tham gia bình chọn trong nhóm',
+            ),
+            _ => label(
+              'notifications.mentionSubtitle',
+              'đã gắn thẻ bạn trong một bài viết',
+            ),
           },
           date: mention['createdAt']?.toString() ?? '',
           data: mention,
@@ -91,11 +128,49 @@ List<MobileNotification> filterMobileNotifications(
   final term = query.trim().toLowerCase();
   return [
     for (final item in items)
-      if ((filter != 'mentions' || item.kind == 'mention') &&
+      if ((filter != 'mentions' ||
+              (item.kind == 'mention' &&
+                  (item.data['kind'] == null ||
+                      [
+                        'mention',
+                        'repost',
+                        'quote',
+                      ].contains(item.data['kind'])))) &&
           (filter != 'unread' ||
               !(item.serverRead || locallyRead.contains(item.key))) &&
           (term.isEmpty ||
               '${item.title} ${item.subtitle}'.toLowerCase().contains(term)))
         item,
   ];
+}
+
+/// Date sections preserve every notification's identity and individual actions.
+Map<String, List<MobileNotification>> groupMobileNotifications(
+  Iterable<MobileNotification> items,
+) {
+  final result = <String, List<MobileNotification>>{};
+  for (final item in items) {
+    final date = DateTime.tryParse(item.date)?.toLocal();
+    final day = date == null
+        ? ''
+        : DateTime(date.year, date.month, date.day).toIso8601String();
+    result.putIfAbsent(day, () => []).add(item);
+  }
+  return result;
+}
+
+/// Same activity kind and target, within a date section. Preserve individual
+/// rows so every notification still has its own read/hide actions.
+List<List<MobileNotification>> groupRelatedMobileNotifications(
+  Iterable<MobileNotification> items,
+) {
+  final result = <String, List<MobileNotification>>{};
+  for (final item in items) {
+    final kind = item.data['kind'];
+    final key = item.kind == 'mention' && kind != null && kind != 'mention'
+        ? '$kind:${item.data['conversationId'] ?? item.data['postId']}:${item.data['activityId'] ?? 0}'
+        : item.key;
+    result.putIfAbsent(key, () => []).add(item);
+  }
+  return result.values.toList();
 }

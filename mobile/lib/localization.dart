@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-03.feed-profile';
+const uiBundleVersion = '2026-12-04.notification-center';
 
 const uiSourceMessages = <String, String>{
   'calls.ambientAuto': 'Tự động hai chiều',
@@ -204,6 +204,24 @@ const uiSourceMessages = <String, String>{
   'translation.noResults': 'Không tìm thấy ngôn ngữ phù hợp.',
   'translation.original': 'GỐC',
   'translation.originalText': 'Nguyên văn',
+  'notifications.friendSubtitle': 'đã gửi cho bạn lời mời kết bạn',
+  'notifications.messageSubtitle': 'có {count} tin nhắn chưa đọc',
+  'notifications.repostSubtitle': 'đã đăng lại bài viết của bạn',
+  'notifications.quoteSubtitle': 'đã trích dẫn bài viết của bạn',
+  'notifications.reactionSubtitle': 'đã bày tỏ cảm xúc về bài viết của bạn',
+  'notifications.commentSubtitle': 'đã bình luận bài viết của bạn',
+  'notifications.replySubtitle': 'đã trả lời bình luận của bạn',
+  'notifications.groupActivitySubtitle': 'đã tạo hoạt động trong nhóm',
+  'notifications.groupVoteSubtitle': 'đã tham gia bình chọn trong nhóm',
+  'notifications.mentionSubtitle': 'đã gắn thẻ bạn trong một bài viết',
+  'notifications.readAll': 'Đánh dấu tất cả đã đọc',
+  'notifications.markUnread': 'Đánh dấu chưa đọc',
+  'notifications.markSeen': 'Đánh dấu đã đọc',
+  'notifications.hideItem': 'Ẩn thông báo',
+  'notifications.relatedCount': '{count} thông báo liên quan',
+  'notifications.manage': 'Quản lý thông báo',
+  'notifications.updateFailed':
+      'Không cập nhật được thông báo. Vui lòng thử lại.',
 };
 
 const demoEnglishBundle = <String, String>{
@@ -410,6 +428,24 @@ const demoEnglishBundle = <String, String>{
   'translation.noResults': 'No matching language found.',
   'translation.original': 'ORIGINAL',
   'translation.originalText': 'Original text',
+  'notifications.friendSubtitle': 'sent you a friend request',
+  'notifications.messageSubtitle': 'has {count} unread messages',
+  'notifications.repostSubtitle': 'reposted your post',
+  'notifications.quoteSubtitle': 'quoted your post',
+  'notifications.reactionSubtitle': 'reacted to your post',
+  'notifications.commentSubtitle': 'commented on your post',
+  'notifications.replySubtitle': 'replied to your comment',
+  'notifications.groupActivitySubtitle': 'created a group activity',
+  'notifications.groupVoteSubtitle': 'voted in a group poll',
+  'notifications.mentionSubtitle': 'tagged you in a post',
+  'notifications.readAll': 'Mark all as read',
+  'notifications.markUnread': 'Mark as unread',
+  'notifications.markSeen': 'Mark as read',
+  'notifications.hideItem': 'Hide notification',
+  'notifications.relatedCount': '{count} related notifications',
+  'notifications.manage': 'Manage notifications',
+  'notifications.updateFailed':
+      'Could not update notifications. Please try again.',
 };
 
 class UiTranslations extends InheritedWidget {
