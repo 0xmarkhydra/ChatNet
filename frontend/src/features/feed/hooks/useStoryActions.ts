@@ -2,13 +2,16 @@ import type { MediaAttachment } from "../../../shared/utils/media";
 import type { Story, StoryDraft, TextStoryInput } from "../types";
 import { submitStory } from "../api/stories";
 import { STORY_TEXT_LIMIT, storyTextLength } from "../utils/storyText";
+import { restoreStoryAfterFailedDelete } from "../utils/storyMutation";
 import { type QueuedChatMessage, enqueueChatMessage } from "../../chat";
 import { userLabel } from "../../../shared/utils/userLabel";
 import { type Conversation } from "../../chat";
 import { useSession } from "../../../shared/context/SessionContext";
 import { useApi } from "../../../shared/context/ApiContext";
 import { useNotice } from "../../../shared/context/NoticeContext";
-import { type SetStateAction, useState } from "react";
+import { type SetStateAction, useMemo, useState } from "react";
+import { createMutationCoordinator } from "../../../shared/lib/mutationCoordinator";
+import { useLatest } from "../../../shared/hooks/useLatest";
 import type { Dispatch, RefObject } from "react";
 
 export type PendingStory = { input: { file: File } | TextStoryInput; status: "posting" | "failed" };
@@ -48,6 +51,9 @@ export function useStoryActions({
   const { apiFetch } = useApi();
   const { setNotice } = useNotice();
   const [pendingStory, setPendingStory] = useState<PendingStory | null>(null);
+  const storyMutations = useMemo(() => createMutationCoordinator(), []);
+  const visit = useMemo(() => ({ sessionId: session?.sessionId }), [session?.sessionId]);
+  const latestVisit = useLatest(visit);
   async function publishStory(input: { file: File } | TextStoryInput) {
     const sessionId = session?.sessionId;
     if (!sessionId) return;
@@ -109,22 +115,32 @@ export function useStoryActions({
     if (story.author !== name || storyBusy || !window.confirm("Xóa Story này?"))
       return;
     const sessionId = session?.sessionId;
+    if (!sessionId) return;
+    const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === sessionId;
     setStoryBusy(true);
     try {
-      const response = await apiFetch(`/api/stories/${story.id}`, {
-        method: "DELETE",
+      await storyMutations.run(`story:${sessionId}:${story.id}:delete`, {
+        isCurrent,
+        // No automatic retry of a DELETE without an idempotency contract.
+        preview: () => {
+          setStories(current => current.filter(item => item.id !== story.id));
+          setActiveStoryId(current => current === story.id ? null : current);
+        },
+        request: async () => {
+          const response = await apiFetch(`/api/stories/${story.id}`, { method: "DELETE" });
+          if (!response.ok) throw new Error("Không xóa được Story");
+        },
+        commit: () => {},
+        rollback: error => {
+          setStories(current => restoreStoryAfterFailedDelete(current, story));
+          setNotice(error instanceof Error ? error.message : "Không xóa được Story");
+        },
       });
-      if (sessionRef.current?.sessionId !== sessionId) return;
-      if (!response.ok) throw new Error("Không xóa được Story");
-      setStories((current) => current.filter((item) => item.id !== story.id));
-      setActiveStoryId((current) => (current === story.id ? null : current));
-    } catch (error) {
-      if (sessionRef.current?.sessionId === sessionId)
-        setNotice(
-          error instanceof Error ? error.message : "Không xóa được Story",
-        );
+    } catch {
+      // The coordinator already rolled back and displayed the error, if this
+      // account visit is still current. Stale results are intentionally ignored.
     } finally {
-      if (sessionRef.current?.sessionId === sessionId) setStoryBusy(false);
+      if (isCurrent()) setStoryBusy(false);
     }
   }
   async function replyToStory(story: Story, message: string): Promise<boolean> {

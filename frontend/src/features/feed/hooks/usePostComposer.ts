@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { useUiTranslation } from '@/shared/i18n/locale';
 import type { Dispatch, FormEvent, RefObject, SetStateAction } from "react";
 import { useApi } from "../../../shared/context/ApiContext";
 import { useNotice } from "../../../shared/context/NoticeContext";
@@ -15,6 +16,7 @@ export type TaggedFriend = { id: number; username: string; displayName: string }
 
 export type PostDraftSnapshot = {
   text: string;
+  topic: string[] | null;
   tags: TaggedFriend[];
   feelingId: string;
   visibility: "public" | "friends" | "private";
@@ -70,7 +72,9 @@ export function usePostComposer({
   const { session, sessionRef } = useSession();
   const { apiFetch } = useApi();
   const { setNotice } = useNotice();
+  const trUi = useUiTranslation();
   const [postText, setPostText] = useState("");
+  const [postTopic, setPostTopic] = useState<string[] | null>(null);
   const [postTaggedFriends, setPostTaggedFriends] = useState<TaggedFriend[]>([]);
   const [postFeelingId, setPostFeelingId] = useState("");
   const [postVisibility, setPostVisibility] = useState<
@@ -87,6 +91,7 @@ export function usePostComposer({
       const extras = parsePostExtras(post.content);
       draftBeforeEdit.current = {
         text: postText,
+        topic: postTopic,
         tags: [...postTaggedFriends],
         feelingId: postFeelingId,
         visibility: postVisibility,
@@ -97,6 +102,7 @@ export function usePostComposer({
         location: feedCheckInLocation,
       };
       setEditingPost(post);
+      setPostTopic(post.topics?.length ? post.topics : post.topic ? [post.topic] : null);
       setPostSubmitError("");
       setPostText(extras.caption);
       setPostTaggedFriends(extras.taggedUsernames.map((username, index) => {
@@ -118,6 +124,7 @@ export function usePostComposer({
       const previous = draftBeforeEdit.current;
       if (previous) {
         setPostText(previous.text);
+        setPostTopic(previous.topic);
         setPostTaggedFriends(previous.tags);
         setPostFeelingId(previous.feelingId);
         setPostVisibility(previous.visibility);
@@ -163,7 +170,9 @@ export function usePostComposer({
         return;
       }
       const attachments = postAttachments;
-      const visibility = postVisibility;
+      const topics = postTopic ?? undefined;
+      if (topics && (!topics.length || topics.length > 5 || topics.some(topic => !topic.trim() || Array.from(topic).length > 80))) { setPostSubmitError(trUi('feed.topicPlaceholder')); return; }
+      const visibility = editingPost?.communityId ? "private" : topics?.length ? "public" : postVisibility;
       const background = postBackground;
       const sessionId = session.sessionId;
       if (editingPost) {
@@ -199,6 +208,8 @@ export function usePostComposer({
       ++feedRevisionRef.current;
       setPendingPost({
         id: -1,
+        topics,
+        topic: topics?.[0],
         author: name,
         authorDisplayName: session?.user.displayName,
         content,
@@ -213,7 +224,7 @@ export function usePostComposer({
       try {
         const publishLocation = visibility === 'public' ? await capturePublicPostLocation() : undefined;
         if (sessionRef.current?.sessionId !== sessionId) return;
-        const response = await submitPost(apiFetch, { content, attachments, visibility, background, publishLocation });
+        const response = await submitPost(apiFetch, { content, attachments, visibility, background, publishLocation, topics });
         const post = (await response.json()) as Post & { error?: string };
         if (sessionRef.current?.sessionId !== sessionId) return;
         if (!response.ok || !Number.isSafeInteger(post.id) || post.id <= 0)
@@ -227,6 +238,7 @@ export function usePostComposer({
           ...current.filter((item) => item.id !== post.id),
         ]);
         setPostText("");
+        setPostTopic(null);
         setPostTaggedFriends([]);
         setPostFeelingId("");
         setPostAttachments([]);
@@ -267,6 +279,8 @@ export function usePostComposer({
     postTaggedFriends,
     postText,
     postVisibility,
+    postTopic,
+    setPostTopic,
     restoreDraftAfterEdit,
     setEditingPost,
     setPostAttachments,

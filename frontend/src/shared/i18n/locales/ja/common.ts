@@ -555,5 +555,6 @@ export default {
   "common.ui.profileNavigation": "プロフィールナビゲーション",
   "common.ui.accountMenu": "アカウントメニュー",
   "common.ui.storyUnseen": "未閲覧のストーリーがあります",
-  "common.ui.storySeen": "閲覧済みのストーリー"
+  "common.ui.storySeen": "閲覧済みのストーリー",
+  "common.downloadImage": "画像をダウンロード",
 } as const

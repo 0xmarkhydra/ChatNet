@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -28,21 +27,26 @@ import (
 )
 
 type comment struct {
-	Attachments []mediax.Attachment `json:"attachments,omitempty"`
-	ReplyCount        *int       `json:"replyCount,omitempty"`
-	ThreadReplyCount  *int       `json:"threadReplyCount,omitempty"`
-	Likes             int        `json:"likes"`
-	Liked             bool       `json:"liked"`
-	UpdatedAt         *time.Time `json:"updatedAt,omitempty"`
-	ID                int64      `json:"id"`
-	ParentID          *int64     `json:"parentId"`
-	Author            string     `json:"author"`
-	AuthorDisplayName string     `json:"authorDisplayName,omitempty"`
-	Content           string     `json:"content"`
-	CreatedAt         time.Time  `json:"createdAt"`
+	Attachments       []mediax.Attachment `json:"attachments,omitempty"`
+	ReplyCount        *int                `json:"replyCount,omitempty"`
+	ThreadReplyCount  *int                `json:"threadReplyCount,omitempty"`
+	Likes             int                 `json:"likes"`
+	Liked             bool                `json:"liked"`
+	UpdatedAt         *time.Time          `json:"updatedAt,omitempty"`
+	ID                int64               `json:"id"`
+	ParentID          *int64              `json:"parentId"`
+	Author            string              `json:"author"`
+	AuthorDisplayName string              `json:"authorDisplayName,omitempty"`
+	Content           string              `json:"content"`
+	CreatedAt         time.Time           `json:"createdAt"`
 }
 
 type post struct {
+	Topics            []string            `json:"topics,omitempty"`
+	Topic             string              `json:"topic,omitempty"`
+	TopicKey          string              `json:"topicKey,omitempty"`
+	CommunityID       *int64              `json:"communityId,omitempty"`
+	CommunityName     string              `json:"communityName,omitempty"`
 	CommentCount      *int                `json:"commentCount,omitempty"`
 	PublishLocation   *postLocation       `json:"publishLocation,omitempty"`
 	Visibility        string              `json:"visibility"`
@@ -115,6 +119,7 @@ func main() {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
 	})
 	mux.Handle("POST /api/posts/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.nearbyPosts)))
+	mux.Handle("GET /api/feed/topics", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listTopics)))
 	mux.Handle("GET /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.list)))
 	mux.Handle("GET /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.detailPost)))
 	mux.Handle("PATCH /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.editPost)))
@@ -131,6 +136,10 @@ func main() {
 	mux.Handle("POST /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.create)))
 	mux.Handle("GET /api/feed/mentions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostMentions)))
 	mux.Handle("POST /api/feed/mentions/{id}/read", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.readPostMention)))
+	for _, action := range []string{"unread", "hide"} {
+		mux.Handle("POST /api/feed/mentions/{id}/"+action, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.updateNotificationState(w, r, action, false) })))
+	}
+	mux.Handle("POST /api/feed/mentions/read-all", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.updateNotificationState(w, r, "read", true) })))
 	mux.Handle("POST /api/posts/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.like)))
 	mux.Handle("POST /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.react)))
 	mux.Handle("GET /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostReactionUsers)))
@@ -190,6 +199,21 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	if scope == "" {
 		scope = "all"
 	}
+	rawTopic := r.URL.Query().Get("topic")
+	topicKey := normalizeTopic(rawTopic)
+	if (rawTopic != "" && topicKey == "") || !validTopic(topicKey) {
+		httpx.Error(w, 400, "invalid topic")
+		return
+	}
+	var communityID int64
+	if value := r.URL.Query().Get("communityId"); value != "" {
+		var err error
+		communityID, err = strconv.ParseInt(value, 10, 64)
+		if err != nil || communityID < 1 {
+			httpx.Error(w, 400, "invalid community id")
+			return
+		}
+	}
 	var before int64
 	if value := r.URL.Query().Get("before"); value != "" {
 		n, err := strconv.ParseInt(value, 10, 64)
@@ -202,9 +226,9 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
-		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2)
+		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names
 		FROM posts p JOIN users u ON u.id=p.user_id
-		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND `+feedAccessSQL+`
+		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[$8::text] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
 		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
 		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
 		       OR ($4='following' AND (p.user_id=$2 OR EXISTS (
@@ -214,7 +238,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		  AND ($6='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%')
-		ORDER BY p.id DESC LIMIT $3`, before, claims.UserID, limit, scope, author, query)
+		ORDER BY p.id DESC LIMIT $3`, before, claims.UserID, limit, scope, author, query, communityID, topicKey)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
@@ -229,7 +253,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var p post
 		var originalID int64
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved) != nil {
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics) != nil {
 			continue
 		}
 		entries = append(entries, feedRow{post: p, originalID: originalID})
@@ -285,7 +309,9 @@ func (s *server) comments(r *http.Request, postID, viewerID int64) []comment {
 	for rows.Next() {
 		var c comment
 		if rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes) == nil {
-			for i := range c.Attachments { mediax.SignAttachment(s.storage, &c.Attachments[i]) }
+			for i := range c.Attachments {
+				mediax.SignAttachment(s.storage, &c.Attachments[i])
+			}
 			items = append(items, c)
 		}
 	}
@@ -327,6 +353,9 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
+		Topics          []string                 `json:"topics"`
+		Topic           string                   `json:"topic"`
+		CommunityID     *int64                   `json:"communityId"`
 		Content         string                   `json:"content"`
 		Visibility      string                   `json:"visibility"`
 		Background      string                   `json:"background"`
@@ -338,12 +367,35 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	body.Content = strings.TrimSpace(body.Content)
+	if body.Topics == nil && body.Topic != "" {
+		body.Topics = []string{body.Topic}
+	}
+	topicNames, topicKeys, ok := normalizeTopics(body.Topics)
+	if !ok || (len(topicNames) > 0 && body.CommunityID != nil) {
+		httpx.Error(w, 400, "invalid topics: maximum 5 topics, 80 characters each")
+		return
+	}
+	var topicName, topicKey string
+	if len(topicNames) > 0 {
+		topicName, topicKey = topicNames[0], topicKeys[0]
+	}
 	if body.Visibility == "" {
 		body.Visibility = "public"
 	}
 	if !validVisibility(body.Visibility) || !validBackground(body.Background) {
 		httpx.Error(w, http.StatusBadRequest, "invalid post visibility or background")
 		return
+	}
+	if topicKey != "" && body.Visibility != "public" {
+		httpx.Error(w, 400, "topic posts must be public")
+		return
+	}
+	if body.CommunityID != nil {
+		if *body.CommunityID <= 0 {
+			httpx.Error(w, 400, "invalid community id")
+			return
+		}
+		body.Visibility = "private"
 	}
 	if body.Visibility == "public" {
 		if !validPostLocation(body.PublishLocation, time.Now()) {
@@ -383,19 +435,27 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 
 	var p post
+	if body.CommunityID != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT COALESCE(c.name,'') FROM conversations c JOIN conversation_members m ON m.conversation_id=c.id WHERE c.id=$1 AND c.type='group' AND m.user_id=$2 FOR SHARE OF c,m`, *body.CommunityID, claims.UserID).Scan(&p.CommunityName); err != nil {
+			httpx.Error(w, 403, "community membership required")
+			return
+		}
+		p.CommunityID = body.CommunityID
+	}
 	if err := tx.QueryRow(r.Context(), "SELECT username,display_name FROM users WHERE id=$1", claims.UserID).Scan(&p.Author, &p.AuthorDisplayName); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load post author")
 		return
 	}
+	p.Topic, p.TopicKey, p.Topics = topicName, topicKey, topicNames
 	p.Visibility = body.Visibility
 	p.Background = body.Background
 	p.PublishLocation = body.PublishLocation
 	p.Attachments = attachments
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO posts(user_id,content,visibility,background,publish_location)
-		VALUES($1,$2,$3,$4,$5)
+		INSERT INTO posts(user_id,content,visibility,background,publish_location,community_id,topic_name,topic_key,topic_names,topic_keys)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		RETURNING id,content,likes_count,created_at,updated_at`,
-		claims.UserID, body.Content, body.Visibility, body.Background, body.PublishLocation,
+		claims.UserID, body.Content, body.Visibility, body.Background, body.PublishLocation, body.CommunityID, topicName, topicKey, topicNames, topicKeys,
 	).Scan(&p.ID, &p.Content, &p.Likes, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create post")
@@ -606,8 +666,8 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Content  string `json:"content"`
-		ParentID *int64 `json:"parentId"`
+		Content     string                   `json:"content"`
+		ParentID    *int64                   `json:"parentId"`
 		Attachments []mediax.AttachmentInput `json:"attachments"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))
@@ -638,7 +698,14 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		}
 		attachments[i].URL = ""
 	}
-	tag, err := s.db.Exec(r.Context(), `
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 500, "cannot create comment")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var commentID int64
+	err = tx.QueryRow(r.Context(), `
 		INSERT INTO comments(post_id,user_id,content,parent_id,attachments)
 		SELECT p.id,$2,$3,$4::bigint,$5::jsonb
 		FROM posts p
@@ -648,54 +715,50 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		    SELECT 1 FROM comments c WHERE c.id=$4 AND c.post_id=p.id
 		    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
-		  ))`, postID, claims.UserID, body.Content, body.ParentID, attachments)
+		  )) RETURNING id`, postID, claims.UserID, body.Content, body.ParentID, attachments).Scan(&commentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "post or parent comment not found")
+		return
+	}
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot create comment")
+		httpx.Error(w, 500, "cannot create comment")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		httpx.Error(w, http.StatusNotFound, "post or parent comment not found")
+	var ownerID int64
+	if err = tx.QueryRow(r.Context(), `SELECT user_id FROM posts WHERE id=$1`, postID).Scan(&ownerID); err != nil {
+		httpx.Error(w, 500, "cannot load post owner")
 		return
 	}
-
-	var postOwnerID int64
-	_ = s.db.QueryRow(r.Context(), `SELECT user_id FROM posts WHERE id=$1`, postID).Scan(&postOwnerID)
-	if postOwnerID > 0 && postOwnerID != claims.UserID && s.push.Configured() {
-		go func(ownerID, id int64) {
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-			defer cancel()
-
-			rows, err := s.db.Query(ctx, `
-				SELECT subscription_id::text
-				FROM push_subscriptions
-				WHERE user_id=$1
-				ORDER BY updated_at DESC`, ownerID)
-			if err != nil {
-				log.Printf("load comment push subscriptions failed: %v", err)
-				return
-			}
-			defer rows.Close()
-
-			subscriptionIDs := []string{}
-			for rows.Next() {
-				var subscriptionID string
-				if rows.Scan(&subscriptionID) == nil && subscriptionID != "" {
-					subscriptionIDs = append(subscriptionIDs, subscriptionID)
-				}
-			}
-			if len(subscriptionIDs) == 0 {
-				return
-			}
-
-			if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, onesignalx.Notification{
-				Title: "ChatNet",
-				Body:  "Có người vừa bình luận bài viết của bạn.",
-				URL:   fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", id),
-				Data:  map[string]any{"type": "post.comment", "postId": id},
-			}); err != nil {
-				log.Printf("onesignal comment notification failed: %v", err)
-			}
-		}(postOwnerID, postID)
+	recipients := map[int64]string{ownerID: "comment"}
+	if body.ParentID != nil {
+		var parentOwner int64
+		if err = tx.QueryRow(r.Context(), `SELECT user_id FROM comments WHERE id=$1 AND post_id=$2`, *body.ParentID, postID).Scan(&parentOwner); err != nil {
+			httpx.Error(w, 500, "cannot load reply owner")
+			return
+		}
+		recipients[parentOwner] = "reply"
+	}
+	pending := map[int64]string{}
+	for recipient, kind := range recipients {
+		added, err := insertPostActivity(r.Context(), tx, postID, recipient, claims.UserID, kind, commentID, &commentID)
+		if err != nil {
+			httpx.Error(w, 500, "cannot create notification")
+			return
+		}
+		if added {
+			pending[recipient] = kind
+		}
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 500, "cannot save comment")
+		return
+	}
+	for recipient, kind := range pending {
+		body := "Có người vừa bình luận bài viết của bạn."
+		if kind == "reply" {
+			body = "Có người vừa trả lời bình luận của bạn."
+		}
+		s.pushPostActivity(postID, body, "post."+kind, []int64{recipient})
 	}
 
 	var p post

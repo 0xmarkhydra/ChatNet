@@ -24,6 +24,7 @@ import { ApiContext } from '../../../shared/context/ApiContext'
 import { useCommentPages } from '../hooks/useCommentPages'
 
 import type { CommentSortOrder } from '../types'
+import { applyCommentPreview } from '../utils/commentPreview'
 export type { FeedComment } from '../types'
 
 type CommentImage = MediaAttachment & { url: string }
@@ -203,7 +204,11 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   const threadLayout = Boolean(composerTarget && showComments)
   const apiContext = useContext(ApiContext)
   const serverPages = useCommentPages(threadLayout && detailCommentId === undefined ? apiContext?.apiFetch : undefined, postId, session?.sessionId, sortOrder, initialExpandedRoot)
-  const comments = serverPages.enabled ? serverPages.comments : sourceComments
+  const commentScope = JSON.stringify([session?.sessionId, postId, detailCommentId])
+  const [pendingDelete, setPendingDelete] = useScopedState<number | null>(commentScope, null)
+  const [pendingEdit, setPendingEdit] = useScopedState<{ id: number; content: string } | null>(commentScope, null)
+  const confirmedComments = serverPages.enabled ? serverPages.comments : sourceComments
+  const comments = applyCommentPreview(confirmedComments, pendingEdit, pendingDelete)
   const reconcileRef = useLatest(serverPages.reconcile)
   const { drafts, media = {} } = editor
   const detailComment = detailCommentId === undefined ? undefined : comments.find(item => item.id === detailCommentId)
@@ -214,7 +219,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   const [expandedThreads, setExpandedThreads] = useState<Set<number>>(() => new Set(initialExpandedRoot === undefined ? [] : [initialExpandedRoot]))
   const [collapsedThreads, setCollapsedThreads] = useState<Set<number>>(new Set())
   const [initialCommentIds] = useState(() => new Set(comments.map(comment => comment.id)))
-  const [editingComment, setEditingComment] = useState<number | null>(null)
+  const [editingComment, setEditingComment] = useScopedState<number | null>(commentScope, null)
   const [commentOptionsId, setCommentOptionsId] = useState<number | null>(null)
   const optionsTrigger = useRef<HTMLButtonElement | null>(null)
   const optionsPanel = useRef<HTMLDivElement>(null)
@@ -255,11 +260,11 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
       document.removeEventListener('keydown', onEscape)
     }
   }, [commentOptionsId])
-  const [editingText, setEditingText] = useState('')
+  const [editingText, setEditingText] = useScopedState(commentScope, '')
   const [reportingComment, setReportingComment] = useState<number | null>(null)
   const [reportReason, setReportReason] = useState('Nội dung spam')
-  const [commentActionBusy, setCommentActionBusy] = useState(false)
-  const [commentActionError, setCommentActionError] = useState('')
+  const [commentActionBusy, setCommentActionBusy] = useScopedState(commentScope, false)
+  const [commentActionError, setCommentActionError] = useScopedState(commentScope, '')
   const likeRef = useLatest(onLike)
   const stableLike = useCallback(async (id: number, liked: boolean) => { const reconcile = reconcileRef.current; const updated = await likeRef.current?.(id, liked); reconcile(updated) }, [likeRef, reconcileRef])
   async function runAction(action: () => Promise<void>) {
@@ -502,7 +507,11 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
                       }}>{trUi("feed.editComment")}</button>
                       <button type="button" className="danger" disabled={commentActionBusy} onClick={() => {
                         setCommentOptionsId(null)
-                        if (window.confirm('Xóa bình luận và các phản hồi bên dưới?')) void runAction(async () => { serverPages.reconcile(await onDelete(comment.id)) })
+                        if (window.confirm('Xóa bình luận và các phản hồi bên dưới?')) void runAction(async () => {
+                          setPendingDelete(comment.id)
+                          try { serverPages.reconcile(await onDelete(comment.id)) }
+                          finally { setPendingDelete(null) }
+                        })
                       }}>Xóa bình luận</button>
                     </>
                   ) : <button type="button" onClick={() => {
@@ -520,7 +529,16 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
                 <div>
                   <button type="button" onClick={() => setEditingComment(null)}>{trUi("common.cancel")}</button>
                   <button type="button" disabled={commentActionBusy || (!editingText.trim() && !comment.attachments?.length)} onClick={() => void runAction(async () => {
-                    serverPages.reconcile(await onEdit(comment.id, editingText.trim())); setEditingComment(null)
+                    const content = editingText.trim()
+                    setPendingEdit({ id: comment.id, content })
+                    setEditingComment(null)
+                    try {
+                      serverPages.reconcile(await onEdit(comment.id, content))
+                    } catch (error) {
+                      setEditingComment(comment.id)
+                      setEditingText(content)
+                      throw error
+                    } finally { setPendingEdit(null) }
                   })}>{trUi("common.save")}</button>
                 </div>
               </div>

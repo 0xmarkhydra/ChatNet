@@ -358,6 +358,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             key: const ValueKey('contacts'),
             api: widget.api,
             query: tab == SocoTab.contacts ? search : '',
+            visible: tab == SocoTab.contacts,
             onOpenConversation: _openChat,
             onAddFriend: _createChat,
             onCreateGroup: _createChat,

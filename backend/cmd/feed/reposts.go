@@ -121,7 +121,7 @@ func (s *server) createRepost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if sourceAuthor != claims.UserID {
-		s.publishFeedNotificationUpdate(r.Context(), []int64{sourceAuthor})
+		s.pushPostActivity(repostID, "Có người đã chia sẻ bài viết của bạn.", "post.repost", []int64{sourceAuthor})
 	}
 	s.respondPost(w, r, sourceID, claims.UserID, 201)
 }

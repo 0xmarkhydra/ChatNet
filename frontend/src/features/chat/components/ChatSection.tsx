@@ -381,6 +381,7 @@ export default function ChatSection({
     });
     return () => cancelAnimationFrame(splitFrame.current);
   }, [activeConversationId, hasTopics, exitingPicker, setSplitExpanded]);
+  const openPickerFromExpandedRailRef = useLatest(openPickerFromExpandedRail);
   useLayoutEffect(() => {
     if (!exitingPicker) return;
     const pane = splitLayoutRef.current?.querySelector<HTMLElement>('.group-channel-sidebar');
@@ -394,10 +395,10 @@ export default function ChatSection({
       if (cancelled) return;
       const reopen = exitTargetHasTopics.current;
       setExitingPicker(null);
-      if (reopen) openPickerFromExpandedRail();
+      if (reopen) openPickerFromExpandedRailRef.current();
     });
     return () => { cancelled = true; };
-  }, [exitingPicker]);
+  }, [exitingPicker, openPickerFromExpandedRailRef]);
   useEffect(() => () => { cancelSplitEntry(); }, []);
 
   const [desktopChannelPanelOpen, setDesktopChannelPanelOpen] = useState(false);

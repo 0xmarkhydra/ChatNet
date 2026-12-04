@@ -1251,7 +1251,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
               ),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Row(
+            width: double.infinity,
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
               children: [
                 if (hasComments)
                   Row(
@@ -1286,7 +1290,6 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       ),
                     ],
                   ),
-                const Spacer(),
                 if (hasLikes)
                   TextButton(
                     key: const ValueKey('post-detail-reactions'),

@@ -21,42 +21,71 @@ export function publishLocationLabel(accuracy: number): string {
 function captureCoordinates(): Promise<PublishLocation> {
   return new Promise((resolve, reject) => {
     if (!window.isSecureContext || !navigator.geolocation) {
-      reject(new Error("Cần HTTPS và quyền định vị để đăng bài công khai."));
+      reject(new Error("Cần HTTPS (hoặc localhost) và dịch vụ định vị để đăng bài công khai."));
       return;
     }
     let watch: number | undefined;
     let improvementTimer: ReturnType<typeof setTimeout> | undefined;
     let best: PublishLocation | undefined;
     let done = false;
-    const finish = (message?: string) => {
+    let highError: GeolocationPositionError | undefined;
+    let lowError: GeolocationPositionError | undefined;
+    const finish = () => {
       if (done) return;
       done = true;
       clearTimeout(timer);
       clearTimeout(improvementTimer);
       if (watch !== undefined) navigator.geolocation.clearWatch(watch);
-      if (message) reject(new Error(message));
-      else if (best) resolve(best);
-      else reject(new Error("Không xác định được vị trí. Hãy bật dịch vụ vị trí, Wi-Fi hoặc dữ liệu di động và thử lại."));
+      if (best) { resolve(best); return; }
+      const denied = highError?.code === 1 || lowError?.code === 1;
+      const detail = (lowError?.message || highError?.message || "").trim().slice(0, 180);
+      const suffix = detail ? " Chi tiết trình duyệt: " + detail : "";
+      if (denied) {
+        // PERMISSION_DENIED can be caused by OS or browser policy, not only a denied site prompt.
+        const permission = navigator.permissions?.query({ name: "geolocation" });
+        if (permission) {
+          void permission.then(status => {
+            reject(new Error((status.state === "denied"
+              ? "Trình duyệt đang chặn vị trí của trang này. Kiểm tra quyền Location của đúng địa chỉ ứng dụng."
+              : "Trang đã có thể được cấp quyền nhưng trình duyệt không lấy được vị trí (GPS 1). Kiểm tra Windows > Settings > Privacy & security > Location, bật Location services và quyền vị trí cho ứng dụng desktop.") + suffix));
+          }, () => reject(new Error("Không lấy được vị trí (GPS 1). Kiểm tra quyền của trang và dịch vụ vị trí hệ điều hành." + suffix)));
+        } else reject(new Error("Không lấy được vị trí (GPS 1). Kiểm tra quyền của trang và dịch vụ vị trí hệ điều hành." + suffix));
+      } else {
+        reject(new Error("Không xác định được vị trí. Hãy bật dịch vụ vị trí, Wi-Fi hoặc dữ liệu di động và thử lại." + suffix));
+      }
     };
-    const timer = setTimeout(() => finish(), CAPTURE_MS);
+    const timer = setTimeout(finish, CAPTURE_MS);
     const accept = (position: GeolocationPosition) => {
       if (done) return;
       const location = toPublishLocation(position);
       if (!location) return;
       if (!best || location.accuracy < best.accuracy) best = location;
       if (best.accuracy <= TARGET_ACCURACY) finish();
-      else if (improvementTimer === undefined) improvementTimer = setTimeout(() => finish(), IMPROVEMENT_MS);
+      else if (improvementTimer === undefined) improvementTimer = setTimeout(finish, IMPROVEMENT_MS);
     };
-    const fail = (error: GeolocationPositionError) => {
-      if (error.code === 1) finish("Bạn cần cấp quyền vị trí để đăng bài công khai.");
-      // A timeout/unavailable error from one provider does not cancel the other.
+    const failHigh = (error: GeolocationPositionError) => {
+      if (done) return;
+      highError = error;
+      // One provider failing must not cancel a successful network-assisted fix.
+      if (error.code === 1 && lowError) finish();
+    };
+    const failLow = (error: GeolocationPositionError) => {
+      if (done) return;
+      lowError = error;
+      if (highError?.code === 1) finish();
     };
     try {
-      watch = navigator.geolocation.watchPosition(accept, fail, { enableHighAccuracy: true, maximumAge: 0, timeout: CAPTURE_MS });
+      watch = navigator.geolocation.watchPosition(accept, failHigh, { enableHighAccuracy: true, maximumAge: 0, timeout: CAPTURE_MS });
       if (done) navigator.geolocation.clearWatch(watch);
-      else navigator.geolocation.getCurrentPosition(accept, fail, { enableHighAccuracy: false, maximumAge: 0, timeout: CAPTURE_MS });
     } catch {
-      if (watch === undefined && !best) finish("Không thể lấy vị trí hiện tại.");
+      // Continue with the independent network provider even if the watch cannot start.
+    }
+    if (!done) {
+      try {
+        navigator.geolocation.getCurrentPosition(accept, failLow, { enableHighAccuracy: false, maximumAge: 60000, timeout: CAPTURE_MS });
+      } catch {
+        if (watch === undefined) finish();
+      }
     }
   });
 }

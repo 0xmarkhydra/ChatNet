@@ -1,4 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
+import { useLatest } from '../../../shared/hooks/useLatest'
 import { collapseQuickReposts } from "../utils/feedRequestState";
 import FeedModeration from "./FeedModeration";
 import { userLabel } from "../../../shared/utils/userLabel";
@@ -17,12 +18,14 @@ import { type PendingStoryView, type Post, type Story, type StoryDraft } from ".
 import type { ProfileMediaState } from "../../profile";
 import { useSession } from "../../../shared/context/SessionContext";
 import { useApi } from "../../../shared/context/ApiContext";
-import { type SetStateAction } from "react";
+import { useState, useEffect, useRef, type SetStateAction } from "react";
 import type { Tab } from "../../../shared/types/navigation";
 import type { Dispatch, RefObject, ReactNode } from "react";
 
 export type FeedSectionProps = {
   hidden?: boolean;
+  communityPosts: Post[];
+  setCommunityPosts: Dispatch<SetStateAction<Post[]>>;
   activePostId: number | null;
   activeStoryId: number | null;
   actOnFriend: (friend: FriendSearchResult | FriendConnection, decline?: boolean) => Promise<void>;
@@ -82,6 +85,8 @@ export type FeedSectionProps = {
 
 export default function FeedSection({
   hidden = false,
+  communityPosts,
+  setCommunityPosts,
   activePostId,
   activeStoryId,
   actOnFriend,
@@ -142,6 +147,54 @@ export default function FeedSection({
   const { session } = useSession();
   const { apiFetch } = useApi();
 
+  const [community, setCommunity] = useState<Conversation | null>(null);
+  const [communityError, setCommunityError] = useState('');
+  const [communityBusy, setCommunityBusy] = useState(false);
+  const [communityMore, setCommunityMore] = useState(false);
+  const [communityRetry, setCommunityRetry] = useState(0);
+  const communityRevision = useRef(0);
+  const communityId = community?.id;
+  const apiFetchRef = useLatest(apiFetch);
+  const trUiRef = useLatest(trUi);
+  const setCommunityPostsRef = useLatest(setCommunityPosts);
+  useEffect(() => {
+    if (feedCommunitiesOpen) return;
+    let active = true;
+    queueMicrotask(() => { if (active) setCommunity(null); });
+    return () => { active = false; };
+  }, [feedCommunitiesOpen]);
+  useEffect(() => {
+    if (!communityId || !feedCommunitiesOpen) return;
+    let active = true;
+    const revision = ++communityRevision.current;
+    queueMicrotask(() => {
+      if (!active) return;
+      setCommunityBusy(true);
+      setCommunityError('');
+      setCommunityPostsRef.current([]);
+      setCommunityMore(false);
+      void apiFetchRef.current(`/api/posts?communityId=${communityId}&limit=15&comments=preview`).then(async response => {
+        if (!response.ok) throw new Error(trUiRef.current('feed.communityLoadError'));
+        const items = await response.json() as Post[];
+        if (active) { setCommunityPostsRef.current(items); setCommunityMore(items.length === 15); }
+      }).catch(error => { if (active) setCommunityError(String(error)); }).finally(() => { if (active) setCommunityBusy(false); });
+    });
+    return () => { active = false; communityRevision.current = revision + 1; };
+  }, [communityId, feedCommunitiesOpen, communityRetry, pendingPost?.id, apiFetchRef, trUiRef, setCommunityPostsRef]);
+  async function moreCommunityPosts() {
+    if (!community || communityBusy || !communityPosts.length) return;
+    const id = community.id;
+    const revision = communityRevision.current;
+    setCommunityBusy(true); setCommunityError('');
+    try {
+      const response = await apiFetch(`/api/posts?communityId=${id}&limit=15&comments=preview&before=${communityPosts.at(-1)?.id}`);
+      if (!response.ok) throw new Error(trUi('feed.communityLoadError'));
+      const items = await response.json() as Post[];
+      if (revision !== communityRevision.current) return;
+      setCommunityPosts(current => current[0]?.communityId === id ? [...current, ...items.filter(item => !current.some(p => p.id === item.id))] : current);
+      setCommunityMore(items.length === 15);
+    } catch (error) { if (revision === communityRevision.current) setCommunityError(String(error)); } finally { if (revision === communityRevision.current) setCommunityBusy(false); }
+  }
   const seenStories = useSeenStories(session.sessionId);
   const storyDisplayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
   return (
@@ -156,6 +209,7 @@ export default function FeedSection({
               request={apiFetch}
               onRemoved={(type, id) => {
                 if (type === "post") {
+                  setCommunityPosts((current) => current.filter(post => post.id !== id));
                   setPosts((current) =>
                     current.filter((post) => post.id !== id),
                   );
@@ -199,8 +253,18 @@ export default function FeedSection({
                     <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} className="min-h-10 shrink-0 rounded-ui-md border border-border bg-card px-4 font-semibold text-foreground hover:bg-muted">{trUi("feed.publishShort")}</button>
                   </div>}
                   {feedCommunitiesOpen ? (
-                    <FeedCommunitiesList
+                    community ? <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3">
+                      <button type="button" onClick={() => setCommunity(null)} className="self-start text-sm">‹ {trUi('feed.community')}</button>
+                      <h2 className="text-xl font-bold">{community.name}</h2>
+                      <div className="flex gap-2"><button type="button" className="rounded-lg border border-border px-3 py-2" onClick={() => { switchTab('chat'); setChatListFilter('all'); setActiveConversationId(community.id); }}>{trUi('feed.communityChat')}</button></div>
+                      {communityError && <button onClick={() => setCommunityRetry(value => value+1)}>{communityError} · {trUi('common.retry')}</button>}
+                      {communityBusy && <span>{trUi('common.loadingDots')}</span>}
+                      {!communityBusy && !communityError && !communityPosts.length && <p>{trUi('feed.communityEmpty')}</p>}
+                      {renderPosts(communityPosts, isProfileDesktop, undefined, 'thread')}
+                      {communityMore && <button type="button" disabled={communityBusy} onClick={() => void moreCommunityPosts()}>{trUi('feed.communityLoadMore')}</button>}
+                    </section> : <FeedCommunitiesList
                       groups={conversations}
+                      onOpenFeed={setCommunity}
                       onOpen={(id) => { switchTab("chat"); setChatListFilter("all"); setActiveConversationId(id); }}
                       hasMore={hasMoreConversations}
                       loadingMore={conversationLoadingMore}

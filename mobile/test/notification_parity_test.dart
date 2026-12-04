@@ -26,6 +26,89 @@ class _OlderNotificationApi extends DemoApi {
 }
 
 void main() {
+  test('related activity groups keep distinct notification ids and dates', () {
+    final items = buildMobileNotifications(
+      requests: [],
+      conversations: [],
+      mentions: [
+        {
+          'id': 1,
+          'kind': 'reaction',
+          'postId': 10,
+          'author': 'An',
+          'createdAt': '2026-12-04T10:00:00Z',
+        },
+        {
+          'id': 2,
+          'kind': 'reaction',
+          'postId': 10,
+          'author': 'Binh',
+          'createdAt': '2026-12-04T10:00:00Z',
+        },
+        {
+          'id': 3,
+          'kind': 'reply',
+          'postId': 10,
+          'author': 'An',
+          'createdAt': '2026-12-04T10:00:00Z',
+        },
+        {
+          'id': 4,
+          'kind': 'reaction',
+          'postId': 10,
+          'author': 'An',
+          'createdAt': '2026-12-02T10:00:00Z',
+        },
+      ],
+    );
+    final sections = groupMobileNotifications(items).values.toList();
+    expect(sections.length, 2);
+    final groups = groupRelatedMobileNotifications(sections.first);
+    expect(groups.map((g) => g.length).toList(), [2, 1]);
+    expect(groups.first.map((item) => item.key).toSet(), {
+      'mention:1',
+      'mention:2',
+    });
+  });
+
+  test(
+    'activity notification management preserves unread invitations and updates server records',
+    () async {
+      final api = DemoApi();
+      api.postMentions.add({
+        'id': 61,
+        'postId': 11,
+        'kind': 'reaction',
+        'author': 'An',
+        'createdAt': '2026-12-04T10:00:00Z',
+      });
+      final store = NotificationStore(api);
+      await store.refresh();
+      expect(
+        store.items.any((item) => item.subtitle.contains('bày tỏ cảm xúc')),
+        isTrue,
+      );
+      expect(
+        filterMobileNotifications(store.items, filter: 'mentions').length,
+        1,
+      );
+      await store.manageNotification(null, 'read');
+      expect(
+        store.items
+            .where((item) => item.kind == 'mention')
+            .every((item) => item.serverRead),
+        isTrue,
+      );
+      expect(store.unread, 2);
+      await store.manageNotification(61, 'unread');
+      expect(store.unread, 3);
+      await store.manageNotification(61, 'hide');
+      expect(store.items.any((item) => item.key == 'mention:61'), isFalse);
+      expect(store.unread, 2);
+      store.dispose();
+    },
+  );
+
   test(
     'shared notification store includes old unread chats and retains confirmed data on failure',
     () async {
@@ -106,6 +189,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.pumpAndSettle();
     final badge = find.byKey(const ValueKey('header-notification-badge'));
     expect(
       find.descendant(of: badge, matching: find.text('3')),
@@ -141,6 +226,8 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: api));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Thông báo'));
     await tester.pumpAndSettle();
     await tester.tap(
@@ -151,7 +238,10 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('notification-mention:60')));
     await tester.pumpAndSettle();
     expect(api.postMentions.single['readAt'], isNotNull);
-    expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+    expect(
+      find.byKey(const PageStorageKey('post-detail-content')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('friend invitation can be accepted without stale fake toggles', (
@@ -162,6 +252,8 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Thông báo'));
     await tester.pumpAndSettle();

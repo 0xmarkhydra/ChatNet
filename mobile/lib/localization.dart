@@ -1,8 +1,91 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-03.feed-profile';
+const uiBundleVersion = '2026-12-04.notification-center';
 
 const uiSourceMessages = <String, String>{
+  'calls.ambientAuto': 'Tự động hai chiều',
+  'calls.ambientManual': 'Thủ công',
+  'calls.ambientAutoHint':
+      'Chọn hai ngôn ngữ. Bắt đầu một lần, AI tự dịch lời nói sang ngôn ngữ còn lại.',
+  'calls.ambientAutoStart': 'Bắt đầu phiên dịch',
+  'calls.ambientAutoListening': 'Đang dịch hai chiều',
+  'calls.ambientConnecting': 'Đang kết nối phiên dịch…',
+  'calls.ambientAutoError':
+      'Không kết nối được phiên dịch tự động. Thử lại hoặc chuyển sang Thủ công.',
+  'calls.ambientAutoPrivacy':
+      'Âm thanh micro được truyền trực tiếp đến dịch vụ AI qua máy chủ. Không lưu bản ghi âm trong ChatNet; nhà cung cấp có thể xử lý dữ liệu theo chính sách riêng.',
+  'calls.ambientAutoConsent':
+      'Chỉ bắt đầu khi mọi người đồng ý cho AI nghe và dịch hội thoại.',
+  'calls.ambientVoiceToggle': 'Phân biệt giọng hai người',
+  'calls.ambientVoiceSelf': 'Bước 1/2: Bạn nói một câu ngắn',
+  'calls.ambientVoiceOther': 'Bước 2/2: Đối phương nói một câu ngắn',
+  'calls.ambientVoiceChecking': 'Đang kiểm tra hai mẫu giọng…',
+  'calls.ambientVoiceReady': 'Đã hiệu chỉnh — bắt đầu trò chuyện',
+  'calls.ambientVoiceUncertain': 'Chưa phân biệt rõ giọng — tiếp tục nói',
+  'calls.ambientVoiceUnknown': 'Chưa xác định người nói',
+  'calls.ambientVoiceChoose': 'Chọn người nói để dịch đúng chiều.',
+  'calls.ambientVoiceByLanguage': 'Phân biệt theo ngôn ngữ',
+  'calls.ambientVoiceUnsupported':
+      'Cặp ngôn ngữ này chỉ hỗ trợ dịch nhanh theo ngôn ngữ, không nhận diện giọng.',
+  'calls.ambientVoiceConsent':
+      'Chỉ bắt đầu khi cả hai đồng ý cho AI nghe, đối chiếu mẫu giọng và dịch. Lần lượt nói một câu dài khoảng 3–6 giây; đợi hướng dẫn tiếp theo.',
+  'calls.ambientVoicePrivacy':
+      'Mẫu giọng được giữ trong bộ nhớ phiên và gửi lại cùng từng đoạn nói để AI đối chiếu. ChatNet không lưu bản ghi âm; nhà cung cấp xử lý theo chính sách riêng.',
+  'calls.ambientVoiceCalibrationError':
+      'Chưa thu đủ mẫu giọng. Mỗi người hãy nói một câu trong 3–6 giây, rồi đợi hướng dẫn. Có thể tắt phân biệt giọng để dịch nhanh.',
+  'calls.ambientVoiceProviderError':
+      'Dịch vụ nhận diện chưa khả dụng. Kiểm tra backend hoặc tắt phân biệt giọng để thử chế độ nhanh.',
+  'calls.ambientPreview': 'Bản dịch tạm',
+  'calls.ambientReady': 'Sẵn sàng phiên dịch',
+  'calls.ambientTranscript': 'Nội dung phiên dịch',
+  'calls.ambientConversationHint':
+      'Hai người nói luân phiên. Chọn lượt nói của bạn hoặc đối phương.',
+  'calls.ambientListenHint':
+      'Lắng nghe liên tục và dịch từng đoạn sang ngôn ngữ đã chọn.',
+  'calls.ambientSameLanguage': 'Hãy chọn hai ngôn ngữ khác nhau.',
+  'calls.ambientNoHistory': 'Chưa có phiên dịch được lưu.',
+  'calls.historyShort': 'Lịch sử',
+  'calls.spokenLanguage': 'Ngôn ngữ nói',
+  'calls.targetLanguage': 'Ngôn ngữ nhận bản dịch',
+  'calls.translating': 'Đang dịch',
+  'calls.dataTransparency': 'Minh bạch về dữ liệu',
+  'calls.listening': 'Đang nghe',
+  'calls.ambientTab': 'Phiên dịch',
+  'calls.ambientTitle': 'Phiên dịch hội thoại bên ngoài',
+  'calls.ambientHint':
+      'Nghe cuộc trò chuyện xung quanh và dịch từng câu qua micro.',
+  'calls.ambientPrivacy':
+      'Chỉ sử dụng khi mọi người đồng ý. Nhận diện giọng nói có thể xử lý âm thanh trực tuyến; văn bản được gửi tới AI và bản dịch có thể được lưu đệm phía máy chủ.',
+  'calls.ambientStart': 'Bắt đầu nghe',
+  'calls.ambientStop': 'Dừng nghe',
+  'calls.ambientEmpty': 'Bản dịch sẽ xuất hiện tại đây khi có lời nói.',
+  'calls.ambientUnsupported':
+      'Thiết bị hoặc trình duyệt chưa hỗ trợ nhận diện giọng nói.',
+  'calls.ambientSpeechError':
+      'Không thể nghe. Kiểm tra quyền micro và thử lại.',
+  'calls.ambientTranslateError': 'Không dịch được đoạn này.',
+  'calls.ambientClear': 'Xóa nội dung',
+  'calls.ambientBusy': 'Đang xử lý các đoạn trước. Vui lòng thử lại sau.',
+  'calls.ambientConversation': 'Hội thoại',
+  'calls.ambientListen': 'Lắng nghe',
+  'calls.ambientYou': 'Bạn',
+  'calls.ambientOther': 'Đối phương',
+  'calls.ambientSwap': 'Đổi ngôn ngữ',
+  'calls.ambientRead': 'Đọc bản dịch',
+  'calls.ambientStopRead': 'Dừng đọc',
+  'calls.ambientFace': 'Đối mặt',
+  'calls.ambientFullscreen': 'Toàn màn hình',
+  'calls.ambientCopied': 'Đã sao chép',
+  'calls.ambientActionError':
+      'Không thực hiện được thao tác. Vui lòng thử lại.',
+  'calls.ambientLocalHistory':
+      'Chỉ lưu văn bản trên thiết bị này khi bạn chọn Lưu. Có thể xóa bất kỳ lúc nào.',
+  'calls.ambientOriginal': 'Nguyên văn',
+  'common.retry': 'Thử lại',
+  'common.saved': 'Đã lưu',
+  'common.copy': 'Sao chép',
+  'common.clear': 'Xóa',
+  'common.download': 'Tải xuống',
   'nav.chat': 'Tin nhắn',
   'nav.contacts': 'Bạn bè',
   'nav.discover': 'Quanh đây',
@@ -121,9 +204,111 @@ const uiSourceMessages = <String, String>{
   'translation.noResults': 'Không tìm thấy ngôn ngữ phù hợp.',
   'translation.original': 'GỐC',
   'translation.originalText': 'Nguyên văn',
+  'notifications.friendSubtitle': 'đã gửi cho bạn lời mời kết bạn',
+  'notifications.messageSubtitle': 'có {count} tin nhắn chưa đọc',
+  'notifications.repostSubtitle': 'đã đăng lại bài viết của bạn',
+  'notifications.quoteSubtitle': 'đã trích dẫn bài viết của bạn',
+  'notifications.reactionSubtitle': 'đã bày tỏ cảm xúc về bài viết của bạn',
+  'notifications.commentSubtitle': 'đã bình luận bài viết của bạn',
+  'notifications.replySubtitle': 'đã trả lời bình luận của bạn',
+  'notifications.groupActivitySubtitle': 'đã tạo hoạt động trong nhóm',
+  'notifications.groupVoteSubtitle': 'đã tham gia bình chọn trong nhóm',
+  'notifications.mentionSubtitle': 'đã gắn thẻ bạn trong một bài viết',
+  'notifications.readAll': 'Đánh dấu tất cả đã đọc',
+  'notifications.markUnread': 'Đánh dấu chưa đọc',
+  'notifications.markSeen': 'Đánh dấu đã đọc',
+  'notifications.hideItem': 'Ẩn thông báo',
+  'notifications.relatedCount': '{count} thông báo liên quan',
+  'notifications.manage': 'Quản lý thông báo',
+  'notifications.updateFailed':
+      'Không cập nhật được thông báo. Vui lòng thử lại.',
 };
 
 const demoEnglishBundle = <String, String>{
+  'calls.ambientAuto': 'Auto two-way',
+  'calls.ambientManual': 'Manual',
+  'calls.ambientAutoHint':
+      'Choose two languages. Start once and AI translates speech into the other language.',
+  'calls.ambientAutoStart': 'Start interpreting',
+  'calls.ambientAutoListening': 'Interpreting both ways',
+  'calls.ambientConnecting': 'Connecting interpreter…',
+  'calls.ambientAutoError':
+      'Automatic interpretation unavailable. Try again or switch to Manual.',
+  'calls.ambientAutoPrivacy':
+      'Microphone audio is streamed to the AI provider through the server. ChatNet does not store recordings; the provider may process data under its own policies.',
+  'calls.ambientAutoConsent':
+      'Start only when everyone agrees to AI listening and translation.',
+  'calls.ambientVoiceToggle': 'Distinguish two voices',
+  'calls.ambientVoiceSelf': 'Step 1/2: Say a short sentence',
+  'calls.ambientVoiceOther': 'Step 2/2: Other person speaks',
+  'calls.ambientVoiceChecking': 'Checking both voice samples…',
+  'calls.ambientVoiceReady': 'Calibrated — start talking',
+  'calls.ambientVoiceUncertain': 'Voices uncertain — keep talking',
+  'calls.ambientVoiceUnknown': 'Unknown speaker',
+  'calls.ambientVoiceChoose':
+      'Choose the speaker to translate in the correct direction.',
+  'calls.ambientVoiceByLanguage': 'By language',
+  'calls.ambientVoiceUnsupported':
+      'This language pair supports fast language-based translation only, not voice attribution.',
+  'calls.ambientVoiceConsent':
+      'Start only if both people consent to AI listening, voice comparison and translation. Take turns speaking for 3–6 seconds and wait for the next prompt.',
+  'calls.ambientVoicePrivacy':
+      'Voice samples stay in session memory and are sent with each speech segment for comparison. ChatNet does not store recordings; the provider processes data under its own policies.',
+  'calls.ambientVoiceCalibrationError':
+      'Not enough voice audio. Each person should speak for 3–6 seconds and wait for the next prompt. Turn off voice attribution for fast translation.',
+  'calls.ambientVoiceProviderError':
+      'Voice attribution service unavailable. Check the backend or turn off voice attribution to try fast mode.',
+  'calls.ambientPreview': 'Draft translation',
+  'calls.ambientReady': 'Ready to interpret',
+  'calls.ambientTranscript': 'Live transcript',
+  'calls.ambientConversationHint':
+      'Take turns speaking. Choose your microphone or the other person\'s.',
+  'calls.ambientListenHint':
+      'Listen continuously and translate each phrase into the selected language.',
+  'calls.ambientSameLanguage': 'Choose two different languages.',
+  'calls.ambientNoHistory': 'No saved sessions yet.',
+  'calls.historyShort': 'History',
+  'calls.spokenLanguage': 'Spoken language',
+  'calls.targetLanguage': 'Translation language',
+  'calls.translating': 'Translating',
+  'calls.dataTransparency': 'Data transparency',
+  'calls.listening': 'Listening',
+  'calls.ambientTab': 'Interpretation',
+  'calls.ambientTitle': 'In-person interpretation',
+  'calls.ambientHint':
+      'Listen to conversations around you and translate each phrase through your microphone.',
+  'calls.ambientPrivacy':
+      'Use only with everyone’s consent. Speech recognition may process audio online; text is sent to AI and translations may be cached on the server.',
+  'calls.ambientStart': 'Start listening',
+  'calls.ambientStop': 'Stop listening',
+  'calls.ambientEmpty': 'Translations will appear here when someone speaks.',
+  'calls.ambientUnsupported':
+      'Speech recognition is not supported on this device or browser.',
+  'calls.ambientSpeechError':
+      'Unable to listen. Check microphone permission and try again.',
+  'calls.ambientTranslateError': 'Could not translate this segment.',
+  'calls.ambientClear': 'Clear transcript',
+  'calls.ambientBusy':
+      'Previous segments are still processing. Please try again later.',
+  'calls.ambientConversation': 'Conversation',
+  'calls.ambientListen': 'Listen',
+  'calls.ambientYou': 'You',
+  'calls.ambientOther': 'Other person',
+  'calls.ambientSwap': 'Swap languages',
+  'calls.ambientRead': 'Read translation',
+  'calls.ambientStopRead': 'Stop reading',
+  'calls.ambientFace': 'Face to face',
+  'calls.ambientFullscreen': 'Full screen',
+  'calls.ambientCopied': 'Copied',
+  'calls.ambientActionError': 'Unable to complete the action. Try again.',
+  'calls.ambientLocalHistory':
+      'Text is stored on this device only when you choose Save. You can delete it at any time.',
+  'calls.ambientOriginal': 'Original',
+  'common.retry': 'Try again',
+  'common.saved': 'Saved',
+  'common.copy': 'Copy',
+  'common.clear': 'Delete',
+  'common.download': 'Download',
   'nav.chat': 'Messages',
   'nav.contacts': 'Friends',
   'nav.discover': 'Nearby',
@@ -243,6 +428,24 @@ const demoEnglishBundle = <String, String>{
   'translation.noResults': 'No matching language found.',
   'translation.original': 'ORIGINAL',
   'translation.originalText': 'Original text',
+  'notifications.friendSubtitle': 'sent you a friend request',
+  'notifications.messageSubtitle': 'has {count} unread messages',
+  'notifications.repostSubtitle': 'reposted your post',
+  'notifications.quoteSubtitle': 'quoted your post',
+  'notifications.reactionSubtitle': 'reacted to your post',
+  'notifications.commentSubtitle': 'commented on your post',
+  'notifications.replySubtitle': 'replied to your comment',
+  'notifications.groupActivitySubtitle': 'created a group activity',
+  'notifications.groupVoteSubtitle': 'voted in a group poll',
+  'notifications.mentionSubtitle': 'tagged you in a post',
+  'notifications.readAll': 'Mark all as read',
+  'notifications.markUnread': 'Mark as unread',
+  'notifications.markSeen': 'Mark as read',
+  'notifications.hideItem': 'Hide notification',
+  'notifications.relatedCount': '{count} related notifications',
+  'notifications.manage': 'Manage notifications',
+  'notifications.updateFailed':
+      'Could not update notifications. Please try again.',
 };
 
 class UiTranslations extends InheritedWidget {

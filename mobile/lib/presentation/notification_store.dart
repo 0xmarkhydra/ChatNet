@@ -12,10 +12,14 @@ class NotificationStore extends ChangeNotifier {
   bool _disposed = false, _queued = false;
   int _revision = 0;
 
-  List<MobileNotification> get items => buildMobileNotifications(
+  List<MobileNotification> get items => localizedItems();
+  List<MobileNotification> localizedItems([
+    String Function(String)? translate,
+  ]) => buildMobileNotifications(
     requests: _friends,
     conversations: _chats,
     mentions: _mentions,
+    translate: translate,
   );
   int get unread => items.where((item) => !item.serverRead).length;
 
@@ -68,6 +72,48 @@ class NotificationStore extends ChangeNotifier {
     _revision++;
     _friends = _friends.where((item) => item['id'] != id).toList();
     notifyListeners();
+  }
+
+  Future<void> manageNotification(int? id, String action) async {
+    if (_disposed ||
+        !['read', 'unread', 'hide'].contains(action) ||
+        (id == null && action != 'read')) {
+      return;
+    }
+    final generation = api.generation;
+    final path = id == null
+        ? '/api/feed/mentions/read-all'
+        : '/api/feed/mentions/$id/$action';
+    await api.request('POST', path);
+    if (_disposed || generation != api.generation) return;
+    _revision++;
+    final now = DateTime.now().toUtc().toIso8601String();
+    if (action == 'hide') {
+      _mentions = _mentions.where((item) => item['id'] != id).toList();
+    } else {
+      _mentions = _mentions
+          .map(
+            (item) => id == null || item['id'] == id
+                ? {
+                    ...item,
+                    'readAt': action == 'read' ? item['readAt'] ?? now : null,
+                  }
+                : item,
+          )
+          .toList();
+    }
+    notifyListeners();
+    await refresh();
+  }
+
+  Future<Json?> conversationForNotification(int id) async {
+    final generation = api.generation;
+    final rows = objects(await api.request('GET', '/api/conversations'));
+    if (_disposed || generation != api.generation) return null;
+    for (final row in rows) {
+      if (row['id'] == id) return row;
+    }
+    return null;
   }
 
   void readMention(int id) {

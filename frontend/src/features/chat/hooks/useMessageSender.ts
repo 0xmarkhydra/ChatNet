@@ -1,4 +1,5 @@
 import { FormEvent, useRef, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useUiTranslation } from '@/shared/i18n/locale';
 import { useApi } from "../../../shared/context/ApiContext";
 import { useNotice } from "../../../shared/context/NoticeContext";
 import { useSession } from "../../../shared/context/SessionContext";
@@ -52,6 +53,7 @@ export function useMessageSender({
   setReplyingTo,
   updateChatOutbox,
 }: UseMessageSenderDeps) {
+  const trUi = useUiTranslation();
   const { setNotice } = useNotice();
   const { apiFetch } = useApi();
   const { session, sessionRef } = useSession();
@@ -90,7 +92,7 @@ export function useMessageSender({
       try {
         uploaded = await uploadMediaFiles([sticker], 'chat');
       } catch (error) {
-        if (sessionRef.current === session) setNotice(error instanceof Error ? error.message : 'Không thể gửi sticker.', 'error');
+        if (sessionRef.current === session) setNotice(error instanceof Error ? error.message : trUi('chat.stickerUploadFailed'), 'error');
         return;
       }
       try {
@@ -120,7 +122,7 @@ export function useMessageSender({
     const next = updateChatOutbox((items) => enqueueChatMessage(items, item));
     if (!next.some((pending) => pending.clientId === item.clientId)) {
       setNotice(
-        quickLike ? "Hàng đợi tin nhắn đã đầy. Hãy thử lại sau." : immediate ? "Hàng đợi tin nhắn đã đầy. Hãy chọn lại sticker sau." : "Hàng đợi tin nhắn đã đầy. Nội dung vẫn ở ô nhập; hãy thử lại sau.",
+        quickLike ? trUi('chat.stickerQueueFull') : immediate ? trUi('chat.stickerQueueFullPickAgain') : "Hàng đợi tin nhắn đã đầy. Nội dung vẫn ở ô nhập; hãy thử lại sau.",
         "warning",
       );
       return;

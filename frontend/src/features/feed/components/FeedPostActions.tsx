@@ -1,5 +1,9 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { useContext, useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { createMutationCoordinator } from '../../../shared/lib/mutationCoordinator'
+import { isUncertainPostMutationFailure, PostMutationHttpError, readAuthoritativePostAfterFailure } from '../utils/postMutationReconciliation'
+import { useLatest } from '../../../shared/hooks/useLatest'
+import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { createPortal } from 'react-dom'
 import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
 import { postShareUrl } from '../utils/postSharing'
@@ -57,6 +61,13 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
   const [screen, setScreen] = useState<'options' | 'report' | 'delete'>('options')
   const [reason, setReason] = useState(reasons[0])
   const [busy, setBusy] = useState(false)
+  const actionInFlight = useRef(false)
+  const [savedPreview, setSavedPreview] = useScopedState<boolean | null>(post.id, null)
+  const saveCoordinator = useMemo(() => createMutationCoordinator(), [])
+  const visit = useMemo(() => ({ id: post.id }), [post.id])
+  const latestVisit = useLatest(visit)
+  const latestPost = useLatest(post)
+  const saved = savedPreview ?? Boolean(post.saved)
 
   useEffect(() => {
     if (!open) return
@@ -115,16 +126,17 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
     const response = await request(path, options)
     if (!response.ok) {
       const data = await response.json().catch(() => ({})) as { error?: string }
-      throw new Error(data.error || 'Không thể thực hiện thao tác.')
+      throw new PostMutationHttpError(response.status, data.error || 'Không thể thực hiện thao tác.')
     }
     return response
   }
   async function act(action: () => Promise<void>) {
-    if (busy) return
+    if (actionInFlight.current) return
+    actionInFlight.current = true
     setBusy(true)
     try { await action() }
     catch (error) { onFeedback(error instanceof Error ? error.message : 'Thao tác thất bại.', 'error') }
-    finally { setBusy(false) }
+    finally { actionInFlight.current = false; setBusy(false) }
   }
   async function deletePost() {
     await act(async () => {
@@ -136,11 +148,46 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
   }
   async function savePost() {
     await act(async () => {
-      const response = await send('/api/posts/' + post.id + '/save', { method: 'POST' })
-      const updated = await response.json() as P
-      onUpdated(updated)
-      close()
-      onFeedback(updated.saved ? 'Đã lưu bài viết.' : 'Đã bỏ lưu bài viết.', 'success')
+      const isCurrent = () => latestVisit.current === visit
+      try {
+        try {
+          await saveCoordinator.run(`save:${post.id}`, {
+            isCurrent,
+            // /save is a toggle: never automatically repeat an ambiguous POST.
+            preview: () => setSavedPreview(!saved),
+            request: async () => {
+              const response = await send('/api/posts/' + post.id + '/save', { method: 'POST' })
+              const updated = await response.json() as P
+              if (updated.id !== post.id || typeof updated.saved !== 'boolean')
+                throw new Error('Chưa xác nhận được trạng thái lưu bài viết.')
+              return updated
+            },
+            commit: updated => {
+              onUpdated(updated)
+              close()
+              onFeedback(updated.saved ? 'Đã lưu bài viết.' : 'Đã bỏ lưu bài viết.', 'success')
+            },
+            rollback: () => setSavedPreview(null),
+          })
+        } catch (error) {
+          if (isCurrent() && isUncertainPostMutationFailure(error)) {
+            const confirmed = await readAuthoritativePostAfterFailure(request, post.id)
+            if (!isCurrent()) return
+            if (confirmed && typeof confirmed.saved === 'boolean') {
+              onUpdated({ ...latestPost.current, saved: confirmed.saved })
+              onFeedback(confirmed.saved === !saved
+                ? trUi('feed.saveVerified')
+                : trUi('feed.saveUnconfirmed'),
+                confirmed.saved === !saved ? 'success' : 'error')
+              return
+            }
+          }
+          throw error
+        }
+      } finally {
+        // Confirmed server data (or the rolled-back prop) becomes authoritative.
+        setSavedPreview(null)
+      }
     })
   }
   async function reportPost() {
@@ -154,8 +201,8 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
     })
   }
 
-  if (saveOnly) return <button type="button" aria-pressed={Boolean(post.saved)} aria-label={trUi(post.saved ? "feed.unsavePost" : "feed.savePost")} disabled={busy}
-    className={`${threadPostActionClassName} text-muted-foreground!`} onClick={() => void savePost()}><Bookmark size={20} fill={post.saved ? "currentColor" : "none"} aria-hidden="true" /></button>
+  if (saveOnly) return <button type="button" aria-pressed={saved} aria-label={trUi(saved ? "feed.unsavePost" : "feed.savePost")} disabled={busy}
+    className={`${threadPostActionClassName} text-muted-foreground!`} onClick={() => void savePost()}><Bookmark size={20} fill={saved ? "currentColor" : "none"} aria-hidden="true" /></button>
 
   return (
     <div className="feed-actions-root">
@@ -198,7 +245,7 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
             ) : (
               <div className="feed-actions-list">
                 <button type="button" disabled={busy} onClick={() => void savePost()}>
-                  <Bookmark size={19} />{post.saved ? trUi("feed.unsavePost") : trUi("feed.savePost")}
+                  <Bookmark size={19} />{saved ? trUi("feed.unsavePost") : trUi("feed.savePost")}
                 </button>
                 <button type="button" onClick={() => { close(); void sharePost(post.id, post.author, onFeedback) }}>
                   <Share2 size={19} />{trUi("feed.sharePost")}</button>
