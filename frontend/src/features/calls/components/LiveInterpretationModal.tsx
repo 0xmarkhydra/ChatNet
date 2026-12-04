@@ -159,7 +159,7 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
         </article>)}
       </div>}
       <div className="live-interpretation-controls" data-testid="interpretation-controls">
-        <p role="status" className="live-interpretation-status">{t(!supported ? unsupported : phase === 'live' ? speaking ? 'calls.speaking' : 'calls.ambientAutoListening' : phase === 'connecting' ? 'calls.ambientConnecting' : 'calls.ambientReady')}</p>
+        <p role="status" className="live-interpretation-status">{t(!supported ? unsupported : phase === 'live' ? speaking ? 'calls.ambientPlaybackWait' : 'calls.ambientAutoListening' : phase === 'connecting' ? 'calls.ambientConnecting' : 'calls.ambientReady')}</p>
         {error && <p role="alert" className="text-destructive text-sm">{t(error)}</p>}
         {audioUnavailable && <p role="alert" className="text-xs text-muted-foreground text-center">{t('calls.ambientAudioUnavailable')}</p>}
         <div className="grid w-full min-w-0 grid-cols-[48px_minmax(0,1fr)] items-center gap-2">

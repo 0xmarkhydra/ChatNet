@@ -104,6 +104,7 @@ export default {
   "calls.ambientAutoError": "Automatic interpretation unavailable. Try again or switch to Manual.",
   "calls.ambientAutoPrivacy": "Microphone audio is streamed to the AI provider through the server. ChatNet does not store recordings; the provider may process data under its own policies.",
   "calls.ambientAutoConsent": "Start only when everyone agrees to AI listening and translation.",
+  "calls.ambientPlaybackWait": "Playing translation · wait to speak",
   "calls.ambientAudio": "Translation audio",
   "calls.ambientAudioUnavailable": "Audio playback is not supported by the server yet. Text translation remains available.",
   "calls.ambientModalConsent": "Start only with everyone's consent. Microphone audio is streamed to the AI provider.",

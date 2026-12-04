@@ -51,7 +51,8 @@ export function startAmbientLive(options: {
   let enabled = options.audio === true
   let playbackUntil = 0
   let speaking = false
-  let echoCancellation = false
+  let playbackActive = false
+  // AEC is best-effort on a shared phone speaker. Never stream its own output.
   let congestedSince: number | undefined
   let audioFailed = false
   let player: AudioWorkletNode | undefined
@@ -63,18 +64,21 @@ export function startAmbientLive(options: {
   const setSpeaking = (value: boolean) => {
     if (speaking !== value) { speaking = value; options.onSpeaking?.(value) }
   }
+  const acousticTail = () => audio ? audio.currentTime + 0.45 + Math.min(0.35, Math.max(0, audio.outputLatency || 0, audio.baseLatency || 0)) : 0
   const cancelPlayback = () => {
     waiting.length = 0
     waitingBytes = 0
     activeDirection = undefined
     activeEnded = false
     player?.port.postMessage({ type: 'reset', sequence: ++sequence })
-    playbackUntil = audio ? audio.currentTime + 0.2 : 0
-    setSpeaking(false)
+    if (playbackActive || speaking) playbackUntil = acousticTail()
+    playbackActive = false
+    if (disposed) setSpeaking(false)
   }
   const emitPCM = (pcm: Uint8Array) => {
-    player?.port.postMessage({ type: 'audio', sequence: ++sequence, pcm: pcm.buffer }, [pcm.buffer])
+    playbackActive = true
     setSpeaking(true)
+    player?.port.postMessage({ type: 'audio', sequence: ++sequence, pcm: pcm.buffer }, [pcm.buffer])
   }
   const finishDirection = () => {
     activeEnded = true
@@ -137,9 +141,6 @@ export function startAmbientLive(options: {
       const acquired = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false })
       if (disposed) { acquired.getTracks().forEach(track => track.stop()); return }
       stream = acquired
-      // Like in-call audio, keep capturing while the OS/browser AEC is enabled.
-      // If AEC cannot be confirmed, retain the conservative half-duplex fallback.
-      echoCancellation = acquired.getAudioTracks?.()[0]?.getSettings?.().echoCancellation === true
       await audio.audioWorklet.addModule('/call-audio-processor.js')
       if (disposed) return
       if (options.audio) {
@@ -151,8 +152,8 @@ export function startAmbientLive(options: {
           if (data.type === 'overflow') { cancelPlayback(); return }
           if (data.type === 'idle' && data.sequence === sequence) {
             if (advancePlayback()) return
-            playbackUntil = (audio?.currentTime ?? 0) + 0.2
-            setSpeaking(false)
+            playbackActive = false
+            playbackUntil = acousticTail()
           }
         }
         player.onprocessorerror = () => {
@@ -202,9 +203,12 @@ export function startAmbientLive(options: {
                   return
                 }
                 congestedSince = undefined
-                // AEC-enabled devices can keep listening to the next sentence.
-                // Without AEC, gate output to avoid feeding our speaker into AI.
-                socket.send(!echoCancellation && audio && (speaking || audio.currentTime < playbackUntil) ? new ArrayBuffer(data.byteLength) : data)
+                // Half-duplex on the shared speaker, even if AEC reports enabled.
+                // Keep the socket and mic alive; send silence until actual playout
+                // has drained, including device output latency and acoustic tail.
+                const gated = playbackActive || Boolean(audio && audio.currentTime < playbackUntil)
+                if (!gated) setSpeaking(false)
+                socket.send(gated ? new ArrayBuffer(data.byteLength) : data)
               }
             }
             sourceNode.connect(capture)
