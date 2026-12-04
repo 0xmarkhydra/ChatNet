@@ -5,13 +5,14 @@ import { X } from 'lucide-react'
 type Props = {
   title: string
   drawer?: boolean
+  fullScreenBrand?: boolean
   busy?: boolean
   closeLabel?: string
   onClose: () => void
   children: ReactNode
 }
 
-export default function ProfileOverlay({ title, drawer = false, busy = false, closeLabel, onClose, children }: Props) {
+export default function ProfileOverlay({ title, drawer = false, fullScreenBrand = false, busy = false, closeLabel, onClose, children }: Props) {
   const trUi = useUiTranslation()
 
   const dialog = useRef<HTMLDialogElement>(null)
@@ -19,7 +20,7 @@ export default function ProfileOverlay({ title, drawer = false, busy = false, cl
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const element = dialog.current
     element?.showModal()
-    element?.querySelector<HTMLElement>('.profile-overlay-body textarea, .profile-overlay-body input:not([type="file"]), .profile-overlay-body button:not([disabled])')?.focus({ preventScroll: true })
+    element?.querySelector<HTMLElement>('[data-slot="composer-close"], .profile-overlay-body textarea, .profile-overlay-body input:not([type="file"]), .profile-overlay-body button:not([disabled])')?.focus({ preventScroll: true })
     return () => {
       element?.close()
       previous?.focus({ preventScroll: true })
@@ -27,7 +28,8 @@ export default function ProfileOverlay({ title, drawer = false, busy = false, cl
   }, [])
 
   return (
-    <dialog ref={dialog} className={drawer ? 'profile-overlay profile-edit-drawer' : 'profile-overlay profile-post-dialog'}
+    <dialog ref={dialog} data-slot={fullScreenBrand ? 'newsfeed-fullscreen-composer' : undefined}
+      className={fullScreenBrand ? 'profile-post-dialog fixed inset-0 m-0 h-dvh max-h-dvh w-full max-w-none flex-col overflow-hidden rounded-none border-0 bg-card p-0 text-foreground open:flex backdrop:bg-card' : drawer ? 'profile-overlay profile-edit-drawer' : 'profile-overlay profile-post-dialog'}
       aria-label={title} aria-modal="true"
       onCancel={event => {
         // The native file picker dispatches a bubbling `cancel` event on its input
@@ -41,11 +43,18 @@ export default function ProfileOverlay({ title, drawer = false, busy = false, cl
         const bounds = event.currentTarget.getBoundingClientRect()
         if (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom) onClose()
       }}>
-      <header className="profile-overlay-heading">
+      {fullScreenBrand ? <header className="grid shrink-0 grid-cols-[44px_minmax(0,1fr)_44px] items-center gap-2 border-b border-border-subtle px-4 pb-3 pt-[max(12px,env(safe-area-inset-top))]">
+        <span aria-hidden="true" />
+        <h2 className="m-0 flex items-center justify-center gap-2 text-lg font-bold tracking-tight text-foreground">
+          <img src="/soco-mark.svg" width={32} height={32} alt="" className="size-8 shrink-0" />
+          SOVO
+        </h2>
+        <button data-slot="composer-close" type="button" disabled={busy} onClick={onClose} aria-label={closeLabel ?? trUi("common.ui.closePostComposer")} className="grid size-11 place-items-center rounded-full border-0 bg-secondary text-foreground disabled:opacity-40"><X size={22} aria-hidden="true" /></button>
+      </header> : <header className="profile-overlay-heading">
         <h2>{title}</h2>
         <button type="button" disabled={busy} onClick={onClose} aria-label={closeLabel ?? (drawer ? trUi("common.ui.closeProfileEdit") : trUi("common.ui.closePostComposer"))}><X size={23} /></button>
-      </header>
-      <div className="profile-overlay-body">{children}</div>
+      </header>}
+      <div className={fullScreenBrand ? 'profile-overlay-body flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain pb-[max(12px,env(safe-area-inset-bottom))]' : 'profile-overlay-body'}>{children}</div>
     </dialog>
   )
 }
