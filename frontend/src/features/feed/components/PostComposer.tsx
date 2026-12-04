@@ -5,6 +5,7 @@ const PostMapPicker = lazy(() => import('./PostMapPicker'))
 import { Hash, MapPin, X } from 'lucide-react'
 import FeedComposerIconButton from './FeedComposerIconButton'
 import NewsfeedCamera from './NewsfeedCamera'
+import { useNewsfeedCameraLayout } from '../hooks/useNewsfeedCameraLayout'
 import { userLabel } from '../../../shared/utils/userLabel'
 import { feelingPostLine } from '../utils/feelings'
 import PostTagPicker, { type TaggedFriend } from './PostTagPicker'
@@ -68,7 +69,9 @@ export default function PostComposer({
 }: Props) {
   const trUi = useUiTranslation()
 
-  const [cameraOpen, setCameraOpen] = useState(cameraFirst && !editingPost && !postAttachments.length && !postText.trim() && !checkInOpen)
+  const mobileCamera = useNewsfeedCameraLayout()
+  const cameraEnabled = cameraFirst && mobileCamera
+  const [cameraOpen, setCameraOpen] = useState(cameraEnabled && !editingPost && !postAttachments.length && !postText.trim() && !checkInOpen)
   const [tagPickerOpen, setTagPickerOpen] = useState(false)
   const [tagQuery, setTagQuery] = useState('')
   const [feelingPickerOpen, setFeelingPickerOpen] = useState(false)
@@ -116,7 +119,7 @@ export default function PostComposer({
   const isPosting = !!pendingPost || editBusy || mediaUploading === 'feed'
   const postAudience = editingPost?.communityId ? <span className="text-xs text-muted-foreground">{trUi('feed.community')}</span> : postTopic !== null ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Hash size={14} />{trUi('common.public')}</span> : <PostAudiencePicker value={postVisibility} disabled={isPosting} onChange={setPostVisibility} />
 
-  if (cameraOpen && !editingPost) return <NewsfeedCamera onWrite={() => setCameraOpen(false)} onSelect={(files, capturedAt) => { setCameraOpen(false); void addFeedFiles(files, capturedAt) }} />
+  if (cameraEnabled && cameraOpen && !editingPost) return <NewsfeedCamera onWrite={() => setCameraOpen(false)} onSelect={(files, capturedAt) => { setCameraOpen(false); void addFeedFiles(files, capturedAt) }} />
 
   return (
     <form className={`post-box zalo-post-composer smart-post-composer ${popup ? 'profile-popup-composer' : ''}`} onSubmit={createPost}>
@@ -197,7 +200,7 @@ export default function PostComposer({
           {cancelUpload && <button type="button" onClick={cancelUpload}>{trUi("common.cancelUpload")}</button>}
         </div>
       )}
-      {cameraFirst && !editingPost && !postAttachments.length && <button type="button" disabled={isPosting} onClick={() => setCameraOpen(true)} className="mx-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary/10 text-sm font-semibold text-primary">{trUi('feed.cameraCapture')}</button>}
+      {cameraEnabled && !editingPost && !postAttachments.length && <button type="button" disabled={isPosting} onClick={() => setCameraOpen(true)} className="mx-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary/10 text-sm font-semibold text-primary">{trUi('feed.cameraCapture')}</button>}
       <div className="composer-shortcuts smart-composer-actions" role="group" aria-label={trUi("feed.addToPost")}>
         <span className="smart-composer-actions-title">{trUi("feed.addToPost")}</span>
         <div className="smart-composer-action-icons">

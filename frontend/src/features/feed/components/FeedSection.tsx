@@ -1,5 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Camera } from 'lucide-react'
+import { useNewsfeedCameraLayout } from '../hooks/useNewsfeedCameraLayout'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { collapseQuickReposts } from "../utils/feedRequestState";
 import FeedModeration from "./FeedModeration";
@@ -145,6 +146,7 @@ export default function FeedSection({
   switchTab,
 }: FeedSectionProps) {
   const trUi = useUiTranslation()
+  const mobileCamera = useNewsfeedCameraLayout()
   const { session } = useSession();
   const { apiFetch } = useApi();
 
@@ -251,7 +253,7 @@ export default function FeedSection({
                   {!feedCommunitiesOpen && <div className="flex min-w-0 items-center gap-3 border-b border-border-subtle px-4 py-4">
                     <UserAvatar username={name} name={storyDisplayName} className="size-10! shrink-0!" />
                     <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} className="min-h-10 min-w-0 flex-1 border-0 bg-transparent text-left text-ui-body text-muted-foreground">{trUi(postText.trim() ? "profile.continuePost" : "feed.threadPrompt")}</button>
-                    <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} aria-label={trUi("feed.cameraMoment")} className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground hover:opacity-90"><Camera size={22} aria-hidden="true" /></button>
+                    <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} aria-label={trUi(mobileCamera ? "feed.cameraMoment" : "feed.publishShort")} className={mobileCamera ? "grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground hover:opacity-90" : "min-h-10 shrink-0 rounded-ui-md border border-border bg-card px-4 font-semibold text-foreground hover:bg-muted"}>{mobileCamera ? <Camera size={22} aria-hidden="true" /> : trUi("feed.publishShort")}</button>
                   </div>}
                   {feedCommunitiesOpen ? (
                     community ? <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3">
