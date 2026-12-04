@@ -5,6 +5,7 @@ import StableAttachmentImage from './StableAttachmentImage'
 import type { MediaAttachment } from '../utils/media'
 import { formatBytes } from '../utils/format'
 import MediaViewer from './MediaViewer'
+import MediaVideo from './MediaVideo'
 
 const previewable = (item: MediaAttachment): item is MediaAttachment & { url: string } =>
   Boolean(item.url) && (item.kind === 'image' || item.kind === 'video')
@@ -71,7 +72,7 @@ function MediaAttachmentsView({
                 />
               </button>
             ) : item.kind === 'video' && item.url ? (
-              <video className={carousel ? (multiple ? "h-full w-auto max-w-full object-contain" : "max-h-110 max-w-full rounded-xl object-contain") : undefined} src={item.url} controls playsInline preload={deferVideo ? 'none' : 'metadata'} aria-label={`Video: ${item.name}`} />
+              <MediaVideo className={carousel ? (multiple ? "h-full w-auto max-w-full object-contain" : "h-auto w-auto max-h-110 max-w-full rounded-xl object-contain") : undefined} src={item.url} name={item.name} deferVideo={deferVideo && !carousel} onOpen={onImageClick ? () => onImageClick(index) : undefined} />
             ) : item.kind === 'audio' && item.url ? (
               <div className="media-file-card">
                 <span>🎙️</span>

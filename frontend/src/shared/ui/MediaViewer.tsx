@@ -8,6 +8,7 @@ import { ChevronLeft, ChevronRight, ArrowLeft, ArrowRight, ExternalLink, X } fro
 import type { MediaAttachment } from '../utils/media'
 import './media-viewer.css'
 import ImageDownloadButton from './ImageDownloadButton'
+import MediaVideo from './MediaVideo'
 
 type PreviewMedia = MediaAttachment & { url: string }
 
@@ -18,7 +19,7 @@ function MediaViewerDisplay({ item, fullscreen = false }: { item: PreviewMedia; 
   return failed ? (
     <p role="alert" className={fullscreen ? "text-sm text-white" : "media-viewer-error"}>{trUi("common.ui.mediaFailed")}</p>
   ) : item.kind === 'video' ? (
-    <video className={fullscreen ? "max-h-full max-w-full object-contain" : undefined} src={item.url} controls playsInline autoPlay aria-label={trUi("common.ui.videoNamed", { name: item.name || trUi("common.ui.attachment") })} onError={() => setFailed(true)} />
+    <MediaVideo customControls={fullscreen} className={fullscreen ? "max-h-full max-w-full object-contain" : undefined} src={item.url} name={item.name || trUi("common.ui.attachment")} autoPlay onError={() => setFailed(true)} />
   ) : (
     <img draggable={false} className={fullscreen ? "block h-auto! w-auto! max-h-full! max-w-full! select-none object-contain" : undefined} src={item.url} alt={item.name || trUi("common.ui.attachedPhoto")} onError={() => setFailed(true)} />
   )
@@ -91,12 +92,12 @@ export default function MediaViewer({
   // Native scroll snap handles touch and trackpad. Pointer dragging is only
   // needed for a mouse; do not intercept native touch gestures.
   function startSwipe(event: PointerEvent<HTMLDivElement>) {
-    if (event.pointerType === 'touch' && event.isPrimary && !(event.target instanceof Element && event.target.closest('video,button,a'))) {
+    if (event.pointerType === 'touch' && event.isPrimary && !(event.target instanceof Element && event.target.closest('video,button,a,input'))) {
       touchDismiss.current = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null }
       suppressClick.current = false
       return
     }
-    if (event.pointerType !== 'mouse' || event.button !== 0 || (event.target instanceof Element && event.target.closest('video,button,a'))) return
+    if (event.pointerType !== 'mouse' || event.button !== 0 || (event.target instanceof Element && event.target.closest('video,button,a,input'))) return
     gesture.current = { id: event.pointerId, x: event.clientX, left: event.currentTarget.scrollLeft }
     suppressClick.current = false
   }
@@ -150,7 +151,7 @@ export default function MediaViewer({
     if (!hasActiveItem) return
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === 'Tab') {
-        const focusable = dialog?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), video[controls], audio[controls]')
+        const focusable = dialog?.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled), video[controls], audio[controls]')
         if (!focusable?.length) return
         const first = focusable[0]
         const last = focusable[focusable.length - 1]
@@ -165,7 +166,7 @@ export default function MediaViewer({
         event.preventDefault()
         event.stopImmediatePropagation()
         onClose()
-      } else if (event.target instanceof HTMLMediaElement) {
+      } else if ((event.target instanceof HTMLMediaElement || event.target instanceof HTMLInputElement)) {
         // Let native video/audio controls use arrow keys for seeking and volume.
         return
       } else if (event.key === 'ArrowLeft' && activeIndex > 0) {
