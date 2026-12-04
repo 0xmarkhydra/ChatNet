@@ -22,7 +22,7 @@ export function createSecondaryPageSlots(props: SecondaryPageProps): Pick<AppPag
     notifications: <NotificationsSection {...props.notifications} />,
     contacts: <UnifiedContactsPage {...props.contacts} />,
     search: <SearchResultsPage {...props.search} />,
-    discover: <DiscoverSection {...props.discover} />,
+    discover: <DiscoverSection {...props.discover} interpretation={{ accountId: props.contacts.userId, initialTarget: props.contacts.targetLanguage }} />,
     market: <MarketSection {...props.market} />,
   };
 }

@@ -7,6 +7,7 @@ import 'package:soco/features/interpretation/presentation/interpretation_screen.
 void main() {
   for (final size in [
     const Size(320, 490),
+    const Size(360, 640),
     const Size(390, 680),
     const Size(1280, 800),
   ]) {
@@ -36,10 +37,22 @@ void main() {
           lessThan(tester.getCenter(transcript).dx),
         );
       } else {
-        expect(
-          tester.getCenter(mic).dy,
-          greaterThan(tester.getCenter(transcript).dy),
+        final micBefore = tester.getCenter(mic);
+        final scroll = find.byKey(
+          const ValueKey('interpretation-mobile-scroll'),
         );
+        await tester.ensureVisible(transcript);
+        await tester.pumpAndSettle();
+        final transcriptRect = tester.getRect(transcript);
+        final scrollRect = tester.getRect(scroll);
+        expect(transcriptRect.top, greaterThanOrEqualTo(scrollRect.top - 1));
+        expect(transcriptRect.bottom, lessThanOrEqualTo(scrollRect.bottom + 1));
+        expect(tester.getCenter(mic), micBefore);
+        expect(tester.getCenter(mic).dy, greaterThan(transcriptRect.bottom));
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('interpretation-mode-conversation')),
+        );
+        await tester.pumpAndSettle();
       }
       await tester.tap(
         find.byKey(const ValueKey('interpretation-mode-conversation')),

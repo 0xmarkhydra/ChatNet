@@ -30,7 +30,7 @@ function mount(path = '/contacts') {
   function Page() {
     const location = useLocation()
     return <>
-      <output data-testid="location">{location.pathname}</output>
+      <output data-testid="location">{location.pathname + location.search}</output>
       <UnifiedContactsPage
         contactsContent={<div data-testid="friends-content">Danh sách và lời mời</div>}
         conversations={[{
@@ -63,10 +63,10 @@ describe('Unified Contacts navigation', () => {
     const app = mount()
     const nav = app.host.querySelector('.unified-contacts-nav nav')
     expect(nav?.getAttribute('aria-label')).toBe('Danh mục danh bạ')
-    expect(nav?.querySelectorAll('button')).toHaveLength(7)
+    expect(nav?.querySelectorAll('button')).toHaveLength(6)
     expect(nav?.querySelector('button svg')).toBeNull()
     expect([...nav!.querySelectorAll('button > span')].map(item => item.textContent)).toEqual([
-      'Bạn bè', 'Nhóm chat', 'Lời mời', 'Cuộc gọi', 'Khám phá', 'Dịch AI', 'Phiên dịch',
+      'Bạn bè', 'Nhóm chat', 'Lời mời', 'Cuộc gọi', 'Khám phá', 'Dịch AI',
     ])
     expect(app.button('Bạn bè').getAttribute('aria-current')).toBe('page')
     expect(app.button('Lời mời').querySelector('small')?.textContent).toBe('2')
@@ -90,18 +90,14 @@ describe('Unified Contacts navigation', () => {
     expect(app.host.querySelector('[data-testid="friends-content"]')).not.toBeNull()
   })
 
-  it('keeps live interpretation separate from AI call settings', () => {
+  it('redirects old interpretation links to Explore and keeps AI call settings separate', () => {
     const app = mount('/contacts/interpretation')
-    expect(app.button('Phiên dịch').getAttribute('aria-current')).toBe('page')
-    expect(app.host.querySelector('#ambient-interpretation-title')).not.toBeNull()
-    expect(app.host.querySelector('[data-testid="call-content"]')).toBeNull()
+    expect(app.route()).toBe('/discover?tab=interpretation')
+    expect(app.host.querySelector('#ambient-interpretation-title')).toBeNull()
+    expect(app.host.querySelector('.unified-contacts-nav')?.textContent).not.toContain('Phiên dịch')
     act(() => app.button('Dịch AI').click())
     expect(app.route()).toBe('/contacts/translation')
-    expect(app.host.querySelector('#ambient-interpretation-title')).toBeNull()
     expect(app.host.querySelector('[data-testid="call-content"]')?.textContent).toBe('settings')
-    act(() => app.button('Phiên dịch').click())
-    expect(app.route()).toBe('/contacts/interpretation')
-    expect(app.host.querySelector('#ambient-interpretation-title')).not.toBeNull()
   })
 
   it('shows group conversations and invitation navigation without losing contacts', () => {

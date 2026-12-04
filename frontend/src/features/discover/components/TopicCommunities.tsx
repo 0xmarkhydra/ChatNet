@@ -106,11 +106,11 @@ export default function TopicCommunities({ request, query = '', preview = false 
   return <section ref={section} className="explore-communities grid gap-3">
     <div className="explore-section-heading"><h2>{tr('feed.topicCommunities')}</h2><button type="button" disabled={busy} aria-label={tr('feed.topicRefresh')} title={tr('feed.topicRefresh')} onClick={() => refreshRef.current()}><RefreshCw size={18} /></button>{selected && <button type="button" className="inline-flex items-center gap-1" onClick={() => setSelected(null)}><ArrowLeft size={16} />{tr('feed.community')}</button>}</div>
     {selected ? <><h3 className="text-lg font-bold text-primary"># {selected.name}</h3>
-      {posts.map(post => <article key={post.id} className="grid gap-2 rounded-xl border border-border bg-card p-4">
-        <div className="flex items-center gap-2"><UserAvatar username={post.author} name={post.authorDisplayName || post.author} className="size-9" /><strong>{post.authorDisplayName || post.author}</strong></div>
+      {posts.map(post => <article key={post.id} className="grid min-w-0 gap-2 rounded-xl border border-border bg-card p-4">
+        <div className="flex min-w-0 items-center gap-2"><UserAvatar username={post.author} name={post.authorDisplayName || post.author} className="size-9 shrink-0" /><strong className="min-w-0 wrap-anywhere">{post.authorDisplayName || post.author}</strong></div>
         <Link to={feedPostPath(post.id, post.author)} className="whitespace-pre-wrap wrap-anywhere text-foreground">{parsePostExtras(post.content).caption}</Link>
-        {!!post.attachments?.length && <MediaAttachmentsView items={post.attachments} />}
-        <Link to={feedPostPath(post.id, post.author)} className="flex items-center gap-3 text-sm text-muted-foreground"><Heart size={16} />{post.likes} <MessageCircle size={16} />{post.commentCount ?? post.comments.length} · {tr('discover.viewPost')}</Link>
+        {!!post.attachments?.length && <div className="min-w-0 max-w-full rounded-ui-md bg-muted [&_.media-attachments]:m-0! [&_.media-attachments]:w-full! [&_.media-attachments]:max-w-none! [&_.media-item]:min-w-0 [&_.media-item_img]:object-contain! [&_.media-item_video]:object-contain! [&_.media-count-1_.media-item_img]:min-h-0! [&_.media-count-1_.media-item_img]:max-h-[360px]! [&_.media-count-1_.media-item_img]:h-auto!"><MediaAttachmentsView items={post.attachments} /></div>}
+        <Link to={feedPostPath(post.id, post.author)} className="flex min-w-0 flex-wrap items-center gap-3 text-sm text-muted-foreground"><Heart size={16} />{post.likes} <MessageCircle size={16} />{post.commentCount ?? post.comments.length} · {tr('discover.viewPost')}</Link>
       </article>)}
     </> : <div className="explore-community-grid">{items.map(topic => <button key={topic.key} type="button" className="explore-community-card text-left" onClick={() => setSelected(topic)}>
       <span className="grid size-10 place-items-center rounded-xl bg-secondary text-primary"><Hash size={22} /></span>
