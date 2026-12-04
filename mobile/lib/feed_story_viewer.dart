@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:video_player/video_player.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
@@ -10,6 +11,7 @@ import 'feed_story_create_sheet.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'features/feed/presentation/widgets/story_card_stack.dart';
 import 'widgets.dart';
 
 class FeedStoryViewer extends StatefulWidget {
@@ -43,6 +45,8 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   int reactionRevision = 0;
   Timer? timer;
   VideoPlayerController? video;
+  bool muted = true;
+  bool changingVolume = false;
   final progress = ValueNotifier<double>(0);
   final _seenIds = <int>{};
   final _reactionPending = <int>{};
@@ -53,6 +57,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   bool dragging = false;
   bool settling = false;
   double groupOffset = 0;
+  final canvasMotion = ValueNotifier<int>(0);
+  final _preloadingImages = <String>{};
+  int? turnTarget;
   late final AnimationController motion;
   double motionFrom = 0, motionTo = 0;
   bool horizontalMotion = false;
@@ -80,6 +87,8 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       ? object(story['attachment'])
       : <String, dynamic>{};
   bool get isVideo => media['kind'] == 'video';
+  bool get hasAudio =>
+      isVideo && media['hasAudio'] != false && story['hasAudio'] != false;
   bool get stopped =>
       paused ||
       holding ||
@@ -132,13 +141,12 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
             motionFrom +
             (motionTo - motionFrom) *
                 Curves.easeOutCubic.transform(motion.value);
-        setState(() {
-          if (horizontalMotion) {
-            groupOffset = value;
-          } else {
-            dismissOffset = value;
-          }
-        });
+        if (horizontalMotion) {
+          groupOffset = value;
+        } else {
+          dismissOffset = value;
+        }
+        canvasMotion.value++;
       });
     WidgetsBinding.instance.addObserver(this);
     replyFocus.addListener(_playback);
@@ -151,16 +159,45 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     _preload();
   }
 
+  int? _storyDecodeWidth(BuildContext context) {
+    if (kIsWeb) return null;
+    return (MediaQuery.sizeOf(context).width *
+            MediaQuery.devicePixelRatioOf(context))
+        .ceil()
+        .clamp(1, 1600);
+  }
+
+  ImageProvider _storyImageProvider(BuildContext context, String url) =>
+      ResizeImage.resizeIfNeeded(
+        _storyDecodeWidth(context),
+        null,
+        NetworkImage(url),
+      );
+
   void _preload() {
-    for (final item in widget.stories.skip(index + 1).take(2)) {
-      final attachment = item['attachment'];
+    final previous = _groupTarget(-1);
+    final candidates = {
+      ...widget.stories
+          .skip(index + 1)
+          .take(2)
+          .map((item) => item['attachment']),
+      if (previous != null) widget.stories[previous]['attachment'],
+    };
+    for (final attachment in candidates) {
       if (attachment is! Map || attachment['kind'] != 'image') continue;
       final url = feedAttachmentImageUrl(attachment['url']?.toString() ?? '');
-      if (url.isNotEmpty) {
-        unawaited(
-          precacheImage(NetworkImage(url), context, onError: (_, _) {}),
-        );
+      if (url.isEmpty ||
+          _preloadingImages.length >= 3 ||
+          !_preloadingImages.add(url)) {
+        continue;
       }
+      unawaited(
+        precacheImage(
+          _storyImageProvider(context, url),
+          context,
+          onError: (_, _) {},
+        ).whenComplete(() => _preloadingImages.remove(url)),
+      );
     }
   }
 
@@ -173,12 +210,32 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   void _playback() {
     if (stopped) {
       playbackClock?.stop();
+      timer?.cancel();
+      timer = null;
     } else {
       playbackClock?.start();
+      if (!isVideo && timer == null) {
+        final attempt = revision;
+        final duration = media.isEmpty ? 15000 : 5000;
+        timer = Timer.periodic(const Duration(milliseconds: 32), (_) {
+          if (!mounted || stopped || attempt != revision) return;
+          progress.value =
+              ((playbackClock?.elapsedMilliseconds ?? 0) / duration).clamp(
+                0.0,
+                1.0,
+              );
+          if (progress.value >= 1) _move(1);
+        });
+      }
     }
     final v = video;
-    if (v != null && v.value.isInitialized) {
-      unawaited((stopped ? v.pause() : v.play()).catchError((Object _) {}));
+    if (mediaReady && v != null && v.value.isInitialized) {
+      final shouldPlay = !stopped;
+      if (v.value.isPlaying != shouldPlay) {
+        unawaited(
+          (shouldPlay ? v.play() : v.pause()).catchError((Object _) {}),
+        );
+      }
     }
   }
 
@@ -186,8 +243,11 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final attempt = ++revision;
     final reactionAttempt = ++reactionRevision;
     timer?.cancel();
+    timer = null;
     final old = video;
     video = null;
+    muted = true;
+    changingVolume = false;
     if (old != null) {
       old.removeListener(_videoProgress);
       unawaited(old.dispose());
@@ -251,9 +311,13 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       final v = VideoPlayerController.networkUrl(uri);
       video = v;
       unawaited(
-        v.initialize().then<void>(
+        (() async {
+          await v.initialize();
+          if (!mounted || attempt != revision || video != v) return;
+          await v.setVolume(0);
+        })().then<void>(
           (_) {
-            if (!mounted || attempt != revision) return;
+            if (!mounted || attempt != revision || video != v) return;
             v.addListener(_videoProgress);
             setState(() => mediaReady = true);
             _markSeen();
@@ -265,13 +329,6 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         ),
       );
     } else {
-      final duration = media.isEmpty ? 15000 : 5000;
-      timer = Timer.periodic(const Duration(milliseconds: 32), (_) {
-        if (!mounted || stopped || attempt != revision) return;
-        progress.value = ((playbackClock?.elapsedMilliseconds ?? 0) / duration)
-            .clamp(0.0, 1.0);
-        if (progress.value >= 1) _move(1);
-      });
       if (mediaReady) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && attempt == revision) _markSeen();
@@ -391,6 +448,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                   (dismissOffset > 0 && velocity.dy > 650));
     try {
       if (horizontal && complete && (target != null || delta > 0)) {
+        setState(() => turnTarget = target);
         await _animateOffset(-delta * width, horizontal: true);
         if (!mounted) return;
         if (target == null) {
@@ -402,9 +460,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         setState(() {
           index = target;
           _start();
-          groupOffset = delta * width;
+          groupOffset = 0;
+          turnTarget = null;
         });
-        await _animateOffset(0, horizontal: true);
       } else if (!horizontal && complete) {
         await _animateOffset(height, horizontal: false);
         if (mounted) _close();
@@ -417,6 +475,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       if (mounted && !closing) {
         setState(() {
           settling = false;
+          turnTarget = null;
           dismissOffset = 0;
           groupOffset = 0;
         });
@@ -434,7 +493,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   }
 
   void _move(int delta) {
-    if (busy || sendingReply || closing || settling || delta == 0) return;
+    if (busy || sendingReply || closing || settling || dragging || delta == 0) {
+      return;
+    }
     replyFocus.unfocus();
     final next = index + delta;
     if (next >= widget.stories.length) {
@@ -442,11 +503,47 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       return;
     }
     if (next < 0) return;
+    if (widget.stories[next]['author'] != story['author']) {
+      final width = context.size?.width ?? MediaQuery.sizeOf(context).width;
+      unawaited(_turnTo(next, delta.sign, width));
+      return;
+    }
     _saveDraft();
     setState(() {
       index = next;
       _start();
     });
+  }
+
+  Future<void> _turnTo(int next, int direction, double width) async {
+    if (settling || closing) return;
+    setState(() {
+      settling = true;
+      turnTarget = next;
+    });
+    _playback();
+    try {
+      await _animateOffset(-direction * width, horizontal: true);
+      if (!mounted || closing) return;
+      _saveDraft();
+      setState(() {
+        index = next;
+        _start();
+        groupOffset = 0;
+        turnTarget = null;
+      });
+    } on TickerCanceled {
+      return;
+    } finally {
+      if (mounted && !closing) {
+        setState(() {
+          settling = false;
+          turnTarget = null;
+          groupOffset = 0;
+        });
+        _playback();
+      }
+    }
   }
 
   Future<void> _act(Future<void> Function() work) async {
@@ -515,6 +612,10 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     if (message.isEmpty || own || sendingReply || busy || closing) return;
     final storyId = id;
     final author = story['author'];
+    if (author is! String || author.trim().isEmpty) {
+      setState(() => error = 'Không xác định được người nhận.');
+      return;
+    }
     final createdAt = story['createdAt'];
     final clientId = replyClientId ??= ChatLocalState.clientId();
     noticeTimer?.cancel();
@@ -526,30 +627,31 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     replyFocus.unfocus();
     _playback();
     try {
-      final room = object(
-        await widget.api.request('POST', '/api/conversations/direct', {
-          'username': author,
-        }),
+      final state = ChatLocalState.shared(widget.api);
+      await state.enqueue({
+        'clientId': clientId,
+        'recipient': author,
+        'channelId': 0,
+        'body': {
+          'text': '↪️ Trả lời Story (${displayDateTime(createdAt)})\n$message',
+          'clientId': clientId,
+        },
+      });
+      unawaited(
+        state
+            .drain(
+              foreground: () =>
+                  WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed,
+            )
+            .catchError((Object _) {}),
       );
-      final roomId = room['id'];
-      if (roomId is! num) throw const ApiError('Không mở được hội thoại.');
-      final sent = object(
-        await widget.api
-            .request('POST', '/api/conversations/$roomId/messages', {
-              'text':
-                  '↪️ Trả lời Story (${displayDateTime(createdAt)})\n$message',
-              'clientId': clientId,
-            }),
-      );
-      if (sent['id'] is! num) {
-        throw const ApiError('Chưa xác nhận gửi phản hồi.');
-      }
       if (!mounted || id != storyId) return;
       _replyDrafts.remove(storyId);
       setState(() {
         reply.clear();
         replyClientId = null;
-        replyNotice = 'Đã gửi tin nhắn';
+        replyNotice = 'Đã lưu vào hàng đợi gửi';
       });
       replyFocus.unfocus();
       noticeTimer = Timer(const Duration(seconds: 2), () {
@@ -636,6 +738,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     reactionTimer?.cancel();
     noticeTimer?.cancel();
     motion.dispose();
+    canvasMotion.dispose();
     progress.dispose();
     WidgetsBinding.instance.removeObserver(this);
     video?.removeListener(_videoProgress);
@@ -654,7 +757,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           ),
         );
       }
-      if (v == null || !v.value.isInitialized) {
+      if (!mediaReady || v == null || !v.value.isInitialized) {
         return const Center(child: CircularProgressIndicator());
       }
       return Center(
@@ -671,6 +774,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         child: Image.network(
           url,
           key: ValueKey(id),
+          cacheWidth: _storyDecodeWidth(context),
           fit: BoxFit.contain,
           webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
           frameBuilder: (context, child, frame, synchronous) {
@@ -706,29 +810,57 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         ),
       );
     }
-    return Container(
-      key: const ValueKey('feed-text-story-viewer'),
-      alignment: Alignment.center,
-      padding: const EdgeInsets.all(30),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors:
-              storyBackgrounds[story['background']?.toString() ?? 'berry'] ??
-              storyBackgrounds['berry']!,
+    return _textStoryContent(story, active: true);
+  }
+
+  Widget _textStoryContent(Json item, {bool active = false}) => Container(
+    key: active
+        ? const ValueKey('feed-text-story-viewer')
+        : ValueKey('story-preview-${item['id']}'),
+    alignment: Alignment.center,
+    padding: const EdgeInsets.all(30),
+    decoration: BoxDecoration(
+      gradient: LinearGradient(
+        colors:
+            storyBackgrounds[item['background']?.toString() ?? 'berry'] ??
+            storyBackgrounds['berry']!,
+      ),
+    ),
+    child: SingleChildScrollView(
+      child: Text(
+        item['text']?.toString() ?? '',
+        textAlign: TextAlign.center,
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 26,
+          fontWeight: FontWeight.w800,
         ),
       ),
-      child: SingleChildScrollView(
-        child: Text(
-          story['text']?.toString() ?? '',
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 26,
-            fontWeight: FontWeight.w800,
-          ),
-        ),
-      ),
-    );
+    ),
+  );
+
+  Future<void> _toggleVolume() async {
+    final v = video;
+    if (!hasAudio || v == null || !mediaReady || changingVolume || closing) {
+      return;
+    }
+    final attempt = revision;
+    final previous = muted;
+    setState(() {
+      muted = !muted;
+      changingVolume = true;
+    });
+    try {
+      await v.setVolume(muted ? 0 : 1);
+    } catch (_) {
+      if (mounted && attempt == revision && video == v) {
+        setState(() => muted = previous);
+      }
+    } finally {
+      if (mounted && attempt == revision && video == v) {
+        setState(() => changingVolume = false);
+      }
+    }
   }
 
   Widget _header() => Column(
@@ -825,6 +957,15 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
             },
             icon: AppIcon(paused ? LucideIcons.play : LucideIcons.pause),
           ),
+          if (hasAudio)
+            IconButton(
+              key: const ValueKey('story-toggle-sound'),
+              tooltip: muted ? 'Bật âm thanh' : 'Tắt âm thanh',
+              color: Colors.white,
+              style: IconButton.styleFrom(backgroundColor: Colors.transparent),
+              onPressed: mediaReady && !changingVolume ? _toggleVolume : null,
+              icon: AppIcon(muted ? LucideIcons.volumeX : LucideIcons.volume2),
+            ),
           PopupMenuButton<String>(
             key: const ValueKey('story-owner-menu'),
             iconColor: Colors.white,
@@ -908,7 +1049,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         },
         onPanStart: (_) {
           if (settling || busy || sendingReply) return;
-          dragging = true;
+          setState(() => dragging = true);
           dragX = 0;
           dragY = 0;
           _playback();
@@ -920,16 +1061,14 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           if (groupOffset != 0 ||
               (dismissOffset == 0 && dragX.abs() > dragY.abs() * 1.3)) {
             final atStart = _groupTarget(-1) == null && dragX > 0;
-            setState(
-              () => groupOffset = (dragX * (atStart ? .25 : 1)).clamp(
-                -constraints.maxWidth,
-                constraints.maxWidth,
-              ),
+            groupOffset = (dragX * (atStart ? .25 : 1)).clamp(
+              -constraints.maxWidth,
+              constraints.maxWidth,
             );
+            canvasMotion.value++;
           } else if (dismissOffset != 0 || dragY > dragX.abs() * 1.3) {
-            setState(
-              () => dismissOffset = dragY.clamp(0.0, constraints.maxHeight),
-            );
+            dismissOffset = dragY.clamp(0.0, constraints.maxHeight);
+            canvasMotion.value++;
           }
         },
         onPanEnd: (details) => unawaited(
@@ -951,68 +1090,85 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     },
   );
 
+  Widget _adjacentPreview(Json item) {
+    final attachment = item['attachment'];
+    if (attachment is Map) {
+      final media = object(attachment);
+      if (media['kind'] == 'image') {
+        return Center(
+          child: Image.network(
+            feedAttachmentImageUrl(media['url']?.toString() ?? ''),
+            cacheWidth: _storyDecodeWidth(context),
+            fit: BoxFit.contain,
+            webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+          ),
+        );
+      }
+      return const Center(
+        child: AppIcon(LucideIcons.play, color: Colors.white70, size: 36),
+      );
+    }
+    return _textStoryContent(item);
+  }
+
   Widget _canvas() => LayoutBuilder(
     builder: (context, constraints) {
-      final width = math.max(1.0, constraints.maxWidth);
-      final height = math.max(1.0, constraints.maxHeight);
       final reduceMotion = MediaQuery.disableAnimationsOf(context);
-      final fraction = (groupOffset / width).clamp(-1.0, 1.0);
-      final shrink = reduceMotion
-          ? 1.0
-          : 1 - (dismissOffset / height).clamp(0.0, 1.0) * .35;
-      final transform = Matrix4.identity()
-        ..setEntry(3, 2, reduceMotion ? 0 : .001)
-        ..rotateY(reduceMotion ? 0 : -fraction * math.pi / 2);
+      final previous = _groupTarget(-1);
+      final next = _groupTarget(1);
+      final previewTarget = turnTarget;
+      final previews = <int, Widget>{
+        for (final target in {previous, next, previewTarget}.whereType<int>())
+          target: RepaintBoundary(
+            child: _adjacentPreview(widget.stories[target]),
+          ),
+      };
       return Stack(
         fit: StackFit.expand,
         children: [
-          Transform.translate(
-            offset: Offset(groupOffset, dismissOffset),
-            child: Transform.scale(
-              scale: shrink,
-              child: Transform(
-                alignment: fraction < 0
-                    ? Alignment.centerRight
-                    : Alignment.centerLeft,
-                transform: transform,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      RepaintBoundary(child: _content()),
-                      Positioned(
-                        left: 0,
-                        top: 0,
-                        right: 0,
-                        child: IgnorePointer(
-                          ignoring: holding || dragging || settling,
-                          child: AnimatedOpacity(
-                            opacity: holding || dragging || settling ? 0 : 1,
-                            duration: reduceMotion
-                                ? Duration.zero
-                                : SocoTokens.motionFast,
-                            child: DecoratedBox(
-                              decoration: const BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topCenter,
-                                  end: Alignment.bottomCenter,
-                                  colors: [Colors.black54, Colors.transparent],
-                                ),
-                              ),
-                              child: _header(),
+          StoryCardStack(
+            motion: canvasMotion,
+            horizontalOffset: () => groupOffset,
+            verticalOffset: () => dismissOffset,
+            previous: previous,
+            next: next,
+            target: previewTarget,
+            previews: previews,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RepaintBoundary(child: _content()),
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    child: IgnorePointer(
+                      ignoring: holding || dragging || settling,
+                      child: AnimatedOpacity(
+                        opacity: holding || dragging || settling ? 0 : 1,
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : SocoTokens.motionFast,
+                        child: DecoratedBox(
+                          decoration: const BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [Colors.black54, Colors.transparent],
                             ),
                           ),
+                          child: _header(),
                         ),
                       ),
-                    ],
+                    ),
                   ),
-                ),
+                ],
               ),
             ),
           ),
-          // The hit surface remains stationary while the media follows the finger.
-          // The header occupies its own top strip when controls are visible.
           Positioned.fill(
             top: holding || dragging || settling ? 0 : 58,
             child: _gestures(),
@@ -1274,16 +1430,28 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
               children: [_canvas(), _floatingEffects()],
             ),
           ),
-          IgnorePointer(
-            ignoring: holding || dragging || settling,
-            child: AnimatedOpacity(
-              opacity: holding || dragging || settling ? 0 : 1,
-              duration: MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : SocoTokens.motionFast,
-              child: _interaction(),
+          if (!widget.highlightMode)
+            SizedBox(
+              height:
+                  112 +
+                  (MediaQuery.textScalerOf(context).scale(SocoTokens.body) -
+                              SocoTokens.body)
+                          .clamp(0.0, 48.0) *
+                      2,
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: IgnorePointer(
+                  ignoring: holding || dragging || settling,
+                  child: AnimatedOpacity(
+                    opacity: holding || dragging || settling ? 0 : 1,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : SocoTokens.motionFast,
+                    child: _interaction(),
+                  ),
+                ),
+              ),
             ),
-          ),
         ],
       ),
     ),

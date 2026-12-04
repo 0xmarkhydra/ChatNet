@@ -514,19 +514,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     bool multiple = false,
     PlatformFile? selectedFile,
   }) async {
-    if (uploading) return null;
-    final picked = selectedFile != null
-        ? <PlatformFile>[selectedFile]
-        : multiple
-        ? await FilePicker.pickFiles(type: FileType.media)
-        : <PlatformFile>[];
-    if (!multiple && selectedFile == null) {
-      final file = await FilePicker.pickFile(type: FileType.media);
-      if (file != null) picked.add(file);
-    }
-    if (picked.isEmpty || !mounted) return null;
+    if (uploading || posting) return null;
     setState(() => uploading = true);
     try {
+      final picked = selectedFile != null
+          ? <PlatformFile>[selectedFile]
+          : multiple
+          ? await FilePicker.pickFiles(type: FileType.media)
+          : <PlatformFile>[];
+      if (!multiple && selectedFile == null) {
+        final file = await FilePicker.pickFile(type: FileType.media);
+        if (file != null) picked.add(file);
+      }
+      if (picked.isEmpty || !mounted) return null;
       Json? first;
       for (final file in picked.take(scope == 'feed' ? 12 : 1)) {
         final bytes = await file.readAsBytes();
@@ -537,6 +537,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               'application/octet-stream',
           bytes,
         );
+        if (!mounted) return first;
         first ??= uploaded;
         if (scope == 'feed') attachments.add(uploaded);
       }
@@ -559,12 +560,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       if (feelingLine.isNotEmpty) feelingLine,
       if (text.isNotEmpty) text,
     ].join('\n');
-    if (posting || (content.isEmpty && attachments.isEmpty)) return false;
+    if (posting || uploading || (content.isEmpty && attachments.isEmpty)) {
+      return false;
+    }
     if (content.runes.length > 5000) {
       _show('Nội dung bài viết vượt quá 5.000 ký tự.');
       return false;
     }
     final visibility = postVisibility;
+    final payloadAttachments = List<Json>.of(attachments);
+    final background = postBackground;
     setState(() => posting = true);
     try {
       final location = visibility == 'public'
@@ -574,9 +579,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       final post = object(
         await widget.api.request('POST', '/api/posts', {
           'content': content,
-          'attachments': attachments,
+          'attachments': payloadAttachments,
           'visibility': visibility,
-          'background': postBackground,
+          'background': background,
           'publishLocation': ?location,
         }),
       );
@@ -638,14 +643,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Future<void> _createStory() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (_) => FeedStoryCreateSheet(
-        onCreateMedia: _publishMediaStory,
-        onCreateText: _publishTextStory,
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => FeedStoryCreateSheet(
+          onCreateMedia: _publishMediaStory,
+          onCreateText: _publishTextStory,
+        ),
       ),
     );
   }
@@ -1560,223 +1564,319 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Future<void> _openComposer() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, refreshSheet) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(sheetContext).height * .79,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 10, 8),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Tạo bài viết',
-                          style: TextStyle(
-                            color: socoNavy,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Đóng',
-                        onPressed: () => Navigator.pop(sheetContext),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+    var confirming = false;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (routeContext) => StatefulBuilder(
+          builder: (sheetContext, setComposerState) {
+            void refreshSheet(VoidCallback update) {
+              if (sheetContext.mounted) setComposerState(update);
+            }
+
+            final colors = Theme.of(sheetContext).colorScheme;
+            final enabled = !posting && !uploading;
+            final hasContent =
+                postController.text.trim().isNotEmpty ||
+                attachments.isNotEmpty ||
+                taggedUsernames.isNotEmpty ||
+                checkInLocation.isNotEmpty ||
+                feelingLine.isNotEmpty;
+            final name =
+                widget.api.user['displayName']?.toString() ??
+                widget.api.user['username']?.toString() ??
+                '';
+            final audience = switch (postVisibility) {
+              'friends' => 'Bạn bè',
+              'private' => 'Chỉ mình tôi',
+              _ => 'Công khai',
+            };
+            final audienceIcon = switch (postVisibility) {
+              'friends' => LucideIcons.users,
+              'private' => LucideIcons.lock,
+              _ => LucideIcons.globe,
+            };
+            Future<void> publish() async {
+              if (!enabled ||
+                  !hasContent ||
+                  confirming ||
+                  posting ||
+                  uploading) {
+                return;
+              }
+              confirming = true;
+              try {
+                FocusScope.of(sheetContext).unfocus();
+                final confirmed = await showDialog<bool>(
+                  context: sheetContext,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Chia sẻ bài viết?'),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
+                            AppIcon(audienceIcon),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(audience)),
+                          ],
+                        ),
+                        if (postVisibility == 'public') ...[
+                          const SizedBox(height: 12),
+                          const Text(publicPostLocationNotice),
+                        ],
+                      ],
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Quay lại'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Đăng'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed != true || !sheetContext.mounted) return;
+                final future = _createPost();
+                refreshSheet(() {});
+                final published = await future;
+                if (!sheetContext.mounted) return;
+                if (published) {
+                  Navigator.pop(sheetContext);
+                } else {
+                  refreshSheet(() {});
+                }
+              } finally {
+                confirming = false;
+              }
+            }
+
+            Future<void> pickMedia() async {
+              if (!enabled) return;
+              final future = _pickAndUpload('feed', multiple: true);
+              refreshSheet(() {});
+              await future;
+              refreshSheet(() {});
+            }
+
+            Widget option(
+              IconData icon,
+              String label,
+              VoidCallback callback, {
+              bool active = false,
+            }) => Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Tooltip(
+                message: label,
+                child: OutlinedButton(
+                  onPressed: enabled ? callback : null,
+                  style: OutlinedButton.styleFrom(
+                    padding: EdgeInsets.zero,
+                    minimumSize: const Size.square(44),
+                    maximumSize: const Size.square(44),
+                    shape: const CircleBorder(),
+                    side: BorderSide(
+                      color: active ? colors.primary : colors.outlineVariant,
+                    ),
+                    foregroundColor: active ? colors.primary : colors.onSurface,
+                    backgroundColor: active ? colors.primaryContainer : null,
+                  ),
+                  child: AppIcon(icon, size: 22),
+                ),
+              ),
+            );
+
+            return PopScope(
+              canPop: enabled,
+              child: Scaffold(
+                appBar: AppBar(
+                  automaticallyImplyLeading: false,
+                  centerTitle: true,
+                  leading: IconButton(
+                    tooltip: 'Đóng',
+                    onPressed: enabled
+                        ? () => Navigator.pop(sheetContext)
+                        : null,
+                    icon: const AppIcon(LucideIcons.x, size: 24),
+                  ),
+                  title: const Text(
+                    'Bài viết mới',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+                  ),
+                ),
+                body: SafeArea(
+                  top: false,
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
                             UserAvatar(
-                              name:
-                                  widget.api.user['displayName']?.toString() ??
-                                  widget.api.user['username']?.toString() ??
-                                  '',
+                              name: name,
                               username: widget.api.user['username']?.toString(),
                               size: 44,
+                              circular: true,
                               fetchProfileImage: !widget.api.isDemo,
                             ),
-                            const SizedBox(width: 10),
+                            const SizedBox(width: 12),
                             Expanded(
-                              child: Text(
-                                widget.api.user['displayName']?.toString() ??
-                                    widget.api.user['username']?.toString() ??
-                                    '',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  PopupMenuButton<String>(
+                                    enabled: enabled,
+                                    initialValue: postVisibility,
+                                    onSelected: (value) {
+                                      setState(() => postVisibility = value);
+                                      refreshSheet(() {});
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'public',
+                                        child: Text('Công khai'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'friends',
+                                        child: Text('Bạn bè'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'private',
+                                        child: Text('Chỉ mình tôi'),
+                                      ),
+                                    ],
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.surfaceContainerHighest,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          AppIcon(audienceIcon, size: 14),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            audience,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const AppIcon(
+                                            LucideIcons.chevronDown,
+                                            size: 14,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (postVisibility == 'public')
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: InkWell(
+                                        onTap: () => showDialog<void>(
+                                          context: sheetContext,
+                                          builder: (ctx) => AlertDialog(
+                                            title: const Text(
+                                              'Thông tin vị trí',
+                                            ),
+                                            content: const Text(
+                                              publicPostLocationNotice,
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(ctx),
+                                                child: const Text('Đã hiểu'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            AppIcon(
+                                              LucideIcons.mapPin,
+                                              size: 14,
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                'Vị trí của bạn sẽ được chia sẻ',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color:
+                                                      colors.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            AppIcon(
+                                              LucideIcons.info,
+                                              size: 14,
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                            ),
-                            DropdownButton<String>(
-                              value: postVisibility,
-                              underline: const SizedBox.shrink(),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'public',
-                                  child: Text('Công khai'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'friends',
-                                  child: Text('Bạn bè'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'private',
-                                  child: Text('Riêng tư'),
-                                ),
-                              ],
-                              onChanged: (value) {
-                                if (value == null) return;
-                                setState(() => postVisibility = value);
-                                refreshSheet(() {});
-                              },
                             ),
                           ],
                         ),
-                        if (postVisibility == 'public')
-                          const Text(
-                            publicPostLocationNotice,
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: postController,
-                          focusNode: postFocusNode,
-                          autofocus: true,
-                          maxLines: null,
-                          minLines: 5,
-                          maxLength: 5000,
-                          onChanged: (_) => refreshSheet(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'Hôm nay bạn thế nào?',
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            fillColor: Colors.white,
-                          ),
+                      ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
                         ),
-                        if (attachments.isNotEmpty)
-                          Wrap(
-                            spacing: 5,
-                            runSpacing: 5,
-                            children: [
-                              for (var i = 0; i < attachments.length; i++)
-                                InputChip(
-                                  label: Text(
-                                    attachments[i]['name']?.toString() ??
-                                        'Media',
-                                  ),
-                                  avatar: const Icon(
-                                    Icons.image_outlined,
-                                    size: 17,
-                                  ),
-                                  onDeleted: () {
-                                    setState(() => attachments.removeAt(i));
-                                    refreshSheet(() {});
-                                  },
-                                ),
-                            ],
-                          ),
-                        if (checkInLocation.isNotEmpty)
-                          Chip(
-                            backgroundColor: Colors.grey.shade100,
-                            side: BorderSide.none,
-                            avatar: Icon(
-                              Icons.place_outlined,
-                              size: 17,
-                              color: Colors.grey.shade600,
-                            ),
-                            label: Text(
-                              checkInDisplayName(checkInLocation),
-                              style: TextStyle(color: Colors.grey.shade700),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            onDeleted: () {
-                              setState(() => checkInLocation = '');
-                              refreshSheet(() {});
-                            },
-                          ),
-                        if (taggedUsernames.isNotEmpty)
-                          Text(
-                            'Cùng với ${taggedUsernames.map((name) => '@$name').join(', ')}',
-                            style: const TextStyle(color: socoMuted),
-                          ),
-                        if (feelingLine.isNotEmpty)
-                          Text(
-                            feelingLine,
-                            style: const TextStyle(color: socoMuted),
-                          ),
-                        const SizedBox(height: 10),
-                        const Divider(),
-                        Wrap(
-                          spacing: 4,
-                          runSpacing: 2,
+                        child: Row(
                           children: [
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.image_outlined,
-                                color: Color(0xFF3CAD70),
-                              ),
-                              label: const Text('Ảnh/Video'),
-                              onPressed: uploading
-                                  ? null
-                                  : () async {
-                                      await _pickAndUpload(
-                                        'feed',
-                                        multiple: true,
-                                      );
-                                      refreshSheet(() {});
-                                    },
+                            option(
+                              LucideIcons.userRoundPlus,
+                              'Gắn thẻ',
+                              () => _chooseTags(refreshSheet),
+                              active: taggedUsernames.isNotEmpty,
                             ),
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.person_add_alt_rounded,
-                                color: socoBlue,
-                              ),
-                              label: const Text('Gắn thẻ'),
-                              onPressed: () => _chooseTags(refreshSheet),
+                            option(
+                              LucideIcons.mapPin,
+                              'Vị trí',
+                              () => _chooseCheckIn(refreshSheet),
+                              active: checkInLocation.isNotEmpty,
                             ),
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.place_outlined,
-                                color: Color(0xFFDB7436),
-                              ),
-                              label: const Text('Vị trí'),
-                              onPressed: () => _chooseCheckIn(refreshSheet),
+                            option(
+                              LucideIcons.smile,
+                              'Cảm xúc',
+                              () => _chooseFeeling(refreshSheet),
+                              active: feelingLine.isNotEmpty,
                             ),
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.emoji_emotions_outlined,
-                                color: Color(0xFFF5AE2A),
-                              ),
-                              label: const Text('Cảm xúc'),
-                              onPressed: () => _chooseFeeling(refreshSheet),
-                            ),
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.palette_outlined,
-                                color: socoViolet,
-                              ),
-                              label: const Text('Nền chữ'),
-                              onPressed: () {
+                            option(
+                              LucideIcons.palette,
+                              'Nền chữ',
+                              () {
                                 setState(
                                   () => postBackground = postBackground.isEmpty
                                       ? 'violet'
@@ -1784,36 +1884,135 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                 );
                                 refreshSheet(() {});
                               },
+                              active: postBackground.isNotEmpty,
                             ),
                           ],
                         ),
-                      ],
-                    ),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextField(
+                                controller: postController,
+                                focusNode: postFocusNode,
+                                enabled: enabled,
+                                maxLines: null,
+                                minLines: 5,
+                                maxLength: 5000,
+                                onChanged: (_) => refreshSheet(() {}),
+                                style: TextStyle(
+                                  fontSize: 18,
+                                  color: colors.onSurface,
+                                ),
+                                decoration: const InputDecoration(
+                                  hintText: 'Bạn đang nghĩ gì?',
+                                  border: InputBorder.none,
+                                  enabledBorder: InputBorder.none,
+                                  focusedBorder: InputBorder.none,
+                                  filled: false,
+                                  contentPadding: EdgeInsets.zero,
+                                  counterText: '',
+                                ),
+                              ),
+                              if (attachments.isNotEmpty)
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (var i = 0; i < attachments.length; i++)
+                                      InputChip(
+                                        label: Text(
+                                          attachments[i]['name']?.toString() ??
+                                              'Media',
+                                        ),
+                                        avatar: const AppIcon(
+                                          LucideIcons.image,
+                                          size: 16,
+                                        ),
+                                        onDeleted: !enabled
+                                            ? null
+                                            : () {
+                                                setState(
+                                                  () => attachments.removeAt(i),
+                                                );
+                                                refreshSheet(() {});
+                                              },
+                                      ),
+                                  ],
+                                ),
+                              if (checkInLocation.isNotEmpty)
+                                Chip(
+                                  avatar: const AppIcon(
+                                    LucideIcons.mapPin,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    checkInDisplayName(checkInLocation),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  onDeleted: !enabled
+                                      ? null
+                                      : () {
+                                          setState(() => checkInLocation = '');
+                                          refreshSheet(() {});
+                                        },
+                                ),
+                              if (taggedUsernames.isNotEmpty)
+                                Text(
+                                  'Cùng với ${taggedUsernames.map((name) => '@$name').join(', ')}',
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              if (feelingLine.isNotEmpty)
+                                Text(
+                                  feelingLine,
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: 'Ảnh / video',
+                              onPressed: enabled ? pickMedia : null,
+                              icon: const AppIcon(LucideIcons.images, size: 24),
+                            ),
+                            if (uploading)
+                              const SizedBox.square(
+                                dimension: 18,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ),
+                            const Spacer(),
+                            FilledButton(
+                              onPressed: enabled && hasContent ? publish : null,
+                              child: Text(posting ? 'Đang đăng...' : 'Tiếp'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: posting
-                          ? null
-                          : () async {
-                              final published = await _createPost();
-                              if (!sheetContext.mounted) return;
-                              if (published) {
-                                Navigator.pop(sheetContext);
-                              } else {
-                                refreshSheet(() {});
-                              }
-                            },
-                      child: Text(posting ? 'Đang đăng...' : 'Đăng bài viết'),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         ),
       ),
     );

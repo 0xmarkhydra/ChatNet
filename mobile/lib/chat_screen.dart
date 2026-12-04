@@ -116,7 +116,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       (WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
   late ChatLocalState localChat;
-  bool localReady = false, draining = false;
+  bool localReady = false;
+  StreamSubscription<Json?>? outboxChanges;
   String? enqueuingScope;
   Timer? draftTimer, retryTimer, reconcileTimer;
   bool reconciling = false;
@@ -178,10 +179,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Future<void> _initLocal() async {
     final state = localChat;
+    await outboxChanges?.cancel();
+    if (!mounted || !identical(state, localChat)) return;
+    outboxChanges = state.changes.stream.listen((result) {
+      if (!mounted || !identical(state, localChat)) return;
+      setState(() {
+        if (result != null &&
+            active?['id'] == result['conversationId'] &&
+            selectedChannelId == result['channelId']) {
+          final byId = {
+            for (final item in [...messages, result]) item['id']: item,
+          };
+          messages = byId.values.toList()
+            ..sort((a, b) => (a['id'] as num).compareTo(b['id'] as num));
+        }
+      });
+      if (result != null) {
+        recentHistory.clear();
+        unawaited(_refresh());
+      }
+    });
     try {
       await state.restore();
     } catch (_) {
       if (mounted) _show('Không khôi phục được bản nháp hoặc hàng đợi.');
+      return;
     }
     if (!mounted || !identical(state, localChat) || !state.current) return;
     setState(() {
@@ -383,7 +405,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    localChat = ChatLocalState(widget.api);
+    localChat = ChatLocalState.shared(widget.api);
     unawaited(_initLocal());
     if (!widget.api.isDemo) {
       retryTimer = Timer.periodic(const Duration(seconds: 5), (_) {
@@ -410,7 +432,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       recentHistory.clear();
       _invalidateChannelWarm();
       readAcknowledged.clear();
-      localChat = ChatLocalState(widget.api);
+      localChat = ChatLocalState.shared(widget.api);
       localReady = false;
       messageController.clear();
       pendingAttachments = [];
@@ -469,8 +491,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final createOnly =
           widget.createFolderRequest != oldWidget.createFolderRequest;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted && widget.visible)
+        if (mounted && widget.visible) {
           unawaited(_manageFolders(createOnly: createOnly));
+        }
       });
     }
     if (widget.createRequest != oldWidget.createRequest) {
@@ -603,8 +626,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         (pickerGroup == null || railExpandedTarget) &&
         avatarScrollController.hasClients &&
         avatarScrollController.position.extentAfter < 120) {
-      if (_folderHasMore && !_folderLoading)
+      if (_folderHasMore && !_folderLoading) {
         unawaited(_loadFolderPage(more: true));
+      }
       return;
     }
     if (!hasMoreConversations || conversationLoadingMore) return;
@@ -632,8 +656,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           revision == unreadRequestRevision &&
           count is num &&
           count >= 0) {
-        if (_inboxUnread != count.toInt())
+        if (_inboxUnread != count.toInt()) {
           setState(() => _inboxUnread = count.toInt());
+        }
         widget.onUnreadChanged?.call(count.toInt());
       }
     } catch (_) {
@@ -1432,8 +1457,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           final rows = await _requestChannels(room['id']);
           if (!mounted ||
               request != railNavigationGeneration ||
-              epoch != widget.api.generation)
+              epoch != widget.api.generation) {
             return;
+          }
           room = {
             ...room,
             'hasTopics': rows.any((item) => (item['id'] as num?)?.toInt() != 0),
@@ -1999,7 +2025,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       'clientId': id,
       'roomId': room['id'],
       'channelId': channel,
-      'status': 'queued',
+      'status': 'saving',
       'body': <String, dynamic>{
         'text': text,
         'clientId': id,
@@ -2018,7 +2044,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (!quickLike && scope != null) state.drafts.remove(scope);
     });
     try {
-      await state.persist();
+      await state.persistQueued(row);
       if (!mounted || !identical(state, localChat) || !state.current) return;
       if (!quickLike && draftScope == scope) {
         setState(() {
@@ -2045,100 +2071,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _drainOutbox() async {
-    if (!mounted ||
-        !localReady ||
-        draining ||
-        sending ||
-        !appForeground ||
-        !localChat.current ||
-        localChat.outbox.isEmpty) {
-      return;
-    }
-    final state = localChat;
-    draining = true;
+    if (!mounted || !localReady || sending || !appForeground) return;
     try {
-      final attempted = <String>{};
-      var sentAny = false;
-      while (true) {
-        final row = state.outbox
-            .where(
-              (item) =>
-                  item['status'] != 'failed' &&
-                  !attempted.contains(item['clientId']),
-            )
-            .firstOrNull;
-        if (row == null) break;
-        attempted.add(row['clientId'] as String);
-        if (!mounted ||
-            !identical(state, localChat) ||
-            !state.current ||
-            !appForeground) {
-          break;
-        }
-        final roomId = row['roomId'];
-        final channel = row['channelId'];
-        setState(() => row['status'] = 'sending');
-        try {
-          final result = object(
-            await widget.api.request(
-              'POST',
-              '/api/conversations/$roomId/messages',
-              object(row['body']),
-            ),
-          );
-          if (!state.current || !identical(state, localChat)) return;
-          if (result['id'] is! num ||
-              (result['conversationId'] != null &&
-                  result['conversationId'] != roomId) ||
-              ((result['channelId'] as num?)?.toInt() ?? 0) != channel) {
-            throw const ApiError('Chưa xác nhận được tin nhắn.');
-          }
-          state.outbox.remove(row);
-          sentAny = true;
-          if (mounted) {
-            setState(() {
-              if (active?['id'] == roomId && selectedChannelId == channel) {
-                final byId = {
-                  for (final item in [...messages, result]) item['id']: item,
-                };
-                messages = byId.values.toList()
-                  ..sort((a, b) => (a['id'] as num).compareTo(b['id'] as num));
-              }
-            });
-            recentHistory.clear();
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              if (mounted &&
-                  active?['id'] == roomId &&
-                  selectedChannelId == channel) {
-                unawaited(_scrollToBottom());
-              }
-            });
-          }
-          try {
-            await state.persist();
-          } catch (_) {
-            /* same clientId is safe to retry after restore */
-          }
-        } catch (error) {
-          if (!state.current || !identical(state, localChat)) return;
-          final status = error is ApiError ? error.status : null;
-          final permanent =
-              status != null &&
-              status >= 400 &&
-              status < 500 &&
-              status != 408 &&
-              status != 429;
-          row['status'] = permanent ? 'failed' : 'queued';
-          if (mounted) setState(() {});
-          try {
-            await state.persist();
-          } catch (_) {}
-          if (!permanent) break;
-        }
-      }
-      if (mounted && state.current && sentAny) await _refresh();
-    } finally {
-      draining = false;
+      await localChat.drain(foreground: () => mounted && appForeground);
+    } catch (_) {
+      // A later foreground retry can recover a transient storage failure.
     }
   }
 
@@ -2163,20 +2100,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 overflow: TextOverflow.ellipsis,
               ),
               subtitle: Text(
-                row['status'] == 'sending'
+                row['status'] == 'saving'
+                    ? 'Đang lưu…'
+                    : row['status'] == 'sending'
                     ? 'Đang gửi…'
                     : row['status'] == 'failed'
                     ? 'Không gửi được'
                     : 'Chờ kết nối',
               ),
-              trailing: row['status'] == 'sending'
+              trailing: row['status'] != 'failed'
                   ? null
                   : IconButton(
                       tooltip: 'Gửi lại',
                       icon: const Icon(Icons.refresh),
-                      onPressed: () {
-                        setState(() => row['status'] = 'queued');
-                        unawaited(_drainOutbox());
+                      onPressed: () async {
+                        try {
+                          await localChat.retry(row);
+                          await _drainOutbox();
+                        } catch (_) {
+                          if (mounted) _show('Không lưu được yêu cầu gửi lại.');
+                        }
                       },
                     ),
             ),
@@ -3021,8 +2964,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
       if (!mounted ||
           !identical(api, widget.api) ||
-          revision != _folderRevision)
+          revision != _folderRevision) {
         return;
+      }
       setState(() {
         _folderCategories = data;
         if ((_railCategoryId ?? 0) > 0 &&
@@ -3042,8 +2986,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Future<void> _loadFolderPage({bool more = false}) async {
     final category = _railCategoryId;
-    if (category == null || (more && (_folderLoading || !_folderHasMore)))
+    if (category == null || (more && (_folderLoading || !_folderHasMore))) {
       return;
+    }
     final revision = ++_folderPageRevision;
     final api = widget.api;
     final offset = more ? _folderOffset : 0;
@@ -3061,8 +3006,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (!mounted ||
           !identical(api, widget.api) ||
           revision != _folderPageRevision ||
-          category != _railCategoryId)
+          category != _railCategoryId) {
         return;
+      }
       setState(() {
         _folderOffset = offset + page.length;
         _folderHasMore = page.length == 25;
@@ -3077,11 +3023,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ]..sort(compareConversationRows);
       });
     } catch (error) {
-      if (mounted && revision == _folderPageRevision)
+      if (mounted && revision == _folderPageRevision) {
         setState(() => _folderError = 'Không tải được thư mục: $error');
+      }
     } finally {
-      if (mounted && revision == _folderPageRevision)
+      if (mounted && revision == _folderPageRevision) {
         setState(() => _folderLoading = false);
+      }
     }
   }
 
@@ -3160,8 +3108,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
           TextButton(
             onPressed: () {
-              if (controller.text.trim().isNotEmpty)
+              if (controller.text.trim().isNotEmpty) {
                 Navigator.pop(context, 'save');
+              }
             },
             child: const Text('Lưu'),
           ),
@@ -3474,8 +3423,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final id = (room['id'] as num?)?.toInt();
     final epoch = widget.api.generation;
     if (id == null ||
-        (_topicPermissionRoom == id && _topicPermissionEpoch == epoch))
+        (_topicPermissionRoom == id && _topicPermissionEpoch == epoch)) {
       return;
+    }
     _topicPermissionRoom = id;
     _topicPermissionEpoch = epoch;
     _canCreateTopic = false;
@@ -3485,8 +3435,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       );
       if (!mounted ||
           _topicPermissionRoom != id ||
-          epoch != widget.api.generation)
+          epoch != widget.api.generation) {
         return;
+      }
       setState(() {
         _canCreateTopic = members.any(
           (member) =>
@@ -3598,8 +3549,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 onPressed: () {
                   setState(() => _topicSearchOpen = true);
                   WidgetsBinding.instance.addPostFrameCallback((_) {
-                    if (mounted && _topicSearchOpen)
+                    if (mounted && _topicSearchOpen) {
                       _topicSearchFocus.requestFocus();
+                    }
                   });
                 },
               ),
@@ -3609,8 +3561,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 title: tr(context, 'inbox.topicMenu'),
                 onSelected: (action) {
                   if (action == 'general') _openChannel(0);
-                  if (action == 'create' && canCreate)
+                  if (action == 'create' && canCreate) {
                     _createGroupChannel(room);
+                  }
                   if (action == 'settings') _openGroupSettings(room);
                 },
                 items: [
@@ -4173,6 +4126,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(outboxChanges?.cancel());
     draftTimer?.cancel();
     retryTimer?.cancel();
     reconcileTimer?.cancel();
@@ -4219,8 +4173,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (_topicPermissionRoom != room['id'] ||
           _topicPermissionEpoch != widget.api.generation) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && pickerGroup?['id'] == room['id'])
+          if (mounted && pickerGroup?['id'] == room['id']) {
             unawaited(_loadTopicPermission(room));
+          }
         });
       }
     }
@@ -5531,8 +5486,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               });
                               _scheduleMessageSearch();
                               WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (mounted && searchingMessages)
+                                if (mounted && searchingMessages) {
                                   _messageSearchFocus.requestFocus();
+                                }
                               });
                             },
                             icon: searchingMessages

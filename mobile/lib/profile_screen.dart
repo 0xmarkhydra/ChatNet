@@ -375,30 +375,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   Future<void> _createStory() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (_) => FeedStoryCreateSheet(
-        onCreateText: (text, background) =>
-            _publishStory({'text': text.trim(), 'background': background}),
-        onCreateMedia: (file) async {
-          try {
-            final bytes = await file.readAsBytes();
-            final attachment = await widget.api.upload(
-              'story',
-              file.name,
-              lookupMimeType(file.name, headerBytes: bytes) ??
-                  'application/octet-stream',
-              bytes,
-            );
-            return _publishStory({'attachment': attachment});
-          } catch (error) {
-            _show(error.toString());
-            return false;
-          }
-        },
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => FeedStoryCreateSheet(
+          onCreateText: (text, background) =>
+              _publishStory({'text': text.trim(), 'background': background}),
+          onCreateMedia: (file) async {
+            try {
+              final bytes = await file.readAsBytes();
+              final attachment = await widget.api.upload(
+                'story',
+                file.name,
+                lookupMimeType(file.name, headerBytes: bytes) ??
+                    'application/octet-stream',
+                bytes,
+              );
+              return _publishStory({'attachment': attachment});
+            } catch (error) {
+              _show(error.toString());
+              return false;
+            }
+          },
+        ),
       ),
     );
   }
