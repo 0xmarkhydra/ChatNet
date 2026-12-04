@@ -114,7 +114,7 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
     <ChevronDown size={16} className="text-muted-foreground"/>
   </Button>
   return <Dialog open onOpenChange={open => { if (!open) closeModal() }}>
-    <DialogContent className="live-interpretation-modal flex flex-col box-border gap-0 inset-0 m-auto translate-x-0 translate-y-0 w-auto h-dvh max-h-dvh max-w-none min-w-0 min-h-0 overflow-hidden p-0 rounded-none! border-0! bg-card text-foreground app-mobile:pt-[env(safe-area-inset-top)] app-mobile:pb-[env(safe-area-inset-bottom)] app-mobile:pl-[env(safe-area-inset-left)] app-mobile:pr-[env(safe-area-inset-right)] app-desktop:top-[max(12px,env(safe-area-inset-top))] app-desktop:right-[max(12px,env(safe-area-inset-right))] app-desktop:bottom-[max(12px,env(safe-area-inset-bottom))] app-desktop:left-[max(12px,env(safe-area-inset-left))] app-desktop:max-w-[720px] app-desktop:h-[min(720px,calc(100dvh-max(12px,env(safe-area-inset-top))-max(12px,env(safe-area-inset-bottom))))] app-desktop:max-h-[calc(100dvh-max(12px,env(safe-area-inset-top))-max(12px,env(safe-area-inset-bottom)))] app-desktop:rounded-[20px]! app-desktop:border! app-desktop:border-border" showCloseButton={false} onEscapeKeyDown={event => { if (picker) { event.preventDefault(); setPicker(null) } }}>
+    <DialogContent className="live-interpretation-modal flex flex-col box-border gap-0 inset-0 m-auto translate-x-0 translate-y-0 w-full h-dvh max-h-dvh max-w-none min-w-0 min-h-0 overflow-hidden p-0 rounded-none! border-0! bg-card text-foreground app-mobile:pt-[env(safe-area-inset-top)] app-mobile:pb-[env(safe-area-inset-bottom)] app-mobile:pl-[env(safe-area-inset-left)] app-mobile:pr-[env(safe-area-inset-right)] app-desktop:top-[max(12px,env(safe-area-inset-top))] app-desktop:right-[max(12px,env(safe-area-inset-right))] app-desktop:bottom-[max(12px,env(safe-area-inset-bottom))] app-desktop:left-[max(12px,env(safe-area-inset-left))] app-desktop:w-auto app-desktop:max-w-[720px] app-desktop:h-[min(720px,calc(100dvh-max(12px,env(safe-area-inset-top))-max(12px,env(safe-area-inset-bottom))))] app-desktop:max-h-[calc(100dvh-max(12px,env(safe-area-inset-top))-max(12px,env(safe-area-inset-bottom)))] app-desktop:rounded-[20px]! app-desktop:border! app-desktop:border-border" showCloseButton={false} onEscapeKeyDown={event => { if (picker) { event.preventDefault(); setPicker(null) } }}>
     <div className="live-interpretation-heading">
       <Languages size={23} aria-hidden="true" className="text-primary shrink-0"/>
       <DialogTitle>{t('calls.ambientTab')}</DialogTitle>
@@ -148,11 +148,11 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
         <p role="status" className="live-interpretation-status">{t(!supported ? unsupported : phase === 'live' ? speaking ? 'calls.speaking' : 'calls.ambientAutoListening' : phase === 'connecting' ? 'calls.ambientConnecting' : 'calls.ambientReady')}</p>
         {error && <p role="alert" className="text-destructive text-sm">{t(error)}</p>}
         {audioUnavailable && <p role="alert" className="text-xs text-muted-foreground text-center">{t('calls.ambientAudioUnavailable')}</p>}
-        <div className="flex items-center gap-2">
+        <div className="grid w-full min-w-0 grid-cols-[48px_minmax(0,1fr)] items-center gap-2">
         <Button variant="outline" size="icon" className="size-12 shrink-0" aria-label={t('calls.ambientAudio')} aria-pressed={audioEnabled} disabled={audioUnavailable} onClick={() => { const next = !audioEnabled; setAudioEnabled(next); session.current?.setAudioEnabled?.(next) }}>
           {audioEnabled ? <Volume2 size={20}/> : <VolumeX size={20}/>}
         </Button>
-        <Button size="lg" className="live-mic-button w-full whitespace-normal" variant={active ? 'destructive' : 'default'} disabled={(!supported && !active) || Boolean(picker)} onClick={active ? stop : start}>
+        <Button size="lg" className="live-mic-button w-full min-w-0 shrink whitespace-normal px-3 text-center" variant={active ? 'destructive' : 'default'} disabled={(!supported && !active) || Boolean(picker)} onClick={active ? stop : start}>
           {active ? <Square size={18}/> : <Mic size={20}/>}
           {t(phase === 'connecting' ? 'common.cancel' : active ? 'calls.ambientStop' : 'calls.ambientAutoStart')}
         </Button>
