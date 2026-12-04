@@ -51,6 +51,9 @@ export function startAmbientLive(options: {
   let enabled = options.audio === true
   let playbackUntil = 0
   let speaking = false
+  let echoCancellation = false
+  let congestedSince: number | undefined
+  let audioFailed = false
   let player: AudioWorkletNode | undefined
   let sequence = 0
   let activeDirection: string | undefined
@@ -78,13 +81,13 @@ export function startAmbientLive(options: {
     player?.port.postMessage({ type: 'end', sequence })
   }
   const play = (direction: string, data: string) => {
-    if (!enabled || !player) return
+    if (!enabled || !player || audioFailed) return
     const pcm = decodeTranslatedPCM(data)
     if (!pcm) return
     if (!activeDirection) { activeDirection = direction; activeEnded = false }
     if (activeDirection === direction && !activeEnded) { emitPCM(pcm); return }
     // Never interleave PCM from the two provider sockets on a single audio clock.
-    if (waitingBytes + pcm.byteLength > translatedSampleRate * 2 * 15 || waiting.length >= 1024) { fail(); return }
+    if (waitingBytes + pcm.byteLength > translatedSampleRate * 2 * 15 || waiting.length >= 1024) { cancelPlayback(); return }
     waiting.push({ direction, pcm })
     waitingBytes += pcm.byteLength
   }
@@ -106,7 +109,7 @@ export function startAmbientLive(options: {
     }
     return true
   }
-  const stop = () => {
+  const stop = (reason?: string) => {
     if (disposed) return
     disposed = true
     cancelPlayback()
@@ -117,10 +120,10 @@ export function startAmbientLive(options: {
     sourceNode?.disconnect()
     silent?.disconnect()
     stream?.getTracks().forEach(track => track.stop())
-    if (socket && socket.readyState < WebSocket.CLOSING) socket.close()
+    if (socket && socket.readyState < WebSocket.CLOSING) socket.close(reason ? 4000 : 1000, reason && /^[a-z_]{1,48}$/.test(reason) ? reason : reason ? 'client_error' : 'user_stop')
     void audio?.close().catch(() => {})
   }
-  const fail = (code?: string) => { if (!disposed) { stop(); options.onError(code) } }
+  const fail = (code?: string) => { if (!disposed) { stop(code ?? 'client_error'); options.onError(code) } }
   timer = setTimeout(() => fail(), 35000)
   // Enter the audio context while the click still has transient user activation (iOS PWA).
   void (async () => {
@@ -134,6 +137,9 @@ export function startAmbientLive(options: {
       const acquired = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false })
       if (disposed) { acquired.getTracks().forEach(track => track.stop()); return }
       stream = acquired
+      // Like in-call audio, keep capturing while the OS/browser AEC is enabled.
+      // If AEC cannot be confirmed, retain the conservative half-duplex fallback.
+      echoCancellation = acquired.getAudioTracks?.()[0]?.getSettings?.().echoCancellation === true
       await audio.audioWorklet.addModule('/call-audio-processor.js')
       if (disposed) return
       if (options.audio) {
@@ -142,14 +148,18 @@ export function startAmbientLive(options: {
         player = new AudioWorkletNode(audio, 'ambient-interpretation-playback', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] })
         player.port.onmessage = ({ data }: MessageEvent<{ type: string; sequence?: number }>) => {
           if (disposed) return
-          if (data.type === 'overflow') { fail(); return }
+          if (data.type === 'overflow') { cancelPlayback(); return }
           if (data.type === 'idle' && data.sequence === sequence) {
             if (advancePlayback()) return
             playbackUntil = (audio?.currentTime ?? 0) + 0.2
             setSpeaking(false)
           }
         }
-        player.onprocessorerror = () => fail()
+        player.onprocessorerror = () => {
+          audioFailed = true
+          cancelPlayback()
+          options.onAudioUnavailable?.()
+        }
         player.connect(audio.destination)
       }
       const response = await options.request('/api/calls/interpretation/session', {
@@ -184,10 +194,17 @@ export function startAmbientLive(options: {
             silent.gain.value = 0
             capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
               if (socket?.readyState === WebSocket.OPEN) {
-                if (socket.bufferedAmount > 64000) { fail('network_disconnected'); return }
-                // Send silence during speaker playback (including the acoustic tail),
-                // preserving stream keepalive and preventing the AI hearing itself.
-                socket.send(audio && (speaking || audio.currentTime < playbackUntil) ? new ArrayBuffer(data.byteLength) : data)
+                if (socket.bufferedAmount > 64000) {
+                  congestedSince ??= performance.now()
+                  // Never accumulate stale microphone frames. A transient stall
+                  // is not a fatal error; reconnect only on persistent congestion.
+                  if (performance.now() - congestedSince > 8000) fail('network_disconnected')
+                  return
+                }
+                congestedSince = undefined
+                // AEC-enabled devices can keep listening to the next sentence.
+                // Without AEC, gate output to avoid feeding our speaker into AI.
+                socket.send(!echoCancellation && audio && (speaking || audio.currentTime < playbackUntil) ? new ArrayBuffer(data.byteLength) : data)
               }
             }
             sourceNode.connect(capture)
@@ -218,12 +235,12 @@ export function startAmbientLive(options: {
           if (!options.speakerAware && (message.type === 'boundary' || (typeof message.text === 'string' && message.text.length <= 4000))) options.onFragment({ type: message.type as LiveFragment['type'], text: message.text, finished: message.finished === true, source, target })
         } catch { fail() }
       }
-      stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => fail(), { once: true }))
+      stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => fail('microphone_ended'), { once: true }))
     } catch (error) {
       // Defer synchronous setup failures until the caller has installed its session handle.
       const name = (error as { name?: string } | null)?.name
       queueMicrotask(() => fail(['NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError'].includes(name ?? '') ? 'microphone_permission' : undefined))
     }
   })()
-  return { stop, setAudioEnabled(value) { if (disposed) return; enabled = options.audio === true && value; if (!enabled) cancelPlayback() } }
+  return { stop: () => stop(), setAudioEnabled(value) { if (disposed) return; enabled = options.audio === true && value; if (!enabled) cancelPlayback() } }
 }
