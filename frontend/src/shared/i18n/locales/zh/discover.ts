@@ -77,5 +77,7 @@ export default {
   "discover.joining": "正在加入…",
   "discover.joinFailed": "无法加入社区，请重试。",
   "discover.invalidLocation": "坐标无效。",
-  "discover.findPeopleNearby": "查找附近的人"
+  "discover.findPeopleNearby": "查找附近的人",
+  "discover.checkoutQueuedOffline": "请求已在离线时保存。联网后再次点击结算，将使用相同的请求密钥重试。",
+  "discover.checkoutPendingCount": "有 {v1} 个结算请求尚待确认。请查看订单，或联网后使用相同购物车重试。"
 } as const

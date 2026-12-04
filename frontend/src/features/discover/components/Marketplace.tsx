@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import { ClipboardList, Info, PackageSearch, Plus, PlusCircle, ShoppingBag, ShoppingCart } from 'lucide-react'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { cn } from '../../../shared/lib/utils'
-import { acknowledgeCheckout, checkoutIntentFor } from '../utils/checkoutIntent'
+import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, UnconfirmedCheckoutError } from '../utils/checkoutIntent'
+import { DurableMutationError, MutationNotOnlineError } from '../../../shared/lib/persistentMutationQueue'
+import { createMutationEngine } from '../../../shared/lib/mutationEngine'
 import { SearchField } from '../../../shared/ui/search-field'
 
 type Product = {
@@ -36,6 +38,34 @@ const rowCls = 'flex items-center justify-between gap-4 border-t border-border p
 const avatarCls = 'grid size-5.5 flex-none place-items-center rounded-full bg-(image:--soco-gradient) text-ui-caption font-bold not-italic text-white'
 const stepCls = 'size-9 cursor-pointer rounded-full border-0 bg-white text-ui-section text-primary'
 const primaryCls = 'min-h-control-touch w-full cursor-pointer rounded-ui-md border-0 bg-primary px-4.5 font-semibold text-white hover:bg-primary/90'
+type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+function availableStorage(value: () => Storage): StoragePort | null {
+  try {
+    const storage = value()
+    const key = 'chatnet:mutation:probe'
+    storage.setItem(key, 'ok')
+    storage.removeItem(key)
+    return storage
+  } catch { return null }
+}
+
+function checkoutStores(): { intentStore: StoragePort; journalStore: StoragePort } {
+  if (typeof window === 'undefined') throw new DurableMutationError('Browser storage is unavailable')
+  const local = availableStorage(() => window.localStorage)
+  const session = availableStorage(() => window.sessionStorage)
+  if (!local && !session) throw new DurableMutationError('Cannot securely persist a checkout before sending')
+  return { intentStore: session ?? local!, journalStore: local ?? session! }
+}
+
+async function withCheckoutLock<T>(accountId: number, sellerId: number, task: () => Promise<T>): Promise<T> {
+  // Serialize creation and submission across tabs where Web Locks is supported.
+  // Other browsers retain the safe same-key journal, without an atomic cross-tab guarantee.
+  if (typeof navigator !== 'undefined' && navigator.locks?.request)
+    return navigator.locks.request(`chatnet:checkout:${accountId}:${sellerId}`, task)
+  return task()
+}
+
 const chipCls = (active: boolean) => cn('min-h-control-sm flex-none cursor-pointer rounded-full border px-3.5 text-ui-label font-semibold', active ? 'border-primary bg-secondary text-primary' : 'border-border bg-card text-foreground')
 
 async function callApi<T>(request: Props['request'], path: string, init: RequestInit = {}): Promise<T> {
@@ -61,7 +91,6 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   const readRevision = useRef(0)
   const mutationFlight = useRef<{ version: number } | null>(null)
   const retryFlight = useRef<{ version: number } | null>(null)
-  const checkoutFallbackStorage = useRef(new Map<string, string>())
   const [view, setView] = useState<'products' | 'cart' | 'orders' | 'sell'>('products')
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<CartItem[]>([])
@@ -71,6 +100,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   const [refreshing, setRefreshing] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [pendingCheckoutCount, setPendingCheckoutCount] = useState(0)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [title, setTitle] = useState('')
@@ -115,6 +145,21 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
     void refresh(++requestRevision.current)
     return () => { ++requestRevision.current }
   }, [refresh])
+
+  useEffect(() => {
+    let active = true
+    // Never send during hydration. Only inspect the durable, account-scoped
+    // journal so the user sees pending/unconfirmed checkouts after reload.
+    queueMicrotask(() => {
+      if (!active) return
+      try {
+        const { journalStore } = checkoutStores()
+        const engine = createMutationEngine({ accountId: userId, storage: journalStore })
+        setPendingCheckoutCount(engine.listPending().length)
+      } catch { /* Storage errors remain fail-closed at submit time. */ }
+    })
+    return () => { active = false }
+  }, [userId])
 
   function retryRead() {
     if (retryFlight.current) return
@@ -182,37 +227,46 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
     })
   }
   function checkout(sellerId: number) {
-    void execute(async (isCurrent) => {
-      // Keep the same operation key after a timeout/lost ACK, including a page
-      // reload in the same tab. Never automatically retry on mount.
-      let storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-      try {
-        if (typeof window === 'undefined') throw new Error('No browser storage')
-        storage = window.sessionStorage
-        void storage.getItem('chatnet.checkout-intent.v1:probe')
-      } catch {
-        const entries = checkoutFallbackStorage.current
-        storage = {
-          getItem: key => entries.get(key) ?? null,
-          setItem: (key, value) => { entries.set(key, value) },
-          removeItem: key => { entries.delete(key) },
-        }
-      }
+    void execute(async (isCurrent) => withCheckoutLock(userId, sellerId, async () => {
+      const { intentStore, journalStore } = checkoutStores()
+      const engine = createMutationEngine({
+        accountId: userId, storage: journalStore, isCurrent,
+        onChange: items => { if (isCurrent()) setPendingCheckoutCount(items.length) },
+        isOnline: () => typeof navigator === 'undefined' || navigator.onLine !== false,
+      })
+      const signature = checkoutCartSignature(sellerId, cart)
+      const pending = engine.listPending().filter(item => item.sellerId === sellerId)
+      if (pending.length > 1) throw new DurableMutationError('Multiple outstanding checkout operations require review')
+      // Recover the exact same key after a full browser restart, even if the
+      // former tab's sessionStorage has been cleared.
+      if (pending[0] && pending[0].fingerprint !== signature)
+        throw new UnconfirmedCheckoutError()
       const intent = checkoutIntentFor(userId, sellerId, cart, {
-        storage,
-        createKey: () => crypto.randomUUID().replaceAll('-', ''),
+        storage: intentStore,
+        createKey: () => pending[0]?.idempotencyKey ?? crypto.randomUUID().replaceAll('-', ''),
       })
-      const order = await api<{ id: number }>('/api/marketplace/orders', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sellerId, idempotencyKey: intent.key }),
-      })
-      // A successful backend ACK confirms the order; an uncertain failure
-      // intentionally retains the key for an explicit same-cart retry.
-      acknowledgeCheckout(intent, storage)
+      if (pending[0] && intent.key !== pending[0].idempotencyKey)
+        throw new DurableMutationError('Conflicting stored checkout keys need reconciliation')
+      engine.queueCheckout(sellerId, intent.key, intent.signature)
+      let order: { id: number }
+      try {
+        order = await engine.submitCheckoutExplicitly(intent.key, row => api<{ id: number }>('/api/marketplace/orders', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sellerId: row.sellerId, idempotencyKey: row.idempotencyKey }),
+        }))
+      } catch (error) {
+        if (error instanceof MutationNotOnlineError) {
+          throw new Error(trUi('discover.checkoutQueuedOffline'))
+        }
+        throw error
+      }
+      // Clear the temporary session key only after the server has confirmed
+      // and the durable journal has removed its pending record.
+      acknowledgeCheckout(intent, intentStore)
       if (!isCurrent()) return
       setView('orders')
       setMessage('Đã lưu yêu cầu #' + order.id + ' để kiểm thử. Chưa thu tiền, giữ hàng hoặc gửi đơn cho người bán.')
-    })
+    }))
   }
   function createDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -288,6 +342,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
         {loading && <p role="status" aria-busy="true" className={noticeCls + ' bg-secondary text-primary'}>Đang tải dữ liệu chợ…</p>}
         {refreshing && <p role="status" aria-live="polite" aria-busy="true" className={noticeCls + ' bg-secondary text-primary'}>Đang cập nhật dữ liệu chợ…</p>}
         {busy && <p role="status" aria-live="polite" aria-busy="true" className={noticeCls + ' bg-secondary text-primary'}>Đang xử lý yêu cầu…</p>}
+        {pendingCheckoutCount > 0 && <p role="status" aria-live="polite" className={noticeCls + ' border border-amber-200 bg-amber-50 text-amber-900'}>{trUi('discover.checkoutPendingCount', { v1: String(pendingCheckoutCount) })}</p>}
         {error && <p role="alert" className={noticeCls + ' flex flex-wrap items-center gap-2 bg-red-50 text-red-800'}>{error} <button onClick={retryRead} type="button" disabled={busy} className="min-h-control-sm cursor-pointer rounded-full border border-red-300 bg-white px-3.5 font-semibold text-red-800">Thử tải dữ liệu</button></p>}
         {message && <p role="status" className={noticeCls + ' bg-green-50 text-green-800'}>{message}</p>}
 

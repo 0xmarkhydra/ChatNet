@@ -77,5 +77,7 @@ export default {
   "discover.joining": "가입 중…",
   "discover.joinFailed": "커뮤니티에 가입할 수 없습니다. 다시 시도하세요.",
   "discover.invalidLocation": "잘못된 좌표입니다.",
-  "discover.findPeopleNearby": "주변 사람 찾기"
+  "discover.findPeopleNearby": "주변 사람 찾기",
+  "discover.checkoutQueuedOffline": "오프라인 상태에서 요청을 저장했습니다. 다시 연결한 뒤 결제를 누르면 같은 요청 키로 재시도합니다.",
+  "discover.checkoutPendingCount": "확인 대기 중인 주문 요청이 {v1}건 있습니다. 주문을 확인하거나 연결 후 같은 장바구니로 다시 시도하세요."
 } as const
