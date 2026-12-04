@@ -80,6 +80,7 @@ export default {
   "feed.postVideo": "Post video",
   "feed.justNow": "Just now",
   "feed.justPosted": "Just posted",
+  "feed.liveBadge": "LIVE",
   "feed.reposted": "Reposted",
   "feed.quoted": "Quoted",
   "feed.likesCount": "{count} likes",

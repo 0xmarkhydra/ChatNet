@@ -80,6 +80,7 @@ export default {
   "feed.postVideo": "게시물 동영상",
   "feed.justNow": "방금",
   "feed.justPosted": "방금 게시됨",
+  "feed.liveBadge": "LIVE",
   "feed.reposted": "재게시함",
   "feed.quoted": "인용함",
   "feed.likesCount": "좋아요 {count}개",

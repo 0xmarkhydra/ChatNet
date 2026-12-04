@@ -80,6 +80,7 @@ export default {
   "feed.postVideo": "帖子视频",
   "feed.justNow": "刚刚",
   "feed.justPosted": "刚发布",
+  "feed.liveBadge": "LIVE",
   "feed.reposted": "已转发",
   "feed.quoted": "已引用",
   "feed.likesCount": "{count} 次点赞",
