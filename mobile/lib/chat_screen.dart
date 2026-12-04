@@ -2942,6 +2942,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     child: Text(
       unread == 0
           ? '•'
+          : railBadge && unread > 99
+          ? '99+'
           : compact && unread > 999
           ? '999+'
           : '$unread',
@@ -4550,6 +4552,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                       unread,
                                                       muted,
                                                       railBadge: true,
+                                                      key: compactRail
+                                                          ? ValueKey(
+                                                              'rail-unread-${room['id']}',
+                                                            )
+                                                          : null,
                                                     ),
                                                   ),
                                                 ),
@@ -4702,22 +4709,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                           TextOverflow.ellipsis,
                                                     ),
                                                   ),
-                                                  if (showBadge) ...[
-                                                    const SizedBox(width: 6),
-                                                    _inboxBadge(
-                                                      unread,
-                                                      muted,
-                                                      key: ValueKey(
-                                                        'rail-unread-${room['id']}',
-                                                      ),
-                                                    ),
-                                                  ],
                                                 ],
                                               ),
                                             ],
                                           ),
                                         ),
                                       ),
+                                      if (showBadge) ...[
+                                        const SizedBox(width: 6),
+                                        _inboxBadge(
+                                          unread,
+                                          muted,
+                                          key: compactRail
+                                              ? null
+                                              : ValueKey(
+                                                  'rail-unread-${room['id']}',
+                                                ),
+                                        ),
+                                      ],
                                     ],
                                   ),
                                 ),
@@ -4940,45 +4949,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                     ).textTheme.bodySmall,
                                                   ),
                                                 ),
-                                                if (unread > 0 ||
-                                                    room['manualUnread'] ==
-                                                        true)
-                                                  Container(
-                                                    constraints:
-                                                        const BoxConstraints(
-                                                          minWidth: 20,
-                                                          minHeight: 20,
-                                                        ),
-                                                    padding:
-                                                        const EdgeInsets.symmetric(
-                                                          horizontal: 6,
-                                                        ),
-                                                    decoration:
-                                                        const BoxDecoration(
-                                                          gradient:
-                                                              socoGradient,
-                                                          shape:
-                                                              BoxShape.circle,
-                                                        ),
-                                                    alignment: Alignment.center,
-                                                    child: Text(
-                                                      unread > 99
-                                                          ? '99+'
-                                                          : '$unread',
-                                                      style: const TextStyle(
-                                                        color: Colors.white,
-                                                        fontSize: 10,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                      ),
-                                                    ),
-                                                  ),
                                               ],
                                             ),
                                           ],
                                         ),
                                       ),
                                     ),
+                                    if (unread > 0 ||
+                                        room['manualUnread'] == true) ...[
+                                      const SizedBox(width: 6),
+                                      _inboxBadge(
+                                        unread,
+                                        room['muted'] == true,
+                                      ),
+                                    ],
                                   ],
                                 ),
                               ),
