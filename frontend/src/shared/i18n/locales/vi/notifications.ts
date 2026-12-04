@@ -140,5 +140,13 @@ export default {
   "notifications.repostedPost": "Bài viết được đăng lại",
   "notifications.quotedPost": "Bài viết được trích dẫn",
   "notifications.posterProfile": "Xem hồ sơ người đăng",
-  "notifications.readMessageHint": "Mở và đọc tin nhắn để cập nhật trạng thái chưa đọc."
+  "notifications.readMessageHint": "Mở và đọc tin nhắn để cập nhật trạng thái chưa đọc.",
+  "notifications.reactionSubtitle": "đã bày tỏ cảm xúc về bài viết của bạn",
+  "notifications.commentSubtitle": "đã bình luận bài viết của bạn",
+  "notifications.replySubtitle": "đã trả lời bình luận của bạn",
+  "notifications.groupActivitySubtitle": "đã tạo hoạt động trong nhóm",
+  "notifications.groupVoteSubtitle": "đã tham gia bình chọn trong nhóm",
+  "notifications.relatedCount": "{count} thông báo liên quan",
+  "notifications.markUnread": "Đánh dấu chưa đọc",
+  "notifications.hideItem": "Ẩn thông báo",
 } as const

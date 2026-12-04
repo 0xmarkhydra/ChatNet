@@ -1,9 +1,12 @@
 package main
 
 import (
+	"chatnet/internal/onesignalx"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -254,18 +257,27 @@ func (s *server) createGroupActivity(w http.ResponseWriter, r *http.Request) {
         (conversation_id,creator_id,kind,title,body,options,scheduled_at,pinned_at,pinned_by)
         VALUES($1,$2,$3,$4,$5,$6,$7,
           CASE WHEN $8::boolean THEN NOW() ELSE NULL END,
-          CASE WHEN $8::boolean THEN $2 ELSE NULL END) RETURNING id`,
+          CASE WHEN $8::boolean THEN $2::bigint ELSE NULL END) RETURNING id`,
 		id, claims.UserID, body.Kind, body.Title, body.Body, options, body.ScheduledAt, body.Pin).Scan(&activityID)
 	if err == nil {
 		_, err = tx.Exec(r.Context(), `INSERT INTO group_activity_events
             (conversation_id,activity_id,actor_id,kind) VALUES ($1,$2,$3,'created')`,
 			id, activityID, claims.UserID)
 	}
-	if err != nil || tx.Commit(r.Context()) != nil {
+	var recipients []int64
+	if err == nil {
+		recipients, err = insertGroupActivityNotifications(r.Context(), tx, id, activityID, claims.UserID, "group_activity")
+	}
+	if err == nil {
+		err = tx.Commit(r.Context())
+	}
+	if err != nil {
+		log.Printf("create group activity failed: %v", err)
 		httpx.Error(w, 500, "cannot create activity")
 		return
 	}
 	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), id), realtimeEvent{Type: "group.activity", ConversationID: id})
+	s.notifyGroupActivity(r.Context(), recipients, id, activityID)
 	httpx.JSON(w, 201, map[string]any{"activityId": activityID})
 }
 
@@ -399,10 +411,71 @@ func (s *server) voteGroupActivity(w http.ResponseWriter, r *http.Request) {
             (conversation_id,activity_id,actor_id,kind) VALUES ($1,$2,$3,$4)`,
 			conversationID, activityID, claims.UserID, eventKind)
 	}
-	if err != nil || tx.Commit(r.Context()) != nil {
+	var recipients []int64
+	if err == nil && previousErr != nil {
+		recipients, err = insertGroupActivityNotifications(r.Context(), tx, conversationID, activityID, claims.UserID, "group_vote")
+	}
+	if err == nil {
+		err = tx.Commit(r.Context())
+	}
+	if err != nil {
+		log.Printf("vote group activity failed: %v", err)
 		httpx.Error(w, 500, "cannot vote")
 		return
 	}
 	s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), conversationID), realtimeEvent{Type: "group.activity", ConversationID: conversationID})
+	s.notifyGroupActivity(r.Context(), recipients, conversationID, activityID)
 	httpx.JSON(w, 200, map[string]any{"changed": true})
+}
+
+// Persist notifications only for current, unblocked group members. A vote alerts the activity creator once per voter.
+func insertGroupActivityNotifications(ctx context.Context, tx pgx.Tx, conversationID, activityID, actorID int64, kind string) ([]int64, error) {
+	rows, err := tx.Query(ctx, `INSERT INTO activity_notifications(user_id,actor_id,kind,conversation_id,activity_id,event_id)
+  SELECT cm.user_id,$3::bigint,$4::text,$1::bigint,$2::bigint,$2::bigint FROM conversation_members cm
+  JOIN group_activities a ON a.id=$2 AND a.conversation_id=cm.conversation_id
+  WHERE cm.conversation_id=$1 AND cm.user_id<>$3
+    AND ($4='group_activity' OR cm.user_id=a.creator_id)
+    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=cm.user_id AND b.blocked_id=$3) OR (b.blocker_id=$3 AND b.blocked_id=cm.user_id)
+      OR (b.blocker_id=cm.user_id AND b.blocked_id=a.creator_id) OR (b.blocker_id=a.creator_id AND b.blocked_id=cm.user_id))
+  ON CONFLICT(user_id,actor_id,kind,event_id) DO NOTHING RETURNING user_id`, conversationID, activityID, actorID, kind)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+func (s *server) notifyGroupActivity(ctx context.Context, recipients []int64, conversationID, activityID int64) {
+	if len(recipients) == 0 {
+		return
+	}
+	s.publishConversationEvent(ctx, recipients, realtimeEvent{Type: "feed.notification.updated"})
+	if s.push == nil || !s.push.Configured() {
+		return
+	}
+	rows, err := s.db.Query(ctx, `SELECT cm.user_id FROM conversation_members cm LEFT JOIN group_notification_preferences p ON p.conversation_id=cm.conversation_id AND p.user_id=cm.user_id
+  WHERE cm.conversation_id=$1 AND cm.user_id=ANY($2::bigint[]) AND COALESCE(p.message_notifications,TRUE) AND NOT COALESCE(p.muted_until>NOW(),FALSE)`, conversationID, recipients)
+	if err != nil {
+		return
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if rows.Scan(&id) == nil {
+			ids = append(ids, id)
+		}
+	}
+	if rows.Err() != nil {
+		return
+	}
+	s.sendPushAsync(ids, onesignalx.Notification{Title: "ChatNet", Body: "Bạn có hoạt động mới trong nhóm.", URL: fmt.Sprintf("https://chat.codelocal.cloud/?tab=chat&conversation=%d", conversationID), Data: map[string]any{"type": "group.activity", "conversationId": conversationID, "activityId": activityID}})
 }
