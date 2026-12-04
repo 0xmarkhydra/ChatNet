@@ -14,7 +14,8 @@ it('shows LIVE for recent public posts in both layouts, expires without a refres
   const root = createRoot(host)
   const post = {
     id: 1, author: 'alice', content: 'Hello', visibility: 'public',
-    createdAt: '2026-12-04T08:59:00Z', likes: 0, liked: false, comments: [],
+    createdAt: '2026-12-04T08:59:00Z', cameraCapturedAt: '2026-12-04T08:58:45Z', photoSource: 'camera',
+    attachments: [{ kind: 'image', storageRef: 'feed/1/photo.jpg', name: 'photo.jpg', contentType: 'image/jpeg', sizeBytes: 100 }], likes: 0, liked: false, comments: [],
   } as Post
   const noop = vi.fn()
   const render = (value: Post, layout: 'classic' | 'thread' = 'classic', locale: 'vi' | 'en' | 'zh' | 'ja' | 'ko' = 'vi') =>
@@ -39,13 +40,21 @@ it('shows LIVE for recent public posts in both layouts, expires without a refres
     act(() => vi.advanceTimersByTime(1))
     expect(badge()).toBeNull()
 
-    const recent = { ...post, createdAt: new Date().toISOString() }
+    const recent = { ...post, createdAt: new Date().toISOString(), cameraCapturedAt: new Date().toISOString() }
     render(recent)
     expect(badge()).not.toBeNull()
     for (const visibility of ['friends', 'private', undefined] as const) {
       render({ ...recent, visibility })
       expect(badge()).toBeNull()
     }
+    render({ ...recent, photoSource: 'library' })
+    expect(badge()).toBeNull()
+    render({ ...recent, photoSource: undefined })
+    expect(badge()).toBeNull()
+    render({ ...recent, cameraCapturedAt: '2026-12-04T08:00:00Z' })
+    expect(badge()).toBeNull()
+    render({ ...recent, attachments: [] })
+    expect(badge()).toBeNull()
     render({ ...recent, communityId: 42 })
     expect(badge()).toBeNull()
     for (const createdAt of ['invalid', '2026-12-04T08:00:00Z', '2026-12-04T10:00:00Z']) {

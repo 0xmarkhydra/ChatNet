@@ -10,7 +10,7 @@ import type { MediaAttachment } from '../../../shared/utils/media'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
-function ComposerHarness() {
+function ComposerHarness({ cameraFirst = false }: { cameraFirst?: boolean }) {
   const [postText, setPostText] = useState('')
   const [postBackground, setPostBackground] = useState('')
   const [postAttachments, setPostAttachments] = useState<MediaAttachment[]>([])
@@ -21,7 +21,7 @@ function ComposerHarness() {
   const postComposerRef = useRef<HTMLTextAreaElement>(null)
   const feedAlbumInputRef = useRef<HTMLInputElement>(null)
 
-  return <PostComposer name="viewer" createPost={vi.fn()} postComposerRef={postComposerRef}
+  return <PostComposer cameraFirst={cameraFirst} name="viewer" createPost={vi.fn()} postComposerRef={postComposerRef}
     postBackground={postBackground} setPostBackground={setPostBackground} pendingPost={null}
     postText={postText} setPostText={setPostText} taggableFriends={[]}
     taggedFriends={taggedFriends} setTaggedFriends={setTaggedFriends} feelingId={feelingId}
@@ -47,6 +47,30 @@ afterEach(() => {
   root = undefined
   host?.remove()
   host = undefined
+})
+
+it('keeps desktop Newsfeed in the text composer without opening camera', () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  try {
+    mount(<ComposerHarness cameraFirst />)
+    expect(host?.querySelector('textarea')).not.toBeNull()
+    expect(host?.querySelector('[data-slot="newsfeed-camera"]')).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  }
+})
+
+it('opens the camera first on touch-first mobile Newsfeed', () => {
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+  try {
+    mount(<ComposerHarness cameraFirst />)
+    expect(host?.querySelector('[data-slot="newsfeed-camera"]')).not.toBeNull()
+    expect(host?.querySelector('textarea')).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  }
 })
 
 it('does not show public location disclosure in composer', () => {

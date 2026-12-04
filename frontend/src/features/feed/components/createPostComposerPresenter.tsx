@@ -29,6 +29,7 @@ export function createPostComposerPresenter({
       taggableFriends={friends.filter(friend =>
         friend.status === 'accepted' && !friend.blockedByMe && !friend.blockedByOther)}
       popup={profileComposerOpen || feedComposerOpen}
+      cameraFirst={feedComposerOpen && !profileComposerOpen}
       displayName={profileDisplayName || sessionDisplayName || props.name}
       cancelUpload={cancelUpload}
     />

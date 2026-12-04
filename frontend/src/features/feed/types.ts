@@ -30,6 +30,8 @@ export type Post = {
   communityId?: number
   communityName?: string
   publishLocation?: PublishLocation
+  photoSource?: 'camera' | 'library'
+  cameraCapturedAt?: string
   id: number
   author: string
   authorDisplayName?: string

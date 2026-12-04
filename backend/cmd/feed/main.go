@@ -49,6 +49,8 @@ type post struct {
 	CommunityName     string              `json:"communityName,omitempty"`
 	CommentCount      *int                `json:"commentCount,omitempty"`
 	PublishLocation   *postLocation       `json:"publishLocation,omitempty"`
+	PhotoSource       string              `json:"photoSource,omitempty"`
+	CameraCapturedAt  *time.Time          `json:"cameraCapturedAt,omitempty"`
 	Visibility        string              `json:"visibility"`
 	Background        string              `json:"background"`
 	Saved             bool                `json:"saved"`
@@ -71,7 +73,7 @@ type post struct {
 }
 
 type story struct {
-	Music *storyMusic `json:"music,omitempty"`
+	Music             *storyMusic        `json:"music,omitempty"`
 	ID                int64              `json:"id"`
 	Author            string             `json:"author"`
 	AuthorDisplayName string             `json:"authorDisplayName,omitempty"`
@@ -227,7 +229,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
-		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names
+		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at
 		FROM posts p JOIN users u ON u.id=p.user_id
 		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[$8::text] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
 		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
@@ -254,7 +256,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var p post
 		var originalID int64
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics) != nil {
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt) != nil {
 			continue
 		}
 		entries = append(entries, feedRow{post: p, originalID: originalID})
@@ -354,14 +356,16 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Topics          []string                 `json:"topics"`
-		Topic           string                   `json:"topic"`
-		CommunityID     *int64                   `json:"communityId"`
-		Content         string                   `json:"content"`
-		Visibility      string                   `json:"visibility"`
-		Background      string                   `json:"background"`
-		Attachments     []mediax.AttachmentInput `json:"attachments"`
-		PublishLocation *postLocation            `json:"publishLocation"`
+		Topics           []string                 `json:"topics"`
+		Topic            string                   `json:"topic"`
+		CommunityID      *int64                   `json:"communityId"`
+		Content          string                   `json:"content"`
+		Visibility       string                   `json:"visibility"`
+		Background       string                   `json:"background"`
+		Attachments      []mediax.AttachmentInput `json:"attachments"`
+		PublishLocation  *postLocation            `json:"publishLocation"`
+		PhotoSource      string                   `json:"photoSource"`
+		CameraCapturedAt *time.Time               `json:"cameraCapturedAt"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
@@ -398,12 +402,18 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		}
 		body.Visibility = "private"
 	}
-	if body.Visibility == "public" {
-		if !validPostLocation(body.PublishLocation, time.Now()) {
+	if body.PhotoSource != "" && body.PhotoSource != "camera" && body.PhotoSource != "library" {
+		httpx.Error(w, 400, "invalid photo source")
+		return
+	}
+	now := time.Now()
+	if body.Visibility == "public" || body.PhotoSource != "" {
+		if !validPostLocation(body.PublishLocation, now) {
 			httpx.Error(w, http.StatusBadRequest, publicLocationRequired)
 			return
 		}
-	} else {
+	}
+	if body.Visibility != "public" {
 		body.PublishLocation = nil
 	}
 	if utf8.RuneCountInString(body.Content) > 5000 {
@@ -421,6 +431,11 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	photoSource, capturedAt, validPhoto := normalizePhotoSource(body.PhotoSource, body.CameraCapturedAt, attachments, now)
+	if !validPhoto {
+		httpx.Error(w, 400, "photo source requires an image attachment")
 		return
 	}
 	if body.Content == "" && len(attachments) == 0 {
@@ -452,11 +467,12 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	p.Background = body.Background
 	p.PublishLocation = body.PublishLocation
 	p.Attachments = attachments
+	p.PhotoSource, p.CameraCapturedAt = photoSource, capturedAt
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO posts(user_id,content,visibility,background,publish_location,community_id,topic_name,topic_key,topic_names,topic_keys)
-		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+		INSERT INTO posts(user_id,content,visibility,background,publish_location,community_id,topic_name,topic_key,topic_names,topic_keys,photo_source,camera_captured_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		RETURNING id,content,likes_count,created_at,updated_at`,
-		claims.UserID, body.Content, body.Visibility, body.Background, body.PublishLocation, body.CommunityID, topicName, topicKey, topicNames, topicKeys,
+		claims.UserID, body.Content, body.Visibility, body.Background, body.PublishLocation, body.CommunityID, topicName, topicKey, topicNames, topicKeys, photoSource, capturedAt,
 	).Scan(&p.ID, &p.Content, &p.Likes, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create post")
@@ -562,9 +578,9 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 			URL string `json:"url"`
 			ID  int64  `json:"id"`
 		} `json:"attachment"`
-		Text       *string `json:"text"`
-		Background *string `json:"background"`
-		Music *storyMusic `json:"music"`
+		Text       *string     `json:"text"`
+		Background *string     `json:"background"`
+		Music      *storyMusic `json:"music"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024))
 	decoder.DisallowUnknownFields()

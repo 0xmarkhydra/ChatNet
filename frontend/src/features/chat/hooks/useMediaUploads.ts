@@ -267,7 +267,7 @@ export function useMediaUploads({
         );
     }
   }
-  async function addFeedFiles(files: File[]) {
+  async function addFeedFiles(files: File[], capturedAt?: string) {
     if (!files.length || pendingPost || mediaUploading) return;
     const sessionId = session?.sessionId;
     const remaining = Math.max(0, 12 - postAttachments.length);
@@ -285,7 +285,9 @@ export function useMediaUploads({
     try {
       const uploaded = await uploadMediaFiles(selected, "feed");
       if (sessionRef.current?.sessionId !== sessionId) return;
-      setPostAttachments((current) => [...current, ...uploaded].slice(0, 12));
+      const media = capturedAt && uploaded.length === 1 && uploaded[0].kind === 'image'
+        ? [{ ...uploaded[0], feedCameraCapturedAt: capturedAt }] : uploaded;
+      setPostAttachments((current) => [...current, ...media].slice(0, 12));
     } catch (error) {
       if (sessionRef.current?.sessionId === sessionId)
         setNotice(

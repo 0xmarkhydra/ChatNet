@@ -58,6 +58,8 @@ export function submitPost(
     background: string;
     publishLocation?: PublishLocation;
     topics?: string[];
+    photoSource?: Post['photoSource'];
+    cameraCapturedAt?: string;
   },
 ) {
   return request("/api/posts", {
@@ -70,6 +72,8 @@ export function submitPost(
       visibility: input.visibility,
       background: input.background,
       publishLocation: input.publishLocation,
+      photoSource: input.photoSource,
+      cameraCapturedAt: input.cameraCapturedAt,
     }),
   });
 }
