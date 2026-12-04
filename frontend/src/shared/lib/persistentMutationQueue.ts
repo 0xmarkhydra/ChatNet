@@ -37,6 +37,10 @@ type QueueOptions = {
 }
 
 const STORE_PREFIX = 'chatnet:mutation-queue:v1:'
+// Same-document guard spans different instances of the queue and concurrent
+// components for one account. Web Locks at the integration boundary handle
+// inter-tab coordination when the browser supports them.
+const activeSellers = new Set<string>()
 const MAX_ITEMS = 30
 const MAX_BYTES = 32_000
 const validId = (id: unknown): id is number => Number.isSafeInteger(id) && Number(id) > 0
@@ -151,13 +155,16 @@ export function createPersistentMutationQueue(options: QueueOptions) {
       key,
     })) throw new DurableMutationError('No verified pending mutation for this account')
 
-    // Persist uncertainty before any network call; interrupted processes must
-    // never forget a request that may have reached the server.
-    write(read().map(item => item.id === key
-      ? { ...item, state: 'unconfirmed', attempts: item.attempts + 1 }
-      : item))
-    inflight.add(key)
+    const sellerLock = accountId + ':' + row.sellerId
+    if (activeSellers.has(sellerLock)) throw new MutationInFlightError()
+    activeSellers.add(sellerLock)
     try {
+      // Persist uncertainty before any network call; interrupted processes
+      // must never forget a request that might have reached the server.
+      write(read().map(item => item.id === key
+        ? { ...item, state: 'unconfirmed', attempts: item.attempts + 1 }
+        : item))
+      inflight.add(key)
       const response = await request(row)
       if (!validId(response?.id)) throw new DurableMutationError('Server did not confirm an order ID')
       if (!isCurrent()) throw new MutationSessionChangedError()
@@ -170,6 +177,7 @@ export function createPersistentMutationQueue(options: QueueOptions) {
       return response
     } finally {
       inflight.delete(key)
+      activeSellers.delete(sellerLock)
     }
   }
 
