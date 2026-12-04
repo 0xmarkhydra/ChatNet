@@ -39,6 +39,9 @@ it.each([44100, 48000])('preserves continuous PCM across irregular packet arriva
   const actual = split.render(Math.round(rate*0.35))
   expect(actual).toEqual(whole.render(Math.round(rate*0.35)))
   expect(Math.max(...actual.map(Math.abs))).toBeLessThan(0.85)
+  expect(split.player.port.postMessage).not.toHaveBeenCalledWith({type:'idle',sequence:3})
+  split.send({type:'end',sequence:3})
+  split.render(128)
   expect(split.player.port.postMessage).toHaveBeenCalledWith({type:'idle',sequence:3})
 })
 
@@ -52,6 +55,18 @@ it('buffers small fragments, plays short utterances and clears queued audio on m
   h.send({type:'reset',sequence:3})
   expect(h.render(12000).every(v=>v===0)).toBe(true)
   expect(h.player.port.postMessage).not.toHaveBeenCalledWith({type:'idle',sequence:2})
+})
+
+it('re-buffers after a short packet starvation without toggling idle between fragments', () => {
+  const h = harness(48000)
+  h.send({type:'audio',sequence:1,pcm:h.pcm(0,4800)})
+  h.render(11040)
+  expect(h.player.port.postMessage).not.toHaveBeenCalledWith({type:'idle',sequence:1})
+  h.send({type:'audio',sequence:2,pcm:h.pcm(4800,1200)})
+  expect(h.render(4800).every(v=>v===0)).toBe(true)
+  h.send({type:'end',sequence:2})
+  expect(h.render(4800).some(v=>v!==0)).toBe(true)
+  expect(h.player.port.postMessage).toHaveBeenCalledWith({type:'idle',sequence:2})
 })
 
 it('fails explicitly rather than accumulating unbounded audio', () => {

@@ -1,5 +1,6 @@
 import { API } from '@/shared/lib/config'
 import type { CallRequest } from '../lib/calls'
+import { decodeTranslatedPCM, translatedSampleRate } from '../lib/pcmAudio'
 
 export type SpeakerSide = 'self' | 'other' | 'unknown'
 export type CalibrationPhase = 'self' | 'other' | 'checking' | 'ready' | 'uncertain'
@@ -52,22 +53,58 @@ export function startAmbientLive(options: {
   let speaking = false
   let player: AudioWorkletNode | undefined
   let sequence = 0
+  let activeDirection: string | undefined
+  let activeEnded = false
+  const waiting: { direction: string; pcm?: Uint8Array }[] = []
+  let waitingBytes = 0
   const setSpeaking = (value: boolean) => {
     if (speaking !== value) { speaking = value; options.onSpeaking?.(value) }
   }
   const cancelPlayback = () => {
+    waiting.length = 0
+    waitingBytes = 0
+    activeDirection = undefined
+    activeEnded = false
     player?.port.postMessage({ type: 'reset', sequence: ++sequence })
     playbackUntil = audio ? audio.currentTime + 0.2 : 0
     setSpeaking(false)
   }
-  const play = (data: string) => {
-    if (!enabled || !player || data.length > 256 * 1024) return
-    let binary: string
-    try { binary = atob(data) } catch { return }
-    if (!binary.length || binary.length % 2) return
-    const pcm = Uint8Array.from(binary, char => char.charCodeAt(0))
-    player.port.postMessage({ type: 'audio', sequence: ++sequence, pcm: pcm.buffer }, [pcm.buffer])
+  const emitPCM = (pcm: Uint8Array) => {
+    player?.port.postMessage({ type: 'audio', sequence: ++sequence, pcm: pcm.buffer }, [pcm.buffer])
     setSpeaking(true)
+  }
+  const finishDirection = () => {
+    activeEnded = true
+    player?.port.postMessage({ type: 'end', sequence })
+  }
+  const play = (direction: string, data: string) => {
+    if (!enabled || !player) return
+    const pcm = decodeTranslatedPCM(data)
+    if (!pcm) return
+    if (!activeDirection) { activeDirection = direction; activeEnded = false }
+    if (activeDirection === direction && !activeEnded) { emitPCM(pcm); return }
+    // Never interleave PCM from the two provider sockets on a single audio clock.
+    if (waitingBytes + pcm.byteLength > translatedSampleRate * 2 * 15 || waiting.length >= 1024) { fail(); return }
+    waiting.push({ direction, pcm })
+    waitingBytes += pcm.byteLength
+  }
+  const boundary = (direction: string) => {
+    if (activeDirection === direction && !activeEnded) finishDirection()
+    else if (waiting.filter(item => item.direction === direction).at(-1)?.pcm && waiting.length < 1024) waiting.push({ direction })
+  }
+  const advancePlayback = () => {
+    activeDirection = waiting[0]?.direction
+    activeEnded = false
+    if (!activeDirection) return false
+    // Keep packets in their per-direction order up to the next boundary.
+    for (let i = 0; i < waiting.length;) {
+      if (waiting[i].direction !== activeDirection) { i++; continue }
+      const [item] = waiting.splice(i, 1)
+      if (!item.pcm) { finishDirection(); break }
+      waitingBytes -= item.pcm.byteLength
+      emitPCM(item.pcm)
+    }
+    return true
   }
   const stop = () => {
     if (disposed) return
@@ -107,6 +144,7 @@ export function startAmbientLive(options: {
           if (disposed) return
           if (data.type === 'overflow') { fail(); return }
           if (data.type === 'idle' && data.sequence === sequence) {
+            if (advancePlayback()) return
             playbackUntil = (audio?.currentTime ?? 0) + 0.2
             setSpeaking(false)
           }
@@ -141,7 +179,7 @@ export function startAmbientLive(options: {
             ready = true
             clearTimeout(timer)
             sourceNode = audio!.createMediaStreamSource(stream!)
-            capture = new AudioWorkletNode(audio!, 'chatnet-media-translation')
+            capture = new AudioWorkletNode(audio!, 'chatnet-media-translation', { processorOptions: { frameSamples: options.speakerAware ? 1600 : 640 } })
             silent = audio!.createGain()
             silent.gain.value = 0
             capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
@@ -169,9 +207,10 @@ export function startAmbientLive(options: {
           const target = normalize(message.target ?? '')
           if (!((source === options.source && target === options.target) || (source === options.target && target === options.source))) return
           if (message.type === 'audio') {
-            if (options.audio && !options.speakerAware && typeof message.data === 'string') play(message.data)
+            if (options.audio && !options.speakerAware && typeof message.data === 'string') play(target, message.data)
             return
           }
+          if (message.type === 'boundary' && options.audio && !options.speakerAware) boundary(target)
           if (message.type === 'utterance') {
             if (options.speakerAware && typeof message.text === 'string' && message.text.trim() && message.text.length <= 2000 && message.speaker && ['self','other','unknown'].includes(message.speaker)) options.onUtterance?.({ type:'utterance', source, target, text: message.text, speaker: message.speaker })
             return
