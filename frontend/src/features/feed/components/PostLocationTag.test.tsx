@@ -20,7 +20,9 @@ it('distinguishes device location from selected check-in without exposing raw GP
     const gps = host.querySelector<HTMLAnchorElement>('[data-source="gps"]')!
     const chosen = host.querySelector<HTMLAnchorElement>('[data-source="checkin"]')!
     expect(gps.textContent).toContain('Vị trí từ thiết bị')
-    expect(gps.textContent).toContain('Phường Cầu Giấy')
+    expect(gps.classList.contains('w-full')).toBe(true)
+    expect(chosen.classList.contains('w-full')).toBe(true)
+    expect(gps.textContent).toContain('Phường Cầu Giấy, Hà Nội, Việt Nam')
     expect(gps.textContent).toContain('Hà Nội, Việt Nam')
     expect(gps.querySelector('.text-danger')).not.toBeNull()
     expect(gps.href).not.toContain('21.123456')
