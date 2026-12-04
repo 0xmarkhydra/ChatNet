@@ -1,5 +1,6 @@
 import { useUiTranslation, useUiLocale, formatUiRelativeTime } from '@/shared/i18n/locale'
 import PostLocationTag from './PostLocationTag'
+import { PublicPostSnapBadge } from './PublicPostSnapBadge'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
 import { ArrowLeft, ArrowDownUp, ChevronDown, ChevronRight, X } from 'lucide-react'
 import FeedRepostAction from './FeedRepostAction'
@@ -144,11 +145,12 @@ export default function PostCommentsPage({
               <div className={pageMode ? "flex min-w-0 flex-1 flex-col justify-center self-center gap-1" : "post-comments-author-copy flex min-w-0 flex-1 flex-col gap-1"}>
                 <div className="min-w-0 text-base leading-snug [overflow-wrap:anywhere]" data-slot="post-author-line">
                   <button type="button" className="post-comments-author-name inline! whitespace-normal! border-0! bg-transparent! bg-none! p-0! font-semibold! text-base! leading-snug! text-foreground! text-left" onClick={() => onAuthorOpen(post.author)}>{authorName}</button>
-                  <PostExtrasView inline extras={extras} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
+                  <PostExtrasView inline hideLocation extras={extras} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
                   {pageMode && <span className="ml-2 text-sm text-muted-foreground">{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</span>}
+                  <PublicPostSnapBadge post={post} />
                 </div>
                 {!pageMode && <div className="post-comments-meta flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><span>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</span><span>{visibility}</span></div>}
-                {post.visibility === 'public' && post.publishLocation && <PostLocationTag post={post} />}
+                <PostLocationTag post={post} />
               </div>
               <FeedPostActions onEdit={post.repostKind === 'quick' ? undefined : onEditPost} post={post} mine={post.author === username} request={request}
                 onUpdated={onUpdated} onDeleted={onDeleted} onFeedback={onFeedback} />

@@ -170,7 +170,7 @@ func (s *server) editPost(w http.ResponseWriter, r *http.Request) {
 		}
 		location = b.PublishLocation
 	}
-	tag, err := tx.Exec(r.Context(), `UPDATE posts SET content=$1,visibility=$2,background=$3,updated_at=NOW(),publish_location=$6,camera_captured_at=CASE WHEN visibility=$2 THEN camera_captured_at ELSE NULL END WHERE id=$4 AND user_id=$5 AND repost_kind IS DISTINCT FROM 'quick'`, b.Content, b.Visibility, b.Background, id, c.UserID, location)
+	tag, err := tx.Exec(r.Context(), `UPDATE posts SET content=$1,visibility=$2,background=$3,updated_at=NOW(),publish_location=$6 WHERE id=$4 AND user_id=$5 AND repost_kind IS DISTINCT FROM 'quick'`, b.Content, b.Visibility, b.Background, id, c.UserID, location)
 	if err != nil {
 		httpx.Error(w, 500, "cannot update post")
 		return

@@ -25,7 +25,7 @@ func normalizePhotoSource(source string, capturedAt *time.Time, attachments []me
 	if !hasImage {
 		return "", nil, false
 	}
-	if source != "camera" || len(attachments) != 1 || capturedAt == nil || capturedAt.IsZero() || capturedAt.After(now.Add(15*time.Second)) || capturedAt.Before(now.Add(-5*time.Minute)) {
+	if source != "camera" || len(attachments) != 1 || capturedAt == nil || capturedAt.IsZero() || capturedAt.After(now.Add(15*time.Second)) {
 		return "library", nil, true
 	}
 	return "camera", capturedAt, true

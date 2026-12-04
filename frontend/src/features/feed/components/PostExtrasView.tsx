@@ -9,6 +9,7 @@ type Props = {
   onAuthorOpen?: (username: string) => void
   taggedNames?: Record<string, string>
   inline?: boolean
+  hideLocation?: boolean
 }
 
 const action = 'inline! max-w-full border-0! bg-transparent! p-0! text-foreground! font-semibold! [font-size:inherit]! [line-height:inherit]! whitespace-normal! [overflow-wrap:anywhere] text-left hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:no-underline'
@@ -19,15 +20,15 @@ function phrase(template: string, marker: string, value: ReactNode) {
   return <>{before}{value}{after}</>
 }
 
-export default function PostExtrasView({ extras, onAuthorOpen, taggedNames, inline = false }: Props) {
+export default function PostExtrasView({ extras, onAuthorOpen, taggedNames, inline = false, hideLocation = false }: Props) {
   const trUi = useUiTranslation()
   const [showAllTags, setShowAllTags] = useState(false)
   const [showFeelingInfo, setShowFeelingInfo] = useState(false)
   const feeling = POST_FEELINGS.find(item => item.id === extras.feelingId)
-  if (!extras.location && !extras.taggedUsernames.length && !feeling) return null
+  const location = hideLocation ? '' : checkInDisplayName(extras.location)
+  if (!location && !extras.taggedUsernames.length && !feeling) return null
   const usernames = showAllTags ? extras.taggedUsernames : extras.taggedUsernames.slice(0, 2)
   const feelingLabel = feeling ? trUi(`feed.feeling.${feeling.id}`) : ''
-  const location = checkInDisplayName(extras.location)
   const names = <>
     {usernames.map((username, index) => (
       <Fragment key={username}>

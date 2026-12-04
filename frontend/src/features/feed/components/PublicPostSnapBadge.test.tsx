@@ -6,7 +6,7 @@ import { UiLocaleContext } from '@/shared/i18n/locale'
 import type { Post } from '../types'
 import { PostCardHeader } from './PostCardSections'
 
-it('shows LIVE for recent public posts in both layouts, expires without a refresh and respects the audience', () => {
+it('keeps SNAP on direct camera photos permanently in both layouts, regardless of post age', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2026-12-04T09:00:00Z'))
@@ -23,42 +23,38 @@ it('shows LIVE for recent public posts in both layouts, expires without a refres
       <PostCardHeader layout={layout} post={value} authorLabel="Alice" name="bob" openPost={noop}
         apiFetch={vi.fn()} syncFeedPost={noop} removeFeedPost={noop} setNotice={noop} />
     </UiLocaleContext.Provider>))
-  const badge = () => host.querySelector('[data-slot="public-post-live"]')
+  const badge = () => host.querySelector('[data-slot="public-post-snap"]')
   try {
     for (const layout of ['classic', 'thread'] as const) {
       for (const [locale, label] of [
-        ['vi', 'Vừa đăng'], ['en', 'Just posted'], ['zh', '刚发布'],
-        ['ja', '投稿したばかり'], ['ko', '방금 게시됨'],
+        ['vi', 'Chụp trực tiếp bằng camera SOVO'], ['en', 'Captured with SOVO camera'], ['zh', '使用 SOVO 相机拍摄'],
+        ['ja', 'SOVO カメラで撮影'], ['ko', 'SOVO 카메라로 촬영'],
       ] as const) {
         render(post, layout, locale)
-        expect(badge()?.textContent).toBe('LIVE')
+        expect(badge()?.textContent).toBe('SNAP')
         expect(badge()?.getAttribute('title')).toBe(label)
       }
     }
-    act(() => vi.advanceTimersByTime(239_999))
+    act(() => vi.advanceTimersByTime(30 * 24 * 60 * 60 * 1000))
     expect(badge()).not.toBeNull()
-    act(() => vi.advanceTimersByTime(1))
-    expect(badge()).toBeNull()
-
-    const recent = { ...post, createdAt: new Date().toISOString(), cameraCapturedAt: new Date().toISOString() }
-    render(recent)
+    render(post)
+    expect(badge()).not.toBeNull()
+    render({ ...post, cameraCapturedAt: '2026-12-03T08:00:00Z' })
     expect(badge()).not.toBeNull()
     for (const visibility of ['friends', 'private', undefined] as const) {
-      render({ ...recent, visibility })
+      render({ ...post, visibility })
       expect(badge()).toBeNull()
     }
-    render({ ...recent, photoSource: 'library' })
+    for (const photoSource of ['library', undefined] as const) {
+      render({ ...post, photoSource })
+      expect(badge()).toBeNull()
+    }
+    render({ ...post, attachments: [] })
     expect(badge()).toBeNull()
-    render({ ...recent, photoSource: undefined })
+    render({ ...post, communityId: 42 })
     expect(badge()).toBeNull()
-    render({ ...recent, cameraCapturedAt: '2026-12-04T08:00:00Z' })
-    expect(badge()).toBeNull()
-    render({ ...recent, attachments: [] })
-    expect(badge()).toBeNull()
-    render({ ...recent, communityId: 42 })
-    expect(badge()).toBeNull()
-    for (const createdAt of ['invalid', '2026-12-04T08:00:00Z', '2026-12-04T10:00:00Z']) {
-      render({ ...recent, createdAt })
+    for (const cameraCapturedAt of ['invalid', undefined, '2026-12-04T10:00:00Z']) {
+      render({ ...post, cameraCapturedAt })
       expect(badge()).toBeNull()
     }
   } finally {
