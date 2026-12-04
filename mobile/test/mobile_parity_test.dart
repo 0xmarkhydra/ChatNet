@@ -291,6 +291,36 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('expanded inbox badges align at the row center and right edge', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    api.rooms[0]['unreadCount'] = 7;
+    api.rooms[1]['unreadCount'] = 125;
+    api.rooms[2]['unreadCount'] = 0;
+    api.rooms[2]['manualUnread'] = true;
+    await openMobile(tester, api);
+    for (final id in [1, 2, 3]) {
+      final row = find.byKey(ValueKey('rail-room-$id'));
+      final badge = find.byKey(ValueKey('rail-unread-$id'));
+      expect(row, findsOneWidget);
+      expect(badge, findsOneWidget);
+      final rowRect = tester.getRect(row);
+      final badgeRect = tester.getRect(badge);
+      expect(badgeRect.center.dy, closeTo(rowRect.center.dy, 1));
+      expect(rowRect.right - badgeRect.right, closeTo(10, 1));
+      expect(badgeRect.left, greaterThan(rowRect.center.dx));
+    }
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('rail-unread-3')),
+        matching: find.text('•'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'collapsed avatar rail keeps unread badges inside compact viewport',
     (tester) async {
