@@ -22,6 +22,11 @@ it('distinguishes device location from selected check-in without exposing raw GP
     expect(gps.textContent).toContain('Vị trí từ thiết bị')
     expect(gps.classList.contains('w-full')).toBe(true)
     expect(chosen.classList.contains('w-full')).toBe(true)
+    for (const link of [gps, chosen]) {
+      expect(link.classList.contains('bg-transparent')).toBe(true)
+      expect(link.classList.contains('border-0')).toBe(true)
+      expect(link.className).not.toMatch(/rounded-|bg-muted/)
+    }
     expect(gps.textContent).toContain('Phường Cầu Giấy, Hà Nội, Việt Nam')
     expect(gps.textContent).toContain('Hà Nội, Việt Nam')
     expect(gps.querySelector('.text-danger')).not.toBeNull()

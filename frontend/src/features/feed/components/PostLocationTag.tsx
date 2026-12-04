@@ -14,7 +14,7 @@ export default function PostLocationTag({ post, className = '' }: { post: Post; 
         const source = t(tag.usesGps ? 'feed.deviceLocation' : 'feed.selectedCheckIn')
         return (
           <a key={tag.usesGps ? 'gps' : 'checkin'} data-slot="post-location" data-source={tag.usesGps ? 'gps' : 'checkin'}
-            className="flex w-full min-w-0 items-center gap-2.5 rounded-xl bg-muted/50 px-2.5 py-1.5 text-left no-underline transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            className="flex w-full min-w-0 items-center gap-2.5 border-0 bg-transparent px-0 py-1.5 text-left no-underline focus-visible:outline-2 focus-visible:outline-ring"
             title={source + ' · ' + label} aria-label={t('feed.openLocationMap') + ': ' + source + ' · ' + label}
             href={tag.href} target="_blank" rel="noopener noreferrer">
             <span className={`flex shrink-0 items-center justify-center ${tag.usesGps ? 'text-danger' : 'text-primary'}`}>
