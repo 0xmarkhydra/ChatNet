@@ -368,8 +368,9 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		kind, frame, err := client.ReadMessage()
 		if err != nil {
 			if ctx.Err() == nil {
-				log.Printf("ambient interpretation client ended detail=%s", safeCallErrorCode(err))
+				log.Printf("ambient interpretation client ended detail=%s", interpretationClientCloseCode(err))
 			}
+			cancel()
 			return
 		}
 		if kind != websocket.BinaryMessage || len(frame) == 0 || len(frame) > translationMaxPCM || len(frame)%2 != 0 {

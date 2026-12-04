@@ -77,7 +77,7 @@ it('reports a refused microphone permission and closes the audio context', async
   expect(mock.options.request).not.toHaveBeenCalled()
 })
 
-it('plays audio in both directions and gates microphone during playback and acoustic tail', async () => {
+it.each([true, false])('plays both directions and captures continuously with AEC=%s', async (aec) => {
   let ws!: { readyState: number; bufferedAmount: number; onopen: () => void; onmessage: (event: {data:string}) => void; send: ReturnType<typeof vi.fn> }
   let context!: { currentTime: number }
   const capture = { port: { onmessage: null as null | ((event: {data:ArrayBuffer})=>void) }, connect: vi.fn(), disconnect: vi.fn() }
@@ -95,7 +95,7 @@ it('plays audio in both directions and gates microphone during playback and acou
     createMediaStreamSource() { return {connect:vi.fn(),disconnect:vi.fn()} }
     createGain() { return {gain:{value:1},connect:vi.fn(),disconnect:vi.fn()} }
   })
-  const track = {stop:vi.fn(),addEventListener:vi.fn()}
+  const track = {stop:vi.fn(),addEventListener:vi.fn(),getSettings:()=>({echoCancellation:aec})}
   vi.stubGlobal('navigator',{mediaDevices:{getUserMedia:vi.fn(async()=>({getTracks:()=>[track],getAudioTracks:()=>[track]}))}})
   const onSpeaking = vi.fn(), onError = vi.fn()
   const session = startAmbientLive({request:vi.fn(async()=>new Response(JSON.stringify({ticket:'ticket'}))),source:'en',target:'vi',audio:true,onReady:vi.fn(),onFragment:vi.fn(),onError,onSpeaking})
@@ -105,6 +105,12 @@ it('plays audio in both directions and gates microphone during playback and acou
   const receive = (value:object) => ws.onmessage({data:JSON.stringify(value)})
   receive({type:'ready',audio:true})
   const frame = new Uint8Array([1,2]).buffer
+  ws.bufferedAmount = 65000
+  const sentBefore = ws.send.mock.calls.length
+  capture.port.onmessage?.({data:frame})
+  expect(ws.send.mock.calls.length).toBe(sentBefore)
+  expect(onError).not.toHaveBeenCalled()
+  ws.bufferedAmount = 0
   capture.port.onmessage?.({data:frame})
   expect(ws.send).toHaveBeenLastCalledWith(frame)
   receive({type:'audio',source:'en',target:'vi',data:'AQI='})
@@ -116,7 +122,7 @@ it('plays audio in both directions and gates microphone during playback and acou
   expect(player.port.postMessage).toHaveBeenLastCalledWith({type:'end',sequence:1})
   expect(onSpeaking).toHaveBeenLastCalledWith(true)
   capture.port.onmessage?.({data:frame})
-  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
+  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual(aec ? [1,2] : [0,0])
   player.port.onmessage?.({data:{type:'idle',sequence:1}})
   expect(player.port.postMessage.mock.calls.map(call=>[call[0].type,call[0].sequence])).toEqual([['audio',1],['end',1],['audio',2],['end',2]])
   expect(onSpeaking).toHaveBeenLastCalledWith(true)
@@ -124,7 +130,7 @@ it('plays audio in both directions and gates microphone during playback and acou
   player.port.onmessage?.({data:{type:'idle',sequence:2}})
   expect(onSpeaking).toHaveBeenLastCalledWith(false)
   capture.port.onmessage?.({data:frame})
-  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
+  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual(aec ? [1,2] : [0,0])
   context.currentTime = 1.3
   capture.port.onmessage?.({data:frame})
   expect(ws.send).toHaveBeenLastCalledWith(frame)
@@ -133,6 +139,12 @@ it('plays audio in both directions and gates microphone during playback and acou
   expect(player.port.postMessage).toHaveBeenLastCalledWith({type:'reset',sequence:4})
   receive({type:'audio',source:'en',target:'vi',data:'AQI='})
   expect(player.port.postMessage).toHaveBeenCalledTimes(6)
+  session.setAudioEnabled?.(true)
+  receive({type:'audio',source:'en',target:'vi',data:'AQI='})
+  player.port.onmessage?.({data:{type:'overflow',sequence:5}})
+  expect(onError).not.toHaveBeenCalled()
+  receive({type:'audio',source:'en',target:'vi',data:'AQI='})
+  expect(player.port.postMessage.mock.calls.at(-1)?.[0].type).toBe('audio')
   session.stop()
   expect(onError).not.toHaveBeenCalled()
 })
