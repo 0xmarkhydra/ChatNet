@@ -78,12 +78,32 @@ try {
     assert.equal(await dialog.count(),1)
     assert.equal(await dialog.getByRole('button',{name:'Thủ công'}).count(),0)
     const box = await dialog.boundingBox()
-    assert.ok(box.x>=10 && box.y>=10 && box.x+box.width<=width-10 && box.y+box.height<=height-10,width + ': modal stays inside viewport')
-    assert.ok(box.width<=720,width + ': modal stays compact on desktop')
+    if (mobile) {
+      assert.ok(Math.abs(box.x)<1 && Math.abs(box.y)<1 && Math.abs(box.width-width)<1 && Math.abs(box.height-height)<1,width + ': mobile modal fills viewport')
+      assert.equal(await dialog.evaluate(el=>getComputedStyle(el).borderRadius),'0px')
+    } else {
+      assert.ok(box.x>=10 && box.y>=10 && box.x+box.width<=width-10 && box.y+box.height<=height-10,width + ': desktop modal stays inside viewport')
+      assert.ok(Math.abs(box.width-720)<1 && Math.abs(box.height-720)<1,width + ': desktop modal retains compact size')
+    }
     await dialog.getByRole('button',{name:'Đóng',exact:true}).click()
     await dialog.waitFor({state:'detached'})
     await shortcut.waitFor()
     console.log('PASS '+ (useWebKit?'WebKit':'Chromium') +' '+width+'x'+height+' drag, chat hide, modal geometry, close')
+    if (width === 1280) {
+      const peak = await page.evaluate(async () => {
+        const audio = new OfflineAudioContext(1, 48000, 48000)
+        await audio.audioWorklet.addModule('/ambient-interpretation-playback.js')
+        const player = new AudioWorkletNode(audio, 'ambient-interpretation-playback', {numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[1]})
+        player.connect(audio.destination)
+        const pcm = new Int16Array(12000)
+        for(let i=0;i<pcm.length;i++) pcm[i]=Math.round(Math.sin(i*2*Math.PI*440/24000)*30000)
+        player.port.postMessage({type:'audio',sequence:1,pcm:pcm.buffer},[pcm.buffer])
+        const rendered = await audio.startRendering()
+        return rendered.getChannelData(0).reduce((max,value)=>Math.max(max,Math.abs(value)),0)
+      })
+      assert.ok(peak>0.65 && peak<0.85,'real browser worklet produces bounded PCM audio')
+      console.log('PASS real browser AudioWorklet output')
+    }
     await page.close()
   }
 } finally {

@@ -81,21 +81,19 @@ it('plays audio in both directions and gates microphone during playback and acou
   let ws!: { readyState: number; bufferedAmount: number; onopen: () => void; onmessage: (event: {data:string}) => void; send: ReturnType<typeof vi.fn> }
   let context!: { currentTime: number }
   const capture = { port: { onmessage: null as null | ((event: {data:ArrayBuffer})=>void) }, connect: vi.fn(), disconnect: vi.fn() }
-  const nodes: { onended: null | (()=>void); start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn> }[] = []
+  const player = { port: { onmessage: null as null | ((event: {data: {type:string;sequence:number}})=>void), postMessage: vi.fn() }, connect: vi.fn(), disconnect: vi.fn() }
   vi.stubGlobal('WebSocket', class {
     static OPEN = 1; static CLOSING = 2
     readyState = 1; bufferedAmount = 0; send = vi.fn(); close = vi.fn()
     constructor() { ws = this as unknown as typeof ws }
   })
-  vi.stubGlobal('AudioWorkletNode', class { constructor() { return capture } })
+  vi.stubGlobal('AudioWorkletNode', class { constructor(_audio: unknown, name: string) { return name === 'ambient-interpretation-playback' ? player : capture } })
   vi.stubGlobal('AudioContext', class {
     currentTime = 0; destination = {}; resume = vi.fn(async()=>{}); close = vi.fn(async()=>{})
     audioWorklet = { addModule: vi.fn(async()=>{}) }
     constructor() { context = this }
     createMediaStreamSource() { return {connect:vi.fn(),disconnect:vi.fn()} }
     createGain() { return {gain:{value:1},connect:vi.fn(),disconnect:vi.fn()} }
-    createBuffer() { return {duration:0.1,getChannelData:()=>new Float32Array(1)} }
-    createBufferSource() { const n = {onended:null,start:vi.fn(),stop:vi.fn(),disconnect:vi.fn(),connect:vi.fn()}; nodes.push(n); return n }
   })
   const track = {stop:vi.fn(),addEventListener:vi.fn()}
   vi.stubGlobal('navigator',{mediaDevices:{getUserMedia:vi.fn(async()=>({getTracks:()=>[track],getAudioTracks:()=>[track]}))}})
@@ -112,14 +110,15 @@ it('plays audio in both directions and gates microphone during playback and acou
   receive({type:'audio',source:'en',target:'vi',data:'AQI='})
   receive({type:'audio',source:'vi',target:'en',data:'AQI='})
   receive({type:'audio',source:'ja',target:'en',data:'AQI='})
-  expect(nodes).toHaveLength(2)
-  expect(nodes[1].start.mock.calls[0][0]).toBeGreaterThan(nodes[0].start.mock.calls[0][0])
+  expect(player.port.postMessage).toHaveBeenCalledTimes(2)
+  expect(player.port.postMessage.mock.calls.map(call=>call[0].sequence)).toEqual([1,2])
   expect(onSpeaking).toHaveBeenLastCalledWith(true)
   capture.port.onmessage?.({data:frame})
   expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
-  nodes[0].onended?.()
+  player.port.onmessage?.({data:{type:'idle',sequence:1}})
+  expect(onSpeaking).toHaveBeenLastCalledWith(true)
   context.currentTime = 1
-  nodes[1].onended?.()
+  player.port.onmessage?.({data:{type:'idle',sequence:2}})
   expect(onSpeaking).toHaveBeenLastCalledWith(false)
   capture.port.onmessage?.({data:frame})
   expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
@@ -128,9 +127,9 @@ it('plays audio in both directions and gates microphone during playback and acou
   expect(ws.send).toHaveBeenLastCalledWith(frame)
   receive({type:'audio',source:'en',target:'vi',data:'AQI='})
   session.setAudioEnabled?.(false)
-  expect(nodes[2].stop).toHaveBeenCalledOnce()
+  expect(player.port.postMessage).toHaveBeenLastCalledWith({type:'reset',sequence:4})
   receive({type:'audio',source:'en',target:'vi',data:'AQI='})
-  expect(nodes).toHaveLength(3)
+  expect(player.port.postMessage).toHaveBeenCalledTimes(4)
   session.stop()
   expect(onError).not.toHaveBeenCalled()
 })

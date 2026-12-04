@@ -1,13 +1,4 @@
 /* Compact live interpretation dialog; all content remains inside the safe viewport. */
-.live-interpretation-modal[data-slot="dialog-content"] {
-  display:flex; flex-direction:column; gap:0; box-sizing:border-box;
-  inset: max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
-  margin:auto; transform:none; translate:none;
-  width:auto; max-width:720px; height: min(720px,calc(100dvh - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom))));
-  max-height:calc(100dvh - max(12px,env(safe-area-inset-top)) - max(12px,env(safe-area-inset-bottom)));
-  min-width:0; min-height:0; padding:0; overflow:hidden; border-radius:20px;
-  background:var(--soco-surface); color:var(--soco-text);
-}
 .live-interpretation-heading {
   display:flex; align-items:center; flex:none; gap:10px; min-height:54px;
   padding:8px 16px; border-bottom:1px solid var(--soco-line);
