@@ -49,10 +49,11 @@ export default function TopicCommunities({ request, query = '', preview = false 
         setPosts(old => append ? [...old, ...page.filter(post => !old.some(existing => existing.id === post.id))] : page)
         setMore(page.length === 15)
       } else {
-        const page = data as { items: Topic[]; hasMore: boolean; nextOffset: number }
-        setItems(old => append ? [...old, ...page.items.filter(topic => !old.some(existing => existing.key === topic.key))] : page.items)
-        offset.current = page.nextOffset
-        setMore(page.hasMore && !preview)
+        const page = data as { items?: Topic[]; hasMore?: boolean; nextOffset?: number } | null
+        const validItems = Array.isArray(page?.items) ? page.items.filter(topic => topic && typeof topic.key === 'string') : []
+        setItems(old => append ? [...old, ...validItems.filter(topic => !old.some(existing => existing.key === topic.key))] : validItems)
+        offset.current = Number.isSafeInteger(page?.nextOffset) ? page!.nextOffset! : 0
+        setMore(Boolean(page?.hasMore) && !preview)
       }
     } catch {
       if (revision.current === id && !controller.signal.aborted) setError(true)
@@ -64,10 +65,13 @@ export default function TopicCommunities({ request, query = '', preview = false 
   useEffect(() => {
     const id = ++revision.current
     offset.current = 0
-    setItems([]); setPosts([]); setMore(false); setBusy(true); setError(false)
-    // React StrictMode's discarded effect must not start a network request.
-    queueMicrotask(() => { if (revision.current === id) void load(false) })
-    return () => { ++revision.current; flight.current?.abort(); flight.current = null }
+    // Defer local reset and fetch to avoid a render cascade from the effect.
+    queueMicrotask(() => {
+      if (revision.current !== id) return
+      setItems([]); setPosts([]); setMore(false); setBusy(true); setError(false)
+      void load(false)
+    })
+    return () => { revision.current = id + 1; flight.current?.abort(); flight.current = null }
     // Only semantic query changes or explicit refresh may restart the request.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [topicKey, queryKey, preview, retry, requestRef])

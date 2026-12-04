@@ -123,9 +123,12 @@ it('shows nearby users and dispatches existing friend action', async () => {
 it('clears previous account communities and pending join feedback on session change', async () => {
   let resolveB!: (value: Response) => void
   const pendingB = new Promise<Response>(resolve => { resolveB = resolve })
-  const request = vi.fn().mockResolvedValueOnce(ok([
-    { id: 1, name: 'Nhóm của tài khoản A', visibility: 'public', memberCount: 4 },
-  ])).mockReturnValueOnce(pendingB)
+  let communityRequests = 0
+  const request = vi.fn((path: string) => path.startsWith('/api/groups/public')
+    ? ++communityRequests === 1
+      ? Promise.resolve(ok([{ id: 1, name: 'Nhóm của tài khoản A', visibility: 'public', memberCount: 4 }]))
+      : pendingB
+    : Promise.resolve(ok([])))
   const view = mount(request, '/discover?tab=communities')
   await view.render()
   expect(view.host.textContent).toContain('Nhóm của tài khoản A')
@@ -141,10 +144,14 @@ it('clears previous account communities and pending join feedback on session cha
 })
 
 it('resets join message and error state on account switch', async () => {
-  const request = vi.fn()
-    .mockResolvedValueOnce(ok([{ id: 3, name: 'Nhóm cũ', visibility: 'public' }]))
-    .mockResolvedValueOnce({ ok: true, json: async () => ({ status: 'requested' }) } as Response)
-    .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
+  let publicFetches = 0
+  const request = vi.fn((path: string) => path.endsWith('/join')
+    ? Promise.resolve({ ok: true, json: async () => ({ status: 'requested' }) } as Response)
+    : path.startsWith('/api/groups/public')
+      ? Promise.resolve(++publicFetches === 1
+        ? ok([{ id: 3, name: 'Nhóm cũ', visibility: 'public' }])
+        : { ok: false, status: 500 } as Response)
+      : Promise.resolve(ok([])))
   const view = mount(request, '/discover?tab=communities')
   await view.render()
   await act(async () => view.button('Tham gia')?.click())
@@ -171,9 +178,12 @@ it('does not repeat public-group fetch when switching all and communities withou
 })
 
 it('shows API error and retries safely', async () => {
-  const request = vi.fn()
-    .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
-    .mockResolvedValueOnce(ok([{ id: 8, name: 'Nhóm thật', visibility: 'public', description: '', memberCount: 7 }]))
+  let publicFetches = 0
+  const request = vi.fn((path: string) => path.startsWith('/api/groups/public')
+    ? Promise.resolve(++publicFetches === 1
+      ? { ok: false, status: 500 } as Response
+      : ok([{ id: 8, name: 'Nhóm thật', visibility: 'public', description: '', memberCount: 7 }]))
+    : Promise.resolve(ok([])))
   const view = mount(request, '/discover?tab=communities')
   await view.render()
   expect(view.host.textContent).toContain('Không tải được cộng đồng công khai')

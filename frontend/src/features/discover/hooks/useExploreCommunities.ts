@@ -15,7 +15,9 @@ export function useExploreCommunities(request: ApiRequest, sessionId: string, ac
   useEffect(() => {
     if (!active || (loaded.current?.sessionId === sessionId && loaded.current.refresh === refresh)) return
     const controller = new AbortController()
-    void listExploreCommunities(request, controller.signal).then(async response => {
+    // Invoke the request immediately so sibling effects cannot consume a stale
+    // response first; Promise.resolve also handles synchronous test adapters.
+    void Promise.resolve(listExploreCommunities(request, controller.signal)).then(async response => {
       if (!response.ok) throw exploreHttpError(response, 'Không tải được cộng đồng công khai.')
       const data: unknown = await response.json()
       if (!Array.isArray(data)) throw new Error('Dữ liệu cộng đồng không hợp lệ.')
