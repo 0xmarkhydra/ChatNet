@@ -50,39 +50,23 @@ export function startAmbientLive(options: {
   let enabled = options.audio === true
   let playbackUntil = 0
   let speaking = false
-  const nodes = new Set<AudioBufferSourceNode>()
+  let player: AudioWorkletNode | undefined
+  let sequence = 0
   const setSpeaking = (value: boolean) => {
     if (speaking !== value) { speaking = value; options.onSpeaking?.(value) }
   }
   const cancelPlayback = () => {
-    for (const node of nodes) { node.onended = null; node.stop(); node.disconnect() }
-    nodes.clear()
+    player?.port.postMessage({ type: 'reset', sequence: ++sequence })
     playbackUntil = audio ? audio.currentTime + 0.2 : 0
     setSpeaking(false)
   }
   const play = (data: string) => {
-    if (!enabled || !audio || data.length > 256 * 1024) return
+    if (!enabled || !player || data.length > 256 * 1024) return
     let binary: string
     try { binary = atob(data) } catch { return }
     if (!binary.length || binary.length % 2) return
-    const buffer = audio.createBuffer(1, binary.length / 2, 24000)
-    const samples = buffer.getChannelData(0)
-    for (let i = 0; i < samples.length; i++) {
-      const sample = binary.charCodeAt(i * 2) | (binary.charCodeAt(i * 2 + 1) << 8)
-      samples[i] = (sample >= 32768 ? sample - 65536 : sample) / 32768
-    }
-    const at = Math.max(audio.currentTime + 0.03, nodes.size ? playbackUntil : 0)
-    if (at + buffer.duration - audio.currentTime > 15) { fail(); return }
-    const node = audio.createBufferSource()
-    node.buffer = buffer
-    node.connect(audio.destination)
-    nodes.add(node)
-    playbackUntil = at + buffer.duration
-    node.onended = () => {
-      nodes.delete(node); node.disconnect()
-      if (!nodes.size) { playbackUntil = (audio?.currentTime ?? 0) + 0.2; setSpeaking(false) }
-    }
-    node.start(at)
+    const pcm = Uint8Array.from(binary, char => char.charCodeAt(0))
+    player.port.postMessage({ type: 'audio', sequence: ++sequence, pcm: pcm.buffer }, [pcm.buffer])
     setSpeaking(true)
   }
   const stop = () => {
@@ -92,6 +76,7 @@ export function startAmbientLive(options: {
     controller.abort()
     clearTimeout(timer)
     if (capture) { capture.port.onmessage = null; capture.disconnect() }
+    if (player) { player.port.onmessage = null; player.onprocessorerror = null; player.disconnect() }
     sourceNode?.disconnect()
     silent?.disconnect()
     stream?.getTracks().forEach(track => track.stop())
@@ -114,6 +99,21 @@ export function startAmbientLive(options: {
       stream = acquired
       await audio.audioWorklet.addModule('/call-audio-processor.js')
       if (disposed) return
+      if (options.audio) {
+        await audio.audioWorklet.addModule('/ambient-interpretation-playback.js')
+        if (disposed) return
+        player = new AudioWorkletNode(audio, 'ambient-interpretation-playback', { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] })
+        player.port.onmessage = ({ data }: MessageEvent<{ type: string; sequence?: number }>) => {
+          if (disposed) return
+          if (data.type === 'overflow') { fail(); return }
+          if (data.type === 'idle' && data.sequence === sequence) {
+            playbackUntil = (audio?.currentTime ?? 0) + 0.2
+            setSpeaking(false)
+          }
+        }
+        player.onprocessorerror = () => fail()
+        player.connect(audio.destination)
+      }
       const response = await options.request('/api/calls/interpretation/session', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ source: options.source, target: options.target, consent: true, ...(options.speakerAware ? { speakerAware: true } : {}) }), signal: controller.signal,
@@ -149,7 +149,7 @@ export function startAmbientLive(options: {
                 if (socket.bufferedAmount > 64000) { fail(); return }
                 // Send silence during speaker playback (including the acoustic tail),
                 // preserving stream keepalive and preventing the AI hearing itself.
-                socket.send(audio && (nodes.size > 0 || audio.currentTime < playbackUntil) ? new ArrayBuffer(data.byteLength) : data)
+                socket.send(audio && (speaking || audio.currentTime < playbackUntil) ? new ArrayBuffer(data.byteLength) : data)
               }
             }
             sourceNode.connect(capture)
