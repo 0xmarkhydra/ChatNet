@@ -148,4 +148,9 @@ export default {
   "feed.commentMediaInvalid": "最多选择 {count} 张图片，每张不超过 20 MB。",
   "feed.commentMediaFailed": "图片上传失败，请重试。",
   "feed.commentMediaUploading": "正在上传图片…",
+  "feed.saveVerified": "已向服务器确认帖子保存状态。",
+  "feed.saveUnconfirmed": "服务器尚未确认帖子保存状态变更。",
+  "feed.reactionVerified": "已向服务器确认表情回应。",
+  "feed.reactionUnconfirmed": "服务器尚未确认表情回应变更。",
+  "feed.reactionVerifyFailed": "无法确认点赞状态。",
 } as const

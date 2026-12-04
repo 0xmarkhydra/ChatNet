@@ -1,6 +1,7 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { createMutationCoordinator } from '../../../shared/lib/mutationCoordinator'
+import { isUncertainPostMutationFailure, PostMutationHttpError, readAuthoritativePostAfterFailure } from '../utils/postMutationReconciliation'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { createPortal } from 'react-dom'
@@ -65,6 +66,7 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
   const saveCoordinator = useMemo(() => createMutationCoordinator(), [])
   const visit = useMemo(() => ({ id: post.id }), [post.id])
   const latestVisit = useLatest(visit)
+  const latestPost = useLatest(post)
   const saved = savedPreview ?? Boolean(post.saved)
 
   useEffect(() => {
@@ -124,7 +126,7 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
     const response = await request(path, options)
     if (!response.ok) {
       const data = await response.json().catch(() => ({})) as { error?: string }
-      throw new Error(data.error || 'Không thể thực hiện thao tác.')
+      throw new PostMutationHttpError(response.status, data.error || 'Không thể thực hiện thao tác.')
     }
     return response
   }
@@ -148,24 +150,40 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
     await act(async () => {
       const isCurrent = () => latestVisit.current === visit
       try {
-        await saveCoordinator.run(`save:${post.id}`, {
-          isCurrent,
-          // /save is a toggle: never automatically repeat an ambiguous POST.
-          preview: () => setSavedPreview(!saved),
-          request: async () => {
-            const response = await send('/api/posts/' + post.id + '/save', { method: 'POST' })
-            const updated = await response.json() as P
-            if (updated.id !== post.id || typeof updated.saved !== 'boolean')
-              throw new Error('Chưa xác nhận được trạng thái lưu bài viết.')
-            return updated
-          },
-          commit: updated => {
-            onUpdated(updated)
-            close()
-            onFeedback(updated.saved ? 'Đã lưu bài viết.' : 'Đã bỏ lưu bài viết.', 'success')
-          },
-          rollback: () => setSavedPreview(null),
-        })
+        try {
+          await saveCoordinator.run(`save:${post.id}`, {
+            isCurrent,
+            // /save is a toggle: never automatically repeat an ambiguous POST.
+            preview: () => setSavedPreview(!saved),
+            request: async () => {
+              const response = await send('/api/posts/' + post.id + '/save', { method: 'POST' })
+              const updated = await response.json() as P
+              if (updated.id !== post.id || typeof updated.saved !== 'boolean')
+                throw new Error('Chưa xác nhận được trạng thái lưu bài viết.')
+              return updated
+            },
+            commit: updated => {
+              onUpdated(updated)
+              close()
+              onFeedback(updated.saved ? 'Đã lưu bài viết.' : 'Đã bỏ lưu bài viết.', 'success')
+            },
+            rollback: () => setSavedPreview(null),
+          })
+        } catch (error) {
+          if (isCurrent() && isUncertainPostMutationFailure(error)) {
+            const confirmed = await readAuthoritativePostAfterFailure(request, post.id)
+            if (!isCurrent()) return
+            if (confirmed && typeof confirmed.saved === 'boolean') {
+              onUpdated({ ...latestPost.current, saved: confirmed.saved })
+              onFeedback(confirmed.saved === !saved
+                ? trUi('feed.saveVerified')
+                : trUi('feed.saveUnconfirmed'),
+                confirmed.saved === !saved ? 'success' : 'error')
+              return
+            }
+          }
+          throw error
+        }
       } finally {
         // Confirmed server data (or the rolled-back prop) becomes authoritative.
         setSavedPreview(null)

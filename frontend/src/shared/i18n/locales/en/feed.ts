@@ -148,4 +148,9 @@ export default {
   "feed.commentMediaInvalid": "Choose up to {count} images, each no larger than 20 MB.",
   "feed.commentMediaFailed": "Could not upload the image. Please try again.",
   "feed.commentMediaUploading": "Uploading image…",
+  "feed.saveVerified": "Post save state verified with the server.",
+  "feed.saveUnconfirmed": "The server has not confirmed the post save change.",
+  "feed.reactionVerified": "Reaction verified with the server.",
+  "feed.reactionUnconfirmed": "The server has not confirmed the reaction change.",
+  "feed.reactionVerifyFailed": "Could not verify the reaction.",
 } as const

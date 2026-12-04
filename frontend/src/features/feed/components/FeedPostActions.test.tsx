@@ -101,11 +101,69 @@ describe('feed post sharing', () => {
     const button = host.querySelector<HTMLButtonElement>('button')!
     act(() => button.click())
     expect(button.getAttribute('aria-pressed')).toBe('true')
-    await act(async () => complete(new Response(JSON.stringify({ error: 'Failed' }), { status: 500 })))
+    await act(async () => complete(new Response(JSON.stringify({ error: 'Failed' }), { status: 400 })))
     expect(button.getAttribute('aria-pressed')).toBe('false')
     expect(button.disabled).toBe(false)
     expect(onUpdated).not.toHaveBeenCalled()
     expect(onFeedback).toHaveBeenCalledWith('Failed', 'error')
+  })
+
+
+  it('reconciles a lost ACK with GET and never retries the save toggle', async () => {
+    let finish!: (response: Response) => void
+    const request = vi.fn((path: string) => path.includes('?comments=none')
+      ? Promise.resolve(new Response(JSON.stringify({ ...post, liked: false, likes: 0, saved: true }), { status: 200 }))
+      : new Promise<Response>(resolve => { finish = resolve }))
+    const onUpdated = vi.fn()
+    act(() => root.render(<FeedPostActions post={{ ...post, saved: false }} mine={false}
+      saveOnly request={request} onUpdated={onUpdated} onDeleted={vi.fn()} onFeedback={onFeedback} />))
+    const button = host.querySelector<HTMLButtonElement>('button')!
+    act(() => button.click())
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    await act(async () => finish(new Response(JSON.stringify({ error: 'gateway timeout' }), { status: 503 })))
+    expect(request).toHaveBeenCalledTimes(2)
+    expect(request.mock.calls.filter(([path]) => path.endsWith('/save'))).toHaveLength(1)
+    expect(request).toHaveBeenCalledWith('/api/posts/42?comments=none', expect.objectContaining({ cache: 'no-store' }))
+    expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ id: 42, saved: true }))
+    expect(onFeedback).toHaveBeenCalledWith('Đã xác minh trạng thái lưu bài viết từ máy chủ.', 'success')
+  })
+
+  it('keeps newer post props while reconciling saved state from an older server snapshot', async () => {
+    let finish!: (response: Response) => void
+    const request = vi.fn((path: string) => path.includes('?comments=none')
+      ? Promise.resolve(Response.json({ ...post, liked: false, likes: 0, saved: true, content: 'Old server snapshot' }))
+      : new Promise<Response>(resolve => { finish = resolve }))
+    const onUpdated = vi.fn()
+    const render = (content: string) => root.render(
+      <FeedPostActions post={{ ...post, content, saved: false }} mine={false}
+        saveOnly request={request} onUpdated={onUpdated} onDeleted={vi.fn()} onFeedback={onFeedback} />,
+    )
+    act(() => render('Initial'))
+    const button = host.querySelector<HTMLButtonElement>('button')!
+    act(() => button.click())
+    act(() => render('Newer local content'))
+    await act(async () => finish(Response.json({ error: 'gateway timeout' }, { status: 503 })))
+    expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({
+      id: 42, saved: true, content: 'Newer local content',
+    }))
+    expect(request.mock.calls.filter(([path]) => path.endsWith('/save'))).toHaveLength(1)
+  })
+
+  it('does not claim success when reconciliation shows the toggle never took effect', async () => {
+    let finish!: (response: Response) => void
+    const request = vi.fn((path: string) => path.includes('?comments=none')
+      ? Promise.resolve(Response.json({ ...post, liked: false, likes: 0, saved: false }))
+      : new Promise<Response>(resolve => { finish = resolve }))
+    const onUpdated = vi.fn()
+    act(() => root.render(<FeedPostActions post={{ ...post, saved: false }} mine={false}
+      saveOnly request={request} onUpdated={onUpdated} onDeleted={vi.fn()} onFeedback={onFeedback} />))
+    const button = host.querySelector<HTMLButtonElement>('button')!
+    act(() => button.click())
+    await act(async () => finish(Response.json({ error: 'gateway timeout' }, { status: 503 })))
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+    expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ saved: false }))
+    expect(onFeedback).toHaveBeenCalledWith('Máy chủ chưa xác nhận thay đổi lưu bài viết.', 'error')
+    expect(request.mock.calls.filter(([path]) => path.endsWith('/save'))).toHaveLength(1)
   })
 
 })

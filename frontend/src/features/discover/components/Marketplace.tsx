@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Form
 import { ClipboardList, Info, PackageSearch, Plus, PlusCircle, ShoppingBag, ShoppingCart } from 'lucide-react'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { cn } from '../../../shared/lib/utils'
+import { acknowledgeCheckout, checkoutIntentFor } from '../utils/checkoutIntent'
 import { SearchField } from '../../../shared/ui/search-field'
 
 type Product = {
@@ -60,6 +61,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   const readRevision = useRef(0)
   const mutationFlight = useRef<{ version: number } | null>(null)
   const retryFlight = useRef<{ version: number } | null>(null)
+  const checkoutFallbackStorage = useRef(new Map<string, string>())
   const [view, setView] = useState<'products' | 'cart' | 'orders' | 'sell'>('products')
   const [products, setProducts] = useState<Product[]>([])
   const [cart, setCart] = useState<CartItem[]>([])
@@ -181,10 +183,32 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   }
   function checkout(sellerId: number) {
     void execute(async (isCurrent) => {
+      // Keep the same operation key after a timeout/lost ACK, including a page
+      // reload in the same tab. Never automatically retry on mount.
+      let storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+      try {
+        if (typeof window === 'undefined') throw new Error('No browser storage')
+        storage = window.sessionStorage
+        void storage.getItem('chatnet.checkout-intent.v1:probe')
+      } catch {
+        const entries = checkoutFallbackStorage.current
+        storage = {
+          getItem: key => entries.get(key) ?? null,
+          setItem: (key, value) => { entries.set(key, value) },
+          removeItem: key => { entries.delete(key) },
+        }
+      }
+      const intent = checkoutIntentFor(userId, sellerId, cart, {
+        storage,
+        createKey: () => crypto.randomUUID().replaceAll('-', ''),
+      })
       const order = await api<{ id: number }>('/api/marketplace/orders', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sellerId, idempotencyKey: crypto.randomUUID().replaceAll('-', '') }),
+        body: JSON.stringify({ sellerId, idempotencyKey: intent.key }),
       })
+      // A successful backend ACK confirms the order; an uncertain failure
+      // intentionally retains the key for an explicit same-cart retry.
+      acknowledgeCheckout(intent, storage)
       if (!isCurrent()) return
       setView('orders')
       setMessage('Đã lưu yêu cầu #' + order.id + ' để kiểm thử. Chưa thu tiền, giữ hàng hoặc gửi đơn cho người bán.')

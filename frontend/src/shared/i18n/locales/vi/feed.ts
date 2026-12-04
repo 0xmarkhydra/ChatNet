@@ -148,4 +148,9 @@ export default {
   "feed.commentMediaInvalid": "Chọn tối đa {count} ảnh, mỗi ảnh không quá 20 MB.",
   "feed.commentMediaFailed": "Không tải được ảnh. Vui lòng thử lại.",
   "feed.commentMediaUploading": "Đang tải ảnh…",
+  "feed.saveVerified": "Đã xác minh trạng thái lưu bài viết từ máy chủ.",
+  "feed.saveUnconfirmed": "Máy chủ chưa xác nhận thay đổi lưu bài viết.",
+  "feed.reactionVerified": "Đã xác minh cảm xúc từ máy chủ.",
+  "feed.reactionUnconfirmed": "Máy chủ chưa xác nhận thay đổi cảm xúc.",
+  "feed.reactionVerifyFailed": "Không thể xác minh lượt thích.",
 } as const
