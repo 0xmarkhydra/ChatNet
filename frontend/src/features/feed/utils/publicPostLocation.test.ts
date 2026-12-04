@@ -9,15 +9,17 @@ function mockLocation() {
   vi.setSystemTime(now);
   let high!: PositionCallback;
   let low!: PositionCallback;
+  let highFail!: PositionErrorCallback;
+  let lowFail!: PositionErrorCallback;
   const clearWatch = vi.fn();
   vi.stubGlobal("isSecureContext", true);
   vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true, json: async () => ({ locality: "Cầu Giấy", city: "Hà Nội" }) }));
   vi.stubGlobal("navigator", { geolocation: {
-    watchPosition: (cb: PositionCallback) => { high = cb; return 1; },
-    getCurrentPosition: (cb: PositionCallback) => { low = cb; },
+    watchPosition: (cb: PositionCallback, fail: PositionErrorCallback) => { high = cb; highFail = fail; return 1; },
+    getCurrentPosition: (cb: PositionCallback, fail: PositionErrorCallback) => { low = cb; lowFail = fail; },
     clearWatch,
   }});
-  return { high: (a: number) => high(position(a)), low: (a: number) => low(position(a)), clearWatch };
+  return { high: (a: number) => high(position(a)), low: (a: number) => low(position(a)), highFail: (code: number) => highFail({ code, message: 'Provider error' } as GeolocationPositionError), lowFail: (code: number) => lowFail({ code, message: 'Provider error' } as GeolocationPositionError), clearWatch };
 }
 describe("public post location", () => {
   it("accepts fresh precise and approximate fixes", () => {
@@ -39,6 +41,31 @@ describe("public post location", () => {
     await vi.advanceTimersByTimeAsync(5000);
     expect((await result).accuracy).toBe(120);
     expect(geo.clearWatch).toHaveBeenCalledWith(1);
+  });
+  it("keeps network fallback alive after high-accuracy permission error", async () => {
+    const geo = mockLocation();
+    const result = capturePublicPostLocation();
+    geo.highFail(1);
+    geo.low(800);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await result).accuracy).toBe(800);
+    expect(geo.clearWatch).toHaveBeenCalledWith(1);
+  });
+  it("does not discard a valid network fix when GPS reports denial", async () => {
+    const geo = mockLocation();
+    const result = capturePublicPostLocation();
+    geo.low(900);
+    geo.highFail(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect((await result).accuracy).toBe(900);
+  });
+  it("reports an actual dual-provider failure with OS diagnostic", async () => {
+    const geo = mockLocation();
+    const result = capturePublicPostLocation();
+    const checked = expect(result).rejects.toThrow("hệ điều hành");
+    geo.highFail(1);
+    geo.lowFail(1);
+    await checked;
   });
   it("returns immediately when precise GPS arrives", async () => {
     const geo = mockLocation();

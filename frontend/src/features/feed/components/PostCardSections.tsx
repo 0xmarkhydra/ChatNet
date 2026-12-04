@@ -49,10 +49,12 @@ export function PostCardHeader({
             <PostExtrasView inline extras={parsePostExtras(post.content ?? '')} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
             {layout === 'thread' && <button type="button" className="ml-2 inline! border-0! bg-transparent! p-0! text-sm! font-normal! text-muted-foreground!" onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>}
           </div>
+          {(post.topics?.length ? post.topics : post.topic ? [post.topic] : []).map(topic => <span key={topic} className="mr-2 inline-block text-sm font-medium text-primary"># {topic}</span>)}
+          {post.communityName && <span className="block text-sm font-medium text-muted-foreground">{trUi('feed.community')} · {post.communityName}</span>}
           {post.repostKind && <span className="block text-sm text-muted-foreground">{trUi(post.repostKind === 'quick' ? 'feed.reposted' : 'feed.quoted')}</span>}
           {layout !== 'thread' && <small className="block! text-xs! text-[#7889aa]!">
             <button type="button" className="feed-post-open-date inline! min-h-0! border-0! bg-none! bg-transparent! p-0! text-inherit hover:underline" aria-label={trUi("common.ui.openPost")} onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>
-            {' · '}{post.visibility === 'private' ? trUi("profile.onlyMe") : post.visibility === 'friends' ? trUi("contacts.friends") : trUi("common.public")}
+            {' · '}{post.communityId ? trUi('feed.community') : post.visibility === 'private' ? trUi("profile.onlyMe") : post.visibility === 'friends' ? trUi("contacts.friends") : trUi("common.public")}
           </small>}
           {post.visibility === 'public' && post.publishLocation && <PostLocationTag post={post} />}
         </div>

@@ -21,7 +21,14 @@ export const FEED_PAGE_SIZE = 15
 
 export type PublishLocation = { latitude: number; longitude: number; accuracy: number; capturedAt: string; placeName?: string }
 
+export type CommunityDestination = { id: number; name: string }
+
 export type Post = {
+  topics?: string[]
+  topic?: string
+  topicKey?: string
+  communityId?: number
+  communityName?: string
   publishLocation?: PublishLocation
   id: number
   author: string

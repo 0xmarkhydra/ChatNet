@@ -57,6 +57,7 @@ export function submitPost(
     visibility: PostVisibility;
     background: string;
     publishLocation?: PublishLocation;
+    topics?: string[];
   },
 ) {
   return request("/api/posts", {
@@ -65,6 +66,7 @@ export function submitPost(
     body: JSON.stringify({
       content: input.content,
       attachments: input.attachments.map(attachmentRequestBody),
+      topics: input.topics,
       visibility: input.visibility,
       background: input.background,
       publishLocation: input.publishLocation,

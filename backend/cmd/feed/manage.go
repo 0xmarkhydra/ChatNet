@@ -18,10 +18,10 @@ import (
 
 // A block in either direction overrides post visibility.
 const directPostAccessSQL = `NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
- (b.blocker_id=$2 AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=$2)) AND (p.user_id=$2 OR p.visibility='public' OR
+ (b.blocker_id=$2 AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=$2)) AND ((p.community_id IS NOT NULL AND EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=p.community_id AND cm.user_id=$2)) OR (p.community_id IS NULL AND (p.user_id=$2 OR p.visibility='public' OR
  (p.visibility='friends' AND EXISTS(SELECT 1 FROM friend_connections fc
  WHERE fc.user_low=LEAST(p.user_id,$2) AND fc.user_high=GREATEST(p.user_id,$2)
- AND fc.status='accepted')))`
+ AND fc.status='accepted')))))`
 
 const originalPostAccessSQL = `NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=original.user_id) OR (b.blocker_id=original.user_id AND b.blocked_id=$2)) AND (original.user_id=$2 OR original.visibility='public' OR
@@ -59,11 +59,11 @@ func (s *server) respondPost(w http.ResponseWriter, r *http.Request, id, uid int
 	err := s.db.QueryRow(r.Context(), `SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
  p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
  EXISTS(SELECT 1 FROM post_likes WHERE post_id=p.id AND user_id=$2),
- EXISTS(SELECT 1 FROM saved_posts WHERE post_id=p.id AND user_id=$2)
+ EXISTS(SELECT 1 FROM saved_posts WHERE post_id=p.id AND user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names
  FROM posts p JOIN users u ON u.id=p.user_id
  WHERE p.id=$1 AND `+feedAccessSQL, id, uid).Scan(
 		&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt,
-		&p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Liked, &p.Saved)
+		&p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Liked, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics)
 	if err != nil {
 		httpx.Error(w, 404, "post not found")
 		return
@@ -148,8 +148,17 @@ func (s *server) editPost(w http.ResponseWriter, r *http.Request) {
 	defer tx.Rollback(r.Context())
 	var previousVisibility string
 	var location *postLocation
-	if err := tx.QueryRow(r.Context(), `SELECT visibility,publish_location FROM posts WHERE id=$1 AND user_id=$2 AND repost_kind IS DISTINCT FROM 'quick' FOR UPDATE`, id, c.UserID).Scan(&previousVisibility, &location); err != nil {
+	var communityID *int64
+	var topicKeys []string
+	if err := tx.QueryRow(r.Context(), `SELECT p.visibility,p.publish_location,p.community_id,p.topic_keys FROM posts p WHERE p.id=$1 AND p.user_id=$2 AND p.repost_kind IS DISTINCT FROM 'quick' AND `+directPostAccessSQL+` FOR UPDATE`, id, c.UserID).Scan(&previousVisibility, &location, &communityID, &topicKeys); err != nil {
 		httpx.Error(w, 404, "post not found")
+		return
+	}
+	if communityID != nil {
+		b.Visibility = "private"
+	}
+	if len(topicKeys) > 0 && b.Visibility != "public" {
+		httpx.Error(w, 400, "topic posts must be public")
 		return
 	}
 	if b.Visibility != "public" {

@@ -542,6 +542,10 @@ func safeTranslationError(err error) string {
 }
 
 func connectGeminiLive(ctx context.Context, target string) (*websocket.Conn, error) {
+	return connectGeminiLiveWithSetup(ctx, geminiLiveSetup(target))
+}
+
+func connectGeminiLiveWithSetup(ctx context.Context, setup map[string]any) (*websocket.Conn, error) {
 	apiKey := strings.TrimSpace(config.Env("GEMINI_API_KEY", ""))
 	if apiKey == "" {
 		return nil, errors.New("Gemini not configured")
@@ -566,7 +570,7 @@ func connectGeminiLive(ctx context.Context, target string) (*websocket.Conn, err
 		return nil, errors.New("Gemini Live websocket rejected connection")
 	}
 	_ = google.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	if err := google.WriteJSON(geminiLiveSetup(target)); err != nil {
+	if err := google.WriteJSON(setup); err != nil {
 		google.Close()
 		return nil, errors.New("Gemini Live setup failed")
 	}
