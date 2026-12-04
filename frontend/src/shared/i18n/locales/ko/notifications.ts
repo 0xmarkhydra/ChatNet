@@ -140,5 +140,13 @@ export default {
   "notifications.repostedPost": "재게시된 게시물",
   "notifications.quotedPost": "인용된 게시물",
   "notifications.posterProfile": "작성자의 프로필 보기",
-  "notifications.readMessageHint": "메시지를 열고 읽어 읽지 않음 상태를 업데이트하세요."
+  "notifications.readMessageHint": "메시지를 열고 읽어 읽지 않음 상태를 업데이트하세요.",
+  "notifications.reactionSubtitle": "회원님의 게시물에 반응했습니다",
+  "notifications.commentSubtitle": "회원님의 게시물에 댓글을 달았습니다",
+  "notifications.replySubtitle": "회원님의 댓글에 답글을 달았습니다",
+  "notifications.groupActivitySubtitle": "그룹 활동을 만들었습니다",
+  "notifications.groupVoteSubtitle": "그룹 투표에 참여했습니다",
+  "notifications.relatedCount": "관련 알림 {count}개",
+  "notifications.markUnread": "읽지 않음으로 표시",
+  "notifications.hideItem": "알림 숨기기",
 } as const

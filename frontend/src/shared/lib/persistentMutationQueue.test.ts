@@ -133,4 +133,102 @@ describe('persistent mutation engine', () => {
     expect(queue.enqueueCheckout(3, 'other_seller_key_123', '5:1').sellerId).toBe(3)
   })
 
+  it('serializes two independent queue instances submitting the same account and seller', async () => {
+    const storage = store()
+    const first = createPersistentMutationQueue({ accountId: 28, storage })
+    const second = createPersistentMutationQueue({ accountId: 28, storage })
+    first.enqueueCheckout(3, 'seller_lock_1234', '5:1')
+    let finish!: (value: { id: number }) => void
+    const outbound = vi.fn(() => new Promise<{ id: number }>(resolve => { finish = resolve }))
+    const pending = first.submitExplicitly('seller_lock_1234', outbound)
+    await expect(second.submitExplicitly('seller_lock_1234', outbound))
+      .rejects.toBeInstanceOf(MutationInFlightError)
+    expect(outbound).toHaveBeenCalledTimes(1)
+    finish({ id: 51 })
+    await expect(pending).resolves.toEqual({ id: 51 })
+    expect(first.list()).toEqual([])
+  })
+
+  it('releases the seller lock after failed persistence so an explicit retry can succeed', async () => {
+    const storage = store()
+    const first = createPersistentMutationQueue({ accountId: 31, storage })
+    first.enqueueCheckout(8, 'persist_lock_1234', '9:1')
+    let blocked = true
+    const wrapped = { ...storage, setItem: (key: string, value: string) => {
+      if (blocked) throw new Error('quota')
+      storage.setItem(key, value)
+    } }
+    const failing = createPersistentMutationQueue({ accountId: 31, storage: wrapped })
+    const send = vi.fn(async () => ({ id: 52 }))
+    await expect(failing.submitExplicitly('persist_lock_1234', send))
+      .rejects.toBeInstanceOf(DurableMutationError)
+    blocked = false
+    await expect(failing.submitExplicitly('persist_lock_1234', send)).resolves.toEqual({ id: 52 })
+    expect(send).toHaveBeenCalledOnce()
+  })
+
+  it('survives server commit with a lost ACK and retries only on explicit user action with the original key', async () => {
+    const storage = store()
+    const queue = createPersistentMutationQueue({ accountId: 55, storage })
+    const key = 'committed_no_ack_55'
+    queue.enqueueCheckout(7, key, '11:2')
+    const orders = new Map<string, number>()
+    const send = vi.fn(async (row: { idempotencyKey: string }) => {
+      if (!orders.has(row.idempotencyKey)) orders.set(row.idempotencyKey, 801)
+      if (send.mock.calls.length === 1) throw new TypeError('connection dropped after commit')
+      return { id: orders.get(row.idempotencyKey)! }
+    })
+    await expect(queue.submitExplicitly(key, send)).rejects.toThrow('connection dropped')
+    expect(queue.list()).toMatchObject([{ idempotencyKey: key, state: 'unconfirmed', attempts: 1 }])
+    const restored = createPersistentMutationQueue({ accountId: 55, storage })
+    expect(orders.size).toBe(1)
+    expect(send).toHaveBeenCalledOnce() // no replay during app restart
+    expect(restored.list()).toHaveLength(1)
+    await expect(restored.submitExplicitly(key, send)).resolves.toEqual({ id: 801 })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(orders.size).toBe(1)
+    expect(restored.list()).toEqual([])
+  })
+
+  it('does not report confirmed success if ACK was received but durable removal failed', async () => {
+    const storage = store()
+    const key = 'ack_remove_failed_55'
+    const queue = createPersistentMutationQueue({ accountId: 56, storage })
+    queue.enqueueCheckout(9, key, '4:1')
+    let failRemove = true
+    const broken = createPersistentMutationQueue({
+      accountId: 56,
+      storage: {
+        getItem: storage.getItem,
+        setItem: storage.setItem,
+        removeItem: name => {
+          if (failRemove) throw new Error('disk unavailable')
+          storage.removeItem(name)
+        },
+      },
+    })
+    const send = vi.fn(async () => ({ id: 802 }))
+    await expect(broken.submitExplicitly(key, send)).rejects.toBeInstanceOf(DurableMutationError)
+    expect(send).toHaveBeenCalledOnce()
+    expect(queue.list()).toMatchObject([{ state: 'unconfirmed' }])
+    failRemove = false
+    await expect(broken.submitExplicitly(key, send)).resolves.toEqual({ id: 802 })
+    expect(send).toHaveBeenCalledTimes(2)
+    expect(queue.list()).toEqual([])
+  })
+
+  it('never sends while offline, even if the request was previously unconfirmed', async () => {
+    let online = true
+    const storage = store()
+    const key = 'offline_then_retry_77'
+    const queue = createPersistentMutationQueue({ accountId: 77, storage, isOnline: () => online })
+    queue.enqueueCheckout(12, key, '21:1')
+    const send = vi.fn(async () => { throw new Error('timeout') })
+    await expect(queue.submitExplicitly(key, send)).rejects.toThrow('timeout')
+    online = false
+    await expect(queue.submitExplicitly(key, send)).rejects.toBeInstanceOf(MutationNotOnlineError)
+    expect(send).toHaveBeenCalledOnce()
+    expect(queue.list()).toMatchObject([{ state: 'unconfirmed', attempts: 1 }])
+  })
+
 })

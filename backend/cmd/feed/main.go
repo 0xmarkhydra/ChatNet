@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -137,6 +136,10 @@ func main() {
 	mux.Handle("POST /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.create)))
 	mux.Handle("GET /api/feed/mentions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostMentions)))
 	mux.Handle("POST /api/feed/mentions/{id}/read", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.readPostMention)))
+	for _, action := range []string{"unread", "hide"} {
+		mux.Handle("POST /api/feed/mentions/{id}/"+action, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.updateNotificationState(w, r, action, false) })))
+	}
+	mux.Handle("POST /api/feed/mentions/read-all", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.updateNotificationState(w, r, "read", true) })))
 	mux.Handle("POST /api/posts/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.like)))
 	mux.Handle("POST /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.react)))
 	mux.Handle("GET /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostReactionUsers)))
@@ -695,7 +698,14 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		}
 		attachments[i].URL = ""
 	}
-	tag, err := s.db.Exec(r.Context(), `
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 500, "cannot create comment")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	var commentID int64
+	err = tx.QueryRow(r.Context(), `
 		INSERT INTO comments(post_id,user_id,content,parent_id,attachments)
 		SELECT p.id,$2,$3,$4::bigint,$5::jsonb
 		FROM posts p
@@ -705,54 +715,50 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		    SELECT 1 FROM comments c WHERE c.id=$4 AND c.post_id=p.id
 		    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
-		  ))`, postID, claims.UserID, body.Content, body.ParentID, attachments)
+		  )) RETURNING id`, postID, claims.UserID, body.Content, body.ParentID, attachments).Scan(&commentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "post or parent comment not found")
+		return
+	}
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot create comment")
+		httpx.Error(w, 500, "cannot create comment")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		httpx.Error(w, http.StatusNotFound, "post or parent comment not found")
+	var ownerID int64
+	if err = tx.QueryRow(r.Context(), `SELECT user_id FROM posts WHERE id=$1`, postID).Scan(&ownerID); err != nil {
+		httpx.Error(w, 500, "cannot load post owner")
 		return
 	}
-
-	var postOwnerID int64
-	_ = s.db.QueryRow(r.Context(), `SELECT user_id FROM posts WHERE id=$1`, postID).Scan(&postOwnerID)
-	if postOwnerID > 0 && postOwnerID != claims.UserID && s.push.Configured() {
-		go func(ownerID, id int64) {
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-			defer cancel()
-
-			rows, err := s.db.Query(ctx, `
-				SELECT subscription_id::text
-				FROM push_subscriptions
-				WHERE user_id=$1
-				ORDER BY updated_at DESC`, ownerID)
-			if err != nil {
-				log.Printf("load comment push subscriptions failed: %v", err)
-				return
-			}
-			defer rows.Close()
-
-			subscriptionIDs := []string{}
-			for rows.Next() {
-				var subscriptionID string
-				if rows.Scan(&subscriptionID) == nil && subscriptionID != "" {
-					subscriptionIDs = append(subscriptionIDs, subscriptionID)
-				}
-			}
-			if len(subscriptionIDs) == 0 {
-				return
-			}
-
-			if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, onesignalx.Notification{
-				Title: "ChatNet",
-				Body:  "Có người vừa bình luận bài viết của bạn.",
-				URL:   fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", id),
-				Data:  map[string]any{"type": "post.comment", "postId": id},
-			}); err != nil {
-				log.Printf("onesignal comment notification failed: %v", err)
-			}
-		}(postOwnerID, postID)
+	recipients := map[int64]string{ownerID: "comment"}
+	if body.ParentID != nil {
+		var parentOwner int64
+		if err = tx.QueryRow(r.Context(), `SELECT user_id FROM comments WHERE id=$1 AND post_id=$2`, *body.ParentID, postID).Scan(&parentOwner); err != nil {
+			httpx.Error(w, 500, "cannot load reply owner")
+			return
+		}
+		recipients[parentOwner] = "reply"
+	}
+	pending := map[int64]string{}
+	for recipient, kind := range recipients {
+		added, err := insertPostActivity(r.Context(), tx, postID, recipient, claims.UserID, kind, commentID, &commentID)
+		if err != nil {
+			httpx.Error(w, 500, "cannot create notification")
+			return
+		}
+		if added {
+			pending[recipient] = kind
+		}
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 500, "cannot save comment")
+		return
+	}
+	for recipient, kind := range pending {
+		body := "Có người vừa bình luận bài viết của bạn."
+		if kind == "reply" {
+			body = "Có người vừa trả lời bình luận của bạn."
+		}
+		s.pushPostActivity(postID, body, "post."+kind, []int64{recipient})
 	}
 
 	var p post

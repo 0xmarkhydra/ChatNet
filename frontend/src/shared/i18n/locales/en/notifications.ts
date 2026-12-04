@@ -140,5 +140,13 @@ export default {
   "notifications.repostedPost": "Reposted post",
   "notifications.quotedPost": "Quoted post",
   "notifications.posterProfile": "View author's profile",
-  "notifications.readMessageHint": "Open and read messages to update unread status."
+  "notifications.readMessageHint": "Open and read messages to update unread status.",
+  "notifications.reactionSubtitle": "reacted to your post",
+  "notifications.commentSubtitle": "commented on your post",
+  "notifications.replySubtitle": "replied to your comment",
+  "notifications.groupActivitySubtitle": "created a group activity",
+  "notifications.groupVoteSubtitle": "voted in a group poll",
+  "notifications.relatedCount": "{count} related notifications",
+  "notifications.markUnread": "Mark as unread",
+  "notifications.hideItem": "Hide notification",
 } as const

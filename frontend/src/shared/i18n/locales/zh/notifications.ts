@@ -140,5 +140,13 @@ export default {
   "notifications.repostedPost": "被转发的帖子",
   "notifications.quotedPost": "被引用的帖子",
   "notifications.posterProfile": "查看发布者的个人主页",
-  "notifications.readMessageHint": "打开并阅读消息以更新未读状态。"
+  "notifications.readMessageHint": "打开并阅读消息以更新未读状态。",
+  "notifications.reactionSubtitle": "对你的帖子表达了心情",
+  "notifications.commentSubtitle": "评论了你的帖子",
+  "notifications.replySubtitle": "回复了你的评论",
+  "notifications.groupActivitySubtitle": "创建了群组活动",
+  "notifications.groupVoteSubtitle": "参与了群组投票",
+  "notifications.relatedCount": "{count} 条相关通知",
+  "notifications.markUnread": "标记为未读",
+  "notifications.hideItem": "隐藏通知",
 } as const

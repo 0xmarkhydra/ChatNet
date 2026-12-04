@@ -6,6 +6,9 @@ import { cn } from '../../../shared/lib/utils'
 import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, UnconfirmedCheckoutError } from '../utils/checkoutIntent'
 import { DurableMutationError, MutationNotOnlineError } from '../../../shared/lib/persistentMutationQueue'
 import { createMutationEngine } from '../../../shared/lib/mutationEngine'
+import { withCheckoutExecutionLock } from '../../../shared/lib/checkoutExecutionLock'
+import { attachCacheRevalidation, createCacheSynchronizer } from '../../../shared/lib/cacheSynchronization'
+import { loadPublicCatalogCache, savePublicCatalogCache } from '../utils/marketplaceCatalogCache'
 import { SearchField } from '../../../shared/ui/search-field'
 
 type Product = {
@@ -58,14 +61,6 @@ function checkoutStores(): { intentStore: StoragePort; journalStore: StoragePort
   return { intentStore: session ?? local!, journalStore: local ?? session! }
 }
 
-async function withCheckoutLock<T>(accountId: number, sellerId: number, task: () => Promise<T>): Promise<T> {
-  // Serialize creation and submission across tabs where Web Locks is supported.
-  // Other browsers retain the safe same-key journal, without an atomic cross-tab guarantee.
-  if (typeof navigator !== 'undefined' && navigator.locks?.request)
-    return navigator.locks.request(`chatnet:checkout:${accountId}:${sellerId}`, task)
-  return task()
-}
-
 const chipCls = (active: boolean) => cn('min-h-control-sm flex-none cursor-pointer rounded-full border px-3.5 text-ui-label font-semibold', active ? 'border-primary bg-secondary text-primary' : 'border-border bg-card text-foreground')
 
 async function callApi<T>(request: Props['request'], path: string, init: RequestInit = {}): Promise<T> {
@@ -89,6 +84,8 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   const apiRef = useLatest(request)
   const revision = useRef(0)
   const readRevision = useRef(0)
+  const hasLiveCatalog = useRef(false)
+  const cacheSync = useRef<ReturnType<typeof createCacheSynchronizer<void>> | null>(null)
   const mutationFlight = useRef<{ version: number } | null>(null)
   const retryFlight = useRef<{ version: number } | null>(null)
   const [view, setView] = useState<'products' | 'cart' | 'orders' | 'sell'>('products')
@@ -99,6 +96,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [staleCatalog, setStaleCatalog] = useState(false)
   const [busy, setBusy] = useState(false)
   const [pendingCheckoutCount, setPendingCheckoutCount] = useState(0)
   const [message, setMessage] = useState('')
@@ -117,10 +115,10 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
   function api<T>(path: string, init: RequestInit = {}) {
     return callApi<T>(apiRef.current, path, init)
   }
-  const refresh = useCallback((version: number) => {
+  const refresh = useCallback((version: number, signal?: AbortSignal) => {
     const read = ++readRevision.current
-    const isCurrent = () => version === revision.current && read === readRevision.current
-    const get = <T,>(path: string) => callApi<T>(apiRef.current, path)
+    const isCurrent = () => version === revision.current && read === readRevision.current && !signal?.aborted
+    const get = <T,>(path: string) => callApi<T>(apiRef.current, path, signal ? { signal, cache: 'no-store' } : { cache: 'no-store' })
     return Promise.all([
       get<{ products: Product[] }>('/api/marketplace/products'),
       get<{ items: CartItem[] }>('/api/marketplace/cart'),
@@ -128,6 +126,12 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
       get<{ products: Product[] }>('/api/marketplace/products/mine'),
     ]).then(([catalog, basket, history, owned]) => {
       if (!isCurrent()) return
+      if (!Array.isArray(catalog.products) || !Array.isArray(basket.items) ||
+          !Array.isArray(history.orders) || !Array.isArray(owned.products))
+        throw new Error('Dữ liệu Marketplace không hợp lệ')
+      hasLiveCatalog.current = true
+      try { savePublicCatalogCache(userId, catalog.products, window.localStorage) } catch { /* optional public cache */ }
+      setStaleCatalog(false)
       setProducts(catalog.products)
       setCart(basket.items)
       setOrders(history.orders)
@@ -135,11 +139,23 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
       setLoaded(true)
       setError('')
     }).catch((e) => {
-      if (isCurrent()) setError(e instanceof Error ? e.message : 'Không tải được sàn')
+      if (!isCurrent()) return
+      // Only the public catalog may be recovered from disk. Never restore
+      // another account's cart, orders, drafts or mutation confirmations.
+      if (!hasLiveCatalog.current) {
+        let cached = null
+        try { cached = loadPublicCatalogCache(userId, window.localStorage) } catch { /* restricted storage */ }
+        if (cached) {
+          setProducts(cached.products)
+          setLoaded(true)
+          setStaleCatalog(true)
+        }
+      }
+      setError(e instanceof Error ? e.message : 'Không tải được sàn')
     }).finally(() => {
       if (isCurrent()) setLoading(false)
     })
-  }, [apiRef])
+  }, [apiRef, userId])
   useEffect(() => {
     const requestRevision = revision
     void refresh(++requestRevision.current)
@@ -161,6 +177,42 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
     return () => { active = false }
   }, [userId])
 
+  useEffect(() => {
+    let active = true
+    const engine = createCacheSynchronizer<void>({
+      isCurrent: () => active,
+      isOnline: () => typeof navigator === 'undefined' || navigator.onLine !== false,
+      read: signal => refresh(revision.current, signal),
+      apply: () => {}, // refresh applies only when account + read revision still match
+    })
+    cacheSync.current = engine
+    const refreshJournal = () => {
+      if (!active) return
+      try {
+        const { journalStore } = checkoutStores()
+        const queue = createMutationEngine({ accountId: userId, storage: journalStore })
+        setPendingCheckoutCount(queue.listPending().length)
+      } catch { /* leave prior pending state; failed storage must not clear it */ }
+    }
+    const cleanup = attachCacheRevalidation({
+      events: window,
+      visibility: document,
+      storageKeyPrefix: `chatnet:mutation-queue:v1:${userId}`,
+      isOnline: () => navigator.onLine !== false,
+      isVisible: () => document.visibilityState !== 'hidden',
+      onRevalidate: reason => {
+        if (reason === 'storage') queueMicrotask(refreshJournal)
+        engine.requestRevalidation(reason)
+      },
+    })
+    return () => {
+      active = false
+      cleanup()
+      engine.dispose()
+      if (cacheSync.current === engine) cacheSync.current = null
+    }
+  }, [refresh, userId])
+
   function retryRead() {
     if (retryFlight.current) return
     const flight = { version: revision.current }
@@ -180,6 +232,10 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
     if (busy || mutationFlight.current) return
     const version = revision.current
     const flight = { version }
+    // A mutation supersedes any in-flight read: do not allow its older
+    // snapshot to overwrite a successful optimistic/server update.
+    ++readRevision.current
+    const releaseSync = cacheSync.current?.beginMutation()
     mutationFlight.current = flight
     const isCurrent = () => version === revision.current
     setBusy(true)
@@ -200,6 +256,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
         mutationFlight.current = null
         if (isCurrent()) setBusy(false)
       }
+      releaseSync?.()
     }
   }
   const searchTerm = (query.trim() || searchQuery.trim()).toLocaleLowerCase("vi-VN")
@@ -227,7 +284,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
     })
   }
   function checkout(sellerId: number) {
-    void execute(async (isCurrent) => withCheckoutLock(userId, sellerId, async () => {
+    void execute(async (isCurrent) => withCheckoutExecutionLock(userId, sellerId, async () => {
       const { intentStore, journalStore } = checkoutStores()
       const engine = createMutationEngine({
         accountId: userId, storage: journalStore, isCurrent,
@@ -255,10 +312,11 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
           body: JSON.stringify({ sellerId: row.sellerId, idempotencyKey: row.idempotencyKey }),
         }))
       } catch (error) {
-        if (error instanceof MutationNotOnlineError) {
+        if (error instanceof MutationNotOnlineError)
           throw new Error(trUi('discover.checkoutQueuedOffline'))
-        }
-        throw error
+        // The backend may have committed before the HTTP ACK was lost.
+        // Keep the durable record and explain that success is unconfirmed.
+        throw new Error(trUi('discover.checkoutUnconfirmed'))
       }
       // Clear the temporary session key only after the server has confirmed
       // and the durable journal has removed its pending record.
@@ -266,7 +324,7 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
       if (!isCurrent()) return
       setView('orders')
       setMessage('Đã lưu yêu cầu #' + order.id + ' để kiểm thử. Chưa thu tiền, giữ hàng hoặc gửi đơn cho người bán.')
-    }))
+    }, typeof navigator === 'undefined' ? null : navigator.locks ?? null))
   }
   function createDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -342,7 +400,14 @@ function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
         {loading && <p role="status" aria-busy="true" className={noticeCls + ' bg-secondary text-primary'}>Đang tải dữ liệu chợ…</p>}
         {refreshing && <p role="status" aria-live="polite" aria-busy="true" className={noticeCls + ' bg-secondary text-primary'}>Đang cập nhật dữ liệu chợ…</p>}
         {busy && <p role="status" aria-live="polite" aria-busy="true" className={noticeCls + ' bg-secondary text-primary'}>Đang xử lý yêu cầu…</p>}
-        {pendingCheckoutCount > 0 && <p role="status" aria-live="polite" className={noticeCls + ' border border-amber-200 bg-amber-50 text-amber-900'}>{trUi('discover.checkoutPendingCount', { v1: String(pendingCheckoutCount) })}</p>}
+        {staleCatalog && <p role="status" className={noticeCls + ' border border-amber-200 bg-amber-50 text-amber-900'}>{trUi('discover.marketplaceCachedCatalog')}</p>}
+        {pendingCheckoutCount > 0 && <div role="status" aria-live="polite" className={noticeCls + ' flex flex-wrap items-center justify-between gap-3 border border-amber-200 bg-amber-50 text-amber-900'}>
+          <span>{trUi('discover.checkoutPendingCount', { v1: String(pendingCheckoutCount) })}</span>
+          <button type="button" disabled={busy || refreshing} onClick={() => { setView('orders'); retryRead() }}
+            className="min-h-control-sm cursor-pointer rounded-ui-md border border-amber-300 bg-white px-3 text-ui-label font-medium text-amber-900 hover:bg-amber-100">
+            {trUi('discover.reviewPendingOrders')}
+          </button>
+        </div>}
         {error && <p role="alert" className={noticeCls + ' flex flex-wrap items-center gap-2 bg-red-50 text-red-800'}>{error} <button onClick={retryRead} type="button" disabled={busy} className="min-h-control-sm cursor-pointer rounded-full border border-red-300 bg-white px-3.5 font-semibold text-red-800">Thử tải dữ liệu</button></p>}
         {message && <p role="status" className={noticeCls + ' bg-green-50 text-green-800'}>{message}</p>}
 

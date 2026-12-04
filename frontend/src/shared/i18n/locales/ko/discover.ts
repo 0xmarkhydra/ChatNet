@@ -79,5 +79,8 @@ export default {
   "discover.invalidLocation": "잘못된 좌표입니다.",
   "discover.findPeopleNearby": "주변 사람 찾기",
   "discover.checkoutQueuedOffline": "오프라인 상태에서 요청을 저장했습니다. 다시 연결한 뒤 결제를 누르면 같은 요청 키로 재시도합니다.",
-  "discover.checkoutPendingCount": "확인 대기 중인 주문 요청이 {v1}건 있습니다. 주문을 확인하거나 연결 후 같은 장바구니로 다시 시도하세요."
+  "discover.checkoutPendingCount": "확인 대기 중인 주문 요청이 {v1}건 있습니다. 주문을 확인하거나 연결 후 같은 장바구니로 다시 시도하세요.",
+  "discover.marketplaceCachedCatalog": "기기에 저장된 공개 상품 목록을 표시 중입니다. 가격과 재고가 변경되었을 수 있으므로 다시 연결해 새로고침하세요.",
+  "discover.reviewPendingOrders": "주문 확인",
+  "discover.checkoutUnconfirmed": "주문 요청이 확인되지 않았습니다. 서버에서 이미 받았을 수 있습니다. 주문을 확인하고, 재시도할 때는 같은 장바구니를 사용하세요."
 } as const
