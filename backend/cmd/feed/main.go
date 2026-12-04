@@ -71,6 +71,7 @@ type post struct {
 }
 
 type story struct {
+	Music *storyMusic `json:"music,omitempty"`
 	ID                int64              `json:"id"`
 	Author            string             `json:"author"`
 	AuthorDisplayName string             `json:"authorDisplayName,omitempty"`
@@ -501,7 +502,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT s.id,u.username,u.display_name,COALESCE(s.storage_ref,''),COALESCE(s.original_name,''),
 		       COALESCE(s.content_type,''),COALESCE(s.size_bytes,0),s.kind,
-		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at
+		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at,s.music
 		FROM stories s JOIN users u ON u.id=s.user_id
 		WHERE s.expires_at > NOW()
 		  AND ($2 OR s.kind <> 'text')
@@ -532,6 +533,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 			&item.Background,
 			&item.CreatedAt,
 			&item.ExpiresAt,
+			&item.Music,
 		); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot load stories")
 			return
@@ -562,6 +564,7 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		} `json:"attachment"`
 		Text       *string `json:"text"`
 		Background *string `json:"background"`
+		Music *storyMusic `json:"music"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024))
 	decoder.DisallowUnknownFields()
@@ -570,6 +573,11 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var item story
+	if !validStoryMusic(body.Music) {
+		httpx.Error(w, http.StatusBadRequest, "invalid Story music")
+		return
+	}
+	item.Music = body.Music
 	if body.Text != nil && body.Attachment == nil {
 		item.Text = strings.TrimSpace(*body.Text)
 		if item.Text == "" || utf8.RuneCountInString(item.Text) > storyTextLimit || strings.ContainsRune(item.Text, 0) {
@@ -612,17 +620,17 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 	var err error
 	if a := item.Attachment; a != nil {
 		err = s.db.QueryRow(r.Context(), `
-			INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind)
-			VALUES($1,$2,$3,$4,$5,$6)
+			INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind,music)
+			VALUES($1,$2,$3,$4,$5,$6,$7)
 			RETURNING id,created_at,expires_at`,
-			claims.UserID, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind,
+			claims.UserID, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind, item.Music,
 		).Scan(&item.ID, &item.CreatedAt, &item.ExpiresAt)
 	} else {
 		err = s.db.QueryRow(r.Context(), `
-			INSERT INTO stories(user_id,kind,text_content,text_background)
-			VALUES($1,'text',$2,$3)
+			INSERT INTO stories(user_id,kind,text_content,text_background,music)
+			VALUES($1,'text',$2,$3,$4)
 			RETURNING id,created_at,expires_at`,
-			claims.UserID, item.Text, item.Background,
+			claims.UserID, item.Text, item.Background, item.Music,
 		).Scan(&item.ID, &item.CreatedAt, &item.ExpiresAt)
 	}
 	if err != nil {
