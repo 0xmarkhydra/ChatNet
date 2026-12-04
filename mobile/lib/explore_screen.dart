@@ -3,6 +3,8 @@ import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
 import 'discover_screen.dart';
+import 'features/interpretation/presentation/interpretation_screen.dart';
+import 'localization.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
 import 'presentation/explore_topic_communities.dart';
@@ -10,13 +12,14 @@ import 'presentation/explore_topic_communities.dart';
 /// Mirrors the PWA Explore shell. The category strip is a sibling of the
 /// vertically scrollable content, never a sticky child that can be covered by
 /// a collapsing header or floating footer.
-enum ExploreCategory { all, people, posts, communities, recent }
+enum ExploreCategory { all, people, posts, communities, recent, interpretation }
 
 class ExploreScreen extends StatefulWidget {
   const ExploreScreen({
     super.key,
     required this.api,
     required this.query,
+    this.visible = true,
     this.onOpenConversation,
     this.onViewPosts,
     this.onOpenPost,
@@ -25,6 +28,7 @@ class ExploreScreen extends StatefulWidget {
 
   final Api api;
   final String query;
+  final bool visible;
   final ValueChanged<Json>? onOpenConversation;
   final VoidCallback? onViewPosts;
   final ValueChanged<int>? onOpenPost;
@@ -67,12 +71,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
   String? topic;
   int? joiningId;
 
-  static const titles = <String>[
+  List<String> get titles => <String>[
     'Tất cả',
     'Mọi người',
     'Bài viết',
     'Cộng đồng',
     'Gần đây',
+    tr(context, 'calls.ambientTab'),
   ];
   static const purple = Color(0xFF4F46E5);
   static const canvas = Color(0xFFF6F6FB);
@@ -436,22 +441,32 @@ class _ExploreScreenState extends State<ExploreScreen> {
         const SizedBox(height: 20),
         _link('Tìm người gần đây', _scanNearby, primary: true),
         const SizedBox(height: 10),
-        Row(
-          children: [
-            Expanded(
-              child: _link(
-                'Tham gia cộng đồng',
-                () => _select(ExploreCategory.communities),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _link(
-                'Xem bài viết mới',
-                () => _select(ExploreCategory.posts),
-              ),
-            ),
-          ],
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth < 320
+                ? constraints.maxWidth
+                : (constraints.maxWidth - 8) / 2;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                SizedBox(
+                  width: width,
+                  child: _link(
+                    'Tham gia cộng đồng',
+                    () => _select(ExploreCategory.communities),
+                  ),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _link(
+                    'Xem bài viết mới',
+                    () => _select(ExploreCategory.posts),
+                  ),
+                ),
+              ],
+            );
+          },
         ),
       ],
     ),
@@ -731,6 +746,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
             'Người xung quanh',
             Icons.location_on_outlined,
           ),
+          (
+            ExploreCategory.interpretation,
+            tr(context, 'calls.ambientTab'),
+            tr(context, 'calls.ambientTitle'),
+            Icons.translate_rounded,
+          ),
         ])
           ListTile(
             key: ValueKey('explore-shortcut-${item.$1.name}'),
@@ -829,6 +850,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
       _section(heading: 'Nhóm chat', child: _communityList()),
     ]),
+    ExploreCategory.interpretation =>
+      category == ExploreCategory.interpretation
+          ? InterpretationScreen(api: widget.api, visible: widget.visible)
+          : const SizedBox.shrink(),
     ExploreCategory.recent => DiscoverScreen(
       key: const ValueKey('explore-nearby-scanner'),
       api: widget.api,
@@ -867,7 +892,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
               child: IndexedStack(
                 index: category.index,
                 children: [
-                  for (final view in ExploreCategory.values) _bodyFor(view),
+                  for (final view in ExploreCategory.values)
+                    TickerMode(
+                      enabled: widget.visible && category == view,
+                      child: _bodyFor(view),
+                    ),
                 ],
               ),
             ),

@@ -380,6 +380,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             key: const ValueKey('discover'),
             api: widget.api,
             query: tab == SocoTab.discover ? search : '',
+            visible: tab == SocoTab.discover,
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onSearchScopeChanged: _resetSearchScope,

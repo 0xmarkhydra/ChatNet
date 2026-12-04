@@ -28,7 +28,7 @@ function mount(request: DiscoverSectionProps['request'], route = '/discover', lo
   document.body.append(host)
   const root = createRoot(host)
   const props: DiscoverSectionProps = {
-    request, sessionId: 'session-a', actOnFriend: vi.fn(async () => {}),
+    request, sessionId: 'session-a', interpretation: { accountId: 1, initialTarget: 'vi' }, actOnFriend: vi.fn(async () => {}),
     findNearby: vi.fn(async () => {}), friendActionBusy: null,
     friendRelationship: () => 'none', globalSearch: '',
     nearbyBusy: false, nearbyRadiusKm: 5, nearbyResultRadiusKm: 5,
@@ -410,6 +410,7 @@ it('opens every quick shortcut and displays its dedicated content', async () => 
     [1, 'posts', '[aria-labelledby="explore-posts-title"]'],
     [2, 'communities', '.explore-main-column .explore-communities'],
     [3, 'recent', '[aria-label="Khám phá quanh đây"]'],
+    [4, 'interpretation', '#ambient-interpretation-title'],
   ] as const) {
     await act(async () => view.button('Tất cả')?.click())
     await act(async () => view.host.querySelectorAll<HTMLButtonElement>('.explore-shortcut-grid button')[index]?.click())
@@ -511,4 +512,16 @@ it('keeps connection actions readable and preserves relationships across locale 
   await view.setLocale('ja')
   expect(cards[0].querySelector('button')?.textContent).not.toBe('Cancel request')
   expect(view.route()).toBe('/discover?tab=people')
+})
+
+it('opens Live Interpretation from Explore and unmounts it when leaving the tab', async () => {
+  const view = mount(vi.fn(async () => ok([])))
+  await view.render()
+  await act(async () => view.button('Phiên dịch')?.click())
+  expect(view.route()).toBe('/discover?tab=interpretation')
+  expect(view.host.querySelector('#ambient-interpretation-title')).not.toBeNull()
+  expect(view.props.findNearby).not.toHaveBeenCalled()
+  await act(async () => view.button('Tất cả')?.click())
+  expect(view.route()).toBe('/discover')
+  expect(view.host.querySelector('#ambient-interpretation-title')).toBeNull()
 })

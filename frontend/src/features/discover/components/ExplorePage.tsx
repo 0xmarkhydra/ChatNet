@@ -1,7 +1,7 @@
 import { useUiTranslation, type UiCopyKey } from '@/shared/i18n/locale'
 import { lazy, Suspense, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, FileText, Lightbulb, MapPin, UserPlus, UserRoundMinus, UserRoundCheck, MessageCircle, UsersRound } from 'lucide-react'
+import { ArrowRight, FileText, Lightbulb, MapPin, UserPlus, UserRoundMinus, UserRoundCheck, MessageCircle, UsersRound, Languages } from 'lucide-react'
 import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary'
 import { AsyncSectionFallback } from '../../../shared/ui/AsyncSectionFallback'
 import type { DiscoverSectionProps } from '../types'
@@ -9,6 +9,7 @@ import { useExploreCommunities } from '../hooks/useExploreCommunities'
 import CommunitySuggestions from './CommunitySuggestions'
 import TopicCommunities from './TopicCommunities'
 import ExplorePosts from './ExplorePosts'
+import { AmbientInterpretation } from '../../calls'
 import { useExplorePeople } from '../hooks/useExplorePeople'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { Button } from '../../../shared/ui/button'
@@ -16,13 +17,14 @@ import '../styles/explore-page.css'
 
 const NearbyExplorer = lazy(() => import('./NearbyExplorer'))
 
-type ExploreTab = 'all' | 'people' | 'posts' | 'communities' | 'recent'
+type ExploreTab = 'all' | 'people' | 'posts' | 'communities' | 'recent' | 'interpretation'
 const tabs: { id: ExploreTab; title: UiCopyKey }[] = [
   { id: 'all', title: 'common.all' },
   { id: 'people', title: 'discover.people' },
   { id: 'posts', title: 'discover.posts' },
   { id: 'communities', title: 'discover.communities' },
   { id: 'recent', title: 'discover.recent' },
+  { id: 'interpretation', title: 'calls.ambientTab' },
 ]
 
 function parseTab(value: string | null): ExploreTab {
@@ -121,6 +123,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
     { title: 'discover.posts', desc: 'discover.publicNearby', icon: FileText, onClick: () => setTab('posts') },
     { title: 'discover.communities', desc: 'discover.similarGroups', icon: UsersRound, onClick: () => setTab('communities') },
     { title: 'discover.recent', desc: 'discover.peopleAround', icon: MapPin, onClick: () => setTab('recent') },
+    { title: 'calls.ambientTab', desc: 'calls.ambientTitle', icon: Languages, onClick: () => setTab('interpretation') },
   ]
 
   // Keep navigation outside the scrolling pane on Web and PWA.
@@ -130,7 +133,9 @@ function ExplorePageContent(props: DiscoverSectionProps) {
       {tabs.map(item => <button key={item.id} type="button" aria-current={tab === item.id ? 'page' : undefined}
         className={tab === item.id ? 'active' : ''} onClick={() => setTab(item.id)}>{trUi(item.title)}</button>)}
     </nav>
-    <main className="explore-page">
+    {tab === 'interpretation' ? <main className="box-border flex min-h-0 min-w-0 flex-1 flex-col overflow-x-hidden overflow-y-auto bg-background pb-[var(--bottom-nav-space,0px)]" aria-label={trUi('calls.ambientTitle')}>
+      <AmbientInterpretation request={props.request} initialTarget={props.interpretation?.initialTarget} accountId={props.interpretation?.accountId} />
+    </main> : <main className="explore-page">
       <h1 className="explore-visually-hidden">{trUi("discover.discover")}</h1>
 
     {tab === 'all' && <>
@@ -149,11 +154,11 @@ function ExplorePageContent(props: DiscoverSectionProps) {
       </section>
       <section className="explore-shortcuts" aria-labelledby="explore-shortcuts-title">
         <h2 id="explore-shortcuts-title">{trUi("discover.quickDiscover")}</h2>
-        <div className="explore-shortcut-grid">
+        <div className="explore-shortcut-grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))]!">
           {shortcuts.map(({ title, desc, icon: Icon, onClick }) => <button key={title} type="button" onClick={onClick}>
             <span className="explore-shortcut-icon" aria-hidden="true"><Icon size={20} /></span>
-            <span className="explore-shortcut-copy"><strong>{trUi(title)}</strong><small>{trUi(desc)}</small></span>
-            <ArrowRight size={16} aria-hidden="true" />
+            <span className="explore-shortcut-copy"><strong className="wrap-anywhere">{trUi(title)}</strong><small className="whitespace-normal! overflow-visible! wrap-anywhere">{trUi(desc)}</small></span>
+            <ArrowRight className="shrink-0" size={16} aria-hidden="true" />
           </button>)}
         </div>
       </section>
@@ -213,6 +218,6 @@ function ExplorePageContent(props: DiscoverSectionProps) {
         {tips}
       </aside>}
     </div>}
-    </main>
+    </main>}
   </div>
 }

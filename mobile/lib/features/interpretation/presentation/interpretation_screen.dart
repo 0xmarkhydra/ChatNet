@@ -965,15 +965,14 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           borderRadius: BorderRadius.circular(16),
           onTap: idle ? () => _pickLanguage(label, value, source) : null,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
                   label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
                   style: TextStyle(
                     fontSize: 11,
                     fontWeight: FontWeight.w500,
@@ -1000,10 +999,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                     Expanded(
                       child: Text(
                         _languages[value]?.$2 ?? value,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        softWrap: true,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: 14,
+                          height: 1.15,
                           fontWeight: FontWeight.w700,
                           color: colors.onSurface,
                         ),
@@ -1128,9 +1127,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         interpretationLanguageBase(_source) !=
             interpretationLanguageBase(_target);
     final colors = Theme.of(context).colorScheme;
-    final height = compact ? 44.0 : 52.0;
+    final height = compact ? 46.0 : 56.0;
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
     );
     Widget action(
       String label,
@@ -1147,8 +1146,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           Flexible(
             child: Text(
               label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              softWrap: true,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
           ),
@@ -1556,8 +1555,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       style: IconButton.styleFrom(
         backgroundColor: colors.surfaceContainerLow,
         foregroundColor: colors.primary,
-        fixedSize: const Size(36, 36),
-        minimumSize: const Size(36, 36),
+        fixedSize: const Size(40, 40),
+        minimumSize: const Size(40, 40),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
         shape: RoundedRectangleBorder(
@@ -1604,10 +1603,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       button: true,
                       child: SizedBox(
                         height: compact
-                            ? 40
+                            ? 48
                             : wide
-                            ? 44
-                            : 48,
+                            ? 52
+                            : 54,
                         child: FilledButton(
                           key: ValueKey('interpretation-mode-${entry.$1}'),
                           style: FilledButton.styleFrom(
@@ -1642,10 +1641,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                     Expanded(
                                       child: Text(
                                         t(entry.$2),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                        softWrap: true,
                                         style: const TextStyle(
-                                          fontSize: 12,
+                                          fontSize: 13,
                                           fontWeight: FontWeight.w600,
                                         ),
                                       ),
@@ -1663,10 +1661,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                       child: Text(
                                         t(entry.$2),
                                         textAlign: TextAlign.center,
-                                        maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
+                                        softWrap: true,
                                         style: TextStyle(
-                                          fontSize: compact ? 9 : 10,
+                                          fontSize: compact ? 10 : 11,
                                           height: 1.05,
                                           fontWeight: FontWeight.w600,
                                         ),
@@ -1717,25 +1714,32 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             ),
           ],
           SizedBox(height: compact ? 6 : 12),
-          if (wide)
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                source,
-                Center(child: swap),
-                target,
-              ],
-            )
-          else
-            Row(
-              children: [
-                Expanded(child: source),
-                const SizedBox(width: 4),
-                swap,
-                const SizedBox(width: 4),
-                Expanded(child: target),
-              ],
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(16),
             ),
+            child: wide
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      source,
+                      Center(child: swap),
+                      target,
+                    ],
+                  )
+                : Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(child: source),
+                      const SizedBox(width: 4),
+                      swap,
+                      const SizedBox(width: 4),
+                      Expanded(child: target),
+                    ],
+                  ),
+          ),
           if (_auto) ...[
             Material(
               color: Colors.transparent,
@@ -1807,7 +1811,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           ),
         ],
       ),
-      padding: EdgeInsets.all(compact ? 6 : 12),
+      padding: EdgeInsets.all(compact ? 8 : 12),
     );
   }
 
@@ -1829,8 +1833,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
-                        width: wide ? 110 : 68,
-                        height: wide ? 110 : 68,
+                        width: wide ? 110 : 56,
+                        height: wide ? 110 : 56,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: colors.primaryContainer.withValues(alpha: .6),
@@ -1840,7 +1844,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                         ),
                         child: Icon(
                           Icons.translate_rounded,
-                          size: wide ? 46 : 32,
+                          size: wide ? 46 : 28,
                           color: colors.primary,
                         ),
                       ),
@@ -1937,11 +1941,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               Expanded(
                 child: Text(
                   t('calls.ambientTranscript'),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
                   style: const TextStyle(
                     fontWeight: FontWeight.w700,
-                    fontSize: 14,
+                    fontSize: 15,
                   ),
                 ),
               ),
@@ -2011,7 +2014,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         child: Tooltip(
           message: label,
           child: SizedBox(
-            height: compact ? 36 : 54,
+            height: compact ? 44 : 56,
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(
                 foregroundColor: colors.onSurfaceVariant,
@@ -2055,7 +2058,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          _controls(compact: compact),
+          _controls(compact: compact || !wide),
           const SizedBox(height: 5),
           Divider(height: 1, color: colors.outlineVariant),
           const SizedBox(height: 5),
@@ -2103,75 +2106,77 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     return LayoutBuilder(
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 760;
-        final compact = constraints.maxHeight < 560;
+        final compact = constraints.maxHeight < 620;
         final padding = wide ? 18.0 : 8.0;
-        final header = Row(
-          children: [
-            Container(
-              width: wide ? 48 : 40,
-              height: wide ? 48 : 40,
-              decoration: BoxDecoration(
-                color: colors.primaryContainer,
-                borderRadius: BorderRadius.circular(15),
+        final header = _panel(
+          Row(
+            children: [
+              Container(
+                width: wide ? 48 : 40,
+                height: wide ? 48 : 40,
+                decoration: BoxDecoration(
+                  color: colors.primaryContainer,
+                  borderRadius: BorderRadius.circular(15),
+                ),
+                child: Icon(
+                  Icons.graphic_eq_rounded,
+                  color: colors.onPrimaryContainer,
+                  size: 24,
+                ),
               ),
-              child: Icon(
-                Icons.graphic_eq_rounded,
-                color: colors.onPrimaryContainer,
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    t('calls.ambientTitle'),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: wide ? 20 : 15,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                  if (wide)
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      t('calls.ambientHint'),
+                      t('calls.ambientTitle'),
+                      softWrap: true,
                       style: TextStyle(
-                        fontSize: 12,
-                        color: colors.onSurfaceVariant,
+                        fontSize: wide ? 21 : 15,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
-                ],
-              ),
-            ),
-            IconButton(
-              tooltip: t('calls.historyShort'),
-              style: IconButton.styleFrom(
-                fixedSize: const Size(40, 40),
-                backgroundColor: colors.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: colors.outlineVariant),
+                    if (wide)
+                      Text(
+                        t('calls.ambientHint'),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              onPressed: _storageKey == null ? null : _showHistory,
-              icon: const Icon(Icons.history_rounded),
-            ),
-            IconButton(
-              tooltip: t('calls.ambientFullscreen'),
-              style: IconButton.styleFrom(
-                fixedSize: const Size(40, 40),
-                backgroundColor: colors.surface,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: colors.outlineVariant),
+              IconButton(
+                tooltip: t('calls.historyShort'),
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(40, 40),
+                  backgroundColor: colors.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: colors.outlineVariant),
+                  ),
                 ),
+                onPressed: _storageKey == null ? null : _showHistory,
+                icon: const Icon(Icons.history_rounded),
               ),
-              onPressed: () => _full(false),
-              icon: const Icon(Icons.fullscreen_rounded),
-            ),
-          ],
+              IconButton(
+                tooltip: t('calls.ambientFullscreen'),
+                style: IconButton.styleFrom(
+                  fixedSize: const Size(40, 40),
+                  backgroundColor: colors.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: colors.outlineVariant),
+                  ),
+                ),
+                onPressed: () => _full(false),
+                icon: const Icon(Icons.fullscreen_rounded),
+              ),
+            ],
+          ),
+          padding: EdgeInsets.all(wide ? 14 : 8),
         );
         return ColoredBox(
           color: colors.surfaceContainerLow,
@@ -2188,7 +2193,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
                             SizedBox(
-                              width: 300,
+                              width: (constraints.maxWidth * .31).clamp(
+                                260.0,
+                                320.0,
+                              ),
                               child: Column(
                                 children: [
                                   Expanded(
@@ -2230,9 +2238,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                             false,
                                             embedded: true,
                                             minBodyHeight:
-                                                (area.maxHeight - 205).clamp(
-                                                  120.0,
-                                                  600.0,
+                                                (area.maxHeight - 250).clamp(
+                                                  150.0,
+                                                  480.0,
                                                 ),
                                           ),
                                         ],

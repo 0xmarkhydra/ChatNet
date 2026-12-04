@@ -1,10 +1,10 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Clock3, Search, UsersRound, X } from 'lucide-react'
 import type { Conversation } from '../../chat'
 import type { FriendConnection } from '../types'
-import { CallCenter, AmbientInterpretation } from '../../calls'
+import { CallCenter } from '../../calls'
 import ContactCallConversationSection from './ContactCallConversationSection'
 import '../styles/unified-contacts.css'
 
@@ -33,7 +33,6 @@ const navItems = [
   { id: 'calls', title: 'calls.history', label: 'common.ui.call' },
   { id: 'overview', title: 'contacts.discoverFriends', label: 'discover.discover' },
   { id: 'translation', title: 'contacts.callTranslation', label: 'chat.aiTranslation' },
-  { id: 'interpretation', title: 'calls.ambientTitle', label: 'calls.ambientTab' },
 ] as const
 
 const paths: Record<Section, string> = {
@@ -85,6 +84,7 @@ export default function UnifiedContactsPage({
       && !(conversation.otherUsername && usernames.has(conversation.otherUsername.toLocaleLowerCase('vi-VN')))
       && !(conversation.otherUserId && userIds.has(conversation.otherUserId)))
   }, [conversations, friends, normalizedGroupQuery])
+  if (section === 'interpretation') return <Navigate to="/discover?tab=interpretation" replace />
   const active = navItems.find(item => item.id === section)!
   const isCallSection = section === 'calls' || section === 'translation'
 
@@ -105,7 +105,7 @@ export default function UnifiedContactsPage({
       </nav>
     </div>
     <div className="unified-contacts-main">
-      {!mobileSearch && section !== 'interpretation' && <header className="unified-contacts-heading">
+      {!mobileSearch && <header className="unified-contacts-heading">
         <div><h1>{trUi(active.title)}</h1><p>{isCallSection ? trUi('contacts.callHint') : section === 'groups' ? trUi('contacts.groupHint') : trUi('contacts.directoryHint')}</p></div>
         {section === 'calls' && <span className="unified-contacts-heading-note"><Clock3 size={15} />{trUi("common.recent")}</span>}
       </header>}
@@ -126,11 +126,7 @@ export default function UnifiedContactsPage({
           onDirectoryOpen={() => navigateTo('directory')}
           onNavigate={onNavigate}
           onOpenChat={onOpenChat}
-        /> : section === 'interpretation' ? <div className="h-full min-h-0 min-w-0 overflow-hidden bg-background">
-          <div className="h-full min-h-0 min-w-0">
-            <AmbientInterpretation key={token} request={request} initialTarget={targetLanguage} accountId={userId} />
-          </div>
-        </div> : section === 'groups' ? <div className="unified-contacts-groups">
+        /> : section === 'groups' ? <div className="unified-contacts-groups">
           {!mobileSearch && <label className="unified-contacts-group-search">
             <Search size={18} aria-hidden="true" />
             <input value={groupQuery} onChange={event => setGroupQuery(event.target.value)}

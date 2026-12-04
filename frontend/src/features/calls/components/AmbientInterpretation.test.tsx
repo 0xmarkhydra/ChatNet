@@ -252,3 +252,16 @@ it('calibrates two voices and does not translate an unknown speaker until assign
   cleanup.pop()?.()
   expect(stop).toHaveBeenCalled()
 })
+
+it('keeps the microphone and tools outside the mobile content scroller', () => {
+  const app = mount()
+  const scroll = app.host.querySelector('[data-testid="interpretation-scroll"]')!
+  const controls = app.host.querySelector('[data-testid="interpretation-controls"]')!
+  expect(scroll).not.toBeNull()
+  expect(controls).not.toBeNull()
+  expect(scroll.querySelector('[role="log"]')).not.toBeNull()
+  expect(scroll.querySelector('button[aria-label^="Đối phương:"]')).not.toBeNull()
+  expect(scroll.contains(controls)).toBe(false)
+  expect(controls.textContent).toContain('Bắt đầu phiên dịch')
+  expect(controls.querySelector('button[aria-label="Lưu"]')).not.toBeNull()
+})

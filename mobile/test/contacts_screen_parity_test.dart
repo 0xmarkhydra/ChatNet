@@ -76,7 +76,7 @@ void main() {
       'Kết nối, trò chuyện và gọi cho mọi người',
       'Dịch AI cuộc gọi',
     ];
-    for (var tab = 0; tab < 7; tab++) {
+    for (var tab = 0; tab < 6; tab++) {
       final target = find.byKey(ValueKey('contacts-tab-$tab'));
       await tester.ensureVisible(target);
       await tester.tap(target);
@@ -129,11 +129,11 @@ void main() {
     expect(tester.widget<IconButton>(video).onPressed, isNotNull);
   });
 
-  testWidgets('directory has all seven PWA subpages, including AI calls', (
+  testWidgets('directory has all six PWA subpages, including AI calls', (
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    for (var tab = 0; tab < 7; tab++) {
+    for (var tab = 0; tab < 6; tab++) {
       expect(find.byKey(ValueKey('contacts-tab-$tab')), findsOneWidget);
     }
     await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-5')));
@@ -157,49 +157,16 @@ void main() {
     expect(find.text('Xem trước phụ đề'), findsOneWidget);
   });
 
-  testWidgets(
-    'interpretation is separate from AI calls and opens without starting the microphone',
-    (tester) async {
-      await openContacts(tester, DemoApi());
-      final tab = find.byKey(const ValueKey('contacts-tab-6'));
-      await tester.ensureVisible(tab);
-      await tester.tap(tab);
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('ambient-interpretation-screen')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('call-translation-screen')),
-        findsNothing,
-      );
-      expect(find.text('Bắt đầu phiên dịch'), findsOneWidget);
-      expect(find.text('Dừng nghe'), findsNothing);
-      await tester.tap(
-        find.byKey(const ValueKey('interpretation-mode-conversation')),
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Bạn'), findsWidgets);
-      expect(find.text('Đối phương'), findsWidgets);
-      await tester.tap(find.byTooltip('Toàn màn hình'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close).last);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-5')));
-      await tester.tap(find.byKey(const ValueKey('contacts-tab-5')));
-      await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('ambient-interpretation-screen')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('call-translation-screen')),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('Live interpretation is no longer a Contacts tab', (
+    tester,
+  ) async {
+    await openContacts(tester, DemoApi());
+    expect(find.byKey(const ValueKey('contacts-tab-6')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('ambient-interpretation-screen')),
+      findsNothing,
+    );
+  });
 
   testWidgets(
     'tap friend opens icon-only contact profile, never jumps to chat',

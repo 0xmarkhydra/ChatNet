@@ -324,11 +324,14 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                         ],
                       ),
                     ),
-                    Text(
-                      (post['distanceMeters'] as int) < 100
-                          ? 'Dưới 100 m'
-                          : '${((post['distanceMeters'] as int) / 1000).toStringAsFixed(1)} km',
-                      style: const TextStyle(color: socoBlue),
+                    Flexible(
+                      child: Text(
+                        (post['distanceMeters'] as int) < 100
+                            ? 'Dưới 100 m'
+                            : '${((post['distanceMeters'] as int) / 1000).toStringAsFixed(1)} km',
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(color: socoBlue),
+                      ),
                     ),
                   ],
                 ),
@@ -339,9 +342,15 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 for (final media in objects(post['attachments']).take(3))
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 260),
-                    child: AttachmentView(attachment: media),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 360),
+                        child: AttachmentView(attachment: media),
+                      ),
+                    ),
                   ),
                 const Divider(),
                 TextButton.icon(

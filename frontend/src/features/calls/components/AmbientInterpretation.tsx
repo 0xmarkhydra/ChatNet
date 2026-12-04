@@ -88,6 +88,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   const historyKey = accountId === undefined ? '' : `chatnet.interpretation.history.${accountId}`
   const [history, setHistory] = useState<SavedSession[]>(() => historyKey ? loadHistory(historyKey) : [])
   const logRef = useRef<HTMLDivElement>(null)
+  const mobileScrollRef = useRef<HTMLDivElement>(null)
   const utteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
   const session = useRef<Session | null>(null)
   const controllers = useRef(new Map<number, AbortController>())
@@ -103,7 +104,13 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   }, [listening])
   useEffect(() => {
     const log = logRef.current
-    if (log) log.scrollTop = log.scrollHeight
+    if (!log || (!segments.length && !partial)) return
+    const mobileScroll = mobileScrollRef.current
+    if (mobileScroll && mobileScroll.clientHeight > 0 && mobileScroll.scrollHeight > mobileScroll.clientHeight) {
+      mobileScroll.scrollTop = mobileScroll.scrollHeight
+    } else {
+      log.scrollTop = log.scrollHeight
+    }
   }, [segments, partial, preview, view])
   useEffect(() => {
     if (view === 'normal') return
@@ -365,7 +372,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
       {listening && <span className="absolute inset-0 animate-ping rounded-full bg-destructive/50 motion-reduce:animate-none" />}
     </span>{status}{listening && <span className="tabular-nums">{duration}</span>}
   </span>
-  const wave = <div aria-hidden="true" className="flex h-7 items-center justify-center gap-1 [@media(max-height:680px)]:hidden">
+  const wave = <div aria-hidden="true" className="hidden h-7 items-center justify-center gap-1 @min-[760px]:flex [@media(max-height:680px)]:hidden">
     {[8,14,22,12,26,18,9,24,15,28,12,19,8,14,22,10,17].map((height, i) =>
       <span key={i} className={'w-1 rounded-full transition-colors ' + (listening ? 'animate-pulse bg-primary motion-reduce:animate-none' : 'bg-muted-foreground/25')} style={{height, animationDelay: (i % 5) * 90 + 'ms'}} />)}
   </div>
@@ -394,11 +401,11 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   </article>
   const selectLanguage = (label: UiCopyKey, value: string, which: 'source' | 'target') => <Dialog open={languagePicker === which} onOpenChange={open => { setLanguagePicker(open ? which : null); setLanguageQuery('') }}>
     <DialogTrigger asChild>
-      <Button variant="outline" disabled={!idle} className="h-[60px] w-full min-w-0 flex-col items-stretch justify-center gap-0.5 rounded-2xl bg-background px-2.5 text-left hover:border-primary/45 @min-[760px]:h-[68px] @min-[760px]:px-3" aria-label={t(label) + ': ' + languageName(value)}>
-        <span className="truncate text-xs font-medium text-muted-foreground">{t(label)}</span>
+      <Button variant="outline" disabled={!idle} className="h-auto min-h-[68px] w-full min-w-0 flex-col items-stretch justify-center gap-1 rounded-xl border-border bg-card px-2 py-2.5 text-left whitespace-normal hover:border-primary/45 @min-[760px]:min-h-[76px] @min-[760px]:px-ui-3" aria-label={t(label) + ': ' + languageName(value)}>
+        <span className="wrap-anywhere text-xs font-medium text-muted-foreground">{t(label)}</span>
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="grid size-6 shrink-0 place-items-center text-lg leading-none" aria-hidden="true">{interpretationLanguages[value]?.[4] ?? "🌐"}</span>
-          <span className="min-w-0 flex-1 truncate text-sm font-semibold">{nativeName(value)}</span><ChevronDown size={15} className="shrink-0 text-muted-foreground"/>
+          <span className="min-w-0 flex-1 wrap-anywhere text-sm leading-tight font-semibold">{nativeName(value)}</span><ChevronDown size={15} className="shrink-0 text-muted-foreground"/>
         </span>
       </Button>
     </DialogTrigger>
@@ -433,7 +440,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
       </div>
     </DialogContent>
   </Dialog>
-  const micClass = "h-12 w-full min-w-0 rounded-xl px-3 text-sm font-semibold @min-[760px]:h-14"
+  const micClass = "h-auto min-h-12 w-full min-w-0 rounded-2xl px-ui-3 py-ui-2 text-center text-sm leading-tight font-semibold whitespace-normal @min-[760px]:min-h-14"
   const microphone = <div className="flex min-w-0 flex-col items-center gap-ui-2">
     <div className="flex min-h-7 w-full items-center justify-center rounded-lg bg-muted/50 px-2 py-1.5">{activity}</div>
     {wave}
@@ -446,23 +453,23 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
         <Button variant="outline" className={micClass + " gap-1.5"} disabled={!ready} onClick={() => start('other')}><Mic size={18}/><span className="truncate">{t('calls.ambientOther')}</span></Button>
       </div>}
   </div>
-  const toolbar = <div className="grid grid-cols-4 items-stretch gap-1.5 border-t border-border pt-ui-2">
-    <Button variant="outline" className="h-14 min-w-0 flex-col justify-start gap-1 rounded-xl border-border/70 bg-muted/25 px-1 pt-2 pb-1 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientFace')} aria-label={t('calls.ambientFace')} disabled={mode === 'listen'} onClick={() => setView('face')}>
-      <RotateCw size={18} strokeWidth={1.8}/><span className="line-clamp-2 w-full text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('calls.ambientFace')}</span>
+  const toolbar = <div className="grid grid-cols-4 items-stretch gap-1.5 border-t border-border-subtle pt-ui-2">
+    <Button variant="outline" className="h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientFace')} aria-label={t('calls.ambientFace')} disabled={mode === 'listen'} onClick={() => setView('face')}>
+      <RotateCw size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('calls.ambientFace')}</span>
     </Button>
-    <Button variant="outline" className="h-14 min-w-0 flex-col justify-start gap-1 rounded-xl border-border/70 bg-muted/25 px-1 pt-2 pb-1 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientRead')} aria-label={t('calls.ambientRead')} disabled={!last || speaking || !playbackAvailable} onClick={() => { if (last) speak(last) }}>
-      <Volume2 size={18} strokeWidth={1.8}/><span className="line-clamp-2 w-full text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('calls.ambientRead')}</span>
+    <Button variant="outline" className="h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientRead')} aria-label={t('calls.ambientRead')} disabled={!last || speaking || !playbackAvailable} onClick={() => { if (last) speak(last) }}>
+      <Volume2 size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('calls.ambientRead')}</span>
     </Button>
-    <Button variant="outline" className="h-14 min-w-0 flex-col justify-start gap-1 rounded-xl border-border/70 bg-muted/25 px-1 pt-2 pb-1 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.download')} aria-label={t('common.download')} disabled={!hasTranslation} onClick={download}>
-      <Download size={18} strokeWidth={1.8}/><span className="line-clamp-2 w-full text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('common.download')}</span>
+    <Button variant="outline" className="h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.download')} aria-label={t('common.download')} disabled={!hasTranslation} onClick={download}>
+      <Download size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('common.download')}</span>
     </Button>
-    <Button variant="outline" className="h-14 min-w-0 flex-col justify-start gap-1 rounded-xl border-border/70 bg-muted/25 px-1 pt-2 pb-1 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.save')} aria-label={t('common.save')} disabled={!hasTranslation || listening || connecting || accountId === undefined} onClick={() => save(Date.now())}>
-      <Save size={18} strokeWidth={1.8}/><span className="line-clamp-2 w-full text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('common.save')}</span>
+    <Button variant="outline" className="h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl border-border/70 bg-muted/25 px-1 py-2 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.save')} aria-label={t('common.save')} disabled={!hasTranslation || listening || connecting || accountId === undefined} onClick={() => save(Date.now())}>
+      <Save size={18} strokeWidth={1.8}/><span className="w-full wrap-anywhere text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('common.save')}</span>
     </Button>
   </div>
 
-  const content = view === 'normal' ? <section className="@container flex h-full min-h-0 min-w-0 flex-col gap-ui-3 bg-background p-ui-2 text-foreground md:p-ui-4" aria-labelledby="ambient-interpretation-title">
-    <header className="flex shrink-0 items-center justify-between gap-ui-2 px-1">
+  const content = view === 'normal' ? <section className="@container mx-auto flex h-full min-h-0 w-full min-w-0 max-w-[1280px] flex-col gap-ui-2 bg-background p-ui-2 text-foreground md:gap-ui-4 md:p-ui-4" aria-labelledby="ambient-interpretation-title">
+    <header className="flex shrink-0 items-center justify-between gap-ui-2 rounded-2xl border border-border bg-card px-ui-3 py-ui-2 @min-[760px]:px-ui-4 @min-[760px]:py-ui-3">
       <div className="flex min-w-0 items-center gap-ui-3">
         <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary @min-[760px]:size-12"><AudioLines size={25}/></div>
         <div className="min-w-0">
@@ -475,18 +482,19 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
         <Button variant="outline" size="icon" className="size-10 rounded-xl" onClick={() => setView('caption')} aria-label={t('calls.ambientFullscreen')} title={t('calls.ambientFullscreen')}><Maximize size={18}/></Button>
       </div>
     </header>
-    <div className="relative grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(0,1fr)_auto] gap-ui-2 @min-[760px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] @min-[760px]:grid-rows-[minmax(0,1fr)_auto] @min-[760px]:gap-ui-4">
-      <aside className="flex max-h-[39dvh] min-h-0 min-w-0 flex-col gap-ui-2 overflow-y-auto overscroll-contain [&>*]:shrink-0 rounded-2xl border border-border bg-card p-ui-3 @min-[760px]:max-h-none @min-[760px]:col-start-1 @min-[760px]:row-start-1 @min-[760px]:gap-ui-4 @min-[760px]:overflow-y-auto @min-[760px]:p-ui-4">
+    <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-ui-2 @min-[760px]:grid @min-[760px]:grid-cols-[minmax(260px,320px)_minmax(0,1fr)] @min-[760px]:grid-rows-[minmax(0,1fr)_auto] @min-[760px]:gap-ui-4">
+      <div ref={mobileScrollRef} data-testid="interpretation-scroll" className="flex min-h-0 min-w-0 flex-1 flex-col gap-ui-2 overflow-y-auto overscroll-contain @min-[760px]:contents">
+      <aside className="flex shrink-0 min-w-0 flex-col gap-ui-3 rounded-2xl border border-border bg-card p-ui-3 [&>*]:shrink-0 @min-[760px]:min-h-0 @min-[760px]:col-start-1 @min-[760px]:row-start-1 @min-[760px]:overflow-y-auto @min-[760px]:overscroll-contain @min-[760px]:p-ui-4">
         <div className="grid grid-cols-3 items-stretch gap-1 rounded-2xl border border-border/60 bg-muted/60 p-1 @min-[760px]:grid-cols-1">
-          {(['auto', 'conversation', 'listen'] as const).map(value => <Button key={value} variant={mode === value ? 'default' : 'ghost'} className={"h-12 min-w-0 flex-col justify-center gap-1 rounded-xl px-1 text-xs font-semibold whitespace-normal @min-[760px]:h-11 @min-[760px]:flex-row @min-[760px]:justify-start @min-[760px]:gap-2.5 @min-[760px]:px-3 " + (mode === value ? "shadow-sm" : "text-muted-foreground hover:text-foreground")} aria-pressed={mode === value} disabled={!idle} onClick={() => changeMode(value)}>
+          {(['auto', 'conversation', 'listen'] as const).map(value => <Button key={value} variant={mode === value ? 'default' : 'ghost'} className={"h-auto min-h-12 min-w-0 flex-col justify-center gap-1 rounded-xl px-1 py-2 text-xs font-semibold whitespace-normal @min-[760px]:min-h-11 @min-[760px]:flex-row @min-[760px]:justify-start @min-[760px]:gap-2.5 @min-[760px]:px-3 " + (mode === value ? "shadow-sm" : "text-muted-foreground hover:text-foreground")} aria-pressed={mode === value} disabled={!idle} onClick={() => changeMode(value)}>
             {value === 'auto' ? <AudioLines size={17}/> : value === 'conversation' ? <MessagesSquare size={17}/> : <Headphones size={17}/>}
             <span className="min-w-0 text-center leading-tight @min-[760px]:flex-1 @min-[760px]:text-left">{t(value === 'auto' ? 'calls.ambientAuto' : value === 'conversation' ? 'calls.ambientManual' : 'calls.ambientListen')}</span>{mode === value && <Check size={15} className="hidden @min-[760px]:block" aria-hidden="true"/>}
           </Button>)}
         </div>
         <p className="hidden text-sm leading-relaxed text-muted-foreground @min-[760px]:block [@media(max-height:900px)]:hidden">{t(mode === 'auto' ? 'calls.ambientAutoHint' : mode === 'conversation' ? 'calls.ambientConversationHint' : 'calls.ambientListenHint')}</p>
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_36px_minmax(0,1fr)] items-center gap-1.5 @min-[760px]:grid-cols-1">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_40px_minmax(0,1fr)] items-center gap-1 rounded-2xl bg-muted/50 p-1.5 @min-[760px]:grid-cols-1 @min-[760px]:gap-2 @min-[760px]:p-ui-2">
           {selectLanguage(mode !== 'listen' ? 'calls.ambientOther' : 'calls.spokenLanguage', source, 'source')}
-          <Button variant="outline" size="icon" className="size-9 justify-self-center rounded-full bg-muted/50 text-primary @min-[760px]:rotate-90" aria-label={t('calls.ambientSwap')} title={t('calls.ambientSwap')} disabled={!idle || !canSwap} onClick={() => { setSource(target); setTarget(source) }}><ArrowLeftRight size={16}/></Button>
+          <Button variant="outline" size="icon" className="size-10 justify-self-center rounded-full bg-card text-primary @min-[760px]:rotate-90" aria-label={t('calls.ambientSwap')} title={t('calls.ambientSwap')} disabled={!idle || !canSwap} onClick={() => { setSource(target); setTarget(source) }}><ArrowLeftRight size={16}/></Button>
           {selectLanguage(mode !== 'listen' ? 'calls.ambientYou' : 'calls.targetLanguage', target, 'target')}
         </div>
         {mode === 'auto' && <><label className="flex items-center gap-2 rounded-xl border border-border px-3 py-2 text-sm font-medium"><input type="checkbox" checked={voiceMode} disabled={!idle || !voiceSupported} onChange={event => setPreferVoice(event.target.checked)}/><span className="min-w-0 flex-1">{t('calls.ambientVoiceToggle')}</span></label><p className="text-xs leading-relaxed text-muted-foreground">{t(voiceMode ? 'calls.ambientVoiceConsent' : 'calls.ambientAutoConsent')}{!voiceSupported && <> {t('calls.ambientVoiceUnsupported')}</>}</p></>}
@@ -496,15 +504,15 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
           <p className="mt-ui-2 leading-relaxed">{t(voiceMode ? 'calls.ambientVoicePrivacy' : mode === 'auto' ? 'calls.ambientAutoPrivacy' : 'calls.ambientPrivacy')}</p>
         </details>
       </aside>
-      <div className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-2xl border border-border bg-card @min-[760px]:col-start-2 @min-[760px]:row-span-2 @min-[760px]:row-start-1">
-        <div className="flex shrink-0 items-center justify-between gap-ui-2 border-b border-border px-ui-3 py-ui-2 @min-[760px]:px-ui-4 @min-[760px]:py-ui-3">
-          <div className="flex min-w-0 items-center gap-ui-2"><Captions size={18} className="shrink-0 text-primary"/><h3 className="truncate text-sm font-semibold">{t('calls.ambientTranscript')}</h3>{segments.length > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{segments.length}</span>}</div>
+      <div className="flex min-h-[200px] min-w-0 shrink-0 flex-col overflow-hidden rounded-2xl border border-border bg-card @min-[760px]:min-h-0 @min-[760px]:col-start-2 @min-[760px]:row-span-2 @min-[760px]:row-start-1">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-ui-2 border-b border-border px-ui-3 py-ui-2 @min-[760px]:px-ui-4 @min-[760px]:py-ui-3">
+          <div className="flex min-w-0 items-center gap-ui-2"><Captions size={18} className="shrink-0 text-primary"/><h3 className="wrap-anywhere text-sm font-semibold">{t('calls.ambientTranscript')}</h3>{segments.length > 0 && <span className="rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{segments.length}</span>}</div>
           <Button variant="ghost" size="sm" className="h-9 shrink-0 gap-1.5 rounded-lg px-2.5 text-xs text-muted-foreground hover:bg-destructive/10 hover:text-destructive" disabled={!segments.length && !partial} onClick={clear}><Trash2 size={15}/>{t('calls.ambientClear')}</Button>
         </div>
-        <div ref={logRef} className="flex min-h-0 flex-1 flex-col gap-ui-3 overflow-y-auto overscroll-contain bg-muted/25 p-ui-3 @min-[760px]:gap-ui-4 @min-[760px]:p-ui-5" role="log" aria-live="polite">
+        <div ref={logRef} className="flex min-h-[150px] flex-1 flex-col gap-ui-3 bg-muted/25 p-ui-3 @min-[760px]:min-h-0 @min-[760px]:overflow-y-auto @min-[760px]:overscroll-contain @min-[760px]:gap-ui-4 @min-[760px]:p-ui-5" role="log" aria-live="polite">
           {!segments.length && !partial && <div className="flex flex-1 flex-col items-center justify-center gap-ui-3 px-2 py-ui-3 text-center">
-            <div className="relative grid size-[82px] place-items-center rounded-full border border-primary/15 bg-primary/5 @min-[760px]:size-[112px]">
-              <div className="grid size-14 place-items-center rounded-full bg-primary/10 text-primary @min-[760px]:size-20"><Languages size={32} strokeWidth={1.65}/></div>
+            <div className="relative grid size-[64px] place-items-center rounded-full border border-primary/15 bg-primary/5 @min-[760px]:size-[112px]">
+              <div className="grid size-11 place-items-center rounded-full bg-primary/10 text-primary @min-[760px]:size-20"><Languages size={32} strokeWidth={1.65}/></div>
               <span className="absolute -right-1 bottom-0 grid size-8 place-items-center rounded-full border-2 border-card bg-primary text-primary-foreground"><Mic size={16}/></span>
             </div>
             <h3 className="text-base font-semibold @min-[760px]:text-lg">{status}</h3>
@@ -519,7 +527,8 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
           {notice && <p role="status">{t(notice)}</p>}
         </div>}
       </div>
-      <footer className="flex shrink-0 flex-col gap-ui-2 rounded-2xl border border-border bg-card px-ui-3 py-ui-3 @min-[760px]:col-start-1 @min-[760px]:row-start-2 @min-[760px]:gap-ui-3 @min-[760px]:p-ui-4">
+      </div>
+      <footer data-testid="interpretation-controls" className="flex shrink-0 flex-col gap-ui-2 rounded-2xl border border-border bg-card px-ui-2 py-ui-2 shadow-ui-sm @min-[760px]:col-start-1 @min-[760px]:row-start-2 @min-[760px]:gap-ui-3 @min-[760px]:p-ui-4">
         {microphone}{toolbar}
       </footer>
       {historyOpen && <div className="absolute inset-0 z-20 flex items-start justify-end bg-background/70 p-ui-2" onClick={() => setHistoryOpen(false)}>

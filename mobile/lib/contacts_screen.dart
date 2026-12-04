@@ -9,8 +9,6 @@ import 'presentation/friend_list_presenter.dart';
 import 'presentation/contact_friend_profile_sheet.dart';
 import 'presentation/contact_metadata_editor.dart';
 import 'call_translation_settings_screen.dart';
-import 'features/interpretation/presentation/interpretation_screen.dart';
-import 'localization.dart';
 import 'feed_visitor_profile.dart';
 
 import 'api.dart';
@@ -35,7 +33,6 @@ class ContactsScreen extends ConsumerStatefulWidget {
     this.visible = true,
     this.connectionSearchRequest = 0,
     this.onSearchScopeChanged,
-
   });
 
   final Api api;
@@ -50,7 +47,6 @@ class ContactsScreen extends ConsumerStatefulWidget {
   final bool visible;
   final int connectionSearchRequest;
   final VoidCallback? onSearchScopeChanged;
-
 
   @override
   ConsumerState<ContactsScreen> createState() => _ContactsScreenState();
@@ -538,7 +534,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       'Cuộc gọi',
       'Khám phá',
       'Dịch AI',
-      tr(context, 'calls.ambientTab'),
     ];
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final incomingCount = requests
@@ -701,14 +696,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   api: widget.api,
                   onBack: () => _selectContactTab(3),
                 ),
-                6 => InterpretationScreen(api: widget.api, visible: widget.visible),
                 2 => _buildInvites(),
                 1 => _buildGroups(),
                 4 => _buildDiscover(),
                 _ => _buildFriends(context),
               },
             ),
-
           ),
         ],
       ),
