@@ -35,8 +35,9 @@ export function canUseAmbientLive() {
 export function startAmbientLive(options: {
   request: CallRequest; source: string; target: string; onReady: () => void;
   onFragment: (fragment: LiveFragment) => void; onError: (code?: string) => void;
+  audio?: boolean; onSpeaking?: (speaking: boolean) => void; onAudioUnavailable?: () => void;
   speakerAware?: boolean; onCalibration?: (phase: CalibrationPhase) => void; onUtterance?: (utterance: SpeakerUtterance) => void
-}): { stop: () => void } {
+}): { stop: () => void; setAudioEnabled?: (enabled: boolean) => void } {
   const controller = new AbortController()
   let disposed = false
   let socket: WebSocket | undefined
@@ -46,9 +47,48 @@ export function startAmbientLive(options: {
   let capture: AudioWorkletNode | undefined
   let silent: GainNode | undefined
   let timer: ReturnType<typeof setTimeout> | undefined
+  let enabled = options.audio === true
+  let playbackUntil = 0
+  let speaking = false
+  const nodes = new Set<AudioBufferSourceNode>()
+  const setSpeaking = (value: boolean) => {
+    if (speaking !== value) { speaking = value; options.onSpeaking?.(value) }
+  }
+  const cancelPlayback = () => {
+    for (const node of nodes) { node.onended = null; node.stop(); node.disconnect() }
+    nodes.clear()
+    playbackUntil = audio ? audio.currentTime + 0.2 : 0
+    setSpeaking(false)
+  }
+  const play = (data: string) => {
+    if (!enabled || !audio || data.length > 256 * 1024) return
+    let binary: string
+    try { binary = atob(data) } catch { return }
+    if (!binary.length || binary.length % 2) return
+    const buffer = audio.createBuffer(1, binary.length / 2, 24000)
+    const samples = buffer.getChannelData(0)
+    for (let i = 0; i < samples.length; i++) {
+      const sample = binary.charCodeAt(i * 2) | (binary.charCodeAt(i * 2 + 1) << 8)
+      samples[i] = (sample >= 32768 ? sample - 65536 : sample) / 32768
+    }
+    const at = Math.max(audio.currentTime + 0.03, nodes.size ? playbackUntil : 0)
+    if (at + buffer.duration - audio.currentTime > 15) { fail(); return }
+    const node = audio.createBufferSource()
+    node.buffer = buffer
+    node.connect(audio.destination)
+    nodes.add(node)
+    playbackUntil = at + buffer.duration
+    node.onended = () => {
+      nodes.delete(node); node.disconnect()
+      if (!nodes.size) { playbackUntil = (audio?.currentTime ?? 0) + 0.2; setSpeaking(false) }
+    }
+    node.start(at)
+    setSpeaking(true)
+  }
   const stop = () => {
     if (disposed) return
     disposed = true
+    cancelPlayback()
     controller.abort()
     clearTimeout(timer)
     if (capture) { capture.port.onmessage = null; capture.disconnect() }
@@ -86,7 +126,7 @@ export function startAmbientLive(options: {
       const endpoint = new URL('/api/calls/interpretation/stream', API || location.origin)
       endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
       socket = new WebSocket(endpoint)
-      socket.onopen = () => { if (!disposed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ticket: data.ticket })) }
+      socket.onopen = () => { if (!disposed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ticket: data.ticket, ...(options.audio ? { audio: true } : {}) })) }
       socket.onerror = () => fail()
       socket.onclose = () => fail()
       let ready = false
@@ -95,7 +135,7 @@ export function startAmbientLive(options: {
       socket.onmessage = event => {
         if (disposed) return
         try {
-          const message = JSON.parse(event.data) as { type: string; code?: string; phase?: CalibrationPhase; source?: string; target?: string; speaker?: SpeakerSide; text?: string; finished?: boolean }
+          const message = JSON.parse(event.data) as { type: string; code?: string; phase?: CalibrationPhase; source?: string; target?: string; speaker?: SpeakerSide; text?: string; finished?: boolean; audio?: boolean; data?: string }
           if (message.type === 'error') { fail(message.code); return }
           if (message.type === 'ready' && !ready) {
             ready = true
@@ -107,13 +147,16 @@ export function startAmbientLive(options: {
             capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
               if (socket?.readyState === WebSocket.OPEN) {
                 if (socket.bufferedAmount > 64000) { fail(); return }
-                socket.send(data)
+                // Send silence during speaker playback (including the acoustic tail),
+                // preserving stream keepalive and preventing the AI hearing itself.
+                socket.send(audio && (nodes.size > 0 || audio.currentTime < playbackUntil) ? new ArrayBuffer(data.byteLength) : data)
               }
             }
             sourceNode.connect(capture)
             capture.connect(silent)
             silent.connect(audio!.destination)
             options.onReady()
+            if (options.audio && message.audio !== true) options.onAudioUnavailable?.()
             return
           }
           if (!ready) return
@@ -121,10 +164,14 @@ export function startAmbientLive(options: {
             if (message.phase && ['self','other','checking','ready','uncertain'].includes(message.phase)) options.onCalibration?.(message.phase)
             return
           }
-          if (!['original','translated','boundary','utterance'].includes(message.type)) return
+          if (!['original','translated','boundary','utterance','audio'].includes(message.type)) return
           const source = normalize(message.source ?? '')
           const target = normalize(message.target ?? '')
           if (!((source === options.source && target === options.target) || (source === options.target && target === options.source))) return
+          if (message.type === 'audio') {
+            if (options.audio && !options.speakerAware && typeof message.data === 'string') play(message.data)
+            return
+          }
           if (message.type === 'utterance') {
             if (options.speakerAware && typeof message.text === 'string' && message.text.trim() && message.text.length <= 2000 && message.speaker && ['self','other','unknown'].includes(message.speaker)) options.onUtterance?.({ type:'utterance', source, target, text: message.text, speaker: message.speaker })
             return
@@ -139,5 +186,5 @@ export function startAmbientLive(options: {
       queueMicrotask(() => fail(['NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError'].includes(name ?? '') ? 'microphone_permission' : undefined))
     }
   })()
-  return { stop }
+  return { stop, setAudioEnabled(value) { if (disposed) return; enabled = options.audio === true && value; if (!enabled) cancelPlayback() } }
 }

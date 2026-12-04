@@ -76,3 +76,61 @@ it('reports a refused microphone permission and closes the audio context', async
   expect(mock.close).toHaveBeenCalledOnce()
   expect(mock.options.request).not.toHaveBeenCalled()
 })
+
+it('plays audio in both directions and gates microphone during playback and acoustic tail', async () => {
+  let ws!: { readyState: number; bufferedAmount: number; onopen: () => void; onmessage: (event: {data:string}) => void; send: ReturnType<typeof vi.fn> }
+  let context!: { currentTime: number }
+  const capture = { port: { onmessage: null as null | ((event: {data:ArrayBuffer})=>void) }, connect: vi.fn(), disconnect: vi.fn() }
+  const nodes: { onended: null | (()=>void); start: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn>; disconnect: ReturnType<typeof vi.fn>; connect: ReturnType<typeof vi.fn> }[] = []
+  vi.stubGlobal('WebSocket', class {
+    static OPEN = 1; static CLOSING = 2
+    readyState = 1; bufferedAmount = 0; send = vi.fn(); close = vi.fn()
+    constructor() { ws = this as unknown as typeof ws }
+  })
+  vi.stubGlobal('AudioWorkletNode', class { constructor() { return capture } })
+  vi.stubGlobal('AudioContext', class {
+    currentTime = 0; destination = {}; resume = vi.fn(async()=>{}); close = vi.fn(async()=>{})
+    audioWorklet = { addModule: vi.fn(async()=>{}) }
+    constructor() { context = this }
+    createMediaStreamSource() { return {connect:vi.fn(),disconnect:vi.fn()} }
+    createGain() { return {gain:{value:1},connect:vi.fn(),disconnect:vi.fn()} }
+    createBuffer() { return {duration:0.1,getChannelData:()=>new Float32Array(1)} }
+    createBufferSource() { const n = {onended:null,start:vi.fn(),stop:vi.fn(),disconnect:vi.fn(),connect:vi.fn()}; nodes.push(n); return n }
+  })
+  const track = {stop:vi.fn(),addEventListener:vi.fn()}
+  vi.stubGlobal('navigator',{mediaDevices:{getUserMedia:vi.fn(async()=>({getTracks:()=>[track],getAudioTracks:()=>[track]}))}})
+  const onSpeaking = vi.fn(), onError = vi.fn()
+  const session = startAmbientLive({request:vi.fn(async()=>new Response(JSON.stringify({ticket:'ticket'}))),source:'en',target:'vi',audio:true,onReady:vi.fn(),onFragment:vi.fn(),onError,onSpeaking})
+  await vi.waitFor(()=>expect(ws).toBeDefined())
+  ws.onopen()
+  expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ticket:'ticket',audio:true}))
+  const receive = (value:object) => ws.onmessage({data:JSON.stringify(value)})
+  receive({type:'ready',audio:true})
+  const frame = new Uint8Array([1,2]).buffer
+  capture.port.onmessage?.({data:frame})
+  expect(ws.send).toHaveBeenLastCalledWith(frame)
+  receive({type:'audio',source:'en',target:'vi',data:'AQI='})
+  receive({type:'audio',source:'vi',target:'en',data:'AQI='})
+  receive({type:'audio',source:'ja',target:'en',data:'AQI='})
+  expect(nodes).toHaveLength(2)
+  expect(nodes[1].start.mock.calls[0][0]).toBeGreaterThan(nodes[0].start.mock.calls[0][0])
+  expect(onSpeaking).toHaveBeenLastCalledWith(true)
+  capture.port.onmessage?.({data:frame})
+  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
+  nodes[0].onended?.()
+  context.currentTime = 1
+  nodes[1].onended?.()
+  expect(onSpeaking).toHaveBeenLastCalledWith(false)
+  capture.port.onmessage?.({data:frame})
+  expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
+  context.currentTime = 1.3
+  capture.port.onmessage?.({data:frame})
+  expect(ws.send).toHaveBeenLastCalledWith(frame)
+  receive({type:'audio',source:'en',target:'vi',data:'AQI='})
+  session.setAudioEnabled?.(false)
+  expect(nodes[2].stop).toHaveBeenCalledOnce()
+  receive({type:'audio',source:'en',target:'vi',data:'AQI='})
+  expect(nodes).toHaveLength(3)
+  session.stop()
+  expect(onError).not.toHaveBeenCalled()
+})

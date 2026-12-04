@@ -104,6 +104,8 @@ export default {
   "calls.ambientAutoError": "자동 통역에 연결할 수 없습니다. 다시 시도하거나 수동으로 전환하세요.",
   "calls.ambientAutoPrivacy": "마이크 음성이 서버를 통해 AI 서비스로 전송됩니다. ChatNet은 녹음을 저장하지 않으며 제공자의 정책에 따라 데이터가 처리될 수 있습니다.",
   "calls.ambientAutoConsent": "모두가 AI 듣기 및 번역에 동의한 경우에만 시작하세요.",
+  "calls.ambientAudio": "번역 음성",
+  "calls.ambientAudioUnavailable": "서버가 아직 음성 재생을 지원하지 않습니다. 번역문은 계속 볼 수 있습니다.",
   "calls.ambientModalConsent": "모두가 동의한 경우에만 시작하세요. 마이크 음성이 AI 서비스로 전송됩니다.",
   "calls.ambientModalError": "실시간 통역에 연결할 수 없습니다. 다시 시도하세요.",
   "calls.ambientModalUnsupported": "이 브라우저는 실시간 통역을 지원하지 않습니다.",

@@ -104,6 +104,8 @@ export default {
   "calls.ambientAutoError": "Không kết nối được phiên dịch tự động. Thử lại hoặc chuyển sang Thủ công.",
   "calls.ambientAutoPrivacy": "Âm thanh micro được truyền trực tiếp đến dịch vụ AI qua máy chủ. Không lưu bản ghi âm trong ChatNet; nhà cung cấp có thể xử lý dữ liệu theo chính sách riêng.",
   "calls.ambientAutoConsent": "Chỉ bắt đầu khi mọi người đồng ý cho AI nghe và dịch hội thoại.",
+  "calls.ambientAudio": "Âm thanh bản dịch",
+  "calls.ambientAudioUnavailable": "Máy chủ chưa hỗ trợ phát âm thanh. Bạn vẫn có thể đọc bản dịch.",
   "calls.ambientModalConsent": "Chỉ bắt đầu khi mọi người đồng ý. Âm thanh micro được truyền trực tiếp tới dịch vụ AI.",
   "calls.ambientModalError": "Không kết nối được phiên dịch trực tiếp. Hãy thử lại.",
   "calls.ambientModalUnsupported": "Trình duyệt này chưa hỗ trợ phiên dịch trực tiếp.",
