@@ -52,6 +52,11 @@ export function startAmbientLive(options: {
   let playbackUntil = 0
   let speaking = false
   let playbackActive = false
+  let speechQuietMs = 650
+  let playbackWatchdog: ReturnType<typeof setTimeout> | undefined
+  let playbackDeadline = 0
+  const deferred: { direction: string; pcm?: Uint8Array }[] = []
+  let deferredBytes = 0
   // AEC is best-effort on a shared phone speaker. Never stream its own output.
   let congestedSince: number | undefined
   let audioFailed = false
@@ -66,6 +71,10 @@ export function startAmbientLive(options: {
   }
   const acousticTail = () => audio ? audio.currentTime + 0.45 + Math.min(0.35, Math.max(0, audio.outputLatency || 0, audio.baseLatency || 0)) : 0
   const cancelPlayback = () => {
+    clearTimeout(playbackWatchdog)
+    playbackDeadline = 0
+    deferred.length = 0
+    deferredBytes = 0
     waiting.length = 0
     waitingBytes = 0
     activeDirection = undefined
@@ -78,26 +87,51 @@ export function startAmbientLive(options: {
   const emitPCM = (pcm: Uint8Array) => {
     playbackActive = true
     setSpeaking(true)
+    const durationMs = pcm.byteLength / (translatedSampleRate * 2) * 1000
+    playbackDeadline = Math.max(performance.now(), playbackDeadline) + durationMs
+    clearTimeout(playbackWatchdog)
+    // A lost worklet idle acknowledgement must never lock the microphone forever.
+    playbackWatchdog = setTimeout(() => { if (!disposed && playbackActive) cancelPlayback() }, Math.max(0, playbackDeadline - performance.now()) + 2500)
     player?.port.postMessage({ type: 'audio', sequence: ++sequence, pcm: pcm.buffer }, [pcm.buffer])
   }
   const finishDirection = () => {
     activeEnded = true
     player?.port.postMessage({ type: 'end', sequence })
   }
-  const play = (direction: string, data: string) => {
-    if (!enabled || !player || audioFailed) return
-    const pcm = decodeTranslatedPCM(data)
-    if (!pcm) return
+  const enqueuePCM = (direction: string, pcm: Uint8Array) => {
     if (!activeDirection) { activeDirection = direction; activeEnded = false }
     if (activeDirection === direction && !activeEnded) { emitPCM(pcm); return }
     // Never interleave PCM from the two provider sockets on a single audio clock.
-    if (waitingBytes + pcm.byteLength > translatedSampleRate * 2 * 15 || waiting.length >= 1024) { cancelPlayback(); return }
+    if (waitingBytes + pcm.byteLength > translatedSampleRate * 2 * 60 || waiting.length >= 4096) { cancelPlayback(); return }
     waiting.push({ direction, pcm })
     waitingBytes += pcm.byteLength
   }
   const boundary = (direction: string) => {
     if (activeDirection === direction && !activeEnded) finishDirection()
-    else if (waiting.filter(item => item.direction === direction).at(-1)?.pcm && waiting.length < 1024) waiting.push({ direction })
+    else if (waiting.filter(item => item.direction === direction).at(-1)?.pcm && waiting.length < 4096) waiting.push({ direction })
+  }
+  const play = (direction: string, data: string) => {
+    if (!enabled || !player || audioFailed) return
+    const pcm = decodeTranslatedPCM(data)
+    if (!pcm) return
+    if (!playbackActive && (speechQuietMs < 650 || deferred.length > 0)) {
+      // Preserve the rest of the human utterance, even when the provider starts
+      // producing its first translated word before the human finishes speaking.
+      if (deferredBytes + pcm.byteLength > translatedSampleRate * 2 * 60 || deferred.length >= 4096) {
+        audioFailed = true; cancelPlayback(); options.onAudioUnavailable?.(); return
+      }
+      deferred.push({ direction, pcm }); deferredBytes += pcm.byteLength
+      return
+    }
+    enqueuePCM(direction, pcm)
+  }
+  const flushDeferred = () => {
+    const batch = deferred.splice(0)
+    deferredBytes = 0
+    for (const item of batch) {
+      if (item.pcm) enqueuePCM(item.direction, item.pcm)
+      else boundary(item.direction)
+    }
   }
   const advancePlayback = () => {
     activeDirection = waiting[0]?.direction
@@ -151,6 +185,8 @@ export function startAmbientLive(options: {
           if (disposed) return
           if (data.type === 'overflow') { cancelPlayback(); return }
           if (data.type === 'idle' && data.sequence === sequence) {
+            clearTimeout(playbackWatchdog)
+            playbackDeadline = 0
             if (advancePlayback()) return
             playbackActive = false
             playbackUntil = acousticTail()
@@ -207,8 +243,17 @@ export function startAmbientLive(options: {
                 // Keep the socket and mic alive; send silence until actual playout
                 // has drained, including device output latency and acoustic tail.
                 const gated = playbackActive || Boolean(audio && audio.currentTime < playbackUntil)
-                if (!gated) setSpeaking(false)
+                if (!gated) {
+                  setSpeaking(false)
+                  const pcm = new DataView(data)
+                  let energy = 0
+                  const samples = Math.floor(pcm.byteLength / 2)
+                  for (let i = 0; i < samples; i++) { const sample = pcm.getInt16(i * 2, true) / 32768; energy += sample * sample }
+                  if (samples && Math.sqrt(energy / samples) >= 0.012) speechQuietMs = 0
+                  else speechQuietMs = Math.min(650, speechQuietMs + samples / 16)
+                }
                 socket.send(gated ? new ArrayBuffer(data.byteLength) : data)
+                if (!gated && speechQuietMs >= 650 && deferred.length) flushDeferred()
               }
             }
             sourceNode.connect(capture)
@@ -231,7 +276,11 @@ export function startAmbientLive(options: {
             if (options.audio && !options.speakerAware && typeof message.data === 'string') play(target, message.data)
             return
           }
-          if (message.type === 'boundary' && options.audio && !options.speakerAware) boundary(target)
+          if (message.type === 'boundary' && options.audio && !options.speakerAware) {
+            if (deferred.some(item => item.direction === target)) {
+              if (deferred.filter(item => item.direction === target).at(-1)?.pcm) deferred.push({ direction: target })
+            } else boundary(target)
+          }
           if (message.type === 'utterance') {
             if (options.speakerAware && typeof message.text === 'string' && message.text.trim() && message.text.length <= 2000 && message.speaker && ['self','other','unknown'].includes(message.speaker)) options.onUtterance?.({ type:'utterance', source, target, text: message.text, speaker: message.speaker })
             return

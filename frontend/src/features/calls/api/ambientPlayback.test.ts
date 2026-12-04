@@ -71,6 +71,6 @@ it('re-buffers after a short packet starvation without toggling idle between fra
 
 it('fails explicitly rather than accumulating unbounded audio', () => {
   const h = harness(48000)
-  h.send({type:'audio',sequence:1,pcm:new ArrayBuffer((24000*15+1)*2)})
+  h.send({type:'audio',sequence:1,pcm:new ArrayBuffer((24000*60+1)*2)})
   expect(h.player.port.postMessage).toHaveBeenCalledWith({type:'overflow'})
 })

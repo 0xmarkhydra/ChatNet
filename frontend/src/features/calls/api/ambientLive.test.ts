@@ -104,7 +104,7 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
   expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ticket:'ticket',audio:true,strictDirection:true}))
   const receive = (value:object) => ws.onmessage({data:JSON.stringify(value)})
   receive({type:'ready',audio:true})
-  const frame = new Uint8Array([1,2]).buffer
+  const frame = new Uint8Array([1,0]).buffer
   ws.bufferedAmount = 65000
   const sentBefore = ws.send.mock.calls.length
   capture.port.onmessage?.({data:frame})
@@ -159,6 +159,30 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
     expect(Array.from(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer))).toEqual([0,0])
     receive({type:'boundary',source,target})
   }
+  // A long human utterance must not be cut short by the first translated word.
+  const lastSequence = player.port.postMessage.mock.calls.at(-1)?.[0].sequence
+  player.port.onmessage?.({data:{type:'idle',sequence:lastSequence}})
+  context.currentTime += 0.6
+  const voice = new Int16Array(640).fill(4000).buffer
+  const silence = new ArrayBuffer(1280)
+  capture.port.onmessage?.({data:voice})
+  expect(ws.send).toHaveBeenLastCalledWith(voice)
+  const beforeEarlyAudio = player.port.postMessage.mock.calls.length
+  receive({type:'audio',source:'vi',target:'en',data:'AQI='})
+  for (let i = 0; i < 100; i++) {
+    context.currentTime += 0.04
+    capture.port.onmessage?.({data:voice})
+    expect(ws.send).toHaveBeenLastCalledWith(voice)
+  }
+  receive({type:'audio',source:'vi',target:'en',data:'AwQ='})
+  receive({type:'boundary',source:'vi',target:'en'})
+  expect(player.port.postMessage).toHaveBeenCalledTimes(beforeEarlyAudio)
+  for (let i = 0; i < 16; i++) capture.port.onmessage?.({data:silence})
+  expect(player.port.postMessage).toHaveBeenCalledTimes(beforeEarlyAudio)
+  capture.port.onmessage?.({data:silence})
+  expect(player.port.postMessage.mock.calls.slice(beforeEarlyAudio).map(call=>call[0].type)).toEqual(['audio','audio','end'])
+  capture.port.onmessage?.({data:voice})
+  expect(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer).every(v=>v===0)).toBe(true)
   session.stop()
   expect(onError).not.toHaveBeenCalled()
 })
