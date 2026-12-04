@@ -4,8 +4,10 @@ import type { Post } from '../types'
 
 const LIVE_DURATION_MS = 5 * 60 * 1000
 
-export function PublicPostLiveBadge({ post }: { post: Pick<Post, 'createdAt' | 'visibility' | 'communityId'> }) {
-  if (post.visibility !== 'public' || post.communityId) return null
+export function PublicPostLiveBadge({ post }: { post: Pick<Post, 'createdAt' | 'visibility' | 'communityId' | 'photoSource' | 'cameraCapturedAt' | 'attachments'> }) {
+  if (post.visibility !== 'public' || post.communityId || post.photoSource !== 'camera' || !post.cameraCapturedAt || post.attachments?.length !== 1 || post.attachments[0].kind !== 'image') return null
+  const ageAtPublish = Date.parse(post.createdAt) - Date.parse(post.cameraCapturedAt)
+  if (!Number.isFinite(ageAtPublish) || ageAtPublish < -15_000 || ageAtPublish > LIVE_DURATION_MS) return null
   return <LiveBadge key={post.createdAt} createdAt={post.createdAt} />
 }
 
