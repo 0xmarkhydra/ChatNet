@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { ArrowLeftRight, Check, ChevronDown, Languages, Mic, Search, Square, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { ArrowLeftRight, Check, ChevronDown, Languages, Mic, Search, Square, Volume2, VolumeX, X } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog'
 import { useUiTranslation, type UiCopyKey } from '@/shared/i18n/locale'
@@ -15,11 +15,14 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
   const normalized = initialTarget.toLowerCase()
   const [[source, target], setPair] = useState(() => interpretationPair('auto', normalized === 'en' ? 'vi' : 'en', normalized))
   const [phase, setPhase] = useState<'idle' | 'connecting' | 'live'>('idle')
+  const [audioEnabled, setAudioEnabled] = useState(true)
+  const [speaking, setSpeaking] = useState(false)
+  const [audioUnavailable, setAudioUnavailable] = useState(false)
   const [error, setError] = useState<UiCopyKey | null>(null)
   const [segments, setSegmentState] = useState<LiveSegment[]>([])
   const segmentsRef = useRef<LiveSegment[]>([])
   function setSegments(items: LiveSegment[]) { segmentsRef.current = items; setSegmentState(items) }
-  const session = useRef<{ stop: () => void } | null>(null)
+  const session = useRef<ReturnType<typeof startAmbientLive> | null>(null)
   const generation = useRef(0)
   const openTurns = useRef(new Map<string, number>())
   const nextId = useRef(0)
@@ -35,13 +38,18 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
   const openPicker = (which: 'source' | 'target') => { setQuery(''); setPicker(which) }
   const closeModal = () => { stop(); onClose() }
 
-  function stop() {
+  const release = useCallback(() => {
     generation.current++
     session.current?.stop()
     session.current = null
     openTurns.current.clear()
+  }, [])
+
+  const stop = useCallback(() => {
+    release()
+    setSpeaking(false)
     setPhase('idle')
-  }
+  }, [release])
 
   useEffect(() => {
     const onHide = () => { if (document.visibilityState === 'hidden') stop() }
@@ -50,12 +58,9 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
     return () => {
       document.removeEventListener('visibilitychange', onHide)
       window.removeEventListener('pagehide', stop)
-      generation.current++
-      session.current?.stop()
-      session.current = null
-      openTurns.current.clear()
+      release()
     }
-  }, [])
+  }, [release, stop])
 
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight
@@ -64,12 +69,15 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
   function start() {
     if (session.current || !supported || document.visibilityState === 'hidden') return
     setError(null)
+    setAudioUnavailable(false)
     setPhase('connecting')
     openTurns.current.clear()
     const id = ++generation.current
     const current = () => generation.current === id
     session.current = startAmbientLive({
-      request, source, target, speakerAware: false,
+      request, source, target, speakerAware: false, audio: true,
+      onSpeaking: value => { if (current()) setSpeaking(value) },
+      onAudioUnavailable: () => { if (current()) setAudioUnavailable(true) },
       onReady: () => { if (current()) setPhase('live') },
       onError: code => {
         if (!current()) return
@@ -83,6 +91,7 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
         setSegments(applyLiveFragment(segmentsRef.current, fragment, openTurns.current, () => ++nextId.current, target))
       },
     })
+    session.current.setAudioEnabled?.(audioEnabled)
   }
 
   function change(which: 'source' | 'target', value: string) {
@@ -136,12 +145,18 @@ export default function LiveInterpretationModal({ request, initialTarget = 'vi',
         </article>)}
       </div>}
       <div className="live-interpretation-controls" data-testid="interpretation-controls">
-        <p role="status" className="live-interpretation-status">{t(!supported ? unsupported : phase === 'live' ? 'calls.ambientAutoListening' : phase === 'connecting' ? 'calls.ambientConnecting' : 'calls.ambientReady')}</p>
+        <p role="status" className="live-interpretation-status">{t(!supported ? unsupported : phase === 'live' ? speaking ? 'calls.speaking' : 'calls.ambientAutoListening' : phase === 'connecting' ? 'calls.ambientConnecting' : 'calls.ambientReady')}</p>
         {error && <p role="alert" className="text-destructive text-sm">{t(error)}</p>}
+        {audioUnavailable && <p role="alert" className="text-xs text-muted-foreground text-center">{t('calls.ambientAudioUnavailable')}</p>}
+        <div className="flex items-center gap-2">
+        <Button variant="outline" size="icon" className="size-12 shrink-0" aria-label={t('calls.ambientAudio')} aria-pressed={audioEnabled} disabled={audioUnavailable} onClick={() => { const next = !audioEnabled; setAudioEnabled(next); session.current?.setAudioEnabled?.(next) }}>
+          {audioEnabled ? <Volume2 size={20}/> : <VolumeX size={20}/>}
+        </Button>
         <Button size="lg" className="live-mic-button w-full whitespace-normal" variant={active ? 'destructive' : 'default'} disabled={(!supported && !active) || Boolean(picker)} onClick={active ? stop : start}>
           {active ? <Square size={18}/> : <Mic size={20}/>}
           {t(phase === 'connecting' ? 'common.cancel' : active ? 'calls.ambientStop' : 'calls.ambientAutoStart')}
         </Button>
+        </div>
         <DialogDescription className="live-interpretation-consent">{t('calls.ambientModalConsent')}</DialogDescription>
       </div>
     </div>

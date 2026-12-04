@@ -135,9 +135,10 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
   useEffect(() => {
     const openSessions = liveOpen.current
     const inFlightTranslations = controllers.current
+    const invalidateLive = () => { ++liveGeneration.current }
     const stopOnHide = () => {
       if (document.visibilityState !== 'hidden') return
-      ++liveGeneration.current
+      invalidateLive()
       live.current?.stop(); live.current = null; liveOpen.current.clear(); setConnecting(false); setCalibration(null)
       previews.current?.reset()
       closeSession(session.current)
@@ -152,7 +153,7 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
     document.addEventListener('visibilitychange', stopOnHide)
     return () => {
       document.removeEventListener('visibilitychange', stopOnHide)
-      ++liveGeneration.current
+      invalidateLive()
       live.current?.stop(); live.current = null; openSessions.clear()
       previews.current?.reset(false)
       if (utteranceRef.current) { utteranceRef.current = null; window.speechSynthesis?.cancel() }

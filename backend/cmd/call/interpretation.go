@@ -173,6 +173,44 @@ func interpretationEvents(raw []byte, source, target string) []interpretationEve
 	return events
 }
 
+// Audio is opt-in at WebSocket setup; older clients continue receiving text only.
+func interpretationAudioEvents(raw []byte, source, target string) []map[string]string {
+	var message struct {
+		ServerContent struct {
+			Output    interpretationTranscript `json:"outputTranscription"`
+			ModelTurn struct {
+				Parts []struct {
+					InlineData struct {
+						MimeType string `json:"mimeType"`
+						Data     string `json:"data"`
+					} `json:"inlineData"`
+				} `json:"parts"`
+			} `json:"modelTurn"`
+		} `json:"serverContent"`
+	}
+	if json.Unmarshal(raw, &message) != nil {
+		return nil
+	}
+	c := message.ServerContent
+	if c.Output.Language != "" && !interpretationLanguageMatches(c.Output.Language, target) {
+		return nil
+	}
+	var events []map[string]string
+	for _, part := range c.ModelTurn.Parts {
+		a := part.InlineData
+		mime := strings.ReplaceAll(strings.ToLower(a.MimeType), " ", "")
+		if (mime != "audio/pcm" && mime != "audio/pcm;rate=24000") || len(a.Data) == 0 || len(a.Data) > 256*1024 {
+			continue
+		}
+		pcm, err := base64.StdEncoding.DecodeString(a.Data)
+		if err != nil || len(pcm) == 0 || len(pcm)%2 != 0 {
+			continue
+		}
+		events = append(events, map[string]string{"type": "audio", "source": source, "target": target, "data": a.Data})
+	}
+	return events
+}
+
 func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 	if r.URL.RawQuery != "" {
 		http.Error(w, "credentials must not be in URL", 400)
@@ -187,6 +225,7 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 	_ = client.SetReadDeadline(time.Now().Add(8 * time.Second))
 	var hello struct {
 		Ticket string `json:"ticket"`
+		Audio  bool   `json:"audio"`
 	}
 	if client.ReadJSON(&hello) != nil || len(hello.Ticket) < 20 || len(hello.Ticket) > 120 {
 		return
@@ -288,7 +327,7 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 			_ = d.conn.Close()
 		}
 	}()
-	if send(map[string]string{"type": "ready"}) != nil {
+	if send(map[string]any{"type": "ready", "audio": hello.Audio}) != nil {
 		return
 	}
 	for _, d := range directions {
@@ -302,6 +341,13 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 						fail()
 					}
 					return
+				}
+				if hello.Audio {
+					for _, event := range interpretationAudioEvents(raw, d.source, d.target) {
+						if send(event) != nil {
+							return
+						}
+					}
 				}
 				for _, event := range interpretationEvents(raw, d.source, d.target) {
 					if send(event) != nil {

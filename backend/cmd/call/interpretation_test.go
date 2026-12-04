@@ -75,3 +75,17 @@ func TestInterpretationAllowedOrigins(t *testing.T) {
 		})
 	}
 }
+
+func TestInterpretationAudioEvents(t *testing.T) {
+	raw := []byte(`{"serverContent":{"outputTranscription":{"languageCode":"vi"},"modelTurn":{"parts":[{"inlineData":{"mimeType":"audio/pcm;rate=24000","data":"AQI="}},{"inlineData":{"mimeType":"audio/pcm;rate=16000","data":"AQI="}},{"inlineData":{"mimeType":"audio/pcm","data":"AQ=="}},{"inlineData":{"mimeType":"audio/pcm","data":"!!!"}}]}}}`)
+	got := interpretationAudioEvents(raw, "en", "vi")
+	if len(got) != 1 || got[0]["data"] != "AQI=" || got[0]["source"] != "en" || got[0]["target"] != "vi" {
+		t.Fatalf("unexpected audio events: %+v", got)
+	}
+	if got := interpretationAudioEvents(raw, "vi", "en"); len(got) != 0 {
+		t.Fatalf("wrong direction: %+v", got)
+	}
+	if got := interpretationEvents(raw, "en", "vi"); len(got) != 0 {
+		t.Fatalf("legacy text events changed: %+v", got)
+	}
+}

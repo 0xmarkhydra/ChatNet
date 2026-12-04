@@ -104,6 +104,8 @@ export default {
   "calls.ambientAutoError": "自動通訳に接続できません。再試行するか手動に切り替えてください。",
   "calls.ambientAutoPrivacy": "マイク音声はサーバー経由でAIサービスへ送信されます。ChatNetは録音を保存しません。提供元のポリシーが適用される場合があります。",
   "calls.ambientAutoConsent": "全員がAIの聞き取りと翻訳に同意してから開始してください。",
+  "calls.ambientAudio": "翻訳音声",
+  "calls.ambientAudioUnavailable": "サーバーは音声再生にまだ対応していません。翻訳文は引き続き読めます。",
   "calls.ambientModalConsent": "全員の同意を得てから開始してください。マイク音声はAIサービスに送信されます。",
   "calls.ambientModalError": "リアルタイム通訳に接続できません。もう一度お試しください。",
   "calls.ambientModalUnsupported": "このブラウザーはリアルタイム通訳に対応していません。",
