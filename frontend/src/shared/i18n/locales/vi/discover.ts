@@ -79,5 +79,8 @@ export default {
   "discover.invalidLocation": "Tọa độ không hợp lệ.",
   "discover.findPeopleNearby": "Tìm người gần đây",
   "discover.checkoutQueuedOffline": "Yêu cầu được giữ lại khi ngoại tuyến. Kết nối mạng rồi nhấn lại để thử gửi với cùng mã yêu cầu.",
-  "discover.checkoutPendingCount": "Có {v1} yêu cầu đặt hàng đang chờ xác nhận. Hãy kiểm tra Đơn hàng hoặc thử lại với cùng giỏ hàng khi có mạng."
+  "discover.checkoutPendingCount": "Có {v1} yêu cầu đặt hàng đang chờ xác nhận. Hãy kiểm tra Đơn hàng hoặc thử lại với cùng giỏ hàng khi có mạng.",
+  "discover.marketplaceCachedCatalog": "Đang hiển thị danh sách sản phẩm công khai đã lưu trên thiết bị. Giá và tồn kho có thể đã thay đổi; cần kết nối lại để cập nhật.",
+  "discover.reviewPendingOrders": "Kiểm tra đơn hàng",
+  "discover.checkoutUnconfirmed": "Chưa xác nhận được yêu cầu đặt hàng. Có thể máy chủ đã nhận yêu cầu. Hãy kiểm tra Đơn hàng; chỉ thử lại bằng cùng giỏ hàng để giữ nguyên mã yêu cầu."
 } as const

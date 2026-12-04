@@ -389,7 +389,7 @@ describe('Marketplace read fallback', () => {
         .find(button => button.textContent === 'Lưu yêu cầu đặt hàng (chưa thanh toán)')
       expect(checkout()).toBeTruthy()
       await act(async () => checkout()?.click())
-      expect(host.querySelector('[role="alert"]')?.textContent).toContain('ACK lost after commit')
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Chưa xác nhận được yêu cầu đặt hàng')
       await act(async () => checkout()?.click())
       expect(keys).toHaveLength(2)
       expect(keys[1]).toBe(keys[0])
@@ -431,6 +431,11 @@ describe('Marketplace read fallback', () => {
       expect(sent).toEqual([])
       expect(host.querySelector('[role="alert"]')?.textContent).toContain('Yêu cầu được giữ lại')
       expect(host.textContent).toContain('Có 1 yêu cầu đặt hàng đang chờ xác nhận')
+      const review = [...host.querySelectorAll<HTMLButtonElement>('button')]
+        .find(button => button.textContent === 'Kiểm tra đơn hàng')
+      expect(review).toBeDefined()
+      await act(async () => review?.click())
+      expect(sent).toEqual([]) // reviewing pending status is GET-only, NEVER auto checkout
       const pending = JSON.parse(window.sessionStorage.getItem(journalKey)!) as { idempotencyKey: string; state: string }[]
       expect(pending).toHaveLength(1)
       expect(pending[0].state).toBe('queued')
@@ -504,6 +509,110 @@ describe('Marketplace read fallback', () => {
       if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
       else Reflect.deleteProperty(window, 'localStorage')
     }
+  })
+
+  it('restores ONLY the public catalog after offline reload and replaces stale results on reconnect', async () => {
+    const entries = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => { entries.set(key, value) },
+      removeItem: (key: string) => { entries.delete(key) },
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: storage })
+    let available = true
+    let updated = false
+    const request = vi.fn(async (path: string) => {
+      if (!available) throw new TypeError('network unavailable')
+      const catalog = updated ? [{ ...product, title: 'Bàn học mới' }] : [product]
+      return response(path, path.endsWith('/products') ? catalog : [])
+    })
+    try {
+      await act(async () => root.render(<Marketplace searchQuery="" userId={777} request={request} />))
+      expect(host.textContent).toContain('Bàn học')
+      expect(entries.has('chatnet:marketplace-public-catalog:v1:777')).toBe(true)
+
+      available = false
+      await act(async () => root.render(<Marketplace searchQuery="" userId={778} request={request} />))
+      expect(host.textContent).not.toContain('Bàn học')
+      await act(async () => root.render(<Marketplace searchQuery="" userId={777} request={request} />))
+      expect(host.textContent).toContain('Bàn học')
+      expect(host.textContent).toContain('danh sách sản phẩm công khai đã lưu')
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('network unavailable')
+      expect(host.textContent).not.toContain('Đơn hàng của bạn') // private orders are not recovered
+
+      available = true
+      updated = true
+      const before = request.mock.calls.length
+      await act(async () => window.dispatchEvent(new Event('online')))
+      expect(request.mock.calls.length).toBeGreaterThan(before)
+      expect(host.textContent).toContain('Bàn học mới')
+      expect(host.textContent).not.toContain('danh sách sản phẩm công khai đã lưu')
+    } finally {
+      if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
+      else Reflect.deleteProperty(window, 'localStorage')
+    }
+  })
+
+  it('reconciles a same-account cross-tab queue storage notification without replaying writes', async () => {
+    const entries = new Map<string, string>()
+    const storage = {
+      getItem: (key: string) => entries.get(key) ?? null,
+      setItem: (key: string, value: string) => { entries.set(key, value) },
+      removeItem: (key: string) => { entries.delete(key) },
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: storage })
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (init?.method && init.method !== 'GET') throw new Error('Unexpected mutation replay')
+      return response(path, path.endsWith('/products') ? [product] : [])
+    })
+    const notify = (accountId: number) => {
+      const event = new Event('storage')
+      Object.defineProperty(event, 'key', { value: 'chatnet:mutation-queue:v1:' + accountId })
+      window.dispatchEvent(event)
+    }
+    try {
+      await act(async () => root.render(<Marketplace userId={765} searchQuery="" request={request} />))
+      expect(host.textContent).not.toContain('Có 1 yêu cầu đặt hàng đang chờ xác nhận')
+      // Simulate another tab saving an allowlisted checkout journal.
+      storage.setItem('chatnet:mutation-queue:v1:765', JSON.stringify([{
+        id: 'checkout_queued_765', accountId: 765, method: 'POST',
+        path: '/api/marketplace/orders', sellerId: 2,
+        fingerprint: '42:1', idempotencyKey: 'checkout_queued_765',
+        state: 'unconfirmed', createdAt: 100, attempts: 1,
+      }]))
+      await act(async () => notify(766))
+      expect(host.textContent).not.toContain('Có 1 yêu cầu đặt hàng đang chờ xác nhận')
+      await act(async () => notify(765))
+      expect(host.textContent).toContain('Có 1 yêu cầu đặt hàng đang chờ xác nhận')
+      expect(request.mock.calls.every(([, init]) => !init || init.method === undefined || init.method === 'GET')).toBe(true)
+    } finally {
+      if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
+      else Reflect.deleteProperty(window, 'localStorage')
+    }
+  })
+
+  it('keeps the newer reconnect snapshot when a previous GET resolves out of order', async () => {
+    let finish!: (response: Response) => void
+    const oldCatalog = new Promise<Response>(resolve => { finish = resolve })
+    let catalogReads = 0
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/products') {
+        catalogReads++
+        if (catalogReads === 1) return oldCatalog
+        return Response.json({ products: [{ ...product, title: 'Cập nhật mới' }] })
+      }
+      return response(path)
+    })
+    await act(async () => root.render(<Marketplace userId={651} searchQuery="" request={request} />))
+    await act(async () => window.dispatchEvent(new Event('online')))
+    expect(catalogReads).toBe(2)
+    expect(host.textContent).toContain('Cập nhật mới')
+    await act(async () => finish(Response.json({ products: [{ ...product, title: 'Dữ liệu đã cũ' }] })))
+    expect(host.textContent).toContain('Cập nhật mới')
+    expect(host.textContent).not.toContain('Dữ liệu đã cũ')
+    expect(request.mock.calls.every(([, init]) => !init?.method || init.method === 'GET')).toBe(true)
   })
 
 })
