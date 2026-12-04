@@ -81,6 +81,8 @@ export default {
   "feed.justNow": "刚刚",
   "feed.justPosted": "刚发布",
   "feed.snapBadge": "SNAP",
+  "feed.gpsShort": "GPS",
+  "feed.checkInShort": "签到",
   "feed.deviceLocation": "设备定位",
   "feed.selectedCheckIn": "自选签到地点",
   "feed.snapBadgeHint": "使用 SOVO 相机拍摄",

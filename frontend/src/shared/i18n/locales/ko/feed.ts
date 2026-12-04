@@ -81,6 +81,8 @@ export default {
   "feed.justNow": "방금",
   "feed.justPosted": "방금 게시됨",
   "feed.snapBadge": "SNAP",
+  "feed.gpsShort": "GPS",
+  "feed.checkInShort": "체크인",
   "feed.deviceLocation": "기기 위치",
   "feed.selectedCheckIn": "직접 선택한 체크인",
   "feed.snapBadgeHint": "SOVO 카메라로 촬영",
