@@ -1,6 +1,6 @@
 import { useUiTranslation, useUiLocale, formatUiRelativeTime } from '@/shared/i18n/locale'
 import PostLocationTag from './PostLocationTag'
-import { PublicPostLiveBadge } from './PublicPostLiveBadge'
+import { PublicPostSnapBadge } from './PublicPostSnapBadge'
 import PostExtrasView from './PostExtrasView'
 import { parsePostExtras } from '../utils/postExtras'
 import type { ReactNode } from 'react'
@@ -47,9 +47,9 @@ export function PostCardHeader({
             <strong className="inline! font-semibold! text-base! text-foreground!">
               {onAuthorOpen ? <button type="button" className="visitor-name-link inline! whitespace-normal! font-semibold! text-base! leading-snug!" onClick={() => onAuthorOpen(post.author)}>{authorLabel}</button> : authorLabel}
             </strong>
-            <PostExtrasView inline extras={parsePostExtras(post.content ?? '')} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
+            <PostExtrasView inline hideLocation extras={parsePostExtras(post.content ?? '')} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
             {layout === 'thread' && <button type="button" className="ml-2 inline! border-0! bg-transparent! p-0! text-sm! font-normal! text-muted-foreground!" onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>}
-            {layout === 'thread' && <PublicPostLiveBadge post={post} />}
+            {layout === 'thread' && <PublicPostSnapBadge post={post} />}
           </div>
           {(post.topics?.length ? post.topics : post.topic ? [post.topic] : []).map(topic => <span key={topic} className="mr-2 inline-block text-sm font-medium text-primary"># {topic}</span>)}
           {post.communityName && <span className="block text-sm font-medium text-muted-foreground">{trUi('feed.community')} · {post.communityName}</span>}
@@ -57,9 +57,9 @@ export function PostCardHeader({
           {layout !== 'thread' && <small className="block! text-xs! text-[#7889aa]!">
             <button type="button" className="feed-post-open-date inline! min-h-0! border-0! bg-none! bg-transparent! p-0! text-inherit hover:underline" aria-label={trUi("common.ui.openPost")} onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>
             {' · '}{post.communityId ? trUi('feed.community') : post.visibility === 'private' ? trUi("profile.onlyMe") : post.visibility === 'friends' ? trUi("contacts.friends") : trUi("common.public")}
-            <PublicPostLiveBadge post={post} />
+            <PublicPostSnapBadge post={post} />
           </small>}
-          {post.visibility === 'public' && post.publishLocation && <PostLocationTag post={post} />}
+          <PostLocationTag post={post} />
         </div>
         <FeedPostActions
           onEdit={post.repostKind === 'quick' ? undefined : onEditPost}

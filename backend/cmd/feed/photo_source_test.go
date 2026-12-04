@@ -21,7 +21,7 @@ func TestNormalizePhotoSource(t *testing.T) {
 		{"legacy", "", "", &fresh, nil, true},
 		{"camera", "camera", "camera", &fresh, []mediax.Attachment{image}, true},
 		{"library", "library", "library", &fresh, []mediax.Attachment{image}, true},
-		{"expired", "camera", "library", &old, []mediax.Attachment{image}, true},
+		{"older capture", "camera", "camera", &old, []mediax.Attachment{image}, true},
 		{"future", "camera", "library", &future, []mediax.Attachment{image}, true},
 		{"mixed", "camera", "library", &fresh, []mediax.Attachment{image, video}, true},
 		{"missing", "camera", "library", nil, []mediax.Attachment{image}, true},

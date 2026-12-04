@@ -97,7 +97,7 @@ export function locationPlaceName(data: Record<string, unknown>, accuracy: numbe
     ["locality", "city", "principalSubdivision", "countryName"];
   const names = keys.map(key => typeof data[key] === "string" ? (data[key] as string).trim() : "")
     .filter(Boolean);
-  return Array.from(new Set(names)).slice(0, 2).join(", ").slice(0, 160);
+  return Array.from(new Set(names)).join(", ").slice(0, 160);
 }
 
 export async function resolvePublishPlace(location: PublishLocation): Promise<PublishLocation> {
@@ -123,16 +123,29 @@ export async function capturePublicPostLocation(): Promise<PublishLocation> {
 
 export function publishLocationTag(location: PublishLocation): string {
   const name = location.placeName?.trim();
-  return name || `${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}`;
+  return name || "";
 }
-/** The post's authorized audience receives either its GPS tag or its optional named check-in. */
-export function postLocationTag(post: Pick<Post, "visibility" | "publishLocation" | "content">) {
+/** Keep device GPS and user-selected check-ins independent. */
+export function postLocationTags(post: Pick<Post, "visibility" | "publishLocation" | "content">) {
+  const tags: { label: string; title: string; href: string; usesGps: boolean }[] = [];
   const gps = post.visibility === "public" ? post.publishLocation : undefined;
-  if (gps) return { label: publishLocationTag(gps), title: publishLocationLabel(gps.accuracy), href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${gps.latitude},${gps.longitude}`), usesGps: true };
+  if (gps) {
+    const label = publishLocationTag(gps);
+    // Show a named area, or a rounded map point when reverse geocoding fails.
+    // Explicit user-selected check-ins below retain their original map behavior.
+    const precision = gps.accuracy > 50000 ? 0 : gps.accuracy > 10000 ? 1 : 2;
+    const query = label || `${gps.latitude.toFixed(precision)},${gps.longitude.toFixed(precision)}`;
+    tags.push({ label, title: publishLocationLabel(gps.accuracy), href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(query), usesGps: true });
+  }
   const value = parsePostExtras(post.content).location;
   const name = checkInDisplayName(value);
   const pin = parseMapCheckIn(value);
-  return name ? { label: name, title: pin ? "Mở vị trí đã ghim trên bản đồ" : "Mở bản đồ theo tên địa điểm", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(checkInMapQuery(value)), usesGps: false } : null;
+  if (name) tags.push({ label: name, title: pin ? "Mở vị trí đã ghim trên bản đồ" : "Mở bản đồ theo tên địa điểm", href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(checkInMapQuery(value)), usesGps: false });
+  return tags;
+}
+
+export function postLocationTag(post: Pick<Post, "visibility" | "publishLocation" | "content">) {
+  return postLocationTags(post)[0] ?? null;
 }
 
 // Preserve the existing check-in content format, including on older backend deployments.
