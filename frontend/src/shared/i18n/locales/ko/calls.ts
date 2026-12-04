@@ -71,6 +71,8 @@ export default {
   "calls.ambientStop": "듣기 중지",
   "calls.ambientEmpty": "말하는 내용의 번역문이 여기에 표시됩니다.",
   "calls.ambientUnsupported": "이 기기 또는 브라우저는 음성 인식을 지원하지 않습니다.",
+  "calls.ambientSecureContext": "마이크에 접근하려면 HTTPS 또는 localhost가 필요합니다. ChatNet의 HTTPS 버전을 여세요.",
+  "calls.ambientLiveUnsupported": "이 브라우저는 실시간 통역을 지원하지 않습니다. 수동 또는 듣기 모드를 사용해 보세요.",
   "calls.ambientSpeechError": "들을 수 없습니다. 마이크 권한을 확인하고 다시 시도하세요.",
   "calls.ambientTranslateError": "이 구간을 번역하지 못했습니다.",
   "calls.ambientClear": "기록 지우기",

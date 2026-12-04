@@ -61,6 +61,9 @@ it("renders header and sidebar around the outlet without extra DOM wrappers", ()
           <Route path="profile" element={<PageRoute page="profile" />} />
           <Route path="users/:username" element={<PageRoute page="profile" />} />
           <Route path="settings" element={<PageRoute page="profile" />} />
+          <Route path="discover" element={<PageRoute page="discover" />} />
+          <Route path="chat" element={<PageRoute page="chat" />} />
+          <Route path="chat/:conversationId" element={<PageRoute page="chat" />} />
         </Route>
       </Routes>
       <Link to="/contacts" data-testid="navigate">Contacts</Link>
@@ -68,13 +71,15 @@ it("renders header and sidebar around the outlet without extra DOM wrappers", ()
       <Link to="/users/example" data-testid="visitor-profile">Visitor</Link>
       <Link to="/settings" data-testid="settings">Settings</Link>
       <Link to="/feed" data-testid="feed">Feed</Link>
+      <Link to="/chat" data-testid="chat">Chat</Link>
+      <Link to="/chat/123" data-testid="thread">Thread</Link>
     </MemoryRouter>,
   ));
 
   const app = container.querySelector("main");
-  expect(app?.children.length).toBe(6);
+  expect(app?.children.length).toBe(7);
   expect(Array.from(app?.children ?? []).map(child => child.tagName.toLowerCase())).toEqual([
-    "aside", "div", "header", "output", "section", "div",
+    "aside", "div", "header", "output", "section", "div", "a",
   ]);
   expect(container.querySelector(".modern-frame")?.parentElement).toBe(app);
   expect(container.querySelector('[data-testid="page"]')?.textContent).toBe("Stable page content");
@@ -89,10 +94,21 @@ it("renders header and sidebar around the outlet without extra DOM wrappers", ()
     act(() => container.querySelector<HTMLAnchorElement>(`[data-testid="${destination}"]`)!.click());
     const profileRoute = destination === "own-profile" || destination === "visitor-profile";
     expect(Boolean(container.querySelector(".chatnet-appbar"))).toBe(!profileRoute);
+    expect(Boolean(container.querySelector('[data-testid="global-interpretation-shortcut"]'))).toBe(!profileRoute);
     expect(container.querySelector(".app-sidebar")).not.toBeNull();
     expect(onShellMount).toHaveBeenCalledTimes(1);
     expect(app?.style.getPropertyValue("--mobile-header-height")).toBe("0px");
   }
+
+  for (const destination of ["chat", "thread"]) {
+    act(() => container.querySelector<HTMLAnchorElement>(`[data-testid="${destination}"]`)!.click());
+    expect(container.querySelector('[data-testid="global-interpretation-shortcut"]')).not.toBeNull();
+  }
+  const shortcut = container.querySelector<HTMLAnchorElement>('[data-testid="global-interpretation-shortcut"]')!;
+  expect(shortcut.getAttribute("href")).toBe("/discover?tab=interpretation");
+  expect(shortcut.querySelector(".interpretation-shortcut-label")?.textContent).toBe(shortcut.getAttribute("aria-label"));
+  act(() => shortcut.click());
+  expect(container.querySelector('[data-testid="global-interpretation-shortcut"]')).toBeNull();
 
   dispose.push(() => {
     act(() => root.unmount());

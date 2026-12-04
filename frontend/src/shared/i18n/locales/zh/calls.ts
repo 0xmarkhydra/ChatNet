@@ -71,6 +71,8 @@ export default {
   "calls.ambientStop": "停止聆听",
   "calls.ambientEmpty": "有人说话时，译文将在此显示。",
   "calls.ambientUnsupported": "此设备或浏览器不支持语音识别。",
+  "calls.ambientSecureContext": "麦克风访问需要 HTTPS 或 localhost。请打开 ChatNet 的 HTTPS 版本。",
+  "calls.ambientLiveUnsupported": "此浏览器不支持实时口译。请尝试手动或聆听模式。",
   "calls.ambientSpeechError": "无法聆听。请检查麦克风权限并重试。",
   "calls.ambientTranslateError": "无法翻译此段内容。",
   "calls.ambientClear": "清除记录",

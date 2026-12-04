@@ -24,6 +24,9 @@ class ExploreScreen extends StatefulWidget {
     this.onViewPosts,
     this.onOpenPost,
     this.onSearchScopeChanged,
+    this.interpretationRequest = 0,
+    this.interpretationBottomInset = 0,
+    this.onCategoryChanged,
   });
 
   final Api api;
@@ -33,6 +36,9 @@ class ExploreScreen extends StatefulWidget {
   final VoidCallback? onViewPosts;
   final ValueChanged<int>? onOpenPost;
   final VoidCallback? onSearchScopeChanged;
+  final int interpretationRequest;
+  final double interpretationBottomInset;
+  final ValueChanged<ExploreCategory>? onCategoryChanged;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -86,9 +92,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   void initState() {
     super.initState();
+    if (widget.interpretationRequest > 0) {
+      category = ExploreCategory.interpretation;
+    }
     _loadCommunities();
     _loadRelationships();
     _loadSuggestions();
+  }
+
+  @override
+  void didUpdateWidget(covariant ExploreScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.interpretationRequest != widget.interpretationRequest) {
+      category = ExploreCategory.interpretation;
+    }
   }
 
   Future<void> _loadSuggestions() async {
@@ -250,6 +267,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (category == next) return;
     widget.onSearchScopeChanged?.call();
     setState(() => category = next);
+    widget.onCategoryChanged?.call(next);
   }
 
   void _scanNearby() {
@@ -258,6 +276,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       category = ExploreCategory.recent;
       scanRequest++;
     });
+    widget.onCategoryChanged?.call(ExploreCategory.recent);
   }
 
   Widget _tabs() {
@@ -852,7 +871,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ]),
     ExploreCategory.interpretation =>
       category == ExploreCategory.interpretation
-          ? InterpretationScreen(api: widget.api, visible: widget.visible)
+          ? Padding(
+              padding: EdgeInsets.only(bottom: widget.interpretationBottomInset),
+              child: InterpretationScreen(api: widget.api, visible: widget.visible),
+            )
           : const SizedBox.shrink(),
     ExploreCategory.recent => DiscoverScreen(
       key: const ValueKey('explore-nearby-scanner'),

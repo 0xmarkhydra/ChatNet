@@ -71,6 +71,8 @@ export default {
   "calls.ambientStop": "Dừng nghe",
   "calls.ambientEmpty": "Bản dịch sẽ xuất hiện tại đây khi có lời nói.",
   "calls.ambientUnsupported": "Thiết bị hoặc trình duyệt chưa hỗ trợ nhận diện giọng nói.",
+  "calls.ambientSecureContext": "Micro chỉ hoạt động qua HTTPS hoặc localhost. Hãy mở phiên bản HTTPS của ChatNet.",
+  "calls.ambientLiveUnsupported": "Trình duyệt không hỗ trợ phiên dịch realtime. Thử chế độ Thủ công hoặc Lắng nghe.",
   "calls.ambientSpeechError": "Không thể nghe. Kiểm tra quyền micro và thử lại.",
   "calls.ambientTranslateError": "Không dịch được đoạn này.",
   "calls.ambientClear": "Xóa nội dung",

@@ -10,7 +10,7 @@ export type LiveSegment = { id: number; source: string; target: string; original
 export function applyLiveFragment(items: LiveSegment[], fragment: LiveFragment, open: Map<string, number>, nextId: () => number, ownLanguage: string): LiveSegment[] {
   const key = fragment.target
   if (fragment.type === 'boundary') { open.delete(key); return items }
-  if (!fragment.text) return items
+  if (typeof fragment.text !== 'string' || !fragment.text) return items
   let id = open.get(key)
   let current = items.find(item => item.id === id)
   // Keep continuously updated transcript blocks bounded. The provider's input
@@ -29,7 +29,7 @@ export function applyLiveFragment(items: LiveSegment[], fragment: LiveFragment, 
 }
 
 export function canUseAmbientLive() {
-  return typeof AudioContext !== 'undefined' && typeof AudioWorkletNode !== 'undefined' && typeof WebSocket !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)
+  return typeof navigator !== 'undefined' && typeof AudioContext !== 'undefined' && typeof AudioWorkletNode !== 'undefined' && typeof WebSocket !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia)
 }
 
 export function startAmbientLive(options: {
@@ -60,13 +60,15 @@ export function startAmbientLive(options: {
   }
   const fail = (code?: string) => { if (!disposed) { stop(); options.onError(code) } }
   timer = setTimeout(() => fail(), 35000)
-  void Promise.resolve().then(async () => {
+  // Enter the audio context while the click still has transient user activation (iOS PWA).
+  void (async () => {
     try {
       // Explicit user action has already occurred; ask for mic permission before
       // requesting a short-lived ticket. Do not send audio until server ready.
       if (disposed) return
       audio = new AudioContext({ latencyHint: 'interactive' })
       await audio.resume()
+      if (disposed) return
       const acquired = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true }, video: false })
       if (disposed) { acquired.getTracks().forEach(track => track.stop()); return }
       stream = acquired
@@ -84,7 +86,7 @@ export function startAmbientLive(options: {
       const endpoint = new URL('/api/calls/interpretation/stream', API || location.origin)
       endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
       socket = new WebSocket(endpoint)
-      socket.onopen = () => socket?.send(JSON.stringify({ ticket: data.ticket }))
+      socket.onopen = () => { if (!disposed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ticket: data.ticket })) }
       socket.onerror = () => fail()
       socket.onclose = () => fail()
       let ready = false
@@ -127,11 +129,15 @@ export function startAmbientLive(options: {
             if (options.speakerAware && typeof message.text === 'string' && message.text.trim() && message.text.length <= 2000 && message.speaker && ['self','other','unknown'].includes(message.speaker)) options.onUtterance?.({ type:'utterance', source, target, text: message.text, speaker: message.speaker })
             return
           }
-          if (!options.speakerAware) options.onFragment({ type: message.type as LiveFragment['type'], text: message.text, finished: message.finished, source, target })
+          if (!options.speakerAware && (message.type === 'boundary' || (typeof message.text === 'string' && message.text.length <= 4000))) options.onFragment({ type: message.type as LiveFragment['type'], text: message.text, finished: message.finished === true, source, target })
         } catch { fail() }
       }
       stream.getAudioTracks().forEach(track => track.addEventListener('ended', () => fail(), { once: true }))
-    } catch { fail() }
-  })
+    } catch (error) {
+      // Defer synchronous setup failures until the caller has installed its session handle.
+      const name = (error as { name?: string } | null)?.name
+      queueMicrotask(() => fail(['NotAllowedError', 'NotFoundError', 'NotReadableError', 'SecurityError'].includes(name ?? '') ? 'microphone_permission' : undefined))
+    }
+  })()
   return { stop }
 }

@@ -43,6 +43,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   SocoTab get tab => ref.read(mobileShellProvider).tab;
   bool get conversationOpen => ref.read(mobileShellProvider).conversationOpen;
   bool _topicPickerOpen = false;
+  int _interpretationRequest = 0;
+  bool _exploreInterpretationSelected = false;
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
   Timer? notificationPoll;
@@ -232,6 +234,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     });
   }
 
+  void _openInterpretation() {
+    _select(SocoTab.discover.index);
+    setState(() {
+      _interpretationRequest++;
+      _exploreInterpretationSelected = true;
+    });
+  }
+
   void _openChat(Json room) {
     if (!mounted) return;
     ref.read(mobileShellProvider.notifier).openConversation();
@@ -381,6 +391,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.discover ? search : '',
             visible: tab == SocoTab.discover,
+            interpretationRequest: _interpretationRequest,
+            interpretationBottomInset: compact ? 86 : 0,
+            onCategoryChanged: (category) {
+              if (mounted) {
+                setState(() => _exploreInterpretationSelected =
+                    category == ExploreCategory.interpretation);
+              }
+            },
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onSearchScopeChanged: _resetSearchScope,
@@ -971,6 +989,22 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             _bottomNavigation(compact),
                         ],
                       ),
+                      if (tab != SocoTab.profile &&
+                          !(tab == SocoTab.discover && _exploreInterpretationSelected))
+                        Positioned(
+                          right: 16,
+                          bottom: compact
+                              ? (hideBottomNav ? 144 : navBottom + 77)
+                              : 88,
+                          child: FloatingActionButton.small(
+                            key: const ValueKey('global-interpretation-shortcut'),
+                            heroTag: null,
+                            shape: const CircleBorder(),
+                            tooltip: tr(context, 'calls.ambientTab'),
+                            onPressed: _openInterpretation,
+                            child: const Icon(Icons.translate_rounded),
+                          ),
+                        ),
                       // Share scroll visibility with the header without resizing content.
                       // Keep the dock clear of physical display insets.
                       if (compact && !hideBottomNav)

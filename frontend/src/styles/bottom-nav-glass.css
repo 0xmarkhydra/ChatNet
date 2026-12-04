@@ -137,3 +137,63 @@
     transform: none;
   }
 }
+
+/* Interpretation fullscreen is a body portal, above the app's floating dock. */
+body.interpretation-fullscreen-active .modern-shell.app-layout > .bottom-navigation,
+body.interpretation-fullscreen-active .modern-shell.app-layout > .app-sidebar,
+body.interpretation-fullscreen-active [data-testid="global-interpretation-shortcut"] {
+  display: none !important;
+}
+.interpretation-fullscreen {
+  box-sizing: border-box;
+  padding-top: max(16px, env(safe-area-inset-top));
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  padding-left: max(16px, env(safe-area-inset-left));
+  padding-right: max(16px, env(safe-area-inset-right));
+}
+
+/* Compact translated label, revealed without moving the floating button. */
+.interpretation-shortcut-label {
+  position: absolute;
+  right: calc(100% + 10px);
+  top: 50%;
+  transform: translate(5px, -50%);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 9px 15px;
+  background: #4338ca;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  box-shadow: 0 4px 16px #312e8133;
+  transition: opacity .16s ease, transform .16s ease, visibility .16s;
+}
+.interpretation-shortcut-label::after {
+  content: '';
+  position: absolute;
+  right: -4px;
+  top: 50%;
+  width: 8px;
+  height: 8px;
+  background: inherit;
+  transform: translateY(-50%) rotate(45deg);
+}
+.interpretation-shortcut:focus-visible .interpretation-shortcut-label {
+  visibility: visible;
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+@media (hover: hover) and (pointer: fine) {
+  .interpretation-shortcut:hover .interpretation-shortcut-label {
+    visibility: visible;
+    opacity: 1;
+    transform: translate(0, -50%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .interpretation-shortcut-label { transition: none; }
+}
