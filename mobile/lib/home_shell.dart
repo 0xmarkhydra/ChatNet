@@ -9,6 +9,7 @@ import 'presentation/mobile_scroll_chrome.dart';
 import 'presentation/soco_bottom_navigation.dart';
 
 import 'api.dart';
+import 'data/chat_local_state.dart';
 import 'chat_screen.dart';
 import 'localization.dart';
 import 'contacts_screen.dart';
@@ -45,6 +46,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
   Timer? notificationPoll;
+  Timer? outgoingPoll;
   Timer? notificationRefresh;
   @override
   void initState() {
@@ -53,11 +55,34 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     notificationStore = NotificationStore(widget.api);
     unawaited(notificationStore.refresh());
     if (!widget.api.isDemo) {
+      outgoingPoll = Timer.periodic(
+        const Duration(seconds: 5),
+        (_) => _drainOutgoing(),
+      );
+      _drainOutgoing();
       notificationPoll = Timer.periodic(
         const Duration(seconds: 30),
         (_) => _scheduleNotificationRefresh(),
       );
     }
+  }
+
+  void _drainOutgoing() {
+    if (!mounted ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final state = ChatLocalState.shared(widget.api);
+    unawaited(
+      state
+          .drain(
+            foreground: () =>
+                mounted &&
+                WidgetsBinding.instance.lifecycleState ==
+                    AppLifecycleState.resumed,
+          )
+          .catchError((Object _) {}),
+    );
   }
 
   void _scheduleNotificationRefresh() {
@@ -308,8 +333,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 ref
                     .read(mobileShellProvider.notifier)
                     .setConversationOpen(value);
-                if (tab == SocoTab.chat && value && _mobileSearchOpen)
+                if (tab == SocoTab.chat && value && _mobileSearchOpen) {
                   _closeMobileSearch();
+                }
               }
             },
             // The avatar and channel lists have independent scrollports.
@@ -803,6 +829,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   @override
   void dispose() {
+    outgoingPoll?.cancel();
     notificationPoll?.cancel();
     notificationRefresh?.cancel();
     notificationStore.dispose();
