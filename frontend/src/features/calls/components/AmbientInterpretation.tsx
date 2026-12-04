@@ -112,6 +112,8 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
     return () => document.removeEventListener('keydown', onKey)
   }, [view])
   useEffect(() => {
+    const openSessions = liveOpen.current
+    const inFlightTranslations = controllers.current
     const stopOnHide = () => {
       if (document.visibilityState !== 'hidden') return
       live.current?.stop(); live.current = null; liveOpen.current.clear(); setConnecting(false); setCalibration(null)
@@ -128,13 +130,13 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
     document.addEventListener('visibilitychange', stopOnHide)
     return () => {
       document.removeEventListener('visibilitychange', stopOnHide)
-      live.current?.stop(); live.current = null; liveOpen.current.clear()
+      live.current?.stop(); live.current = null; openSessions.clear()
       previews.current?.reset(false)
       if (utteranceRef.current) { utteranceRef.current = null; window.speechSynthesis?.cancel() }
       closeSession(session.current)
       session.current = null
-      for (const controller of controllers.current.values()) controller.abort()
-      controllers.current.clear()
+      for (const controller of inFlightTranslations.values()) controller.abort()
+      inFlightTranslations.clear()
     }
   }, [])
 
@@ -321,10 +323,9 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
     } catch { setNotice('calls.ambientActionError'); return false }
   }
 
-  function save() {
+  function save(now: number) {
     const completed = segments.filter(item => item.translation)
     if (!completed.length) return
-    const now = Date.now()
     if (persist([{ id: String(now), time: now, segments: completed }, ...history].slice(0, 10))) setNotice('common.saved')
   }
 
@@ -446,14 +447,18 @@ export default function AmbientInterpretation({ request, initialTarget = 'vi', a
       </div>}
   </div>
   const toolbar = <div className="grid grid-cols-4 items-stretch gap-1.5 border-t border-border pt-ui-2">
-    {([
-      { icon: RotateCw, label: t('calls.ambientFace'), disabled: mode === 'listen', action: () => setView('face') },
-      { icon: Volume2, label: t('calls.ambientRead'), disabled: !last || speaking || !playbackAvailable, action: () => last && speak(last) },
-      { icon: Download, label: t('common.download'), disabled: !hasTranslation, action: download },
-      { icon: Save, label: t('common.save'), disabled: !hasTranslation || listening || connecting || accountId === undefined, action: save },
-    ]).map(({icon: Icon, label, disabled, action}) => <Button key={label} variant="outline" className="h-14 min-w-0 flex-col justify-start gap-1 rounded-xl border-border/70 bg-muted/25 px-1 pt-2 pb-1 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={label} aria-label={label} disabled={disabled} onClick={action}>
-      <Icon size={18} strokeWidth={1.8}/><span className="line-clamp-2 w-full text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{label}</span>
-    </Button>)}
+    <Button variant="outline" className="h-14 min-w-0 flex-col justify-start gap-1 rounded-xl border-border/70 bg-muted/25 px-1 pt-2 pb-1 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientFace')} aria-label={t('calls.ambientFace')} disabled={mode === 'listen'} onClick={() => setView('face')}>
+      <RotateCw size={18} strokeWidth={1.8}/><span className="line-clamp-2 w-full text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('calls.ambientFace')}</span>
+    </Button>
+    <Button variant="outline" className="h-14 min-w-0 flex-col justify-start gap-1 rounded-xl border-border/70 bg-muted/25 px-1 pt-2 pb-1 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('calls.ambientRead')} aria-label={t('calls.ambientRead')} disabled={!last || speaking || !playbackAvailable} onClick={() => { if (last) speak(last) }}>
+      <Volume2 size={18} strokeWidth={1.8}/><span className="line-clamp-2 w-full text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('calls.ambientRead')}</span>
+    </Button>
+    <Button variant="outline" className="h-14 min-w-0 flex-col justify-start gap-1 rounded-xl border-border/70 bg-muted/25 px-1 pt-2 pb-1 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.download')} aria-label={t('common.download')} disabled={!hasTranslation} onClick={download}>
+      <Download size={18} strokeWidth={1.8}/><span className="line-clamp-2 w-full text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('common.download')}</span>
+    </Button>
+    <Button variant="outline" className="h-14 min-w-0 flex-col justify-start gap-1 rounded-xl border-border/70 bg-muted/25 px-1 pt-2 pb-1 text-muted-foreground hover:border-primary/35 hover:bg-primary/5 hover:text-primary [@media(max-height:680px)]:h-11 [@media(max-height:680px)]:justify-center [@media(max-height:680px)]:py-1" title={t('common.save')} aria-label={t('common.save')} disabled={!hasTranslation || listening || connecting || accountId === undefined} onClick={() => save(Date.now())}>
+      <Save size={18} strokeWidth={1.8}/><span className="line-clamp-2 w-full text-center text-[11px] leading-tight font-medium whitespace-normal [@media(max-height:680px)]:hidden">{t('common.save')}</span>
+    </Button>
   </div>
 
   const content = view === 'normal' ? <section className="@container flex h-full min-h-0 min-w-0 flex-col gap-ui-3 bg-background p-ui-2 text-foreground md:p-ui-4" aria-labelledby="ambient-interpretation-title">

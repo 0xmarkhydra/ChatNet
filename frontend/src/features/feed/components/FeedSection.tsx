@@ -1,4 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
+import { useLatest } from '../../../shared/hooks/useLatest'
 import { collapseQuickReposts } from "../utils/feedRequestState";
 import FeedModeration from "./FeedModeration";
 import { userLabel } from "../../../shared/utils/userLabel";
@@ -152,19 +153,34 @@ export default function FeedSection({
   const [communityMore, setCommunityMore] = useState(false);
   const [communityRetry, setCommunityRetry] = useState(0);
   const communityRevision = useRef(0);
-  useEffect(() => { if (!feedCommunitiesOpen) setCommunity(null); }, [feedCommunitiesOpen]);
+  const communityId = community?.id;
+  const apiFetchRef = useLatest(apiFetch);
+  const trUiRef = useLatest(trUi);
+  const setCommunityPostsRef = useLatest(setCommunityPosts);
   useEffect(() => {
-    if (!community || !feedCommunitiesOpen) return;
+    if (feedCommunitiesOpen) return;
     let active = true;
-    ++communityRevision.current;
-    setCommunityBusy(true); setCommunityError(''); setCommunityPosts([]); setCommunityMore(false);
-    apiFetch(`/api/posts?communityId=${community.id}&limit=15&comments=preview`).then(async response => {
-      if (!response.ok) throw new Error(trUi('feed.communityLoadError'));
-      const items = await response.json() as Post[];
-      if (active) { setCommunityPosts(items); setCommunityMore(items.length === 15); }
-    }).catch(error => { if (active) setCommunityError(String(error)); }).finally(() => { if (active) setCommunityBusy(false); });
-    return () => { active = false; ++communityRevision.current; };
-  }, [community?.id, feedCommunitiesOpen, communityRetry, pendingPost?.id]);
+    queueMicrotask(() => { if (active) setCommunity(null); });
+    return () => { active = false; };
+  }, [feedCommunitiesOpen]);
+  useEffect(() => {
+    if (!communityId || !feedCommunitiesOpen) return;
+    let active = true;
+    const revision = ++communityRevision.current;
+    queueMicrotask(() => {
+      if (!active) return;
+      setCommunityBusy(true);
+      setCommunityError('');
+      setCommunityPostsRef.current([]);
+      setCommunityMore(false);
+      void apiFetchRef.current(`/api/posts?communityId=${communityId}&limit=15&comments=preview`).then(async response => {
+        if (!response.ok) throw new Error(trUiRef.current('feed.communityLoadError'));
+        const items = await response.json() as Post[];
+        if (active) { setCommunityPostsRef.current(items); setCommunityMore(items.length === 15); }
+      }).catch(error => { if (active) setCommunityError(String(error)); }).finally(() => { if (active) setCommunityBusy(false); });
+    });
+    return () => { active = false; communityRevision.current = revision + 1; };
+  }, [communityId, feedCommunitiesOpen, communityRetry, pendingPost?.id, apiFetchRef, trUiRef, setCommunityPostsRef]);
   async function moreCommunityPosts() {
     if (!community || communityBusy || !communityPosts.length) return;
     const id = community.id;

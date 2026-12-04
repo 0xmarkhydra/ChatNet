@@ -366,4 +366,39 @@ describe('Marketplace read fallback', () => {
     expect(host.textContent).toContain('Không tìm thấy sản phẩm phù hợp.')
     expect(request).toHaveBeenCalledTimes(initialCalls)
   })
+  it('retries a checkout with the identical buyer idempotency key after an ambiguous network error', async () => {
+    const keys: string[] = []
+    let attempts = 0
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/orders' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { sellerId: number; idempotencyKey: string }
+        expect(body.sellerId).toBe(2)
+        keys.push(body.idempotencyKey)
+        if (++attempts === 1) throw new TypeError('ACK lost after commit')
+        return Response.json({ id: 81, status: 'payment_pending' })
+      }
+      if (path === '/api/marketplace/cart') return Response.json({ items: [{ ...product, quantity: 1 }] })
+      return response(path, path.endsWith('/products') ? [product] : [])
+    })
+    try {
+      await act(async () => root.render(<Marketplace searchQuery="" userId={78} request={request} />))
+      const cartTab = Array.from(host.querySelectorAll<HTMLButtonElement>('nav button'))
+        .find(button => button.textContent?.includes('Giỏ'))
+      await act(async () => cartTab?.click())
+      const checkout = () => Array.from(host.querySelectorAll<HTMLButtonElement>('button'))
+        .find(button => button.textContent === 'Lưu yêu cầu đặt hàng (chưa thanh toán)')
+      expect(checkout()).toBeTruthy()
+      await act(async () => checkout()?.click())
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('ACK lost after commit')
+      await act(async () => checkout()?.click())
+      expect(keys).toHaveLength(2)
+      expect(keys[1]).toBe(keys[0])
+      expect(host.textContent).toContain('Đã lưu yêu cầu #81')
+      const persisted = window.sessionStorage.getItem('chatnet.checkout-intent.v1:78:2')
+      expect(persisted).toBeNull()
+    } finally {
+      window.sessionStorage.removeItem('chatnet.checkout-intent.v1:78:2')
+    }
+  })
+
 })

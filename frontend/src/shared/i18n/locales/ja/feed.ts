@@ -166,4 +166,9 @@ export default {
   "feed.commentMediaInvalid": "画像は最大 {count} 枚まで選択できます。1 枚あたり 20 MB 以下です。",
   "feed.commentMediaFailed": "画像をアップロードできませんでした。もう一度お試しください。",
   "feed.commentMediaUploading": "画像をアップロード中…",
+  "feed.saveVerified": "投稿の保存状態をサーバーで確認しました。",
+  "feed.saveUnconfirmed": "サーバーで投稿の保存変更を確認できませんでした。",
+  "feed.reactionVerified": "リアクションをサーバーで確認しました。",
+  "feed.reactionUnconfirmed": "サーバーでリアクションの変更を確認できませんでした。",
+  "feed.reactionVerifyFailed": "いいねの状態を確認できませんでした。",
 } as const

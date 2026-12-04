@@ -1,4 +1,5 @@
 import { useMemo, type Dispatch, type RefObject, type SetStateAction } from "react";
+import { useUiTranslation } from "@/shared/i18n/locale";
 import { useLatest } from "../../../shared/hooks/useLatest";
 import { useApi } from "../../../shared/context/ApiContext";
 import { useNotice } from "../../../shared/context/NoticeContext";
@@ -7,6 +8,7 @@ import { reactToPost } from "../api/posts";
 import type { Post } from "../types";
 import { patchPostCaches } from "../utils/postCacheMutation";
 import { nextPostReactionPreview } from "../utils/postReactionPreview";
+import { readAuthoritativePostAfterFailure } from "../utils/postMutationReconciliation";
 
 export type UsePostReactionsDeps = {
   actionLocks: RefObject<Set<string>>;
@@ -37,6 +39,7 @@ export function usePostReactions({
   const { session, sessionRef } = useSession();
   const { apiFetch } = useApi();
   const { setNotice } = useNotice();
+  const trUi = useUiTranslation();
   const visit = useMemo(() => ({ sessionId: session?.sessionId }), [session?.sessionId]);
   const latestVisit = useLatest(visit);
   const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === visit.sessionId;
@@ -72,17 +75,37 @@ export function usePostReactions({
         patchPostCaches({ setPosts, setSavedPosts, setProfilePosts, followingFeed, postSearch, patchRoutedPost }, post.id, patchReaction);
       } catch (error) {
         needsRefresh = true;
-        if (isCurrent())
-          setNotice(
-            error instanceof Error
-              ? error.message
-              : "Không cập nhật được lượt thích.",
-            "error",
-          );
+        if (isCurrent()) {
+          // POST /like and /reactions are toggles. After a lost ACK the
+          // backend may already have committed; GET rather than replaying.
+          const confirmed = await readAuthoritativePostAfterFailure(apiFetch, post.id);
+          if (isCurrent()) {
+            if (confirmed) {
+              patchPostCaches(
+                { setPosts, setSavedPosts, setProfilePosts, followingFeed, postSearch, patchRoutedPost },
+                post.id,
+                current => ({
+                  ...current, liked: confirmed.liked, likes: confirmed.likes,
+                  myReaction: confirmed.myReaction, reactions: confirmed.reactions,
+                }),
+              );
+              needsRefresh = false;
+              const expected = (post.myReaction || (post.liked ? "👍" : "")) === emoji ? "" : emoji;
+              const actual = confirmed.liked ? (confirmed.myReaction || "👍") : "";
+              setNotice(actual === expected
+                ? trUi("feed.reactionVerified")
+                : trUi("feed.reactionUnconfirmed"),
+                actual === expected ? "success" : "error");
+            } else {
+              setNotice(error instanceof Error ? error.message : trUi("feed.reactionVerifyFailed"), "error");
+            }
+          }
+        }
       } finally {
-        if (sessionRef.current?.sessionId === sessionId) {
+        // Always release the old request lock, but never mutate a new visit.
+        locks.delete(key);
+        if (isCurrent()) {
           ++feedRevisionRef.current;
-          locks.delete(key);
           setLikePreviews((current) => {
             const next = { ...current };
             delete next[post.id];

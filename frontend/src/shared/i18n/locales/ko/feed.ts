@@ -166,4 +166,9 @@ export default {
   "feed.commentMediaInvalid": "이미지는 최대 {count}장까지 선택할 수 있으며, 각 이미지는 20 MB 이하여야 합니다.",
   "feed.commentMediaFailed": "이미지를 업로드하지 못했습니다. 다시 시도하세요.",
   "feed.commentMediaUploading": "이미지 업로드 중…",
+  "feed.saveVerified": "게시물 저장 상태를 서버에서 확인했습니다.",
+  "feed.saveUnconfirmed": "서버에서 게시물 저장 변경을 확인하지 못했습니다.",
+  "feed.reactionVerified": "서버에서 반응을 확인했습니다.",
+  "feed.reactionUnconfirmed": "서버에서 반응 변경을 확인하지 못했습니다.",
+  "feed.reactionVerifyFailed": "좋아요 상태를 확인할 수 없습니다.",
 } as const

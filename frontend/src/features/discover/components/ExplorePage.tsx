@@ -200,7 +200,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           </div>
           <p className="explore-empty-community">{trUi('discover.noPublicCommunities')}</p>
         </section>}
-        {(tab === 'all' || tab === 'communities') && <TopicCommunities request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : ''} preview={tab === 'all'} />}
+        {(tab === 'communities' || (tab === 'all' && (communities.status !== 'ready' || filteredCommunities.length > 0))) && <TopicCommunities request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : ''} preview={tab === 'all'} />}
         {showCommunities && <CommunitySuggestions communities={communities} items={filteredCommunities}
           title={trUi("feed.chatGroups")}
           onViewAll={tab === 'all' && communities.items.length > 0 ? () => setTab('communities') : undefined} />}

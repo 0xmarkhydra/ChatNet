@@ -23,8 +23,8 @@ export default function PostTopicPicker({ value, onChange, disabled }: { value: 
   useEffect(() => {
     if (!active) return
     const controller = new AbortController()
-    setLoading(true)
     const timer = window.setTimeout(async () => {
+      setLoading(true)
       try {
         const response = await requestRef.current('/api/feed/topics?suggest=1&limit=10&q=' + encodeURIComponent(term), { signal: controller.signal, cache: 'no-store' })
         if (response.ok) { const data = await response.json(); if (!controller.signal.aborted) setItems(data) }
