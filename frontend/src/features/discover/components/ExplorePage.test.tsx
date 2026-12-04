@@ -410,11 +410,11 @@ it('opens every quick shortcut and displays its dedicated content', async () => 
     [1, 'posts', '[aria-labelledby="explore-posts-title"]'],
     [2, 'communities', '.explore-main-column .explore-communities'],
     [3, 'recent', '[aria-label="Khám phá quanh đây"]'],
-    [4, 'interpretation', '#ambient-interpretation-title'],
+    [4, 'interpretation', '.explore-feature'],
   ] as const) {
     await act(async () => view.button('Tất cả')?.click())
     await act(async () => view.host.querySelectorAll<HTMLButtonElement>('.explore-shortcut-grid button')[index]?.click())
-    expect(view.route()).toBe('/discover?tab=' + tab)
+    expect(view.route()).toBe(tab === 'interpretation' ? '/discover?interpretation=1' : '/discover?tab=' + tab)
     expect(view.host.querySelector('.explore-tabs [aria-current="page"]')).not.toBeNull()
     if (tab !== 'recent') expect(view.host.querySelector(selector)).not.toBeNull()
   }
@@ -514,14 +514,12 @@ it('keeps connection actions readable and preserves relationships across locale 
   expect(view.route()).toBe('/discover?tab=people')
 })
 
-it('opens Live Interpretation from Explore and unmounts it when leaving the tab', async () => {
+it('requests the shared Live Interpretation modal without replacing Explore', async () => {
   const view = mount(vi.fn(async () => ok([])))
   await view.render()
   await act(async () => view.button('Phiên dịch')?.click())
-  expect(view.route()).toBe('/discover?tab=interpretation')
-  expect(view.host.querySelector('#ambient-interpretation-title')).not.toBeNull()
+  expect(view.route()).toBe('/discover?interpretation=1')
+  expect(view.host.querySelector('.explore-feature')).not.toBeNull()
   expect(view.props.findNearby).not.toHaveBeenCalled()
-  await act(async () => view.button('Tất cả')?.click())
-  expect(view.route()).toBe('/discover')
   expect(view.host.querySelector('#ambient-interpretation-title')).toBeNull()
 })
