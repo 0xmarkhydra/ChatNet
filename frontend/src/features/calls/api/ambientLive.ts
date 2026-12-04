@@ -164,9 +164,9 @@ export function startAmbientLive(options: {
       const endpoint = new URL('/api/calls/interpretation/stream', API || location.origin)
       endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
       socket = new WebSocket(endpoint)
-      socket.onopen = () => { if (!disposed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ticket: data.ticket, ...(options.audio ? { audio: true } : {}) })) }
-      socket.onerror = () => fail()
-      socket.onclose = () => fail()
+      socket.onopen = () => { if (!disposed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ticket: data.ticket, ...(options.audio ? { audio: true, strictDirection: true } : {}) })) }
+      socket.onerror = () => fail('network_disconnected')
+      socket.onclose = () => fail('network_disconnected')
       let ready = false
       const aliases: Record<string, string> = { 'zh-hans': 'zh', 'pt-br': 'pt', fil: 'tl', nb: 'no' }
       const normalize = (code: string) => aliases[code.toLowerCase()] ?? code.toLowerCase()
@@ -184,7 +184,7 @@ export function startAmbientLive(options: {
             silent.gain.value = 0
             capture.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
               if (socket?.readyState === WebSocket.OPEN) {
-                if (socket.bufferedAmount > 64000) { fail(); return }
+                if (socket.bufferedAmount > 64000) { fail('network_disconnected'); return }
                 // Send silence during speaker playback (including the acoustic tail),
                 // preserving stream keepalive and preventing the AI hearing itself.
                 socket.send(audio && (speaking || audio.currentTime < playbackUntil) ? new ArrayBuffer(data.byteLength) : data)

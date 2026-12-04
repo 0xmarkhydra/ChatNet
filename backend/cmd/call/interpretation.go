@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -106,15 +107,7 @@ var interpretationUpgrader = websocket.Upgrader{
 func interpretationSetup(target string) map[string]any {
 	// Separate configurable model: existing in-call setup is not changed.
 	model := config.Env("GEMINI_INTERPRETATION_MODEL", "gemini-4-live-translate")
-	return map[string]any{"setup": map[string]any{
-		"model":                    "models/" + strings.TrimPrefix(model, "models/"),
-		"inputAudioTranscription":  map[string]any{},
-		"outputAudioTranscription": map[string]any{},
-		"generationConfig": map[string]any{
-			"responseModalities": []string{"AUDIO"},
-			"translationConfig":  map[string]any{"targetLanguageCode": target, "echoTargetLanguage": false},
-		},
-	}}
+	return liveTranslationSetup(model, target)
 }
 
 type interpretationTranscript struct {
@@ -224,8 +217,9 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 	client.SetReadLimit(2048)
 	_ = client.SetReadDeadline(time.Now().Add(8 * time.Second))
 	var hello struct {
-		Ticket string `json:"ticket"`
-		Audio  bool   `json:"audio"`
+		Ticket          string `json:"ticket"`
+		Audio           bool   `json:"audio"`
+		StrictDirection bool   `json:"strictDirection"`
 	}
 	if client.ReadJSON(&hello) != nil || len(hello.Ticket) < 20 || len(hello.Ticket) > 120 {
 		return
@@ -240,6 +234,10 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		return client.WriteJSON(event)
 	}
 	fail := func() { _ = send(map[string]string{"type": "error"}) }
+	report := func(code string, err error) {
+		log.Printf("ambient interpretation failure code=%s detail=%s", code, safeTranslationError(err))
+		_ = send(map[string]string{"type": "error", "code": code})
+	}
 	if err != nil || json.Unmarshal(raw, &ticket) != nil || ticket.UserID <= 0 || ticket.SessionID == "" ||
 		interpretationLanguage(ticket.Source) != ticket.Source || interpretationLanguage(ticket.Target) != ticket.Target || ticket.Source == ticket.Target {
 		fail()
@@ -314,7 +312,7 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, d := range directions {
 		if d.err != nil || d.conn == nil {
-			fail()
+			report("provider_unavailable", d.err)
 			return
 		}
 	}
@@ -334,24 +332,31 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		go func(d direction) {
 			defer cancel()
 			d.conn.SetReadLimit(1024 * 1024)
+			gate := interpretationDirectionGate{source: d.source, target: d.target}
 			for {
 				_, raw, err := d.conn.ReadMessage()
 				if err != nil {
 					if ctx.Err() == nil {
-						fail()
+						report("provider_disconnected", err)
 					}
 					return
 				}
-				if hello.Audio {
-					for _, event := range interpretationAudioEvents(raw, d.source, d.target) {
+				frames := [][]byte{raw}
+				if hello.StrictDirection {
+					frames = gate.accept(raw)
+				}
+				for _, frame := range frames {
+					if hello.Audio {
+						for _, event := range interpretationAudioEvents(frame, d.source, d.target) {
+							if send(event) != nil {
+								return
+							}
+						}
+					}
+					for _, event := range interpretationEvents(frame, d.source, d.target) {
 						if send(event) != nil {
 							return
 						}
-					}
-				}
-				for _, event := range interpretationEvents(raw, d.source, d.target) {
-					if send(event) != nil {
-						return
 					}
 				}
 			}
@@ -362,6 +367,9 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		_ = client.SetReadDeadline(time.Now().Add(20 * time.Second))
 		kind, frame, err := client.ReadMessage()
 		if err != nil {
+			if ctx.Err() == nil {
+				log.Printf("ambient interpretation client ended detail=%s", safeCallErrorCode(err))
+			}
 			return
 		}
 		if kind != websocket.BinaryMessage || len(frame) == 0 || len(frame) > translationMaxPCM || len(frame)%2 != 0 {
@@ -372,8 +380,8 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 		// Both directions receive the same mic frame; target-language echo is off.
 		for _, d := range directions {
 			_ = d.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
-			if d.conn.WriteJSON(message) != nil {
-				fail()
+			if err := d.conn.WriteJSON(message); err != nil {
+				report("provider_disconnected", err)
 				return
 			}
 		}
