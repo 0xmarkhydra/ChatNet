@@ -41,7 +41,7 @@ export function PostCardHeader({
   return (
     <header className={layout === 'thread' ? "col-start-2 flex min-w-0 items-start gap-2" : "feed-post-header post-card-header flex w-full min-w-0 items-start gap-[9px]"}>
       {layout !== 'thread' && <UserAvatar username={post.author} name={authorLabel} className="avatar size-10! basis-10! shrink-0! rounded-full! bg-none! bg-secondary! text-primary!" />}
-      <div className={layout === 'thread' ? "flex min-w-0 flex-1 items-start justify-between gap-2" : "feed-post-author flex min-h-10 min-w-0 flex-1 items-start justify-between gap-2"}>
+      <div className={layout === 'thread' ? "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1" : "feed-post-author grid min-h-10 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1"}>
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-[3px]">
           <div className="min-w-0 text-base leading-snug [overflow-wrap:anywhere]" data-slot="post-author-line">
             <strong className="inline! font-semibold! text-base! text-foreground!">
@@ -59,7 +59,6 @@ export function PostCardHeader({
             {' · '}{post.communityId ? trUi('feed.community') : post.visibility === 'private' ? trUi("profile.onlyMe") : post.visibility === 'friends' ? trUi("contacts.friends") : trUi("common.public")}
             <PublicPostSnapBadge post={post} />
           </small>}
-          <PostLocationTag post={post} />
         </div>
         <FeedPostActions
           onEdit={post.repostKind === 'quick' ? undefined : onEditPost}
@@ -70,6 +69,7 @@ export function PostCardHeader({
           onDeleted={(id) => { actions.removeFeedPost(id); if (post.repostKind) actions.onRepostChanged?.() }}
           onFeedback={(text, kind) => actions.setNotice(text, kind || 'success')}
         />
+        <PostLocationTag post={post} className="col-span-2" />
       </div>
     </header>
   )

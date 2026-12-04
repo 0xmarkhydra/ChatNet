@@ -113,7 +113,7 @@ it('localizes post age, quote status and engagement for every app locale without
   } finally { act(() => root.unmount()); vi.restoreAllMocks(); vi.unstubAllGlobals() }
 })
 
-it('renders check-in, mood and tagged profiles in the author line in all five locales', () => {
+it('renders a separate check-in bar and keeps mood and tagged profiles in the author line in all five locales', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const container = document.createElement('div')
   const root = createRoot(container)
@@ -127,10 +127,13 @@ it('renders check-in, mood and tagged profiles in the author line in all five lo
       </UiLocaleContext.Provider>))
       const line = container.querySelector('[data-slot="post-author-line"]')!
       expect(line.textContent).toContain('Nguyễn An')
-      expect(line.textContent).toContain('Hà Nội Phố')
+      expect(line.textContent).not.toContain('Hà Nội Phố')
+      const location = container.querySelector<HTMLAnchorElement>('[data-source="checkin"]')!
+      expect(location.textContent).toContain('Hà Nội Phố')
+      expect(location.parentElement?.classList.contains('col-span-2')).toBe(true)
       expect(line.textContent).toContain('Bob Trần')
       expect(line.textContent).toContain(feeling)
-      expect(line.querySelector('a')?.href).toContain('21.03%2C105.85')
+      expect(location.href).toContain('21.03%2C105.85')
       expect(container.querySelectorAll('a[href*="maps/search"]')).toHaveLength(1)
       expect(line.textContent).not.toContain('Caption')
     }
