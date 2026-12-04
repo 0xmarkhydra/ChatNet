@@ -401,4 +401,109 @@ describe('Marketplace read fallback', () => {
     }
   })
 
+  it('queues checkout offline without sending and explicitly resumes same key after account-scoped remount', async () => {
+    let online = false
+    const network = vi.spyOn(window.navigator, 'onLine', 'get').mockImplementation(() => online)
+    const sent: string[] = []
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/orders' && init?.method === 'POST') {
+        const payload = JSON.parse(String(init.body)) as { sellerId: number; idempotencyKey: string }
+        sent.push(payload.idempotencyKey)
+        return Response.json({ id: 5001 })
+      }
+      if (path === '/api/marketplace/cart') return Response.json({ items: [{ ...product, quantity: 1 }] })
+      return response(path, path.endsWith('/products') ? [product] : [])
+    })
+    const intentKey = 'chatnet.checkout-intent.v1:89:2'
+    const journalKey = 'chatnet:mutation-queue:v1:89'
+    const clickCheckout = async () => {
+      const tab = [...host.querySelectorAll<HTMLButtonElement>('nav button')]
+        .find(button => button.textContent?.includes('Giỏ'))
+      await act(async () => tab?.click())
+      const checkout = [...host.querySelectorAll<HTMLButtonElement>('button')]
+        .find(button => button.textContent === 'Lưu yêu cầu đặt hàng (chưa thanh toán)')
+      expect(checkout).toBeDefined()
+      await act(async () => checkout?.click())
+    }
+    try {
+      await act(async () => root.render(<Marketplace searchQuery="" userId={89} request={request} />))
+      await clickCheckout()
+      expect(sent).toEqual([])
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Yêu cầu được giữ lại')
+      expect(host.textContent).toContain('Có 1 yêu cầu đặt hàng đang chờ xác nhận')
+      const pending = JSON.parse(window.sessionStorage.getItem(journalKey)!) as { idempotencyKey: string; state: string }[]
+      expect(pending).toHaveLength(1)
+      expect(pending[0].state).toBe('queued')
+
+      // A→B→A remount must never automatically submit the saved operation.
+      await act(async () => root.render(<Marketplace searchQuery="" userId={90} request={request} />))
+      await act(async () => root.render(<Marketplace searchQuery="" userId={89} request={request} />))
+      expect(sent).toEqual([])
+      online = true
+      await clickCheckout()
+      expect(sent).toEqual([pending[0].idempotencyKey])
+      expect(window.sessionStorage.getItem(journalKey)).toBeNull()
+      expect(window.sessionStorage.getItem(intentKey)).toBeNull()
+      expect(host.textContent).not.toContain('Có 1 yêu cầu đặt hàng đang chờ xác nhận')
+      expect(host.textContent).toContain('Đã lưu yêu cầu #5001')
+    } finally {
+      network.mockRestore()
+      window.sessionStorage.removeItem(journalKey)
+      window.sessionStorage.removeItem(intentKey)
+    }
+  })
+
+  it('recovers an unconfirmed checkout key from durable browser storage after sessionStorage is cleared', async () => {
+    const journal = new Map<string, string>()
+    const fakeLocalStorage = {
+      getItem: (key: string) => journal.get(key) ?? null,
+      setItem: (key: string, value: string) => { journal.set(key, value) },
+      removeItem: (key: string) => { journal.delete(key) },
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(window, 'localStorage')
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: fakeLocalStorage })
+    let online = false
+    const network = vi.spyOn(window.navigator, 'onLine', 'get').mockImplementation(() => online)
+    const sent: string[] = []
+    const request = vi.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/api/marketplace/orders' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { idempotencyKey: string }
+        sent.push(body.idempotencyKey)
+        return Response.json({ id: 9001 })
+      }
+      if (path === '/api/marketplace/cart') return Response.json({ items: [{ ...product, quantity: 1 }] })
+      return response(path, path.endsWith('/products') ? [product] : [])
+    })
+    const cartButton = () => [...host.querySelectorAll<HTMLButtonElement>('nav button')]
+      .find(button => button.textContent?.includes('Giỏ'))
+    const checkoutButton = () => [...host.querySelectorAll<HTMLButtonElement>('button')]
+      .find(button => button.textContent === 'Lưu yêu cầu đặt hàng (chưa thanh toán)')
+    try {
+      await act(async () => root.render(<Marketplace userId={97} searchQuery="" request={request} />))
+      await act(async () => cartButton()?.click())
+      await act(async () => checkoutButton()?.click())
+      const stored = JSON.parse(journal.get('chatnet:mutation-queue:v1:97')!) as { idempotencyKey: string }[]
+      expect(stored).toHaveLength(1)
+      expect(sent).toEqual([])
+
+      // A new tab has no session intent, but the durable account journal
+      // retains the only safe key for this seller and cart.
+      window.sessionStorage.removeItem('chatnet.checkout-intent.v1:97:2')
+      await act(async () => root.render(<Marketplace userId={98} searchQuery="" request={request} />))
+      await act(async () => root.render(<Marketplace userId={97} searchQuery="" request={request} />))
+      expect(sent).toEqual([])
+      online = true
+      await act(async () => cartButton()?.click())
+      await act(async () => checkoutButton()?.click())
+      expect(sent).toEqual([stored[0].idempotencyKey])
+      expect(journal.has('chatnet:mutation-queue:v1:97')).toBe(false)
+      expect(host.textContent).toContain('Đã lưu yêu cầu #9001')
+    } finally {
+      network.mockRestore()
+      window.sessionStorage.removeItem('chatnet.checkout-intent.v1:97:2')
+      if (descriptor) Object.defineProperty(window, 'localStorage', descriptor)
+      else Reflect.deleteProperty(window, 'localStorage')
+    }
+  })
+
 })

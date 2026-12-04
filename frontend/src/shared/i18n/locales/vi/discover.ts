@@ -77,5 +77,7 @@ export default {
   "discover.joining": "Đang tham gia…",
   "discover.joinFailed": "Không thể tham gia cộng đồng. Hãy thử lại.",
   "discover.invalidLocation": "Tọa độ không hợp lệ.",
-  "discover.findPeopleNearby": "Tìm người gần đây"
+  "discover.findPeopleNearby": "Tìm người gần đây",
+  "discover.checkoutQueuedOffline": "Yêu cầu được giữ lại khi ngoại tuyến. Kết nối mạng rồi nhấn lại để thử gửi với cùng mã yêu cầu.",
+  "discover.checkoutPendingCount": "Có {v1} yêu cầu đặt hàng đang chờ xác nhận. Hãy kiểm tra Đơn hàng hoặc thử lại với cùng giỏ hàng khi có mạng."
 } as const

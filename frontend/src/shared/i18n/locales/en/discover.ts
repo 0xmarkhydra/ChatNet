@@ -77,5 +77,7 @@ export default {
   "discover.joining": "Joining…",
   "discover.joinFailed": "Could not join the community. Try again.",
   "discover.invalidLocation": "Invalid coordinates.",
-  "discover.findPeopleNearby": "Find nearby people"
+  "discover.findPeopleNearby": "Find nearby people",
+  "discover.checkoutQueuedOffline": "Request saved while offline. Reconnect and select checkout again to retry with the same operation key.",
+  "discover.checkoutPendingCount": "{v1} checkout request(s) await confirmation. Review Orders or retry with the same cart when online."
 } as const

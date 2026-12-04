@@ -77,5 +77,7 @@ export default {
   "discover.joining": "参加中…",
   "discover.joinFailed": "コミュニティに参加できませんでした。再試行してください。",
   "discover.invalidLocation": "座標が無効です。",
-  "discover.findPeopleNearby": "近くの人を探す"
+  "discover.findPeopleNearby": "近くの人を探す",
+  "discover.checkoutQueuedOffline": "オフライン中のリクエストを保存しました。再接続後に再度注文を選ぶと同じキーで再試行します。",
+  "discover.checkoutPendingCount": "{v1} 件の注文リクエストが確認待ちです。注文を確認するか、再接続後に同じカートで再試行してください。"
 } as const
