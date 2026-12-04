@@ -172,4 +172,6 @@ export default {
   "feed.reactionVerified": "リアクションをサーバーで確認しました。",
   "feed.reactionUnconfirmed": "サーバーでリアクションの変更を確認できませんでした。",
   "feed.reactionVerifyFailed": "いいねの状態を確認できませんでした。",
+  "feed.storyUnconfirmed": "ストーリー未確認",
+  "feed.storyUnconfirmedNotice": "ストーリーが投稿されたか確認できません。重複を避けるため、再投稿する前に確認してください。"
 } as const

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { createMutationEngine } from './mutationEngine'
+import { createMutationEngine, createSessionMutationEngine } from './mutationEngine'
 import { MutationAlreadyPendingError, MutationScopeExpiredError } from './mutationCoordinator'
 
 function store() {
@@ -77,4 +77,51 @@ it('delegates only verified checkout operations to the durable queue', async () 
     .resolves.toEqual({ id: 82 })
   expect(sent).toHaveBeenCalledOnce()
   expect(engine.listPending()).toEqual([])
+})
+
+it('runs Feed optimistic mutations without creating or accessing a persistent checkout journal', async () => {
+  let current = true
+  const engine = createSessionMutationEngine(() => current)
+  const events: string[] = []
+  let ack!: (value: number) => void
+  const request = vi.fn(() => new Promise<number>(resolve => { ack = resolve }))
+  const operation = engine.runOptimistic('feed:like:session:71', {
+    preview: () => { events.push('preview') },
+    request,
+    commit: value => { events.push('commit:' + value) },
+    rollback: () => { events.push('rollback') },
+  })
+  expect(events).toEqual(['preview'])
+  expect(request).toHaveBeenCalledOnce()
+  await expect(engine.runOptimistic('feed:like:session:71', {
+    preview: vi.fn(), request, commit: vi.fn(), rollback: vi.fn(),
+  })).rejects.toBeInstanceOf(MutationAlreadyPendingError)
+  ack(71)
+  await expect(operation).resolves.toBe(71)
+  expect(events).toEqual(['preview', 'commit:71'])
+  expect(engine.isPending('feed:like:session:71')).toBe(false)
+  current = false
+  await expect(engine.runOptimistic('feed:comment:71', {
+    preview: vi.fn(), request, commit: vi.fn(), rollback: vi.fn(),
+  })).rejects.toBeInstanceOf(MutationScopeExpiredError)
+})
+
+it('never retries an ambiguous Feed creation; only verified read-only reconciliation is eligible', async () => {
+  const engine = createSessionMutationEngine(() => true)
+  const sends = vi.fn(async () => { throw new TypeError('lost ACK') })
+  const rollback = vi.fn()
+  await expect(engine.runOptimistic('feed:create', {
+    preview: vi.fn(), request: sends, commit: vi.fn(), rollback,
+  })).rejects.toThrow('lost ACK')
+  expect(sends).toHaveBeenCalledOnce()
+  expect(rollback).toHaveBeenCalledOnce()
+  const read = vi.fn(async () => ({ id: 11, liked: true, likes: 3 }))
+  const commit = vi.fn()
+  await engine.reconcile({ method: 'POST', path: '/api/posts/11/like', read, commit })
+  expect(read).toHaveBeenCalledWith('/api/posts/11?comments=none')
+  expect(commit).toHaveBeenCalledExactlyOnceWith({ id: 11, liked: true, likes: 3 })
+  await expect(engine.reconcile({
+    method: 'POST', path: '/api/posts/11/comments', read, commit,
+  })).rejects.toThrow('No authoritative read contract')
+  expect(sends).toHaveBeenCalledOnce()
 })

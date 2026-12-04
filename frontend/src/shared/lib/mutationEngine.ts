@@ -13,18 +13,11 @@ type ReconcilePlan<T> = {
 }
 
 /**
- * One safe facade for the app's three mutation paths:
- * - immediate optimistic preview/rollback for reversible local UI state
- * - read-only reconciliation for uncertain non-idempotent writes
- * - explicit durable submission ONLY for backend-verified checkout intents
- *
- * Callers own the domain-specific cache changes and server response validation.
- * No automatic network retry, interval or online listener is installed.
+ * In-memory mutation path for Feed/Story: no persistent journal is created.
+ * This never retries ambiguous writes or promotes them to durable replay.
  */
-export function createMutationEngine(options: QueueOptions) {
+export function createSessionMutationEngine(isCurrent: () => boolean = () => true) {
   const coordinator = createMutationCoordinator()
-  const durable = createPersistentMutationQueue(options)
-  const isCurrent = () => options.isCurrent?.() ?? true
 
   async function reconcile<T>(plan: ReconcilePlan<T>): Promise<T> {
     const contract = mutationContract(plan.method, plan.path)
@@ -52,12 +45,27 @@ export function createMutationEngine(options: QueueOptions) {
     })
   }
 
+  return { runOptimistic, reconcile, isPending: (key: string) => coordinator.isPending(key) }
+}
+
+/**
+ * One safe facade for the app's three mutation paths:
+ * - immediate optimistic preview/rollback for reversible local UI state
+ * - read-only reconciliation for uncertain non-idempotent writes
+ * - explicit durable submission ONLY for backend-verified checkout intents
+ *
+ * Callers own the domain-specific cache changes and server response validation.
+ * No automatic network retry, interval or online listener is installed.
+ */
+export function createMutationEngine(options: QueueOptions) {
+  const session = createSessionMutationEngine(() => options.isCurrent?.() ?? true)
+  const durable = createPersistentMutationQueue(options)
+
   return {
-    runOptimistic,
-    reconcile,
+    ...session,
     listPending: durable.list,
     queueCheckout: durable.enqueueCheckout,
     submitCheckoutExplicitly: durable.submitExplicitly,
-    isPending: (key: string) => coordinator.isPending(key) || durable.isPending(key),
+    isPending: (key: string) => session.isPending(key) || durable.isPending(key),
   }
 }

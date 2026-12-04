@@ -172,4 +172,6 @@ export default {
   "feed.reactionVerified": "已向服务器确认表情回应。",
   "feed.reactionUnconfirmed": "服务器尚未确认表情回应变更。",
   "feed.reactionVerifyFailed": "无法确认点赞状态。",
+  "feed.storyUnconfirmed": "Story 尚未确认",
+  "feed.storyUnconfirmedNotice": "无法确认 Story 是否已发布。重新发布前请先查看您的 Story，以免重复。"
 } as const

@@ -1,4 +1,6 @@
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useLatest } from "../../../shared/hooks/useLatest";
+import { createSessionMutationEngine } from "../../../shared/lib/mutationEngine";
 import { useUiTranslation } from '@/shared/i18n/locale';
 import type { Dispatch, FormEvent, RefObject, SetStateAction } from "react";
 import { useApi } from "../../../shared/context/ApiContext";
@@ -73,6 +75,10 @@ export function usePostComposer({
   const { apiFetch } = useApi();
   const { setNotice } = useNotice();
   const trUi = useUiTranslation();
+  const visit = useMemo(() => ({ sessionId: session?.sessionId }), [session?.sessionId]);
+  const latestVisit = useLatest(visit);
+  const engine = useMemo(() => createSessionMutationEngine(), []);
+  const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === visit.sessionId;
   const [postText, setPostText] = useState("");
   const [postTopic, setPostTopic] = useState<string[] | null>(null);
   const [postTaggedFriends, setPostTaggedFriends] = useState<TaggedFriend[]>([]);
@@ -140,9 +146,10 @@ export function usePostComposer({
     }
   async function createPost(event: FormEvent) {
       event.preventDefault();
+      const createKey = `feed:create:${session?.sessionId ?? "unauthenticated"}`;
       if (
         !session ||
-        actionLocks.current.has("feed:create") ||
+        actionLocks.current.has(createKey) ||
         postEditBusy ||
         mediaUploading ||
         (!postText.trim() &&
@@ -176,59 +183,70 @@ export function usePostComposer({
       const background = postBackground;
       const sessionId = session.sessionId;
       if (editingPost) {
-        const key = `feed:edit:${editingPost.id}`;
+        const key = `feed:edit:${sessionId}:${editingPost.id}`;
         if (actionLocks.current.has(key)) return;
         actionLocks.current.add(key);
         setPostEditBusy(true);
         try {
           const publishLocation = visibility === 'public' && editingPost.visibility && editingPost.visibility !== 'public' ? await capturePublicPostLocation() : undefined;
-          if (sessionRef.current?.sessionId !== sessionId) return;
-          const response = await patchPost(apiFetch, editingPost.id, { content, visibility, background, publishLocation });
-          const updated = await response.json().catch(() => null) as (Post & { error?: string }) | null;
-          if (sessionRef.current?.sessionId !== sessionId) return;
-          if (!response.ok || !updated || updated.id !== editingPost.id) {
-            throw new Error(updated?.error || "Không cập nhật được bài viết.");
-          }
+          if (!isCurrent()) return;
+          const updated = await engine.runOptimistic(`feed:edit:${sessionId}:${editingPost.id}`, {
+            isCurrent,
+            preview: () => {},
+            request: async () => {
+              const response = await patchPost(apiFetch, editingPost.id, { content, visibility, background, publishLocation });
+              const value = await response.json().catch(() => null) as (Post & { error?: string }) | null;
+              if (!response.ok || !value || value.id !== editingPost.id)
+                throw new Error(value?.error || "Không cập nhật được bài viết.");
+              return value;
+            },
+            commit: () => {},
+            // PATCH may have committed before losing its ACK; retain draft for review.
+            rollback: () => {},
+          });
+          if (!isCurrent()) return;
           syncFeedPost(updated);
           restoreDraftAfterEdit();
           setFeedComposerOpen(false);
           setProfileComposerOpen(false);
           setNotice("Đã cập nhật bài viết.", "success");
         } catch (error) {
-          if (sessionRef.current?.sessionId === sessionId) {
+          if (isCurrent()) {
             setPostSubmitError(error instanceof Error ? error.message : "Không cập nhật được bài viết.");
           }
         } finally {
           actionLocks.current.delete(key);
-          if (sessionRef.current?.sessionId === sessionId) setPostEditBusy(false);
+          if (isCurrent()) setPostEditBusy(false);
         }
         return;
       }
-      actionLocks.current.add("feed:create");
+      actionLocks.current.add(createKey);
       ++feedRevisionRef.current;
-      setPendingPost({
-        id: -1,
-        topics,
-        topic: topics?.[0],
-        author: name,
-        authorDisplayName: session?.user.displayName,
-        content,
-        visibility,
-        background,
-        attachments,
-        likes: 0,
-        liked: false,
-        comments: [],
-        createdAt: new Date().toISOString(),
-      });
       try {
-        const publishLocation = visibility === 'public' ? await capturePublicPostLocation() : undefined;
-        if (sessionRef.current?.sessionId !== sessionId) return;
-        const response = await submitPost(apiFetch, { content, attachments, visibility, background, publishLocation, topics });
-        const post = (await response.json()) as Post & { error?: string };
-        if (sessionRef.current?.sessionId !== sessionId) return;
-        if (!response.ok || !Number.isSafeInteger(post.id) || post.id <= 0)
-          throw new Error(post.error || "Không đăng được bài viết");
+        const post = await engine.runOptimistic(`feed:create:${sessionId}`, {
+          isCurrent,
+          preview: () => setPendingPost({
+            id: -1, topics, topic: topics?.[0],
+            author: name, authorDisplayName: session?.user.displayName,
+            content, visibility, background, attachments,
+            likes: 0, liked: false, comments: [],
+            createdAt: new Date().toISOString(),
+          }),
+          request: async () => {
+            const publishLocation = visibility === 'public' ? await capturePublicPostLocation() : undefined;
+            if (!isCurrent())
+              throw new Error("Phiên đăng nhập đã thay đổi.");
+            const response = await submitPost(apiFetch, { content, attachments, visibility, background, publishLocation, topics });
+            const value = await response.json().catch(() => null) as (Post & { error?: string }) | null;
+            if (!response.ok || !value || !Number.isSafeInteger(value.id) || value.id <= 0)
+              throw new Error(value?.error || "Không đăng được bài viết");
+            return value;
+          },
+          commit: () => {},
+          // Post creation has no backend idempotency key. Never replay on error.
+          rollback: () => {},
+        });
+        if (!isCurrent()) return;
         setPosts((current) => [
           post,
           ...current.filter((item) => item.id !== post.id),
@@ -250,7 +268,7 @@ export function usePostComposer({
         setFeedCheckInLocation("");
         setNotice("Đã đăng bài viết.", "success");
       } catch (error) {
-        if (sessionRef.current?.sessionId === sessionId) {
+        if (isCurrent()) {
           const message =
             error instanceof Error
               ? error.message
@@ -259,9 +277,9 @@ export function usePostComposer({
           setNotice(message, "error");
         }
       } finally {
-        if (sessionRef.current?.sessionId === sessionId) {
+        actionLocks.current.delete(createKey);
+        if (isCurrent()) {
           ++feedRevisionRef.current;
-          actionLocks.current.delete("feed:create");
           setPendingPost(null);
         }
       }
