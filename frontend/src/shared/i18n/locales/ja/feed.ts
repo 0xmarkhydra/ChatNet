@@ -80,6 +80,7 @@ export default {
   "feed.postVideo": "投稿の動画",
   "feed.justNow": "たった今",
   "feed.justPosted": "投稿したばかり",
+  "feed.liveBadge": "LIVE",
   "feed.reposted": "再投稿済み",
   "feed.quoted": "引用済み",
   "feed.likesCount": "いいね {count} 件",

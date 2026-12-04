@@ -80,6 +80,7 @@ export default {
   "feed.postVideo": "Video bài viết",
   "feed.justNow": "Vừa xong",
   "feed.justPosted": "Vừa đăng",
+  "feed.liveBadge": "LIVE",
   "feed.reposted": "Đã đăng lại",
   "feed.quoted": "Đã trích dẫn",
   "feed.likesCount": "{count} lượt thích",
