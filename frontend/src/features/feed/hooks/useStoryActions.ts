@@ -1,5 +1,5 @@
 import type { MediaAttachment } from "../../../shared/utils/media";
-import type { Story, StoryDraft, TextStoryInput } from "../types";
+import type { Story, StoryDraft, TextStoryInput, MediaStoryInput } from "../types";
 import { submitStory } from "../api/stories";
 import { STORY_TEXT_LIMIT, storyTextLength } from "../utils/storyText";
 import { restoreStoryAfterFailedDelete } from "../utils/storyMutation";
@@ -16,7 +16,7 @@ import { createSessionMutationEngine } from "../../../shared/lib/mutationEngine"
 import { useLatest } from "../../../shared/hooks/useLatest";
 import type { Dispatch, RefObject } from "react";
 
-export type PendingStory = { input: { file: File } | TextStoryInput; status: "posting" | "failed" | "unconfirmed" };
+export type PendingStory = { input: MediaStoryInput | TextStoryInput; status: "posting" | "failed" | "unconfirmed" };
 
 export type UseStoryActionsDeps = {
   mediaUploading: "chat" | "feed" | "story" | "profile" | null;
@@ -58,7 +58,7 @@ export function useStoryActions({
   const latestVisit = useLatest(visit);
   const storyMutations = useMemo(() => createSessionMutationEngine(), []);
   const activePublishingSessions = useRef(new Set<string>());
-  async function publishStory(input: { file: File } | TextStoryInput) {
+  async function publishStory(input: MediaStoryInput | TextStoryInput) {
     const sessionId = session?.sessionId;
     if (!sessionId || activePublishingSessions.current.has(sessionId)) return;
     activePublishingSessions.current.add(sessionId);
@@ -70,7 +70,7 @@ export function useStoryActions({
       if ("file" in input) {
         const [attachment] = await uploadMediaFiles([input.file], "story");
         if (!attachment) throw new Error("Không tải được tệp Story");
-        body = { attachment };
+        body = { attachment, music: input.music };
       } else {
         body = { ...input, text: input.text.trim() };
       }
@@ -96,7 +96,8 @@ export function useStoryActions({
         ...current.filter((item) => item.id !== result.id),
       ]);
       setPendingStory(null);
-      setNotice("Đã đăng Story.", "success");
+      if ("music" in body && body.music && !result.music) setNotice(trUi("feed.storyUnconfirmedNotice"), "warning");
+      else setNotice("Đã đăng Story.", "success");
     } catch (error) {
       if (isCurrent()) {
         // Once a POST was sent, a timeout/invalid ACK cannot prove that the
@@ -113,7 +114,7 @@ export function useStoryActions({
       if (isCurrent()) setStoryBusy(false);
     }
   }
-  async function createStory(input: { file: File } | TextStoryInput) {
+  async function createStory(input: MediaStoryInput | TextStoryInput) {
     if (!session?.sessionId || storyBusy || activePublishingSessions.current.has(session.sessionId) || ("file" in input && mediaUploading)) return false;
     if ("text" in input) {
       const length = storyTextLength(input.text);
