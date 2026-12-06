@@ -43,6 +43,7 @@ type Props = {
   onCreatePost: () => void
   onCreateMediaPost: (files: File[]) => void
   onCreateStory: () => void
+  onViewStory?: () => void
   onCheckIn: () => void
   composerPending?: boolean
   storyBusy?: boolean
@@ -57,7 +58,7 @@ type Props = {
 export default function ProfilePage({
   highlights, username, displayName, email, bio, city, workplace, school, coverUrl, coverSet, avatarSet, avatarVersion, editBusy, friends,
   posts, pendingPost, postsBusy, postsError, hasMorePosts, postCards, profileNote,
-  onEditProfile, onChangeAvatar, onChangeCover, onCreatePost, onCreateMediaPost, onCreateStory, onCheckIn,
+  onEditProfile, onChangeAvatar, onChangeCover, onCreatePost, onCreateMediaPost, onCreateStory, onViewStory, onCheckIn,
   composerPending = false, storyBusy = false, postDraft = '',
   onReloadPosts, onLoadMorePosts, onViewFriend, onOpenContacts, onOpenPost,
 }: Props) {
@@ -86,7 +87,7 @@ export default function ProfilePage({
         avatar={<>
           {profileNote}
           <ProfileAvatarMenu username={username} displayName={displayName} avatarClassName="profile-page-avatar app-desktop:size-full!" cameraBadge
-            avatarSet={avatarSet} avatarVersion={avatarVersion} editBusy={editBusy} onChangeAvatar={onChangeAvatar} />
+            avatarSet={avatarSet} avatarVersion={avatarVersion} editBusy={editBusy} onChangeAvatar={onChangeAvatar} onViewStory={onViewStory} />
         </>}
         actions={<>
             <Button className="font-semibold!" onClick={onCreateStory}><Plus size={18} aria-hidden="true" />{trUi('profile.addToStory')}</Button>
@@ -101,7 +102,7 @@ export default function ProfilePage({
               </DropdownMenuContent>
             </DropdownMenu>
         </>} />
-      <div className="sticky top-0 z-12 w-full border-0 border-b border-solid border-border-subtle bg-card">
+      <div data-slot="profile-sticky-tabs" className="sticky top-0 z-12 w-full border-0 border-b border-solid border-border-subtle bg-card">
       <ProfileTabs className="app-desktop:relative app-desktop:max-w-[1024px]! app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:min-h-14 app-desktop:gap-0 app-desktop:shadow-none app-desktop:px-0" tabs={tabs} active={section} onChange={setSection}
         action={<DropdownMenu>
           <DropdownMenuTrigger asChild>
@@ -114,7 +115,7 @@ export default function ProfilePage({
         </DropdownMenu>} />
       </div>
 
-      <div className="profile-page-columns app-desktop:box-border app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:max-w-[1024px]! app-desktop:px-0 app-desktop:grid-cols-[minmax(0,calc((100%_-_var(--soco-space-3))*5/12_+_8px))_minmax(0,1fr)] app-desktop:gap-ui-3">
+      <div className="profile-page-columns app-desktop:box-border app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:max-w-[1024px]! app-desktop:px-0 app-desktop:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] app-desktop:gap-ui-3">
         <ProfileSidebar username={username} email={email} bio={bio} city={city} workplace={workplace} school={school} friends={acceptedFriends} media={media.filter(item => item.attachment.kind === "image")}
           highlights={highlights}
           onEditProfile={onEditProfile} onShowMedia={() => setSection('image')} onShowFriends={() => setSection('friends')}
@@ -122,9 +123,10 @@ export default function ProfilePage({
         <section className="profile-page-main" aria-label={trUi("profile.profileContent")}>
           <div id="profile-page-tab-content" role="tabpanel" aria-labelledby={`profile-page-tab-${section}`} className="profile-page-panel app-desktop:flex app-desktop:min-w-0 app-desktop:flex-col app-desktop:gap-4">
             {section === 'posts' && (
-              <>
+              <div className="flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-border-subtle bg-card" data-slot="profile-timeline">
+                <div className="min-w-0 [&>*]:rounded-none! [&>*]:border-0! [&>*]:shadow-none!">
                 <PostComposerLauncher
-                  layout="stacked"
+                  layout="inline"
                   username={username}
                   displayName={displayName}
                   hasDraft={Boolean(postDraft.trim())}
@@ -135,7 +137,8 @@ export default function ProfilePage({
                   pending={composerPending}
                   storyBusy={storyBusy}
                 />
-                <div className="profile-page-about flex items-center justify-between gap-ui-2 rounded-ui-lg border border-solid border-border-subtle bg-card px-ui-3! py-ui-2!">
+                </div>
+                <div className="flex min-h-12 items-center justify-between gap-ui-2 border-y border-border-subtle px-ui-3 py-ui-2">
                   <h2 className="text-foreground!">{trUi('feed.post')}</h2>
                   <Button variant="secondary" size="sm" disabled={postsBusy} onClick={onReloadPosts}><RefreshCw size={16} aria-hidden="true" />{trUi('common.refresh')}</Button>
                 </div>
@@ -157,12 +160,12 @@ export default function ProfilePage({
                 )}
                 {postsError && <div className="profile-page-error" role="alert">{postsError}
                   <button type="button" onClick={onReloadPosts}>{trUi("common.retry")}</button></div>}
-                <div className="profile-page-post-feed feed zalo-feed app-desktop:flex app-desktop:min-w-0 app-desktop:flex-col app-desktop:gap-4">{postCards}</div>
+                <div className="profile-page-post-feed feed zalo-feed flex! min-w-0 flex-col gap-0! [&>article]:rounded-none! [&>article]:shadow-none! [&>article:last-child]:border-b-0!">{postCards}</div>
                 {!postsBusy && !postsError && posts.length === 0 && !pendingPost &&
                   <div className="profile-page-blank"><ImageIcon size={30} aria-hidden="true" /><p>{trUi('profile.noOwnPosts')}</p>
                     <button type="button" onClick={onCreatePost}>{trUi("feed.firstPost")}</button></div>}
                 {hasMorePosts && <button className="profile-page-more-posts app-desktop:mt-[15px] app-desktop:flex app-desktop:min-h-[42px] app-desktop:w-full app-desktop:cursor-pointer app-desktop:items-center app-desktop:justify-center app-desktop:gap-2 app-desktop:rounded-[11px] app-desktop:border app-desktop:border-[#dde7fa] app-desktop:bg-[#f5f7ff] app-desktop:text-xs app-desktop:font-bold app-desktop:text-[#315fc6]" type="button" onClick={onLoadMorePosts} disabled={postsBusy}>{trUi("profile.olderPosts") + ' '}<ArrowRight size={16} aria-hidden="true" /></button>}
-              </>
+              </div>
             )}
             {(section === 'image' || section === 'video') && (
               <div className="profile-page-subsection">

@@ -190,7 +190,7 @@ export default function VisitorProfile({ username, mobile = false, friendOnline,
     {mobile ? <div className="flex w-full box-border gap-ui-2 px-ui-4 py-ui-2" role="group" aria-label={trUi("profile.profileContent")}>
       {tabs.map(tab => <Button key={tab.id} size="lg" variant={visibleTab===tab.id?'secondary':'ghost'} className="min-h-control-touch rounded-full! text-[14px]! font-semibold! text-foreground! aria-pressed:bg-[#e2ecff]! aria-pressed:font-bold! aria-pressed:text-primary!" aria-pressed={visibleTab===tab.id} onClick={()=>setActiveTab(tab.id)}>{tab.label}</Button>)}
     </div> : <ProfileTabs idPrefix="visitor-profile" tabs={tabs} active={visibleTab} onChange={setActiveTab} />}
-    <div className={mobile ? "grid min-w-0 gap-ui-4 px-ui-4" : "profile-page-columns"}>
+    <div className={mobile ? "grid min-w-0 gap-ui-4 px-ui-4" : "profile-page-columns app-desktop:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] app-desktop:gap-ui-3"}>
       {(!mobile || visibleTab==='posts') && <aside ref={sidebar} className={mobile ? "grid min-w-0 gap-ui-6 py-ui-2" : "profile-page-aside"} style={{'--profile-aside-top':sidebarTop+'px'} as CSSProperties}>
         <ProfileDetailsCard username={profile.username} bio={mobile ? undefined : profile.bio} city={profile.city} workplace={mobile ? profile.workplace : undefined} school={mobile ? profile.school : undefined} iconEdit={mobile} />
         <StoryHighlights key={profile.username} request={request} username={profile.username} className={mobile ? undefined : "profile-page-about"} mobileProfile={mobile} />
@@ -202,13 +202,12 @@ export default function VisitorProfile({ username, mobile = false, friendOnline,
       {item.kind==='image'?<img src={item.url} alt={item.name||trUi("feed.postPhoto")} loading="lazy"/>:<video src={item.url} preload="metadata" aria-label={item.name||trUi("feed.postVideo")}/>}
     </button>)}</div></section>}
     {visibleTab==='about' && <section className="profile-page-subsection"><h2>{trUi("common.about")}</h2>{profile.bio&&<p>{profile.bio}</p>}{profile.city&&<p><MapPin size={18} aria-hidden="true"/>{trUi("profile.livesIn") + ' '}{profile.city}</p>}<small>Chỉ thông tin công khai được hiển thị.</small></section>}
-        {visibleTab==='posts' && <>
-
-      {!mobile && <div className="profile-page-about profile-page-timeline-heading"><h2>{trUi("feed.post")}</h2></div>}
-    <div className={mobile ? "feed zalo-feed -mx-4! w-[calc(100%+32px)]! border-t-8 border-solid border-background border-x-0 border-b-0" : "profile-page-post-feed feed zalo-feed app-mobile:-mx-3! app-mobile:w-[calc(100%+24px)]!"}>{posts.map(post=><FeedPostCard key={post.id} post={post} name={currentUser} onAuthorOpen={onUserOpen} onEditPost={onEditPost} taggedNames={taggedNames} apiFetch={request} syncFeedPost={update} removeFeedPost={id=>{setPosts(current=>current.filter(post=>post.id!==id));onDeleted(id)}} setNotice={feedback} token={token} translationPreferencesLoaded targetLanguage={targetLanguage} setActivePostId={(id)=>{if(id===post.id)onPostOpen(post);else onOpenOriginal?.(id)}} onRepostChanged={onRepostChanged} onShareToChat={onShareToChat} likePreviews={likeBusy} like={like} onReactionUsers={onReactionUsers}/>)}</div>
+        {visibleTab==='posts' && <div className={mobile ? "contents" : "flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-border-subtle bg-card"} data-slot="profile-timeline">
+      {!mobile && <div className="flex min-h-12 items-center border-b border-border-subtle px-ui-3 py-ui-2"><h2 className="m-0 text-base font-semibold text-foreground">{trUi("feed.post")}</h2></div>}
+    <div className={mobile ? "feed zalo-feed -mx-4! w-[calc(100%+32px)]! border-t-8 border-solid border-background border-x-0 border-b-0" : "profile-page-post-feed feed zalo-feed flex! min-w-0 flex-col gap-0! [&>article]:rounded-none! [&>article]:shadow-none! [&>article:last-child]:border-b-0! app-mobile:-mx-3! app-mobile:w-[calc(100%+24px)]!"}>{posts.map(post=><FeedPostCard key={post.id} layout="thread" post={post} name={currentUser} onAuthorOpen={onUserOpen} onEditPost={onEditPost} taggedNames={taggedNames} apiFetch={request} syncFeedPost={update} removeFeedPost={id=>{setPosts(current=>current.filter(post=>post.id!==id));onDeleted(id)}} setNotice={feedback} token={token} translationPreferencesLoaded targetLanguage={targetLanguage} setActivePostId={(id)=>{if(id===post.id)onPostOpen(post);else onOpenOriginal?.(id)}} onRepostChanged={onRepostChanged} onShareToChat={onShareToChat} likePreviews={likeBusy} like={like} onReactionUsers={onReactionUsers}/>)}</div>
     {!loading&&!error&&posts.length===0&&<div className="profile-page-blank"><strong>Chưa có bài viết để hiển thị</strong><p>Người này chưa đăng bài hoặc chưa chia sẻ bài viết với bạn.</p></div>}
     {more&&<button type="button" className="profile-page-more-posts" disabled={loading} onClick={()=>void loadMore()}>{trUi("profile.olderPosts")}</button>}
-        </>}
+        </div>}
       </section>
     </div>
    </>}

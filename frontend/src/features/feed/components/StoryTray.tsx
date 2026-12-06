@@ -24,7 +24,7 @@ const arrow = 'absolute top-1/2 z-2 hidden size-10 -translate-y-1/2 cursor-point
 
 // The strip clips anything outside a card and the card's picture covers an inset outline, so the
 // keyboard focus ring is a layer on top of the picture.
-const focusRing = <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-1 hidden rounded-ui-md border-3 border-solid border-ring group-focus-visible:block" />
+const focusRing = <span aria-hidden="true" className="pointer-events-none absolute inset-0 z-1 hidden rounded-xl border-3 border-solid border-ring group-focus-visible:block" />
 
 // A mouse or touch activation gives up focus, so closing the dialog it opens leaves no ring behind.
 // Keyboard activation (detail 0) keeps it, and focus returns to the card.
@@ -60,7 +60,7 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
     strip?.scrollBy({ left: direction * strip.clientWidth * 0.8, behavior: 'smooth' })
   }
   return (
-    <section aria-label={trUi("common.ui.friendStories")} data-slot="story-tray" className="relative box-border bg-card py-ui-3 app-desktop:bg-transparent app-desktop:py-0">
+    <section aria-label={trUi("common.ui.friendStories")} data-slot="story-tray" className="relative box-border min-w-0 bg-card py-ui-3 app-desktop:py-2">
       {edges.prev && (
         <button type="button" aria-label={trUi("common.ui.scrollPreviousStories")} onClick={() => page(-1)} className={arrow + ' left-ui-2'}>
           <ChevronLeft size={22} aria-hidden="true" />
@@ -71,10 +71,10 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
           <ChevronRight size={22} aria-hidden="true" />
         </button>
       )}
-      <div ref={stripRef} onScroll={measure} className="flex gap-ui-2 overflow-x-auto pb-ui-1 [scrollbar-width:none]">
+      <div ref={stripRef} onScroll={measure} className="flex snap-x snap-proximity gap-2 overflow-x-auto px-3 py-1 [scrollbar-width:none] app-desktop:px-0">
         {pending ? (
           <div role={pending.status !== 'posting' ? 'alert' : 'status'} aria-label={pending.status === 'unconfirmed' ? trUi("feed.storyUnconfirmed") : pending.status === 'failed' ? trUi("common.ui.storyFailed") : trUi("common.ui.storyPosting")}
-            className={cn('relative grid h-46 w-28 flex-none place-content-center justify-items-center gap-ui-2 overflow-hidden rounded-ui-md bg-(image:--soco-gradient) p-ui-2 text-center text-white', pending.status !== 'posting' && 'ring-2 ring-destructive ring-inset')}>
+            className={cn('relative grid h-[196px] w-[112px] app-desktop:h-[232px] app-desktop:w-[132px] flex-none snap-start place-content-center justify-items-center gap-ui-2 overflow-hidden rounded-xl bg-(image:--soco-gradient) p-ui-2 text-center text-white', pending.status !== 'posting' && 'ring-2 ring-destructive ring-inset')}>
             <span aria-hidden="true" className="absolute inset-0 bg-black/55" />
             {pending.status !== 'posting' ? (
               <>
@@ -92,13 +92,13 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
           </div>
         ) : (
         <button data-slot="story-card" type="button" disabled={busy} onClick={event => activate(event, onCreate)} aria-label={trUi("common.ui.createNewStory")}
-          className="group focus-visible:outline-none relative flex h-46 w-28 flex-none cursor-pointer flex-col items-stretch overflow-hidden rounded-ui-md border border-border bg-card p-0 text-left disabled:cursor-not-allowed disabled:opacity-60">
-          <span className="grid flex-1 place-items-center overflow-hidden bg-(image:--soco-gradient)">
+          className="group focus-visible:outline-none relative flex h-[196px] w-[112px] app-desktop:h-[232px] app-desktop:w-[132px] flex-none snap-start cursor-pointer flex-col items-stretch overflow-hidden rounded-xl border border-border bg-card p-0 text-left disabled:cursor-not-allowed disabled:opacity-60">
+          <span className="grid min-h-0 flex-1 place-items-center overflow-hidden bg-muted [&_img]:transition-transform [&_img]:duration-300 group-hover:[&_img]:scale-[1.04] motion-reduce:[&_img]:transition-none">
             <UserAvatar username={username} name={displayName} storyStatus="none" className="size-full text-ui-page font-black [--avatar-radius:0px]" />
           </span>
-          <span className="relative grid h-14 place-items-end pb-ui-2">
-            <span className="absolute -top-4 left-1/2 grid size-8 -translate-x-1/2 place-items-center rounded-full border-3 border-card bg-primary text-primary-foreground">
-              <Plus size={16} strokeWidth={3} aria-hidden="true" />
+          <span className="relative grid h-[54px] shrink-0 place-items-end bg-card pb-2.5 app-desktop:h-[62px]">
+            <span className="absolute -top-5 left-1/2 grid size-10 -translate-x-1/2 place-items-center rounded-full border-3 border-card bg-primary text-primary-foreground">
+              <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
             </span>
             <span className="w-full text-center text-ui-label font-bold text-foreground">{trUi("feed.createStoryAlt")}</span>
           </span>
@@ -108,13 +108,13 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
         {groups.map(group => (
           <button data-slot="story-card" key={group.author} type="button" onClick={event => activate(event, () => onOpen(group.openId))}
             aria-label={group.own ? trUi("common.ui.viewYourStory") : trUi("common.ui.viewStoryNamed", { v1: String(group.displayName), v2: trUi(group.hasUnseen ? "feed.storyUnseenStatus" : "feed.storySeenStatus") })}
-            className={cn('group focus-visible:outline-none relative h-46 w-28 flex-none cursor-pointer overflow-hidden rounded-ui-md border-0 bg-muted p-0 shadow-ui-sm', !group.hasUnseen && 'opacity-80')}>
-            <StoryPreview story={group.latest} />
-            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-20 bg-linear-to-t from-black/60 to-transparent" />
-            <span className="absolute top-ui-2 left-ui-2 grid size-10 place-items-center">
-              <UserAvatar username={group.author} name={group.displayName} storyStatus={group.hasUnseen ? 'unseen' : 'seen'} className="size-8.5 text-ui-caption font-black" />
+            className={cn('group focus-visible:outline-none relative h-[196px] w-[112px] app-desktop:h-[232px] app-desktop:w-[132px] flex-none snap-start cursor-pointer overflow-hidden rounded-xl border-0 bg-muted p-0 shadow-sm')}>
+            <StoryPreview story={group.latest} className="transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none" />
+            <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-black/80 via-black/25 to-transparent" />
+            <span className="absolute top-3 left-3 grid size-10 place-items-center rounded-full bg-black/10">
+              <UserAvatar username={group.author} name={group.displayName} storyStatus={group.hasUnseen ? 'unseen' : 'seen'} className="size-8.5 text-ui-caption font-black [--story-ring-width:3px] [--story-ring-offset:6px]" />
             </span>
-            <span className="absolute inset-x-ui-2 bottom-ui-2 line-clamp-2 text-left text-ui-label font-bold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.55)]">{group.own ? trUi("feed.yourStory") : group.displayName}</span>
+            <span className="absolute inset-x-3 bottom-3 line-clamp-2 text-left text-sm font-semibold text-white [text-shadow:0_1px_3px_rgba(0,0,0,.55)]">{group.own ? trUi("feed.yourStory") : group.displayName}</span>
             {focusRing}
           </button>
         ))}

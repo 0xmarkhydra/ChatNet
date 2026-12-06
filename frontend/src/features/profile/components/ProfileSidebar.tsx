@@ -31,11 +31,13 @@ export default function ProfileSidebar({ username, email, bio, city, workplace, 
     const element = aside.current
     const viewport = element?.closest<HTMLElement>('.profile-page')
     if (!element || !viewport || typeof ResizeObserver === 'undefined') return
-    const measure = () => setStickyTop(Math.min(16, viewport.clientHeight - element.getBoundingClientRect().height - 16))
+    const tabs = viewport.querySelector<HTMLElement>('[data-slot="profile-sticky-tabs"]')
+    const measure = () => setStickyTop(Math.min((tabs?.offsetHeight ?? 0) + 12, viewport.clientHeight - element.getBoundingClientRect().height - 12))
     measure()
     const observer = new ResizeObserver(measure)
     observer.observe(element)
     observer.observe(viewport)
+    if (tabs) observer.observe(tabs)
     return () => observer.disconnect()
   }, [])
   return (

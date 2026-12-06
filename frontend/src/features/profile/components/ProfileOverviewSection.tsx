@@ -26,6 +26,7 @@ export type ProfileOverviewSectionProps = {
   name: string;
   openVisitor: (username: string) => void;
   onCreateStory: () => void;
+  onViewStory?: () => void;
   pendingPost: Post | null;
   postDraft: string;
   onCreateMediaPost: (files: File[]) => void;
@@ -49,7 +50,7 @@ export type ProfileOverviewSectionProps = {
   profilePostsError: string;
   profileSaving: boolean;
   profileUsernameDraft: string;
-  renderPosts: (items: Post[], showSave?: boolean) => ReactNode[];
+  renderPosts: (items: Post[], showSave?: boolean, onOpen?: (id: number) => void, layout?: "classic" | "thread") => ReactNode[];
   saveProfileIdentity: (event: FormEvent) => Promise<void>;
   session: Session;
   setActivePostId: Dispatch<SetStateAction<number | null>>;
@@ -77,6 +78,7 @@ export default function ProfileOverviewSection({
   name,
   openVisitor,
   onCreateStory,
+  onViewStory,
   pendingPost,
   postDraft,
   onCreateMediaPost,
@@ -196,13 +198,14 @@ export default function ProfileOverviewSection({
                 postDraft={postDraft}
                 onCreateMediaPost={onCreateMediaPost}
                 onCreateStory={onCreateStory}
+                onViewStory={onViewStory}
                 onCheckIn={onCheckIn}
                 composerPending={Boolean(pendingPost) || mediaUploading === 'feed'}
                 storyBusy={storyBusy}
                 postsBusy={profilePostsBusy}
                 postsError={profilePostsError}
                 hasMorePosts={profileHasMore}
-                postCards={renderPosts(visibleProfilePosts)}
+                postCards={renderPosts(visibleProfilePosts, false, undefined, "thread")}
                 profileNote={
                   <ProfileNote
                     key={session.sessionId + ":desktop-note"}

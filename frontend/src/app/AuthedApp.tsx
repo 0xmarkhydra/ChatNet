@@ -2079,6 +2079,10 @@ export default function AuthedApp({
           name={name}
           openVisitor={openVisitor}
           onCreateStory={() => setStoryDraft({ kind: "choose" })}
+          onViewStory={stories.some(story => story.author === name) ? () => {
+            const own = stories.filter(story => story.author === name).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+            if (own[0]) setActiveStoryId(own[0].id);
+          } : undefined}
           pendingPost={pendingPost}
           postDraft={postText}
           onCreateMediaPost={(files) => { setProfileComposerOpen(true); void addFeedFiles(files); }}
@@ -2128,6 +2132,10 @@ export default function AuthedApp({
           onCheckIn={() => { setFeedCheckInOpen(true); setProfileComposerOpen(true); }}
           storyBusy={storyBusy || mediaUploading === "story"}
           onCreateStory={() => setStoryDraft({ kind: "choose" })}
+          onViewStory={stories.some(story => story.author === name) ? () => {
+            const own = stories.filter(story => story.author === name).sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
+            if (own[0]) setActiveStoryId(own[0].id);
+          } : undefined}
           onOpenPost={setActivePostId}
           appLocale={appLocale}
           autoTranslate={autoTranslate}
