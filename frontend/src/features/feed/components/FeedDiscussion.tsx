@@ -619,6 +619,8 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   const postAuthorName = postAuthor ? userLabel(postAuthorDisplayName, postAuthor) : ''
   const commentPlaceholder = postAuthorName ? trUi('feed.commentTo', { name: postAuthorName }) : trUi('common.ui.writeCommentPlaceholder')
   const detailComposer = Boolean(composerTarget && (!replyTo || detailCommentId !== undefined))
+  const compactComposer = variant === 'post-page'
+  const compactInputClass = `box-border! block! flex-1 basis-0 w-full! min-w-0 min-h-8! max-h-32! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:shadow-none! focus:outline-none! px-0! py-1.5! text-ui-body! leading-5! ${draft ? 'field-sizing-content overflow-y-auto whitespace-pre-wrap break-words' : 'h-8! overflow-hidden! whitespace-nowrap text-ellipsis'}`
   const insertCommentEmoji = (emoji: string) => {
     const field = input.current
     const start = field?.selectionStart ?? draft.length
@@ -715,11 +717,11 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   </>
   const composer = (
       <form className={replyTo ? "feed-comment-form mt-2! min-w-0 border-0! bg-transparent! shadow-none! p-0!" : detailComposer ? "feed-comment-form m-0! border-0! bg-transparent! p-0!" : "feed-comment-form m-0! p-0!"} data-slot={replyTo ? 'reply-composer' : 'comment-composer'} onSubmit={(event) => { event.preventDefault(); void send() }}>
-         <div className={detailComposer || (threadLayout && replyTo) ? "feed-comment-compose flex! min-w-0 items-center! gap-3! rounded-full border border-border-subtle bg-muted! p-1.5!" : inlineComposer || replyTo ? "feed-comment-compose flex! min-w-0 items-start! gap-2! bg-transparent! p-0!" : "feed-comment-compose"}>
+         <div className={detailComposer || (threadLayout && replyTo) ? "feed-comment-compose flex! min-w-0 items-center! gap-2! rounded-3xl border border-border-subtle bg-muted! p-1.5!" : inlineComposer || replyTo ? "feed-comment-compose flex! min-w-0 items-start! gap-2! bg-transparent! p-0!" : "feed-comment-compose"}>
           {variant === 'post-page' && <UserAvatar username={currentUser} name={ownName} className={replyTo ? "feed-comment-composer-avatar size-8! basis-8! shrink-0!" : "feed-comment-composer-avatar size-9! basis-9! shrink-0!"} />}
-          <div className={detailComposer || (threadLayout && replyTo) ? "flex min-w-0 flex-1 flex-nowrap items-center gap-2 pr-1" : replyTo ? "flex min-w-0 flex-1 flex-col rounded-2xl bg-muted px-3 py-2 border-0! shadow-none! ring-0!" : inlineComposer ? "flex min-w-0 flex-1 items-center rounded-full bg-muted px-3" : "contents"}>
+          <div className={detailComposer || (threadLayout && replyTo) ? "flex min-w-0 flex-1 flex-nowrap items-center gap-1 pr-1" : replyTo ? "flex min-w-0 flex-1 flex-col rounded-2xl bg-muted px-3 py-2 border-0! shadow-none! ring-0!" : inlineComposer ? "flex min-w-0 flex-1 items-center rounded-full bg-muted px-3" : "contents"}>
           <div className="contents">
-          <textarea ref={input} className={detailComposer || (threadLayout && replyTo) ? "flex-1 basis-0 w-auto! min-w-0 min-h-9! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:outline-none! px-0! py-2! text-ui-body! leading-normal!" : replyTo ? "flex-1 basis-32 w-auto! min-w-0 min-h-10! resize-none! border-0! bg-transparent! shadow-none! ring-0! focus:ring-0! focus:shadow-none! focus:outline-none! px-0! py-1! text-ui-body! leading-normal outline-none!" : inlineComposer ? "flex-1 min-h-9! py-2! px-0! text-ui-body! leading-normal resize-none! border-0! shadow-none! ring-0! focus:ring-0! focus:shadow-none! outline-none!" : undefined} rows={variant === 'post-page' ? 1 : 2} maxLength={1000} disabled={sending}
+          <textarea ref={input} className={compactComposer ? compactInputClass : undefined} rows={variant === 'post-page' ? 1 : 2} maxLength={1000} disabled={sending}
             aria-label={replyTo ? trUi('common.ui.respondTo', { name: userLabel(replyTo.authorDisplayName, replyTo.author) }) : trUi("common.ui.writeComment")}
             placeholder={replyTo ? trUi('feed.replyToPerson', { name: userLabel(replyTo.authorDisplayName, replyTo.author) }) : commentPlaceholder}
             value={draft} onChange={(event) => updateEditor({ ...editor, replyTo, drafts: { ...drafts, [draftKey]: event.target.value } })}

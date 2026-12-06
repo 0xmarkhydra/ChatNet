@@ -25,19 +25,19 @@ export default function ProfileDetailsCard({ username, bio, city, workplace, sch
     ];
     const edit = (label: string) => onEdit && <button type="button" aria-label={label} onClick={onEdit} className="grid size-control-touch shrink-0 place-items-center rounded-full border-0 bg-transparent text-muted-foreground hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring"><PencilLine size={20} aria-hidden="true" /></button>;
     return (
-      <section className="profile-page-about grid gap-ui-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-ui-4 text-sm leading-relaxed font-medium text-foreground shadow-sm">
+      <section className="profile-page-about grid gap-ui-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-ui-3! text-sm leading-relaxed font-medium text-foreground shadow-none!">
         <div className="grid gap-ui-1.5">
           <header className="flex items-center justify-between gap-ui-2"><h2 className="m-0 text-base! font-semibold! text-foreground!">{trUi('profile.personalInfo')}</h2>{edit(trUi("common.editInfo"))}</header>
           {bio && <p className="m-0 wrap-anywhere text-sm! font-normal!">{bio}</p>}
-          {city && <div className="flex items-center gap-ui-3 py-ui-1"><MapPin size={22} className="shrink-0" aria-hidden="true" /><span>{trUi("profile.livesInNamed", { name: city })}</span></div>}
-          <div className="flex items-center gap-ui-3 py-ui-1"><AtSign size={22} className="shrink-0" aria-hidden="true" /><span>@{username}</span></div>
-          {friendCount !== undefined && <div className="flex items-center gap-ui-3 py-ui-1"><Users size={22} className="shrink-0" aria-hidden="true" /><span>{trUi("profile.friendCount", { count: friendCount })}</span></div>}
-          {hasPrivateEmail && <div className="flex items-center gap-ui-3 py-ui-1"><LockKeyhole size={20} className="shrink-0" aria-hidden="true" /><span>{trUi('profile.privateEmail')}</span></div>}
+          {city && <div className="flex items-center gap-ui-2 py-0.5"><MapPin size={22} className="shrink-0" aria-hidden="true" /><span>{trUi("profile.livesInNamed", { name: city })}</span></div>}
+          <div className="flex items-center gap-ui-2 py-0.5"><AtSign size={22} className="shrink-0" aria-hidden="true" /><span>@{username}</span></div>
+          {friendCount !== undefined && <div className="flex items-center gap-ui-2 py-0.5"><Users size={22} className="shrink-0" aria-hidden="true" /><span>{trUi("profile.friendCount", { count: friendCount })}</span></div>}
+          {hasPrivateEmail && <div className="flex items-center gap-ui-2 py-0.5"><LockKeyhole size={20} className="shrink-0" aria-hidden="true" /><span>{trUi('profile.privateEmail')}</span></div>}
         </div>
         {groups.map(({ title, editLabel, value, Icon }) => (
           <div key={title} className="grid gap-ui-1.5">
             <header className="flex items-center justify-between gap-ui-2"><h2 className="m-0 text-base! font-semibold! text-foreground!">{title}</h2>{edit(editLabel)}</header>
-            {value?.trim() ? <div className="flex min-w-0 items-center gap-ui-3 py-ui-1"><span className="grid size-control-touch shrink-0 place-items-center rounded-full bg-secondary"><Icon size={23} aria-hidden="true" /></span><span className="min-w-0 wrap-anywhere text-sm! font-medium!">{value}</span></div> : <p className="m-0 text-sm font-medium text-muted-foreground">{trUi('profile.notUpdated')}</p>}
+            {value?.trim() ? <div className="flex min-w-0 items-center gap-ui-2 py-0.5"><span className="grid size-control-touch shrink-0 place-items-center rounded-full bg-secondary"><Icon size={23} aria-hidden="true" /></span><span className="min-w-0 wrap-anywhere text-sm! font-medium!">{value}</span></div> : <p className="m-0 text-sm font-medium text-muted-foreground">{trUi('profile.notUpdated')}</p>}
           </div>
         ))}
       </section>

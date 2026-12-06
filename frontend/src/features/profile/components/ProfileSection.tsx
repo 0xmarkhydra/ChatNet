@@ -63,6 +63,7 @@ export type ProfileSectionProps = {
   messageSoundEnabled: boolean;
   name: string;
   onCreateStory: () => void;
+  onViewStory?: () => void;
   onOpenPost: (postId: number) => void;
   nativeNotifications: { enabled: boolean; toggle: () => void; warning: string; };
   pendingPost: Post | null;
@@ -96,7 +97,7 @@ export type ProfileSectionProps = {
   profileTimelineOpen: boolean;
   pushBusy: boolean;
   pushEnabled: boolean;
-  renderPosts: (items: Post[], showSave?: boolean) => ReactNode[];
+  renderPosts: (items: Post[], showSave?: boolean, onOpen?: (id: number) => void, layout?: "classic" | "thread") => ReactNode[];
   revokeAccountSessions: (sessionID?: string) => Promise<void>;
   savePrivacy: (next: UserPrivacy) => Promise<void>;
   selectedAppLanguage: LanguageOption;
@@ -162,6 +163,7 @@ export default function ProfileSection({
   messageSoundEnabled,
   name,
   onCreateStory,
+  onViewStory,
   onOpenPost,
   nativeNotifications,
   pendingPost,
@@ -497,7 +499,7 @@ export default function ProfileSection({
               avatar={<ProfileAvatarMenu username={name} displayName={displayName}
                   avatarClassName={mobileTimeline ? "size-full rounded-full text-5xl font-bold [&>.presence-dot]:right-auto! [&>.presence-dot]:left-2!" : "profile-page-avatar"} cameraBadge={mobileTimeline} avatarSet={Boolean(profileMedia?.avatarSet)}
                   avatarVersion={profileMedia?.updatedAt} editBusy={profileBusy !== null || mediaUploading === "profile"}
-                  onChangeAvatar={openAvatarPicker} />}
+                  onChangeAvatar={openAvatarPicker} onViewStory={onViewStory} />}
               actions={mobileTimeline ? (
                 <>
                   <Button size="lg" className="min-h-control-touch min-w-0 gap-ui-1 whitespace-normal rounded-ui-md! px-ui-2 text-[14px]! font-bold! text-white! bg-primary!" onClick={onCreateStory}>
@@ -645,7 +647,7 @@ export default function ProfileSection({
                       <MediaAttachmentsView items={pendingPost.attachments} />
                     </article>
                   )}
-                  {renderPosts(visibleProfilePosts)}
+                  {renderPosts(visibleProfilePosts, false, undefined, "thread")}
                 </div>
                 {!profilePostsBusy &&
                   !profilePostsError &&

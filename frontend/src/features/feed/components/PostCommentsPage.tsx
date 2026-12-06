@@ -127,10 +127,13 @@ export default function PostCommentsPage({
   )
   const body = (
     <>
-      {pageMode ? <header className="sticky top-0 z-20 isolate mx-auto flex w-full max-w-2xl shrink-0 items-center gap-3 bg-transparent px-3 py-2.5 app-mobile:bg-card app-mobile:border-b app-mobile:border-border-subtle">
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-card opacity-[var(--post-header-progress,0)] shadow-sm app-mobile:hidden" />
-        <button type="button" className="grid size-10 shrink-0 place-items-center rounded-full border-0 bg-transparent p-0! text-foreground hover:bg-muted" onClick={onClose} aria-label={trUi("common.ui.closePostDetails")}><ArrowLeft size={22}/></button>
-        <div className="flex min-w-0 flex-col justify-center gap-0.5!"><h2 id={titleId} className="m-0! p-0! text-xl! font-semibold! leading-tight! text-foreground!">{trUi(detailCommentId === undefined ? "feed.threadTitle" : "feed.comment")}</h2></div>
+      {pageMode ? <header data-slot="post-detail-header" className="sticky top-0 z-20 isolate flex w-full shrink-0 items-center gap-3 border-b border-border-subtle bg-card px-3 py-2.5 app-desktop:-mx-4 app-desktop:w-[calc(100%+--spacing(8))] app-desktop:px-4">
+        <div className="mx-auto flex w-full max-w-2xl min-w-0 items-center app-desktop:px-3">
+          <button type="button" className="inline-flex min-h-10 max-w-full items-center gap-3 rounded-lg border-0! bg-transparent! px-0! py-0! text-foreground hover:bg-transparent! focus-visible:ring-2 focus-visible:ring-ring" onClick={onClose} aria-label={trUi("common.ui.closePostDetails")}>
+            <span className="grid size-10 shrink-0 place-items-center"><ArrowLeft size={22} aria-hidden="true"/></span>
+            <span id={titleId} className="min-w-0 text-xl font-semibold leading-tight">{trUi(detailCommentId === undefined ? "feed.threadTitle" : "feed.comment")}</span>
+          </button>
+        </div>
       </header> : <header className="post-comments-modal-heading relative text-center shrink-0! px-14! py-4! border-b border-border">
         <h2 id={titleId} className="text-lg! font-bold! text-foreground!">{post.repostKind === 'quick' ? trUi('feed.authorReposted', { name: authorName }) : trUi('feed.authorPost', { name: authorName })}</h2>
         <button type="button" className="absolute right-3 top-1/2 -translate-y-1/2 grid size-10 place-items-center rounded-full border-0 bg-muted text-foreground hover:bg-secondary" aria-label={trUi("common.ui.closePostDetails")} onClick={onClose}><X size={22} aria-hidden="true" /></button>

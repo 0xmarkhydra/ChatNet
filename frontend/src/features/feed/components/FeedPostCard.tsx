@@ -1,5 +1,5 @@
 import UserAvatar from '../../../shared/ui/UserAvatar'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import { Repeat2 } from 'lucide-react'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { requestPostDetail } from '../api/posts'
@@ -112,18 +112,22 @@ function OriginalPostCard({
   const openPost = () => setActivePostId(post.id)
 
   const thread = layout === 'thread'
+  function openCard(event: MouseEvent<HTMLElement>) {
+    const target = event.target
+    if (event.defaultPrevented || event.button !== 0 || !(target instanceof Element) || !event.currentTarget.contains(target)) return
+    if (target.closest('button,a,input,textarea,select,label,video,audio,[contenteditable=true],[role=button],[role=link],[role=menu],[role=dialog],.feed-inline-comments,.feed-repost-preview,[data-slot=post-compact-actions]')) return
+    if (window.getSelection()?.toString()) return
+    openPost()
+  }
   return (
-    <article data-post-id={post.id} data-layout={layout} className={thread ? 'grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 border-0 border-b border-border-subtle bg-card px-5 py-4 app-mobile:px-3' : "feed-post-card flex flex-col gap-y-2 min-w-0 m-0 px-0 pt-[14px] pb-0 overflow-hidden rounded-none border-x-0 border-y border-border-subtle bg-white shadow-none app-desktop:rounded-2xl app-desktop:border-0 app-desktop:shadow-[0_3px_16px_rgba(30,51,96,0.06)] [&>.feed-post-header]:px-4"}>
+    <article data-post-id={post.id} data-layout={layout} onClick={openCard} className={thread ? 'grid cursor-pointer w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 border-0 border-b border-border-subtle bg-card px-5 py-4 app-mobile:px-3' : "feed-post-card cursor-pointer flex flex-col gap-y-2 min-w-0 m-0 px-0 pt-[14px] pb-0 overflow-hidden rounded-none border-x-0 border-y border-border-subtle bg-white shadow-none app-desktop:rounded-2xl app-desktop:border-0 app-desktop:shadow-[0_3px_16px_rgba(30,51,96,0.06)] [&>.feed-post-header]:px-4"}>
         {thread && <button type="button" className="row-span-2 self-start rounded-full border-0 bg-transparent p-0" onClick={() => onAuthorOpen?.(post.author)} aria-label={authorLabel}><UserAvatar username={post.author} name={authorLabel} className="size-10! shrink-0! rounded-full!" /></button>}
         <PostCardHeader layout={layout} post={post} authorLabel={authorLabel} name={name} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames}
           onEditPost={onEditPost} openPost={openPost} apiFetch={apiFetch} syncFeedPost={syncFeedPost}
           removeFeedPost={removeFeedPost} setNotice={setNotice} onRepostChanged={onRepostChanged} />
         <div className={thread ? "col-start-2 grid w-full min-w-0 gap-2 [&>*]:min-w-0" : "feed-post-body grid w-full min-w-0 gap-0 [&>*]:min-w-0 [&>*:not([data-slot=post-compact-actions])+*:not([data-slot=post-compact-actions])]:mt-1.5 [&>*:not(.feed-media-preview):not(.feed-post-toolbar):not([data-slot=post-compact-actions])]:px-4"}>
         {extras.caption && (
-          <div className={post.background ? 'feed-post-clickable feed-text-background bg-' + post.background : thread ? 'min-w-0 text-base leading-relaxed [&_.feed-text>p]:m-0! [&_.feed-text>p]:text-base! [&_.feed-text>p]:leading-relaxed!' : 'feed-post-clickable feed-post-text pt-1.5 [&_.feed-text>p]:m-0! [&_.feed-text>p]:mb-1! [&_.feed-text>p]:text-sm! [&_.feed-text>p]:leading-normal! [&_.feed-translation-error]:text-muted-foreground!'}
-            onClick={(event) => {
-              if (event.target instanceof Element && !event.target.closest('button,a,input,textarea') && !window.getSelection()?.toString()) openPost()
-            }}>
+          <div className={post.background ? 'feed-post-clickable feed-text-background bg-' + post.background : thread ? 'min-w-0 text-base leading-relaxed [&_.feed-text>p]:m-0! [&_.feed-text>p]:text-base! [&_.feed-text>p]:leading-relaxed!' : 'feed-post-clickable feed-post-text pt-1.5 [&_.feed-text>p]:m-0! [&_.feed-text>p]:mb-1! [&_.feed-text>p]:text-sm! [&_.feed-text>p]:leading-normal! [&_.feed-translation-error]:text-muted-foreground!'}>
             <FeedText inlineTranslation={thread} api={API} token={token}
               target={translationPreferencesLoaded ? targetLanguage : ''}
               text={extras.caption} maxLines={5} onExpand={() => setActivePostId(post.id)} />

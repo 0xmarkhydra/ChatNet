@@ -1,6 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useRef, useState } from 'react'
-import { Camera, Image, ImagePlus } from 'lucide-react'
+import { Camera, Image, ImagePlus, CirclePlay } from 'lucide-react'
 import UserAvatar, { profileAssetUrl } from '@/shared/ui/UserAvatar'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/shared/ui/dialog'
@@ -14,10 +14,11 @@ type Props = {
   cameraBadge?: boolean
   avatarSet: boolean
   editBusy: boolean
+  onViewStory?: () => void
   onChangeAvatar: (opener: HTMLButtonElement | null) => void
 }
 
-export default function ProfileAvatarMenu({ username, displayName, avatarClassName, avatarVersion, avatarSet, editBusy, onChangeAvatar, cameraBadge = false }: Props) {
+export default function ProfileAvatarMenu({ username, displayName, avatarClassName, avatarVersion, avatarSet, editBusy, onChangeAvatar, onViewStory, cameraBadge = false }: Props) {
   const trUi = useUiTranslation()
 
   const [previewOpen, setPreviewOpen] = useState(false)
@@ -29,7 +30,7 @@ export default function ProfileAvatarMenu({ username, displayName, avatarClassNa
   const showPhoto = url !== '' && failedUrl !== url
 
   return <>
-    <UserAvatar username={username} name={displayName} className={`${avatarClassName} profile-hero-avatar`} initialsOnly={!avatarSet} online />
+    <UserAvatar username={username} name={displayName} className={`${avatarClassName} profile-hero-avatar ${cameraBadge ? '[--story-ring-width:5px] [--story-ring-offset:9px] app-desktop:[--story-ring-width:6px] app-desktop:[--story-ring-offset:11px]' : ''}`} initialsOnly={!avatarSet} online />
     <span className="sr-only">{trUi("profile.active")}</span>
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -44,6 +45,7 @@ export default function ProfileAvatarMenu({ username, displayName, avatarClassNa
           event.preventDefault()
         }
       }}>
+        {onViewStory && <DropdownMenuItem onSelect={() => { openingDialog.current = true; onViewStory() }}><CirclePlay size={18} aria-hidden="true" />Xem Story</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => {
           openingDialog.current = true
           setFailedUrl('')

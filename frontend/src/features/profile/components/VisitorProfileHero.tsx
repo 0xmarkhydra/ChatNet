@@ -60,7 +60,7 @@ export default function VisitorProfileHero({
     workplace={profile.workplace} school={profile.school} friendCount={profile.friendCount}
     coverUrl={profile.coverSet ? profileAssetUrl(profile.username, 'cover', profile.updatedAt) : undefined}
     avatar={<>
-      <UserAvatar username={profile.username} name={displayName} className={mobile ? "avatar profile-hero-avatar size-full! rounded-full! text-5xl font-bold [&>.presence-dot]:right-auto! [&>.presence-dot]:left-2!" : "profile-page-avatar profile-hero-avatar"} online={online} />
+      <UserAvatar username={profile.username} name={displayName} className={mobile ? "avatar profile-hero-avatar size-full! rounded-full! text-5xl font-bold [&>.presence-dot]:right-auto! [&>.presence-dot]:left-2! [--story-ring-width:5px] [--story-ring-offset:9px]" : "profile-page-avatar profile-hero-avatar [--story-ring-width:6px] [--story-ring-offset:11px]"} online={online} />
       {online && <span className="sr-only">{trUi("profile.active")}</span>}
       {!mobile && <ProfileNote username={profile.username} request={request} refreshKey={relation} />}
     </>}
