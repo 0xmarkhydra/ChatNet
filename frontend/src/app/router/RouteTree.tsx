@@ -39,6 +39,9 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
         <Route path="feed/posts/:postId" element={<LegacyHomeRedirect />} />
         <Route path="feed/posts/:postId/comment/:commentId" element={<LegacyHomeRedirect />} />
         <Route path="feed/posts/:postId/media" element={<LegacyHomeRedirect />} />
+        <Route path="stories/create" element={<PageRoute page="feed" />} />
+        <Route path="stories/create/media" element={<PageRoute page="feed" />} />
+        <Route path="stories/create/text" element={<PageRoute page="feed" />} />
         <Route path="feed/*" element={<NotFoundPage />} />
         <Route path={TAB_PATH.profile.slice(1)} element={<FeatureRouteLayout />}>
           <Route index element={<PageRoute page="profile" />} />

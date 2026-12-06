@@ -70,7 +70,7 @@ export function fallbackPathForRoute(pathname: string): string {
 export function tabFromPath(pathname: string, legacyTab?: string | null): Tab {
   const segment = pathname.split("/")[1];
   if (feedPostIdFromPath(pathname) !== null) return "feed";
-  if (segment === "feed") return "feed";
+  if (segment === "feed" || segment === "stories") return "feed";
   if (pathname === "/") {
     return legacyTab && Object.hasOwn(TAB_PATH, legacyTab) ? legacyTab as Tab : "feed";
   }

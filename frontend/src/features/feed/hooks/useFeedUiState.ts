@@ -33,7 +33,7 @@ export function useFeedUiState({
   const [feedComposerOpen, setFeedComposerOpen] = useScopedState(tab, false);
   const [feedCheckInOpen, setFeedCheckInOpen] = useScopedState(tab, false);
   const [feedCheckInLocation, setFeedCheckInLocation] = useScopedState(tab, "");
-  const [storyDraft, setStoryDraft] = useScopedState<StoryDraft | null>(tab, null);
+  const [storyDraft, setStoryDraft] = useScopedState<StoryDraft | null>(sessionId, null);
   const feedViewRef = useRef<HTMLDivElement>(null);
   const [searchHasScrolled, setSearchHasScrolled] = useState(false);
   const [activePostId, setActivePostId] = useState<number | null>(null);
