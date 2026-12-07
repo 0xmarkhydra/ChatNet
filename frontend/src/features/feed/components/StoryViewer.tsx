@@ -225,10 +225,12 @@ export default function StoryViewer(props: Props) {
   const isVideo = attachment?.kind === 'video'
   const music = activeStory.music
   const [soundBlocked, setSoundBlocked] = useScopedState(activeStory.id, false)
-  const duration = music && Number.isFinite(music.duration) && music.duration >= 5 && music.duration <= 15
+  const [videoWaiting, setVideoWaiting] = useScopedState(activeStory.id, true)
+  const duration = !isVideo && music && Number.isFinite(music.duration) && music.duration >= 5 && music.duration <= 15
     ? music.duration * 1000 : attachment ? STORY_DURATION : 15_000
   const playbackPaused = paused || menuOpen || replySending || activityOpen || closing || transitioning || highlightOpen
-  const audio = useStoryAudioPlayback(activeStory.id, music, playbackPaused, muted, imageElapsedRef)
+  useLayoutEffect(() => { imageElapsedRef.current = 0 }, [activeStory.id])
+  const audio = useStoryAudioPlayback(activeStory.id, music, playbackPaused || (isVideo && videoWaiting), muted, imageElapsedRef)
   const musicError = audio.failed
   const soundMuted = muted || soundBlocked || audio.blocked
   useEffect(() => {
@@ -238,15 +240,15 @@ export default function StoryViewer(props: Props) {
   }, [sequence, sequenceIndex, muted])
 
   function toggleSound() {
-    const next = !soundMuted && !musicError
+    const next = !muted && !soundBlocked && !audio.blocked && !musicError
     setMuted(next)
     setSoundBlocked(false)
     writeStoryMuted(next)
     if (music && !next) audio.retryFromGesture()
     const video = videoRef.current
     if (video) {
-      video.muted = next || Boolean(music && !musicError)
-      if (!next && !playbackPaused && !music) void video.play().catch(error => {
+      video.muted = next
+      if (!next && !playbackPaused) void video.play().catch(error => {
         if (error?.name === 'NotAllowedError') setSoundBlocked(true)
       })
     }
@@ -262,7 +264,6 @@ export default function StoryViewer(props: Props) {
   }, [activeStory.id, countsAsView, latestRequest])
 
   useEffect(() => {
-    imageElapsedRef.current = 0
     ++replySequence.current
   }, [activeStory.id])
 
@@ -286,7 +287,7 @@ export default function StoryViewer(props: Props) {
   useEffect(() => {
     const video = videoRef.current
     const bar = videoProgressRef.current
-    if (isVideo && video && bar) return bindStoryVideoProgress(video, bar)
+    if (isVideo && video && bar) return bindStoryVideoProgress(video, bar, seconds => { imageElapsedRef.current = seconds * 1000 })
   }, [activeStory.id, isVideo, attachment?.url])
 
   useEffect(() => {
@@ -459,8 +460,12 @@ export default function StoryViewer(props: Props) {
               </div>
             ) : isVideo ? (
               <video key={activeStory.id} ref={videoRef} src={attachment.url} className="size-full object-contain"
-                muted={soundMuted || Boolean(music && !musicError)} playsInline
-                onTimeUpdate={event => { imageElapsedRef.current = event.currentTarget.currentTime * 1000 }}
+                muted={muted || soundBlocked} playsInline
+                onPlaying={() => setVideoWaiting(false)}
+                onWaiting={() => setVideoWaiting(true)}
+                onPause={() => setVideoWaiting(true)}
+                onSeeking={() => setVideoWaiting(true)}
+                onSeeked={event => { imageElapsedRef.current = event.currentTarget.currentTime * 1000; setVideoWaiting(event.currentTarget.paused || event.currentTarget.readyState < 3) }}
                 onEnded={() => setActiveStoryId(nextId)}
                 aria-label={attachment.name}
               />
@@ -490,7 +495,7 @@ export default function StoryViewer(props: Props) {
               {authorStories.map((story, index) => (
                 <span key={story.id} className="h-0.75 flex-1 overflow-hidden rounded-full bg-white/40">
                   {isVideo && index === authorIndex ? (
-                    <span key="video" ref={videoProgressRef} className="block h-full w-full origin-left bg-white [transform:scaleX(0)]" />
+                    <span key="video" ref={videoProgressRef} className="block h-full w-full origin-left bg-white [transform:scaleX(0)] data-[indeterminate=true]:motion-safe:animate-pulse data-[indeterminate=true]:bg-white/35" />
                   ) : (
                     <span key="static" className="block h-full bg-white"
                       style={{ width: index < authorIndex ? '100%' : index === authorIndex ? imageProgress + '%' : '0%' }} />

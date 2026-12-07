@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { invalidateStoryAudio, takeStoryAudio, preferredStoryAudioFormat } from '../lib/storyAudioCache'
 import type { StoryMusic } from '../types'
+import { storyAudioPosition } from '../lib/storyTimeline'
 
 type Status = 'loading' | 'ready' | 'playing' | 'waiting' | 'blocked' | 'error' | 'ended'
 type Playback = { audio: HTMLAudioElement; status: Status; ready: boolean; operation: number; pending: boolean; synchronized: boolean }
@@ -30,13 +31,12 @@ export function useStoryAudioPlayback(
   }, [setStatus])
 
   const synchronize = useCallback((entry: Playback) => {
-    const offset = readOffset(elapsed)
-    if (offset >= duration) {
+    const target = storyAudioPosition(start, duration, readOffset(elapsed))
+    if (target === undefined) {
       update(entry, 'ended')
       entry.audio.pause()
       return false
     }
-    const target = start + offset
     if (Math.abs(entry.audio.currentTime - target) > .35) entry.audio.currentTime = target
     return true
   }, [start, duration, elapsed, update])

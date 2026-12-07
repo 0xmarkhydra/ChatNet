@@ -45,16 +45,23 @@ export async function decodeStoryImage(file: File): Promise<HTMLImageElement> {
     return image
   } finally { URL.revokeObjectURL(url) }
 }
-export function paintStory(ctx: CanvasRenderingContext2D, background: HTMLImageElement, scene: StoryComposition, images: ReadonlyMap<File, HTMLImageElement>) {
+export function paintStory(ctx: CanvasRenderingContext2D, background: HTMLImageElement | HTMLVideoElement, scene: StoryComposition, images: ReadonlyMap<File, HTMLImageElement>) {
   ctx.clearRect(0, 0, 720, 1280)
   ctx.fillStyle = '#171717'
   ctx.fillRect(0, 0, 720, 1280)
-  const fit = Math.min(720 / background.naturalWidth, 1280 / background.naturalHeight)
-  const w = background.naturalWidth * fit, h = background.naturalHeight * fit
+  const width = 'videoWidth' in background ? background.videoWidth : background.naturalWidth
+  const height = 'videoHeight' in background ? background.videoHeight : background.naturalHeight
+  if (!width || !height) return
+  const fit = Math.min(720 / width, 1280 / height)
+  const w = width * fit, h = height * fit
   ctx.save()
   ctx.filter = storyFilters[scene.filter]
   ctx.drawImage(background, (720 - w) / 2, (1280 - h) / 2, w, h)
   ctx.restore()
+  paintStoryLayers(ctx, scene, images)
+}
+
+export function paintStoryLayers(ctx: CanvasRenderingContext2D, scene: StoryComposition, images: ReadonlyMap<File, HTMLImageElement>) {
   for (const stroke of scene.strokes) {
     if (!stroke.points.length) continue
     ctx.beginPath()

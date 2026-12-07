@@ -1,12 +1,18 @@
-/** Paint from the actual media clock, without scheduling React renders. */
-export function bindStoryVideoProgress(video: HTMLVideoElement, bar: HTMLElement): () => void {
+import { storyProgress, videoDuration } from './storyTimeline'
+
+/** Paint from the actual media clock, without scheduling React renders.
+ * For legacy recordings lacking a duration, a finite seekable end is a provisional duration.
+ */
+export function bindStoryVideoProgress(video: HTMLVideoElement, bar: HTMLElement, onElapsed?: (seconds: number) => void): () => void {
   let frame: number | null = null
   function paint() {
-    const duration = video.duration
-    const time = video.currentTime
-    const progress = Number.isFinite(duration) && duration > 0 && Number.isFinite(time)
-      ? Math.max(0, Math.min(1, time / duration)) : 0
+    const time = Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : 0
+    const duration = videoDuration(video)
+    const progress = video.ended ? 1 : duration ? storyProgress(time, duration) : .2
     bar.style.transform = `scaleX(${progress})`
+    // Unknown duration is explicitly indeterminate; never invent an end time.
+    bar.dataset.indeterminate = String(!duration && !video.ended)
+    onElapsed?.(time)
   }
   function stop() {
     if (frame !== null) window.cancelAnimationFrame(frame)
@@ -21,7 +27,7 @@ export function bindStoryVideoProgress(video: HTMLVideoElement, bar: HTMLElement
   function start() {
     if (frame === null && !video.paused && !video.ended) tick()
   }
-  const updates = ['loadedmetadata', 'durationchange', 'timeupdate', 'seeking', 'seeked']
+  const updates = ['loadedmetadata', 'durationchange', 'timeupdate', 'seeking', 'seeked', 'progress']
   const stops = ['pause', 'waiting', 'ended', 'emptied', 'error']
   for (const event of updates) video.addEventListener(event, paint)
   for (const event of stops) video.addEventListener(event, stop)
