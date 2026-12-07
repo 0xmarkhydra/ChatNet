@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'core/theme/soco_tokens.dart';
+import 'features/story/story.dart';
+import 'localization.dart';
 import 'core/widgets/app_icon.dart';
 
 const storyBackgrounds = <String, List<Color>>{
@@ -40,9 +42,11 @@ class FeedStoryCreateSheet extends StatefulWidget {
     super.key,
     required this.onCreateMedia,
     required this.onCreateText,
+    this.onCreateEditedImage,
   });
 
   final Future<bool> Function(PlatformFile file) onCreateMedia;
+  final Future<bool> Function(Uint8List bytes)? onCreateEditedImage;
   final Future<bool> Function(String text, String background) onCreateText;
 
   @override
@@ -59,6 +63,46 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
   String background = 'berry';
   String error = '';
   PlatformFile? selectedMedia;
+  EditedStoryPhoto? _editedPhoto;
+  bool get _canEditPhoto =>
+      widget.onCreateEditedImage != null &&
+      selectedMedia != null &&
+      !{
+        'mp4',
+        'mov',
+        'm4v',
+        'webm',
+        'gif',
+      }.contains(selectedMedia!.name.split('.').last.toLowerCase());
+
+  Future<void> _editPhoto() async {
+    final file = selectedMedia;
+    if (file == null || busy || picking || !_canEditPhoto) return;
+    setState(() => picking = true);
+    try {
+      final bytes = await file.readAsBytes();
+      if (!mounted || selectedMedia != file) return;
+      final result = await Navigator.of(context).push<EditedStoryPhoto>(
+        MaterialPageRoute(
+          builder: (_) => StoryPhotoEditorScreen(
+            original: bytes,
+            initialLayers: _editedPhoto?.layers ?? const [],
+          ),
+        ),
+      );
+      if (mounted && selectedMedia == file && result != null) {
+        setState(() {
+          _editedPhoto = result;
+          error = '';
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = tr(context, 'story.exportFailed'));
+    } finally {
+      if (mounted) setState(() => picking = false);
+    }
+  }
+
   int? selectedSize;
   Future<Uint8List>? previewImageBytes;
   VideoPlayerController? videoController;
@@ -101,6 +145,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           : null;
       setState(() {
         selectedMedia = file;
+        _editedPhoto = null;
         selectedSize = size;
         previewImageBytes = !isVideo && (kIsWeb || path == null)
             ? file.readAsBytes()
@@ -128,6 +173,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     setState(() {
       editingText = false;
       selectedMedia = null;
+      _editedPhoto = null;
       selectedSize = null;
       previewImageBytes = null;
       videoController = null;
@@ -141,7 +187,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     final isVideo = {'mp4', 'mov', 'm4v', 'webm'}.contains(extension);
     final controller = videoController;
     final Widget content;
-    if (!isVideo) {
+    if (_editedPhoto != null) {
+      content = Image.memory(_editedPhoto!.bytes, fit: BoxFit.contain);
+    } else if (!isVideo) {
       content = !kIsWeb && file.path != null
           ? Image.file(
               File(file.path!),
@@ -247,7 +295,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     });
     try {
       final ok = media
-          ? await widget.onCreateMedia(selectedMedia!)
+          ? (_editedPhoto != null && widget.onCreateEditedImage != null
+                ? await widget.onCreateEditedImage!(_editedPhoto!.bytes)
+                : await widget.onCreateMedia(selectedMedia!))
           : await widget.onCreateText(text, background);
       if (!mounted) return;
       if (ok) {
@@ -493,7 +543,14 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(child: media ? _mediaPreview(selectedMedia!) : _textCanvas()),
+        Expanded(
+          child: Center(
+            child: AspectRatio(
+              aspectRatio: 9 / 16,
+              child: media ? _mediaPreview(selectedMedia!) : _textCanvas(),
+            ),
+          ),
+        ),
         const SizedBox(height: 8),
         if (!media) ...[
           _palette(),
@@ -508,6 +565,12 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
             ),
           ),
         ] else ...[
+          if (_canEditPhoto)
+            TextButton.icon(
+              onPressed: busy || picking ? null : _editPhoto,
+              icon: const AppIcon(LucideIcons.pencil),
+              label: Text(tr(context, 'story.editPhoto')),
+            ),
           Row(
             children: [
               Expanded(

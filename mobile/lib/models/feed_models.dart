@@ -358,6 +358,55 @@ class FeedPost {
   };
 }
 
+/// Story music wire metadata. Streaming URLs are resolved separately and never
+/// stored in the Story payload.
+class StoryMusic {
+  const StoryMusic({
+    required this.provider,
+    required this.trackId,
+    required this.title,
+    required this.artist,
+    required this.start,
+    required this.duration,
+  });
+
+  final String provider, trackId, title, artist;
+  final double start, duration;
+
+  factory StoryMusic.fromJson(JsonMap json) => StoryMusic(
+    provider: requiredField<String>(json, 'provider'),
+    trackId: requiredField<String>(json, 'trackId'),
+    title: requiredField<String>(json, 'title'),
+    artist: requiredField<String>(json, 'artist'),
+    start: requiredField<num>(json, 'start').toDouble(),
+    duration: requiredField<num>(json, 'duration').toDouble(),
+  );
+
+  bool get playable =>
+      provider == 'jamendo' &&
+      RegExp(r'^[0-9]{1,20}$').hasMatch(trackId) &&
+      start.isFinite &&
+      start >= 0 &&
+      duration.isFinite &&
+      duration >= 5 &&
+      duration <= 15 &&
+      start + duration <= 86400 &&
+      title.trim().isNotEmpty &&
+      title.runes.length <= 200 &&
+      artist.runes.length <= 200 &&
+      !title.contains('\u0000') &&
+      !artist.contains('\u0000');
+
+  JsonMap toJson() => {
+    'provider': provider,
+    'trackId': trackId,
+    'title': title,
+    'artist': artist,
+    'start': start,
+    'duration': duration,
+  };
+}
+
 class Story {
   const Story({
     required this.id,
@@ -368,6 +417,8 @@ class Story {
     this.text,
     this.background,
     this.authorDisplayName,
+    this.music,
+    this.title,
   });
 
   final int id;
@@ -378,6 +429,8 @@ class Story {
   final String createdAt;
   final String expiresAt;
   final String? authorDisplayName;
+  final StoryMusic? music;
+  final String? title;
 
   factory Story.fromJson(JsonMap json) => Story(
     id: requiredField<int>(json, 'id'),
@@ -390,6 +443,10 @@ class Story {
     createdAt: requiredField<String>(json, 'createdAt'),
     expiresAt: requiredField<String>(json, 'expiresAt'),
     authorDisplayName: optionalField<String>(json, 'authorDisplayName'),
+    music: json['music'] == null
+        ? null
+        : StoryMusic.fromJson(jsonMap(json['music'])),
+    title: optionalField<String>(json, 'title'),
   );
 
   Story copyWith({
@@ -401,6 +458,8 @@ class Story {
     String? createdAt,
     String? expiresAt,
     Object? authorDisplayName = absent,
+    Object? music = absent,
+    Object? title = absent,
   }) => Story(
     id: id ?? this.id,
     author: author ?? this.author,
@@ -416,6 +475,8 @@ class Story {
     authorDisplayName: identical(authorDisplayName, absent)
         ? this.authorDisplayName
         : authorDisplayName as String?,
+    music: identical(music, absent) ? this.music : music as StoryMusic?,
+    title: identical(title, absent) ? this.title : title as String?,
   );
 
   JsonMap toJson() => {
@@ -427,5 +488,7 @@ class Story {
     'createdAt': createdAt,
     'expiresAt': expiresAt,
     if (authorDisplayName != null) 'authorDisplayName': authorDisplayName,
+    if (music != null) 'music': music!.toJson(),
+    if (title != null) 'title': title,
   };
 }

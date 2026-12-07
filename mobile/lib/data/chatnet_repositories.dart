@@ -1,4 +1,5 @@
 import '../api.dart';
+import '../features/story/story.dart';
 import '../models/models.dart';
 
 /// Transport adapters use the existing authenticated API instance. Keeping the
@@ -91,12 +92,7 @@ class FeedRepository {
     );
   }
 
-  Future<List<Story>> stories() async {
-    final data = objects(
-      await api.request('GET', '/api/stories?includeText=true'),
-    );
-    return List.unmodifiable(data.map(Story.fromJson));
-  }
+  Future<List<Story>> stories() => StoryRepository(api).list();
 }
 
 class ContactsRepository {

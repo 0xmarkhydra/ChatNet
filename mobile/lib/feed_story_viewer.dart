@@ -8,6 +8,9 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'data/chat_local_state.dart';
 import 'feed_story_create_sheet.dart';
+import 'features/story/story.dart';
+import 'models/feed_models.dart';
+import 'localization.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
@@ -46,6 +49,15 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   Timer? timer;
   VideoPlayerController? video;
   bool muted = true;
+  bool? _soundPreference;
+  final _musicSource = StoryMusicSource();
+  StoryAudioController? _audio;
+  StoryMusic? _music;
+  Duration get _elapsed => isVideo
+      ? (video?.value.position ?? Duration.zero)
+      : (playbackClock?.elapsed ?? Duration.zero);
+  void _syncAudio() =>
+      _audio?.update(playing: !stopped && !muted, elapsed: _elapsed);
   bool changingVolume = false;
   final progress = ValueNotifier<double>(0);
   final _seenIds = <int>{};
@@ -88,7 +100,8 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       : <String, dynamic>{};
   bool get isVideo => media['kind'] == 'video';
   bool get hasAudio =>
-      isVideo && media['hasAudio'] != false && story['hasAudio'] != false;
+      _music != null ||
+      (isVideo && media['hasAudio'] != false && story['hasAudio'] != false);
   bool get stopped =>
       paused ||
       holding ||
@@ -216,7 +229,10 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       playbackClock?.start();
       if (!isVideo && timer == null) {
         final attempt = revision;
-        final duration = media.isEmpty ? 15000 : 5000;
+        final duration = storyVisualDuration(
+          hasMedia: media.isNotEmpty,
+          music: _music,
+        ).inMilliseconds;
         timer = Timer.periodic(const Duration(milliseconds: 32), (_) {
           if (!mounted || stopped || attempt != revision) return;
           progress.value =
@@ -224,10 +240,12 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                 0.0,
                 1.0,
               );
+          _syncAudio();
           if (progress.value >= 1) _move(1);
         });
       }
     }
+    _syncAudio();
     final v = video;
     if (mediaReady && v != null && v.value.isInitialized) {
       final shouldPlay = !stopped;
@@ -239,6 +257,51 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     }
   }
 
+  StoryMusic? _readMusic(Json item) {
+    try {
+      final value = item['music'];
+      if (value is! Map) return null;
+      final music = StoryMusic.fromJson(object(value));
+      return music.playable ? music : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _prepareMusic(int attempt) {
+    final music = _music;
+    if (music == null) return;
+    _audio?.dispose();
+    final controller = StoryAudioController(music, _musicSource, () {
+      if (!mounted || attempt != revision || closing) return;
+      setState(() {});
+      final v = video;
+      if (v != null && v.value.isInitialized) {
+        unawaited(
+          v
+              .setVolume(muted || _audio?.failed != true ? 0 : 1)
+              .catchError((Object _) {}),
+        );
+      }
+    });
+    _audio = controller;
+    _syncAudio();
+    unawaited(controller.prepare());
+    // Warm only neighboring source URLs, without creating speculative players.
+    if (!muted) {
+      for (final item in widget.stories.skip(index + 1).take(2)) {
+        final nearby = _readMusic(item);
+        if (nearby != null) {
+          unawaited(
+            _musicSource
+                .resolve(nearby)
+                .then<void>((_) {}, onError: (Object _) {}),
+          );
+        }
+      }
+    }
+  }
+
   void _start() {
     final attempt = ++revision;
     final reactionAttempt = ++reactionRevision;
@@ -246,7 +309,10 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     timer = null;
     final old = video;
     video = null;
-    muted = true;
+    _audio?.dispose();
+    _audio = null;
+    _music = _readMusic(story);
+    muted = _soundPreference ?? (_music == null);
     changingVolume = false;
     if (old != null) {
       old.removeListener(_videoProgress);
@@ -271,6 +337,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     groupOffset = 0;
     failed = false;
     mediaReady = !isVideo && media.isEmpty;
+    _prepareMusic(attempt);
     final storyId = id;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && attempt == revision) {
@@ -314,7 +381,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         (() async {
           await v.initialize();
           if (!mounted || attempt != revision || video != v) return;
-          await v.setVolume(0);
+          await v.setVolume(
+            muted || (_music != null && _audio?.failed != true) ? 0 : 1,
+          );
         })().then<void>(
           (_) {
             if (!mounted || attempt != revision || video != v) return;
@@ -350,6 +419,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       1.0,
     );
     if (next != progress.value) progress.value = next;
+    _syncAudio();
     if (v.isCompleted && !stopped) {
       final attempt = revision;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -674,12 +744,11 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   }
 
   void _shareStory() => _act(() async {
-    final text = story['text']?.toString().trim() ?? '';
-    final url = media['url']?.toString() ?? '';
-    final content = text.isNotEmpty ? text : url;
-    if (content.isEmpty) {
-      throw const ApiError('Không có nội dung Story để chia sẻ.');
-    }
+    final content = storyShareUri(
+      id,
+      origin: Api.siteUrl,
+      highlightOwner: widget.highlightMode ? story['author']?.toString() : null,
+    ).toString();
     final box = context.findRenderObject() as RenderBox?;
     final origin = box == null || !box.hasSize
         ? null
@@ -743,6 +812,8 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     WidgetsBinding.instance.removeObserver(this);
     video?.removeListener(_videoProgress);
     video?.dispose();
+    _audio?.dispose();
+    _musicSource.dispose();
     super.dispose();
   }
 
@@ -840,24 +911,34 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   );
 
   Future<void> _toggleVolume() async {
-    final v = video;
-    if (!hasAudio || v == null || !mediaReady || changingVolume || closing) {
-      return;
-    }
+    if (!hasAudio || changingVolume || closing) return;
     final attempt = revision;
     final previous = muted;
+    final retry = _music != null && _audio?.failed == true;
     setState(() {
-      muted = !muted;
+      muted = retry ? false : !muted;
+      _soundPreference = muted;
       changingVolume = true;
     });
+    if (retry) _prepareMusic(attempt);
+    _syncAudio();
     try {
-      await v.setVolume(muted ? 0 : 1);
+      final v = video;
+      if (v != null && v.value.isInitialized) {
+        await v.setVolume(
+          muted || (_music != null && _audio?.failed != true) ? 0 : 1,
+        );
+      }
     } catch (_) {
-      if (mounted && attempt == revision && video == v) {
-        setState(() => muted = previous);
+      if (mounted && attempt == revision) {
+        setState(() {
+          muted = previous;
+          _soundPreference = previous;
+        });
+        _syncAudio();
       }
     } finally {
-      if (mounted && attempt == revision && video == v) {
+      if (mounted && attempt == revision) {
         setState(() => changingVolume = false);
       }
     }
@@ -935,6 +1016,16 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (_music != null)
+                  Text(
+                    '${_music!.title} · ${_music!.artist}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: SocoTokens.caption,
+                    ),
+                  ),
                 if (relativeTime.isNotEmpty)
                   Text(
                     relativeTime,
@@ -960,11 +1051,17 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           if (hasAudio)
             IconButton(
               key: const ValueKey('story-toggle-sound'),
-              tooltip: muted ? 'Bật âm thanh' : 'Tắt âm thanh',
+              tooltip: _audio?.failed == true
+                  ? tr(context, 'common.retry')
+                  : tr(context, muted ? 'story.soundOn' : 'story.soundOff'),
               color: Colors.white,
               style: IconButton.styleFrom(backgroundColor: Colors.transparent),
               onPressed: mediaReady && !changingVolume ? _toggleVolume : null,
-              icon: AppIcon(muted ? LucideIcons.volumeX : LucideIcons.volume2),
+              icon: AppIcon(
+                muted || _audio?.failed == true
+                    ? LucideIcons.volumeX
+                    : LucideIcons.volume2,
+              ),
             ),
           PopupMenuButton<String>(
             key: const ValueKey('story-owner-menu'),

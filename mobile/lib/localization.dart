@@ -91,6 +91,15 @@ const uiSourceMessages = <String, String>{
   'nav.discover': 'Quanh đây',
   'nav.feed': 'Bảng tin',
   'feed.communities': 'Cộng đồng',
+  'story.editPhoto': 'Chỉnh sửa ảnh',
+  'story.addText': 'Thêm chữ',
+  'story.editText': 'Sửa chữ',
+  'story.removeText': 'Xóa chữ',
+  'story.undo': 'Hoàn tác',
+  'story.redo': 'Làm lại',
+  'story.exportFailed': 'Không thể xuất ảnh. Hãy thử lại.',
+  'story.soundOn': 'Bật âm thanh',
+  'story.soundOff': 'Tắt âm thanh',
   'feed.createStory': 'Tạo tin',
   'feed.yourStory': 'Tin của bạn',
   'feed.threadPrompt': 'Có gì mới?',
@@ -314,6 +323,15 @@ const demoEnglishBundle = <String, String>{
   'nav.discover': 'Nearby',
   'nav.feed': 'Feed',
   'feed.communities': 'Communities',
+  'story.editPhoto': 'Edit photo',
+  'story.addText': 'Add text',
+  'story.editText': 'Edit text',
+  'story.removeText': 'Remove text',
+  'story.undo': 'Undo',
+  'story.redo': 'Redo',
+  'story.exportFailed': 'Could not export the image. Try again.',
+  'story.soundOn': 'Turn sound on',
+  'story.soundOff': 'Turn sound off',
   'feed.createStory': 'Create story',
   'feed.yourStory': 'Your story',
   'feed.threadPrompt': 'What\'s new?',
@@ -464,9 +482,45 @@ class UiTranslations extends InheritedWidget {
       'vi';
 
   static String text(BuildContext context, String key) {
-    return context
-            .dependOnInheritedWidgetOfExactType<UiTranslations>()
-            ?.messages[key] ??
+    final translations = context
+        .dependOnInheritedWidgetOfExactType<UiTranslations>();
+    final storySound = const <String, Map<String, String>>{
+      'zh': {
+        'story.editPhoto': '编辑照片',
+        'story.addText': '添加文字',
+        'story.editText': '编辑文字',
+        'story.removeText': '删除文字',
+        'story.undo': '撤销',
+        'story.redo': '重做',
+        'story.exportFailed': '无法导出图片，请重试。',
+        'story.soundOn': '开启声音',
+        'story.soundOff': '关闭声音',
+      },
+      'ja': {
+        'story.editPhoto': '写真を編集',
+        'story.addText': 'テキストを追加',
+        'story.editText': 'テキストを編集',
+        'story.removeText': 'テキストを削除',
+        'story.undo': '元に戻す',
+        'story.redo': 'やり直す',
+        'story.exportFailed': '画像を出力できません。再試行してください。',
+        'story.soundOn': '音声をオン',
+        'story.soundOff': '音声をオフ',
+      },
+      'ko': {
+        'story.editPhoto': '사진 편집',
+        'story.addText': '텍스트 추가',
+        'story.editText': '텍스트 편집',
+        'story.removeText': '텍스트 삭제',
+        'story.undo': '실행 취소',
+        'story.redo': '다시 실행',
+        'story.exportFailed': '이미지를 내보낼 수 없습니다. 다시 시도해 주세요.',
+        'story.soundOn': '소리 켜기',
+        'story.soundOff': '소리 끄기',
+      },
+    };
+    return translations?.messages[key] ??
+        storySound[translations?.locale.split('-').first]?[key] ??
         uiSourceMessages[key] ??
         key;
   }

@@ -22,6 +22,8 @@ import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'public_post_location.dart';
 import 'post_map_picker.dart';
 import 'feed_story_create_sheet.dart';
+import 'features/story/story.dart';
+import 'models/media_attachment.dart';
 import 'feed_story_viewer.dart';
 import 'feed_post_links.dart';
 import 'feed_post_share_sheet.dart';
@@ -696,11 +698,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (!mounted) return false;
     if (media == null) return false;
     try {
-      final story = object(
-        await widget.api.request('POST', '/api/stories', {'attachment': media}),
-      );
+      final story = await StoryRepository(
+        widget.api,
+      ).publishMedia(MediaAttachment.fromJson(media));
       if (mounted) {
-        setState(() => stories = [story, ...stories]);
+        setState(
+          () => stories = [
+            story.toJson(),
+            ...stories.where((item) => item['id'] != story.id),
+          ],
+        );
         ref.invalidate(storiesProvider);
       }
       return true;
@@ -710,16 +717,50 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
   }
 
+  Future<bool> _publishEditedStory(Uint8List bytes) async {
+    if (uploading || posting) return false;
+    setState(() => uploading = true);
+    try {
+      final uploaded = await widget.api.upload(
+        'story',
+        'story.png',
+        'image/png',
+        bytes,
+      );
+      if (!mounted) return false;
+      final story = await StoryRepository(
+        widget.api,
+      ).publishMedia(MediaAttachment.fromJson(uploaded));
+      if (mounted) {
+        setState(
+          () => stories = [
+            story.toJson(),
+            ...stories.where((item) => item['id'] != story.id),
+          ],
+        );
+        ref.invalidate(storiesProvider);
+      }
+      return true;
+    } catch (error) {
+      _show(error.toString());
+      return false;
+    } finally {
+      if (mounted) setState(() => uploading = false);
+    }
+  }
+
   Future<bool> _publishTextStory(String text, String background) async {
     try {
-      final story = object(
-        await widget.api.request('POST', '/api/stories', {
-          'text': text.trim(),
-          'background': background,
-        }),
-      );
+      final story = await StoryRepository(
+        widget.api,
+      ).publishText(text, background);
       if (mounted) {
-        setState(() => stories = [story, ...stories]);
+        setState(
+          () => stories = [
+            story.toJson(),
+            ...stories.where((item) => item['id'] != story.id),
+          ],
+        );
         ref.invalidate(storiesProvider);
       }
       return true;
@@ -736,6 +777,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         builder: (_) => FeedStoryCreateSheet(
           onCreateMedia: _publishMediaStory,
           onCreateText: _publishTextStory,
+          onCreateEditedImage: _publishEditedStory,
         ),
       ),
     );
@@ -977,7 +1019,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         false;
     if (!confirmed) return;
     try {
-      await widget.api.request('DELETE', '/api/stories/${story['id']}');
+      await StoryRepository(widget.api).delete((story['id'] as num).toInt());
       if (mounted) {
         setState(
           () => stories.removeWhere((item) => item['id'] == story['id']),
