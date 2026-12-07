@@ -25,5 +25,5 @@ func validStoryMusic(m *storyMusic) bool {
 		utf8.RuneCountInString(m.Artist) <= 200 &&
 		!strings.ContainsRune(m.Title, 0) && !strings.ContainsRune(m.Artist, 0) &&
 		m.Start >= 0 && m.Start <= 86400 &&
-		m.Duration >= 5 && m.Duration <= 15 && m.Start + m.Duration <= 86400
+		m.Duration >= 1 && m.Duration <= 300 && m.Start + m.Duration <= 86400
 }

@@ -2,14 +2,15 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, ChevronRight, Music2, Pause, Play, Search, Upload, X } from 'lucide-react'
 import { jamendoMusicProvider, type MusicTrack } from '../api/musicProvider'
+import { STORY_MUSIC_MAX_SECONDS, storyMusicSegment } from '../lib/storyTimeline'
 
 export type StoryMusicSelection = { file?: File; trackId?: string; streamUrl?: string; provider?: 'jamendo'; start: number; duration: number; title?: string; artist?: string; devOnly?: boolean; license?: string; sourceUrl?: string }
-type Props = { saved: StoryMusicSelection | null; disabled: boolean; active?: boolean; onChange: (selection: StoryMusicSelection | null) => void; onPendingChange?: (pending: boolean) => void; onDone?: () => void }
+type Props = { videoDuration?: number; saved: StoryMusicSelection | null; disabled: boolean; active?: boolean; onChange: (selection: StoryMusicSelection | null) => void; onPendingChange?: (pending: boolean) => void; onDone?: () => void }
 const time = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
 const round = 'grid size-10 shrink-0 place-items-center rounded-full border-0 bg-muted text-foreground disabled:opacity-40'
 const primary = 'min-h-11 w-full rounded-full border-0 bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-50'
 
-export default function StoryMusicEditor({ saved, disabled, active = true, onChange, onPendingChange, onDone }: Props) {
+export default function StoryMusicEditor({ videoDuration, saved, disabled, active = true, onChange, onPendingChange, onDone }: Props) {
   const trUi = useUiTranslation()
   const input = useRef<HTMLInputElement>(null)
   const audio = useRef<HTMLAudioElement>(null)
@@ -30,8 +31,10 @@ export default function StoryMusicEditor({ saved, disabled, active = true, onCha
   const [duration, setDuration] = useState(15)
   const [saving, setSaving] = useState(false)
   const [wave, setWave] = useState<number[]>([])
-  const segment = Math.min(duration, length)
-  const offset = Math.min(start, Math.max(0, length - segment))
+  const videoMode = videoDuration !== undefined
+  const requestedDuration = videoMode ? Math.min(videoDuration, STORY_MUSIC_MAX_SECONDS) : duration
+  const { duration: segment, start: offset } = storyMusicSegment(length, requestedDuration, start, videoDuration)
+  const minimum = videoMode ? 1 : 5
   const src = screen === 'trim' ? localUrl || track?.url : preview?.url
 
   const search = useCallback(async (term: string) => {
@@ -99,7 +102,7 @@ export default function StoryMusicEditor({ saved, disabled, active = true, onCha
     void player.play().catch(() => setError('Không phát được nhạc.'))
   }
   async function save() {
-    if (disabled || saving || segment < 5 || (!local && !track?.url)) return
+    if (disabled || saving || segment < minimum || (!local && !track?.url)) return
     audio.current?.pause()
     setSaving(true); setError('')
     const request = new AbortController()
@@ -154,14 +157,19 @@ export default function StoryMusicEditor({ saved, disabled, active = true, onCha
           {wave.length ? wave.slice(0,100).map((value,i,arr) => { const height = Math.max(2, Math.min(1,value) * 58); return <rect key={i} x={i*300/arr.length} y={(68-height)/2} width={Math.max(1,300/arr.length-1)} height={height} rx="1" fill="currentColor" opacity=".5"/> }) : <line x1="0" y1="34" x2="300" y2="34" stroke="currentColor" opacity=".3"/>}
           {length > 0 && <rect x={offset/length*300} y="2" width={segment/length*300} height="64" rx="4" fill="none" stroke="currentColor" strokeWidth="2"/>}
         </svg>
-        <input type="range" aria-label={trUi('feed.storyEditor.startPosition')} min={0} max={Math.max(0,length-segment)} step={.1} value={offset} disabled={saving || length < 5} className="absolute inset-0 size-full cursor-ew-resize opacity-0" onChange={event => { const value = Number(event.target.value); setStart(value); if (audio.current && audio.current.readyState >= 1) audio.current.currentTime = value }}/>
+        <input type="range" aria-label={trUi('feed.storyEditor.startPosition')} min={0} max={Math.max(0,length-segment)} step={.1} value={offset} disabled={saving || length < minimum} className="absolute inset-0 size-full cursor-ew-resize opacity-0" onChange={event => { const value = Number(event.target.value); setStart(value); if (audio.current && audio.current.readyState >= 1) audio.current.currentTime = value }}/>
       </div>
       <div className="flex justify-between text-xs text-muted-foreground"><span>0:00</span><span>{time(length)}</span></div>
       <span className="text-sm font-semibold">{trUi('feed.storyEditor.storyDuration')}</span>
-      <div className="grid grid-cols-3 gap-2">{[5,10,15].map(seconds => <button key={seconds} type="button" disabled={length < seconds || saving} aria-pressed={duration === seconds} className={'min-h-10 rounded-full border-0 text-sm font-medium disabled:opacity-40 '+(duration===seconds?'bg-primary text-primary-foreground':'bg-muted text-foreground')} onClick={() => { setDuration(seconds); setStart(Math.min(start,Math.max(0,length-seconds))) }}>{seconds}s</button>)}</div>
+      {videoMode ? <div className="grid gap-2 rounded-lg bg-muted p-3 text-xs">
+        <div className="flex justify-between"><span>{trUi('feed.storyEditor.playVideo')}</span><span>{time(videoDuration)}</span></div>
+        <div className="h-2 rounded-full bg-foreground/30"/>
+        <div className="flex justify-between"><span>{trUi('feed.storyEditor.musicSegment')}</span><span>{time(segment)}</span></div>
+        <div className="h-2 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full bg-primary" style={{ width: (videoDuration ? Math.min(100, segment / videoDuration * 100) : 0) + '%' }}/></div>
+      </div> : <div className="grid grid-cols-3 gap-2">{[5,10,15].map(seconds => <button key={seconds} type="button" disabled={length < seconds || saving} aria-pressed={duration === seconds} className={'min-h-10 rounded-full border-0 text-sm font-medium disabled:opacity-40 '+(duration===seconds?'bg-primary text-primary-foreground':'bg-muted text-foreground')} onClick={() => { setDuration(seconds); setStart(Math.min(start,Math.max(0,length-seconds))) }} >{seconds}s</button>)}</div>}
 
 
-      <button type="button" className={primary} disabled={disabled || saving || segment < 5 || (!local && !track?.url)} onClick={() => void save()}>{saving ? trUi('feed.storyEditor.saving') : trUi('feed.storyEditor.addMusic')}</button>
+      <button type="button" className={primary} disabled={disabled || saving || segment < minimum || (!local && !track?.url)} onClick={() => void save()}>{saving ? trUi('feed.storyEditor.saving') : trUi('feed.storyEditor.addMusic')}</button>
     </>}
     {error && <p role="alert" className="m-0 text-sm text-destructive">{error}</p>}
   </div>

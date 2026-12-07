@@ -3,10 +3,13 @@ import StoryDraftExit from './StoryDraftExit'
 import { Button } from '@/shared/ui/button'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import { ImagePlus, Send, LoaderCircle, AlignLeft, AlignCenter, AlignRight, Square, Music2, Type, X, Undo2, Redo2, RotateCw, Minus, Plus, Sticker, Pencil, WandSparkles, Trash2 } from 'lucide-react'
+import { ImagePlus, Send, LoaderCircle, AlignLeft, AlignCenter, AlignRight, Square, Music2, Type, X, Undo2, Redo2, RotateCw, Minus, Plus, Sticker, Pencil, WandSparkles, Trash2, Volume2, VolumeX, Play, Pause } from 'lucide-react'
 import StoryMusicEditor, { type StoryMusicSelection } from './StoryMusicEditor'
-import { clamp, decodeStoryImage, emptyComposition, exportStoryComposition, hitLayer, layerBounds, newTransform, paintStory, storyColors, storyFonts, storyFont, storyTextBackground, defaultStoryTextFormat, type StoryTextFormat, type StoryComposition, type StoryLayer, type StoryFilter } from '../lib/storyEditorLayers'
+import { clamp, decodeStoryImage, emptyComposition, exportStoryComposition, hitLayer, layerBounds, newTransform, paintStory, paintStoryLayers, storyFilters, storyColors, storyFonts, storyFont, storyTextBackground, defaultStoryTextFormat, type StoryTextFormat, type StoryComposition, type StoryLayer, type StoryFilter } from '../lib/storyEditorLayers'
 import { renderMusicStory } from '../utils/renderMusicStory'
+import { renderEditedStoryVideo } from '../utils/renderEditedStoryVideo'
+import { useStoryEditorMusicPreview } from '../hooks/useStoryEditorMusicPreview'
+import { videoDuration as readVideoDuration } from '../lib/storyTimeline'
 
 const icon = 'grid size-11 shrink-0 place-items-center rounded-full border-0 bg-black/60 text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white'
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-0 bg-white px-5 font-semibold text-black disabled:opacity-50'
@@ -38,31 +41,18 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
   const [color, setColor] = useState<string>(storyColors[0])
   const [music, setMusic] = useState<StoryMusicSelection | null>(initialEditor?.music ?? null)
   const [rendering, setRendering] = useState(false)
+  const [videoUrl, setVideoUrl] = useState('')
+  const videoRef = useRef<HTMLVideoElement>(null)
+  const [videoMuted, setVideoMuted] = useState(initialEditor?.videoMuted ?? false)
+  const [videoPlaying, setVideoPlaying] = useState(false)
+  const [videoTime, setVideoTime] = useState(0)
+  const [videoDuration, setVideoDuration] = useState(0)
   const musicAudio = useRef<HTMLAudioElement>(null)
-  const [localMusicUrl, setLocalMusicUrl] = useState('')
-  const [musicPaused, setMusicPaused] = useState(false)
-  useEffect(() => {
-    if (!music?.file) return
-    const url = URL.createObjectURL(music.file)
-    let active = true
-    queueMicrotask(() => { if (active) setLocalMusicUrl(url) })
-    return () => { active = false; URL.revokeObjectURL(url) }
-  }, [music?.file])
-  useEffect(() => {
-    const audio = musicAudio.current
-    if (!audio || !music) return
-    if (tool === 'music' || musicPaused || rendering) audio.pause()
-    else {
-      if (audio.readyState >= 1 && (audio.currentTime < music.start || audio.currentTime >= music.start + music.duration)) audio.currentTime = music.start
-      void audio.play().catch(() => setMusicPaused(true))
-    }
-    return () => audio.pause()
-  }, [music, tool, musicPaused, localMusicUrl, rendering])
+  const previewMusic = useStoryEditorMusicPreview(music, tool === 'music' || rendering || Boolean(confirmExit), videoRef, videoPlaying, musicAudio)
   const [musicPending, setMusicPending] = useState(false)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
   const [imagePending, setImagePending] = useState(false)
-  const [videoUrl, setVideoUrl] = useState('')
   const isVideo = /\.(mp4|mov|m4v|webm)$/i.test(file.name)
   const locked = busy || rendering
   const active = scene.layers.find(layer => layer.id === selected)
@@ -78,17 +68,25 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
     if (isVideo) {
       const url = URL.createObjectURL(file)
       queueMicrotask(() => { if (!cancelled) setVideoUrl(url) })
+      void Promise.all((initialEditor?.scene.layers ?? []).map(async layer => {
+        if (layer.kind === 'image') images.current.set(layer.file, await decodeStoryImage(layer.file))
+      })).then(() => { if (!cancelled) setReady(true) }).catch(() => { if (!cancelled) setError(trUi('feed.storyMediaFailed')) })
       return () => { cancelled = true; URL.revokeObjectURL(url) }
     }
     void Promise.all([decodeStoryImage(file), ...((initialEditor?.scene.layers ?? []).filter(layer => layer.kind === 'image').map(async layer => { if (layer.kind === 'image') images.current.set(layer.file, await decodeStoryImage(layer.file)) }))]).then(([image]) => {
       if (!cancelled) { background.current = image; setReady(true) }
     }).catch(() => { if (!cancelled) setError('Không đọc được ảnh.') })
     return () => { cancelled = true }
-  }, [file, isVideo, initialEditor])
+  }, [file, isVideo, initialEditor, trUi])
   useEffect(() => {
     const ctx = canvas.current?.getContext('2d')
-    if (!ctx || !background.current || !ready) return
-    paintStory(ctx, background.current, tool === 'text' && editingTextId ? { ...scene, layers: scene.layers.filter(layer => layer.id !== editingTextId) } : scene, images.current)
+    if (!ctx || !ready) return
+    const visibleScene = tool === 'text' && editingTextId ? { ...scene, layers: scene.layers.filter(layer => layer.id !== editingTextId) } : scene
+    if (isVideo) {
+      ctx.clearRect(0, 0, 720, 1280)
+      paintStoryLayers(ctx, visibleScene, images.current)
+    } else if (background.current) paintStory(ctx, background.current, visibleScene, images.current)
+    else return
     if (active && !rendering && tool !== 'draw' && tool !== 'text') {
       const { w, h } = layerBounds(ctx, active, images.current)
       ctx.save()
@@ -101,7 +99,12 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
       ctx.strokeRect(-w / 2, -h / 2, w, h)
       ctx.restore()
     }
-  }, [scene, active, ready, rendering, tool, editingTextId])
+  }, [scene, active, ready, rendering, tool, editingTextId, isVideo])
+
+  useEffect(() => {
+    const video = videoRef.current
+    if (isVideo && (rendering || tool === 'music' || confirmExit)) video?.pause()
+  }, [isVideo, rendering, tool, confirmExit])
 
   function remember(before: StoryComposition) {
     setPast(history => [...history.slice(-29), before])
@@ -233,7 +236,7 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
     setPast(history => [...history, scene]); setFuture(history => history.slice(0, -1)); setScene(next)
   }
   async function publish() {
-    if (locked || imagePending || musicPending || tool || controller.current || (!isVideo && !ready)) return
+    if (locked || imagePending || musicPending || tool || controller.current || !ready || (isVideo && !videoDuration)) return
     setError('')
     const request = new AbortController()
     controller.current = request
@@ -241,49 +244,53 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
     try {
       const edited = scene.layers.length || scene.strokes.length || scene.filter !== 'none'
       const photo = !isVideo && edited ? await exportStoryComposition(file, scene, request.signal) : file
-      const output = !isVideo && music?.file ? await renderMusicStory(photo, music.file, music.start, music.duration, request.signal) : photo
+      const output = isVideo && (edited || videoMuted || music?.file)
+        ? await renderEditedStoryVideo(file, { scene, muted: videoMuted, music: music?.file ? { file: music.file, start: music.start, duration: music.duration } : undefined }, request.signal)
+        : !isVideo && music?.file ? await renderMusicStory(photo, music.file, music.start, music.duration, request.signal) : photo
       request.signal.throwIfAborted()
       const metadata: StoryMusic | undefined = music?.provider === 'jamendo' && music.trackId && music.title
         ? { provider: 'jamendo', trackId: music.trackId, title: music.title, artist: music.artist ?? '', start: music.start, duration: music.duration } : undefined
       if (music?.streamUrl && !metadata) throw new Error('Thông tin bài hát không hợp lệ. Vui lòng chọn lại.')
-      if (!await onPublish(output, metadata, { scene, music })) setError(trUi('feed.storyMediaFailed'))
+      if (!await onPublish(output, metadata, { scene, music, videoMuted })) setError(trUi('feed.storyMediaFailed'))
     } catch (e) {
-      if (!request.signal.aborted) setError(e instanceof Error ? e.message : trUi('feed.storyMediaFailed'))
+      if (!request.signal.aborted) setError(isVideo ? trUi('feed.storyMediaFailed') : e instanceof Error ? e.message : trUi('feed.storyMediaFailed'))
     } finally { controller.current = null; setRendering(false) }
   }
 
   return <dialog ref={dialog} aria-label={trUi('common.ui.storyPreview')} className="fixed inset-0 m-0 box-border h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-black p-0 text-white backdrop:bg-black" onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (!locked && !imagePending && !musicPending) { if (tool) setTool(null); else onClose() } }}>
-    {music && <audio ref={musicAudio} src={music.streamUrl || (music.file ? localMusicUrl : undefined) || undefined} preload="auto" onLoadedMetadata={event => { event.currentTarget.currentTime = music.start }} onTimeUpdate={event => { if (event.currentTarget.currentTime >= music.start + music.duration) event.currentTarget.currentTime = music.start }} onEnded={event => { event.currentTarget.currentTime = music.start; if (!musicPaused && tool !== 'music') void event.currentTarget.play().catch(() => setMusicPaused(true)) }} />}
+    <audio ref={musicAudio} preload="auto" onLoadedMetadata={previewMusic.onLoadedMetadata} onTimeUpdate={previewMusic.onTimeUpdate} onEnded={previewMusic.onEnded} onPlaying={previewMusic.onPlaying} onWaiting={previewMusic.onWaiting} onPause={previewMusic.onPause} onError={previewMusic.onError} />
     <section className="mx-auto flex box-border h-full min-h-0 w-full max-w-[min(100%,calc((100dvh_-_120px)*9/16_+_24px))] flex-col items-center gap-2 overflow-hidden px-3 py-2">
       <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void addPhoto(file) }} />
       <header className="grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 pt-[env(safe-area-inset-top)]">
         <button type="button" className={icon + ' justify-self-start'} aria-label={trUi('feed.closeStory')} disabled={locked || musicPending || imagePending} onClick={onClose}><X size={23}/></button>
         <div className="flex items-center gap-2">
-          {!isVideo && <>
+          <>
             <button type="button" className={icon + ' bg-white/10'} disabled={locked || !!tool || imagePending || musicPending || !past.length} aria-label="↶" onClick={undo}><Undo2 size={18}/></button>
             <button type="button" className={icon + ' bg-white/10'} disabled={locked || !!tool || imagePending || musicPending || !future.length} aria-label="↷" onClick={redo}><Redo2 size={18}/></button>
-          </>}
+          </>
         </div>
         <button type="button" className="min-h-11 justify-self-end whitespace-nowrap rounded-full border-0 bg-transparent px-2 text-sm font-semibold text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white" disabled={locked || musicPending || imagePending || !!tool} aria-label={trUi('feed.storyEditor.chooseMedia')} onClick={onBack}>{trUi('feed.storyEditor.chooseAgain')}</button>
       </header>
       <div className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden @container">
         <div className="relative aspect-[9/16] h-full max-h-full max-w-full overflow-hidden rounded-xl bg-neutral-900" style={{ width: '100%', height: 'auto', maxHeight: '100%' }}>
-          {isVideo ? <video src={videoUrl || undefined} className="block size-full object-contain" controls playsInline /> : <canvas ref={canvas} width={720} height={1280} aria-label="Story canvas" tabIndex={0} className="block size-full touch-none select-none object-contain" onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelGesture} onLostPointerCapture={event => { if (gesture.current?.points.has(event.pointerId)) cancelGesture() }} onKeyDown={event => {
+          {isVideo && <video ref={videoRef} src={videoUrl || undefined} className="absolute inset-0 block size-full object-contain" style={{ filter: storyFilters[scene.filter] }} muted={videoMuted} playsInline preload="auto" onLoadedMetadata={event => { setVideoDuration(readVideoDuration(event.currentTarget) ?? 0); setVideoTime(0) }} onDurationChange={event => setVideoDuration(readVideoDuration(event.currentTarget) ?? 0)} onProgress={event => setVideoDuration(readVideoDuration(event.currentTarget) ?? 0)} onTimeUpdate={event => setVideoTime(event.currentTarget.currentTime)} onSeeked={event => { setVideoPlaying(!event.currentTarget.paused && event.currentTarget.readyState >= 3); previewMusic.synchronize() }} onPlaying={() => setVideoPlaying(true)} onWaiting={() => setVideoPlaying(false)} onSeeking={() => setVideoPlaying(false)} onPause={() => setVideoPlaying(false)} onEnded={() => setVideoPlaying(false)} onError={() => setError(trUi('feed.storyMediaFailed'))} />}
+          <canvas ref={canvas} width={720} height={1280} aria-label="Story canvas" tabIndex={0} className={(isVideo ? 'absolute inset-0 ' : '') + 'block size-full touch-none select-none object-contain'} onPointerDown={pointerDown} onPointerMove={pointerMove} onPointerUp={pointerUp} onPointerCancel={cancelGesture} onLostPointerCapture={event => { if (gesture.current?.points.has(event.pointerId)) cancelGesture() }} onKeyDown={event => {
             if (!active || locked) return
             if (event.key === 'Enter' && active.kind === 'text' && !tool) { event.preventDefault(); editText(active); return }
             const delta = ({ ArrowLeft: [-12, 0], ArrowRight: [12, 0], ArrowUp: [0, -12], ArrowDown: [0, 12] } as Record<string, number[]>)[event.key]
             if (delta) { event.preventDefault(); updateLayer({ ...active, x: clamp(active.x + delta[0], 0, 720), y: clamp(active.y + delta[1], 0, 1280) }) }
-          }} />}
-          {!isVideo && <div className="absolute right-2 top-2 flex flex-col gap-2">
+          }} />
+          <div className="absolute right-2 top-2 flex max-h-[calc(100%_-_16px)] flex-col gap-2 overflow-y-auto [scrollbar-width:none]">
+            {isVideo && <button type="button" className={icon} disabled={locked} aria-label={trUi(videoMuted ? 'feed.storyEditor.enableVideoSound' : 'feed.storyEditor.muteVideoSound')} aria-pressed={videoMuted} onClick={() => setVideoMuted(value => !value)}>{videoMuted ? <VolumeX size={22}/> : <Volume2 size={22}/>}</button>}
             <button type="button" className={icon} disabled={locked || imagePending} aria-label="Aa" onClick={() => { setEditingTextId(null); setText(''); setTextFormat(defaultStoryTextFormat); setTextTab('font'); setTool('text') }}><Type size={22}/></button>
             <button type="button" className={icon} disabled={locked || imagePending} aria-label="Jamendo" onClick={() => setTool('music')}><Music2 size={22}/></button>
             <button type="button" className={icon} disabled={locked || imagePending} aria-label="Sticker" onClick={() => setTool('sticker')}><Sticker size={22}/></button>
             <button type="button" className={icon} disabled={locked || imagePending} aria-label="Filter" onClick={() => setTool('filter')}><WandSparkles size={22}/></button>
             <button type="button" className={icon} disabled={locked || imagePending} aria-label="Image" onClick={() => input.current?.click()}><ImagePlus size={22}/></button>
             <button type="button" className={icon} disabled={locked || imagePending} aria-label="Draw" onClick={() => { setSelected(null); setTool(tool === 'draw' ? null : 'draw') }}><Pencil size={22}/></button>
-          </div>}
-          {music && <div className="absolute left-3 top-3 flex max-w-[70%] items-center gap-2 rounded-lg bg-black/70 px-3 py-2 text-xs"><Music2 size={16}/><span className="truncate">{music.title ?? music.file?.name} · {music.duration}s</span><button type="button" aria-label={musicPaused ? trUi('feed.storyEditor.playMusic') : trUi('feed.storyEditor.muteMusic')} onClick={() => setMusicPaused(value => !value)}>{musicPaused ? "▶" : "Ⅱ"}</button></div>}
-          {!isVideo && !tool && active && <div className="absolute inset-x-0 bottom-2 flex flex-wrap justify-center gap-1">
+          </div>
+          {music && <div className="absolute left-3 top-3 flex max-w-[70%] items-center gap-2 rounded-lg bg-black/70 px-3 py-2 text-xs"><Music2 size={16}/><span className="truncate">{music.title ?? music.file?.name} · {music.duration}s</span><button type="button" aria-label={trUi(previewMusic.status === 'playing' || previewMusic.status === 'loading' ? 'feed.storyEditor.muteMusic' : 'feed.storyEditor.playMusic')} onClick={previewMusic.toggle}>{previewMusic.status === 'loading' ? <LoaderCircle size={16} className="motion-safe:animate-spin"/> : previewMusic.status === 'playing' ? <Pause size={16}/> : <Play size={16}/>}</button></div>}
+          {!tool && active && <div className="absolute inset-x-0 bottom-2 flex flex-wrap justify-center gap-1">
             {active && <>
               <button type="button" className={icon} disabled={locked} aria-label="−" onClick={() => updateLayer({ ...active, scale: clamp(active.scale - .15, .25, 4) })}><Minus size={18}/></button>
               <button type="button" className={icon} disabled={locked} aria-label="+" onClick={() => updateLayer({ ...active, scale: clamp(active.scale + .15, .25, 4) })}><Plus size={18}/></button>
@@ -323,17 +330,23 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
           <button type="button" className="mb-3 grid size-10 place-items-center rounded-full border-0 bg-muted" aria-label={trUi('common.cancel')} onClick={() => setTool(null)}><X size={20}/></button>
           {tool === 'sticker' ? <div className="grid grid-cols-6 gap-2">{['❤️','😂','😍','🔥','✨','🌸','🎉','💯','😎','🥰','☀️','🌈'].map(value => <button type="button" key={value} className="rounded-lg border-0 bg-muted p-2 text-2xl" onClick={() => addText(value)}>{value}</button>)}</div> : <div className="grid grid-cols-4 gap-2">{(['none','warm','mono','vivid'] as StoryFilter[]).map((value,index) => <button type="button" key={value} aria-label={value} className="grid min-h-14 place-items-center rounded-lg border-0 bg-muted text-xl" onClick={() => { commit({ ...scene, filter: value }); setTool(null) }}>{['◻','☀','◐','✦'][index]}</button>)}</div>}
         </div>}
-        {!isVideo && <div hidden={tool !== 'music'} className="absolute inset-x-0 bottom-0 z-30 mx-auto max-h-[90%] max-w-lg overflow-y-auto rounded-t-2xl bg-background p-3 text-foreground">
+        {<div hidden={tool !== 'music'} className="absolute inset-x-0 bottom-0 z-30 mx-auto max-h-[90%] max-w-lg overflow-y-auto rounded-t-2xl bg-background p-3 text-foreground">
           <div className="mb-2 flex justify-end"><button type="button" className="grid size-11 place-items-center rounded-full border-0 bg-muted" aria-label={trUi('common.cancel')} disabled={musicPending} onClick={() => setTool(null)}><X size={20}/></button></div>
-          <StoryMusicEditor saved={music} disabled={locked} active={tool === 'music'} onChange={selection => { setMusic(selection); setLocalMusicUrl(''); setMusicPaused(false) }} onPendingChange={setMusicPending} onDone={() => setTool(null)} />
+          <StoryMusicEditor videoDuration={isVideo ? videoDuration : undefined} saved={music} disabled={locked} active={tool === 'music'} onChange={selection => { setMusic(selection); previewMusic.select(selection) }} onPendingChange={setMusicPending} onDone={() => setTool(null)} />
         </div>}
       </div>
+      {isVideo && <div className="flex w-full shrink-0 items-center gap-2">
+        <button type="button" className={icon} disabled={locked || !!tool || !videoDuration} aria-label={trUi(videoPlaying ? 'common.ui.pause' : 'feed.storyEditor.playVideo')} onClick={() => { const video = videoRef.current; if (!video) return; if (!video.paused) video.pause(); else { if (video.ended) video.currentTime = 0; void video.play().catch(() => setError(trUi('feed.storyMediaFailed'))) } }}>{videoPlaying ? <Pause size={18}/> : <Play size={18}/>}</button>
+        <input className="min-w-0 flex-1 accent-white" type="range" aria-label={trUi('feed.storyEditor.startPosition')} min={0} max={videoDuration || 1} step={.1} value={Math.min(videoTime, videoDuration)} disabled={locked || !videoDuration || !!tool} onChange={event => { const video = videoRef.current; if (video) { video.currentTime = Number(event.currentTarget.value); setVideoTime(video.currentTime) } }}/>
+        <span className="text-xs tabular-nums">{Math.floor(videoTime)} / {Math.floor(videoDuration)}s</span>
+      </div>}
+      {music && previewMusic.status === 'error' && <p role="status" className="m-0 text-xs text-white/80">{trUi('feed.storyEditor.previewMusicFailed')}</p>}
       {(error || fileError) && <p role="alert" className="m-0 text-sm text-red-400">{error || fileError}</p>}
       <footer className="relative flex w-full shrink-0 items-center justify-center gap-2 pb-[env(safe-area-inset-bottom)]">
         {rendering && <button type="button" className={icon + ' absolute -top-12 right-0'} aria-label={trUi('common.cancel')} onClick={() => controller.current?.abort()}><X size={20}/></button>}
-        <Button type="button" size="lg" className="group h-11 w-full min-w-0 rounded-full px-3 motion-safe:transition-[transform,background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:shadow-md motion-safe:active:scale-[0.98] focus-visible:ring-offset-black" disabled={locked || imagePending || musicPending || !!tool || (!isVideo && !ready)} aria-busy={locked} onClick={() => void publish()}>{locked ? <LoaderCircle size={18} className="motion-safe:animate-spin" aria-hidden="true"/> : <Send size={18} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" aria-hidden="true"/>}{locked ? trUi('feed.posting') : trUi('feed.publishStory')}</Button>
+        <Button type="button" size="lg" className="group h-11 w-full min-w-0 rounded-full px-3 motion-safe:transition-[transform,background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:shadow-md motion-safe:active:scale-[0.98] focus-visible:ring-offset-black" disabled={locked || imagePending || musicPending || !!tool || !ready || (isVideo && !videoDuration)} aria-busy={locked} onClick={() => void publish()}>{locked ? <LoaderCircle size={18} className="motion-safe:animate-spin" aria-hidden="true"/> : <Send size={18} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" aria-hidden="true"/>}{locked ? trUi('feed.posting') : trUi('feed.publishStory')}</Button>
       </footer>
     </section>
-    {confirmExit && onCancelExit && onDiscard && onSaveDraft && <StoryDraftExit onCancel={onCancelExit} onDiscard={onDiscard} onSave={() => onSaveDraft({ scene, music })} />}
+    {confirmExit && onCancelExit && onDiscard && onSaveDraft && <StoryDraftExit onCancel={onCancelExit} onDiscard={onDiscard} onSave={() => onSaveDraft({ scene, music, videoMuted })} />}
   </dialog>
 }
