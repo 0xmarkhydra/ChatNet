@@ -8,6 +8,8 @@ import { cn } from '@/shared/lib/utils'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
 import { changeStoryHighlight, readStoryHighlights, type StoryHighlight } from '../api/stories'
 import StoryHighlightEditor from './StoryHighlightEditor'
+import { useStoryViewerRoute } from '../hooks/useStoryViewerRoute'
+import StoryRouteStatus from './StoryRouteStatus'
 import StoryViewer from './StoryViewer'
 import '../styles/story-text.css'
 
@@ -31,7 +33,7 @@ export default function StoryHighlights({ request, username, owner = false, clas
 
   const [items, setItems] = useState<StoryHighlight[] | null>(null)
   const [revision, setRevision] = useState(0)
-  const [activeStoryId, setActiveStoryId] = useState<number | null>(null)
+  const { activeStoryId, setActiveStoryId } = useStoryViewerRoute(username)
   const [managementOpen, setManagementOpen] = useState(false)
   const [managementId, setManagementId] = useState<number | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -81,7 +83,7 @@ export default function StoryHighlights({ request, username, owner = false, clas
     setError('')
   }
   const activeStory = items?.find(item => item.id === activeStoryId)
-  if (!owner && (!items || items.length === 0)) return null
+  if (!owner && activeStoryId === null && (!items || items.length === 0)) return null
   return (
     <section className={cn('min-w-0 bg-card text-foreground', full ? 'py-ui-1' : 'rounded-ui-lg border border-solid border-border p-ui-4', className)} aria-label={trUi("feed.highlights")}>
       <h2 className={cn("m-0 mb-3", full ? "text-[length:var(--soco-type-section)]! font-semibold! tracking-[-0.3px] text-foreground!" : "text-ui-section font-semibold")}>{trUi("feed.highlights")}</h2>
@@ -140,6 +142,10 @@ export default function StoryHighlights({ request, username, owner = false, clas
             )}
           </DialogContent>
         </Dialog>
+      )}
+      {activeStoryId !== null && !activeStory && createPortal(
+        <StoryRouteStatus state={refreshError ? 'error' : items ? 'ready' : 'loading'} onClose={() => setActiveStoryId(null)} onRetry={refresh} />,
+        document.body,
       )}
       {items && activeStory && createPortal(
         <StoryViewer mode="highlight" title={activeStory.title} activeStory={activeStory}

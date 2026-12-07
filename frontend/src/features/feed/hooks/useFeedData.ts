@@ -31,7 +31,7 @@ export function useFeedData({
   const [postsPagingError, setPostsPagingError] = useState(false)
   const [savedPagingError, setSavedPagingError] = useState(false)
   const postsPagingBusy = useRef(false)
-  const { stories, setStories, refreshStories } = useFeedStories({ session, sessionRef, apiFetch, setStatus, setNotice })
+  const { stories, setStories, refreshStories, storyLoadState } = useFeedStories({ session, sessionRef, apiFetch, setStatus, setNotice })
 
   async function refreshPosts(options?: { preserveOrder?: boolean }) {
     const revision = feedRevision.current
@@ -171,5 +171,6 @@ export function useFeedData({
     syncFeedPost,
     removeFeedPost,
     refreshStories,
+    storyLoadState,
   }
 }

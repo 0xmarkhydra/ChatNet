@@ -248,6 +248,7 @@ import ChatTranslationSection from "../features/chat/components/ChatTranslationS
 import FeedPostDetail from "../features/feed/components/FeedPostDetail";
 import FeedSection from "../features/feed/components/FeedSection";
 import { useConversationNotificationToggle } from "../features/chat/hooks/useConversationNotificationToggle";
+import StoryRouteStatus from "../features/feed/components/StoryRouteStatus";
 import StoryOverlay from "../features/feed/components/StoryOverlay";
 import ProfileOverviewSection from "../features/profile/components/ProfileOverviewSection";
 import ProfileSection from "../features/profile/components/ProfileSection";
@@ -654,6 +655,7 @@ export default function AuthedApp({
     savedPagingError,
     postsPagingBusy,
     stories,
+    storyLoadState,
     setStories,
     refreshPosts,
     loadMorePosts,
@@ -2591,6 +2593,9 @@ export default function AuthedApp({
           }}
         />
 
+        {activeStoryId !== null && !activeStory && (
+          <StoryRouteStatus state={storyLoadState} onClose={() => setActiveStoryId(null)} onRetry={() => void refreshStories()} />
+        )}
         {activeStory && (
           <StoryOverlay
           key={session.sessionId}

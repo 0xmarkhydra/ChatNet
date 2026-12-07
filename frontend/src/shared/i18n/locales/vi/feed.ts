@@ -230,5 +230,7 @@ export default {
   "feed.storyEditor.startPosition": "Vị trí bắt đầu",
   "feed.storyEditor.storyDuration": "Thời lượng Story",
   "feed.storyEditor.saving": "Đang lưu…",
+  "feed.storyEditor.unavailable": "Story không còn khả dụng.",
+  "feed.storyEditor.loadError": "Không tải được Story. Vui lòng thử lại.",
   "feed.storyEditor.addMusic": "Thêm vào Story"
 } as const

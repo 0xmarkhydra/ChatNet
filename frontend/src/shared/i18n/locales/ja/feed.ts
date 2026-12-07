@@ -230,5 +230,7 @@ export default {
   "feed.storyEditor.startPosition": "開始位置",
   "feed.storyEditor.storyDuration": "ストーリーの長さ",
   "feed.storyEditor.saving": "保存中…",
+  "feed.storyEditor.unavailable": "このストーリーは利用できません。",
+  "feed.storyEditor.loadError": "ストーリーを読み込めませんでした。もう一度お試しください。",
   "feed.storyEditor.addMusic": "ストーリーに追加"
 } as const

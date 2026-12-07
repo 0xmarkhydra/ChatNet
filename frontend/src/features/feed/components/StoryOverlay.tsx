@@ -49,14 +49,8 @@ export default function StoryOverlay({
             deleteStory={deleteStory}
             setActiveStoryId={setActiveStoryId}
             onReply={replyToStory}
-            onOpenMessages={() => {
-              setActiveStoryId(null);
-              openMessages();
-            }}
-            onProfile={(username) => {
-              setActiveStoryId(null);
-              openVisitor(username);
-            }}
+            onOpenMessages={openMessages}
+            onProfile={openVisitor}
             onShare={(story) => void shareStory(story)}
             onReport={(story) => void reportStory(story)}
           />

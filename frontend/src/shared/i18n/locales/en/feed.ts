@@ -230,5 +230,7 @@ export default {
   "feed.storyEditor.startPosition": "Start position",
   "feed.storyEditor.storyDuration": "Story duration",
   "feed.storyEditor.saving": "Saving…",
+  "feed.storyEditor.unavailable": "This story is no longer available.",
+  "feed.storyEditor.loadError": "Could not load the story. Please try again.",
   "feed.storyEditor.addMusic": "Add to story"
 } as const
