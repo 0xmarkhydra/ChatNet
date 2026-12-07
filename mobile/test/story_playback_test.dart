@@ -16,7 +16,7 @@ const track = StoryMusic(
 
 void main() {
   test('visual duration matches web even if audio is unavailable', () {
-    expect(storyVisualDuration(hasMedia: true), const Duration(seconds: 5));
+    expect(storyVisualDuration(hasMedia: true), const Duration(seconds: 7));
     expect(storyVisualDuration(hasMedia: false), const Duration(seconds: 15));
     expect(
       storyVisualDuration(hasMedia: true, music: track),

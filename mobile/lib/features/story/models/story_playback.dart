@@ -3,7 +3,7 @@ import '../../../models/feed_models.dart';
 Duration storyVisualDuration({required bool hasMedia, StoryMusic? music}) =>
     music != null && music.playable
     ? Duration(milliseconds: (music.duration * 1000).round())
-    : Duration(seconds: hasMedia ? 5 : 15);
+    : Duration(seconds: hasMedia ? 7 : 15);
 
 Uri storyShareUri(
   int id, {

@@ -8,6 +8,7 @@ import 'package:video_player/video_player.dart';
 import 'core/theme/soco_tokens.dart';
 import 'features/story/story.dart';
 import 'localization.dart';
+import 'models/feed_models.dart';
 import 'core/widgets/app_icon.dart';
 
 const storyBackgrounds = <String, List<Color>>{
@@ -43,11 +44,21 @@ class FeedStoryCreateSheet extends StatefulWidget {
     required this.onCreateMedia,
     required this.onCreateText,
     this.onCreateEditedImage,
+    this.onCreateMediaWithMusic,
+    this.onCreateEditedImageWithMusic,
+    this.textDraftStore,
+    this.queuedTextPublishing = false,
   });
 
   final Future<bool> Function(PlatformFile file) onCreateMedia;
   final Future<bool> Function(Uint8List bytes)? onCreateEditedImage;
+  final Future<bool> Function(PlatformFile file, StoryMusic music)?
+  onCreateMediaWithMusic;
+  final Future<bool> Function(Uint8List bytes, StoryMusic music)?
+  onCreateEditedImageWithMusic;
   final Future<bool> Function(String text, String background) onCreateText;
+  final StoryTextDraftStore? textDraftStore;
+  final bool queuedTextPublishing;
 
   @override
   State<FeedStoryCreateSheet> createState() => _FeedStoryCreateSheetState();
@@ -64,6 +75,102 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
   String error = '';
   PlatformFile? selectedMedia;
   EditedStoryPhoto? _editedPhoto;
+  StoryMusic? _music;
+  bool _unconfirmedText = false;
+  bool _hasSavedText = false;
+  bool _checkingDraft = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.textDraftStore != null) {
+      _checkingDraft = true;
+      _checkDraft();
+    }
+  }
+
+  Future<void> _checkDraft() async {
+    try {
+      final draft = await widget.textDraftStore?.load();
+      if (mounted && draft != null) {
+        setState(() {
+          _hasSavedText = true;
+          _unconfirmedText = draft.unconfirmed;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = tr(context, 'story.draftFailed'));
+    } finally {
+      if (mounted) setState(() => _checkingDraft = false);
+    }
+  }
+
+  Future<void> _resumeDraft() async {
+    try {
+      final draft = await widget.textDraftStore?.load();
+      if (!mounted || draft == null) return;
+      setState(() {
+        textController.text = draft.text;
+        background = draft.background;
+        editingText = true;
+        _unconfirmedText = draft.unconfirmed;
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = tr(context, 'story.draftFailed'));
+    }
+  }
+
+  Future<void> _saveTextDraft() async {
+    final store = widget.textDraftStore;
+    if (store == null || busy || !editingText) return;
+    final draft = StoryTextDraft(
+      text: textController.text,
+      background: background,
+      unconfirmed: _unconfirmedText,
+    );
+    if (!draft.valid) return;
+    setState(() => busy = true);
+    try {
+      await store.save(draft);
+      if (!mounted) return;
+      setState(() => allowPop = true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.pop(context);
+      });
+    } catch (_) {
+      if (mounted) setState(() => error = tr(context, 'story.draftFailed'));
+    } finally {
+      if (mounted && !allowPop) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _discardTextDraft() async {
+    final store = widget.textDraftStore;
+    if (store == null) return;
+    try {
+      await store.clear();
+      if (mounted) {
+        setState(() {
+          _hasSavedText = false;
+          _unconfirmedText = false;
+          textController.clear();
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => error = tr(context, 'story.draftFailed'));
+    }
+  }
+
+  Future<void> _chooseMusic() async {
+    if (busy || picking || selectedMedia == null) return;
+    await videoController?.pause();
+    if (!mounted) return;
+    final result = await Navigator.of(context).push<StoryMusic>(
+      MaterialPageRoute(builder: (_) => const StoryMusicPickerScreen()),
+    );
+    if (mounted && result != null) setState(() => _music = result);
+  }
+
   bool get _canEditPhoto =>
       widget.onCreateEditedImage != null &&
       selectedMedia != null &&
@@ -87,6 +194,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           builder: (_) => StoryPhotoEditorScreen(
             original: bytes,
             initialLayers: _editedPhoto?.layers ?? const [],
+            initialStrokes: _editedPhoto?.strokes ?? const [],
+            initialFilter: _editedPhoto?.filter ?? StoryPhotoFilter.none,
           ),
         ),
       );
@@ -146,6 +255,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       setState(() {
         selectedMedia = file;
         _editedPhoto = null;
+        _music = null;
         selectedSize = size;
         previewImageBytes = !isVideo && (kIsWeb || path == null)
             ? file.readAsBytes()
@@ -174,6 +284,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       editingText = false;
       selectedMedia = null;
       _editedPhoto = null;
+      _music = null;
       selectedSize = null;
       previewImageBytes = null;
       videoController = null;
@@ -287,20 +398,49 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
   Future<void> _submit({bool media = false}) async {
     if (busy || picking) return;
     final text = textController.text.trim();
-    if (!media && (text.isEmpty || text.runes.length > 200)) return;
+    if (!media &&
+        (text.isEmpty || text.runes.length > 200 || _unconfirmedText)) {
+      return;
+    }
     if (media && selectedMedia == null) return;
     setState(() {
       busy = true;
       error = '';
     });
     try {
-      final ok = media
+      if (!media && widget.textDraftStore != null) {
+        await widget.textDraftStore!.save(
+          StoryTextDraft(text: text, background: background, unconfirmed: true),
+        );
+        if (!mounted) return;
+        setState(() {
+          _unconfirmedText = true;
+          _hasSavedText = true;
+        });
+      }
+      final music = _music;
+      final ok = media && music != null
+          ? (_editedPhoto != null
+                ? await widget.onCreateEditedImageWithMusic!(
+                    _editedPhoto!.bytes,
+                    music,
+                  )
+                : await widget.onCreateMediaWithMusic!(selectedMedia!, music))
+          : media
           ? (_editedPhoto != null && widget.onCreateEditedImage != null
                 ? await widget.onCreateEditedImage!(_editedPhoto!.bytes)
                 : await widget.onCreateMedia(selectedMedia!))
           : await widget.onCreateText(text, background);
       if (!mounted) return;
       if (ok) {
+        if (!media && !widget.queuedTextPublishing) {
+          try {
+            await widget.textDraftStore?.clear();
+          } catch (_) {
+            /* conservative: preserve unconfirmed marker */
+          }
+        }
+        if (!mounted) return;
         setState(() => allowPop = true);
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) Navigator.of(context).pop();
@@ -409,6 +549,12 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const SizedBox(height: 12),
+      if (_hasSavedText)
+        TextButton.icon(
+          onPressed: busy || picking ? null : _resumeDraft,
+          icon: const AppIcon(LucideIcons.fileText),
+          label: Text(tr(context, 'story.resumeDraft')),
+        ),
       Row(
         children: [
           Expanded(
@@ -427,8 +573,10 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
               title: 'Văn bản',
               icon: LucideIcons.type,
               colors: storyBackgrounds['berry']!,
-              onTap: busy || picking
+              onTap: busy || picking || _checkingDraft
                   ? null
+                  : _hasSavedText
+                  ? _resumeDraft
                   : () => setState(() {
                       editingText = true;
                       error = '';
@@ -554,6 +702,33 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
         const SizedBox(height: 8),
         if (!media) ...[
           _palette(),
+          if (_unconfirmedText) Text(tr(context, 'story.unconfirmed')),
+          if (widget.textDraftStore != null)
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: busy || textController.text.trim().isEmpty
+                      ? null
+                      : _saveTextDraft,
+                  child: Text(tr(context, 'story.saveDraft')),
+                ),
+                if (_unconfirmedText)
+                  TextButton(
+                    onPressed: busy
+                        ? null
+                        : () async {
+                            if (await _confirmDiscard(
+                                  tr(context, 'story.unconfirmed'),
+                                ) &&
+                                mounted) {
+                              await _discardTextDraft();
+                            }
+                          },
+                    child: Text(tr(context, 'story.discardDraft')),
+                  ),
+              ],
+            ),
           Text(
             '$length / 200 ký tự',
             textAlign: TextAlign.center,
@@ -565,6 +740,31 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
             ),
           ),
         ] else ...[
+          if (widget.onCreateMediaWithMusic != null &&
+              widget.onCreateEditedImageWithMusic != null)
+            Row(
+              children: [
+                Expanded(
+                  child: TextButton.icon(
+                    onPressed: busy || picking ? null : _chooseMusic,
+                    icon: const AppIcon(LucideIcons.music2),
+                    label: Text(
+                      _music?.title ?? tr(context, 'story.music'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                if (_music != null)
+                  IconButton(
+                    tooltip: tr(context, 'common.close'),
+                    onPressed: busy || picking
+                        ? null
+                        : () => setState(() => _music = null),
+                    icon: const AppIcon(LucideIcons.x),
+                  ),
+              ],
+            ),
           if (_canEditPhoto)
             TextButton.icon(
               onPressed: busy || picking ? null : _editPhoto,
@@ -610,7 +810,10 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
                 media ? 'story-media-publish' : 'story-text-publish',
               ),
               onPressed:
-                  busy || picking || (!media && (length == 0 || length > 200))
+                  busy ||
+                      picking ||
+                      (!media &&
+                          (length == 0 || length > 200 || _unconfirmedText))
                   ? null
                   : () => _submit(media: media),
               icon: busy

@@ -24,6 +24,7 @@ import 'post_map_picker.dart';
 import 'feed_story_create_sheet.dart';
 import 'features/story/story.dart';
 import 'models/media_attachment.dart';
+import 'models/feed_models.dart';
 import 'feed_story_viewer.dart';
 import 'feed_post_links.dart';
 import 'feed_post_share_sheet.dart';
@@ -693,14 +694,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
   }
 
-  Future<bool> _publishMediaStory(PlatformFile file) async {
+  Future<bool> _publishMediaStory(
+    PlatformFile file, [
+    StoryMusic? music,
+  ]) async {
     final media = await _pickAndUpload('story', selectedFile: file);
     if (!mounted) return false;
     if (media == null) return false;
     try {
       final story = await StoryRepository(
         widget.api,
-      ).publishMedia(MediaAttachment.fromJson(media));
+      ).publishMedia(MediaAttachment.fromJson(media), music: music);
       if (mounted) {
         setState(
           () => stories = [
@@ -717,7 +721,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
   }
 
-  Future<bool> _publishEditedStory(Uint8List bytes) async {
+  Future<bool> _publishEditedStory(Uint8List bytes, [StoryMusic? music]) async {
     if (uploading || posting) return false;
     setState(() => uploading = true);
     try {
@@ -730,7 +734,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       if (!mounted) return false;
       final story = await StoryRepository(
         widget.api,
-      ).publishMedia(MediaAttachment.fromJson(uploaded));
+      ).publishMedia(MediaAttachment.fromJson(uploaded), music: music);
       if (mounted) {
         setState(
           () => stories = [
@@ -749,28 +753,51 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
   }
 
+  bool _publishingTextStory = false;
+  bool _textStoryUnconfirmed = false;
+  StoryTextDraftStore? _storyTextDraftStore;
+
   Future<bool> _publishTextStory(String text, String background) async {
-    try {
-      final story = await StoryRepository(
-        widget.api,
-      ).publishText(text, background);
-      if (mounted) {
-        setState(
-          () => stories = [
-            story.toJson(),
-            ...stories.where((item) => item['id'] != story.id),
-          ],
-        );
-        ref.invalidate(storiesProvider);
+    if (!mounted || _publishingTextStory) return false;
+    final store = _storyTextDraftStore;
+    final api = widget.api;
+    final generation = api.generation;
+    if (store == null || !store.current) return false;
+    setState(() {
+      _publishingTextStory = true;
+      _textStoryUnconfirmed = false;
+    });
+    unawaited(() async {
+      try {
+        final story = await StoryRepository(api).publishText(text, background);
+        if (!store.current) return;
+        try { await store.clear(); } catch (_) { /* keep conservative marker */ }
+        if (mounted && api == widget.api && api.generation == generation) {
+          setState(() {
+            stories = [story.toJson(), ...stories.where((item) => item['id'] != story.id)];
+            _textStoryUnconfirmed = false;
+          });
+          ref.invalidate(storiesProvider);
+        }
+      } catch (_) {
+        if (mounted && api == widget.api && api.generation == generation) {
+          setState(() => _textStoryUnconfirmed = true);
+          _show(tr(context, 'story.unconfirmed'));
+        }
+      } finally {
+        if (mounted && api == widget.api && api.generation == generation) {
+          setState(() => _publishingTextStory = false);
+        }
       }
-      return true;
-    } catch (error) {
-      _show('Không đăng được Story dạng văn bản: $error');
-      return false;
-    }
+    }());
+    return true;
   }
 
   Future<void> _createStory() async {
+    if (_publishingTextStory) return;
+    if (_storyTextDraftStore?.current != true) {
+      _storyTextDraftStore = StoryTextDraftStore(widget.api);
+    }
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -778,6 +805,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           onCreateMedia: _publishMediaStory,
           onCreateText: _publishTextStory,
           onCreateEditedImage: _publishEditedStory,
+          onCreateMediaWithMusic: _publishMediaStory,
+          onCreateEditedImageWithMusic: _publishEditedStory,
+          textDraftStore: _storyTextDraftStore,
+          queuedTextPublishing: true,
         ),
       ),
     );
@@ -920,10 +951,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           children: [
             _StoryCard(
               key: const ValueKey('story-create-card'),
-              label: tr(context, 'feed.createStory'),
-              onTap: uploading ? null : _createStory,
+              label: tr(context, _publishingTextStory ? 'story.posting' : _textStoryUnconfirmed ? 'story.resumeDraft' : 'feed.createStory'),
+              onTap: uploading || _publishingTextStory ? null : _createStory,
               create: true,
-              busy: uploading,
+              busy: uploading || _publishingTextStory,
               author: user['username']?.toString() ?? '',
               displayName: user['displayName']?.toString() ?? '',
               demo: widget.api.isDemo,
