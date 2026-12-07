@@ -42,10 +42,11 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
   const [localMusicUrl, setLocalMusicUrl] = useState('')
   const [musicPaused, setMusicPaused] = useState(false)
   useEffect(() => {
-    if (!music?.file) { setLocalMusicUrl(''); return }
+    if (!music?.file) return
     const url = URL.createObjectURL(music.file)
-    setLocalMusicUrl(url)
-    return () => URL.revokeObjectURL(url)
+    let active = true
+    queueMicrotask(() => { if (active) setLocalMusicUrl(url) })
+    return () => { active = false; URL.revokeObjectURL(url) }
   }, [music?.file])
   useEffect(() => {
     const audio = musicAudio.current
@@ -76,8 +77,8 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
     let cancelled = false
     if (isVideo) {
       const url = URL.createObjectURL(file)
-      setVideoUrl(url)
-      return () => URL.revokeObjectURL(url)
+      queueMicrotask(() => { if (!cancelled) setVideoUrl(url) })
+      return () => { cancelled = true; URL.revokeObjectURL(url) }
     }
     void Promise.all([decodeStoryImage(file), ...((initialEditor?.scene.layers ?? []).filter(layer => layer.kind === 'image').map(async layer => { if (layer.kind === 'image') images.current.set(layer.file, await decodeStoryImage(layer.file)) }))]).then(([image]) => {
       if (!cancelled) { background.current = image; setReady(true) }
@@ -252,7 +253,7 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
   }
 
   return <dialog ref={dialog} aria-label={trUi('common.ui.storyPreview')} className="fixed inset-0 m-0 box-border h-dvh max-h-none w-full max-w-none overflow-hidden border-0 bg-black p-0 text-white backdrop:bg-black" onCancel={event => { if (event.target !== event.currentTarget) return; event.preventDefault(); if (!locked && !imagePending && !musicPending) { if (tool) setTool(null); else onClose() } }}>
-    {music && <audio ref={musicAudio} src={music.streamUrl || localMusicUrl || undefined} preload="auto" onLoadedMetadata={event => { event.currentTarget.currentTime = music.start }} onTimeUpdate={event => { if (event.currentTarget.currentTime >= music.start + music.duration) event.currentTarget.currentTime = music.start }} onEnded={event => { event.currentTarget.currentTime = music.start; if (!musicPaused && tool !== 'music') void event.currentTarget.play().catch(() => setMusicPaused(true)) }} />}
+    {music && <audio ref={musicAudio} src={music.streamUrl || (music.file ? localMusicUrl : undefined) || undefined} preload="auto" onLoadedMetadata={event => { event.currentTarget.currentTime = music.start }} onTimeUpdate={event => { if (event.currentTarget.currentTime >= music.start + music.duration) event.currentTarget.currentTime = music.start }} onEnded={event => { event.currentTarget.currentTime = music.start; if (!musicPaused && tool !== 'music') void event.currentTarget.play().catch(() => setMusicPaused(true)) }} />}
     <section className="mx-auto flex box-border h-full min-h-0 w-full max-w-[min(100%,calc((100dvh_-_120px)*9/16_+_24px))] flex-col items-center gap-2 overflow-hidden px-3 py-2">
       <input ref={input} hidden type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) void addPhoto(file) }} />
       <header className="grid w-full shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 pt-[env(safe-area-inset-top)]">
@@ -263,7 +264,7 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
             <button type="button" className={icon + ' bg-white/10'} disabled={locked || !!tool || imagePending || musicPending || !future.length} aria-label="↷" onClick={redo}><Redo2 size={18}/></button>
           </>}
         </div>
-        <button type="button" className="min-h-11 justify-self-end whitespace-nowrap rounded-full border-0 bg-transparent px-2 text-sm font-semibold text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white" disabled={locked || musicPending || imagePending || !!tool} aria-label="Chọn lại ảnh hoặc video" onClick={onBack}>Chọn lại</button>
+        <button type="button" className="min-h-11 justify-self-end whitespace-nowrap rounded-full border-0 bg-transparent px-2 text-sm font-semibold text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white" disabled={locked || musicPending || imagePending || !!tool} aria-label={trUi('feed.storyEditor.chooseMedia')} onClick={onBack}>{trUi('feed.storyEditor.chooseAgain')}</button>
       </header>
       <div className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden @container">
         <div className="relative aspect-[9/16] h-full max-h-full max-w-full overflow-hidden rounded-xl bg-neutral-900" style={{ width: '100%', height: 'auto', maxHeight: '100%' }}>
@@ -281,7 +282,7 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
             <button type="button" className={icon} disabled={locked || imagePending} aria-label="Image" onClick={() => input.current?.click()}><ImagePlus size={22}/></button>
             <button type="button" className={icon} disabled={locked || imagePending} aria-label="Draw" onClick={() => { setSelected(null); setTool(tool === 'draw' ? null : 'draw') }}><Pencil size={22}/></button>
           </div>}
-          {music && <div className="absolute left-3 top-3 flex max-w-[70%] items-center gap-2 rounded-lg bg-black/70 px-3 py-2 text-xs"><Music2 size={16}/><span className="truncate">{music.title ?? music.file?.name} · {music.duration}s</span><button type="button" aria-label={musicPaused ? "Phát nhạc" : "Tắt nhạc"} onClick={() => setMusicPaused(value => !value)}>{musicPaused ? "▶" : "Ⅱ"}</button></div>}
+          {music && <div className="absolute left-3 top-3 flex max-w-[70%] items-center gap-2 rounded-lg bg-black/70 px-3 py-2 text-xs"><Music2 size={16}/><span className="truncate">{music.title ?? music.file?.name} · {music.duration}s</span><button type="button" aria-label={musicPaused ? trUi('feed.storyEditor.playMusic') : trUi('feed.storyEditor.muteMusic')} onClick={() => setMusicPaused(value => !value)}>{musicPaused ? "▶" : "Ⅱ"}</button></div>}
           {!isVideo && !tool && active && <div className="absolute inset-x-0 bottom-2 flex flex-wrap justify-center gap-1">
             {active && <>
               <button type="button" className={icon} disabled={locked} aria-label="−" onClick={() => updateLayer({ ...active, scale: clamp(active.scale - .15, .25, 4) })}><Minus size={18}/></button>
@@ -300,9 +301,9 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
           <div className="relative flex min-h-0 flex-1 items-center justify-center pl-10 pr-ui-2">
             <div className="absolute inset-y-[15%] left-0 flex w-10 items-center justify-center">
               <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 w-4 bg-white/40 [clip-path:polygon(0_0,100%_0,50%_100%)]"/>
-              <input type="range" min={24} max={144} step={2} value={textFormat.size} aria-label="Cỡ chữ" className="relative h-full w-10 cursor-ns-resize appearance-none bg-transparent [direction:rtl] [writing-mode:vertical-lr] [&::-webkit-slider-thumb]:size-6 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-moz-range-thumb]:size-6 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white" onChange={event => setTextFormat(prev => ({ ...prev, size: Number(event.target.value) }))}/>
+              <input type="range" min={24} max={144} step={2} value={textFormat.size} aria-label={trUi('feed.storyEditor.fontSize')} className="relative h-full w-10 cursor-ns-resize appearance-none bg-transparent [direction:rtl] [writing-mode:vertical-lr] [&::-webkit-slider-thumb]:size-6 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white [&::-moz-range-thumb]:size-6 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white" onChange={event => setTextFormat(prev => ({ ...prev, size: Number(event.target.value) }))}/>
             </div>
-            <textarea autoFocus aria-label="Aa" placeholder="Nhập nội dung..." value={text} maxLength={180} rows={3} className="w-full resize-none rounded-ui-sm border-0 bg-transparent leading-tight outline-none placeholder:text-white/60" style={{ color, fontFamily: textFont.family, fontWeight: textFont.weight, fontSize: `clamp(12px, ${textFormat.size / 7.2}cqw, ${textFormat.size}px)`, textAlign: textFormat.align, backgroundColor: storyTextBackground(textFormat) }} onChange={event => setText(event.target.value)}/>
+            <textarea autoFocus aria-label="Aa" placeholder={trUi('feed.storyEditor.enterText')} value={text} maxLength={180} rows={3} className="w-full resize-none rounded-ui-sm border-0 bg-transparent leading-tight outline-none placeholder:text-white/60" style={{ color, fontFamily: textFont.family, fontWeight: textFont.weight, fontSize: `clamp(12px, ${textFormat.size / 7.2}cqw, ${textFormat.size}px)`, textAlign: textFormat.align, backgroundColor: storyTextBackground(textFormat) }} onChange={event => setText(event.target.value)}/>
           </div>
           <div className="mx-auto flex w-full max-w-full shrink-0 flex-col items-center gap-ui-2 pb-ui-2">
             <div className="flex h-14 w-full items-center justify-start gap-ui-2 overflow-x-auto px-ui-1 [scrollbar-width:none]" onPointerDown={event => { if (event.target instanceof HTMLButtonElement) event.preventDefault() }}>
@@ -312,7 +313,7 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
               {textTab === 'background' && (['none', 'dark', 'light'] as const).map(background => <button type="button" key={background} aria-label={background} aria-pressed={textFormat.background === background} className={'h-control-touch shrink-0 rounded-ui-md border-2 px-ui-4 text-ui-section font-semibold ' + (textFormat.background === background ? 'border-white' : 'border-transparent')} style={{ backgroundColor: storyTextBackground({ ...textFormat, background }), color: background === 'light' ? '#111' : '#fff' }} onClick={() => setTextFormat(prev => ({ ...prev, background }))}>Aa</button>)}
             </div>
             <div className="flex shrink-0 items-center gap-ui-1 rounded-ui-lg bg-black/60 p-ui-1 backdrop-blur-md" onPointerDown={event => event.preventDefault()}>
-              {(['font', 'color', 'align', 'background'] as const).map(tab => <button type="button" key={tab} aria-label={{ font: 'Phông chữ', color: 'Màu chữ', align: 'Căn lề', background: 'Nền chữ' }[tab]} aria-pressed={textTab === tab} className={'grid size-control-touch place-items-center rounded-ui-md border-0 text-white ' + (textTab === tab ? 'bg-white/20' : 'bg-transparent hover:bg-white/10')} onClick={() => setTextTab(tab)}>
+              {(['font', 'color', 'align', 'background'] as const).map(tab => <button type="button" key={tab} aria-label={{ font: trUi('feed.storyEditor.font'), color: trUi('feed.storyEditor.textColor'), align: trUi('feed.storyEditor.alignment'), background: trUi('feed.storyEditor.textBackground') }[tab]} aria-pressed={textTab === tab} className={'grid size-control-touch place-items-center rounded-ui-md border-0 text-white ' + (textTab === tab ? 'bg-white/20' : 'bg-transparent hover:bg-white/10')} onClick={() => setTextTab(tab)}>
                 {tab === 'font' ? <span className="text-ui-section font-semibold">Aa</span> : tab === 'color' ? <span className="size-icon-lg rounded-full border-2 border-white [background:conic-gradient(#f44,#fc0,#4d6,#4cf,#95f,#f44)]"/> : tab === 'align' ? (textFormat.align === 'left' ? <AlignLeft className="size-icon-lg"/> : textFormat.align === 'right' ? <AlignRight className="size-icon-lg"/> : <AlignCenter className="size-icon-lg"/>) : <span className="relative grid size-icon-lg place-items-center"><Square className="absolute inset-0 size-full"/><span className="text-ui-caption">Aa</span></span>}
               </button>)}
             </div>
@@ -324,7 +325,7 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
         </div>}
         {!isVideo && <div hidden={tool !== 'music'} className="absolute inset-x-0 bottom-0 z-30 mx-auto max-h-[90%] max-w-lg overflow-y-auto rounded-t-2xl bg-background p-3 text-foreground">
           <div className="mb-2 flex justify-end"><button type="button" className="grid size-11 place-items-center rounded-full border-0 bg-muted" aria-label={trUi('common.cancel')} disabled={musicPending} onClick={() => setTool(null)}><X size={20}/></button></div>
-          <StoryMusicEditor disabled={locked} active={tool === 'music'} onChange={selection => { setMusic(selection); setMusicPaused(false) }} onPendingChange={setMusicPending} onDone={() => setTool(null)} />
+          <StoryMusicEditor disabled={locked} active={tool === 'music'} onChange={selection => { setMusic(selection); setLocalMusicUrl(''); setMusicPaused(false) }} onPendingChange={setMusicPending} onDone={() => setTool(null)} />
         </div>}
       </div>
       {(error || fileError) && <p role="alert" className="m-0 text-sm text-red-400">{error || fileError}</p>}
