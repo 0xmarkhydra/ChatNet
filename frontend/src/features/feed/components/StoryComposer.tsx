@@ -10,7 +10,7 @@ import { renderMusicStory } from '../utils/renderMusicStory'
 
 const icon = 'grid size-11 shrink-0 place-items-center rounded-full border-0 bg-black/60 text-white disabled:opacity-40 focus-visible:outline-2 focus-visible:outline-white'
 const action = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-full border-0 bg-white px-5 font-semibold text-black disabled:opacity-50'
-type Props = { initialEditor?: StoryEditorDraft; confirmExit?: boolean; onCancelExit?: () => void; onDiscard?: () => void; onSaveDraft?: (draft: StoryEditorDraft) => Promise<void>; file: File; busy: boolean; onPublish: (file: File, music?: StoryMusic) => Promise<boolean>; onBack: () => void; onClose: () => void; fileError?: string; onChangeFile: (file: File) => void }
+type Props = { initialEditor?: StoryEditorDraft; confirmExit?: boolean; onCancelExit?: () => void; onDiscard?: () => void; onSaveDraft?: (draft: StoryEditorDraft) => Promise<void>; file: File; busy: boolean; onPublish: (file: File, music?: StoryMusic, editor?: StoryEditorDraft) => Promise<boolean>; onBack: () => void; onClose: () => void; fileError?: string; onChangeFile: (file: File) => void }
 type Tool = 'text' | 'music' | 'sticker' | 'filter' | 'draw' | null
 type Point = { x: number; y: number }
 type Gesture = { before: StoryComposition; layer: StoryLayer | null; points: Map<number, Point>; initial: Point; moved?: boolean; distance?: number; angle?: number; baseline?: StoryLayer }
@@ -246,7 +246,7 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
       const metadata: StoryMusic | undefined = music?.provider === 'jamendo' && music.trackId && music.title
         ? { provider: 'jamendo', trackId: music.trackId, title: music.title, artist: music.artist ?? '', start: music.start, duration: music.duration } : undefined
       if (music?.streamUrl && !metadata) throw new Error('Thông tin bài hát không hợp lệ. Vui lòng chọn lại.')
-      if (!await onPublish(output, metadata)) setError(trUi('feed.storyMediaFailed'))
+      if (!await onPublish(output, metadata, { scene, music })) setError(trUi('feed.storyMediaFailed'))
     } catch (e) {
       if (!request.signal.aborted) setError(e instanceof Error ? e.message : trUi('feed.storyMediaFailed'))
     } finally { controller.current = null; setRendering(false) }
@@ -325,7 +325,7 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
         </div>}
         {!isVideo && <div hidden={tool !== 'music'} className="absolute inset-x-0 bottom-0 z-30 mx-auto max-h-[90%] max-w-lg overflow-y-auto rounded-t-2xl bg-background p-3 text-foreground">
           <div className="mb-2 flex justify-end"><button type="button" className="grid size-11 place-items-center rounded-full border-0 bg-muted" aria-label={trUi('common.cancel')} disabled={musicPending} onClick={() => setTool(null)}><X size={20}/></button></div>
-          <StoryMusicEditor disabled={locked} active={tool === 'music'} onChange={selection => { setMusic(selection); setLocalMusicUrl(''); setMusicPaused(false) }} onPendingChange={setMusicPending} onDone={() => setTool(null)} />
+          <StoryMusicEditor saved={music} disabled={locked} active={tool === 'music'} onChange={selection => { setMusic(selection); setLocalMusicUrl(''); setMusicPaused(false) }} onPendingChange={setMusicPending} onDone={() => setTool(null)} />
         </div>}
       </div>
       {(error || fileError) && <p role="alert" className="m-0 text-sm text-red-400">{error || fileError}</p>}

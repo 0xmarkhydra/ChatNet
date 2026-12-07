@@ -4,12 +4,12 @@ import { ArrowLeft, Check, ChevronRight, Music2, Pause, Play, Search, Upload, X 
 import { jamendoMusicProvider, type MusicTrack } from '../api/musicProvider'
 
 export type StoryMusicSelection = { file?: File; trackId?: string; streamUrl?: string; provider?: 'jamendo'; start: number; duration: number; title?: string; artist?: string; devOnly?: boolean; license?: string; sourceUrl?: string }
-type Props = { disabled: boolean; active?: boolean; onChange: (selection: StoryMusicSelection | null) => void; onPendingChange?: (pending: boolean) => void; onDone?: () => void }
+type Props = { saved: StoryMusicSelection | null; disabled: boolean; active?: boolean; onChange: (selection: StoryMusicSelection | null) => void; onPendingChange?: (pending: boolean) => void; onDone?: () => void }
 const time = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
 const round = 'grid size-10 shrink-0 place-items-center rounded-full border-0 bg-muted text-foreground disabled:opacity-40'
 const primary = 'min-h-11 w-full rounded-full border-0 bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-50'
 
-export default function StoryMusicEditor({ disabled, active = true, onChange, onPendingChange, onDone }: Props) {
+export default function StoryMusicEditor({ saved, disabled, active = true, onChange, onPendingChange, onDone }: Props) {
   const trUi = useUiTranslation()
   const input = useRef<HTMLInputElement>(null)
   const audio = useRef<HTMLAudioElement>(null)
@@ -29,7 +29,6 @@ export default function StoryMusicEditor({ disabled, active = true, onChange, on
   const [start, setStart] = useState(0)
   const [duration, setDuration] = useState(15)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState<StoryMusicSelection | null>(null)
   const [wave, setWave] = useState<number[]>([])
   const segment = Math.min(duration, length)
   const offset = Math.min(start, Math.max(0, length - segment))
@@ -109,7 +108,7 @@ export default function StoryMusicEditor({ disabled, active = true, onChange, on
       const file = local ?? undefined
       if (request.signal.aborted) return
       const selection = { file, start: offset, duration: segment, title: track?.title ?? file?.name, artist: track?.artist, trackId: track?.id, streamUrl: track?.url, provider: track ? 'jamendo' as const : undefined, devOnly: track?.devOnly, license: track?.license, sourceUrl: track?.sourceUrl }
-      setSaved(selection); onChange(selection); onDone?.()
+      onChange(selection); back(); onDone?.()
     } catch (e) {
       if (!request.signal.aborted) setError(e instanceof Error ? e.message : 'Không tải được nhạc.')
     } finally { if (!request.signal.aborted) setSaving(false) }
@@ -123,7 +122,7 @@ export default function StoryMusicEditor({ disabled, active = true, onChange, on
     }} onError={() => { if (src) setError('Không phát được bài hát.') }} />
     {screen === 'list' ? <>
       <h2 className="m-0 text-center text-lg font-semibold">{trUi('feed.storyEditor.music')}</h2>
-      {saved && <div className="flex items-center gap-2 rounded-xl bg-muted p-2 text-sm"><Check size={18}/><span className="min-w-0 flex-1 truncate">{saved.title ?? saved.file?.name} · {saved.duration}s</span><button type="button" className={round} aria-label={trUi('feed.storyEditor.removeMusic')} onClick={() => { setSaved(null); onChange(null) }}><X size={18}/></button></div>}
+      {saved && <div className="flex items-center gap-2 rounded-xl bg-muted p-2 text-sm"><Check size={18}/><span className="min-w-0 flex-1 truncate">{saved.title ?? saved.file?.name} · {saved.duration}s</span><button type="button" className={round} aria-label={trUi('feed.storyEditor.removeMusic')} onClick={() => onChange(null)}><X size={18}/></button></div>}
       <form className="flex items-center gap-2 rounded-xl bg-muted px-3" onSubmit={event => { event.preventDefault(); void search(query) }}>
         <Search size={20}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder={trUi('feed.storyEditor.searchMusicPlaceholder')} className="min-h-11 min-w-0 flex-1 border-0 bg-transparent text-sm outline-none" aria-label={trUi('feed.storyEditor.searchMusic')}/><button type="submit" className={round} aria-label={trUi('feed.storyEditor.search')}><ChevronRight size={19}/></button>
       </form>

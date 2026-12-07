@@ -14,7 +14,7 @@ export default function StoryTextComposer({ busy, onBack, onPublish, initial, co
   onDiscard?: () => void
   onSaveDraft?: (input: TextStoryInput) => Promise<void>
   busy: boolean
-  onBack: () => void
+  onBack: (input: TextStoryInput) => void
   onPublish: (input: TextStoryInput) => Promise<boolean>
 }) {
   const trUi = useUiTranslation()
@@ -70,7 +70,7 @@ export default function StoryTextComposer({ busy, onBack, onPublish, initial, co
       <p className="m-0 text-sm text-muted-foreground">{trUi('feed.storyDurationHint')}</p>
       {publishFailed && <p role="alert" className="m-0 text-sm text-destructive">{trUi('feed.storyTextFailed')}</p>}
       <div className="flex flex-wrap justify-between gap-2">
-        <Button type="button" variant="secondary" aria-label={trUi("common.ui.backStoryType")} onClick={onBack} disabled={busy}><ArrowLeft size={17} aria-hidden="true" />{trUi("common.back")}</Button>
+        <Button type="button" variant="secondary" aria-label={trUi("common.ui.backStoryType")} onClick={() => onBack({ text, background })} disabled={busy}><ArrowLeft size={17} aria-hidden="true" />{trUi("common.back")}</Button>
         <Button type="submit" disabled={!canPublish}><Send size={17} aria-hidden="true" /> {busy ? trUi("feed.posting") : trUi("feed.publishStory")}</Button>
       </div>
       {confirmExit && onCancelExit && onDiscard && onSaveDraft && <StoryDraftExit onCancel={onCancelExit} onDiscard={onDiscard} onSave={() => onSaveDraft({ text, background })} />}
