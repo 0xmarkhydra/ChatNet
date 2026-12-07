@@ -109,12 +109,12 @@ export default function StoryHighlights({ request, username, owner = false, clas
         }}>
           <DialogTrigger asChild>
             <Button type="button" variant="secondary" className="mt-3 w-full min-h-10 rounded-lg font-semibold">
-              Chỉnh sửa tin nổi bật
+              {trUi('feed.storyEditor.editHighlights')}
             </Button>
           </DialogTrigger>
           <DialogContent>
             <DialogTitle>Quản lý Tin nổi bật</DialogTitle>
-            <DialogDescription>{managedItem?.title ?? 'Chọn tin nổi bật để chỉnh sửa.'}</DialogDescription>
+            <DialogDescription>{managedItem?.title ?? trUi('feed.storyEditor.selectHighlight')}</DialogDescription>
             {error && <p role="alert">{error}</p>}
             {!managedItem ? (
               <div className="grid max-h-[55vh] gap-2 overflow-y-auto">
@@ -124,7 +124,7 @@ export default function StoryHighlights({ request, username, owner = false, clas
               </div>
             ) : (
               <div className="grid gap-3">
-                <Button type="button" variant="ghost" disabled={busy} onClick={() => selectManagement(null)}>Quay lại danh sách</Button>
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => selectManagement(null)}>{trUi('feed.storyEditor.backToList')}</Button>
                 {edit ? <StoryHighlightEditor request={request} storyId={managedItem.id} initialTitle={managedItem.title} onSaved={() => {
                   setEdit(false)
                   refresh()

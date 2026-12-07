@@ -59,7 +59,7 @@ export default function StoryDraftOverlay({
       <div className="box-border px-4 pt-4 pb-5 sm:px-6 sm:pt-5 sm:pb-6">
         {storyDraft.kind === 'choose' ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-4" aria-label={trUi("common.ui.chooseStoryType")} role="group">
-            <button type="button" className="col-span-2 rounded-lg bg-muted p-3 text-sm" onClick={async () => { try { const saved = await loadStoryDraft(draftKey); if (saved) setStoryDraft(saved); else setSaveError('Không có bản nháp.') } catch { setSaveError('Không thể đọc bản nháp.') } }}>Tiếp tục bản nháp</button>
+            <button type="button" className="col-span-2 rounded-lg bg-muted p-3 text-sm" onClick={async () => { try { const saved = await loadStoryDraft(draftKey); if (saved) setStoryDraft(saved); else setSaveError('Không có bản nháp.') } catch { setSaveError('Không thể đọc bản nháp.') } }}>{trUi('feed.storyEditor.resumeDraft')}</button>
             <input ref={fileInput} hidden type="file" accept={STORY_MEDIA_ACCEPT} aria-label={trUi("common.ui.chooseStoryMedia")}
               onChange={event => {
                 const selected = event.currentTarget.files?.[0]
