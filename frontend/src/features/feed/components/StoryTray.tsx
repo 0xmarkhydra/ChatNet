@@ -1,11 +1,13 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import type { PendingStoryView, Story } from '../types'
 import { groupStories } from '../utils/storyGroups'
 import StoryPreview from './StoryPreview'
+import { preloadStoryAudio, startPreparedStoryAudio } from '../lib/storyAudioCache'
+import { useStoryAudioPreload } from '../hooks/useStoryAudioPreload'
 
 type Props = {
   username: string
@@ -37,9 +39,11 @@ function activate(event: MouseEvent<HTMLButtonElement>, action: () => void) {
 export default function StoryTray({ username, displayName, stories, seen, busy, pending, onRetry, onCancel, onCreate, onOpen }: Props) {
   const trUi = useUiTranslation()
 
-  const groups = groupStories(stories, seen, username)
+  const groups = useMemo(() => groupStories(stories, seen, username), [stories, seen, username])
   const hasFriendStories = groups.some(group => !group.own)
   const stripRef = useRef<HTMLDivElement>(null)
+  const openingStories = useMemo(() => groups.flatMap(group => group.stories.filter(story => story.id === group.openId)), [groups])
+  useStoryAudioPreload(openingStories, stripRef)
   const [edges, setEdges] = useState({ prev: false, next: false })
   const measure = useCallback(() => {
     const strip = stripRef.current
@@ -106,7 +110,12 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
         </button>
         )}
         {groups.map(group => (
-          <button data-slot="story-card" key={group.author} type="button" onClick={event => activate(event, () => onOpen(group.openId))}
+          <button data-slot="story-card" key={group.author} data-story-audio-id={group.openId} type="button" onPointerEnter={() => preloadStoryAudio(group.stories.find(story => story.id === group.openId)?.music, 'intent')}
+            onFocus={() => preloadStoryAudio(group.stories.find(story => story.id === group.openId)?.music, 'intent')}
+            onClick={event => activate(event, () => {
+              startPreparedStoryAudio(group.stories.find(story => story.id === group.openId)?.music)
+              onOpen(group.openId)
+            })}
             aria-label={group.own ? trUi("common.ui.viewYourStory") : trUi("common.ui.viewStoryNamed", { v1: String(group.displayName), v2: trUi(group.hasUnseen ? "feed.storyUnseenStatus" : "feed.storySeenStatus") })}
             className={cn('group focus-visible:outline-none relative h-[196px] w-[112px] app-desktop:h-[232px] app-desktop:w-[132px] flex-none snap-start cursor-pointer overflow-hidden rounded-xl border-0 bg-muted p-0 shadow-sm')}>
             <StoryPreview story={group.latest} className="transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none" />
