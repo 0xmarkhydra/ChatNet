@@ -27,8 +27,10 @@ export function createApiTransport(options: ApiTransportOptions) {
     const sessionId = session?.sessionId
     const method = (init.method || 'GET').toUpperCase()
     const write = method !== 'GET' && method !== 'HEAD'
-    // Compatibility: preserve the existing in-flight write key, NOT an idempotency guarantee.
-    const key = JSON.stringify([sessionId, path, init.method, init.body])
+    // Distinct keyed write intents must not share a response merely because their bodies match.
+    // In-flight coalescing alone is NOT an idempotency guarantee.
+    const idempotencyKey = write ? new Headers(init.headers).get('Idempotency-Key') : null
+    const key = JSON.stringify([sessionId, path, init.method, init.body, idempotencyKey])
     const existing = write && mutationRequests.get(key)
     if (existing) return (await existing).clone()
 

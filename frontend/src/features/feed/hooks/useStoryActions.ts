@@ -84,14 +84,14 @@ export function useStoryActions({
         body = { ...input, text: input.text.trim() };
       }
       if (!isCurrent()) return;
-      const result = await storyMutations.runOptimistic(`story:create:${sessionId}`, {
+      const result = await storyMutations.runFeedCreate(`story:create:${sessionId}`, {
         isCurrent,
         preview: () => {},
-        request: async () => {
+        request: async idempotencyKey => {
           await markStorySubmitted(saved, true);
           if (!isCurrent()) throw new Error('Session changed');
           requestStarted = true;
-          const response = await submitStory(apiFetch, body);
+          const response = await submitStory(apiFetch, body, idempotencyKey);
           const value = (await response.json().catch(() => null)) as (Story & { error?: string }) | null;
           if ([400, 403, 413, 415, 422, 429].includes(response.status)) {
             requestStarted = false;
@@ -103,7 +103,7 @@ export function useStoryActions({
           return value;
         },
         commit: () => {},
-        // No create-story idempotency contract: an uncertain ACK is not retried.
+        // An uncertain ACK is not retried; keep the saved draft for reconciliation.
         rollback: () => {},
       });
       await deleteStoryDraft(saved.storageKey).catch(() => undefined);

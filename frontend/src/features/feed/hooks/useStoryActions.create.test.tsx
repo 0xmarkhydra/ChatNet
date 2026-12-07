@@ -6,7 +6,7 @@ import { useStoryActions, type UseStoryActionsDeps } from './useStoryActions'
 import type { StoryDraft } from '../types'
 
 beforeEach(() => { vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true) })
-afterEach(() => { vi.unstubAllGlobals() })
+afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs() })
 
 const api = vi.hoisted(() => ({
   request: vi.fn(), save: vi.fn(), mark: vi.fn(), remove: vi.fn(), notice: vi.fn(),
@@ -20,6 +20,7 @@ vi.mock('../lib/storyDraftStorage', () => ({ saveStoryDraft: api.save, markStory
 
 it.each([201, 400, 503])('retains the editable snapshot until a confirmed create (%i)', async status => {
   vi.clearAllMocks()
+  vi.stubEnv('VITE_FEED_CREATE_IDEMPOTENCY', status === 503 ? '1' : '0')
   const input = { text: 'Story', background: 'berry' as const }
   const draft: StoryDraft = { kind: 'text', input }
   const saved = { ...draft, storageKey: '2:revision' }
@@ -52,5 +53,8 @@ it.each([201, 400, 503])('retains the editable snapshot until a confirmed create
       } else expect(deps.refreshStories).toHaveBeenCalledOnce()
     }
     expect(api.request).toHaveBeenCalledOnce()
+    const key = new Headers(api.request.mock.calls[0][1].headers).get('Idempotency-Key')
+    if (status === 503) expect(key).toMatch(/^[A-Za-z0-9_-]{22,100}$/)
+    else expect(key).toBeNull()
   } finally { await act(async () => root.unmount()) }
 })

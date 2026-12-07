@@ -1,6 +1,6 @@
 # Feed create idempotency — backend draft
 
-Status: **Go unit tests and PostgreSQL integration PASS; staging E2E/security review still pending**. Issue: #440.
+Status: **Go unit tests PASS on the backend draft; initial PostgreSQL integration PASS, but the updated contention tests require a fresh database run. Web opt-in integration is under test; staging E2E/security review still pending**. Issue: #440.
 
 ## Scope
 
@@ -24,10 +24,17 @@ Optional `Idempotency-Key` for `POST /api/posts`, `POST /api/posts/{id}/comments
 - Initial combined package run on a shared PostgreSQL database triggered a **test fixture deadlock** in `TestFeedBlockThreeAccountsIntegration`; running the two packages **sequentially** passes. Avoid running integration packages concurrently against the same disposable DB.
 - Full Go backend `go test -p 1 ./...`: **PASS** across Auth, Call, Chat, Feed, Translate and internal packages (no DB env).
 
+## Web integration (draft)
+
+- The Post, Comment and Story create hooks use the shared session mutation engine to generate a fresh UUID per submission, only with `VITE_FEED_CREATE_IDEMPOTENCY=1`.
+- Leave the flag unset on production until the Feed migration, backend integration tests and gateway deployment are verified. The default sends no new header. The engine does not automatically replay or persist these requests; uncertain responses retain the existing review/draft behavior.
+- The gateway and service CORS allowlist now includes `Idempotency-Key`. The API transport separates distinct keyed intents, including identical request bodies.
+- Exact same-key replay and durable recovery must retain the original serialized payload and account scope; these are subsequent work, not guaranteed by the opt-in first submission.
+
 ## Required tests & review before release
 
 - `go test ./cmd/feed/... ./internal/database/...`
-- Disposable PostgreSQL: `CHATNET_TEST_DATABASE_URL` with two concurrent same-key POSTs; assert one record and one persisted activity.
+- Disposable PostgreSQL: `CHATNET_TEST_DATABASE_URL` with eight concurrent same-key POSTs and a two-connection pool; assert one record and one persisted activity. The existing CI backend job now runs the Feed and database packages sequentially with its disposable database.
 - End-to-end tests for each of three handlers: lost ACK after commit, same-key repeat, changed payload 409, different authenticated account, malformed/repeated header, media upload, validation error, rate limit and rollback.
 - Verify authoritative Post/Story replay response shape, fresh signed URLs, deleted/expired content and compatibility with existing clients.
 - Account A → B → A, slow/mobile network; replays without automatic background queues.
@@ -38,6 +45,6 @@ Optional `Idempotency-Key` for `POST /api/posts`, `POST /api/posts/{id}/comments
 ## Known current limitations
 
 - Go tests now run using a portable user-scoped install; **not** installed on system PATH. Integration tests use only a disposable, non-production PostgreSQL container.
-- **No production/staging database has been touched.** No frontend idempotency keys are emitted.
-- No guarantee yet that older Post/Comment/Story create paths handle every duplicate/permission/media corner case correctly. The change remains a backend branch draft only.
+- **No production/staging database has been touched.** The Web opt-in remains disabled by default; no automatic retry is enabled.
+- No guarantee yet that older Post/Comment/Story create paths handle every duplicate/permission/media corner case correctly. The change remains a draft PR with an opt-in Web integration.
 - GitHub PR #441 is for an independent App Shell test correction.

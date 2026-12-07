@@ -50,6 +50,37 @@ describe('framework-independent API transport', () => {
     expect(requester).toHaveBeenCalledTimes(1)
   })
 
+  it('keeps distinct idempotency keys separate and coalesces only identical keyed writes', async () => {
+    const finish: Array<(response: Response) => void> = []
+    const requester = vi.fn(() => new Promise<Response>(resolve => { finish.push(resolve) }))
+    const { apiFetch, mutationRequests } = setup(requester)
+    const body = JSON.stringify({ content: 'same content' })
+    const first = apiFetch('/api/posts', { method: 'POST', body, headers: { 'Idempotency-Key': 'intent_aaaaaaaaaaaaaaaaaaaa' } })
+    const replay = apiFetch('/api/posts', { method: 'POST', body, headers: new Headers({ 'idempotency-key': 'intent_aaaaaaaaaaaaaaaaaaaa' }) })
+    const second = apiFetch('/api/posts', { method: 'POST', body, headers: { 'Idempotency-Key': 'intent_bbbbbbbbbbbbbbbbbbbb' } })
+    expect(requester).toHaveBeenCalledTimes(2)
+    finish[0](Response.json({ id: 1 }))
+    finish[1](Response.json({ id: 2 }))
+    expect(await (await first).json()).toEqual({ id: 1 })
+    expect(await (await replay).json()).toEqual({ id: 1 })
+    expect(await (await second).json()).toEqual({ id: 2 })
+    expect(mutationRequests.size).toBe(0)
+  })
+
+  it('does not hide a same-key changed-payload conflict or coalesce with an unkeyed write', async () => {
+    const requester = vi.fn(async (_path: string, init?: RequestInit) =>
+      Response.json({}, { status: init?.body === 'changed' ? 409 : 201 }))
+    const { apiFetch } = setup(requester)
+    const headers = { 'Idempotency-Key': 'intent_aaaaaaaaaaaaaaaaaaaa' }
+    const responses = await Promise.all([
+      apiFetch('/api/posts', { method: 'POST', body: 'original', headers }),
+      apiFetch('/api/posts', { method: 'POST', body: 'changed', headers }),
+      apiFetch('/api/posts', { method: 'POST', body: 'original' }),
+    ])
+    expect(requester).toHaveBeenCalledTimes(3)
+    expect(responses.map(response => response.status)).toEqual([201, 409, 201])
+  })
+
   it('invalidates cached GET after a successful write', async () => {
     let reads = 0
     const { apiFetch } = setup(async (_path, init) => {

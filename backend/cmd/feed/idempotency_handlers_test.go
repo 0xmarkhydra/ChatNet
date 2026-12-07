@@ -17,6 +17,53 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// Reject invalid credentials and keys before touching the database or storage.
+func TestFeedCreateIdempotencyHeaderGuard(t *testing.T) {
+	srv := &server{}
+	token, err := authx.Sign("test", 1, "guard", "Guard")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handlers := []struct {
+		path    string
+		handler http.HandlerFunc
+	}{
+		{"/api/posts", srv.create},
+		{"/api/posts/1/comments", srv.addComment},
+		{"/api/stories", srv.createStory},
+	}
+	cases := []struct {
+		name string
+		keys []string
+		auth bool
+		want int
+	}{
+		{"missing auth", []string{"valid_0123456789abcdef"}, false, http.StatusUnauthorized},
+		{"empty key", []string{""}, true, http.StatusBadRequest},
+		{"short key", []string{"short"}, true, http.StatusBadRequest},
+		{"repeated key", []string{"valid_0123456789abcdef", "valid_0123456789abcdef"}, true, http.StatusBadRequest},
+		{"combined keys", []string{"valid_0123456789abcdef,valid_9876543210abcdef"}, true, http.StatusBadRequest},
+	}
+	for _, endpoint := range handlers {
+		for _, tc := range cases {
+			t.Run(endpoint.path+"/"+tc.name, func(t *testing.T) {
+				req := httptest.NewRequest(http.MethodPost, endpoint.path, strings.NewReader(`{}`))
+				for _, key := range tc.keys {
+					req.Header.Add("Idempotency-Key", key)
+				}
+				if tc.auth {
+					req.Header.Set("Authorization", "Bearer "+token)
+				}
+				w := httptest.NewRecorder()
+				authx.Middleware("test", endpoint.handler).ServeHTTP(w, req)
+				if w.Code != tc.want {
+					t.Fatalf("status=%d want=%d body=%s", w.Code, tc.want, w.Body.String())
+				}
+			})
+		}
+	}
+}
+
 func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 	uri := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	if uri == "" {
@@ -24,7 +71,13 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	db, err := pgxpool.New(ctx, uri)
+	cfg, err := pgxpool.ParseConfig(uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Keep the pool small to exercise concurrent replay under contention.
+	cfg.MaxConns = 2
+	db, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,15 +173,16 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 			id   int64
 			body string
 		}
-		results := make(chan result, 2)
+		const callers = 8
+		results := make(chan result, callers)
 		start := make(chan struct{})
 		var wg sync.WaitGroup
-		for i := 0; i < 2; i++ {
+		for i := 0; i < callers; i++ {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
 				<-start
-				req := httptest.NewRequest(http.MethodPost, "/api/posts", strings.NewReader(payload))
+				req := httptest.NewRequest(http.MethodPost, "/api/posts", strings.NewReader(payload)).WithContext(ctx)
 				req.Header.Set("Authorization", "Bearer "+token)
 				req.Header.Set("Idempotency-Key", key)
 				res := httptest.NewRecorder()
@@ -234,5 +288,9 @@ func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
 		if count != 1 {
 			t.Fatalf("expected one notification despite replay, got %d", count)
 		}
+		if _, err := db.Exec(ctx, "DELETE FROM comments WHERE post_id=$1 AND user_id=$2", parentPostID, commenterID); err != nil {
+			t.Fatal(err)
+		}
+		sendComment(body, http.StatusGone)
 	})
 }

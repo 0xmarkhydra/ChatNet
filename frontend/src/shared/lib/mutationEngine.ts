@@ -45,7 +45,19 @@ export function createSessionMutationEngine(isCurrent: () => boolean = () => tru
     })
   }
 
-  return { runOptimistic, reconcile, isPending: (key: string) => coordinator.isPending(key) }
+  // Opt in only on a deployment with the verified Feed receipt migration.
+  // A key identifies this submission, not its content or the UI lock.
+  // This path sends exactly once and does not schedule or persist replay.
+  function runFeedCreate<T>(key: string, plan: Omit<OptimisticMutation<T>, 'request'> & {
+    request: (idempotencyKey: string | undefined) => Promise<T>
+  }): Promise<T> {
+    return runOptimistic(key, {
+      ...plan,
+      request: () => plan.request(import.meta.env.VITE_FEED_CREATE_IDEMPOTENCY === '1' ? crypto.randomUUID() : undefined),
+    })
+  }
+
+  return { runOptimistic, runFeedCreate, reconcile, isPending: (key: string) => coordinator.isPending(key) }
 }
 
 /**

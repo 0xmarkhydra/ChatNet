@@ -490,6 +490,11 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	if replay {
 		// Fetch current authoritative data rather than retaining post content
 		// in an indefinite receipt after the user deletes or edits a post.
+		// Release the transaction before acquiring another pool connection.
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
 		s.respondPost(w, r, existingPostID, claims.UserID, http.StatusCreated)
 		return
 	}
@@ -737,6 +742,10 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if replay {
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
 		s.respondExistingStory(w, r, claims.UserID, existingStoryID)
 		return
 	}
@@ -887,7 +896,7 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	_, replay, err := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	existingCommentID, replay, err := reserveFeedCreateReceipt(r.Context(), tx, receipt)
 	if err != nil {
 		writeFeedReceiptError(w, err)
 		return
@@ -895,6 +904,20 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 	if replay {
 		// GET-only authoritative representation; do not re-insert the
 		// comment or emit a second notification.
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		var existing int64
+		err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", existingCommentID, postID).Scan(&existing)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusGone, "original comment was deleted")
+			return
+		}
+		if err != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "cannot verify original comment")
+			return
+		}
 		s.respondPost(w, r, postID, claims.UserID, http.StatusCreated)
 		return
 	}
