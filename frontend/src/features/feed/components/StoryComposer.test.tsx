@@ -41,7 +41,7 @@ describe('Story media preview and publishing', () => {
       expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:story-preview')
       await act(async () => { const button = Array.from(host.querySelectorAll('button')).find(button => button.querySelector('.lucide-send')); expect(button?.disabled).toBe(false); button!.click() })
       expect(onPublish).toHaveBeenCalledTimes(1)
-      expect(onPublish).toHaveBeenCalledWith(file, undefined)
+      expect(onPublish).toHaveBeenCalledWith(file, undefined, expect.objectContaining({ music: null }))
       expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy()
       expect(host.querySelector('canvas')).not.toBeNull()
       await act(async () => { const button = host.querySelector<HTMLButtonElement>('header > button:last-child'); expect(button).not.toBeNull(); expect(button?.disabled).toBe(false); button!.click() })

@@ -4,12 +4,12 @@ import { ImagePlus } from 'lucide-react'
 import { ProfileOverlay } from '../../profile'
 import type { StoryDraft, TextStoryInput, MediaStoryInput } from '../types'
 import StoryComposer from './StoryComposer'
-import { saveStoryDraft, loadStoryDraft, deleteStoryDraft } from '../lib/storyDraftStorage'
+import { saveStoryDraft, loadStoryDraft, listStoryDraftKeys, deleteStoryDraft } from '../lib/storyDraftStorage'
 import StoryTextComposer from './StoryTextComposer'
 import { STORY_MEDIA_ACCEPT, storyMediaError } from '../utils/storyMedia'
 
 export type StoryDraftOverlayProps = {
-  createStory: (input: MediaStoryInput | TextStoryInput) => Promise<boolean>
+  createStory: (input: MediaStoryInput | TextStoryInput, draft: StoryDraft) => Promise<boolean>
   mediaUploading: 'chat' | 'feed' | 'story' | 'profile' | null
   setStoryDraft: (draft: StoryDraft | null) => void
   storyBusy: boolean
@@ -36,10 +36,21 @@ export default function StoryDraftOverlay({
   const pickFile = (file: File) => {
     const error = storyMediaError(file)
     setFileError(error ?? '')
-    if (!error) setStoryDraft({ kind: 'media', file })
+    if (!error) { setGeneration(value => value + 1); setStoryDraft({ kind: 'media', file, storageKey: storyDraft.storageKey }) }
   }
   const [confirmExit, setConfirmExit] = useState(false)
   const [saveError, setSaveError] = useState('')
+  const [keys, setKeys] = useState<string[]>([])
+  const [generation, setGeneration] = useState(0)
+  const resume = async (key: string) => {
+    const saved = await loadStoryDraft(key)
+    if (saved?.unconfirmed && !window.confirm(trUi('feed.storyUnconfirmedNotice'))) return
+    if (saved) { setSaveError(''); setStoryDraft({ ...saved, unconfirmed: false }) }
+  }
+  const discard = async () => {
+    if (storyDraft.storageKey) await deleteStoryDraft(storyDraft.storageKey)
+    setStoryDraft(null)
+  }
   const requestExit = () => {
     if (storyDraft.kind === 'choose') setStoryDraft(null)
     else setConfirmExit(true)
@@ -47,10 +58,10 @@ export default function StoryDraftOverlay({
   const busy = storyBusy || (storyDraft.kind === 'media' && Boolean(mediaUploading))
 
   if (storyDraft.kind === 'media') {
-    return <StoryComposer file={storyDraft.file} busy={busy}
-      onPublish={async (file, music) => { const ok = await createStory({ file, music }); if (ok) await deleteStoryDraft(draftKey); return ok }}
-      onBack={requestExit}
-      onClose={requestExit} onChangeFile={pickFile} fileError={fileError} confirmExit={confirmExit} onCancelExit={() => setConfirmExit(false)} onDiscard={() => setStoryDraft(null)} onSaveDraft={async draft => { await saveStoryDraft(draftKey, { ...storyDraft, editor: draft }); setStoryDraft(null) }} initialEditor={storyDraft.editor} />
+    return <><input ref={fileInput} hidden type="file" accept={STORY_MEDIA_ACCEPT} onChange={event => { const next = event.target.files?.[0]; event.target.value = ''; if (next) pickFile(next) }} /><StoryComposer key={generation} file={storyDraft.file} busy={busy}
+      onPublish={(file, music, editor) => createStory({ file, music }, { ...storyDraft, editor })}
+      onBack={() => fileInput.current?.click()}
+      onClose={requestExit} onChangeFile={pickFile} fileError={storyDraft.unconfirmed ? trUi('feed.storyUnconfirmedNotice') : fileError} confirmExit={confirmExit} onCancelExit={() => setConfirmExit(false)} onDiscard={discard} onSaveDraft={async draft => { await saveStoryDraft(draftKey, { ...storyDraft, editor: draft }); setStoryDraft(null) }} initialEditor={storyDraft.editor} /></>
   }
 
   return (
@@ -59,7 +70,8 @@ export default function StoryDraftOverlay({
       <div className="box-border px-4 pt-4 pb-5 sm:px-6 sm:pt-5 sm:pb-6">
         {storyDraft.kind === 'choose' ? (
           <div className="grid grid-cols-2 gap-3 sm:gap-4" aria-label={trUi("common.ui.chooseStoryType")} role="group">
-            <button type="button" className="col-span-2 rounded-lg bg-muted p-3 text-sm" onClick={async () => { try { const saved = await loadStoryDraft(draftKey); if (saved) setStoryDraft(saved); else setSaveError('Không có bản nháp.') } catch { setSaveError('Không thể đọc bản nháp.') } }}>{trUi('feed.storyEditor.resumeDraft')}</button>
+            <button type="button" className="col-span-2 rounded-lg bg-muted p-3 text-sm" onClick={async () => { try { const found = await listStoryDraftKeys(draftKey); setKeys(found); if (found.length === 1) await resume(found[0]); else if (!found.length) setSaveError('Không có bản nháp.') } catch { setSaveError('Không thể đọc bản nháp.') } }}>{trUi('feed.storyEditor.resumeDraft')}</button>
+            {keys.length > 1 && keys.map((key, index) => <button type="button" key={key} onClick={() => void resume(key).catch(() => setSaveError(trUi('feed.storyMediaFailed')))}>{index + 1} · {trUi('common.ui.storyPreview')}</button>)}
             <input ref={fileInput} hidden type="file" accept={STORY_MEDIA_ACCEPT} aria-label={trUi("common.ui.chooseStoryMedia")}
               onChange={event => {
                 const selected = event.currentTarget.files?.[0]
@@ -78,10 +90,16 @@ export default function StoryDraftOverlay({
             </button>
           </div>
         ) : (
-          <StoryTextComposer busy={busy} onBack={requestExit}
+          <StoryTextComposer busy={busy} onBack={async input => {
+              try {
+                if (input.text.trim() || storyDraft.storageKey) await saveStoryDraft(draftKey, { ...storyDraft, input })
+                setKeys([])
+                setStoryDraft({ kind: 'choose' })
+              } catch { setSaveError(trUi('feed.storyTextFailed')) }
+            }}
             initial={storyDraft.input} confirmExit={confirmExit} onCancelExit={() => setConfirmExit(false)}
-            onDiscard={() => setStoryDraft(null)} onSaveDraft={async input => { await saveStoryDraft(draftKey, { kind: 'text', input }); setStoryDraft(null) }}
-            onPublish={async input => { const ok = await createStory(input); if (ok) await deleteStoryDraft(draftKey); return ok }} />
+            onDiscard={discard} onSaveDraft={async input => { await saveStoryDraft(draftKey, { ...storyDraft, kind: 'text', input }); setStoryDraft(null) }}
+            onPublish={input => createStory(input, { ...storyDraft, input })} />
         )}
         {saveError && <p role="alert">{saveError}</p>}
         {fileError && storyDraft.kind !== 'text' && <p role="alert" className="mt-3 text-sm text-destructive">{fileError}</p>}

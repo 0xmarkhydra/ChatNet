@@ -12,7 +12,7 @@ export default function StoryDraftExit({ onSave, onDiscard, onCancel }: { onSave
       {error && <p role="alert" className="text-sm text-destructive">{trUi('feed.storyEditor.saveDraftError')}</p>}
       <div className="grid divide-y divide-border">
         <button type="button" disabled={saving} className="py-3 font-medium text-primary" onClick={async () => { setSaving(true); setError(false); try { await onSave() } catch { setError(true); setSaving(false) } }}>{trUi('feed.storyEditor.saveDraft')}</button>
-        <button type="button" disabled={saving} className="py-3 font-medium text-destructive" onClick={onDiscard}>{trUi('feed.storyEditor.discardDraft')}</button>
+        <button type="button" disabled={saving} className="py-3 font-medium text-destructive" onClick={async () => { setSaving(true); try { await onDiscard() } catch { setError(true); setSaving(false) } }}>{trUi('feed.storyEditor.discardDraft')}</button>
         <button type="button" disabled={saving} className="py-3" onClick={onCancel}>{trUi('feed.storyEditor.continueEditing')}</button>
       </div>
     </section>
