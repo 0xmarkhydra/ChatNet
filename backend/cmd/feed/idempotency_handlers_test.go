@@ -1,0 +1,238 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/database"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+func TestFeedCreateIdempotencyHandlersIntegration(t *testing.T) {
+	uri := os.Getenv("CHATNET_TEST_DATABASE_URL")
+	if uri == "" {
+		t.Skip("set CHATNET_TEST_DATABASE_URL to an isolated PostgreSQL database")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	db, err := pgxpool.New(ctx, uri)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := database.Migrate(ctx, db); err != nil {
+		t.Fatal(err)
+	}
+
+	name := fmt.Sprintf("feed_idempotency_handler_%d", time.Now().UnixNano())
+	var userID int64
+	if err := db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
+       VALUES($1,$2,'test',$2) RETURNING id`, name+"@example.invalid", name).Scan(&userID); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", userID)
+
+	token, err := authx.Sign("test", userID, name, name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &server{db: db}
+	create := func(handler http.HandlerFunc, path, key, body, postID string, want int) []byte {
+		t.Helper()
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+		r.Header.Set("Authorization", "Bearer "+token)
+		if key != "" {
+			r.Header.Set("Idempotency-Key", key)
+		}
+		if postID != "" {
+			r.SetPathValue("id", postID)
+		}
+		w := httptest.NewRecorder()
+		authx.Middleware("test", handler).ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("request %s %s: %d want %d: %s", path, key, w.Code, want, w.Body.String())
+		}
+		return w.Body.Bytes()
+	}
+	getID := func(raw []byte) int64 {
+		t.Helper()
+		var result struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal(raw, &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.ID <= 0 {
+			t.Fatalf("missing positive created id: %s", raw)
+		}
+		return result.ID
+	}
+	assertCount := func(table, where string, id int64, want int) {
+		t.Helper()
+		var got int
+		if err := db.QueryRow(ctx, fmt.Sprintf("SELECT COUNT(*) FROM %s WHERE %s=$1", table, where), id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Fatalf("%s count = %d, want %d", table, got, want)
+		}
+	}
+
+	t.Run("legacy clients without key preserve independent create behavior", func(t *testing.T) {
+		body := `{"content":"legacy no idempotency header","visibility":"private"}`
+		first := getID(create(srv.create, "/api/posts", "", body, "", http.StatusCreated))
+		second := getID(create(srv.create, "/api/posts", "", body, "", http.StatusCreated))
+		if first == second {
+			t.Fatal("legacy create unexpectedly deduplicated")
+		}
+		assertCount("posts", "id", first, 1)
+		assertCount("posts", "id", second, 1)
+	})
+
+	t.Run("post same key returns original post without duplicate", func(t *testing.T) {
+		const key = "create_post_0123456789abcdef"
+		body := `{"content":"idempotent test post","visibility":"private"}`
+		first := getID(create(srv.create, "/api/posts", key, body, "", http.StatusCreated))
+		second := getID(create(srv.create, "/api/posts", key, body, "", http.StatusCreated))
+		if first != second {
+			t.Fatalf("Post duplicated: %d != %d", first, second)
+		}
+		assertCount("posts", "id", first, 1)
+		create(srv.create, "/api/posts", key, `{"content":"different post","visibility":"private"}`, "", http.StatusConflict)
+		// Original result remains accessible and unchanged after key mismatch.
+		assertCount("posts", "id", first, 1)
+	})
+
+	t.Run("concurrent HTTP post retries create one resource", func(t *testing.T) {
+		const key = "concurrent_post_0123456789abcdef"
+		const payload = `{"content":"concurrent idempotent POST","visibility":"private"}`
+		type result struct {
+			code int
+			id   int64
+			body string
+		}
+		results := make(chan result, 2)
+		start := make(chan struct{})
+		var wg sync.WaitGroup
+		for i := 0; i < 2; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				<-start
+				req := httptest.NewRequest(http.MethodPost, "/api/posts", strings.NewReader(payload))
+				req.Header.Set("Authorization", "Bearer "+token)
+				req.Header.Set("Idempotency-Key", key)
+				res := httptest.NewRecorder()
+				authx.Middleware("test", http.HandlerFunc(srv.create)).ServeHTTP(res, req)
+				var created struct {
+					ID int64 `json:"id"`
+				}
+				_ = json.Unmarshal(res.Body.Bytes(), &created)
+				results <- result{code: res.Code, id: created.ID, body: res.Body.String()}
+			}()
+		}
+		close(start)
+		wg.Wait()
+		close(results)
+		var firstID int64
+		for got := range results {
+			if got.code != http.StatusCreated || got.id <= 0 {
+				t.Fatalf("concurrent create response: %d %s", got.code, got.body)
+			}
+			if firstID == 0 {
+				firstID = got.id
+			} else if firstID != got.id {
+				t.Fatalf("concurrent duplicate Post IDs: %d vs %d", firstID, got.id)
+			}
+		}
+		var count int
+		if err := db.QueryRow(ctx, "SELECT COUNT(*) FROM posts WHERE user_id=$1 AND content='concurrent idempotent POST'", userID).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 {
+			t.Fatalf("expected exactly one Post, found %d", count)
+		}
+	})
+
+	t.Run("story same key returns original story without duplicate", func(t *testing.T) {
+		const key = "create_story_0123456789abcdef"
+		body := `{"text":"Idempotent story","background":"berry"}`
+		first := getID(create(srv.createStory, "/api/stories", key, body, "", http.StatusCreated))
+		second := getID(create(srv.createStory, "/api/stories", key, body, "", http.StatusCreated))
+		if first != second {
+			t.Fatalf("Story duplicated: %d != %d", first, second)
+		}
+		assertCount("stories", "id", first, 1)
+		create(srv.createStory, "/api/stories", key, `{"text":"different story","background":"berry"}`, "", http.StatusConflict)
+		if _, err := db.Exec(ctx, "DELETE FROM stories WHERE id=$1", first); err != nil {
+			t.Fatal(err)
+		}
+		create(srv.createStory, "/api/stories", key, body, "", http.StatusGone)
+	})
+
+	t.Run("comment retry creates one row and no duplicate notification", func(t *testing.T) {
+		var parentPostID int64
+		if err := db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility) VALUES($1,'comment idempotency parent','public') RETURNING id", userID).Scan(&parentPostID); err != nil {
+			t.Fatal(err)
+		}
+		commenterName := fmt.Sprintf("feed_idempotency_commenter_%d", time.Now().UnixNano())
+		var commenterID int64
+		if err := db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name)
+			VALUES($1,$2,'test',$2) RETURNING id`, commenterName+"@example.invalid", commenterName).Scan(&commenterID); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", commenterID)
+		commenterToken, err := authx.Sign("test", commenterID, commenterName, commenterName)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := fmt.Sprintf("/api/posts/%d/comments", parentPostID)
+		const key = "create_comment_0123456789abcdef"
+		sendComment := func(body string, want int) {
+			t.Helper()
+			req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer "+commenterToken)
+			req.Header.Set("Idempotency-Key", key)
+			req.SetPathValue("id", fmt.Sprint(parentPostID))
+			res := httptest.NewRecorder()
+			authx.Middleware("test", http.HandlerFunc(srv.addComment)).ServeHTTP(res, req)
+			if res.Code != want {
+				t.Fatalf("comment status=%d want=%d body=%s", res.Code, want, res.Body.String())
+			}
+		}
+		body := `{"content":"Idempotent comment"}`
+		sendComment(body, http.StatusCreated)
+		sendComment(body, http.StatusCreated)
+		var count int
+		if err := db.QueryRow(ctx, "SELECT COUNT(*) FROM comments WHERE post_id=$1 AND content='Idempotent comment'", parentPostID).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 {
+			t.Fatalf("comment created %d times", count)
+		}
+		sendComment(`{"content":"Modified comment"}`, http.StatusConflict)
+		if err := db.QueryRow(ctx, "SELECT COUNT(*) FROM comments WHERE post_id=$1", parentPostID).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 {
+			t.Fatalf("comment count changed after key mismatch: %d", count)
+		}
+		if err := db.QueryRow(ctx, `SELECT COUNT(*) FROM activity_notifications
+			WHERE post_id=$1 AND user_id=$2 AND actor_id=$3 AND kind='comment'`,
+			parentPostID, userID, commenterID).Scan(&count); err != nil {
+			t.Fatal(err)
+		}
+		if count != 1 {
+			t.Fatalf("expected one notification despite replay, got %d", count)
+		}
+	})
+}
