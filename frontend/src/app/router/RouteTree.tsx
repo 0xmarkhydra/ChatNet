@@ -1,19 +1,24 @@
 import { usePostMediaRoute } from "../../features/feed/components/PostMediaRouteProvider";
+import { storyBackground, highlightFromPath, storyIdFromPath, StoryNavigationContext } from "../../features/feed/hooks/useStoryViewerRoute";
 import LegacyHomeRedirect from "./LegacyHomeRedirect";
 import NotFoundPage from "./NotFoundPage";
 import type { ReactNode } from "react";
 import PageRoute from "./PageRoute";
 import { ChatConversationPage, FeatureRouteLayout, SettingsSectionPage, VisitorProfilePage } from "./FeatureRoutePages";
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ROUTE, TAB_PATH } from "./routes";
 
 export function AppRouteTree({ children }: { children: ReactNode }) {
   const { background } = usePostMediaRoute();
   const location = useLocation();
+  const navigate = useNavigate();
+  const highlight = highlightFromPath(location.pathname);
+  const highlightProfile = highlight ? { ...location, pathname: `/users/${encodeURIComponent(highlight.username)}`, search: '', hash: '', state: null } : undefined;
   // Always supply a location: React Router otherwise adds/removes its location
   // context provider when an overlay opens/closes, remounting the route tree.
   return (
-    <Routes location={background ?? location}>
+    <StoryNavigationContext.Provider value={{ location, navigate }}>
+    <Routes location={background ?? storyBackground(location) ?? highlightProfile ?? location}>
       <Route path="/" element={<>{children}</>}>
         <Route index element={<LegacyHomeRedirect />} />
         <Route path={TAB_PATH.chat.slice(1)} element={<FeatureRouteLayout />}>
@@ -39,6 +44,7 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
         <Route path="feed/posts/:postId" element={<LegacyHomeRedirect />} />
         <Route path="feed/posts/:postId/comment/:commentId" element={<LegacyHomeRedirect />} />
         <Route path="feed/posts/:postId/media" element={<LegacyHomeRedirect />} />
+        <Route path="stories/:storyId" element={storyIdFromPath(location.pathname) !== null ? <PageRoute page="feed" /> : <NotFoundPage />} />
         <Route path="stories/create" element={<PageRoute page="feed" />} />
         <Route path="stories/create/media" element={<PageRoute page="feed" />} />
         <Route path="stories/create/text" element={<PageRoute page="feed" />} />
@@ -71,5 +77,6 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
+    </StoryNavigationContext.Provider>
   );
 }

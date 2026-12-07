@@ -1,4 +1,5 @@
 import { useCallback, useState, useRef, type Dispatch, type SetStateAction } from "react";
+import { useStoryViewerRoute } from "./useStoryViewerRoute";
 import { useLocation, useNavigate } from "react-router-dom";
 import { feedFilterFromSearch, feedFilterSearch, type FeedFilter } from "../utils/feedFilterRoute";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
@@ -38,7 +39,7 @@ export function useFeedUiState({
   const [searchHasScrolled, setSearchHasScrolled] = useState(false);
   const [activePostId, setActivePostId] = useState<number | null>(null);
   const [commentSortOrder, setCommentSortOrder] = useState<CommentSortOrder>('newest');
-  const [activeStoryId, setActiveStoryId] = useScopedState<number | null>(sessionId, null);
+  const { activeStoryId, setActiveStoryId } = useStoryViewerRoute();
   const [storyBusy, setStoryBusy] = useScopedState(sessionId, false);
   const [commentEditors, setCommentEditors] = useScopedState<Record<number, DiscussionDraft>>(sessionId, {});
   const [pendingPost, setPendingPost] = useScopedState<Post | null>(sessionId, null);

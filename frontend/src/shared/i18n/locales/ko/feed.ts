@@ -230,5 +230,7 @@ export default {
   "feed.storyEditor.startPosition": "시작 위치",
   "feed.storyEditor.storyDuration": "스토리 재생 시간",
   "feed.storyEditor.saving": "저장 중…",
+  "feed.storyEditor.unavailable": "이 스토리는 더 이상 볼 수 없습니다.",
+  "feed.storyEditor.loadError": "스토리를 불러오지 못했습니다. 다시 시도해 주세요.",
   "feed.storyEditor.addMusic": "스토리에 추가"
 } as const

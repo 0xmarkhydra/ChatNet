@@ -52,6 +52,7 @@ export function chatConversationIdFromPath(pathname: string): number | null {
 export function fallbackPathForRoute(pathname: string): string {
   const segment = pathname.split("/")[1];
   switch (segment) {
+    case "stories":
     case "feed": return TAB_PATH.feed;
     case "profile":
     case "users": return TAB_PATH.profile;

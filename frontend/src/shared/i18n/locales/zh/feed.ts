@@ -230,5 +230,7 @@ export default {
   "feed.storyEditor.startPosition": "开始位置",
   "feed.storyEditor.storyDuration": "限时动态时长",
   "feed.storyEditor.saving": "正在保存…",
+  "feed.storyEditor.unavailable": "此限时动态已不可用。",
+  "feed.storyEditor.loadError": "无法加载限时动态，请重试。",
   "feed.storyEditor.addMusic": "添加到限时动态"
 } as const
