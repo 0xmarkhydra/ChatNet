@@ -1,3 +1,4 @@
+import '../styles/feed-actions.css'
 import { useState, type ReactNode } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useUiTranslation } from '@/shared/i18n/locale'
@@ -68,7 +69,7 @@ export default function DetailCommentPage({ comments, id, sortOrder, renderComme
           {renderComment(item, 'reply')}
           {index < visible.length - 1 && <span aria-hidden="true" className="pointer-events-none absolute left-5 top-12 -bottom-3 border-l-2 border-border-subtle"/>}
         </div>)}
-        {branch.length > 1 && <button type="button" aria-expanded={all} onClick={() => setExpanded(current => { const next = new Set(current); if (next.has(root.id)) next.delete(root.id); else next.add(root.id); return next })} className="inline-flex w-fit items-center gap-2 border-0! bg-transparent! p-0! text-ui-label! text-muted-foreground!"><ChevronDown size={16}/>{t(all ? 'feed.hideReplies' : 'feed.showMoreReplies', { count: branch.length - 1 })}</button>}
+        {branch.length > 1 && <button type="button" aria-expanded={all} onClick={() => setExpanded(current => { const next = new Set(current); if (next.has(root.id)) next.delete(root.id); else next.add(root.id); return next })} className="detail-reply-expand inline-flex w-fit items-center gap-2"><ChevronDown size={16}/>{t(all ? 'feed.hideReplies' : 'feed.showMoreReplies', { count: branch.length - 1 })}</button>}
       </div>}
     </div>
   }
@@ -83,7 +84,7 @@ export default function DetailCommentPage({ comments, id, sortOrder, renderComme
       <div className="px-4 py-3" data-slot="focused-comment">{renderComment(focused, 'focused')}</div>
       {(hasReplies || likes > 0) && <div data-slot="comment-detail-controls" className={`flex items-center gap-2 border-t border-border-subtle px-4 py-3 ${hasReplies ? "border-b" : ""}`}>
         {hasReplies && controls?.sort}
-        {likes > 0 && controls && <button type="button" onClick={() => controls.openActivity(focused)} className="ml-auto inline-flex! w-auto! min-w-0! items-center gap-1 border-0! bg-transparent! p-0! text-sm! font-normal! text-muted-foreground! hover:underline">{t("feed.viewActivity")}<ChevronRight size={16} aria-hidden="true"/></button>}
+        {likes > 0 && controls && <button type="button" onClick={() => controls.openActivity(focused)} className="detail-activity-link ml-auto items-center gap-1 hover:underline">{t("feed.viewActivity")}<ChevronRight size={16} aria-hidden="true"/></button>}
       </div>}
       <div className="grid content-start divide-y divide-border-subtle app-mobile:flex-1" data-slot="comment-direct-replies">
         {direct.map(renderBranch)}

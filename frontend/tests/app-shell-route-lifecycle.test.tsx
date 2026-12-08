@@ -75,7 +75,8 @@ it("retains the same Header/Sidebar/session shell through feature routes and cal
     expect(container.querySelector('[data-testid="location"]')?.textContent).toBe(pathname);
     expect(container.querySelector(".modern-frame")?.getAttribute("data-route-page")).toBe(page);
     expect(container.querySelector('[data-testid="feature"]')?.textContent).toBe(page);
-    expect(container.querySelector('[data-testid="header"]')).toBe(header);
+    // Post detail owns its header; the shared header is intentionally absent there.
+    expect(container.querySelector('[data-testid="header"]')).toBe(pathname === "/feed/posts/42" ? null : header);
     expect(container.querySelector('[data-testid="sidebar"]')).toBe(sidebar);
     expect(container.querySelector('[data-testid="call-overlay"]')).toBe(callOverlay);
     expect(container.querySelector('[data-testid="persistent-draft"]')).toBe(draft);

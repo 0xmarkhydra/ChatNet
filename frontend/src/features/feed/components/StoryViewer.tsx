@@ -412,7 +412,7 @@ export default function StoryViewer(props: Props) {
   return (
     <div
       data-slot="story-viewer"
-      className={'fixed inset-0 z-350 overflow-hidden bg-[#191919] text-white transition-opacity duration-200 motion-reduce:transition-none ' + (closing ? 'opacity-0 pointer-events-none' : 'opacity-100')}
+      className={'fixed inset-0 z-350 overflow-hidden bg-story-viewer-backdrop text-white transition-opacity duration-200 motion-reduce:transition-none ' + (closing ? 'opacity-0 pointer-events-none' : 'opacity-100')}
       role="dialog"
       aria-modal="true"
       aria-label={'Khoảnh khắc của ' + authorLabel}

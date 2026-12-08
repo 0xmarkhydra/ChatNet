@@ -1,5 +1,5 @@
 /* Friendly, lightweight empty states shared by the responsive chat rail. */
-.modern-shell.app-layout .chat-rail-empty-state {
+.chat-rail-empty-state {
   flex: 0 0 auto;
   display: flex;
   flex-direction: column;
@@ -33,20 +33,20 @@
 .chat-rail-empty-state:hover .chat-rail-empty-buddy {
   animation: chat-empty-bob 1.6s ease-in-out 1;
 }
-.modern-shell.app-layout .chat-rail-empty-state > strong {
+.chat-rail-empty-state > strong {
   font-size: 16px;
   font-weight: 700;
   line-height: 1.4;
   color: var(--soco-text);
 }
-.modern-shell.app-layout .chat-rail-empty-state > p {
+.chat-rail-empty-state > p {
   font-size: 13px;
   line-height: 1.6;
   color: var(--soco-muted);
   max-width: 245px;
   margin: 0;
 }
-.modern-shell.app-layout .chat-rail-empty-state > .chat-rail-empty-action {
+.chat-rail-empty-state > .chat-rail-empty-action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -64,11 +64,11 @@
   background: var(--soco-soft-blue);
   cursor: pointer;
 }
-.modern-shell.app-layout .chat-rail-empty-state > .chat-rail-empty-action:hover {
-  background: #dcecff;
-  color: #286bac;
+.chat-rail-empty-state > .chat-rail-empty-action:hover {
+  background: var(--soco-soft-blue);
+  color: var(--soco-blue);
 }
-.modern-shell.app-layout .chat-rail-empty-state > .chat-rail-empty-action:focus-visible {
+.chat-rail-empty-state > .chat-rail-empty-action:focus-visible {
   outline: 2px solid var(--soco-blue);
   outline-offset: 2px;
 }

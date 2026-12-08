@@ -169,7 +169,8 @@ it('uses a single heart toggle, separate repost and share actions, and no reacti
     const legacy = { ...post, liked: true, myReaction: '👍' }
     render(legacy)
     expect(buttons[0].getAttribute('aria-pressed')).toBe('true')
-    expect(buttons[0].className).toContain('text-red-500!')
+    expect(buttons[0].classList.contains('post-thread-like')).toBe(true)
+    expect(buttons[0].querySelector('.lucide-heart')?.getAttribute('fill')).toBe('currentColor')
     act(() => buttons[0].click())
     expect(like).toHaveBeenLastCalledWith(legacy, '👍')
   } finally { act(() => root.unmount()); vi.unstubAllGlobals() }

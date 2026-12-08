@@ -21,7 +21,7 @@ export default function PostLocationTag({ post, className = '' }: { post: Post; 
               {tag.usesGps ? <LocateFixed size={16} strokeWidth={2.4} aria-hidden="true" /> : <MapPin size={16} strokeWidth={2.4} aria-hidden="true" />}
             </span>
             <span data-slot="location-name" className="min-w-0 flex-1 truncate text-xs font-medium leading-5 text-foreground">{label}</span>
-            <span aria-hidden="true" className={`shrink-0 text-[10px] font-medium leading-5 ${tag.usesGps ? 'text-danger' : 'text-primary'}`}>{t(tag.usesGps ? 'feed.gpsShort' : 'feed.checkInShort')}</span>
+            <span aria-hidden="true" className={`shrink-0 text-ui-micro font-medium leading-5 ${tag.usesGps ? 'text-danger' : 'text-primary'}`}>{t(tag.usesGps ? 'feed.gpsShort' : 'feed.checkInShort')}</span>
             <ChevronRight size={14} className="ml-auto shrink-0 text-muted-foreground" aria-hidden="true" />
           </a>
         )

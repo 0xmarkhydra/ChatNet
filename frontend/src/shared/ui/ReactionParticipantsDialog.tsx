@@ -170,7 +170,7 @@ export default function ReactionParticipantsDialog({
             <div className="reaction-users-person" key={`${user.userId}-${index}`}>
               <UserAvatar username={user.username} name={userLabel(user.displayName, user.username)} className="reaction-users-avatar" />
               <div className="reaction-users-person-name">
-                {onAuthorOpen ? <button type="button" className="flex! flex-col items-start border-0! bg-transparent! p-0! text-left" onClick={() => { onClose(); onAuthorOpen(user.username) }}><strong>{userLabel(user.displayName, user.username)}</strong><small>@{user.username}</small></button> : <><strong>{userLabel(user.displayName, user.username)}</strong><small>@{user.username}</small></>}
+                {onAuthorOpen ? <button type="button" className="reaction-users-author flex-col items-start text-left" onClick={() => { onClose(); onAuthorOpen(user.username) }}><strong>{userLabel(user.displayName, user.username)}</strong><small>@{user.username}</small></button> : <><strong>{userLabel(user.displayName, user.username)}</strong><small>@{user.username}</small></>}
               </div>
               <span className="reaction-users-emoji" title={messageReactionLabel(user.emoji, trUi)} aria-label={messageReactionLabel(user.emoji, trUi)}>
                 {user.emoji}

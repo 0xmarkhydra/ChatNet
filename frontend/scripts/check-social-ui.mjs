@@ -1201,7 +1201,9 @@ try {
     const assertChooserLayout = async (width, height) => {
       await page.setViewportSize({ width, height })
       const bounds = await composer.boundingBox()
-      const cards = await choice.getByRole('button').all()
+      // Saved-draft controls are not part of the two story type cards.
+      const cards = [choice.getByRole('button', { name: 'Tạo tin có ảnh hoặc video', exact: true }),
+        choice.getByRole('button', { name: 'Tạo tin dạng văn bản', exact: true })]
       const [left, right] = await Promise.all(cards.map(card => card.boundingBox()))
       assert(bounds && left && right, 'Story chooser must render both cards')
       const edge = bounds.x + bounds.width
@@ -1242,10 +1244,21 @@ try {
     await rejected
     await composer.waitFor({ state: 'hidden' })
     const failed = page.locator('[data-slot="story-tray"]').getByRole('alert')
+    await failed.waitFor()
+    assert(await failed.getAttribute('aria-label') === 'Chưa xác nhận Story', 'A 500 response is an uncertain submission')
+    assert(await failed.getByRole('button', { name: 'Thử lại' }).count() === 0, 'Uncertain Story submission must not expose blind retry')
+    await failed.getByRole('button', { name: 'Hủy', exact: true }).click()
+    await create.click()
+    page.once('dialog', dialog => dialog.accept())
+    await composer.getByRole('button', { name: 'Tiếp tục bản nháp' }).click()
+    await draft.waitFor()
+    assert(await draft.inputValue() === text, 'Uncertain submission must retain the editable draft')
+    assert(await preview.getAttribute('data-story-background') === 'teal', 'Restored draft retains palette')
     const published = page.waitForResponse(response => response.url().endsWith('/api/stories') &&
       response.request().method() === 'POST' && response.ok())
-    await failed.getByRole('button', { name: 'Thử lại' }).click()
+    await publish.click()
     await published
+    await composer.waitFor({ state: 'hidden' })
     await failed.waitFor({ state: 'hidden' })
     assert(lastStoryCreated?.text === text && lastStoryCreated?.background === 'teal'
       && !('attachment' in lastStoryCreated) && presignedUploads === 0, 'Text Story must be posted without media upload')
@@ -1274,15 +1287,23 @@ try {
     await composer.getByRole('button', { name: 'Tạo tin có ảnh hoặc video' }).click()
     await (await mediaPicker).setFiles({
       name: 'story-test.png', mimeType: 'image/png',
-      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWlMAAAAASUVORK5CYII=', 'base64'),
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGMUr9rCQApgIkn1qIZRDUNKAwAUdQFl1VM3GAAAAABJRU5ErkJggg==', 'base64'),
     })
-    await composer.locator('.smart-story-frame img').waitFor({ state: 'visible' })
+    const mediaComposer = page.getByRole('dialog', { name: 'Xem trước Story' })
+    await mediaComposer.locator('canvas[aria-label="Story canvas"]').waitFor({ state: 'visible' })
     assert(presignedUploads === 0, 'Media preview must not upload before publish')
-    const mediaPublished = page.waitForResponse(response => response.url().endsWith('/api/stories') &&
-      response.request().method() === 'POST' && response.ok())
-    await publish.click()
-    await mediaPublished
-    await composer.waitFor({ state: 'hidden' })
+    const mediaPublish = mediaComposer.getByRole('button', { name: 'Đăng Story', exact: true })
+    await mediaPublish.waitFor({ state: 'visible', timeout: 10000 }).catch(async error => {
+      throw new Error('Media editor controls: ' + JSON.stringify(await mediaComposer.locator('button').evaluateAll(buttons => buttons.map(button => ({text: button.textContent, label: button.getAttribute('aria-label'), disabled: button.disabled, rect: button.getBoundingClientRect().toJSON()})))), { cause: error })
+    })
+    await Promise.all([
+      page.waitForResponse(response => response.url().endsWith('/api/stories') &&
+        response.request().method() === 'POST' && response.ok()).catch(async error => {
+        throw new Error('Media publish failed; uploads=' + presignedUploads + '; UI: ' + (await page.locator('body').innerText()).slice(-2500), { cause: error })
+      }),
+      mediaPublish.click(),
+    ])
+    await mediaComposer.waitFor({ state: 'hidden' })
     assert(presignedUploads === 1 && lastStoryCreated?.attachment?.storageRef?.startsWith('story/1/'),
       'Media Story must publish using the unchanged attachment payload')
     await page.getByRole('button', { name: 'Xem tin của bạn', exact: true }).click()
@@ -2192,7 +2213,7 @@ try {
     const storyComposer = page.getByRole('dialog', { name: 'Tạo Story' })
     await storyComposer.getByLabel('Chọn ảnh hoặc video cho Story', { exact: true }).setInputFiles({
       name: 'story-test.png', mimeType: 'image/png',
-      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aWlMAAAAASUVORK5CYII=', 'base64'),
+      buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAGUlEQVR4nGMUr9rCQApgIkn1qIZRDUNKAwAUdQFl1VM3GAAAAABJRU5ErkJggg==', 'base64'),
     })
     await storyComposer.waitFor({ state: 'visible' })
     assert(await storyComposer.locator('.smart-story-frame img').isVisible() && !lastStoryCreated,

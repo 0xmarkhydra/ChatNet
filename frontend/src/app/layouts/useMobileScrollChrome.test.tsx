@@ -42,18 +42,14 @@ describe("mobile scroll chrome", () => {
       expect(shell.classList.contains("mobile-chrome-hidden")).toBe(false);
       scroll(150);
       expect(shell.classList.contains("mobile-chrome-hidden")).toBe(true);
-      expect(host.querySelector("header")!.classList.contains("-translate-y-full!")).toBe(true);
-      expect(host.querySelector("nav")!.classList.contains("translate-y-[calc(100%+var(--bottom-nav-offset,16px)+24px)]!")).toBe(true);
       expect(host.querySelector("header")!.inert).toBe(true);
       expect(host.querySelector("nav")!.inert).toBe(true);
-      expect(host.querySelector("header")!.classList.contains("transition-[translate,margin-bottom]!")).toBe(true);
+      expect(shell.classList.contains("mobile-chrome-motion")).toBe(true);
       scroll(800);
       scroll(795); // bounce at the bottom must not reveal the bars
       expect(shell.classList.contains("mobile-chrome-hidden")).toBe(true);
       act(() => scroller.dispatchEvent(new WheelEvent("wheel", { bubbles: true, deltaY: -20 })));
       expect(shell.classList.contains("mobile-chrome-hidden")).toBe(false);
-      expect(host.querySelector("header")!.classList.contains("-translate-y-full!")).toBe(false);
-      expect(host.querySelector("nav")!.classList.contains("translate-y-[calc(100%+var(--bottom-nav-offset,16px)+24px)]!")).toBe(false);
       expect(host.querySelector("header")!.inert).toBe(false);
       expect(host.querySelector("nav")!.inert).toBe(false);
     } finally {

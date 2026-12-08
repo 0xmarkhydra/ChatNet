@@ -1,3 +1,4 @@
+import '../styles/post-extras.css'
 import { useEffect, useState } from 'react'
 import { Hash, Plus, X } from 'lucide-react'
 import { useApi } from '../../../shared/context/ApiContext'

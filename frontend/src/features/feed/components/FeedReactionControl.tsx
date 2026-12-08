@@ -40,11 +40,11 @@ export default function FeedReactionControl<T extends ReactionPost>({
   const visibleLikes = Math.max(0, (post.likes ?? 0) + delta)
   const visibleCount = count === undefined ? undefined : Math.max(0, count + delta)
   const label = reactionLabel(selected || '👍', trUi)
-  const selectedColor = selected === '👍' ? 'text-primary! hover:bg-secondary!'
-    : selected === '❤️' ? 'text-reaction-like! hover:bg-reaction-like-hover!'
-    : selected === '😡' ? 'text-danger!'
-    : selected === '😢' ? 'text-info!'
-    : selected ? 'text-warning!' : ''
+  const selectedColor = selected === '👍' ? 'like'
+    : selected === '❤️' ? 'heart'
+    : selected === '😡' ? 'angry'
+    : selected === '😢' ? 'sad'
+    : selected ? 'other' : undefined
 
   function cancelHold() {
     if (holdTimer.current !== null) clearTimeout(holdTimer.current)
@@ -120,7 +120,8 @@ export default function FeedReactionControl<T extends ReactionPost>({
       }}
     >
       <button type="button"
-        className={`feed-post-like feed-like-button ${compact ? compactPostActionClassName : postActionClassName} ${selectedColor}`}
+        className={`feed-post-like feed-like-button ${compact ? compactPostActionClassName : postActionClassName}`}
+        data-reaction-tone={selectedColor}
         disabled={busy || pending}
         aria-label={selected ? trUi('common.ui.unlikePost') : trUi('common.ui.likePost')}
         aria-pressed={Boolean(selected)}
@@ -144,7 +145,7 @@ export default function FeedReactionControl<T extends ReactionPost>({
         }}
       >
         {selected === '❤️' ? <Heart size={20} fill="currentColor" aria-hidden="true" />
-          : selected && selected !== '👍' ? <span aria-hidden="true" data-reaction-glyph className="grid size-icon-lg shrink-0 place-items-center text-2xl! leading-none!">{selected}</span>
+          : selected && selected !== '👍' ? <span aria-hidden="true" data-reaction-glyph className="grid size-icon-lg shrink-0 place-items-center feed-reaction-selected-glyph">{selected}</span>
           : <ThumbsUp size={20} fill={selected === '👍' ? 'currentColor' : 'none'} aria-hidden="true" />}
         {(!compact || (visibleCount ?? 0) > 0) && <span>{compact ? formatPostActionCount(visibleCount ?? 0, locale) : selected === '👍' ? trUi('feed.liked') : label}</span>}
         {!compact && showCount && visibleLikes > 0 && <b>{visibleLikes}</b>}
@@ -154,11 +155,11 @@ export default function FeedReactionControl<T extends ReactionPost>({
           {reactionOptions.map(({ emoji }, index) => (
             <button type="button" key={emoji} aria-label={reactionLabel(emoji, trUi)} aria-pressed={selected === emoji}
               title={reactionLabel(emoji, trUi)}
-              className="grid! size-10! app-desktop:size-12! min-h-0! min-w-0! shrink-0 place-items-center rounded-full! border-0! bg-transparent! p-0! leading-none cursor-pointer group/reaction focus-visible:outline-2 focus-visible:outline-ring"
+              className="feed-reaction-option shrink-0 place-items-center leading-none cursor-pointer group/reaction focus-visible:outline-2 focus-visible:outline-ring"
               onClick={event => choose(emoji, event.currentTarget)}>
               <span aria-hidden="true" className={`grid place-items-center transition-[opacity,scale] duration-250 ease-out motion-reduce:transition-none ${visible ? 'scale-100 opacity-100' : 'scale-75 opacity-0'}`}
                 style={{ transitionDelay: visible ? `${index * 22}ms` : '0ms' }}>
-                <span data-reaction-glyph className={`grid size-8 app-desktop:size-10 place-items-center rounded-full leading-none transition-transform duration-200 ease-out motion-safe:group-hover/reaction:scale-125 motion-safe:group-active/reaction:scale-95 motion-reduce:transition-none text-[32px]! app-desktop:text-[40px]! ${emoji === '👍' ? 'bg-primary text-primary-foreground' : emoji === '❤️' ? 'bg-danger text-white' : ''}`}>
+                <span data-reaction-glyph className={`grid size-8 app-desktop:size-10 place-items-center rounded-full leading-none transition-transform duration-200 ease-out motion-safe:group-hover/reaction:scale-125 motion-safe:group-active/reaction:scale-95 motion-reduce:transition-none feed-reaction-option-glyph ${emoji === '👍' ? 'bg-primary text-primary-foreground' : emoji === '❤️' ? 'bg-danger text-white' : ''}`}>
                   {emoji === '👍' ? <ThumbsUp className="size-5 app-desktop:size-6" fill="currentColor" />
                     : emoji === '❤️' ? <Heart className="size-5 app-desktop:size-6" fill="currentColor" /> : emoji}
                 </span>

@@ -33,7 +33,7 @@
     flex-shrink: 0;
     /* Compact direct-chat dock must keep a clickable 55px avatar target.
        Only the group split uses the fixed full-width clipped row. */
-    width: calc(100% - 7px) !important;
+    width: var(--chat-rail-row-width, calc(100% - 7px)) !important;
     min-width: 0 !important;
   }
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout

@@ -180,14 +180,14 @@ export default function ConversationAvatarRail({
             <span className={desktop ? "desktop-conversation-rail-marker" : "conversation-avatar-rail-indicator"} aria-hidden="true" />
             <span className="conversation-rail-avatar-anchor">
               <ConversationAvatar conversation={conversation} className={desktop ? "desktop-conversation-rail-avatar" : "conversation-avatar conversation-avatar-rail-photo"} />
-              {hasUnread && <span className="conversation-rail-compact-unread left-auto! right-0!" aria-hidden="true">{conversation.unreadCount > 99 ? "99+" : unreadLabel}</span>}
+              {hasUnread && <span className="conversation-rail-compact-unread" aria-hidden="true">{conversation.unreadCount > 99 ? "99+" : unreadLabel}</span>}
             </span>
             {!expanded && (conversation.muted || category) && (
               <span className="conversation-rail-compact-status" aria-hidden="true">
                 <ConversationRailStatus category={category} muted={conversation.muted} />
               </span>
             )}
-            <span className={`${prefix}-meta${hasUnread ? " pr-14!" : ""}`} aria-hidden={!showDetails}>
+            <span className={`${prefix}-meta${hasUnread ? " rail-meta-unread" : ""}`} aria-hidden={!showDetails}>
               <span className={`${prefix}-meta-top`}>
                 <span className="conversation-rail-title-group">
                   <strong>{conversation.pinnedAt && <Pin className="conversation-rail-pin" size={12} aria-label={trUi("common.pinned")} />} {conversation.name}</strong>
@@ -201,7 +201,7 @@ export default function ConversationAvatarRail({
               </span>
             </span>
             {hasUnread && (
-              <span className={`${desktop ? "desktop-conversation-rail-unread" : "conversation-avatar-rail-count"} absolute! right-2! top-1/2! bottom-auto! -translate-y-1/2! whitespace-nowrap`} aria-hidden="true">
+              <span className={`${desktop ? "desktop-conversation-rail-unread" : "conversation-avatar-rail-count"} rail-expanded-unread whitespace-nowrap`} aria-hidden="true">
                 {unreadLabel}
               </span>
             )}
@@ -209,7 +209,7 @@ export default function ConversationAvatarRail({
           return desktop ? (
             <div key={conversation.id} className={`desktop-conversation-rail-row${conversation.hasTopics ? ' has-topics' : ''}`}>
               {entry}
-              <div className={`desktop-conversation-rail-time-actions${hasUnread ? " right-[calc(var(--conversation-time-inset)+36px)]!" : ""}`}>
+              <div className={`desktop-conversation-rail-time-actions${hasUnread ? " rail-time-unread" : ""}`}>
                 <time>{formatConversationTime(conversation.lastMessageAt, uiLocale)}</time>
                 <button type="button" className="desktop-conversation-rail-more-action"
                   aria-label={trUi("common.ui.conversationOptionsName", { v1: String(conversation.name) })} aria-haspopup="dialog"

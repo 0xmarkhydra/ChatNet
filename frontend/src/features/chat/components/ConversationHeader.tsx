@@ -7,6 +7,7 @@ import { CallHeaderActions } from "../../calls";
 import { createPortal } from "react-dom";
 import type { ChatSectionProps } from "./ChatSectionProps";
 import type { Dispatch, SetStateAction } from "react";
+import "../styles/conversation-header.css";
 
 type Props = Omit<Pick<ChatSectionProps, "activeConversation" | "changeAutoTranslate" | "changeTargetLanguage" | "conversationBlocked" | "conversationCategories" | "conversationDetailsOpen" | "effectiveAutoTranslate" | "effectiveTargetLanguage" | "groupSettingsOpen" | "languageSearch" | "openGroupSettings" | "openVisitor" | "setActiveConversationId" | "setConversationDetailsOpen" | "setGroupMemberViewOpen" | "setGroupSettingsOpen" | "setLanguageSearch" | "setMessageSearchOpen" | "setTranslationMenuOpen" | "t" | "translationMenuOpen" | "visibleLanguageOptions"> & { setChannelSidebarOpen: Dispatch<SetStateAction<boolean>> }, "activeConversation"> & { activeConversation: NonNullable<ChatSectionProps["activeConversation"]>;
   setMobileChannelSelected: Dispatch<SetStateAction<boolean>>;
@@ -137,7 +138,7 @@ export default function ConversationHeader({ activeConversation, changeAutoTrans
   }
 
  return (
-<header className="chat-head">
+<header className={activeConversation.type === 'group' ? 'chat-head' : 'chat-head direct-conversation-header'}>
                     <div className="room-info">
                       <button className="mobile-back" type="button"
                         aria-label={activeConversation.type === "group" && (activeConversation.hasTopics || selectedChannelId !== 0) ? trUi("common.ui.backChannels") : trUi("common.ui.backList")}

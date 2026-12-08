@@ -1643,3 +1643,18 @@
   visibility: visible;
   pointer-events: auto;
 }
+
+/* A reply's close button and timeline motion belong to their respective slots. */
+.social-chat-layout .composer-reply-preview > button.chat-reply-cancel {
+  display: flex;
+  width: 2rem;
+  height: 2rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.social-chat-layout .chat-message-scroll { scroll-behavior: auto; }
+.social-chat-layout .message.message-press-target { animation: none; }
+.social-chat-layout .chat-jump-latest { --chat-jump-latest-layer: 12; }

@@ -502,6 +502,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    margin-left: auto;
     gap: 4px;
     min-width: 0;
   }
@@ -636,4 +637,31 @@
   .modern-shell .chatnet-appbar .appbar-mobile-controls .mobile-search-expanded {
     animation: none;
   }
+}
+
+/* The shell owns responsive chrome state; legacy feature styles cannot override
+   a route's hidden controls or the scroll transition. */
+@media (max-width: 760px) {
+  main.app-layout[data-post-detail="true"] {
+    --bottom-nav-space: 0px;
+  }
+  main.app-layout[data-post-detail="true"] > :is(.chatnet-appbar, .bottom-navigation) { display: none; }
+  main.app-layout[data-post-detail="true"] > .modern-frame { padding-bottom: 0; }
+  main.app-layout.mobile-chrome-motion > :is(.chatnet-appbar, .bottom-navigation) {
+    transition-property: translate, margin-bottom;
+    transition-duration: 290ms;
+    transition-timing-function: cubic-bezier(0.215, 0.61, 0.355, 1);
+  }
+  main.app-layout.mobile-chrome-hidden > .chatnet-appbar {
+    translate: 0 -100%;
+    margin-bottom: calc(-1 * var(--mobile-header-height));
+    pointer-events: none;
+  }
+  main.app-layout.mobile-chrome-hidden > .bottom-navigation {
+    translate: 0 calc(100% + var(--bottom-nav-offset, 16px) + 24px);
+    pointer-events: none;
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  main.app-layout.mobile-chrome-motion > :is(.chatnet-appbar, .bottom-navigation) { transition-duration: 0s; }
 }

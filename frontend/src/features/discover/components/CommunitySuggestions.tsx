@@ -41,7 +41,7 @@ export default function CommunitySuggestions({ communities, items, joinedItems, 
       </div>
       <p className="text-sm text-muted-foreground" role="status">{trUi('discover.loadingCommunities')}</p>
     </>}
-    {communities.status === 'error' && <div className="explore-state border-destructive/30! bg-destructive/5!" role="alert">
+    {communities.status === 'error' && <div className="explore-state" role="alert">
       <p>{communities.error}</p><button type="button" onClick={communities.retry}>{trUi("common.retry")}</button>
     </div>}
     {communities.status === 'ready' && visibleItems.length === 0 && <div className="explore-state">

@@ -1,13 +1,9 @@
+@import './chat-rail-tokens.css';
+
 /* Desktop group: the avatar and channels share one moving boundary. */
-@property --desktop-chat-split {
-  syntax: '<length-percentage>';
-  inherits: true;
-  initial-value: 72px;
-}
 @media (min-width: 761px) {
   .modern-shell.app-layout .modern-messenger.social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open {
     --desktop-chat-workspace: calc(var(--avatar-rail-w) + var(--desktop-channels-w) + var(--chat-rail-gap, 12px));
-    --desktop-chat-split: var(--avatar-rail-w);
     grid-template-columns: minmax(0, var(--desktop-chat-workspace)) minmax(0, 1fr) !important;
     gap: var(--chat-rail-gap, 12px);
     transition: none;
@@ -15,13 +11,10 @@
     --split-ease: cubic-bezier(.22,1,.36,1);
     --split-travel: calc(var(--desktop-chat-workspace) - var(--avatar-rail-w));
   }
-  .modern-shell.app-layout .modern-messenger.social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open.avatar-rail-expanded {
-    --desktop-chat-split: var(--desktop-chat-workspace);
-  }
   .modern-shell.app-layout .modern-messenger.social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-priming="true"] {
     /* Do not animate the CSS @property initial value when the group component
        first appears. The next frame explicitly starts the real reveal. */
-    transition: none !important;
+    transition: none;
   }
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open > .desktop-conversation-rail {
     grid-column: 1;
@@ -33,7 +26,6 @@
     border-right: 0 !important;
     border-radius: 18px 0 0 18px !important;
     box-shadow: none !important;
-    transition: none !important;
     overflow: hidden !important;
   }
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open > .group-channel-sidebar {
@@ -62,7 +54,7 @@
     width: 100% !important;
     min-width: 0 !important;
   }
-  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open::after {
+  .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open::after {
     content: "";
     position: absolute;
     z-index: 42;
@@ -71,7 +63,7 @@
     left: calc(13px + var(--avatar-rail-w) - 1px);
     transform: translate3d(0,0,0);
     width: 1px;
-    background: #e4ebf6;
+    background: var(--chat-rail-seam);
     pointer-events: none;
   }
   /* Preserve content geometry; moving divider clips the outgoing and
@@ -108,34 +100,20 @@
     bottom: 10px !important;
     left: calc(10px + var(--avatar-rail-w)) !important;
   }
-  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open::after {
+  .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open::after {
     top: 10px;
     bottom: 10px;
     left: calc(10px + var(--avatar-rail-w) - 1px);
   }
 }
-/* Entering a group from an inactive rail starts with the avatar expanded.
-   This starting value does not affect clicks while the group stays mounted. */
-@media (min-width: 761px) and (prefers-reduced-motion: no-preference) {
-  @starting-style {
-    .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open:not(.avatar-rail-expanded) {
-      --desktop-chat-split: var(--desktop-chat-workspace);
-    }
-  }
-}
 /* Same in-place reciprocal split as PWA: the arrow only changes a DOM
    attribute, and React keeps the entire conversation/channel tree mounted. */
 @media (min-width: 761px) {
-  .modern-shell.app-layout .modern-messenger.social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="true"] {
-    /* Override the compact track immediately, even when the group layout is
-       mounted from a private chat (where no channel picker existed). */
-    --desktop-chat-split: var(--desktop-chat-workspace) !important;
-  }
-  .modern-shell.app-layout .social-chat-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="true"]
+  .social-chat-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="true"]
   > .desktop-conversation-rail .desktop-conversation-rail-expand-toggle svg {
     transform: rotate(180deg);
   }
-  .modern-shell.app-layout .social-chat-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="false"]
+  .social-chat-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="false"]
   > .desktop-conversation-rail .desktop-conversation-rail-expand-toggle svg {
     transform: rotate(0deg);
   }
@@ -161,12 +139,12 @@
     grid-row: 1 !important;
     /* The spanning grid containing block already excludes layout padding. */
     inset: 0 0 0 auto !important;
-    box-sizing: border-box !important;
+    box-sizing: border-box;
     width: 292px !important;
     min-width: 292px !important;
     max-width: 292px !important;
     height: auto !important;
-    z-index: 65 !important;
+    z-index: var(--chat-rail-details-layer);
     overflow-x: hidden !important;
     overflow-y: auto !important;
   }
@@ -175,13 +153,13 @@
 @media (min-width: 761px) {
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open > .desktop-conversation-rail { transition: clip-path var(--split-duration) var(--split-ease) !important; }
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open > .group-channel-sidebar { transition: transform var(--split-duration) var(--split-ease), clip-path var(--split-duration) var(--split-ease) !important; }
-  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open::after { transition: transform var(--split-duration) var(--split-ease); }
-  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="true"] { --split-duration: 220ms; }
+  .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open::after { transition: transform var(--split-duration) var(--split-ease); }
+  .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="true"] { --split-duration: 220ms; }
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="true"] > .desktop-conversation-rail { clip-path: inset(0 0 0 0 round 18px); }
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="true"] > .group-channel-sidebar { transform: translate3d(var(--split-travel),0,0) !important; clip-path: inset(0 100% 0 0); pointer-events: none !important; }
-  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="true"]::after { transform: translate3d(var(--split-travel),0,0); }
-  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-priming="true"] > :is(.desktop-conversation-rail,.group-channel-sidebar), .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-priming="true"]::after { transition: none !important; }
+  .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-expanded="true"]::after { transform: translate3d(var(--split-travel),0,0); }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-priming="true"] > :is(.desktop-conversation-rail,.group-channel-sidebar), .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open[data-split-priming="true"]::after { transition: none !important; }
 }
 @media (min-width: 761px) and (prefers-reduced-motion: reduce) {
-  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open > :is(.desktop-conversation-rail,.group-channel-sidebar), .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open::after { transition: none !important; }
+  .modern-shell.app-layout .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open > :is(.desktop-conversation-rail,.group-channel-sidebar), .social-chat-layout.avatar-rail-layout.group-channel-workspace.desktop-channel-panel-open::after { transition: none !important; }
 }
