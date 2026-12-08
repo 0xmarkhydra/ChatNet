@@ -52,6 +52,9 @@ let followingRequests = 0
 let savedRequests = 0
 let savedDelay = 0
 let lastFeedCreated = null
+let composerCreateAttempts = 0
+let composerCreateDelay = 0
+let composerRejectNextCreate = false
 let lastFeedEdited = null
 let mentionReadCalls = 0
 let incomingMention = { id: 401, postId: 88, author: 'minhanh', authorDisplayName: 'Minh Anh',
@@ -94,6 +97,11 @@ try {
     }
   }
   const page = await browser.newPage({ viewport: { width: 1586, height: 992 } })
+  if (process.argv.includes('--smart-composer-only')) {
+    await page.context().grantPermissions(['geolocation'], { origin })
+    await page.context().setGeolocation({ latitude: 21.03, longitude: 105.85, accuracy: 5 })
+    await page.route('https://api.bigdatacloud.net/data/reverse-geocode-client?**', route => route.fulfill({ json: { city: 'Hà Nội', countryName: 'Việt Nam' }, headers: cors }))
+  }
   const errors = []
   page.on('pageerror', err => errors.push(err.message))
   if (postPreviewOnly) page.on('console', message => {
@@ -106,7 +114,7 @@ try {
     })
   }
   await page.route('**/mock-upload**', route => route.fulfill({ status: 200, headers: cors, body: '' }))
-  await page.route(url => url.pathname.startsWith('/api/'), route => {
+  await page.route(url => url.pathname.startsWith('/api/'), async route => {
     const req = route.request(), path = new URL(req.url()).pathname
     const json = body => route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) })
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
@@ -178,7 +186,7 @@ try {
     if (path.endsWith('/members')) return json([{ id: 1, username: 'soco_user', displayName: 'Sovo Tester', role: 'owner', online: true }])
     if (path.endsWith('/group-settings')) return json({ requireApproval: false, adminCanInvite: true, adminCanApprove: true, adminCanEditInfo: true })
     if (/\/(invites|join-requests|admin-audit)$/.test(path)) return json([])
-    if (path === '/api/friends') return json(process.argv.includes('--smart-composer-only') ? [
+    if (path === '/api/friends') return json((process.argv.includes('--smart-composer-only') || process.argv.includes('--legacy-smart-composer-only')) ? [
       { id: 24, username: 'minhanh', displayName: 'Minh Anh', online: true, status: 'accepted', updatedAt: '2026-11-01T00:00:00Z' },
       { id: 25, username: 'anhthu', displayName: 'Anh Thư', online: false, status: 'accepted', updatedAt: '2026-11-01T00:00:00Z' },
     ] : [])
@@ -260,10 +268,17 @@ try {
       createdFeedPost = { ...createdFeedPost, ...lastFeedEdited, updatedAt: new Date().toISOString() }
       return json(createdFeedPost)
     }
+    if (path === '/api/feed/topics') return json([])
     if (path === '/api/posts') {
       const params = new URL(req.url()).searchParams
       if (req.method() === 'POST') {
         lastFeedCreated = req.postDataJSON()
+        composerCreateAttempts++
+        if (composerCreateDelay) await delay(composerCreateDelay)
+        if (composerRejectNextCreate) {
+          composerRejectNextCreate = false
+          return route.fulfill({ status: 422, contentType: 'application/json', headers: cors, body: JSON.stringify({ error: 'Không đăng được bài thử nghiệm' }) })
+        }
         createdFeedPost = { id: 101, author: 'soco_user', authorDisplayName: 'Sovo Tester',
           content: lastFeedCreated.content, likes: 0, liked: false, saved: false, comments: [],
           attachments: [], visibility: lastFeedCreated.visibility || 'public',
@@ -334,7 +349,7 @@ try {
       if (req.method() === 'PUT') storedPrivacy = { ...storedPrivacy, ...req.postDataJSON() }
       return json(storedPrivacy)
     }
-    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: commentsOnly || storyTextOnly ? 'vi' : 'auto' })
+    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: commentsOnly || storyTextOnly || process.argv.includes('--smart-composer-only') || process.argv.includes('--mobile-post-composer-only') ? 'vi' : 'auto' })
     if (path === '/api/i18n/bundle') return json({ locale: 'vi', version: 'mock', messages: {}, cache: 'hit' })
     if (path === '/api/users/nearby') return json({ users: [], expiresAt: new Date().toISOString() })
     return json({})
@@ -524,39 +539,172 @@ try {
     server.kill()
     process.exit(0)
   }
+  // The current Threads feed uses a different launcher and modal toolbar. Keep this
+  // focused browser check independent of legacy sidebar, post card and Story checks.
+  if (process.argv.includes('--smart-composer-only')) {
+    await page.goto(origin + '/feed', { waitUntil: 'domcontentloaded', timeout: 90000 })
+    const feed = page.locator('[data-slot="threads-feed"]')
+    const dialog = page.getByRole('dialog', { name: 'Tạo bài viết', exact: true })
+    await feed.getByRole('button', { name: 'Có gì mới?', exact: true }).click()
+    await dialog.waitFor({ state: 'visible' })
+    const caption = dialog.getByRole('textbox', { name: 'Nội dung bài viết' })
+    const submit = dialog.locator('.post-composer-submit')
+    const destination = dialog.getByRole('combobox', { name: 'Nơi đăng bài' })
+    assert(await submit.isDisabled(), 'Empty composer must not publish')
+    await caption.fill('Bản nháp kiểm thử Composer')
+    await destination.selectOption('topic')
+    assert(await submit.isDisabled(), 'Topic destination requires at least one topic')
+    const topic = dialog.getByRole('textbox', { name: 'Chủ đề', exact: true })
+    await topic.fill('Flutter')
+    await topic.press('Enter')
+    assert(await dialog.getByText('# Flutter', { exact: true }).isVisible(), 'Topic selection is visible')
+    await destination.selectOption('personal')
+    assert(await dialog.getByText('# Flutter', { exact: true }).count() === 0, 'Personal destination hides topics')
+    await destination.selectOption('topic')
+    assert(await dialog.getByText('# Flutter', { exact: true }).isVisible(), 'Switching destinations restores chosen topics')
+    await destination.selectOption('personal')
+    const audience = dialog.getByRole('button', { name: 'Ai có thể xem bài viết' })
+    await audience.press('ArrowDown')
+    const menu = dialog.getByRole('menu', { name: 'Ai có thể xem bài viết' })
+    await menu.getByRole('menuitemradio', { name: 'Công khai' }).press('ArrowDown')
+    assert(await menu.getByRole('menuitemradio', { name: 'Bạn bè' }).evaluate(node => node === document.activeElement),
+      'Audience picker supports keyboard navigation')
+    await menu.getByRole('menuitemradio', { name: 'Bạn bè' }).press('Escape')
+    assert(await dialog.isVisible() && await menu.count() === 0, 'Escape closes only the audience menu')
+    await dialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
+    const location = dialog.getByRole('textbox', { name: 'Địa điểm check-in' })
+    await location.fill('Hà Nội')
+    await dialog.getByRole('button', { name: 'Gắn thẻ bạn bè' }).click()
+    assert(await dialog.locator('.social-feed-checkin-field').count() === 0, 'Switching tool panels hides check-in')
+    await dialog.getByRole('searchbox', { name: 'Tìm bạn bè để gắn thẻ' }).fill('Minh')
+    await dialog.locator('.smart-tag-person').filter({ hasText: 'Minh Anh' }).click()
+    assert(await dialog.locator('.smart-tag-chip').count() === 1, 'Tagged friend appears as a chip')
+    await dialog.getByRole('button', { name: 'Cảm xúc', exact: true }).click()
+    await dialog.locator('.smart-feeling-options').getByRole('button', { name: 'vui vẻ', exact: true }).click()
+    assert(await dialog.locator('.smart-feeling-selected').count() === 1, 'Feeling is selected')
+    await dialog.getByRole('button', { name: 'Nền chữ' }).click()
+    await dialog.locator('.feed-background-palette button.bg-violet').click()
+    assert(await dialog.locator('.feed-background-palette button.bg-violet').getAttribute('aria-pressed') === 'true', 'Background selection is retained')
+    await dialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
+    assert(await location.inputValue() === 'Hà Nội', 'Location survives switching tools')
+    await caption.fill('x'.repeat(5000))
+    assert(await submit.isDisabled(), 'Metadata and text must respect the 5000-character limit')
+    await caption.fill('Bản nháp kiểm thử Composer')
+    const fileChooserPromise = page.waitForEvent('filechooser')
+    await dialog.getByRole('button', { name: 'Thêm ảnh hoặc video' }).click()
+    await (await fileChooserPromise).setFiles([])
+    assert(await dialog.isVisible() && await caption.inputValue() === 'Bản nháp kiểm thử Composer',
+      'Canceling media picker preserves draft')
+    // Public posts require a fresh GPS fix. Deny GPS before the first submit
+    // and verify that failure never reaches the create endpoint.
+    await page.context().clearPermissions()
+    await page.evaluate(() => {
+      const geo = navigator.geolocation
+      window.__composerTestGeo = {
+        watch: geo.watchPosition, current: geo.getCurrentPosition, clear: geo.clearWatch,
+      }
+      const reject = (_accept, onError) => {
+        queueMicrotask(() => onError({ code: 1, message: 'Mock geolocation denied' }))
+      }
+      geo.watchPosition = (accept, error) => { reject(accept, error); return 1 }
+      geo.getCurrentPosition = reject
+      geo.clearWatch = () => {}
+    })
+    await submit.click()
+    await dialog.locator('.profile-post-error').waitFor()
+    assert(composerCreateAttempts === 0 && await caption.inputValue() === 'Bản nháp kiểm thử Composer'
+      && await submit.isEnabled(), 'GPS denial preserves the draft and sends no create request')
+    await page.evaluate(() => {
+      const geo = navigator.geolocation
+      geo.watchPosition = window.__composerTestGeo.watch
+      geo.getCurrentPosition = window.__composerTestGeo.current
+      geo.clearWatch = window.__composerTestGeo.clear
+      delete window.__composerTestGeo
+    })
+    await page.context().grantPermissions(['geolocation'], { origin })
+    composerCreateDelay = 9500
+    composerRejectNextCreate = true
+    await submit.click()
+    try { await dialog.locator('.post-composer-submit[aria-busy="true"]').waitFor({ timeout: 12000 }) } catch (error) {
+      console.error('Submission diagnostics:', { attempts: composerCreateAttempts, errors, body: (await page.locator('body').innerText()).slice(-3500) })
+      throw error
+    }
+    assert(await submit.isDisabled() && await caption.isDisabled(), 'Pending submission locks submit and editor')
+    await dialog.locator('form').evaluate(form => form.requestSubmit())
+    await dialog.getByText('Đang chờ xác nhận. Bạn không cần bấm đăng lại.').waitFor({ timeout: 15000 })
+    await dialog.locator('.profile-post-error').waitFor({ timeout: 20000 })
+    assert(await dialog.isVisible() && await caption.inputValue() === 'Bản nháp kiểm thử Composer',
+      'Rejected submission keeps the draft and editor')
+    assert(composerCreateAttempts === 1 && await submit.isEnabled(), 'Exactly one POST while pending; retry is available after rejection')
+    assert(await dialog.getByText('Đang chờ xác nhận. Bạn không cần bấm đăng lại.').count() === 0,
+      'Long-wait fallback clears when request settles')
+    composerCreateDelay = 0
+    await submit.click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert(composerCreateAttempts === 2 && lastFeedCreated?.content?.includes('📍 Hà Nội')
+      && lastFeedCreated.content.includes('@minhanh') && lastFeedCreated.content.includes('vui vẻ')
+      && lastFeedCreated.content.endsWith('Bản nháp kiểm thử Composer')
+      && lastFeedCreated.background === 'violet' && lastFeedCreated.visibility === 'public',
+      'Explicit retry submits the same metadata once: ' + JSON.stringify(lastFeedCreated))
+    await feed.getByRole('button', { name: 'Có gì mới?', exact: true }).click()
+    await dialog.waitFor({ state: 'visible' })
+    assert(await caption.inputValue() === '' && await submit.isDisabled(), 'Successful publish resets the draft')
+    await dialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
+    console.log('Smart Composer PASS: destination, audience keyboard, metadata, limit, canceled media, pending, long wait, rejection, single retry and reset')
+    await browser.close()
+    server.kill()
+    process.exit(0)
+  }
   if (process.argv.includes('--mobile-post-composer-only')) {
     await page.goto(origin + '/feed', { waitUntil: 'domcontentloaded', timeout: 90000 })
-    const launcher = page.locator('.social-feed-launcher-prompt')
+    const launcher = page.locator('[data-slot="threads-feed"]')
+    const prompt = launcher.getByRole('button', { name: 'Có gì mới?', exact: true })
     const dialog = page.getByRole('dialog', { name: 'Tạo bài viết', exact: true })
-    for (const [width, height] of [[260, 480], [284, 642], [320, 568], [390, 844]]) {
+    for (const [width, height] of [[260, 480], [284, 642], [320, 568], [390, 844], [1586, 992]]) {
       await page.setViewportSize({ width, height })
-      await launcher.click()
-      const geometry = await dialog.evaluate(node => {
-        const body = node.querySelector('.profile-overlay-body')
-        const toolbar = node.querySelector('.smart-composer-actions')
-        const title = toolbar.querySelector('.smart-composer-actions-title')
-        const icons = [...toolbar.querySelectorAll('.smart-composer-action-icons > button')]
+      try { await prompt.click({ timeout: 12000 }) } catch (error) {
+        console.error('Composer route:', page.url(), (await page.locator('body').innerText()).slice(0, 2500))
+        throw error
+      }
+      await dialog.waitFor({ state: 'visible' })
+      const toolbar = dialog.getByRole('group', { name: 'Thêm vào bài viết' })
+      const more = toolbar.locator('.post-composer-more')
+      const media = toolbar.getByRole('button', { name: 'Thêm ảnh hoặc video' })
+      assert(await media.isVisible(), width + 'px: media action stays visible')
+      if (width < 640) {
+        assert(await more.isVisible() && await more.getAttribute('aria-expanded') === 'false',
+          width + 'px: secondary tools start collapsed')
+        await more.click()
+        assert(await more.getAttribute('aria-expanded') === 'true', width + 'px: secondary tools expand')
+      } else {
+        assert(await more.isHidden(), width + 'px: desktop exposes actions without More')
+      }
+      const geometry = await toolbar.evaluate(node => {
+        const modal = node.closest('dialog')
+        const body = modal.querySelector('.profile-overlay-body')
+        const actions = [...node.querySelectorAll('button:not(.post-composer-more)')]
           .map(button => button.getBoundingClientRect().toJSON())
-        return { viewport: innerWidth, box: node.getBoundingClientRect().toJSON(),
-          width: body.clientWidth, scrollWidth: body.scrollWidth, title: title.getBoundingClientRect().toJSON(),
-          lineHeight: parseFloat(getComputedStyle(title).lineHeight), icons }
+        return { viewport: innerWidth, box: modal.getBoundingClientRect().toJSON(),
+          width: body.clientWidth, scrollWidth: body.scrollWidth, actions }
       })
-      assert(geometry.box.left >= 0 && geometry.box.right <= geometry.viewport
-        && geometry.scrollWidth <= geometry.width + 1 && geometry.title.height <= geometry.lineHeight + 1
-        && geometry.icons.length === 5 && geometry.icons.every(icon => icon.width >= 43.5 && icon.height >= 43.5
-          && icon.left >= geometry.box.left && icon.right <= geometry.box.right
-          && icon.top >= geometry.title.bottom + 2
-          && (width < 284 || Math.abs(icon.top - geometry.icons[0].top) < 1)),
-      width + 'px: five reachable composer actions below an unwrapped title without horizontal scroll: ' + JSON.stringify(geometry))
+      assert(geometry.box.left >= -1 && geometry.box.right <= geometry.viewport + 1
+        && geometry.scrollWidth <= geometry.width + 1
+        && geometry.actions.length === 5 && geometry.actions.every(action => action.width >= 43.5 && action.height >= 43.5
+          && action.left >= geometry.box.left - 1 && action.right <= geometry.box.right + 1),
+      width + 'px: five reachable composer actions without horizontal overflow: ' + JSON.stringify(geometry))
       await dialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
       await dialog.getByRole('textbox', { name: 'Địa điểm check-in' }).waitFor()
       assert(await dialog.locator('.profile-overlay-body').evaluate(body => body.scrollWidth <= body.clientWidth + 1),
         width + 'px: the open check-in panel must not cause horizontal overflow')
+      const submit = dialog.locator('.post-composer-submit')
+      assert(await submit.isDisabled(), width + 'px: empty check-in prevents publishing')
       await dialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
       await dialog.waitFor({ state: 'hidden' })
     }
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
-    console.log('PASS: post composer layout and check-in at 260, 284, 320 and 390px')
+    console.log('PASS: responsive composer layout and check-in at 260, 284, 320, 390 and 1586px')
     await browser.close()
     server.kill()
     process.exit(0)
@@ -1733,7 +1881,7 @@ try {
     'Canceling the media file picker must leave the create-post dialog open with the existing draft')
   await createDialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
   await createDialog.waitFor({ state: 'detached' })
-  if (process.argv.includes('--smart-composer-only')) {
+  if (process.argv.includes('--legacy-smart-composer-only')) {
     const launcher = feed.locator('.social-feed-launcher')
     assert(await launcher.locator('.social-feed-launcher-publish').count() === 0,
       'Feed must not show a separate create-post button')

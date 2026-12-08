@@ -1,4 +1,9 @@
 export default {
+  "feed.composerSlow": "Đang chờ xác nhận. Bạn không cần bấm đăng lại.",
+  "feed.composerDraftHint": "Nội dung vẫn ở đây. Nếu kết nối bị ngắt, hãy kiểm tra bài viết trước khi gửi lại.",
+  "feed.composerEmptyHint": "Viết nội dung hoặc thêm ảnh để đăng.",
+  "feed.addTopicShort": "Thêm",
+  "feed.topicRequired": "Chọn ít nhất 1 chủ đề để đăng.",
   "feed.topicCreate": "Tạo chủ đề “{name}”",
   "feed.topicSelectionCount": "{count}/5 chủ đề",
   "feed.topicRemove": "Bỏ chủ đề {name}",
