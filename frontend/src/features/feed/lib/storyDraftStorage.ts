@@ -22,7 +22,7 @@ async function transact<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore
 
 export function saveStoryDraft(owner: string, draft: StoryDraft) {
   const storageKey = owner + ':' + crypto.randomUUID()
-  const saved = { ...draft, storageKey }
+  const saved = { ...draft, storageKey, draftUpdatedAt: new Date().toISOString() }
   return transact('readwrite', store => {
     if (draft.storageKey) store.delete(draft.storageKey)
     return store.put(saved, storageKey)
