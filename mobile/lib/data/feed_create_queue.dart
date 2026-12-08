@@ -37,6 +37,7 @@ class FeedCreateIntent {
     this.attempts = 0,
     this.nextAttemptAt = 0,
     this.requiresReview = false,
+    this.confirmedId,
   });
 
   final String key;
@@ -47,7 +48,12 @@ class FeedCreateIntent {
   final int nextAttemptAt;
   final bool requiresReview;
 
-  String get state => requiresReview
+  /// Server ACK identity only; never persist its response or signed URLs.
+  final int? confirmedId;
+
+  String get state => confirmedId != null
+      ? 'acknowledged'
+      : requiresReview
       ? 'review'
       : attempts == 0
       ? 'queued'
@@ -61,6 +67,7 @@ class FeedCreateIntent {
     'attempts': attempts,
     'nextAttemptAt': nextAttemptAt,
     'requiresReview': requiresReview,
+    if (confirmedId != null) 'confirmedId': confirmedId,
   };
 
   static FeedCreateIntent decode(dynamic value) {
@@ -79,7 +86,12 @@ class FeedCreateIntent {
         value['nextAttemptAt'] < 0 ||
         (value.containsKey('requiresReview') &&
             value['requiresReview'] is! bool) ||
-        (value['requiresReview'] == true && value['attempts'] == 0)) {
+        (value['requiresReview'] == true && value['attempts'] == 0) ||
+        (value.containsKey('confirmedId') &&
+            (value['confirmedId'] is! int ||
+                value['confirmedId'] <= 0 ||
+                value['attempts'] == 0 ||
+                value['requiresReview'] == true))) {
       throw const FeedQueueError('Invalid Feed journal record');
     }
     final body = value['body'] as String;
@@ -95,6 +107,7 @@ class FeedCreateIntent {
       attempts: value['attempts'],
       nextAttemptAt: value['nextAttemptAt'],
       requiresReview: value['requiresReview'] == true,
+      confirmedId: value['confirmedId'] as int?,
     );
   }
 }
@@ -183,7 +196,10 @@ class FeedCreateQueue {
       }
       return;
     }
-    if (row.attempts != 0 || row.nextAttemptAt != 0 || row.requiresReview) {
+    if (row.attempts != 0 ||
+        row.nextAttemptAt != 0 ||
+        row.requiresReview ||
+        row.confirmedId != null) {
       throw const FeedQueueError('New intent must be queued');
     }
     // Until recovery UX is implemented, fail closed for unresolved writes on
@@ -210,18 +226,32 @@ class FeedCreateQueue {
     Future<T> Function(FeedCreateIntent) send,
     bool Function(T) isConfirmed, {
     Future<void> Function(FeedCreateIntent, T)? reconcile,
+    int Function(T)? confirmationId,
+    Future<T> Function(FeedCreateIntent, int)? readConfirmed,
   }) async {
+    if ((confirmationId == null) != (readConfirmed == null) ||
+        (confirmationId != null && reconcile == null)) {
+      throw const FeedQueueError('Incomplete Feed reconciliation contract');
+    }
     _requireCurrent();
     final lock = '$storageKey:$key';
     if (!_sending.add(lock)) {
       throw const FeedQueueError('Feed submission already sending');
     }
     try {
-      final row = await _locked(() async {
+      var row = await _locked(() async {
         final rows = await _read();
         final original = rows.where((r) => r.key == key).firstOrNull;
         if (original == null) {
           throw const FeedQueueError('No pending Feed submission');
+        }
+        if (original.confirmedId != null) {
+          if (readConfirmed == null || reconcile == null) {
+            throw const FeedQueueError(
+              'Confirmed Feed submission requires reconciliation',
+            );
+          }
+          return original;
         }
         if (original.requiresReview ||
             original.attempts >= 8 ||
@@ -244,54 +274,95 @@ class FeedCreateQueue {
       });
       _requireCurrent();
       final T result;
-      try {
-        result = await send(row);
-      } on FeedQueueHttpFailure catch (error) {
-        _requireCurrent();
-        await _locked(() async {
-          final rows = await _read();
-          final latest = rows.where((r) => r.key == key).firstOrNull;
-          if (latest == null ||
-              latest.attempts != row.attempts ||
-              latest.body != row.body ||
-              latest.path != row.path) {
-            throw const FeedQueueError('Feed intent changed during submission');
-          }
-          final status = error.status;
-          if (row.attempts == 1 &&
-              const [400, 413, 415, 422].contains(status)) {
-            await _write(rows.where((r) => r.key != key).toList());
-            return;
-          }
-          final retryAt = error.retryAfterAt ?? 0;
-          final updated = FeedCreateIntent(
-            key: row.key,
-            path: row.path,
-            body: row.body,
-            createdAt: row.createdAt,
-            attempts: row.attempts,
-            nextAttemptAt: retryAt > row.nextAttemptAt
-                ? retryAt
-                : row.nextAttemptAt,
-            requiresReview: const [
-              400,
-              403,
-              404,
-              409,
-              410,
-              413,
-              415,
-              422,
-            ].contains(status),
-          );
-          await _write(rows.map((r) => r.key == key ? updated : r).toList());
-        });
-        rethrow;
+      final priorConfirmation = row.confirmedId;
+      if (priorConfirmation != null) {
+        // Once the acknowledgement is durable, never issue another POST.
+        result = await readConfirmed!(row, priorConfirmation);
+      } else {
+        try {
+          result = await send(row);
+        } on FeedQueueHttpFailure catch (error) {
+          _requireCurrent();
+          await _locked(() async {
+            final rows = await _read();
+            final latest = rows.where((r) => r.key == key).firstOrNull;
+            if (latest == null ||
+                latest.attempts != row.attempts ||
+                latest.body != row.body ||
+                latest.path != row.path) {
+              throw const FeedQueueError(
+                'Feed intent changed during submission',
+              );
+            }
+            final status = error.status;
+            if (row.attempts == 1 &&
+                const [400, 413, 415, 422].contains(status)) {
+              await _write(rows.where((r) => r.key != key).toList());
+              return;
+            }
+            final retryAt = error.retryAfterAt ?? 0;
+            final updated = FeedCreateIntent(
+              key: row.key,
+              path: row.path,
+              body: row.body,
+              createdAt: row.createdAt,
+              attempts: row.attempts,
+              nextAttemptAt: retryAt > row.nextAttemptAt
+                  ? retryAt
+                  : row.nextAttemptAt,
+              requiresReview: const [
+                400,
+                403,
+                404,
+                409,
+                410,
+                413,
+                415,
+                422,
+              ].contains(status),
+            );
+            await _write(rows.map((r) => r.key == key ? updated : r).toList());
+          });
+          rethrow;
+        }
       }
       _requireCurrent();
       if (!isConfirmed(result)) {
         throw const FeedQueueError('Feed result not confirmed');
       }
+      if (confirmationId != null) {
+        final id = confirmationId(result);
+        if (id <= 0 || (priorConfirmation != null && id != priorConfirmation)) {
+          throw const FeedQueueError('Feed confirmation identity mismatch');
+        }
+        if (priorConfirmation == null) {
+          final acknowledged = FeedCreateIntent(
+            key: row.key,
+            path: row.path,
+            body: row.body,
+            createdAt: row.createdAt,
+            attempts: row.attempts,
+            nextAttemptAt: row.nextAttemptAt,
+            confirmedId: id,
+          );
+          await _locked(() async {
+            final rows = await _read();
+            final current = rows.where((r) => r.key == key).firstOrNull;
+            if (current == null ||
+                current.path != row.path ||
+                current.body != row.body ||
+                current.attempts != row.attempts ||
+                current.confirmedId != null) {
+              throw const FeedQueueError('Feed intent changed before ACK');
+            }
+            await _write(
+              rows.map((r) => r.key == key ? acknowledged : r).toList(),
+            );
+          });
+          row = acknowledged;
+        }
+      }
+      _requireCurrent();
       await reconcile?.call(row, result);
       _requireCurrent();
       await _locked(() async {
@@ -300,7 +371,8 @@ class FeedCreateQueue {
         if (current == null ||
             current.path != row.path ||
             current.body != row.body ||
-            current.attempts != row.attempts) {
+            current.attempts != row.attempts ||
+            current.confirmedId != row.confirmedId) {
           throw const FeedQueueError('Feed intent changed during submission');
         }
         await _write(rows.where((r) => r.key != key).toList());

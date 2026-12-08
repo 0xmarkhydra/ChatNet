@@ -337,5 +337,129 @@ Future<void> main() async {
   stdout.writeln(
     'PASS: unsent discard, reconciliation failure, successful recovery, expiry',
   );
+  // The durable ACK path must never issue another create once confirmed.
+  final ackQueue = queue('server-a:7:session-ack');
+  await ackQueue.enqueue(fresh(key));
+  var posts = 0;
+  var reads = 0;
+  Future<int> create(FeedCreateIntent row) async {
+    posts++;
+    check(row.confirmedId == null, 'create before ACK only');
+    return 42;
+  }
+
+  Future<int> readAck(FeedCreateIntent row, int id) async {
+    reads++;
+    check(row.confirmedId == id && id == 42, 'read exact acknowledged ID');
+    return id;
+  }
+
+  await rejects(
+    () => ackQueue.submit<int>(
+      key,
+      create,
+      (n) => n > 0,
+      confirmationId: (n) => n,
+      readConfirmed: readAck,
+      reconcile: (row, _) async {
+        check(row.confirmedId == 42, 'ACK stored before callback');
+        check(
+          (await ackQueue.list()).single.state == 'acknowledged',
+          'durable ACK visible',
+        );
+        throw StateError('process interrupted during local reconciliation');
+      },
+    ),
+    'interrupted local commit',
+  );
+  final restored = queue('server-a:7:session-ack');
+  check((await restored.list()).single.confirmedId == 42, 'ACK restored');
+  await rejects(
+    () => restored.discardQueued(key),
+    'cannot discard confirmed resource',
+  );
+  await rejects(
+    () => restored.enqueue(fresh('intent_bbbbbbbbbbbbbbbbbbbb')),
+    'route remains locked until local sync',
+  );
+  await rejects(
+    () => restored.submit<int>(key, create, (n) => n > 0),
+    'legacy caller must not resend ACK',
+  );
+  time += feedQueueMaxAgeMs + 1;
+  await rejects(
+    () => restored.submit<int>(
+      key,
+      create,
+      (n) => n > 0,
+      confirmationId: (n) => n,
+      readConfirmed: (_, _) async => 43,
+      reconcile: (_, _) async =>
+          throw StateError('wrong resource must not reconcile'),
+    ),
+    'identity mismatch',
+  );
+  await rejects(
+    () => restored.submit<int>(
+      key,
+      create,
+      (n) => n > 0,
+      confirmationId: (n) => n,
+      readConfirmed: (_, _) async => throw const FakeHttpFailure(404),
+      reconcile: (_, _) async =>
+          throw StateError('missing resource must not reconcile'),
+    ),
+    'missing read retains ACK',
+  );
+  check(
+    (await restored.list()).single.confirmedId == 42 && posts == 1,
+    'no second POST',
+  );
+  await rejects(
+    () => restored.submit<int>(
+      key,
+      create,
+      (n) => n > 0,
+      confirmationId: (n) => n,
+      readConfirmed: readAck,
+      reconcile: (_, _) async {
+        current = false;
+      },
+    ),
+    'session changed during reconciliation',
+  );
+  current = true;
+  check(
+    (await restored.list()).single.confirmedId == 42,
+    'session guard retains ACK',
+  );
+  final synced = await restored.submit<int>(
+    key,
+    create,
+    (n) => n > 0,
+    confirmationId: (n) => n,
+    readConfirmed: readAck,
+    reconcile: (row, id) async {
+      check(row.confirmedId == id, 'same confirmation after restart');
+      await rejects(
+        () => restored.submit<int>(
+          key,
+          create,
+          (n) => n > 0,
+          confirmationId: (n) => n,
+          readConfirmed: readAck,
+          reconcile: (_, _) async {},
+        ),
+        'duplicate sync',
+      );
+    },
+  );
+  check(
+    synced == 42 && posts == 1 && reads == 2 && (await restored.list()).isEmpty,
+    'GET-only recovery then release',
+  );
+  stdout.writeln(
+    'PASS: durable ACK, restart, read-only synchronization, identity and session guards',
+  );
   stdout.writeln('ALL FEED QUEUE CHECKS PASSED');
 }
