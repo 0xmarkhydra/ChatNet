@@ -1,4 +1,9 @@
 export default {
+  "feed.composerSlow": "확인을 기다리는 중입니다. 다시 전송할 필요가 없습니다.",
+  "feed.composerDraftHint": "작성한 내용은 그대로 있습니다. 연결이 끊겼다면 다시 보내기 전에 게시물을 확인하세요.",
+  "feed.composerEmptyHint": "내용을 입력하거나 사진을 추가해 게시하세요.",
+  "feed.addTopicShort": "추가",
+  "feed.topicRequired": "게시하려면 주제를 하나 이상 선택하세요.",
   "feed.topicCreate": "“{name}” 주제 만들기",
   "feed.topicSelectionCount": "주제 {count}/5개",
   "feed.topicRemove": "{name} 주제 삭제",
