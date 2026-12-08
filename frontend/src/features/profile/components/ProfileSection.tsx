@@ -255,7 +255,7 @@ export default function ProfileSection({
   const coverLabel = profileMedia?.coverSet ? t("profile.changeCover") : t("profile.addCover");
   return (
       <div
-            className={`simple-view profile-view ${profileTimelineOpen ? "personal-timeline-view" : ""} ${mobileTimeline ? `${activeSettings ? "" : "bg-card!"} px-0! pt-0! font-[family-name:var(--soco-font-sans)] text-foreground` : ""} ${isProfileDesktop && desktopProfileSettings ? "settings-workspace-open" : ""}`}
+            className={`simple-view profile-view ${profileTimelineOpen ? "personal-timeline-view" : ""} ${mobileTimeline ? `${activeSettings ? "" : "profile-mobile-surface"} profile-mobile-timeline font-[family-name:var(--soco-font-sans)] text-foreground` : ""} ${isProfileDesktop && desktopProfileSettings ? "settings-workspace-open" : ""}`}
           >
             {isProfileDesktop && desktopProfileSettings && (
               <SettingsWorkspace
@@ -497,14 +497,14 @@ export default function ProfileSection({
               </button></>}
               note={<ProfileNote key={session.sessionId + ":profile-note"} username={name} displayName={displayName} owner request={apiFetch} />}
               avatar={<ProfileAvatarMenu username={name} displayName={displayName}
-                  avatarClassName={mobileTimeline ? "size-full rounded-full text-5xl font-bold [&>.presence-dot]:right-auto! [&>.presence-dot]:left-2!" : "profile-page-avatar"} cameraBadge={mobileTimeline} avatarSet={Boolean(profileMedia?.avatarSet)}
+                  avatarClassName={mobileTimeline ? "profile-own-mobile-avatar size-full rounded-full text-5xl font-bold" : "profile-page-avatar"} cameraBadge={mobileTimeline} avatarSet={Boolean(profileMedia?.avatarSet)}
                   avatarVersion={profileMedia?.updatedAt} editBusy={profileBusy !== null || mediaUploading === "profile"}
                   onChangeAvatar={openAvatarPicker} onViewStory={onViewStory} />}
               actions={mobileTimeline ? (
                 <>
-                  <Button size="lg" className="min-h-control-touch min-w-0 gap-ui-1 whitespace-normal rounded-ui-md! px-ui-2 text-[14px]! font-bold! text-white! bg-primary!" onClick={onCreateStory}>
+                  <Button size="lg" className="profile-mobile-hero-action profile-mobile-create min-h-control-touch min-w-0 gap-ui-1 whitespace-normal px-ui-2" onClick={onCreateStory}>
                     <Plus size={17} aria-hidden="true" />{trUi("feed.createStoryAlt")}</Button>
-                  <Button size="lg" variant="secondary" className="min-h-control-touch min-w-0 gap-ui-1 whitespace-normal rounded-ui-md! px-ui-2 text-[14px]! font-bold! text-foreground! bg-secondary!" onClick={() => openEdit(false)}>
+                  <Button size="lg" variant="secondary" className="profile-mobile-hero-action profile-mobile-edit min-h-control-touch min-w-0 gap-ui-1 whitespace-normal px-ui-2" onClick={() => openEdit(false)}>
                     <PencilLine size={17} aria-hidden="true" />{trUi("profile.editProfile")}</Button>
                 </>
               ) : !profileTimelineOpen && (
@@ -530,19 +530,19 @@ export default function ProfileSection({
             {mobileTimeline && (
               <div className="sticky top-[var(--cover-header-offset)] z-20 flex w-full shrink-0 flex-wrap gap-ui-2 bg-card px-ui-4 py-ui-2 box-border" style={{ "--cover-header-offset": COVER_HEADER_OFFSET } as CSSProperties} role="group" aria-label={trUi("profile.profileContent")}>
                 <Button size="lg" variant={timelineView === "all" ? "secondary" : "ghost"}
-                  className="min-h-control-touch rounded-full! text-[14px]! font-semibold! text-foreground! aria-pressed:bg-[#e2ecff]! aria-pressed:font-bold! aria-pressed:text-primary!"
+                  className="profile-mobile-tab min-h-control-touch"
                   aria-pressed={timelineView === "all"} onClick={() => setTimelineView("all")}>{trUi("discover.posts")}</Button>
                 {(["image", "video"] as const).map(kind => (
                   <Button key={kind} size="lg" variant={timelineView === kind ? "secondary" : "ghost"}
-                    className="min-h-control-touch rounded-full! text-[14px]! font-semibold! text-foreground! aria-pressed:bg-primary/10! aria-pressed:text-primary!"
+                    className="profile-mobile-tab profile-mobile-media-tab min-h-control-touch"
                     aria-pressed={timelineView === kind} onClick={() => setTimelineView(kind)}>{trUi(kind === "image" ? "common.photos" : "common.ui.video")}</Button>
                 ))}
-                <Button variant="ghost" size="icon" className="ml-auto size-control-touch rounded-full! text-muted-foreground!" aria-label={trUi("common.settings")} onClick={closeProfileTimeline}><Settings size={20} aria-hidden="true" /></Button>
+                <Button variant="ghost" size="icon" className="profile-mobile-settings ml-auto size-control-touch" aria-label={trUi("common.settings")} onClick={closeProfileTimeline}><Settings size={20} aria-hidden="true" /></Button>
               </div>
             )}
 
             {mediaSelected ? (
-              <section className="personal-timeline-content profile-mobile-media w-full! px-ui-4!" aria-label={trUi(timelineView === "image" ? "common.photos" : "common.ui.video")}>
+              <section className="personal-timeline-content profile-mobile-media" aria-label={trUi(timelineView === "image" ? "common.photos" : "common.ui.video")}>
                 {profilePostsError && <p role="alert">{profilePostsError}{" "}
                   <Button variant="outline" onClick={() => void loadProfilePosts(false, true)}>{trUi("common.retry")}</Button></p>}
                 <ProfileMediaGallery
@@ -556,7 +556,7 @@ export default function ProfileSection({
               </section>
             ) : profileTimelineOpen ? (
               <section
-                className={mobileTimeline ? "personal-timeline-content w-full! max-w-none! px-ui-4! pt-ui-3!" : "personal-timeline-content"}
+                className={mobileTimeline ? "personal-timeline-content profile-mobile-posts" : "personal-timeline-content"}
                 aria-label={trUi("common.ui.personalTimeline")}
               >
                 <div className={mobileTimeline ? "grid min-w-0 gap-ui-6 pb-ui-4" : "profile-page-aside"}>
@@ -568,7 +568,7 @@ export default function ProfileSection({
                   <StoryHighlights key={session.sessionId + ":" + name} request={apiFetch} username={name} className={mobileTimeline ? undefined : "profile-page-about"} owner mobileProfile={mobileTimeline} />
                 </div>
                 {mobileTimeline ? (
-                  <div className="-mx-4! w-[calc(100%+32px)]! max-w-none! min-w-0">
+                  <div className="profile-mobile-full-bleed min-w-0">
                   <PostComposerLauncher flushOnMobile username={name} displayName={displayName}
                     hasDraft={Boolean(postText.trim())}
                     onCreatePost={() => setProfileComposerOpen(true)} onCreateMediaPost={onCreateMediaPost}
@@ -628,7 +628,7 @@ export default function ProfileSection({
                   </div>
                 )}
 
-                <div className={mobileTimeline ? "feed zalo-feed -mx-4! w-[calc(100%+32px)]! border-t-8 border-solid border-background border-x-0 border-b-0" : "feed zalo-feed app-mobile:-mx-3! app-mobile:w-[calc(100%+24px)]!"}>
+                <div className={mobileTimeline ? "feed zalo-feed profile-mobile-full-bleed border-t-8 border-solid border-background border-x-0 border-b-0" : "feed zalo-feed profile-timeline-legacy-feed"}>
                   {pendingPost && (
                     <article
                       className="outgoing-preview mb-3.5 grid grid-cols-[42px_minmax(0,1fr)] gap-2.5 overflow-hidden rounded-ui-xl border border-border bg-card px-3 pt-3.5 pb-3 text-foreground shadow-[0_4px_22px_rgba(38,61,120,0.043)]"

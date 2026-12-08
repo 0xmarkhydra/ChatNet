@@ -1,1 +1,11 @@
-/* Story styles now live in styles/tailwind.css. Delete this file together with its last import (StoryHighlights.tsx). */
+/* Profile-hosted highlights own their heading and preview button resets. */
+h2.story-highlights-mobile-title {
+  font-size: var(--soco-type-section);
+  font-weight: 600;
+  color: var(--soco-text);
+}
+button.story-highlight-preview[data-story-audio-id] {
+  border: 0;
+  background-color: transparent;
+  padding: 0;
+}

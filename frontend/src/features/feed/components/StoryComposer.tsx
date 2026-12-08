@@ -342,10 +342,10 @@ export default function StoryComposer({ file, busy, onPublish, onBack, onClose, 
       </div>}
       {music && previewMusic.status === 'error' && <p role="status" className="m-0 text-xs text-white/80">{trUi('feed.storyEditor.previewMusicFailed')}</p>}
       {(error || fileError) && <p role="alert" className="m-0 text-sm text-red-400">{error || fileError}</p>}
-      <footer className="relative flex w-full shrink-0 items-center justify-center gap-2 pb-[env(safe-area-inset-bottom)]">
+      <div data-slot="story-editor-actions" className="relative flex w-full shrink-0 items-center justify-center gap-2 pb-[env(safe-area-inset-bottom)]">
         {rendering && <button type="button" className={icon + ' absolute -top-12 right-0'} aria-label={trUi('common.cancel')} onClick={() => controller.current?.abort()}><X size={20}/></button>}
         <Button type="button" size="lg" className="group h-11 w-full min-w-0 rounded-full px-3 motion-safe:transition-[transform,background-color,box-shadow] motion-safe:duration-200 motion-safe:ease-out motion-safe:hover:shadow-md motion-safe:active:scale-[0.98] focus-visible:ring-offset-black" disabled={locked || imagePending || musicPending || !!tool || !ready || (isVideo && !videoDuration)} aria-busy={locked} onClick={() => void publish()}>{locked ? <LoaderCircle size={18} className="motion-safe:animate-spin" aria-hidden="true"/> : <Send size={18} className="motion-safe:transition-transform motion-safe:duration-200 motion-safe:group-hover:translate-x-0.5 motion-safe:group-hover:-translate-y-0.5" aria-hidden="true"/>}{locked ? trUi('feed.posting') : trUi('feed.publishStory')}</Button>
-      </footer>
+      </div>
     </section>
     {confirmExit && onCancelExit && onDiscard && onSaveDraft && <StoryDraftExit onCancel={onCancelExit} onDiscard={onDiscard} onSave={() => onSaveDraft({ scene, music, videoMuted })} />}
   </dialog>

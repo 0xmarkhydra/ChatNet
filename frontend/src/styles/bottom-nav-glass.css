@@ -1,3 +1,13 @@
+/* The dock and interpretation shortcut share the same existing accent palette. */
+:root {
+  --dock-active-ink: rgb(67 56 202);
+  --dock-idle-ink: rgb(75 85 99);
+  --dock-focus-ring: rgb(79 70 229);
+  --dock-label-ink: white;
+  --dock-label-shadow: rgb(49 46 129 / 20%);
+  --dock-layer: 300;
+}
+
 .bottom-navigation .bottom-nav-avatar {
   width: 26px;
   height: 26px;
@@ -5,22 +15,22 @@
   box-shadow: none;
 }
 .bottom-navigation > button.active .bottom-nav-avatar {
-  box-shadow: 0 0 0 2px #4338ca;
+  box-shadow: 0 0 0 2px var(--dock-active-ink);
 }
 
 /* Mobile floating glass bottom navigation: icon-only, content scrolls behind it. */
 @media (max-width: 760px) {
-  .modern-shell.app-layout {
+  main.app-layout {
     --bottom-nav-height: 56px;
     --bottom-nav-offset: max(16px, env(safe-area-inset-bottom));
     --bottom-nav-space: calc(var(--bottom-nav-height) + var(--bottom-nav-offset) + 12px);
     position: relative;
   }
 
-  .modern-shell.app-layout > .bottom-navigation {
+  main.app-layout > .bottom-navigation {
     /* Keep the floating dock above full-height Chat/Contacts panes. */
     position: fixed;
-    z-index: 300;
+    z-index: var(--dock-layer);
     right: max(24px, env(safe-area-inset-right));
     bottom: var(--bottom-nav-offset);
     left: max(24px, env(safe-area-inset-left));
@@ -39,110 +49,110 @@
     backdrop-filter: blur(12px) saturate(135%);
   }
 
-  .modern-shell.app-layout > .bottom-navigation > button {
+  main.app-layout > .bottom-navigation > button {
     min-height: 46px;
     padding-block: 0;
     border-radius: 23px;
-    color: #4b5563;
+    color: var(--dock-idle-ink);
     -webkit-tap-highlight-color: transparent;
     transition: transform .12s ease-out;
   }
-  .modern-shell.app-layout > .bottom-navigation > button:active {
+  main.app-layout > .bottom-navigation > button:active {
     transform: scale(.97);
   }
-  .modern-shell.app-layout > .bottom-navigation > button.active {
-    color: #4338ca;
+  main.app-layout > .bottom-navigation > button.active {
+    color: var(--dock-active-ink);
   }
-  .modern-shell.app-layout > .bottom-navigation > button:focus-visible {
-    outline: 2px solid #4f46e5;
+  main.app-layout > .bottom-navigation > button:focus-visible {
+    outline: 2px solid var(--dock-focus-ring);
     outline-offset: -2px;
   }
 
-  .modern-shell.app-layout > .bottom-navigation .nav-label {
+  main.app-layout > .bottom-navigation .nav-label {
     display: none;
   }
-  .modern-shell.app-layout > .bottom-navigation .nav-icon {
+  main.app-layout > .bottom-navigation .nav-icon {
     height: 28px;
     min-height: 28px;
     transition: transform .22s cubic-bezier(.215,.61,.355,1), color .18s ease;
   }
-  .modern-shell.app-layout > .bottom-navigation .nav-icon svg {
+  main.app-layout > .bottom-navigation .nav-icon svg {
     width: 22px;
     height: 22px;
     stroke-width: 1.7;
   }
-  .modern-shell.app-layout > .bottom-navigation > button.active .nav-icon svg {
+  main.app-layout > .bottom-navigation > button.active .nav-icon svg {
     stroke-width: 1.9;
   }
-  .modern-shell.app-layout > .bottom-navigation > button.active .nav-icon {
+  main.app-layout > .bottom-navigation > button.active .nav-icon {
     transform: scale(1.04);
   }
-  .modern-shell.app-layout > .bottom-navigation .nav-icon b {
+  main.app-layout > .bottom-navigation .nav-icon b {
     top: -2px;
     right: -6px;
     border: 2px solid rgba(255, 255, 255, .9);
     box-sizing: content-box;
   }
 
-  .modern-shell.app-layout > .bottom-navigation .nav-liquid-pill {
+  main.app-layout > .bottom-navigation .nav-liquid-pill {
     border: 0;
     border-radius: 23px;
     background: rgba(79, 70, 229, .16);
     box-shadow: none;
   }
-  .modern-shell.app-layout > .bottom-navigation .nav-liquid-pill::after {
+  main.app-layout > .bottom-navigation .nav-liquid-pill::after {
     background: none;
   }
 
   /* The nav floats over the page, so every routed page reserves its space. */
-  .modern-shell.app-layout:not(.conversation-open) > .modern-frame {
+  main.app-layout:not(.conversation-open) > .modern-frame {
     box-sizing: border-box;
     padding-bottom: var(--bottom-nav-space);
   }
   /* Full-height routed screens scroll behind the floating nav, rather than
      reserving a white footer band outside the scroll surface. */
-  .modern-shell.app-layout:not(.conversation-open) > .modern-frame[data-route-page="chat"],
-  .modern-shell.app-layout:not(.conversation-open) > .modern-frame[data-route-page="contacts"],
-  .modern-shell.app-layout:not(.conversation-open) > .modern-frame[data-route-page="feed"],
-  .modern-shell.app-layout:not(.conversation-open) > .modern-frame[data-route-page="profile"],
-  .modern-shell.app-layout:not(.conversation-open) > .modern-frame[data-route-page="discover"] {
+  main.app-layout:not(.conversation-open) > .modern-frame[data-route-page="chat"],
+  main.app-layout:not(.conversation-open) > .modern-frame[data-route-page="contacts"],
+  main.app-layout:not(.conversation-open) > .modern-frame[data-route-page="feed"],
+  main.app-layout:not(.conversation-open) > .modern-frame[data-route-page="profile"],
+  main.app-layout:not(.conversation-open) > .modern-frame[data-route-page="discover"] {
     padding-bottom: 0;
   }
 
   /* Profile has additional legacy 88-90px bottom padding inside its own
      scroll container. Remove that blank strip as well, without changing
      the floating footer or desktop layouts. */
-  .modern-shell.app-layout > .modern-frame[data-route-page="profile"] .profile-page,
-  .modern-shell.app-layout > .modern-frame[data-route-page="profile"] .simple-view.profile-view,
-  .modern-shell.app-layout > .modern-frame[data-route-page="profile"] .simple-view.personal-timeline-view {
+  main.app-layout > .modern-frame[data-route-page="profile"] .profile-page,
+  main.app-layout > .modern-frame[data-route-page="profile"] .simple-view.profile-view,
+  main.app-layout > .modern-frame[data-route-page="profile"] .simple-view.personal-timeline-view {
     padding-bottom: 0;
     scroll-padding-bottom: var(--bottom-nav-space);
   }
-  .modern-shell.app-layout .feed-view.zalo-feed-view.social-feed {
+  main.app-layout .feed-view.zalo-feed-view.social-feed {
     scroll-padding-bottom: var(--bottom-nav-space);
   }
-  .modern-shell.app-layout .feed-view.zalo-feed-view.social-feed > :last-child {
+  main.app-layout .feed-view.zalo-feed-view.social-feed > :last-child {
     margin-bottom: var(--bottom-nav-space);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .modern-shell.app-layout > .bottom-navigation,
-  .modern-shell.app-layout > header {
+  main.app-layout > .bottom-navigation,
+  main.app-layout > header {
     transition: none;
   }
-  .modern-shell.app-layout > .bottom-navigation > button,
-  .modern-shell.app-layout > .bottom-navigation .nav-icon {
+  main.app-layout > .bottom-navigation > button,
+  main.app-layout > .bottom-navigation .nav-icon {
     transition: none;
     transform: none;
   }
 }
 
 /* Interpretation fullscreen is a body portal, above the app's floating dock. */
-body.interpretation-fullscreen-active .modern-shell.app-layout > .bottom-navigation,
-body.interpretation-fullscreen-active .modern-shell.app-layout > .app-sidebar,
+body.interpretation-fullscreen-active main.app-layout > .bottom-navigation,
+body.interpretation-fullscreen-active main.app-layout > .app-sidebar,
 body.interpretation-fullscreen-active [data-testid="global-interpretation-shortcut"] {
-  display: none !important;
+  display: none;
 }
 .interpretation-fullscreen {
   box-sizing: border-box;
@@ -164,12 +174,12 @@ body.interpretation-fullscreen-active [data-testid="global-interpretation-shortc
   white-space: nowrap;
   border-radius: 999px;
   padding: 9px 15px;
-  background: #4338ca;
-  color: #fff;
+  background: var(--dock-active-ink);
+  color: var(--dock-label-ink);
   font-size: 13px;
   font-weight: 600;
   line-height: 1.3;
-  box-shadow: 0 4px 16px #312e8133;
+  box-shadow: 0 4px 16px var(--dock-label-shadow);
   transition: opacity .16s ease, transform .16s ease, visibility .16s;
 }
 .interpretation-shortcut-label::after {

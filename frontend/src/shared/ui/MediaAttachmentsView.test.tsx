@@ -69,3 +69,24 @@ it('opens post videos without native controls and preserves the element across r
   expect(host.querySelector('video')?.preload).toBe('none')
   await act(async () => root.unmount())
 })
+
+it('keeps removable attachment controls in the same carousel slot for one or multiple images', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const onRemove = vi.fn()
+  const items = [
+    { storageRef: 'one', name: 'one.png', sizeBytes: 1024, contentType: 'image/png', kind: 'image' as const, url: '/one.png' },
+    { storageRef: 'two', name: 'two.png', sizeBytes: 1024, contentType: 'image/png', kind: 'image' as const, url: '/two.png' },
+  ]
+  for (const attachments of [items.slice(0, 1), items]) {
+    await act(async () => root.render(<MediaAttachmentsView items={attachments} layout="carousel" pending onRemove={onRemove} />))
+    const carousel = host.querySelector('[data-slot="post-media-carousel"]')
+    expect(carousel?.classList.contains('media-carousel')).toBe(true)
+    const removeButtons = carousel?.querySelectorAll('.media-carousel-remove')
+    expect(removeButtons).toHaveLength(attachments.length)
+    await act(async () => (removeButtons?.[0] as HTMLButtonElement).click())
+    expect(onRemove).toHaveBeenLastCalledWith(0)
+  }
+  await act(async () => root.unmount())
+})

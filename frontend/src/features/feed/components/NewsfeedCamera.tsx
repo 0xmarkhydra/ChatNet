@@ -74,12 +74,12 @@ export default function NewsfeedCamera({ onSelect, onWrite }: Props) {
   }
 
   return (
-    <section data-slot="newsfeed-camera" className="mx-auto flex min-h-full w-full max-w-[480px] flex-1 flex-col gap-4 bg-card px-4 py-4 text-foreground">
+    <section data-slot="newsfeed-camera" className="mx-auto flex min-h-full w-full max-w-120 flex-1 flex-col gap-4 bg-card px-4 py-4 text-foreground">
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
         <span className="inline-flex items-center gap-2 text-sm font-semibold text-primary"><Camera size={18} aria-hidden="true" />{t('feed.cameraMoment')}</span>
         <button type="button" onClick={onWrite} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-secondary px-3 text-sm font-medium"><Type size={16} aria-hidden="true" />{t('feed.writePost')}</button>
       </div>
-      <div className="relative mx-auto my-auto aspect-square w-full max-w-[min(100%,max(180px,calc(100dvh-260px-env(safe-area-inset-top)-env(safe-area-inset-bottom))))] shrink-0 overflow-hidden rounded-[28px] bg-neutral-950">
+      <div className="relative mx-auto my-auto aspect-square w-full max-w-[min(100%,max(180px,calc(100dvh-260px-env(safe-area-inset-top)-env(safe-area-inset-bottom))))] shrink-0 overflow-hidden rounded-camera-preview bg-neutral-950">
         {shot ? <img src={shot.url} alt={t('feed.cameraMoment')} className="h-full w-full object-cover" /> : <>
           <video ref={video} muted autoPlay playsInline aria-label={t('feed.cameraMoment')} className={`h-full w-full object-cover ${facing === 'user' ? '-scale-x-100' : ''}`} />
           {!ready && <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 p-6 text-center text-white/85">
@@ -101,7 +101,7 @@ export default function NewsfeedCamera({ onSelect, onWrite }: Props) {
         }} className="grid size-12 shrink-0 place-items-center rounded-2xl bg-secondary text-foreground">
           {shot ? <RotateCcw size={24} aria-hidden="true" /> : <Images size={24} aria-hidden="true" />}
         </button>
-        <button type="button" aria-label={t(shot ? 'feed.cameraUsePhoto' : 'feed.cameraCapture')} disabled={!shot && (!ready || failed)} onClick={() => shot ? onSelect([shot.file], shot.capturedAt) : capture()} className="grid size-[76px] shrink-0 place-items-center rounded-full border-2 border-primary bg-card p-1.5 disabled:opacity-40">
+        <button type="button" aria-label={t(shot ? 'feed.cameraUsePhoto' : 'feed.cameraCapture')} disabled={!shot && (!ready || failed)} onClick={() => shot ? onSelect([shot.file], shot.capturedAt) : capture()} className="grid size-19 shrink-0 place-items-center rounded-full border-2 border-primary bg-card p-1.5 disabled:opacity-40">
           <span className="grid size-full place-items-center rounded-full bg-primary text-primary-foreground">{shot ? <Check size={32} aria-hidden="true" /> : <Camera size={28} aria-hidden="true" />}</span>
         </button>
         <button type="button" disabled={Boolean(shot)} aria-label={t('feed.cameraSwitch')} onClick={() => { resetCamera(); setFacing(value => value === 'user' ? 'environment' : 'user') }} className="grid size-12 shrink-0 place-items-center rounded-2xl bg-secondary text-foreground disabled:opacity-40"><SwitchCamera size={24} aria-hidden="true" /></button>

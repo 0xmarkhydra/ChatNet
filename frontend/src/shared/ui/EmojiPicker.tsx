@@ -2,6 +2,7 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { useState } from 'react'
 import { Search } from 'lucide-react'
 import { chatEmojiGroups, searchChatEmojis } from './emojiCatalog'
+import './emoji-picker.css'
 
 type Props = {
   onSelect: (emoji: string) => void
@@ -21,7 +22,7 @@ export default function EmojiPicker({ onSelect, selectedEmoji, label = 'Danh sá
       <div className="chat-emoji-picker-search flex h-10 items-center gap-2 rounded-lg border border-border px-3 text-muted-foreground focus-within:ring-2 focus-within:ring-ring">
         <Search size={16} aria-hidden="true" />
         <input
-          type="search" className="h-full w-full min-w-0 border-0! bg-transparent! p-0! text-sm! text-foreground! shadow-none! outline-none!"
+          type="search" className="h-full w-full min-w-0"
           aria-label={trUi("chat.emojiSearch")}
           placeholder={trUi("chat.emojiPlaceholder")}
           value={search}
@@ -33,7 +34,7 @@ export default function EmojiPicker({ onSelect, selectedEmoji, label = 'Danh sá
           <button
             key={group.id}
             type="button"
-            className={`min-w-0 flex-1 rounded-lg border-0! bg-transparent! p-1! text-lg hover:bg-accent! aria-pressed:bg-accent! ${category === group.id && !search ? 'selected' : ''}`}
+            className={`min-w-0 flex-1 rounded-lg text-lg ${category === group.id && !search ? 'selected' : ''}`}
             aria-label={group.name}
             aria-pressed={category === group.id && !search}
             title={group.name}
@@ -49,7 +50,7 @@ export default function EmojiPicker({ onSelect, selectedEmoji, label = 'Danh sá
           <button
             key={emoji}
             type="button"
-            className={`grid aspect-square place-items-center rounded-lg border-0! bg-transparent! p-0! text-xl hover:bg-accent! aria-pressed:bg-accent! ${selectedEmoji === emoji ? 'selected' : ''}`}
+            className={`grid aspect-square place-items-center rounded-lg text-xl ${selectedEmoji === emoji ? 'selected' : ''}`}
             aria-label={emojiLabel}
             aria-pressed={selectedEmoji === emoji}
             title={emojiLabel}

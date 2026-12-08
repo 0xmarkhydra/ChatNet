@@ -40,7 +40,7 @@ export default function AppLayout({ className, activeTab, sidebar, overlays, hea
   const shellRef = useMobileScrollChrome(activeTab);
   const showInterpreter = Boolean(isInterpreter && !isProfile && !isConversation && interpretation);
   return (
-    <main className={`${className} app-mobile:[&>.chatnet-appbar]:mt-[calc(0px_-_var(--post-header-collapse,0px))] ${isPostDetail ? "app-mobile:[&>.chatnet-appbar]:hidden! app-mobile:[&>.bottom-navigation]:hidden! app-mobile:[--bottom-nav-space:0px] app-mobile:[&>.modern-frame]:pb-0!" : ""}`} ref={shellRef}>
+    <main className={`${className} app-mobile:[&>.chatnet-appbar]:mt-[calc(0px_-_var(--post-header-collapse,0px))]`} data-post-detail={isPostDetail ? "true" : undefined} ref={shellRef}>
       {sidebar}
       {overlays}
       {!ownProfileRoute && !visitorProfileRoute && !isPostDetail && header}

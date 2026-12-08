@@ -92,7 +92,7 @@ export default function StoryHighlights({ request, username, owner = false, clas
   if (!owner && activeStoryId === null && (!items || items.length === 0)) return null
   return (
     <section className={cn('min-w-0 bg-card text-foreground', full ? 'py-ui-1' : 'rounded-ui-lg border border-solid border-border p-ui-4', className)} aria-label={trUi("feed.highlights")}>
-      <h2 className={cn("m-0 mb-3", full ? "text-[length:var(--soco-type-section)]! font-semibold! tracking-[-0.3px] text-foreground!" : "text-ui-section font-semibold")}>{trUi("feed.highlights")}</h2>
+      <h2 className={cn("m-0 mb-3", full ? "story-highlights-mobile-title tracking-[-0.3px]" : "text-ui-section font-semibold")}>{trUi("feed.highlights")}</h2>
       {refreshError ? <div><p role="status">Không tải được Tin nổi bật.</p><Button size={full ? "lg" : "sm"} type="button" variant="outline" onClick={refresh}>{trUi("common.reload")}</Button></div>
         : !items ? <p role="status" className={full ? "min-h-46" : undefined}>{trUi("common.loading")}</p>
         : items.length === 0 && <p className={cn("text-sm", full ? "text-foreground/80" : "text-muted-foreground")}>Mở Story của bạn và chọn “Thêm vào Tin nổi bật” để giữ tin trên hồ sơ.</p>}
@@ -103,7 +103,7 @@ export default function StoryHighlights({ request, username, owner = false, clas
               <button type="button" aria-label={item.title} data-story-audio-id={item.id}
                 onPointerEnter={() => preloadStoryAudio(item.music, 'intent')} onFocus={() => preloadStoryAudio(item.music, 'intent')}
                 onClick={() => { startPreparedStoryAudio(item.music); setActiveStoryId(item.id) }}
-                className="grid w-full min-w-0 cursor-pointer appearance-none gap-1.5 rounded-xl border-0! bg-transparent! p-0! text-center font-sans text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring">
+                className="story-highlight-preview grid w-full min-w-0 cursor-pointer appearance-none gap-1.5 rounded-xl text-center font-sans text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring">
                 <HighlightPreview item={item} />
                 <span className="line-clamp-2 wrap-anywhere px-0.5 text-sm font-semibold leading-snug">{item.title}</span>
               </button>

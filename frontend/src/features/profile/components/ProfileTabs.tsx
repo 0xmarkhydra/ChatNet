@@ -1,3 +1,4 @@
+import '../styles/profile-page.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
@@ -48,7 +49,7 @@ export default function ProfileTabs<T extends string>({ idPrefix = 'profile-page
           aria-selected={active === tab.id} aria-controls={`${idPrefix}-tab-content`}
           tabIndex={active === tab.id ? 0 : -1}
           ref={active === tab.id ? activeTabRef : undefined}
-          className={`relative z-[1] my-1.5 min-h-12 shrink-0 cursor-pointer rounded-[10px] border-0 bg-transparent px-[18px] text-[15px] font-semibold! text-muted-foreground transition-colors duration-200 hover:bg-accent app-mobile:min-h-11 app-mobile:px-3 ${active === tab.id ? 'is-active text-primary!' : ''}`} onClick={() => onChange(tab.id)}
+          className={`relative z-[1] my-1.5 min-h-12 shrink-0 cursor-pointer rounded-[10px] border-0 bg-transparent px-[18px] text-[15px] font-semibold text-muted-foreground transition-colors duration-200 hover:bg-accent app-mobile:min-h-11 app-mobile:px-3 ${active === tab.id ? 'is-active text-primary' : ''}`} onClick={() => onChange(tab.id)}
           onKeyDown={event => {
             const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length
               : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length

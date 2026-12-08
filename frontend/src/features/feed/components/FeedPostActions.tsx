@@ -202,7 +202,7 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
   }
 
   if (saveOnly) return <button type="button" aria-pressed={saved} aria-label={trUi(saved ? "feed.unsavePost" : "feed.savePost")} disabled={busy}
-    className={`${threadPostActionClassName} text-muted-foreground!`} onClick={() => void savePost()}><Bookmark size={20} fill={saved ? "currentColor" : "none"} aria-hidden="true" /></button>
+    className={`${threadPostActionClassName}`} onClick={() => void savePost()}><Bookmark size={20} fill={saved ? "currentColor" : "none"} aria-hidden="true" /></button>
 
   return (
     <div className="feed-actions-root">

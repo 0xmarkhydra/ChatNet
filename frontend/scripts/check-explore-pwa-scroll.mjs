@@ -123,6 +123,41 @@ try {
     assert.ok(atEnd.tabsTop >= atEnd.frameTop - 1, width + ': tabs remain above scrolling content at the end')
     assert.ok(atEnd.clickable, width + ': tabs remain clickable with header/footer visible')
     console.log('PASS ' + width + 'px Explore: vertical scroll, horizontal tabs, stable chrome, no footer gap')
+    // Exercise the shell-owned CSS state (the hook's scroll/restoration behavior
+    // is covered independently by useMobileScrollChrome.test.tsx).
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const hiddenChrome = await page.evaluate(() => {
+      const shell = document.querySelector('.modern-shell')
+      const header = shell.querySelector('.chatnet-appbar')
+      const nav = shell.querySelector('.bottom-navigation')
+      shell.style.setProperty('--mobile-header-height', header.offsetHeight + 'px')
+      shell.classList.add('mobile-chrome-motion', 'mobile-chrome-hidden')
+      return { headerBottom: header.getBoundingClientRect().bottom, navTop: nav.getBoundingClientRect().top,
+        headerPointer: getComputedStyle(header).pointerEvents, navPointer: getComputedStyle(nav).pointerEvents,
+        duration: getComputedStyle(header).transitionDuration }
+    })
+    assert.ok(hiddenChrome.headerBottom <= 1 && hiddenChrome.navTop >= 760, width + ': hidden chrome moves fully offscreen')
+    assert.equal(hiddenChrome.headerPointer, 'none')
+    assert.equal(hiddenChrome.navPointer, 'none')
+    assert.equal(hiddenChrome.duration, '0s')
+    const restored = await page.evaluate(() => {
+      const shell = document.querySelector('.modern-shell')
+      shell.classList.remove('mobile-chrome-hidden', 'mobile-chrome-motion')
+      return { headerY: shell.querySelector('.chatnet-appbar').getBoundingClientRect().top,
+        navY: shell.querySelector('.bottom-navigation').getBoundingClientRect().top }
+    })
+    assert.equal(restored.headerY, start.headerY)
+    assert.equal(restored.navY, start.navY)
+    const detail = await page.evaluate(() => {
+      const shell = document.querySelector('.modern-shell')
+      shell.dataset.postDetail = 'true'
+      return { headerDisplay: getComputedStyle(shell.querySelector('.chatnet-appbar')).display,
+        navDisplay: getComputedStyle(shell.querySelector('.bottom-navigation')).display,
+        reservedSpace: getComputedStyle(shell).getPropertyValue('--bottom-nav-space').trim() }
+    })
+    assert.deepEqual(detail, {headerDisplay:'none',navDisplay:'none',reservedSpace:'0px'})
+    await page.evaluate(() => { delete document.querySelector('.modern-shell').dataset.postDetail })
+    console.log('PASS ' + width + 'px shell: hidden chrome, reduced motion, restoration, post detail')
     await page.addStyleTag({ content: legacyCss })
     for (const height of [490, 640, 760]) {
       await page.setViewportSize({ width, height })

@@ -176,3 +176,13 @@
     max-height: calc(100% - 16px);
   }
 }
+
+/* Fullscreen viewer is a portal: its media and controls do not inherit legacy feed crops. */
+.media-viewer-fullscreen { z-index: var(--media-viewer-fullscreen-layer, 10000); }
+.media-viewer-fullscreen img.media-viewer-full-image { width: auto; height: auto; max-width: 100%; max-height: 100%; }
+.media-viewer-fullscreen button.media-viewer-full-control {
+  border-radius: 50%; border: 0; background: rgb(255 255 255 / 10%); padding: 0; color: rgb(255 255 255 / 70%);
+}
+.media-viewer-fullscreen button.media-viewer-full-control:hover { background: rgb(255 255 255 / 20%); }
+.media-carousel.media-carousel-dragging button { cursor: grabbing; }
+.media-carousel button.media-carousel-remove { position: absolute; }

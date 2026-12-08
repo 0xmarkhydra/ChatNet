@@ -41,7 +41,7 @@ function MediaAttachmentsView({
     <>
       <div data-slot={carousel ? 'post-media-carousel' : undefined}
         {...handlers}
-        className={carousel ? (multiple ? `relative flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain snap-none select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${dragging ? 'cursor-grabbing [&_button]:cursor-grabbing!' : 'cursor-grab [&_button]:cursor-grab'}` : 'flex w-full min-w-0 max-w-full') : `media-attachments ${pending ? 'pending-media' : ''} ${items.length > 1 ? 'media-grid' : ''} media-count-${Math.min(items.length, 4)}`}>
+        className={carousel ? (multiple ? `media-carousel relative flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain snap-none select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${dragging ? 'media-carousel-dragging cursor-grabbing' : 'cursor-grab [&_button]:cursor-grab'}` : 'media-carousel flex w-full min-w-0 max-w-full') : `media-attachments ${pending ? 'pending-media' : ''} ${items.length > 1 ? 'media-grid' : ''} media-count-${Math.min(items.length, 4)}`}>
         {items.map((item, index) => (
           <div className={carousel ? (multiple ? "relative flex h-56 max-w-[85%] shrink-0 overflow-hidden rounded-xl bg-muted app-desktop:h-72" : "relative min-w-0 max-w-full overflow-hidden rounded-xl") : `media-item media-${item.kind}`} data-attachment-index={index} key={`${item.storageRef}:${index}`}>
             {item.kind === 'image' && item.url ? (
@@ -91,7 +91,7 @@ function MediaAttachmentsView({
               </div>
             )}
             {onRemove && (
-              <button type="button" className={carousel ? "absolute! right-2 top-2 z-10 grid size-8 place-items-center rounded-full border-0 bg-black/70 p-0 text-white hover:bg-black" : "media-remove"} onClick={() => onRemove(index)} aria-label={trUi("common.ui.removeNamed", { v1: String(item.name) })}>×</button>
+              <button type="button" className={carousel ? "media-carousel-remove right-2 top-2 z-10 grid size-8 place-items-center rounded-full border-0 bg-black/70 p-0 text-white hover:bg-black" : "media-remove"} onClick={() => onRemove(index)} aria-label={trUi("common.ui.removeNamed", { v1: String(item.name) })}>×</button>
             )}
           </div>
         ))}

@@ -79,19 +79,19 @@ export default function ProfilePage({
 
 
   return (
-    <div className="profile-page app-desktop:px-0!" aria-label={trUi("profile.profile")}>
+    <div className="profile-page profile-page-desktop" aria-label={trUi("profile.profile")}>
       <ProfileHero desktopMasthead bio={bio} displayName={displayName} username={username} city={city} workplace={workplace} school={school} friendCount={acceptedFriends.length}
         coverUrl={coverSet ? coverUrl : undefined}
         coverAction={<button type="button" className="profile-page-cover-action" onClick={onChangeCover}
           disabled={editBusy} title={trUi("common.ui.changeCover")}><Camera size={17} aria-hidden="true" /><span>{coverSet ? trUi("profile.coverChange") : trUi('profile.addCover')}</span></button>}
         avatar={<>
           {profileNote}
-          <ProfileAvatarMenu username={username} displayName={displayName} avatarClassName="profile-page-avatar app-desktop:size-full!" cameraBadge
+          <ProfileAvatarMenu username={username} displayName={displayName} avatarClassName="profile-page-avatar" cameraBadge
             avatarSet={avatarSet} avatarVersion={avatarVersion} editBusy={editBusy} onChangeAvatar={onChangeAvatar} onViewStory={onViewStory} />
         </>}
         actions={<>
-            <Button className="font-semibold!" onClick={onCreateStory}><Plus size={18} aria-hidden="true" />{trUi('profile.addToStory')}</Button>
-            <Button variant="secondary" className="font-semibold!" onClick={onEditProfile}><PencilLine size={17} aria-hidden="true" />{trUi('profile.editPersonal')}</Button>
+            <Button className="profile-hero-action" onClick={onCreateStory}><Plus size={18} aria-hidden="true" />{trUi('profile.addToStory')}</Button>
+            <Button variant="secondary" className="profile-hero-action" onClick={onEditProfile}><PencilLine size={17} aria-hidden="true" />{trUi('profile.editPersonal')}</Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <button type="button" className="profile-page-more" aria-label={trUi("common.ui.profileOptions")}><ChevronDown size={19} aria-hidden="true" /></button>
@@ -103,7 +103,7 @@ export default function ProfilePage({
             </DropdownMenu>
         </>} />
       <div data-slot="profile-sticky-tabs" className="sticky top-0 z-12 w-full border-0 border-b border-solid border-border-subtle bg-card">
-      <ProfileTabs className="app-desktop:relative app-desktop:max-w-[1024px]! app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:min-h-14 app-desktop:gap-0 app-desktop:shadow-none app-desktop:px-0" tabs={tabs} active={section} onChange={setSection}
+      <ProfileTabs className="app-desktop:relative app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:min-h-14 app-desktop:gap-0 app-desktop:shadow-none app-desktop:px-0" tabs={tabs} active={section} onChange={setSection}
         action={<DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="secondary" size="icon" className="ml-auto shrink-0" aria-label={trUi("profile.contentOptions")}><Ellipsis size={20} aria-hidden="true" /></Button>
@@ -115,7 +115,7 @@ export default function ProfilePage({
         </DropdownMenu>} />
       </div>
 
-      <div className="profile-page-columns app-desktop:box-border app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:max-w-[1024px]! app-desktop:px-0 app-desktop:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] app-desktop:gap-ui-3">
+      <div className="profile-page-columns app-desktop:box-border app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:px-0 app-desktop:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] app-desktop:gap-ui-3">
         <ProfileSidebar username={username} email={email} bio={bio} city={city} workplace={workplace} school={school} friends={acceptedFriends} media={media.filter(item => item.attachment.kind === "image")}
           highlights={highlights}
           onEditProfile={onEditProfile} onShowMedia={() => setSection('image')} onShowFriends={() => setSection('friends')}
@@ -124,7 +124,7 @@ export default function ProfilePage({
           <div id="profile-page-tab-content" role="tabpanel" aria-labelledby={`profile-page-tab-${section}`} className="profile-page-panel app-desktop:flex app-desktop:min-w-0 app-desktop:flex-col app-desktop:gap-4">
             {section === 'posts' && (
               <div className="flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-border-subtle bg-card" data-slot="profile-timeline">
-                <div className="min-w-0 [&>*]:rounded-none! [&>*]:border-0! [&>*]:shadow-none!">
+                <div className="profile-timeline-composer min-w-0">
                 <PostComposerLauncher
                   layout="inline"
                   username={username}
@@ -139,7 +139,7 @@ export default function ProfilePage({
                 />
                 </div>
                 <div className="flex min-h-12 items-center justify-between gap-ui-2 border-y border-border-subtle px-ui-3 py-ui-2">
-                  <h2 className="text-foreground!">{trUi('feed.post')}</h2>
+                  <h2>{trUi('feed.post')}</h2>
                   <Button variant="secondary" size="sm" disabled={postsBusy} onClick={onReloadPosts}><RefreshCw size={16} aria-hidden="true" />{trUi('common.refresh')}</Button>
                 </div>
                 {postsBusy && posts.length === 0 && !pendingPost && !postsError && (
@@ -160,7 +160,7 @@ export default function ProfilePage({
                 )}
                 {postsError && <div className="profile-page-error" role="alert">{postsError}
                   <button type="button" onClick={onReloadPosts}>{trUi("common.retry")}</button></div>}
-                <div className="profile-page-post-feed feed zalo-feed flex! min-w-0 flex-col gap-0! [&>article]:rounded-none! [&>article]:shadow-none! [&>article:last-child]:border-b-0!">{postCards}</div>
+                <div className="profile-page-post-feed feed zalo-feed">{postCards}</div>
                 {!postsBusy && !postsError && posts.length === 0 && !pendingPost &&
                   <div className="profile-page-blank"><ImageIcon size={30} aria-hidden="true" /><p>{trUi('profile.noOwnPosts')}</p>
                     <button type="button" onClick={onCreatePost}>{trUi("feed.firstPost")}</button></div>}

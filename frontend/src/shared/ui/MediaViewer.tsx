@@ -21,7 +21,7 @@ function MediaViewerDisplay({ item, fullscreen = false }: { item: PreviewMedia; 
   ) : item.kind === 'video' ? (
     <MediaVideo customControls={fullscreen} className={fullscreen ? "max-h-full max-w-full object-contain" : undefined} src={item.url} name={item.name || trUi("common.ui.attachment")} autoPlay onError={() => setFailed(true)} />
   ) : (
-    <img draggable={false} className={fullscreen ? "block h-auto! w-auto! max-h-full! max-w-full! select-none object-contain" : undefined} src={item.url} alt={item.name || trUi("common.ui.attachedPhoto")} onError={() => setFailed(true)} />
+    <img draggable={false} className={fullscreen ? "media-viewer-full-image block select-none object-contain" : undefined} src={item.url} alt={item.name || trUi("common.ui.attachedPhoto")} onError={() => setFailed(true)} />
   )
 }
 
@@ -187,14 +187,14 @@ export default function MediaViewer({
 
   if (variant === 'fullscreen') {
     const fullscreen = <div ref={setDialog} role="dialog" aria-modal="true" aria-label={trUi("common.ui.viewMedia")}
-      className="pointer-events-auto fixed inset-0 z-[10000] flex h-dvh w-full items-center justify-center overflow-hidden overscroll-none text-white transition-[opacity,scale] duration-250 ease-out starting:scale-[0.97] starting:opacity-0 motion-reduce:transition-none"
+      className="media-viewer-fullscreen pointer-events-auto fixed inset-0 flex h-dvh w-full items-center justify-center overflow-hidden overscroll-none text-white transition-[opacity,scale] duration-250 ease-out starting:scale-[0.97] starting:opacity-0 motion-reduce:transition-none"
       style={{ backgroundColor: `rgba(0,0,0,${1 - Math.min(1, dismissOffset / (dismissHeight * 0.75))})`, transitionProperty: dismissAnimating ? 'background-color, opacity, scale' : undefined }}
       onClick={event => { event.stopPropagation(); if (event.target === event.currentTarget) onClose() }}>
       {modal && <DialogPrimitive.Title className="sr-only">{trUi("common.ui.viewMedia")}</DialogPrimitive.Title>}
       <button ref={closeButton} type="button" aria-label={trUi("common.ui.closeMediaViewer")} onClick={onClose}
-        className="absolute left-4 top-[max(16px,env(safe-area-inset-top))] z-10 grid size-11 place-items-center rounded-full! border-0! bg-white/10! p-0! text-white/70! hover:bg-white/20! focus-visible:outline-white"><X size={20} aria-hidden="true" /></button>
+        className="absolute left-4 top-[max(16px,env(safe-area-inset-top))] z-10 grid size-11 place-items-center media-viewer-full-control focus-visible:outline-white"><X size={20} aria-hidden="true" /></button>
       {activeIndex > 0 && <button type="button" aria-label={trUi("common.ui.previousPhoto")} onClick={() => navigate(activeIndex - 1)}
-        className="absolute left-4 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full! border-0! bg-white/10! p-0! text-white/70! hover:bg-white/20!"><ArrowLeft size={20} aria-hidden="true" /></button>}
+        className="absolute left-4 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center media-viewer-full-control"><ArrowLeft size={20} aria-hidden="true" /></button>}
       <div ref={setViewport}
         className={`relative flex h-full w-full min-w-0 overflow-x-auto overflow-y-hidden overscroll-none touch-pan-x select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${dragging ? 'snap-none' : 'snap-x snap-mandatory'}`}
         style={{ transform: `translate3d(0,${dismissOffset}px,0) scale(${1 - Math.min(0.18, dismissOffset / 1800)})`, opacity: 1 - Math.min(1, dismissOffset / (dismissHeight * 0.85)), transition: dismissAnimating ? 'transform 260ms ease-out, opacity 260ms ease-out' : undefined }}
@@ -208,7 +208,7 @@ export default function MediaViewer({
         </div>)}
       </div>
       {activeIndex + 1 < items.length && <button type="button" aria-label={trUi("common.ui.nextPhoto")} onClick={() => navigate(activeIndex + 1)}
-        className="absolute right-4 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center rounded-full! border-0! bg-white/10! p-0! text-white/70! hover:bg-white/20!"><ArrowRight size={20} aria-hidden="true" /></button>}
+        className="absolute right-4 top-1/2 z-10 grid size-11 -translate-y-1/2 place-items-center media-viewer-full-control"><ArrowRight size={20} aria-hidden="true" /></button>}
     </div>
 
     if (!modal) return createPortal(fullscreen, portalContainer ?? document.body)

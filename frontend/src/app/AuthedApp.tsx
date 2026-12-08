@@ -384,8 +384,10 @@ export default function AuthedApp({
     }
   }, [storyRoute, routeLocation.pathname, routeLocation.search, routeLocation.hash, navigate, setStoryDraftState, storyDraft]);
   useEffect(() => {
-    if (storyRoute && !storyDraft) setStoryDraftState({ kind: "choose" });
-  }, [storyRoute, storyDraft, setStoryDraftState]);
+    // Initialize on route entry, not when a submitted draft is cleared.
+    if (storyRoute) setStoryDraftState(current => current ?? { kind: "choose" });
+    else setStoryDraftState(null);
+  }, [storyRoute, setStoryDraftState]);
 
   const tabRef = useLatest(tab);
   const {

@@ -1,3 +1,4 @@
+import '../styles/post-extras.css'
 import { useEffect, useState } from 'react'
 import { Hash, Plus, UserRound, X } from 'lucide-react'
 import { useApi } from '../../../shared/context/ApiContext'
@@ -53,7 +54,7 @@ export default function PostTopicPicker({ value, onChange, disabled }: { value: 
       {!disabled && selected.length < maxTopics && <>
         <label className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 focus-within:border-primary">
           <Hash size={18} className="shrink-0 text-primary" />
-          <input className="min-w-0 flex-1 border-0! bg-transparent! p-0! shadow-none! outline-none!" value={query} maxLength={80} aria-label={tr('feed.topicDestination')} placeholder={tr('feed.topicPlaceholder')} onFocus={() => setFocused(true)} onChange={event => { setItems([]); setQuery(event.target.value) }} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); if (term) add(available.find(item => item.key === key(term))?.name ?? term) } }} />
+          <input className="post-topic-search-input min-w-0 flex-1" value={query} maxLength={80} aria-label={tr('feed.topicDestination')} placeholder={tr('feed.topicPlaceholder')} onFocus={() => setFocused(true)} onChange={event => { setItems([]); setQuery(event.target.value) }} onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); if (term) add(available.find(item => item.key === key(term))?.name ?? term) } }} />
           {query && <button type="button" className="inline-flex rounded-full p-1" onClick={() => { setQuery(''); setItems([]) }} aria-label={tr('common.close')}><X size={16} /></button>}
         </label>
         {focused && (available.length > 0 || canCreate || loading) && <div className="max-h-52 overflow-y-auto rounded-xl border border-border bg-card p-1">

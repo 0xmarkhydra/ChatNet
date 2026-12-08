@@ -140,3 +140,5 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
+
+.reaction-users-dialog .reaction-users-person-name > .reaction-users-author { display: flex; border: 0; background: transparent; padding: 0; }
