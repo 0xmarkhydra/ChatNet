@@ -61,10 +61,11 @@ export function submitPost(
     photoSource?: Post['photoSource'];
     cameraCapturedAt?: string;
   },
+  idempotencyKey?: string,
 ) {
   return request("/api/posts", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(idempotencyKey !== undefined ? { "Idempotency-Key": idempotencyKey } : {}) },
     body: JSON.stringify({
       content: input.content,
       attachments: input.attachments.map(attachmentRequestBody),

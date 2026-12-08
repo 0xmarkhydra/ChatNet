@@ -352,7 +352,23 @@ func (s *server) postAttachments(ctx context.Context, postID int64) []mediax.Att
 
 func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	if !s.allowFeedWrite(w, r, "post", 12, 10*time.Minute) {
+	var receiptActorID int64
+	if claims != nil {
+		receiptActorID = claims.UserID
+	}
+	// Reject malformed keys before expensive media checks, but preserve
+	// input validation behavior in tests that supply no auth claims.
+	if len(r.Header.Values("Idempotency-Key")) > 0 {
+		if claims == nil {
+			httpx.Error(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if _, err := parseFeedCreateReceipt(r, claims.UserID, "validate-header", nil); err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if len(r.Header.Values("Idempotency-Key")) == 0 && !s.allowFeedWrite(w, r, "post", 12, 10*time.Minute) {
 		return
 	}
 	var body struct {
@@ -371,6 +387,23 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	receipt, receiptErr := parseFeedCreateReceipt(r, receiptActorID, "post", body)
+	if receiptErr != nil {
+		httpx.Error(w, http.StatusBadRequest, receiptErr.Error())
+		return
+	}
+	if receipt != nil {
+		createdID, replay, err := findCommittedFeedCreateReceipt(r.Context(), s.db, receipt)
+		if err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		if replay {
+			s.respondPost(w, r, createdID, claims.UserID, http.StatusCreated)
+			return
+		}
+	}
+
 	body.Content = strings.TrimSpace(body.Content)
 	if body.Topics == nil && body.Topic != "" {
 		body.Topics = []string{body.Topic}
@@ -449,6 +482,25 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	existingPostID, replay, err := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	if err != nil {
+		writeFeedReceiptError(w, err)
+		return
+	}
+	if replay {
+		// Fetch current authoritative data rather than retaining post content
+		// in an indefinite receipt after the user deletes or edits a post.
+		// Release the transaction before acquiring another pool connection.
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		s.respondPost(w, r, existingPostID, claims.UserID, http.StatusCreated)
+		return
+	}
+	if receipt != nil && !s.allowFeedWrite(w, r, "post", 12, 10*time.Minute) {
+		return
+	}
 
 	var p post
 	if body.CommunityID != nil {
@@ -501,13 +553,17 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save post mentions")
 		return
 	}
+	p.Comments = []comment{}
+	if err := finalizeFeedCreateReceipt(r.Context(), tx, receipt, p.ID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot finalize post receipt")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save post")
 		return
 	}
 	s.pushPostMentions(p.ID, p.AuthorDisplayName, newMentions)
 
-	p.Comments = []comment{}
 	httpx.JSON(w, http.StatusCreated, p)
 }
 
@@ -569,6 +625,22 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
+	var receiptActorID int64
+	if claims != nil {
+		receiptActorID = claims.UserID
+	}
+	// Reject malformed keys before expensive media checks, but preserve
+	// input validation behavior in tests that supply no auth claims.
+	if len(r.Header.Values("Idempotency-Key")) > 0 {
+		if claims == nil {
+			httpx.Error(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if _, err := parseFeedCreateReceipt(r, claims.UserID, "validate-header", nil); err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	// Older PWA bundles may resend signed download URL and attachment ID received
 	// from the upload response. Accept only these known legacy response fields,
 	// but NEVER trust them: ownership and storage metadata are verified below.
@@ -587,6 +659,28 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 	if decoder.Decode(&body) != nil || decoder.Decode(new(any)) != io.EOF {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
+	}
+	// Legacy upload response metadata is ignored by creation and must not
+	// become part of the idempotency digest (signed URLs can change).
+	if body.Attachment != nil {
+		body.Attachment.URL = ""
+		body.Attachment.ID = 0
+	}
+	receipt, receiptErr := parseFeedCreateReceipt(r, receiptActorID, "story", body)
+	if receiptErr != nil {
+		httpx.Error(w, http.StatusBadRequest, receiptErr.Error())
+		return
+	}
+	if receipt != nil {
+		createdID, replay, err := findCommittedFeedCreateReceipt(r.Context(), s.db, receipt)
+		if err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		if replay {
+			s.respondExistingStory(w, r, claims.UserID, createdID)
+			return
+		}
 	}
 	var item story
 	if !validStoryMusic(body.Music) {
@@ -633,16 +727,38 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load story author")
 		return
 	}
+
+	// Keeping Story insertion and the receipt in the same transaction is
+	// required: otherwise a lost ACK could commit a Story without its receipt.
+	tx, txErr := s.db.Begin(r.Context())
+	if txErr != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot start Story transaction")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	existingStoryID, replay, receiptErr := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	if receiptErr != nil {
+		writeFeedReceiptError(w, receiptErr)
+		return
+	}
+	if replay {
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		s.respondExistingStory(w, r, claims.UserID, existingStoryID)
+		return
+	}
 	var err error
 	if a := item.Attachment; a != nil {
-		err = s.db.QueryRow(r.Context(), `
+		err = tx.QueryRow(r.Context(), `
 			INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind,music)
 			VALUES($1,$2,$3,$4,$5,$6,$7)
 			RETURNING id,created_at,expires_at`,
 			claims.UserID, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind, item.Music,
 		).Scan(&item.ID, &item.CreatedAt, &item.ExpiresAt)
 	} else {
-		err = s.db.QueryRow(r.Context(), `
+		err = tx.QueryRow(r.Context(), `
 			INSERT INTO stories(user_id,kind,text_content,text_background,music)
 			VALUES($1,'text',$2,$3,$4)
 			RETURNING id,created_at,expires_at`,
@@ -651,6 +767,15 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create story")
+		return
+	}
+
+	if err := finalizeFeedCreateReceipt(r.Context(), tx, receipt, item.ID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot finalize Story receipt")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot save Story")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, item)
@@ -681,7 +806,23 @@ func (s *server) like(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	if !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
+	var receiptActorID int64
+	if claims != nil {
+		receiptActorID = claims.UserID
+	}
+	// Reject malformed keys before expensive media checks, but preserve
+	// input validation behavior in tests that supply no auth claims.
+	if len(r.Header.Values("Idempotency-Key")) > 0 {
+		if claims == nil {
+			httpx.Error(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if _, err := parseFeedCreateReceipt(r, claims.UserID, "validate-header", nil); err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if len(r.Header.Values("Idempotency-Key")) == 0 && !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
 		return
 	}
 	postID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -710,6 +851,33 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "post not found")
 		return
 	}
+	receipt, receiptErr := parseFeedCreateReceipt(r, receiptActorID, "comment:"+strconv.FormatInt(postID, 10), body)
+	if receiptErr != nil {
+		httpx.Error(w, http.StatusBadRequest, receiptErr.Error())
+		return
+	}
+	if receipt != nil {
+		createdID, replay, err := findCommittedFeedCreateReceipt(r.Context(), s.db, receipt)
+		if err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		if replay {
+			// A deleted comment cannot be recreated with the same receipt.
+			var existing int64
+			err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", createdID, postID).Scan(&existing)
+			if errors.Is(err, pgx.ErrNoRows) {
+				httpx.Error(w, http.StatusGone, "original comment was deleted")
+				return
+			}
+			if err != nil {
+				httpx.Error(w, http.StatusServiceUnavailable, "cannot verify original comment")
+				return
+			}
+			s.respondPost(w, r, postID, claims.UserID, http.StatusCreated)
+			return
+		}
+	}
 	attachments, err := mediax.ValidateAttachments(r.Context(), s.storage, "feed", claims.UserID, body.Attachments, mediax.MaxFeedAttachments)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
@@ -728,6 +896,34 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	existingCommentID, replay, err := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	if err != nil {
+		writeFeedReceiptError(w, err)
+		return
+	}
+	if replay {
+		// GET-only authoritative representation; do not re-insert the
+		// comment or emit a second notification.
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		var existing int64
+		err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", existingCommentID, postID).Scan(&existing)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusGone, "original comment was deleted")
+			return
+		}
+		if err != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "cannot verify original comment")
+			return
+		}
+		s.respondPost(w, r, postID, claims.UserID, http.StatusCreated)
+		return
+	}
+	if receipt != nil && !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
+		return
+	}
 	var commentID int64
 	err = tx.QueryRow(r.Context(), `
 		INSERT INTO comments(post_id,user_id,content,parent_id,attachments)
@@ -772,6 +968,10 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		if added {
 			pending[recipient] = kind
 		}
+	}
+	if err = finalizeFeedCreateReceipt(r.Context(), tx, receipt, commentID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot finalize comment receipt")
+		return
 	}
 	if err = tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, 500, "cannot save comment")

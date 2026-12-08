@@ -6,10 +6,10 @@ export function listStories(request: ApiRequest) {
   return request('/api/stories?includeText=true')
 }
 
-export function submitStory(request: ApiRequest, input: TextStoryInput | { attachment: MediaAttachment; music?: StoryMusic }) {
+export function submitStory(request: ApiRequest, input: TextStoryInput | { attachment: MediaAttachment; music?: StoryMusic }, idempotencyKey?: string) {
   return request('/api/stories', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...(idempotencyKey !== undefined ? { 'Idempotency-Key': idempotencyKey } : {}) },
     body: JSON.stringify('attachment' in input ? { attachment: attachmentRequestBody(input.attachment), music: input.music } : input),
   })
 }
