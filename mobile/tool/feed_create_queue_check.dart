@@ -16,6 +16,14 @@ Future<void> rejects(Future<dynamic> Function() operation, String name) async {
   throw StateError('Expected rejection: $name');
 }
 
+class FakeHttpFailure implements Exception, FeedQueueHttpFailure {
+  const FakeHttpFailure(this.status, [this.retryAfterAt]);
+  @override
+  final int status;
+  @override
+  final int? retryAfterAt;
+}
+
 Future<void> main() async {
   final storage = <String, String>{};
   var time = 10000;
@@ -202,5 +210,132 @@ Future<void> main() async {
     'corrupt journal not deleted',
   );
   stdout.writeln('PASS: corrupted storage fails closed');
+  // Separate journal for the HTTP classification and recovery lifecycle.
+  time = 20000;
+  final recovery = queue('server-a:7:session-recovery');
+  FeedCreateIntent fresh(String key) => FeedCreateIntent(
+    key: key,
+    path: '/api/posts',
+    body: body,
+    createdAt: time,
+  );
+  await recovery.enqueue(fresh(key));
+  await rejects(
+    () => recovery.submit<int>(
+      key,
+      (_) async => throw const FakeHttpFailure(400),
+      (n) => n > 0,
+    ),
+    'first definitive validation error',
+  );
+  check((await recovery.list()).isEmpty, 'validation releases route');
+  await recovery.enqueue(fresh(key));
+  await rejects(
+    () => recovery.submit<int>(
+      key,
+      (_) async => throw FakeHttpFailure(429, time + 60000),
+      (n) => n > 0,
+    ),
+    'rate limit',
+  );
+  check(
+    (await recovery.list()).single.nextAttemptAt == time + 60000,
+    'Retry-After persisted',
+  );
+  time += 1000;
+  var sent = false;
+  await rejects(
+    () => recovery.submit<int>(key, (_) async {
+      sent = true;
+      return 42;
+    }, (n) => n > 0),
+    'server deadline',
+  );
+  check(!sent, 'no send before Retry-After');
+  time += 59000;
+  await rejects(
+    () => recovery.submit<int>(
+      key,
+      (_) async => throw const FakeHttpFailure(409),
+      (n) => n > 0,
+    ),
+    'conflict after ambiguous attempt',
+  );
+  check(
+    (await recovery.list()).single.state == 'review',
+    'conflict retains review record',
+  );
+  time += 100000;
+  await rejects(
+    () => recovery.submit<int>(key, (_) async {
+      sent = true;
+      return 42;
+    }, (n) => n > 0),
+    'manual review blocks replay',
+  );
+  check(!sent, 'no network in review');
+  await rejects(
+    () => recovery.discardQueued(key),
+    'attempted intent cannot be discarded',
+  );
+  stdout.writeln('PASS: definitive rejection, Retry-After, permanent review');
+
+  final local = queue('server-a:7:session-local');
+  await local.enqueue(fresh(key));
+  await local.discardQueued(key);
+  check((await local.list()).isEmpty, 'unsent intent discarded');
+  await local.enqueue(fresh(key));
+  await rejects(
+    () => local.submit<int>(
+      key,
+      (_) async => 42,
+      (n) => n == 42,
+      reconcile: (_, _) async => throw StateError('cache commit interrupted'),
+    ),
+    'cache commit failed',
+  );
+  check(
+    (await local.list()).single.key == key,
+    'failed reconciliation retains key',
+  );
+  time += 1000;
+  var reconciled = false;
+  final result = await local.submit<int>(
+    key,
+    (_) async => 42,
+    (n) => n == 42,
+    reconcile: (row, value) async {
+      check(
+        row.key == key && row.body == body && value == 42,
+        'recovery identity',
+      );
+      check(
+        (await local.list()).single.key == key,
+        'record retained during reconciliation',
+      );
+      reconciled = true;
+    },
+  );
+  check(
+    result == 42 && reconciled && (await local.list()).isEmpty,
+    'reconciled before removal',
+  );
+  await local.enqueue(fresh(key));
+  time += feedQueueMaxAgeMs + 1;
+  await rejects(
+    () => local.submit<int>(key, (_) async {
+      sent = true;
+      return 42;
+    }, (n) => n > 0),
+    'expired intent',
+  );
+  check(
+    !sent && (await local.list()).length == 1,
+    'expired entry retained without network',
+  );
+  await local.discardQueued(key);
+  stdout.writeln(
+    'PASS: unsent discard, reconciliation failure, successful recovery, expiry',
+  );
   stdout.writeln('ALL FEED QUEUE CHECKS PASSED');
 }

@@ -47,7 +47,11 @@ class FeedCreateIntent {
   final int nextAttemptAt;
   final bool requiresReview;
 
-  String get state => requiresReview ? 'review' : attempts == 0 ? 'queued' : 'unconfirmed';
+  String get state => requiresReview
+      ? 'review'
+      : attempts == 0
+      ? 'queued'
+      : 'unconfirmed';
 
   Map<String, dynamic> toJson() => {
     'key': key,
@@ -73,7 +77,8 @@ class FeedCreateIntent {
         value['attempts'] > 8 ||
         value['nextAttemptAt'] is! int ||
         value['nextAttemptAt'] < 0 ||
-        (value.containsKey('requiresReview') && value['requiresReview'] is! bool) ||
+        (value.containsKey('requiresReview') &&
+            value['requiresReview'] is! bool) ||
         (value['requiresReview'] == true && value['attempts'] == 0)) {
       throw const FeedQueueError('Invalid Feed journal record');
     }
@@ -192,7 +197,9 @@ class FeedCreateQueue {
   Future<void> discardQueued(String key) => _locked(() async {
     final rows = await _read();
     final row = rows.where((r) => r.key == key).firstOrNull;
-    if (row == null || row.attempts != 0 || _sending.contains('$storageKey:$key')) {
+    if (row == null ||
+        row.attempts != 0 ||
+        _sending.contains('$storageKey:$key')) {
       throw const FeedQueueError('Only an unsent draft can be discarded');
     }
     await _write(rows.where((r) => r.key != key).toList());
@@ -216,8 +223,10 @@ class FeedCreateQueue {
         if (original == null) {
           throw const FeedQueueError('No pending Feed submission');
         }
-        if (original.requiresReview || original.attempts >= 8 ||
-            now() - original.createdAt > feedQueueMaxAgeMs || now() < original.nextAttemptAt) {
+        if (original.requiresReview ||
+            original.attempts >= 8 ||
+            now() - original.createdAt > feedQueueMaxAgeMs ||
+            now() < original.nextAttemptAt) {
           throw const FeedQueueError('Feed replay deferred or requires review');
         }
         final attempt = original.attempts + 1;
@@ -242,19 +251,39 @@ class FeedCreateQueue {
         await _locked(() async {
           final rows = await _read();
           final latest = rows.where((r) => r.key == key).firstOrNull;
-          if (latest == null || latest.attempts != row.attempts || latest.body != row.body || latest.path != row.path) {
+          if (latest == null ||
+              latest.attempts != row.attempts ||
+              latest.body != row.body ||
+              latest.path != row.path) {
             throw const FeedQueueError('Feed intent changed during submission');
           }
           final status = error.status;
-          if (row.attempts == 1 && const [400, 413, 415, 422].contains(status)) {
+          if (row.attempts == 1 &&
+              const [400, 413, 415, 422].contains(status)) {
             await _write(rows.where((r) => r.key != key).toList());
             return;
           }
           final retryAt = error.retryAfterAt ?? 0;
-          final updated = FeedCreateIntent(key: row.key, path: row.path, body: row.body,
-            createdAt: row.createdAt, attempts: row.attempts,
-            nextAttemptAt: retryAt > row.nextAttemptAt ? retryAt : row.nextAttemptAt,
-            requiresReview: const [400, 403, 404, 409, 410, 413, 415, 422].contains(status));
+          final updated = FeedCreateIntent(
+            key: row.key,
+            path: row.path,
+            body: row.body,
+            createdAt: row.createdAt,
+            attempts: row.attempts,
+            nextAttemptAt: retryAt > row.nextAttemptAt
+                ? retryAt
+                : row.nextAttemptAt,
+            requiresReview: const [
+              400,
+              403,
+              404,
+              409,
+              410,
+              413,
+              415,
+              422,
+            ].contains(status),
+          );
           await _write(rows.map((r) => r.key == key ? updated : r).toList());
         });
         rethrow;

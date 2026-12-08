@@ -297,7 +297,10 @@ class Api {
 
   /// Explicit recovery entry point. The caller must reconcile the returned
   /// authoritative record into its cache. No timer or online listener invokes it.
-  Future<dynamic> recoverFeedCreate(String key, {required Future<void> Function(FeedCreateIntent, dynamic) reconcile}) async {
+  Future<dynamic> recoverFeedCreate(
+    String key, {
+    required Future<void> Function(FeedCreateIntent, dynamic) reconcile,
+  }) async {
     if (!feedCreateReplay) throw const ApiError('Feed replay is disabled.');
     return _feedQueue().submit<dynamic>(
       key,
@@ -306,6 +309,10 @@ class Api {
       reconcile: reconcile,
     );
   }
+
+  /// Only queued, never-attempted entries may be discarded.
+  Future<void> discardUnsentFeedCreate(String key) =>
+      _feedQueue().discardQueued(key);
 
   // All three create endpoints return a positive resource ID. The path-specific
   // response check runs inside _sendFeedIntent before a journal can be removed.
@@ -450,8 +457,12 @@ class Api {
       ApiError failure(String message) => ambiguous
           ? _FeedCreateUnconfirmed(message, status)
           : idempotencyKey == null
-              ? ApiError(message, status)
-              : _FeedCreateHttpError(message, status, _feedRetryAfter(response.headers['retry-after']));
+          ? ApiError(message, status)
+          : _FeedCreateHttpError(
+              message,
+              status,
+              _feedRetryAfter(response.headers['retry-after']),
+            );
       dynamic data;
       try {
         final raw = response.data ?? '';
