@@ -237,6 +237,7 @@ export default {
   "common.ui.resumeStory": "ストーリーを再開",
   "common.ui.pauseStory": "ストーリーを一時停止",
   "common.ui.soundOn": "音声をオン",
+  "common.ui.videoVolume": "音量",
   "common.ui.soundOff": "音声をミュート",
   "common.ui.storyOptions": "ストーリーオプション",
   "common.ui.sendStoryReply": "ストーリーへの返信を送信",

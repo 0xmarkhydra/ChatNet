@@ -237,6 +237,7 @@ export default {
   "common.ui.resumeStory": "Tiếp tục Story",
   "common.ui.pauseStory": "Tạm dừng Story",
   "common.ui.soundOn": "Bật âm thanh",
+  "common.ui.videoVolume": "Âm lượng",
   "common.ui.soundOff": "Tắt âm thanh",
   "common.ui.storyOptions": "Tùy chọn Story",
   "common.ui.sendStoryReply": "Gửi trả lời Story",

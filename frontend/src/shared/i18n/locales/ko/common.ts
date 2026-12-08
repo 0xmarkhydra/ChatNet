@@ -237,6 +237,7 @@ export default {
   "common.ui.resumeStory": "스토리 재개",
   "common.ui.pauseStory": "스토리 일시 정지",
   "common.ui.soundOn": "소리 켜기",
+  "common.ui.videoVolume": "볼륨",
   "common.ui.soundOff": "소리 끄기",
   "common.ui.storyOptions": "스토리 옵션",
   "common.ui.sendStoryReply": "스토리 답장 보내기",

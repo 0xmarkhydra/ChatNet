@@ -237,6 +237,7 @@ export default {
   "common.ui.resumeStory": "Resume story",
   "common.ui.pauseStory": "Pause story",
   "common.ui.soundOn": "Enable sound",
+  "common.ui.videoVolume": "Volume",
   "common.ui.soundOff": "Mute sound",
   "common.ui.storyOptions": "Story options",
   "common.ui.sendStoryReply": "Send story reply",

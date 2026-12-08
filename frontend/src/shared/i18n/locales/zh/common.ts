@@ -237,6 +237,7 @@ export default {
   "common.ui.resumeStory": "继续快拍",
   "common.ui.pauseStory": "暂停快拍",
   "common.ui.soundOn": "开启声音",
+  "common.ui.videoVolume": "音量",
   "common.ui.soundOff": "关闭声音",
   "common.ui.storyOptions": "快拍选项",
   "common.ui.sendStoryReply": "发送快拍回复",
