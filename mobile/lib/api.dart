@@ -307,6 +307,8 @@ class Api {
       (row) => _sendFeedIntent(row, allowReplay: false),
       (value) => _confirmedFeedCreateForKey(value),
       reconcile: reconcile,
+      confirmationId: (value) => value['id'] as int,
+      readConfirmed: _readConfirmedFeedCreate,
     );
   }
 
@@ -318,6 +320,55 @@ class Api {
   // response check runs inside _sendFeedIntent before a journal can be removed.
   bool _confirmedFeedCreateForKey(dynamic value) =>
       value is Map && value['id'] is int && value['id'] > 0;
+
+  bool _validFeedCreateResponse(FeedCreateIntent intent, dynamic result) {
+    final comment = RegExp(
+      r'^/api/posts/([1-9]\d*)/comments$',
+    ).firstMatch(intent.path);
+    return _confirmedFeedCreateForKey(result) &&
+        (comment == null ||
+            (result['id'].toString() == comment.group(1) &&
+                result['comments'] is List)) &&
+        (intent.path != '/api/stories' ||
+            result['attachment'] is Map ||
+            (result['text'] is String && result['background'] is String));
+  }
+
+  /// The journal has a validated ACK. Use read-only endpoints, never another
+  /// create, even when the acknowledged object is no longer visible.
+  Future<dynamic> _readConfirmedFeedCreate(
+    FeedCreateIntent intent,
+    int id,
+  ) async {
+    final epoch = generation;
+    final scope = chatStateStorageKey;
+    void requireCurrent() {
+      if (session == null ||
+          scope == null ||
+          generation != epoch ||
+          chatStateStorageKey != scope) {
+        throw const ApiError('Phiên đã thay đổi.');
+      }
+    }
+
+    requireCurrent();
+    dynamic result;
+    if (intent.path == '/api/stories') {
+      final rows = objects(
+        await request('GET', '/api/stories?includeText=true'),
+      );
+      result = rows.where((row) => row['id'] == id).firstOrNull;
+    } else {
+      result = await request('GET', '/api/posts/$id');
+    }
+    requireCurrent();
+    if (!_validFeedCreateResponse(intent, result) || result['id'] != id) {
+      throw const ApiError(
+        'Nội dung đã xác nhận không còn khả dụng để đồng bộ.',
+      );
+    }
+    return result;
+  }
 
   Future<dynamic> _requestFeedCreate(String path, Json body) async {
     if (session == null || user['id'] is! int) {
@@ -390,21 +441,8 @@ class Api {
         );
       }
       requireCurrent();
-      if (feedCreatePersistence) {
-        final comment = RegExp(
-          r'^/api/posts/([1-9]\d*)/comments$',
-        ).firstMatch(intent.path);
-        final valid =
-            _confirmedFeedCreateForKey(result) &&
-            (comment == null ||
-                (result['id'].toString() == comment.group(1) &&
-                    result['comments'] is List)) &&
-            (intent.path != '/api/stories' ||
-                result['attachment'] is Map ||
-                (result['text'] is String && result['background'] is String));
-        if (!valid) {
-          throw const ApiError('Chưa xác nhận được nội dung từ máy chủ.');
-        }
+      if (feedCreatePersistence && !_validFeedCreateResponse(intent, result)) {
+        throw const ApiError('Chưa xác nhận được nội dung từ máy chủ.');
       }
       return result;
     }
