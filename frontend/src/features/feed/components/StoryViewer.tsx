@@ -11,7 +11,8 @@ import type { Story } from '../types'
 import type { ApiRequest } from '@/shared/types/api'
 import StoryPreview from './StoryPreview'
 import StoryReactionBar from './StoryReactionBar'
-import { resolveStoryMusic } from '../api/musicProvider'
+import { preloadStoryAudio, readStoryMuted, writeStoryMuted } from '../lib/storyAudioCache'
+import { useStoryAudioPlayback } from '../hooks/useStoryAudioPlayback'
 import { recordStoryView } from '../api/stories'
 import { relativeStoryTime } from '../utils/storyTime'
 import StoryActivity from './StoryActivity'
@@ -114,7 +115,7 @@ export default function StoryViewer(props: Props) {
   const request = feed?.request
   const authorLabel = userLabel(activeStory.authorDisplayName, activeStory.author)
   const [paused, setPaused] = useScopedState(activeStory.id, false)
-  const [muted, setMuted] = useState(true)
+  const [muted, setMuted] = useState(readStoryMuted)
   const [imageProgress, setImageProgress] = useScopedState(activeStory.id, 0)
   const [reply, setReply] = useScopedState(activeStory.id, '')
   const [replySending, setReplySending] = useScopedState(activeStory.id, false)
@@ -223,28 +224,35 @@ export default function StoryViewer(props: Props) {
   const attachment = activeStory.attachment
   const isVideo = attachment?.kind === 'video'
   const music = activeStory.music
-  const musicTrackId = music?.provider === 'jamendo' ? music.trackId : undefined
-  const [musicUrl, setMusicUrl] = useScopedState(activeStory.id, '')
-  const [musicError, setMusicError] = useScopedState(activeStory.id, false)
-  const musicRef = useRef<HTMLAudioElement>(null)
-  const duration = music && Number.isFinite(music.duration) && music.duration >= 5 && music.duration <= 15
+  const [soundBlocked, setSoundBlocked] = useScopedState(activeStory.id, false)
+  const [videoWaiting, setVideoWaiting] = useScopedState(activeStory.id, true)
+  const duration = !isVideo && music && Number.isFinite(music.duration) && music.duration >= 5 && music.duration <= 15
     ? music.duration * 1000 : attachment ? STORY_DURATION : 15_000
   const playbackPaused = paused || menuOpen || replySending || activityOpen || closing || transitioning || highlightOpen
+  useLayoutEffect(() => { imageElapsedRef.current = 0 }, [activeStory.id])
+  const audio = useStoryAudioPlayback(activeStory.id, music, playbackPaused || (isVideo && videoWaiting), muted, imageElapsedRef)
+  const musicError = audio.failed
+  const soundMuted = muted || soundBlocked || audio.blocked
   useEffect(() => {
-    if (!musicTrackId) return
-    const controller = new AbortController()
-    void resolveStoryMusic(musicTrackId, controller.signal).then(url => {
-      if (!controller.signal.aborted) setMusicUrl(url)
-    }).catch(() => { if (!controller.signal.aborted) setMusicError(true) })
-    return () => controller.abort()
-  }, [musicTrackId, setMusicUrl, setMusicError])
-  useEffect(() => {
-    const audio = musicRef.current
-    if (!audio || !musicUrl || !music) return
-    if (playbackPaused || muted) audio.pause()
-    else void audio.play().catch(() => setMusicError(true))
-    return () => audio.pause()
-  }, [musicUrl, music, muted, playbackPaused, setMusicError])
+    if (muted) return
+    preloadStoryAudio(sequence[sequenceIndex + 1]?.music, 'intent')
+    preloadStoryAudio(sequence[sequenceIndex - 1]?.music, 'nearby')
+  }, [sequence, sequenceIndex, muted])
+
+  function toggleSound() {
+    const next = !muted && !soundBlocked && !audio.blocked && !musicError
+    setMuted(next)
+    setSoundBlocked(false)
+    writeStoryMuted(next)
+    if (music && !next) audio.retryFromGesture()
+    const video = videoRef.current
+    if (video) {
+      video.muted = next
+      if (!next && !playbackPaused) void video.play().catch(error => {
+        if (error?.name === 'NotAllowedError') setSoundBlocked(true)
+      })
+    }
+  }
 
   const latestRequest = useLatest(request)
   const countsAsView = Boolean(request && feed && !isOwner)
@@ -256,38 +264,49 @@ export default function StoryViewer(props: Props) {
   }, [activeStory.id, countsAsView, latestRequest])
 
   useEffect(() => {
-    imageElapsedRef.current = 0
     ++replySequence.current
   }, [activeStory.id])
 
   useEffect(() => {
-    if (isVideo || paused || menuOpen || replySending || activityOpen || closing || transitioning) return
-    const started = performance.now()
+    if (isVideo || playbackPaused) return
+    let last = performance.now()
     const timer = window.setInterval(() => {
-      const elapsed = Math.min(duration, imageElapsedRef.current + performance.now() - started)
+      const now = performance.now()
+      const elapsed = Math.min(duration, imageElapsedRef.current + now - last)
+      imageElapsedRef.current = elapsed
+      last = now
       setImageProgress((elapsed / duration) * 100)
       if (elapsed >= duration) {
         window.clearInterval(timer)
         setActiveStoryId(nextId)
       }
     }, 50)
-    return () => {
-      window.clearInterval(timer)
-      imageElapsedRef.current = Math.min(duration, imageElapsedRef.current + performance.now() - started)
-    }
-  }, [activeStory.id, duration, isVideo, paused, menuOpen, replySending, activityOpen, closing, transitioning, nextId, setActiveStoryId, setImageProgress])
+    return () => window.clearInterval(timer)
+  }, [activeStory.id, duration, isVideo, playbackPaused, nextId, setActiveStoryId, setImageProgress])
 
   useEffect(() => {
     const video = videoRef.current
     const bar = videoProgressRef.current
-    if (isVideo && video && bar) return bindStoryVideoProgress(video, bar)
+    if (isVideo && video && bar) return bindStoryVideoProgress(video, bar, seconds => { imageElapsedRef.current = seconds * 1000 })
   }, [activeStory.id, isVideo, attachment?.url])
 
   useEffect(() => {
     if (!isVideo || !videoRef.current) return
-    if (paused || menuOpen || replySending || activityOpen || closing || transitioning) videoRef.current.pause()
-    else void videoRef.current.play().catch(() => setPaused(true))
-  }, [activeStory.id, isVideo, paused, menuOpen, replySending, activityOpen, closing, transitioning, setPaused])
+    if (playbackPaused) videoRef.current.pause()
+    else {
+      const video = videoRef.current
+      let current = true
+      void video.play().catch(error => {
+        if (!current || error?.name === 'AbortError') return
+        if (error?.name === 'NotAllowedError') {
+          setSoundBlocked(true)
+          video.muted = true
+          void video.play().catch(() => { if (current) setPaused(true) })
+        } else setPaused(true)
+      })
+      return () => { current = false; video.pause() }
+    }
+  }, [activeStory.id, isVideo, playbackPaused, setPaused, setSoundBlocked])
 
   useEffect(() => {
     const previouslyFocused = document.activeElement as HTMLElement | null
@@ -393,7 +412,7 @@ export default function StoryViewer(props: Props) {
   return (
     <div
       data-slot="story-viewer"
-      className={'fixed inset-0 z-350 overflow-hidden bg-[#191919] text-white transition-opacity duration-200 motion-reduce:transition-none ' + (closing ? 'opacity-0 pointer-events-none' : 'opacity-100')}
+      className={'fixed inset-0 z-350 overflow-hidden bg-story-viewer-backdrop text-white transition-opacity duration-200 motion-reduce:transition-none ' + (closing ? 'opacity-0 pointer-events-none' : 'opacity-100')}
       role="dialog"
       aria-modal="true"
       aria-label={'Khoảnh khắc của ' + authorLabel}
@@ -433,10 +452,6 @@ export default function StoryViewer(props: Props) {
           onTouchEnd={event => { const start = touchStart.current; touchStart.current = null; const touch = event.changedTouches[0]; if (!start || !touch || menuOpen || activityOpen || highlightOpen) return; const dx = touch.clientX - start.x; const dy = touch.clientY - start.y; if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { if (dx < 0) setActiveStoryId(nextId); else if (previousId !== null) setActiveStoryId(previousId) } }}
           onTouchCancel={() => { touchStart.current = null }}
           aria-label={'Đang xem Story của ' + authorLabel}>
-          {music && musicUrl && <audio key={activeStory.id} ref={musicRef} src={musicUrl} preload="auto"
-            onLoadedMetadata={event => { event.currentTarget.currentTime = Math.min(music.start + imageElapsedRef.current / 1000, music.start + music.duration) }}
-            onTimeUpdate={event => { if (event.currentTarget.currentTime >= music.start + music.duration) event.currentTarget.pause() }}
-            onError={() => setMusicError(true)} />}
           <div ref={mediaRef} data-slot="story-media" className="absolute inset-0 z-0 grid place-items-center">
             {!attachment ? (
               <div className="story-screen-text box-border grid size-full place-items-center px-[clamp(3rem,12%,5rem)] py-[clamp(3.75rem,16dvh,7rem)] text-center text-[length:clamp(1.15rem,3vw,1.9rem)] leading-[1.35] font-bold text-white story-narrow:px-[3.1rem] story-narrow:py-[clamp(3.75rem,13dvh,5.5rem)]"
@@ -445,7 +460,12 @@ export default function StoryViewer(props: Props) {
               </div>
             ) : isVideo ? (
               <video key={activeStory.id} ref={videoRef} src={attachment.url} className="size-full object-contain"
-                autoPlay muted={muted} playsInline
+                muted={muted || soundBlocked} playsInline
+                onPlaying={() => setVideoWaiting(false)}
+                onWaiting={() => setVideoWaiting(true)}
+                onPause={() => setVideoWaiting(true)}
+                onSeeking={() => setVideoWaiting(true)}
+                onSeeked={event => { imageElapsedRef.current = event.currentTarget.currentTime * 1000; setVideoWaiting(event.currentTarget.paused || event.currentTarget.readyState < 3) }}
                 onEnded={() => setActiveStoryId(nextId)}
                 aria-label={attachment.name}
               />
@@ -475,7 +495,7 @@ export default function StoryViewer(props: Props) {
               {authorStories.map((story, index) => (
                 <span key={story.id} className="h-0.75 flex-1 overflow-hidden rounded-full bg-white/40">
                   {isVideo && index === authorIndex ? (
-                    <span key="video" ref={videoProgressRef} className="block h-full w-full origin-left bg-white [transform:scaleX(0)]" />
+                    <span key="video" ref={videoProgressRef} className="block h-full w-full origin-left bg-white [transform:scaleX(0)] data-[indeterminate=true]:motion-safe:animate-pulse data-[indeterminate=true]:bg-white/35" />
                   ) : (
                     <span key="static" className="block h-full bg-white"
                       style={{ width: index < authorIndex ? '100%' : index === authorIndex ? imageProgress + '%' : '0%' }} />
@@ -513,8 +533,8 @@ export default function StoryViewer(props: Props) {
                 {paused ? <Play size={20} aria-hidden="true" /> : <Pause size={20} aria-hidden="true" />}
               </button>
               {(isVideo || music) && (
-                <button type="button" className={iconButton} aria-label={muted ? trUi("common.ui.soundOn") : trUi("common.ui.soundOff")} onClick={() => { setMusicError(false); setMuted(v => !v) }}>
-                  {muted ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
+                <button type="button" className={iconButton} aria-label={musicError ? trUi("common.retry") : soundMuted ? trUi("common.ui.soundOn") : trUi("common.ui.soundOff")} onClick={toggleSound}>
+                  {soundMuted || musicError ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
                 </button>
               )}
               {feed && (

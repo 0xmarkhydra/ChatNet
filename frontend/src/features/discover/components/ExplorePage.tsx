@@ -83,7 +83,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
 
   const people = <section aria-labelledby="explore-people-title" className="explore-people">
     <div className="explore-section-heading"><h2 id="explore-people-title">{trUi('discover.suggestedPeople')}</h2></div>
-    {suggestions.loading && peopleCount === 0 ? <p role="status">{trUi('common.ui.loadingSuggestions')}</p> : suggestions.error && peopleCount === 0 ? <div role="alert" className="explore-state border-destructive/30! bg-destructive/5!">{suggestions.error} <button type="button" onClick={suggestions.retry}>{trUi("common.retry")}</button></div> : peopleCount === 0 ? <div className="explore-state explore-people-empty">
+    {suggestions.loading && peopleCount === 0 ? <p role="status">{trUi('common.ui.loadingSuggestions')}</p> : suggestions.error && peopleCount === 0 ? <div role="alert" className="explore-state">{suggestions.error} <button type="button" onClick={suggestions.retry}>{trUi("common.retry")}</button></div> : peopleCount === 0 ? <div className="explore-state explore-people-empty">
       <span className="explore-empty-icon" aria-hidden="true"><UsersRound size={22} /></span>
       <div className="explore-empty-copy"><strong>{trUi('discover.noConnections')}</strong><p>{trUi('discover.scanHint')}</p></div>
       <button type="button" onClick={() => setTab('recent')}><MapPin size={17} aria-hidden="true" /> {trUi('discover.exploreNearby')}</button>
@@ -152,10 +152,10 @@ function ExplorePageContent(props: DiscoverSectionProps) {
       </section>
       <section className="explore-shortcuts" aria-labelledby="explore-shortcuts-title">
         <h2 id="explore-shortcuts-title">{trUi("discover.quickDiscover")}</h2>
-        <div className="explore-shortcut-grid grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))]!">
+        <div className="explore-shortcut-grid">
           {shortcuts.map(({ title, desc, icon: Icon, onClick }) => <button key={title} type="button" onClick={onClick}>
             <span className="explore-shortcut-icon" aria-hidden="true"><Icon size={20} /></span>
-            <span className="explore-shortcut-copy"><strong className="wrap-anywhere">{trUi(title)}</strong><small className="whitespace-normal! overflow-visible! wrap-anywhere">{trUi(desc)}</small></span>
+            <span className="explore-shortcut-copy"><strong className="wrap-anywhere">{trUi(title)}</strong><small className="wrap-anywhere">{trUi(desc)}</small></span>
             <ArrowRight className="shrink-0" size={16} aria-hidden="true" />
           </button>)}
         </div>

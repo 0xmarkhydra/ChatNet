@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type ComponentProps, type CSSProperties } from "react";
 import { cn } from "../lib/utils";
 import { Button } from "./button";
+import "./cover-header.css";
 
 /** Shared sticky offset for content that docks below the cover toolbar. */
 export const COVER_HEADER_OFFSET = "calc(var(--soco-control-touch) + var(--soco-space-2) * 2)";
@@ -50,6 +51,6 @@ type CoverHeaderActionProps = Omit<ComponentProps<typeof Button>, "aria-label" |
 
 export function CoverHeaderAction({ label, className, ...props }: CoverHeaderActionProps) {
   return (
-    <Button {...props} aria-label={label} variant="ghost" size="icon" className={cn("size-control-touch rounded-full bg-transparent text-current! no-underline hover:bg-current/10 focus-visible:ring-current focus-visible:ring-offset-0", className)} />
+    <Button {...props} aria-label={label} variant="ghost" size="icon" className={cn("cover-header-action size-control-touch rounded-full bg-transparent no-underline hover:bg-current/10 focus-visible:ring-current focus-visible:ring-offset-0", className)} />
   );
 }

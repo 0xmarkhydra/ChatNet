@@ -51,9 +51,9 @@ export default function PostComposerLauncher({
               if (files.length) onCreateMediaPost(files)
             }} />
           <button type="button" aria-label={trUi("common.photoSlashVideo")} title={trUi("feed.addMedia")} disabled={pending}
-            className={stacked ? "flex min-w-0 flex-1 items-center justify-center gap-ui-2 whitespace-normal rounded-ui-md border-0 bg-transparent py-ui-2 text-ui-body font-medium text-muted-foreground hover:bg-accent" : `${shortcutClass} border-[#e0f0e6] bg-[#e9f8ef] text-[#168658]`}
+            className={stacked ? "flex min-w-0 flex-1 items-center justify-center gap-ui-2 whitespace-normal rounded-ui-md border-0 bg-transparent py-ui-2 text-ui-body font-medium text-muted-foreground hover:bg-accent" : `${shortcutClass} border-[#e0f0e6] bg-[#e9f8ef] text-composer-media`}
             onClick={() => quickMediaInput.current?.click()}>
-            <ImagePlus size={21} className={stacked ? "text-[#168658] shrink-0" : undefined} aria-hidden="true" />{stacked && <span>{trUi('common.photoSlashVideo')}</span>}
+            <ImagePlus size={21} className={stacked ? "text-composer-media shrink-0" : undefined} aria-hidden="true" />{stacked && <span>{trUi('common.photoSlashVideo')}</span>}
           </button>
           <button type="button" aria-label={trUi("feed.createStory")} title={trUi("feed.createStory")} disabled={pending || storyBusy}
             className={stacked ? "flex min-w-0 flex-1 items-center justify-center gap-ui-2 whitespace-normal rounded-ui-md border-0 bg-transparent py-ui-2 text-ui-body font-medium text-muted-foreground hover:bg-accent" : `${shortcutClass} border-[#ebe1fc] bg-[#f3edfe] text-[#8250cb]`}
@@ -61,9 +61,9 @@ export default function PostComposerLauncher({
             <Clapperboard size={21} className={stacked ? "text-primary shrink-0" : undefined} aria-hidden="true" />{stacked && <span>{trUi('profile.storyShort')}</span>}
           </button>
           <button type="button" aria-label={trUi("common.ui.addCheckin")} title={trUi("common.ui.addCheckin")} disabled={pending}
-            className={stacked ? "flex min-w-0 flex-1 items-center justify-center gap-ui-2 whitespace-normal rounded-ui-md border-0 bg-transparent py-ui-2 text-ui-body font-medium text-muted-foreground hover:bg-accent" : `${shortcutClass} border-[#f9e7d3] bg-[#fff3e6] text-[#d47a26]`}
+            className={stacked ? "flex min-w-0 flex-1 items-center justify-center gap-ui-2 whitespace-normal rounded-ui-md border-0 bg-transparent py-ui-2 text-ui-body font-medium text-muted-foreground hover:bg-accent" : `${shortcutClass} border-[#f9e7d3] bg-[#fff3e6] text-composer-location`}
             onClick={onCheckIn}>
-            <MapPin size={21} className={stacked ? "text-[#d47a26] shrink-0" : undefined} aria-hidden="true" />{stacked && <span>{trUi('profile.checkinShort')}</span>}
+            <MapPin size={21} className={stacked ? "text-composer-location shrink-0" : undefined} aria-hidden="true" />{stacked && <span>{trUi('profile.checkinShort')}</span>}
           </button>
         </div>
       </div>

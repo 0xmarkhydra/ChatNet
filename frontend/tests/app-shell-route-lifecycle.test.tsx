@@ -69,15 +69,14 @@ it("retains the same Header/Sidebar/session shell through feature routes and cal
   const sidebar = container.querySelector('[data-testid="sidebar"]');
   const callOverlay = container.querySelector('[data-testid="call-overlay"]');
   const draft = container.querySelector('[data-testid="persistent-draft"]')!;
-  const navigate = (label: string, page: string, pathname: string, showHeader = true) => {
+  const navigate = (label: string, page: string, pathname: string) => {
     const link = [...container.querySelectorAll("a")].find(el => el.textContent === label)!;
     act(() => link.click());
     expect(container.querySelector('[data-testid="location"]')?.textContent).toBe(pathname);
     expect(container.querySelector(".modern-frame")?.getAttribute("data-route-page")).toBe(page);
     expect(container.querySelector('[data-testid="feature"]')?.textContent).toBe(page);
-    // AppLayout intentionally hides the shared header on profile and post-detail routes.
-    // Header presence varies by route; sidebar, overlays, and session shell persist.
-    expect(container.querySelector('[data-testid="header"]')).toBe(showHeader ? header : null);
+    // Post detail owns its header; the shared header is intentionally absent there.
+    expect(container.querySelector('[data-testid="header"]')).toBe(pathname === "/feed/posts/42" ? null : header);
     expect(container.querySelector('[data-testid="sidebar"]')).toBe(sidebar);
     expect(container.querySelector('[data-testid="call-overlay"]')).toBe(callOverlay);
     expect(container.querySelector('[data-testid="persistent-draft"]')).toBe(draft);
@@ -90,7 +89,7 @@ it("retains the same Header/Sidebar/session shell through feature routes and cal
   navigate("Contacts & Calls", "contacts", "/contacts/calls");
   navigate("Settings", "profile", "/settings/privacy");
   navigate("Legacy Calls", "contacts", "/contacts/calls");
-  navigate("Feed post", "feed", "/feed/posts/42", false);
+  navigate("Feed post", "feed", "/feed/posts/42");
 
   act(() => root.unmount());
   container.remove();

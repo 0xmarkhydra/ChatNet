@@ -1,4 +1,6 @@
 FROM node:24-alpine AS frontend-build
+ARG VITE_JAMENDO_CLIENT_ID
+ENV VITE_JAMENDO_CLIENT_ID=${VITE_JAMENDO_CLIENT_ID}
 WORKDIR /src/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund

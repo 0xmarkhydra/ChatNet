@@ -25,7 +25,7 @@
    Leave space for the two-pixel white rim on both desktop and mobile. */
 .modern-shell.app-layout .social-chat-layout .smart-avatar.is-online,
 .modern-shell.app-layout .desktop-conversation-rail-entry .desktop-conversation-rail-avatar.is-online,
-.modern-shell.app-layout .conversation-avatar-rail-photo.is-online,
+.conversation-avatar-rail .conversation-avatar-rail-photo.is-online,
 .modern-shell.app-layout .chat-head .room-avatar.is-online {
   overflow: visible;
 }
@@ -44,7 +44,7 @@
   background: #16bd70;
   box-shadow: 0 0 0 1px rgba(14, 137, 82, .18);
 }
-.modern-shell.app-layout .conversation-avatar-rail-photo.is-online > .presence-dot {
+.conversation-avatar-rail .conversation-avatar-rail-photo.is-online > .presence-dot {
   width: 12px;
   height: 12px;
 }

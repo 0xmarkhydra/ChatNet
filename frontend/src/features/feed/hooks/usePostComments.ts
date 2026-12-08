@@ -98,7 +98,8 @@ export function usePostComments({
     locks.add(key);
     ++feedRevisionRef.current;
     try {
-      const updated = await engine.runOptimistic(key, {
+      const updated = await engine.runFeedCreate(key, {
+        feedScope: { accountId: session.user.id, sessionId: visit.sessionId },
         isCurrent,
         preview: () => setPendingComments(current => ({
           ...current,
@@ -108,8 +109,8 @@ export function usePostComments({
             content, attachments, createdAt: new Date().toISOString(),
           },
         })),
-        request: () => enqueue(post.id, async () => {
-          const response = await submitComment(apiFetch, post.id, content, parentId, attachments);
+        request: (idempotencyKey, withReplay) => enqueue(post.id, async () => {
+          const response = await submitComment(withReplay(apiFetch), post.id, content, parentId, attachments, idempotencyKey);
           if (!response.ok) throw new Error(
             "Chưa xác nhận được bình luận. Bản nháp được giữ lại; kiểm tra bài viết trước khi gửi lại.",
           );
@@ -119,7 +120,7 @@ export function usePostComments({
           return updated;
         }),
         commit: updated => patchPostCaches(caches, post.id, current => patchPostComments(current, updated)),
-        // Comment creation has no idempotency key. Never auto-retry on a lost ACK.
+        // Never auto-retry on a lost ACK; retain the draft for review.
         rollback: () => {},
       });
       return updated.comments;

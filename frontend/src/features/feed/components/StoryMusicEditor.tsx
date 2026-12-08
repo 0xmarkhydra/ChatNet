@@ -2,14 +2,15 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Check, ChevronRight, Music2, Pause, Play, Search, Upload, X } from 'lucide-react'
 import { jamendoMusicProvider, type MusicTrack } from '../api/musicProvider'
+import { STORY_MUSIC_MAX_SECONDS, storyMusicSegment } from '../lib/storyTimeline'
 
 export type StoryMusicSelection = { file?: File; trackId?: string; streamUrl?: string; provider?: 'jamendo'; start: number; duration: number; title?: string; artist?: string; devOnly?: boolean; license?: string; sourceUrl?: string }
-type Props = { disabled: boolean; active?: boolean; onChange: (selection: StoryMusicSelection | null) => void; onPendingChange?: (pending: boolean) => void; onDone?: () => void }
+type Props = { videoDuration?: number; saved: StoryMusicSelection | null; disabled: boolean; active?: boolean; onChange: (selection: StoryMusicSelection | null) => void; onPendingChange?: (pending: boolean) => void; onDone?: () => void }
 const time = (seconds: number) => Math.floor(seconds / 60) + ':' + String(Math.floor(seconds % 60)).padStart(2, '0')
 const round = 'grid size-10 shrink-0 place-items-center rounded-full border-0 bg-muted text-foreground disabled:opacity-40'
 const primary = 'min-h-11 w-full rounded-full border-0 bg-primary px-4 font-semibold text-primary-foreground disabled:opacity-50'
 
-export default function StoryMusicEditor({ disabled, active = true, onChange, onPendingChange, onDone }: Props) {
+export default function StoryMusicEditor({ videoDuration, saved, disabled, active = true, onChange, onPendingChange, onDone }: Props) {
   const trUi = useUiTranslation()
   const input = useRef<HTMLInputElement>(null)
   const audio = useRef<HTMLAudioElement>(null)
@@ -29,10 +30,11 @@ export default function StoryMusicEditor({ disabled, active = true, onChange, on
   const [start, setStart] = useState(0)
   const [duration, setDuration] = useState(15)
   const [saving, setSaving] = useState(false)
-  const [saved, setSaved] = useState<StoryMusicSelection | null>(null)
   const [wave, setWave] = useState<number[]>([])
-  const segment = Math.min(duration, length)
-  const offset = Math.min(start, Math.max(0, length - segment))
+  const videoMode = videoDuration !== undefined
+  const requestedDuration = videoMode ? Math.min(videoDuration, STORY_MUSIC_MAX_SECONDS) : duration
+  const { duration: segment, start: offset } = storyMusicSegment(length, requestedDuration, start, videoDuration)
+  const minimum = videoMode ? 1 : 5
   const src = screen === 'trim' ? localUrl || track?.url : preview?.url
 
   const search = useCallback(async (term: string) => {
@@ -100,7 +102,7 @@ export default function StoryMusicEditor({ disabled, active = true, onChange, on
     void player.play().catch(() => setError('Không phát được nhạc.'))
   }
   async function save() {
-    if (disabled || saving || segment < 5 || (!local && !track?.url)) return
+    if (disabled || saving || segment < minimum || (!local && !track?.url)) return
     audio.current?.pause()
     setSaving(true); setError('')
     const request = new AbortController()
@@ -109,21 +111,21 @@ export default function StoryMusicEditor({ disabled, active = true, onChange, on
       const file = local ?? undefined
       if (request.signal.aborted) return
       const selection = { file, start: offset, duration: segment, title: track?.title ?? file?.name, artist: track?.artist, trackId: track?.id, streamUrl: track?.url, provider: track ? 'jamendo' as const : undefined, devOnly: track?.devOnly, license: track?.license, sourceUrl: track?.sourceUrl }
-      setSaved(selection); onChange(selection); onDone?.()
+      onChange(selection); back(); onDone?.()
     } catch (e) {
       if (!request.signal.aborted) setError(e instanceof Error ? e.message : 'Không tải được nhạc.')
     } finally { if (!request.signal.aborted) setSaving(false) }
   }
   return <div className="flex min-h-0 flex-col gap-3">
     <input ref={input} hidden type="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,.webm" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) pick(file) }} />
-    <audio ref={audio} src={src} autoPlay={active && screen === 'list' && Boolean(preview)} preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onLoadedMetadata={event => {
+    <audio ref={audio} src={src} autoPlay={active && screen === 'list' && Boolean(preview)} preload={active && screen === 'trim' ? 'auto' : 'metadata'} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onLoadedMetadata={event => {
       if (screen === 'trim' && Number.isFinite(event.currentTarget.duration)) setLength(event.currentTarget.duration)
     }} onTimeUpdate={event => {
       if (screen === 'trim' && segment > 0 && event.currentTarget.currentTime >= offset + segment) event.currentTarget.currentTime = offset
     }} onError={() => { if (src) setError('Không phát được bài hát.') }} />
     {screen === 'list' ? <>
       <h2 className="m-0 text-center text-lg font-semibold">{trUi('feed.storyEditor.music')}</h2>
-      {saved && <div className="flex items-center gap-2 rounded-xl bg-muted p-2 text-sm"><Check size={18}/><span className="min-w-0 flex-1 truncate">{saved.title ?? saved.file?.name} · {saved.duration}s</span><button type="button" className={round} aria-label={trUi('feed.storyEditor.removeMusic')} onClick={() => { setSaved(null); onChange(null) }}><X size={18}/></button></div>}
+      {saved && <div className="flex items-center gap-2 rounded-xl bg-muted p-2 text-sm"><Check size={18}/><span className="min-w-0 flex-1 truncate">{saved.title ?? saved.file?.name} · {saved.duration}s</span><button type="button" className={round} aria-label={trUi('feed.storyEditor.removeMusic')} onClick={() => onChange(null)}><X size={18}/></button></div>}
       <form className="flex items-center gap-2 rounded-xl bg-muted px-3" onSubmit={event => { event.preventDefault(); void search(query) }}>
         <Search size={20}/><input value={query} onChange={event => setQuery(event.target.value)} placeholder={trUi('feed.storyEditor.searchMusicPlaceholder')} className="min-h-11 min-w-0 flex-1 border-0 bg-transparent text-sm outline-none" aria-label={trUi('feed.storyEditor.searchMusic')}/><button type="submit" className={round} aria-label={trUi('feed.storyEditor.search')}><ChevronRight size={19}/></button>
       </form>
@@ -155,14 +157,19 @@ export default function StoryMusicEditor({ disabled, active = true, onChange, on
           {wave.length ? wave.slice(0,100).map((value,i,arr) => { const height = Math.max(2, Math.min(1,value) * 58); return <rect key={i} x={i*300/arr.length} y={(68-height)/2} width={Math.max(1,300/arr.length-1)} height={height} rx="1" fill="currentColor" opacity=".5"/> }) : <line x1="0" y1="34" x2="300" y2="34" stroke="currentColor" opacity=".3"/>}
           {length > 0 && <rect x={offset/length*300} y="2" width={segment/length*300} height="64" rx="4" fill="none" stroke="currentColor" strokeWidth="2"/>}
         </svg>
-        <input type="range" aria-label={trUi('feed.storyEditor.startPosition')} min={0} max={Math.max(0,length-segment)} step={.1} value={offset} disabled={saving || length < 5} className="absolute inset-0 size-full cursor-ew-resize opacity-0" onChange={event => { const value = Number(event.target.value); setStart(value); if (audio.current && audio.current.readyState >= 1) audio.current.currentTime = value }}/>
+        <input type="range" aria-label={trUi('feed.storyEditor.startPosition')} min={0} max={Math.max(0,length-segment)} step={.1} value={offset} disabled={saving || length < minimum} className="absolute inset-0 size-full cursor-ew-resize opacity-0" onChange={event => { const value = Number(event.target.value); setStart(value); if (audio.current && audio.current.readyState >= 1) audio.current.currentTime = value }}/>
       </div>
       <div className="flex justify-between text-xs text-muted-foreground"><span>0:00</span><span>{time(length)}</span></div>
       <span className="text-sm font-semibold">{trUi('feed.storyEditor.storyDuration')}</span>
-      <div className="grid grid-cols-3 gap-2">{[5,10,15].map(seconds => <button key={seconds} type="button" disabled={length < seconds || saving} aria-pressed={duration === seconds} className={'min-h-10 rounded-full border-0 text-sm font-medium disabled:opacity-40 '+(duration===seconds?'bg-primary text-primary-foreground':'bg-muted text-foreground')} onClick={() => { setDuration(seconds); setStart(Math.min(start,Math.max(0,length-seconds))) }}>{seconds}s</button>)}</div>
+      {videoMode ? <div className="grid gap-2 rounded-lg bg-muted p-3 text-xs">
+        <div className="flex justify-between"><span>{trUi('feed.storyEditor.playVideo')}</span><span>{time(videoDuration)}</span></div>
+        <div className="h-2 rounded-full bg-foreground/30"/>
+        <div className="flex justify-between"><span>{trUi('feed.storyEditor.musicSegment')}</span><span>{time(segment)}</span></div>
+        <div className="h-2 overflow-hidden rounded-full bg-foreground/10"><div className="h-full rounded-full bg-primary" style={{ width: (videoDuration ? Math.min(100, segment / videoDuration * 100) : 0) + '%' }}/></div>
+      </div> : <div className="grid grid-cols-3 gap-2">{[5,10,15].map(seconds => <button key={seconds} type="button" disabled={length < seconds || saving} aria-pressed={duration === seconds} className={'min-h-10 rounded-full border-0 text-sm font-medium disabled:opacity-40 '+(duration===seconds?'bg-primary text-primary-foreground':'bg-muted text-foreground')} onClick={() => { setDuration(seconds); setStart(Math.min(start,Math.max(0,length-seconds))) }} >{seconds}s</button>)}</div>}
 
 
-      <button type="button" className={primary} disabled={disabled || saving || segment < 5 || (!local && !track?.url)} onClick={() => void save()}>{saving ? trUi('feed.storyEditor.saving') : trUi('feed.storyEditor.addMusic')}</button>
+      <button type="button" className={primary} disabled={disabled || saving || segment < minimum || (!local && !track?.url)} onClick={() => void save()}>{saving ? trUi('feed.storyEditor.saving') : trUi('feed.storyEditor.addMusic')}</button>
     </>}
     {error && <p role="alert" className="m-0 text-sm text-destructive">{error}</p>}
   </div>

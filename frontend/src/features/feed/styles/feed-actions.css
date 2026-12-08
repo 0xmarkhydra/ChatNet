@@ -185,6 +185,45 @@
   color: #56617a;
   margin: 3px 0 7px;
 }
+/* Compact post actions own their button geometry rather than overriding
+   generic feed buttons with important utilities. */
+button:is(.feed-compact-action, .feed-thread-action) {
+  display: inline-flex;
+  width: auto;
+  min-height: var(--soco-control-touch);
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  background-color: transparent;
+  cursor: pointer;
+  color: var(--soco-muted);
+}
+button.feed-compact-action {
+  min-width: var(--soco-control-touch);
+  justify-content: center;
+  white-space: nowrap;
+  border-radius: var(--soco-radius-sm);
+  padding: 0 var(--soco-space-2);
+  font-size: var(--soco-type-label);
+  font-weight: 500;
+}
+button.feed-thread-action {
+  min-width: 0;
+  justify-content: flex-start;
+  border-radius: 9999px;
+  padding: 0 6px;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+button:is(.feed-compact-action, .feed-thread-action):hover {
+  background-color: var(--soco-canvas);
+}
+button.feed-compact-action svg { width: var(--soco-icon-lg); height: var(--soco-icon-lg); flex-shrink: 0; }
+button.feed-thread-action svg { width: var(--soco-icon-md); height: var(--soco-icon-md); flex-shrink: 0; }
+button.feed-compact-action > span:not([data-reaction-glyph]) { font-size: var(--soco-type-label); }
+button.feed-thread-action > span { font-size: 14px; line-height: 20px; font-weight: 400; }
 /* The same single-heart button works in a feed card and in post details. */
 .feed-share-action {
   display: inline-flex;
@@ -497,4 +536,188 @@
 .feed-heart-particle:nth-child(3n) { color: #e11d48; }
 @media (prefers-reduced-motion: reduce) {
   .feed-heart-burst { display: none; }
+}
+
+/* Quoted posts keep their media flush to the preview edge, independently of
+   the attachment grid's chat and composer presentations. */
+.feed-repost-preview .feed-repost-media .media-attachments { margin: 0; width: 100%; max-width: none; border-radius: 0; }
+.feed-repost-preview .feed-repost-media :is(.media-item,.media-image-button,img,video) { border-radius: 0; }
+.feed-repost-preview .feed-repost-media .media-count-1 img { height: auto; max-height: var(--feed-single-media-max, 440px); object-fit: contain; }
+.feed-repost-preview button:is(.feed-repost-author,.feed-repost-expand) { border: 0; background: transparent; padding: 0; }
+.feed-repost-preview button.feed-repost-author { box-shadow: none; }
+.feed-repost-preview .feed-repost-avatar.smart-avatar { width: 2.25rem; height: 2.25rem; flex: 0 0 2.25rem; border-radius: 50%; }
+[data-slot="detail-comment-page"] button:is(.detail-reply-expand,.detail-activity-link) { border: 0; background: transparent; padding: 0; color: var(--soco-muted); }
+[data-slot="detail-comment-page"] button.detail-reply-expand { font-size: var(--soco-type-label); }
+[data-slot="detail-comment-page"] button.detail-activity-link { display: inline-flex; width: auto; min-width: 0; font-size: var(--soco-type-body); font-weight: 400; }
+/* Explicit interaction states shared by classic and compact post actions. */
+button.feed-like-button[data-reaction-tone="like"] { color: var(--soco-blue); }
+button.feed-like-button[data-reaction-tone="like"]:hover { background-color: var(--soco-soft-blue); }
+button.feed-like-button[data-reaction-tone="heart"] { color: var(--soco-reaction-like); }
+button.feed-like-button[data-reaction-tone="heart"]:hover { background-color: var(--soco-reaction-like-hover); }
+button.feed-like-button[data-reaction-tone="angry"] { color: var(--soco-danger); }
+button.feed-like-button[data-reaction-tone="sad"] { color: var(--soco-info); }
+button.feed-like-button[data-reaction-tone="other"] { color: var(--soco-warning); }
+button.feed-like-button > .feed-reaction-selected-glyph { font-size: var(--soco-type-display); line-height: 1; }
+button.feed-reaction-option {
+  display: grid;
+  width: var(--soco-control-md);
+  height: var(--soco-control-md);
+  min-height: 0;
+  min-width: 0;
+  border-radius: 9999px;
+  border: 0;
+  background-color: transparent;
+  padding: 0;
+}
+.feed-reaction-option > .feed-reaction-option-glyph { font-size: var(--soco-space-8); }
+@media (min-width: 761px) {
+  button.feed-reaction-option { width: 3rem; height: 3rem; }
+  .feed-reaction-option > .feed-reaction-option-glyph { font-size: var(--soco-control-md); }
+}
+button.feed-repost-action[data-reposted="true"] { color: var(--soco-blue); }
+.feed-repost-dialog-avatar.smart-avatar { width: 1.75rem; height: 1.75rem; border-radius: 50%; }
+
+/* Post header identity and counters: shared by classic and thread layouts. */
+.feed-post-header .post-author-avatar.smart-avatar {
+  width: var(--soco-control-md);
+  height: var(--soco-control-md);
+  flex: 0 0 var(--soco-control-md);
+  border-radius: 50%;
+  background: var(--soco-soft-blue);
+  color: var(--soco-blue);
+}
+[data-slot="post-author-line"] > strong {
+  display: inline;
+  font-size: var(--soco-type-subtitle);
+  font-weight: 600;
+  color: var(--soco-text);
+}
+[data-slot="post-author-line"] button.visitor-name-link {
+  display: inline;
+  white-space: normal;
+  font-size: var(--soco-type-subtitle);
+  line-height: 1.375;
+  font-weight: 600;
+}
+button.post-thread-date {
+  display: inline;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  font-size: var(--soco-type-body);
+  font-weight: 400;
+  color: var(--soco-muted);
+}
+.feed-post-author .post-classic-date {
+  display: block;
+  font-size: var(--soco-type-caption);
+  color: var(--post-date-ink);
+}
+.feed-post-author button.feed-post-open-date {
+  display: inline;
+  min-height: 0;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: inherit;
+}
+.feed-post-author { --post-date-ink: rgb(120 137 170); }
+button.post-reaction-summary {
+  display: inline-flex;
+  margin-left: auto;
+  width: auto;
+  flex: none;
+  min-height: var(--soco-control-touch);
+  align-items: center;
+  justify-content: flex-end;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+button.feed-thread-action.post-thread-like[aria-pressed="true"] { color: var(--post-thread-like-ink); }
+.post-thread-like { --post-thread-like-ink: rgb(239 68 68); }
+[data-slot="post-compact-actions"].post-actions-thread { justify-content: flex-start; }
+[data-slot="post-compact-actions"].post-actions-classic { padding-inline: 0 var(--soco-space-3); }
+@media (min-width: 761px) {
+  [data-slot="post-compact-actions"].post-actions-classic { padding-right: var(--soco-space-4); }
+}
+section.feed-inline-comments { border: 0; padding-block: var(--soco-space-2); }
+
+/* Post detail owns its modal and page controls, without global button overrides. */
+button.post-comments-sort {
+  display: inline-flex; width: auto; min-height: var(--soco-control-sm);
+  align-items: center; border: 0; padding: 0;
+  background: transparent; color: var(--soco-text);
+  font-size: var(--soco-type-subtitle); font-weight: 600;
+}
+button.post-comments-sort:hover { background: var(--soco-canvas); }
+[data-slot="post-detail-header"] button.post-detail-back {
+  border: 0; background: transparent; padding: 0;
+}
+[data-slot="post-detail-header"] button.post-detail-back:hover { background: transparent; }
+.post-comments-page .post-comments-modal-heading {
+  flex-shrink: 0; padding: var(--soco-space-4) 3.5rem;
+}
+.post-comments-modal-heading h2 {
+  font-size: var(--soco-type-section); font-weight: 700; color: var(--soco-text);
+}
+.post-comments-page .post-comments-scroll {
+  display: block; min-height: 0; overflow-x: hidden; overflow-y: auto;
+}
+.post-comments-page .post-comments-original { overflow: visible; padding: 0; }
+.post-comments-author-avatar.smart-avatar {
+  width: var(--soco-control-touch); height: var(--soco-control-touch);
+  flex-basis: var(--soco-control-touch);
+}
+[data-slot="post-author-line"] button.post-comments-author-name {
+  display: inline; white-space: normal; border: 0; background: transparent;
+  padding: 0; font-size: var(--soco-type-subtitle); line-height: 1.375;
+  font-weight: 600; color: var(--soco-text);
+}
+.post-detail-caption .feed-text > p { font-size: var(--soco-type-subtitle); line-height: var(--soco-leading-relaxed); }
+.post-comments-media .media-attachments { margin: 0; width: 100%; max-width: none; }
+.post-comments-media :is(.media-item, .media-image-button, img, video) { border-radius: 0; }
+.post-comments-post-footer { border: 0; padding: var(--soco-space-1) var(--soco-space-3); }
+section.post-comments-thread { overflow: visible; border: 0; }
+header.post-comments-thread-heading {
+  position: static; margin: 0; justify-content: space-between;
+  border: 0; border-top: 1px solid var(--soco-border-subtle);
+  padding: var(--soco-space-3) var(--soco-space-4);
+}
+button.post-comments-activity {
+  display: inline-flex; width: auto; min-width: 0; border: 0;
+  background: transparent; padding: 0;
+  color: var(--soco-muted); font-size: var(--soco-type-body); font-weight: 400;
+}
+.post-comments-page .post-comments-composer {
+  position: relative; flex-shrink: 0; border-left: 0;
+  border-top: 1px solid var(--soco-line); background: var(--soco-surface);
+}
+
+/* Feed cards own their media framing and caption typography. */
+[data-slot="repost-attribution"] > button {
+  border: 0; background: transparent; padding: 0; color: inherit;
+}
+button.feed-repost-source { border: 0; background: transparent; }
+.feed-post-thread-avatar.smart-avatar {
+  width: var(--soco-control-md);
+  height: var(--soco-control-md);
+  flex-shrink: 0; border-radius: 50%;
+}
+.feed-thread-caption .feed-text > p {
+  margin: 0; font-size: var(--soco-type-subtitle); line-height: var(--soco-leading-relaxed);
+}
+.feed-post-text .feed-text > p {
+  margin: 0 0 var(--soco-space-1); font-size: var(--soco-type-body); line-height: var(--soco-leading-normal);
+}
+.feed-post-text .feed-translation-error { color: var(--soco-muted); }
+.feed-post-card .feed-media-preview {
+  margin-top: var(--soco-space-2); min-width: 0; overflow: hidden; border-radius: 0;
+}
+.feed-post-card .feed-media-preview .media-attachments {
+  width: 100%; max-width: none; margin: 0; border-radius: 0;
+}
+.feed-post-card .feed-media-preview :is(.media-item, .media-image-button, .media-item img, .media-item video) { border-radius: 0; }
+.feed-post-card .feed-media-preview .media-count-1 .media-item :is(img, video) {
+  height: auto; max-height: 440px; object-fit: contain;
 }

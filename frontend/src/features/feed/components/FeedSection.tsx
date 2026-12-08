@@ -11,6 +11,9 @@ import UserAvatar from "../../../shared/ui/UserAvatar";
 
 import FeedCommunitiesList from "./FeedCommunitiesList";
 import FeedPendingPost from "./FeedPendingPost";
+import FeedRecoveryPanel from './FeedRecoveryPanel';
+import { feedJournalEnabled } from '../../../shared/lib/feedCreateJournal';
+import { patchPostComments } from '../utils/postCacheMutation';
 import FeedPostsFallback from "./FeedPostsFallback";
 import { SocoEmptyState, SocoTextAction } from "../../../shared/ui/SocoUI";
 import SocialFeedSidebar from "./SocialFeedSidebar";
@@ -234,6 +237,25 @@ export default function FeedSection({
             <div className="social-feed-grid flex w-full min-w-0 flex-col gap-0 p-0 app-desktop:mx-auto app-desktop:grid app-desktop:max-w-[700px] app-desktop:grid-cols-[minmax(0,1fr)] app-desktop:items-start app-desktop:justify-center app-desktop:gap-[22px] app-desktop:px-[18px] app-desktop:pt-[17px] app-desktop:pb-9 app-wide:max-w-[1040px] app-wide:grid-cols-[minmax(0,1fr)_minmax(260px,300px)] app-wide:gap-[18px] app-full:grid-cols-[minmax(0,620px)_minmax(260px,320px)] app-full:gap-[22px] app-full:px-6 app-full:pt-5">
               <div className="social-feed-center flex min-w-0 flex-col gap-0 app-desktop:gap-[15px] app-desktop:[&>*]:box-border app-desktop:[&>*]:w-full app-desktop:[&>*]:min-w-0">
                 {!feedCommunitiesOpen && (<>
+                {feedJournalEnabled() && !hidden && <FeedRecoveryPanel key={session.sessionId} onConfirmed={(entry, value) => {
+                  if (entry.path === '/api/stories') {
+                    const story = value as Story;
+                    setStories(current => [story, ...current.filter(item => item.id !== story.id)]);
+                  } else {
+                    const post = value as Post;
+                    if (entry.path === '/api/posts') {
+                      setPosts(current => [post, ...current.filter(item => item.id !== post.id)]);
+                    } else {
+                      const patch = (items: Post[]) => items.map(item => item.id === post.id ? patchPostComments(item, post) : item);
+                      setPosts(patch);
+                      setSavedPosts(patch);
+                      setCommunityPosts(patch);
+                    }
+                    followingFeed.syncPost(post);
+                    postSearch.syncPost(post);
+                    void refreshPosts();
+                  }
+                }} />}
                 <StoryTray
                   username={name}
                   displayName={storyDisplayName}
@@ -251,7 +273,7 @@ export default function FeedSection({
                 </>)}
                 <div className={feedCommunitiesOpen ? "feed zalo-feed" : "flex min-w-0 flex-col gap-0 rounded-none border-y border-border-subtle bg-card app-desktop:rounded-2xl app-desktop:border"} aria-busy={feedInitialLoading} data-slot="threads-feed">
                   {!feedCommunitiesOpen && <div className="flex min-w-0 items-center gap-3 border-b border-border-subtle px-4 py-4">
-                    <UserAvatar username={name} name={storyDisplayName} className="size-10! shrink-0!" />
+                    <UserAvatar username={name} name={storyDisplayName} size="md" />
                     <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} className="min-h-10 min-w-0 flex-1 border-0 bg-transparent text-left text-ui-body text-muted-foreground">{trUi(postText.trim() ? "profile.continuePost" : "feed.threadPrompt")}</button>
                     <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} aria-label={trUi(mobileCamera ? "feed.cameraMoment" : "feed.publishShort")} className={mobileCamera ? "grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground hover:opacity-90" : "min-h-10 shrink-0 rounded-ui-md border border-border bg-card px-4 font-semibold text-foreground hover:bg-muted"}>{mobileCamera ? <Camera size={22} aria-hidden="true" /> : trUi("feed.publishShort")}</button>
                   </div>}

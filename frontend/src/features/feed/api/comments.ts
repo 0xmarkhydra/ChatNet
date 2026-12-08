@@ -10,10 +10,11 @@ export function submitComment(
   content: string,
   parentId?: number,
   attachments?: MediaAttachment[],
+  idempotencyKey?: string,
 ) {
   return request(`/api/posts/${postId}/comments`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(idempotencyKey !== undefined ? { "Idempotency-Key": idempotencyKey } : {}) },
     body: JSON.stringify({ content, parentId, ...(attachments?.length ? { attachments: attachments.map(attachmentRequestBody) } : {}) }),
   });
 }

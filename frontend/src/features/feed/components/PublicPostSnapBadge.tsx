@@ -10,7 +10,7 @@ export function PublicPostSnapBadge({ post }: { post: Pick<Post, 'createdAt' | '
   const publishedAt = Date.parse(post.createdAt)
   if (!Number.isFinite(capturedAt) || !Number.isFinite(publishedAt) || capturedAt > publishedAt + 15_000) return null
   return (
-    <span data-slot="public-post-snap" title={t('feed.snapBadgeHint')} className="ml-1.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-ui-sm bg-primary/10 px-1.5 py-0.5 align-middle text-[10px] font-semibold leading-none text-primary">
+    <span data-slot="public-post-snap" title={t('feed.snapBadgeHint')} className="ml-1.5 inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-ui-sm bg-primary/10 px-1.5 py-0.5 align-middle text-ui-micro font-semibold leading-none text-primary">
       <Camera size={11} aria-hidden="true" className="shrink-0" />
       {t('feed.snapBadge')}
     </span>

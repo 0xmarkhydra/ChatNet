@@ -29,6 +29,7 @@ export default function MediaVideo({ src, name, deferVideo = false, className, o
   const [current, setCurrent] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [muted, setMuted] = useState(false)
+  const [volume, setVolume] = useState(1)
   const [failed, setFailed] = useState(false)
   const [ready, setReady] = useState(false)
   const label = trUi('common.ui.videoNamed', { name })
@@ -63,7 +64,10 @@ export default function MediaVideo({ src, name, deferVideo = false, className, o
       onPlay={() => setPlaying(true)}
       onPause={() => setPlaying(false)}
       onEnded={() => setPlaying(false)}
-      onVolumeChange={event => setMuted(event.currentTarget.muted)}
+      onVolumeChange={event => {
+        setMuted(event.currentTarget.muted)
+        setVolume(event.currentTarget.volume)
+      }}
       onError={() => { setFailed(true); setPlaying(false); onError?.() }}
     />
   )
@@ -98,10 +102,27 @@ export default function MediaVideo({ src, name, deferVideo = false, className, o
             {playing ? <Pause size={20} aria-hidden="true" /> : <Play size={20} aria-hidden="true" />}
           </button>
           <span className="text-xs tabular-nums">{durationLabel(current)} / {duration === null ? '—:—' : durationLabel(duration)}</span>
-          <button type="button" className={cn(buttonClass, 'ml-auto')} aria-label={trUi(muted ? 'common.ui.soundOn' : 'common.ui.soundOff')}
-            onClick={() => { if (ref.current) ref.current.muted = !ref.current.muted }}>
-            {muted ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
+          <button type="button" className={cn(buttonClass, 'ml-auto')} aria-label={trUi(muted || volume === 0 ? 'common.ui.soundOn' : 'common.ui.soundOff')}
+            onClick={() => {
+              const video = ref.current
+              if (!video) return
+              if (video.volume === 0) { video.volume = 1; video.muted = false }
+              else video.muted = !video.muted
+            }}>
+            {muted || volume === 0 ? <VolumeX size={20} aria-hidden="true" /> : <Volume2 size={20} aria-hidden="true" />}
           </button>
+          <input type="range" min={0} max={1} step={0.01} value={muted ? 0 : volume}
+            aria-label={trUi('common.ui.videoVolume')}
+            aria-valuetext={`${Math.round((muted ? 0 : volume) * 100)}%`}
+            className="h-5 w-20 min-w-0 cursor-pointer accent-white touch-none"
+            onChange={event => {
+              const video = ref.current
+              if (!video) return
+              video.volume = Number(event.currentTarget.value)
+              video.muted = false
+              setVolume(video.volume)
+              setMuted(video.muted)
+            }} />
         </div>
       </div>
     </div>

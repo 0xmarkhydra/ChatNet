@@ -103,7 +103,7 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
   }
 
   if (mode === "repost" && !canRepost) return null
-  const trigger = <button type="button" className={`feed-share-action feed-repost-action ${thread ? `${threadPostActionClassName} text-muted-foreground!` : compact ? compactPostActionClassName : postActionClassName} data-[reposted=true]:text-primary!`} data-reposted={mode !== 'share' && Boolean(removedId)} aria-haspopup={mode === "repost" ? "menu" : "dialog"}
+  const trigger = <button type="button" className={`feed-share-action feed-repost-action ${thread ? threadPostActionClassName : compact ? compactPostActionClassName : postActionClassName}`} data-reposted={mode !== 'share' && Boolean(removedId)} aria-haspopup={mode === "repost" ? "menu" : "dialog"}
       aria-expanded={mode === 'repost' ? menuOpen : open} disabled={busy} aria-label={trUi(mode === "repost" ? "feed.repostNow" : "feed.sharePost")} onClick={() => { setError(''); setQuote(false); if (mode !== 'repost') setOpen(true) }}>
       {mode === "repost" ? <Repeat2 size={18} aria-hidden="true" /> : mode === "share" ? <Send size={18} aria-hidden="true" /> : compact ? <Forward size={18} aria-hidden="true" /> : <Share size={18} aria-hidden="true" />}{mode !== "share" && (!compact || Boolean(post.repostCount)) && <span>{compact ? formatPostActionCount(post.repostCount ?? 0, locale) : trUi("common.share")}</span>}
     </button>
@@ -131,7 +131,7 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
           </label>
           <div className="rounded-xl border border-border p-3">
             <div className="flex items-center gap-2">
-              <UserAvatar username={post.author} name={post.authorDisplayName || post.author} className="size-7! shrink-0! rounded-full!" />
+              <UserAvatar username={post.author} name={post.authorDisplayName || post.author} className="feed-repost-dialog-avatar shrink-0" />
               <span className="text-sm font-semibold">{post.authorDisplayName || post.author}</span>
             </div>
             <p className="m-0 mt-2 line-clamp-5 whitespace-pre-wrap break-words text-sm">{parsePostExtras(post.content).caption}</p>

@@ -79,7 +79,7 @@ export default function ConversationRailMenu({
   return (
     <div className={headerMode ? "flex shrink-0 items-center" : "conversation-rail-menu-host"}>
       <button
-        ref={trigger} type="button" className={headerMode ? "appbar-icon-button grid! size-[42px]! min-w-[42px]! shrink-0 place-items-center rounded-full! border-0! bg-transparent! p-0! text-[#2563eb]!" : "conversation-rail-menu-trigger"}
+        ref={trigger} type="button" className={headerMode ? "appbar-icon-button chat-rail-header-trigger shrink-0 place-items-center" : "conversation-rail-menu-trigger"}
         aria-label={trUi("chat.conversationMenu")} title={trUi("chat.conversationMenu")}
         aria-expanded={open} aria-controls={id} popoverTarget={id}
         onClick={position}

@@ -66,6 +66,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { feedCommentIdFromPath } from "../shared/utils/feedPostPath";
 import { ROUTE, TAB_PATH, chatConversationIdFromPath, feedPostIdFromPath, feedPostPath } from "./router/routes";
 import { useAppRouteNavigation } from "./router/useAppRouteNavigation";
+import { useStoryCreationRoute } from "../features/feed/hooks/useStoryCreationRoute";
 import { useGlobalSearchShortcut } from "./navigation/useGlobalSearchShortcut";
 import { resolveDesktopSection } from "./navigation/resolveDesktopSection";
 import { createVisitorNavigation } from "./navigation/createVisitorNavigation";
@@ -248,6 +249,7 @@ import ChatTranslationSection from "../features/chat/components/ChatTranslationS
 import FeedPostDetail from "../features/feed/components/FeedPostDetail";
 import FeedSection from "../features/feed/components/FeedSection";
 import { useConversationNotificationToggle } from "../features/chat/hooks/useConversationNotificationToggle";
+import StoryRouteStatus from "../features/feed/components/StoryRouteStatus";
 import StoryOverlay from "../features/feed/components/StoryOverlay";
 import ProfileOverviewSection from "../features/profile/components/ProfileOverviewSection";
 import ProfileSection from "../features/profile/components/ProfileSection";
@@ -367,24 +369,9 @@ export default function AuthedApp({
     desktopProfileSettings, setDesktopProfileSettings,
     visitorUsername, openVisitorProfile, closeVisitor,
   } = useAppRouteNavigation();
-  const { likePreviews, pendingComments, pendingPost, setLikePreviews, setPendingComments, setPendingPost, activePostId, activeStoryId, commentEditors, commentSortOrder, feedCheckInLocation, feedCheckInOpen, feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef, searchHasScrolled, setActivePostId, setActiveStoryId, setCommentEditors, setCommentSortOrder, setFeedCheckInLocation, setFeedCheckInOpen, setFeedCommunitiesOpen, setFeedComposerOpen, setFeedFilter, setSearchHasScrolled, setStoryBusy, setStoryDraft: setStoryDraftState, storyBusy, storyDraft } = useFeedUiState({ tab, sessionId: session.sessionId });
+  const { likePreviews, pendingComments, pendingPost, setLikePreviews, setPendingComments, setPendingPost, activePostId, activeStoryId, commentEditors, commentSortOrder, feedCheckInLocation, feedCheckInOpen, feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef, searchHasScrolled, setActivePostId, setActiveStoryId, setCommentEditors, setCommentSortOrder, setFeedCheckInLocation, setFeedCheckInOpen, setFeedCommunitiesOpen, setFeedComposerOpen, setFeedFilter, setSearchHasScrolled, setStoryBusy, setStoryDraft: setStoryDraftState, storyBusy, storyDraft: storedStoryDraft } = useFeedUiState({ tab, sessionId: session.sessionId });
 
-  const storyRoute = /^\/stories\/create(?:\/(?:media|text))?$/.test(routeLocation.pathname);
-  const storyReturn = useRef("/");
-  const setStoryDraft = useCallback((next: import("react").SetStateAction<import("../features/feed/types").StoryDraft | null>) => {
-    const draft = typeof next === "function" ? next(storyDraft) : next;
-    if (draft) {
-      if (!storyRoute) storyReturn.current = routeLocation.pathname + routeLocation.search + routeLocation.hash;
-      setStoryDraftState(draft);
-      navigate(draft.kind === "choose" ? "/stories/create" : "/stories/create/" + draft.kind, { replace: storyRoute });
-    } else {
-      setStoryDraftState(null);
-      if (storyRoute) navigate(storyReturn.current, { replace: true });
-    }
-  }, [storyRoute, routeLocation.pathname, routeLocation.search, routeLocation.hash, navigate, setStoryDraftState, storyDraft]);
-  useEffect(() => {
-    if (storyRoute && !storyDraft) setStoryDraftState({ kind: "choose" });
-  }, [storyRoute, storyDraft, setStoryDraftState]);
+  const { storyDraft, setStoryDraft } = useStoryCreationRoute(storedStoryDraft, setStoryDraftState);
 
   const tabRef = useLatest(tab);
   const {
@@ -654,6 +641,7 @@ export default function AuthedApp({
     savedPagingError,
     postsPagingBusy,
     stories,
+    storyLoadState,
     setStories,
     refreshPosts,
     loadMorePosts,
@@ -1393,7 +1381,7 @@ export default function AuthedApp({
 
   const { editOwnMessage, recallOwnMessage } = useMessageEdits({ actionLocks, activeConversationIdRef, messageChanges, setMessages, setReplyingTo, setTranslations });
   const { toggleReaction } = useMessageReactions({ actionLocks, activeConversationIdRef, messageChanges, setMessages, setReactionPreviews });
-  const { cancelStory, createStory, deleteStory, pendingStory, replyToStory, reportStory, retryStory, shareStory } = useStoryActions({ mediaUploading, name, openDirectByUsername, ownSendScrollConversation, retryQueuedChatMessages, setActiveStoryId, setChatOnline, setStories, setStoryBusy, setStoryDraft, storyBusy, updateChatOutbox, uploadMediaFiles });
+  const { cancelStory, createStory, deleteStory, pendingStory, replyToStory, reportStory, retryStory, shareStory } = useStoryActions({ refreshStories, mediaUploading, name, openDirectByUsername, ownSendScrollConversation, retryQueuedChatMessages, setActiveStoryId, setChatOnline, setStories, setStoryBusy, setStoryDraft, storyBusy, updateChatOutbox, uploadMediaFiles });
   const pendingStoryView: PendingStoryView | null = pendingStory
     ? {
         status: pendingStory.status,
@@ -2591,6 +2579,9 @@ export default function AuthedApp({
           }}
         />
 
+        {activeStoryId !== null && !activeStory && (
+          <StoryRouteStatus state={storyLoadState} onClose={() => setActiveStoryId(null)} onRetry={() => void refreshStories()} />
+        )}
         {activeStory && (
           <StoryOverlay
           key={session.sessionId}

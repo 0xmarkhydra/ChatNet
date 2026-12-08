@@ -1,4 +1,9 @@
 /* Shared passive status labels in the expanded conversation/avatar lists. */
+:where(.conversation-avatar-rail,.desktop-conversation-rail) {
+  --chat-rail-unread-fill: rgb(66 120 240);
+  --chat-rail-status-layer: 6;
+  --chat-rail-unread-layer: 7;
+}
 .conversation-rail-status {
   display: inline-flex;
   align-items: center;
@@ -75,10 +80,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.modern-shell.app-layout .desktop-conversation-rail-meta-top,
-.modern-shell.app-layout .conversation-avatar-rail-meta-top {
-  align-items: center;
 }
 .modern-shell.app-layout .desktop-conversation-rail-meta-bottom .conversation-rail-status,
 .modern-shell.app-layout .conversation-avatar-rail-meta-bottom .conversation-rail-status {
@@ -158,13 +159,13 @@
    The selected conversation marker stays in the top corner. */
 .modern-shell.app-layout .conversation-rail-compact-status {
   position: absolute;
-  z-index: 6;
+  z-index: var(--chat-rail-status-layer);
   left: 1px;
   bottom: 0;
   display: inline-flex;
   pointer-events: none;
 }
-.modern-shell.app-layout .conversation-rail-compact-status > .conversation-rail-status {
+:is(.conversation-avatar-rail,.desktop-conversation-rail) .conversation-rail-compact-status > .conversation-rail-status {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -180,7 +181,7 @@
   background: var(--soco-surface);
   box-shadow: 0 1px 5px rgba(28,61,108,.13);
 }
-.modern-shell.app-layout .conversation-rail-compact-status .conversation-category-badge.category-plain.category-icon-only {
+:is(.conversation-avatar-rail,.desktop-conversation-rail) .conversation-rail-compact-status .conversation-category-badge.category-plain.category-icon-only {
   flex: 0 0 12px;
   display: inline-flex;
   align-items: center;
@@ -193,19 +194,19 @@
   background: transparent !important;
   color: var(--category-text) !important;
 }
-.modern-shell.app-layout .conversation-rail-compact-status .conversation-category-badge.category-plain.category-icon-only svg {
+:is(.conversation-avatar-rail,.desktop-conversation-rail) .conversation-rail-compact-status .conversation-category-badge.category-plain.category-icon-only svg {
   width: 11px;
   height: 11px;
   fill: currentColor;
 }
-.modern-shell.app-layout .conversation-rail-compact-status .conversation-rail-notification-state.is-muted {
+:is(.conversation-avatar-rail,.desktop-conversation-rail) .conversation-rail-compact-status .conversation-rail-notification-state.is-muted {
   flex: 0 0 12px;
   width: 12px;
   height: 13px;
   color: #8d9bad;
   opacity: .8;
 }
-.modern-shell.app-layout .conversation-rail-compact-status .conversation-rail-notification-state svg {
+:is(.conversation-avatar-rail,.desktop-conversation-rail) .conversation-rail-compact-status .conversation-rail-notification-state svg {
   width: 11px;
   height: 11px;
 }
@@ -215,17 +216,17 @@
 }
 /* The split rail retains full intrinsic row width. Anchor the compact count
    to the avatar, never to the clipped-out right edge of its row. */
-.modern-shell.app-layout .conversation-rail-avatar-anchor {
+.conversation-rail-avatar-anchor {
   position: relative;
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
   overflow: visible;
 }
-.modern-shell.app-layout .conversation-rail-compact-unread {
+.conversation-rail-avatar-anchor > .conversation-rail-compact-unread {
   display: none;
   position: absolute;
-  z-index: 7;
+  z-index: var(--chat-rail-unread-layer);
   top: -3px;
   left: -2px;
   min-width: 18px;
@@ -234,7 +235,7 @@
   box-sizing: border-box;
   border: 1.5px solid var(--soco-surface, white);
   border-radius: 10px;
-  background: #4278f0;
+  background: var(--chat-unread-fill, var(--chat-rail-unread-fill));
   color: white;
   font-size: 10px;
   font-weight: 800;
@@ -251,3 +252,24 @@
 .modern-shell.app-layout .social-chat-layout.group-channel-workspace[data-split-expanded="false"] > :is(.desktop-conversation-rail,.conversation-avatar-rail) :is(.desktop-conversation-rail-unread,.conversation-avatar-rail-count) {
   visibility: hidden;
 }
+
+/* Expanded and compact unread markers share one alignment contract. */
+.conversation-rail-avatar-anchor > .conversation-rail-compact-unread {
+  left: auto;
+  right: 0;
+}
+:is(.desktop-conversation-rail-entry, .conversation-avatar-rail-item) > .rail-meta-unread {
+  padding-right: 3.5rem;
+}
+:is(.desktop-conversation-rail-entry, .conversation-avatar-rail-item) > .rail-expanded-unread {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  bottom: auto;
+  translate: 0 -50%;
+}
+.desktop-conversation-rail-row > .rail-time-unread {
+  right: calc(var(--conversation-time-inset) + 36px);
+}
+/* Muted unread state is inherited by all badges in the row. */
+:is(.conversation-avatar-rail-item,.desktop-conversation-rail-entry).is-muted { --chat-unread-fill: var(--chat-muted-unread); }

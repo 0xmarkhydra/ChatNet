@@ -1,3 +1,11 @@
+.social-chat-layout {
+  --chat-compact-control-border: rgb(223 230 245);
+  --chat-compact-control-surface: rgb(241 245 255);
+  --chat-compact-control-ink: rgb(50 101 215);
+  --chat-composer-control-ink: rgb(102 132 182);
+  --chat-composer-control-hover: rgb(237 243 255);
+}
+
 /* Keep mobile direct-chat identity and primary call actions easy to reach. */
 .compact-room-actions { display: none; }
 
@@ -104,8 +112,7 @@
   }
 
   /* Match the group header's five compact controls, even on narrow phones. */
-  .modern-shell.app-layout .social-chat-layout.mobile-rail-chat-view
-  .compact-room-actions :is(.call-header-actions > button, .group-more-trigger) {
+  .social-chat-layout.mobile-rail-chat-view .compact-room-actions :is(.call-header-actions > button, .group-more-trigger) {
     display: grid;
     place-items: center;
     box-sizing: border-box;
@@ -118,16 +125,15 @@
     max-height: 30px;
     margin: 0;
     padding: 0;
-    border: 1px solid #dfe6f5;
+    border: 1px solid var(--chat-compact-control-border);
     border-radius: 9px;
-    background: #f1f5ff;
-    color: #3265d7;
+    background: var(--chat-compact-control-surface);
+    color: var(--chat-compact-control-ink);
     box-shadow: none;
     line-height: 1;
   }
 
-  .modern-shell.app-layout .social-chat-layout.mobile-rail-chat-view
-  .compact-room-actions svg {
+  .social-chat-layout.mobile-rail-chat-view .compact-room-actions svg {
     width: 16px;
     height: 16px;
   }
@@ -145,7 +151,7 @@
     padding: 0;
     border-radius: 12px;
     background: transparent;
-    color: #6684b6;
+    color: var(--chat-composer-control-ink);
   }
 }
 
@@ -166,13 +172,13 @@
     border: 0;
     border-radius: 10px;
     background: transparent;
-    color: #6684b6;
+    color: var(--chat-composer-control-ink);
     box-shadow: none;
   }
   .modern-shell.app-layout .social-chat-layout.mobile-rail-chat-view
     .media-composer > button:is(.attach-button, .chat-composer-image, .voice-record-trigger, .group-activity-composer-trigger):is(:hover, :focus-visible, [aria-expanded="true"]) {
-    background: #edf3ff;
-    color: #3265d7;
+    background: var(--chat-composer-control-hover);
+    color: var(--chat-compact-control-ink);
   }
   .modern-shell.app-layout .social-chat-layout.mobile-rail-chat-view
     .media-composer > button:is(.attach-button, .chat-composer-image, .voice-record-trigger, .group-activity-composer-trigger) svg {
@@ -183,8 +189,7 @@
 }
 
 @media (max-width: 360px) {
-  .modern-shell.app-layout .social-chat-layout.mobile-rail-chat-view
-  .compact-room-actions :is(.call-header-actions > button, .group-more-trigger) {
+  .social-chat-layout.mobile-rail-chat-view .compact-room-actions :is(.call-header-actions > button, .group-more-trigger) {
     flex-basis: 27px;
     width: 27px;
     min-width: 27px;
@@ -302,7 +307,7 @@
   }
 }
 /* Like and Send share one fixed-size, transparent action slot. */
-.modern-shell.app-layout .social-chat-layout .media-composer > .send-button.chat-composer-primary {
+.social-chat-layout .media-composer > .send-button.chat-composer-primary {
   display: grid;
   place-items: center;
   flex: 0 0 44px;
@@ -318,14 +323,14 @@
   color: var(--soco-blue);
   box-shadow: none;
 }
-.modern-shell.app-layout .social-chat-layout .media-composer > .send-button.chat-composer-primary svg {
+.social-chat-layout .media-composer > .send-button.chat-composer-primary svg {
   width: 21px;
   height: 21px;
 }
-.modern-shell.app-layout .social-chat-layout .media-composer > .send-button.chat-composer-primary:is(:hover, :focus-visible):not(:disabled) {
+.social-chat-layout .media-composer > .send-button.chat-composer-primary:is(:hover, :focus-visible):not(:disabled) {
   background: var(--soco-soft-blue);
 }
-.modern-shell.app-layout .social-chat-layout .media-composer > .send-button.chat-composer-primary:disabled {
+.social-chat-layout .media-composer > .send-button.chat-composer-primary:disabled {
   opacity: .45;
   cursor: not-allowed;
 }

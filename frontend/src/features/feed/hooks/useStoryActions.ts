@@ -1,3 +1,4 @@
+import { saveStoryDraft, deleteStoryDraft, markStorySubmitted } from "../lib/storyDraftStorage";
 import type { MediaAttachment } from "../../../shared/utils/media";
 import type { Story, StoryDraft, TextStoryInput, MediaStoryInput } from "../types";
 import { submitStory } from "../api/stories";
@@ -16,9 +17,10 @@ import { createSessionMutationEngine } from "../../../shared/lib/mutationEngine"
 import { useLatest } from "../../../shared/hooks/useLatest";
 import type { Dispatch, RefObject } from "react";
 
-export type PendingStory = { input: MediaStoryInput | TextStoryInput; status: "posting" | "failed" | "unconfirmed" };
+export type PendingStory = { draft: StoryDraft; input: MediaStoryInput | TextStoryInput; status: "posting" | "failed" | "unconfirmed" };
 
 export type UseStoryActionsDeps = {
+  refreshStories: () => Promise<void>;
   mediaUploading: "chat" | "feed" | "story" | "profile" | null;
   name: string;
   openDirectByUsername: (username: string, mediaType?: "audio" | "video", onOpened?: (conversation: Conversation) => void) => Promise<void>;
@@ -35,6 +37,7 @@ export type UseStoryActionsDeps = {
 };
 
 export function useStoryActions({
+  refreshStories,
   mediaUploading,
   name,
   openDirectByUsername,
@@ -58,14 +61,20 @@ export function useStoryActions({
   const latestVisit = useLatest(visit);
   const storyMutations = useMemo(() => createSessionMutationEngine(), []);
   const activePublishingSessions = useRef(new Set<string>());
-  async function publishStory(input: MediaStoryInput | TextStoryInput) {
+  async function publishStory(input: MediaStoryInput | TextStoryInput, original: StoryDraft) {
     const sessionId = session?.sessionId;
     if (!sessionId || activePublishingSessions.current.has(sessionId)) return;
     activePublishingSessions.current.add(sessionId);
     const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === sessionId;
     setStoryBusy(true);
     let requestStarted = false;
+    let draft = original;
     try {
+      const saved = await saveStoryDraft(String(session.user.id), original);
+      draft = saved;
+      if (!isCurrent()) return;
+      setStoryDraft(null);
+      setPendingStory({ input, draft, status: "posting" });
       let body: Parameters<typeof submitStory>[1];
       if ("file" in input) {
         const [attachment] = await uploadMediaFiles([input.file], "story");
@@ -75,21 +84,30 @@ export function useStoryActions({
         body = { ...input, text: input.text.trim() };
       }
       if (!isCurrent()) return;
-      const result = await storyMutations.runOptimistic(`story:create:${sessionId}`, {
+      const result = await storyMutations.runFeedCreate(`story:create:${sessionId}`, {
+        feedScope: { accountId: session.user.id, sessionId },
         isCurrent,
         preview: () => {},
-        request: async () => {
+        request: async (idempotencyKey, withReplay) => {
+          await markStorySubmitted(saved, true);
+          if (!isCurrent()) throw new Error('Session changed');
           requestStarted = true;
-          const response = await submitStory(apiFetch, body);
+          const response = await submitStory(withReplay(apiFetch), body, idempotencyKey);
           const value = (await response.json().catch(() => null)) as (Story & { error?: string }) | null;
+          if ([400, 403, 413, 415, 422, 429].includes(response.status)) {
+            requestStarted = false;
+            await markStorySubmitted(saved, false);
+            throw new Error(value?.error || trUi('feed.storyMediaFailed'));
+          }
           if (!response.ok || !value?.id || ("attachment" in body ? !value.attachment : !value.text || !value.background))
             throw new Error("text" in body ? "Không đăng được tin văn bản. Vui lòng thử lại." : value?.error || "Không đăng được Story");
           return value;
         },
         commit: () => {},
-        // No create-story idempotency contract: an uncertain ACK is not retried.
+        // An uncertain ACK is not retried; keep the saved draft for reconciliation.
         rollback: () => {},
       });
+      await deleteStoryDraft(saved.storageKey).catch(() => undefined);
       if (!isCurrent()) return;
       setStories((current) => [
         result,
@@ -102,7 +120,8 @@ export function useStoryActions({
       if (isCurrent()) {
         // Once a POST was sent, a timeout/invalid ACK cannot prove that the
         // backend did not create the Story. Do not expose a blind retry.
-        setPendingStory({ input, status: requestStarted ? "unconfirmed" : "failed" });
+        if (requestStarted) void refreshStories();
+        setPendingStory({ input, draft, status: requestStarted ? "unconfirmed" : "failed" });
         setNotice(
           requestStarted ? trUi("feed.storyUnconfirmedNotice")
             : error instanceof Error ? error.message : "Không đăng được Story",
@@ -114,21 +133,19 @@ export function useStoryActions({
       if (isCurrent()) setStoryBusy(false);
     }
   }
-  async function createStory(input: MediaStoryInput | TextStoryInput) {
+  async function createStory(input: MediaStoryInput | TextStoryInput, draft: StoryDraft) {
     if (!session?.sessionId || storyBusy || activePublishingSessions.current.has(session.sessionId) || ("file" in input && mediaUploading)) return false;
     if ("text" in input) {
       const length = storyTextLength(input.text);
       if (!length || length > STORY_TEXT_LIMIT) return false;
     }
-    setStoryDraft(null);
-    setPendingStory({ input, status: "posting" });
-    void publishStory(input);
+    void publishStory(input, draft);
     return true;
   }
   function retryStory() {
     if (!session?.sessionId || activePublishingSessions.current.has(session.sessionId) || !pendingStory || pendingStory.status !== "failed" || storyBusy || mediaUploading) return;
-    setPendingStory({ ...pendingStory, status: "posting" });
-    void publishStory(pendingStory.input);
+    setStoryDraft(pendingStory.draft);
+    setPendingStory(null);
   }
   function cancelStory() {
     if (pendingStory?.status === "failed" || pendingStory?.status === "unconfirmed") setPendingStory(null);

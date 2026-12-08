@@ -1,0 +1,38 @@
+/* Direct conversations can be narrow even on desktop when the rail is expanded.
+   Keep the identity and all five actions usable without changing rail geometry. */
+@media (min-width: 761px) {
+  .conversation-panel:has(> .direct-conversation-header) {
+    container: direct-conversation / inline-size;
+  }
+  @container direct-conversation (max-width: 420px) {
+    .app-shell .social-chat-layout > .conversation-panel > .chat-head.direct-conversation-header {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      flex: 0 0 auto;
+      height: auto;
+      min-height: 0;
+      max-height: none;
+      padding: var(--soco-space-2);
+      gap: var(--soco-space-1);
+    }
+    .direct-conversation-header > .room-info {
+      min-width: 0;
+      gap: var(--soco-space-2);
+    }
+    .direct-conversation-header .room-info > .room-copy {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+    .app-shell .social-chat-layout > .conversation-panel > .direct-conversation-header > .translate-controls {
+      display: flex;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      gap: var(--soco-space-1);
+      min-width: 0;
+    }
+    .direct-conversation-header .translate-controls .call-header-actions {
+      gap: var(--soco-space-1);
+      margin: 0;
+    }
+  }
+}

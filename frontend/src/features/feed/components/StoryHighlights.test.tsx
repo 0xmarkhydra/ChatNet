@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import StoryHighlights from './StoryHighlights'
 
 it('shows an expired highlight on the profile and lets only its author remove it', async () => {
@@ -28,7 +29,7 @@ it('shows an expired highlight on the profile and lets only its author remove it
     await act(async () => target.click())
   }
   try {
-    await act(async () => root.render(<StoryHighlights key="visitor" username="owner" request={request} />))
+    await act(async () => root.render(<MemoryRouter initialEntries={['/users/owner']}><StoryHighlights key="visitor" username="owner" request={request} /></MemoryRouter>))
     const tile = host.querySelector<HTMLButtonElement>('ul[role="list"] button[aria-label="Chuyến đi"]')
     expect(tile?.textContent).toContain('Tin đã hết hạn')
     await act(async () => tile?.click())
@@ -44,7 +45,7 @@ it('shows an expired highlight on the profile and lets only its author remove it
     expect(viewer?.querySelector('[aria-label="Tin 2 trên 2"]')).not.toBeNull()
     await click('Đóng')
     expect(document.querySelector('[data-slot="story-viewer"]')).toBeNull()
-    await act(async () => root.render(<StoryHighlights key="owner" username="owner" request={request} owner mobileProfile />))
+    await act(async () => root.render(<MemoryRouter><StoryHighlights key="owner" username="owner" request={request} owner mobileProfile /></MemoryRouter>))
     const open = host.querySelector<HTMLButtonElement>('button[aria-label="Chuyến đi"]')
     expect(open?.querySelector('[data-story-background]')?.className).toContain('aspect-[9/16]')
     expect(open?.className).toContain('rounded-xl')

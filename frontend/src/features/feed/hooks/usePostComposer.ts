@@ -223,7 +223,8 @@ export function usePostComposer({
       actionLocks.current.add(createKey);
       ++feedRevisionRef.current;
       try {
-        const post = await engine.runOptimistic(`feed:create:${sessionId}`, {
+        const post = await engine.runFeedCreate(`feed:create:${sessionId}`, {
+          feedScope: { accountId: session.user.id, sessionId },
           isCurrent,
           preview: () => setPendingPost({
             id: -1, topics, topic: topics?.[0],
@@ -232,21 +233,21 @@ export function usePostComposer({
             likes: 0, liked: false, comments: [],
             createdAt: new Date().toISOString(),
           }),
-          request: async () => {
+          request: async (idempotencyKey, withReplay) => {
             const newsfeedPhoto = tab === 'feed' && attachments.some(item => item.kind === 'image');
             const cameraCapturedAt = newsfeedPhoto && attachments.length === 1 ? attachments[0].feedCameraCapturedAt : undefined;
             const photoSource = newsfeedPhoto ? (cameraCapturedAt ? 'camera' : 'library') : undefined;
             const publishLocation = visibility === 'public' || newsfeedPhoto ? await capturePublicPostLocation() : undefined;
             if (!isCurrent())
               throw new Error("Phiên đăng nhập đã thay đổi.");
-            const response = await submitPost(apiFetch, { content, attachments, visibility, background, publishLocation, topics, photoSource, cameraCapturedAt });
+            const response = await submitPost(withReplay(apiFetch), { content, attachments, visibility, background, publishLocation, topics, photoSource, cameraCapturedAt }, idempotencyKey);
             const value = await response.json().catch(() => null) as (Post & { error?: string }) | null;
             if (!response.ok || !value || !Number.isSafeInteger(value.id) || value.id <= 0)
               throw new Error(value?.error || "Không đăng được bài viết");
             return value;
           },
           commit: () => {},
-          // Post creation has no backend idempotency key. Never replay on error.
+          // Keep the draft on uncertain ACK; never automatically replay a create.
           rollback: () => {},
         });
         if (!isCurrent()) return;

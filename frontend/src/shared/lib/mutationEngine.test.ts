@@ -106,6 +106,51 @@ it('runs Feed optimistic mutations without creating or accessing a persistent ch
   })).rejects.toBeInstanceOf(MutationScopeExpiredError)
 })
 
+it('issues a fresh Feed create key for each independent intent only when explicitly enabled', async () => {
+  const engine = createSessionMutationEngine()
+  const request = vi.fn(async (_key: string | undefined) => 42)
+  const plan = { preview: vi.fn(), request, commit: vi.fn(), rollback: vi.fn() }
+  try {
+    vi.stubEnv('VITE_FEED_CREATE_IDEMPOTENCY', '0')
+    await engine.runFeedCreate('feed:create', plan)
+    expect(request.mock.calls[0][0]).toBeUndefined()
+    vi.stubEnv('VITE_FEED_CREATE_IDEMPOTENCY', '1')
+    await engine.runFeedCreate('feed:create', plan)
+    await engine.runFeedCreate('feed:create', plan)
+    const first = request.mock.calls[1][0]
+    const second = request.mock.calls[2][0]
+    expect(first).toMatch(/^[A-Za-z0-9_-]{22,100}$/)
+    expect(second).toMatch(/^[A-Za-z0-9_-]{22,100}$/)
+    expect(first).not.toBe(second)
+    expect(request).toHaveBeenCalledTimes(3)
+  } finally { vi.unstubAllEnvs() }
+})
+
+it('does not replay a keyed create or commit after a session change', async () => {
+  let current = true
+  const engine = createSessionMutationEngine(() => current)
+  const request = vi.fn(async (_key: string | undefined) => { throw new TypeError('lost ACK') })
+  const commit = vi.fn()
+  const rollback = vi.fn()
+  try {
+    vi.stubEnv('VITE_FEED_CREATE_IDEMPOTENCY', '1')
+    await expect(engine.runFeedCreate('feed:create', { preview: vi.fn(), request, commit, rollback }))
+      .rejects.toThrow('lost ACK')
+    expect(request).toHaveBeenCalledOnce()
+    expect(commit).not.toHaveBeenCalled()
+    expect(rollback).toHaveBeenCalledOnce()
+    let finish!: (id: number) => void
+    const pending = engine.runFeedCreate('feed:create', {
+      preview: vi.fn(), request: () => new Promise<number>(resolve => { finish = resolve }), commit, rollback,
+    })
+    current = false
+    finish(12)
+    await expect(pending).rejects.toBeInstanceOf(MutationScopeExpiredError)
+    expect(commit).not.toHaveBeenCalled()
+    expect(rollback).toHaveBeenCalledOnce()
+  } finally { vi.unstubAllEnvs() }
+})
+
 it('never retries an ambiguous Feed creation; only verified read-only reconciliation is eligible', async () => {
   const engine = createSessionMutationEngine(() => true)
   const sends = vi.fn(async () => { throw new TypeError('lost ACK') })

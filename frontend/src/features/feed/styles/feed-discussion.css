@@ -1,0 +1,134 @@
+/* Comment surfaces and controls are owned by the discussion component,
+ * including composers portaled out of the thread. No global button resets. */
+.feed-text > p { margin: 0; }
+.feed-text button.comment-inline-translation,
+.feed-text button.comment-mention,
+.feed-text button.feed-text-toggle {
+  border: 0; background: transparent; padding: 0;
+}
+.feed-text button.comment-inline-translation {
+  display: inline; min-height: 0; height: auto; width: auto;
+  margin-left: var(--soco-space-2); vertical-align: baseline;
+  font-size: var(--soco-type-body); font-weight: 500;
+  line-height: var(--soco-leading-normal); color: var(--soco-muted);
+}
+.feed-text button.comment-mention { display: inline; color: var(--soco-blue); font-weight: 500; }
+.feed-text button.feed-text-toggle { display: block; width: fit-content; }
+.feed-comment-row.comment-row-focused {
+  display: grid; grid-template-columns: auto 1fr; align-items: center;
+  column-gap: var(--soco-space-3); row-gap: var(--soco-space-2);
+}
+.comment-row-focused > .feed-comment-body { display: contents; }
+.feed-comment-row:not(.comment-row-focused) { gap: var(--soco-space-3); }
+.feed-comment-avatar.smart-avatar.comment-avatar-reply {
+  width: var(--soco-space-8); height: var(--soco-space-8); flex: 0 0 var(--soco-space-8);
+}
+.feed-comment-avatar.smart-avatar.comment-avatar-root {
+  width: var(--soco-control-md); height: var(--soco-control-md); flex: 0 0 var(--soco-control-md);
+}
+.feed-comment-body > .feed-comment-bubble.comment-bubble-flat {
+  background: transparent; padding: 0;
+}
+.feed-comment-body > .comment-bubble-full { width: 100%; }
+.comment-identity-line, .comment-identity-line > span { line-height: 1.25rem; }
+.comment-identity-line > strong {
+  display: inline-flex; align-items: baseline; align-self: flex-start;
+  margin: 0; padding: 0; font-weight: 600;
+  font-size: var(--soco-type-body); line-height: 1.25rem;
+}
+.comment-identity-line button.visitor-name-link {
+  display: inline; height: auto; min-height: 0; margin: 0;
+  border: 0; background: transparent; padding: 0;
+  font-weight: 600; font-size: var(--soco-type-body); line-height: 1.25rem; vertical-align: baseline;
+}
+.comment-identity-line .feed-comment-menu { display: inline-flex; height: var(--soco-icon-md); }
+.comment-identity-line .feed-comment-menu > button {
+  display: inline-flex; width: var(--soco-icon-md); height: var(--soco-icon-md);
+  min-height: 0; min-width: 0; border: 0; border-radius: 50%; padding: 0;
+  background: transparent; color: var(--soco-muted);
+}
+.comment-identity-line .feed-comment-menu > button:hover { background: var(--soco-canvas); }
+.feed-comment-row .feed-comment-actions {
+  gap: var(--soco-space-4); margin-top: var(--soco-space-2); padding-left: 0;
+}
+.feed-comment-row .feed-comment-actions > button {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 1.75rem; gap: var(--soco-space-1); border: 0;
+  background: transparent; padding: 0; font-weight: 400; color: var(--soco-muted);
+}
+.feed-comment-row .feed-comment-actions > button > svg {
+  width: var(--soco-icon-md); height: var(--soco-icon-md); stroke-width: 1.75; flex-shrink: 0;
+}
+.feed-comment-actions .comment-heart[aria-pressed="true"] { color: var(--comment-heart-ink, rgb(239 68 68)); }
+.feed-comment-actions .comment-count,
+.feed-comment-actions .comment-translate-action { font-size: var(--soco-type-body); font-weight: 400; }
+.comment-identity-line time.comment-time { font-size: var(--soco-type-caption); line-height: 1.25rem; }
+button.comment-media-preview { border: 0; background: transparent; padding: 0; box-shadow: none; }
+.comment-composer-avatar.smart-avatar, .feed-comment-composer-avatar.smart-avatar {
+  width: var(--soco-control-sm); height: var(--soco-control-sm); flex: 0 0 var(--soco-control-sm);
+}
+.feed-comment-composer-avatar.smart-avatar.comment-composer-reply-avatar {
+  width: var(--soco-space-8); height: var(--soco-space-8); flex-basis: var(--soco-space-8);
+}
+.comment-more-avatar.smart-avatar { width: var(--soco-icon-md); height: var(--soco-icon-md); flex-shrink: 0; border-radius: 50%; }
+form.feed-comment-form { margin: 0; padding: 0; }
+form.feed-comment-form.comment-form-reply { margin-top: var(--soco-space-2); }
+form.feed-comment-form:is(.comment-form-reply, .comment-form-detail) { border: 0; background: transparent; box-shadow: none; }
+.feed-comment-form .feed-comment-compose.comment-compose-pill {
+  display: flex; align-items: center; gap: var(--soco-space-2);
+  background: var(--soco-canvas); padding: 0.375rem;
+}
+.feed-comment-form .feed-comment-compose.comment-compose-inline {
+  display: flex; align-items: flex-start; gap: var(--soco-space-2);
+  background: transparent; padding: 0;
+}
+.comment-compose-reply-body { border: 0; box-shadow: none; outline: none; }
+.feed-comment-form .feed-comment-compose textarea.comment-compact-input {
+  box-sizing: border-box; display: block; width: 100%; min-height: var(--soco-space-8);
+  max-height: 8rem; resize: none; border: 0; background: transparent;
+  box-shadow: none; outline: none; padding: 0.375rem 0;
+  font-size: var(--soco-type-body); line-height: 1.25rem;
+}
+.feed-comment-form .feed-comment-compose textarea.comment-compact-input:focus { box-shadow: none; outline: none; border: 0; }
+.feed-comment-form .feed-comment-compose textarea.comment-input-empty { height: var(--soco-space-8); overflow: hidden; }
+button.comment-composer-tool,
+.feed-comment-form .feed-comment-compose button.comment-composer-tool {
+  position: static; display: inline-grid; width: var(--soco-space-8); height: var(--soco-space-8);
+  min-height: 0; min-width: 0; border-radius: 50%; border: 0; padding: 0;
+  background: transparent; color: var(--soco-muted); box-shadow: none;
+}
+.feed-comment-form .feed-comment-compose button.comment-composer-tool:hover { color: var(--soco-text); }
+.feed-comment-form .feed-comment-compose button.comment-composer-cancel {
+  position: static; width: auto; min-width: 0; height: auto; min-height: 0;
+  border: 0; background: transparent; box-shadow: none;
+  padding-inline: var(--soco-space-2); font-size: var(--soco-type-label); color: var(--soco-muted);
+}
+.feed-comment-form .feed-comment-compose button.comment-composer-send {
+  position: static; width: var(--soco-control-sm); height: var(--soco-control-sm);
+  min-height: var(--soco-control-sm); min-width: var(--soco-control-sm);
+  border: 0; background: transparent; box-shadow: none; color: var(--soco-blue);
+}
+.feed-comment-form .feed-comment-compose button.comment-composer-send-muted:disabled { color: var(--soco-muted); }
+.feed-comment-form .feed-comment-compose button.comment-composer-send-inline { padding: 0; border-radius: 50%; }
+[data-slot="feed-reply-composer-modal"] { padding: 0; }
+[data-slot="feed-reply-composer-modal"] > footer { display: flex; }
+[data-slot="feed-reply-composer-modal"] textarea.comment-modal-input {
+  border: 0; background: transparent; padding: 0; box-shadow: none; outline: none;
+}
+[data-slot="feed-reply-composer-modal"] textarea.comment-modal-input:focus-visible { outline: none; }
+[data-slot="feed-reply-composer-discard"] { padding: var(--soco-space-5); }
+section.feed-discussion { margin: 0; padding: 0; }
+button.comment-more-replies, button.comment-toggle-replies, button.comment-more-roots {
+  width: fit-content; border: 0; background: transparent; padding: 0;
+  font-size: var(--soco-type-label); color: var(--soco-muted);
+}
+button.comment-more-replies { display: inline-flex; min-height: 1.75rem; padding-block: var(--soco-space-1); font-weight: 400; }
+button.comment-toggle-replies { font-weight: 500; }
+button.comment-more-roots { font-weight: 600; }
+button.comment-load-more { width: auto; padding: revert; }
+.feed-comment-body strong.comment-pending-mention { font-weight: 500; color: var(--soco-blue); }
+[data-slot="fixed-comment-return"] button.comment-return-control {
+  min-height: var(--soco-control-touch); border-radius: var(--soco-radius-lg); border: 0;
+  background: var(--soco-canvas); padding-inline: var(--soco-space-3);
+  font-size: var(--soco-type-body); color: var(--soco-muted);
+}

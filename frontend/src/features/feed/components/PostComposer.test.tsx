@@ -3,6 +3,7 @@ import { act, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, expect, it, vi } from 'vitest'
+import { ApiContext } from '@/shared/context/ApiContext'
 import PostComposer from './PostComposer'
 import { UiLocaleContext } from '@/shared/i18n/locale'
 import type { TaggedFriend } from './PostTagPicker'
@@ -10,8 +11,9 @@ import type { MediaAttachment } from '../../../shared/utils/media'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 
-function ComposerHarness({ cameraFirst = false }: { cameraFirst?: boolean }) {
-  const [postText, setPostText] = useState('')
+function ComposerHarness({ cameraFirst = false, topics = false, busy = false, error = '' }: { cameraFirst?: boolean; topics?: boolean; busy?: boolean; error?: string }) {
+  const [postTopic, setPostTopic] = useState<string[] | null>(topics ? ['Flutter'] : null)
+  const [postText, setPostText] = useState(busy ? 'A draft' : '')
   const [postBackground, setPostBackground] = useState('')
   const [postAttachments, setPostAttachments] = useState<MediaAttachment[]>([])
   const [showPostBackgrounds, setShowPostBackgrounds] = useState(false)
@@ -21,8 +23,8 @@ function ComposerHarness({ cameraFirst = false }: { cameraFirst?: boolean }) {
   const postComposerRef = useRef<HTMLTextAreaElement>(null)
   const feedAlbumInputRef = useRef<HTMLInputElement>(null)
 
-  return <PostComposer cameraFirst={cameraFirst} name="viewer" createPost={vi.fn()} postComposerRef={postComposerRef}
-    postBackground={postBackground} setPostBackground={setPostBackground} pendingPost={null}
+  return <PostComposer submitError={error} popup={topics || busy || !!error} postTopic={postTopic} setPostTopic={topics ? setPostTopic : undefined} cameraFirst={cameraFirst} name="viewer" createPost={vi.fn()} postComposerRef={postComposerRef}
+    postBackground={postBackground} setPostBackground={setPostBackground} pendingPost={busy ? {id: -1, author: 'viewer', content: postText, createdAt: '', likes: 0, liked: false, comments: []} : null}
     postText={postText} setPostText={setPostText} taggableFriends={[]}
     taggedFriends={taggedFriends} setTaggedFriends={setTaggedFriends} feelingId={feelingId}
     setFeelingId={setFeelingId} feedAlbumInputRef={feedAlbumInputRef}
@@ -101,4 +103,52 @@ it('localizes audience labels and descriptions in all five locales, retaining se
   expect(trigger().textContent).toBe('Only me')
   act(() => trigger().click())
   expect(host!.querySelector('[aria-checked="true"]')?.getAttribute('aria-label')).toBe('Only me')
+})
+it('restores selected topics when switching destinations and requires a topic for topic posts', () => {
+  mount(<ApiContext.Provider value={{ apiFetch: vi.fn(), pendingRequests: { current: new Set() }, mutationRequests: { current: new Map() } }}>
+    <ComposerHarness topics />
+  </ApiContext.Provider>)
+  const destination = host!.querySelector('select')!
+  const switchTo = (value: string) => act(() => {
+    destination.value = value
+    destination.dispatchEvent(new Event('change', { bubbles: true }))
+  })
+  const textarea = host!.querySelector('textarea')!
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Hello')
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  const submit = host!.querySelector<HTMLButtonElement>('.post-composer-submit')!
+  switchTo('personal')
+  expect(host!.textContent).not.toContain('# Flutter')
+  expect(submit.disabled).toBe(false)
+  switchTo('topic')
+  expect(host!.textContent).toContain('# Flutter')
+  const remove = Array.from(host!.querySelectorAll('button')).find(button => button.getAttribute('aria-label')?.includes('Flutter'))!
+  act(() => remove.click())
+  expect(submit.disabled).toBe(true)
+  expect(host!.querySelector('[role="status"]')).not.toBeNull()
+  expect(textarea.value).toBe('Hello')
+})
+
+it('shows pending feedback, announces a long wait, and clears it when submission settles', () => {
+  vi.useFakeTimers()
+  try {
+    mount(<UiLocaleContext.Provider value={{ locale: 'en' }}><ComposerHarness busy /></UiLocaleContext.Provider>)
+    const button = host!.querySelector<HTMLButtonElement>('.post-composer-submit')!
+    expect(button.disabled).toBe(true)
+    expect(button.getAttribute('aria-busy')).toBe('true')
+    expect(button.querySelector('svg')).not.toBeNull()
+    expect(host!.querySelector<HTMLInputElement>('input[type="file"]')?.disabled).toBe(true)
+    expect(host!.querySelector<HTMLButtonElement>('.post-composer-more')?.disabled).toBe(true)
+    act(() => { vi.advanceTimersByTime(8000) })
+    expect(host!.textContent).toContain('Waiting for confirmation')
+    act(() => root!.render(<UiLocaleContext.Provider value={{ locale: 'en' }}><ComposerHarness error="Connection lost" /></UiLocaleContext.Provider>))
+    expect(host!.textContent).not.toContain('Waiting for confirmation')
+    expect(host!.querySelector('[role="alert"]')?.textContent).toBe('Connection lost')
+    expect(host!.querySelector('textarea')?.value).toBe('A draft')
+    expect(button.disabled).toBe(false)
+  } finally {
+    vi.useRealTimers()
+  }
 })

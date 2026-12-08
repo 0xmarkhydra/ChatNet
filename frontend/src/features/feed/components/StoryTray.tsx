@@ -1,11 +1,13 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { AlertCircle, ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import type { PendingStoryView, Story } from '../types'
 import { groupStories } from '../utils/storyGroups'
 import StoryPreview from './StoryPreview'
+import { preloadStoryAudio, startPreparedStoryAudio } from '../lib/storyAudioCache'
+import { useStoryAudioPreload } from '../hooks/useStoryAudioPreload'
 
 type Props = {
   username: string
@@ -37,9 +39,11 @@ function activate(event: MouseEvent<HTMLButtonElement>, action: () => void) {
 export default function StoryTray({ username, displayName, stories, seen, busy, pending, onRetry, onCancel, onCreate, onOpen }: Props) {
   const trUi = useUiTranslation()
 
-  const groups = groupStories(stories, seen, username)
+  const groups = useMemo(() => groupStories(stories, seen, username), [stories, seen, username])
   const hasFriendStories = groups.some(group => !group.own)
   const stripRef = useRef<HTMLDivElement>(null)
+  const openingStories = useMemo(() => groups.flatMap(group => group.stories.filter(story => story.id === group.openId)), [groups])
+  useStoryAudioPreload(openingStories, stripRef)
   const [edges, setEdges] = useState({ prev: false, next: false })
   const measure = useCallback(() => {
     const strip = stripRef.current
@@ -74,7 +78,7 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
       <div ref={stripRef} onScroll={measure} className="flex snap-x snap-proximity gap-2 overflow-x-auto px-3 py-1 [scrollbar-width:none] app-desktop:px-0">
         {pending ? (
           <div role={pending.status !== 'posting' ? 'alert' : 'status'} aria-label={pending.status === 'unconfirmed' ? trUi("feed.storyUnconfirmed") : pending.status === 'failed' ? trUi("common.ui.storyFailed") : trUi("common.ui.storyPosting")}
-            className={cn('relative grid h-[196px] w-[112px] app-desktop:h-[232px] app-desktop:w-[132px] flex-none snap-start place-content-center justify-items-center gap-ui-2 overflow-hidden rounded-xl bg-(image:--soco-gradient) p-ui-2 text-center text-white', pending.status !== 'posting' && 'ring-2 ring-destructive ring-inset')}>
+            className={cn('relative grid h-49 w-28 app-desktop:h-58 app-desktop:w-33 flex-none snap-start place-content-center justify-items-center gap-ui-2 overflow-hidden rounded-xl bg-(image:--soco-gradient) p-ui-2 text-center text-white', pending.status !== 'posting' && 'ring-2 ring-destructive ring-inset')}>
             <span aria-hidden="true" className="absolute inset-0 bg-black/55" />
             {pending.status !== 'posting' ? (
               <>
@@ -92,11 +96,11 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
           </div>
         ) : (
         <button data-slot="story-card" type="button" disabled={busy} onClick={event => activate(event, onCreate)} aria-label={trUi("common.ui.createNewStory")}
-          className="group focus-visible:outline-none relative flex h-[196px] w-[112px] app-desktop:h-[232px] app-desktop:w-[132px] flex-none snap-start cursor-pointer flex-col items-stretch overflow-hidden rounded-xl border border-border bg-card p-0 text-left disabled:cursor-not-allowed disabled:opacity-60">
+          className="group focus-visible:outline-none relative flex h-49 w-28 app-desktop:h-58 app-desktop:w-33 flex-none snap-start cursor-pointer flex-col items-stretch overflow-hidden rounded-xl border border-border bg-card p-0 text-left disabled:cursor-not-allowed disabled:opacity-60">
           <span className="grid min-h-0 flex-1 place-items-center overflow-hidden bg-muted [&_img]:transition-transform [&_img]:duration-300 group-hover:[&_img]:scale-[1.04] motion-reduce:[&_img]:transition-none">
             <UserAvatar username={username} name={displayName} storyStatus="none" className="size-full text-ui-page font-black [--avatar-radius:0px]" />
           </span>
-          <span className="relative grid h-[54px] shrink-0 place-items-end bg-card pb-2.5 app-desktop:h-[62px]">
+          <span className="relative grid h-13.5 shrink-0 place-items-end bg-card pb-2.5 app-desktop:h-15.5">
             <span className="absolute -top-5 left-1/2 grid size-10 -translate-x-1/2 place-items-center rounded-full border-3 border-card bg-primary text-primary-foreground">
               <Plus size={22} strokeWidth={2.5} aria-hidden="true" />
             </span>
@@ -106,9 +110,14 @@ export default function StoryTray({ username, displayName, stories, seen, busy, 
         </button>
         )}
         {groups.map(group => (
-          <button data-slot="story-card" key={group.author} type="button" onClick={event => activate(event, () => onOpen(group.openId))}
+          <button data-slot="story-card" key={group.author} data-story-audio-id={group.openId} type="button" onPointerEnter={() => preloadStoryAudio(group.stories.find(story => story.id === group.openId)?.music, 'intent')}
+            onFocus={() => preloadStoryAudio(group.stories.find(story => story.id === group.openId)?.music, 'intent')}
+            onClick={event => activate(event, () => {
+              startPreparedStoryAudio(group.stories.find(story => story.id === group.openId)?.music)
+              onOpen(group.openId)
+            })}
             aria-label={group.own ? trUi("common.ui.viewYourStory") : trUi("common.ui.viewStoryNamed", { v1: String(group.displayName), v2: trUi(group.hasUnseen ? "feed.storyUnseenStatus" : "feed.storySeenStatus") })}
-            className={cn('group focus-visible:outline-none relative h-[196px] w-[112px] app-desktop:h-[232px] app-desktop:w-[132px] flex-none snap-start cursor-pointer overflow-hidden rounded-xl border-0 bg-muted p-0 shadow-sm')}>
+            className={cn('group focus-visible:outline-none relative h-49 w-28 app-desktop:h-58 app-desktop:w-33 flex-none snap-start cursor-pointer overflow-hidden rounded-xl border-0 bg-muted p-0 shadow-sm')}>
             <StoryPreview story={group.latest} className="transition-transform duration-300 group-hover:scale-[1.04] motion-reduce:transition-none" />
             <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-24 bg-linear-to-t from-black/80 via-black/25 to-transparent" />
             <span className="absolute top-3 left-3 grid size-10 place-items-center rounded-full bg-black/10">

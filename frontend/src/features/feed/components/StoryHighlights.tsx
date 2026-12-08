@@ -1,5 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Story } from '../types'
 import type { ApiRequest } from '@/shared/types/api'
@@ -8,8 +8,14 @@ import { cn } from '@/shared/lib/utils'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
 import { changeStoryHighlight, readStoryHighlights, type StoryHighlight } from '../api/stories'
 import StoryHighlightEditor from './StoryHighlightEditor'
+import { useStoryViewerRoute } from '../hooks/useStoryViewerRoute'
+import StoryRouteStatus from './StoryRouteStatus'
 import StoryViewer from './StoryViewer'
+import { preloadStoryAudio, startPreparedStoryAudio } from '../lib/storyAudioCache'
+import { useStoryAudioPreload } from '../hooks/useStoryAudioPreload'
 import '../styles/story-text.css'
+
+const EMPTY_HIGHLIGHTS: Story[] = []
 
 type Props = { request: ApiRequest; username: string; owner?: boolean; className?: string; mobileProfile?: boolean }
 
@@ -31,7 +37,7 @@ export default function StoryHighlights({ request, username, owner = false, clas
 
   const [items, setItems] = useState<StoryHighlight[] | null>(null)
   const [revision, setRevision] = useState(0)
-  const [activeStoryId, setActiveStoryId] = useState<number | null>(null)
+  const { activeStoryId, setActiveStoryId } = useStoryViewerRoute(username)
   const [managementOpen, setManagementOpen] = useState(false)
   const [managementId, setManagementId] = useState<number | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -72,6 +78,8 @@ export default function StoryHighlights({ request, username, owner = false, clas
     }
   }
 
+  const strip = useRef<HTMLUListElement>(null)
+  useStoryAudioPreload(items ?? EMPTY_HIGHLIGHTS, strip)
   const full = mobileProfile
   const managedItem = items?.find(item => item.id === managementId)
   function selectManagement(id: number | null) {
@@ -81,19 +89,21 @@ export default function StoryHighlights({ request, username, owner = false, clas
     setError('')
   }
   const activeStory = items?.find(item => item.id === activeStoryId)
-  if (!owner && (!items || items.length === 0)) return null
+  if (!owner && activeStoryId === null && (!items || items.length === 0)) return null
   return (
     <section className={cn('min-w-0 bg-card text-foreground', full ? 'py-ui-1' : 'rounded-ui-lg border border-solid border-border p-ui-4', className)} aria-label={trUi("feed.highlights")}>
-      <h2 className={cn("m-0 mb-3", full ? "text-[length:var(--soco-type-section)]! font-semibold! tracking-[-0.3px] text-foreground!" : "text-ui-section font-semibold")}>{trUi("feed.highlights")}</h2>
+      <h2 className={cn("m-0 mb-3", full ? "story-highlights-mobile-title tracking-[-0.3px]" : "text-ui-section font-semibold")}>{trUi("feed.highlights")}</h2>
       {refreshError ? <div><p role="status">Không tải được Tin nổi bật.</p><Button size={full ? "lg" : "sm"} type="button" variant="outline" onClick={refresh}>{trUi("common.reload")}</Button></div>
         : !items ? <p role="status" className={full ? "min-h-46" : undefined}>{trUi("common.loading")}</p>
         : items.length === 0 && <p className={cn("text-sm", full ? "text-foreground/80" : "text-muted-foreground")}>Mở Story của bạn và chọn “Thêm vào Tin nổi bật” để giữ tin trên hồ sơ.</p>}
       {items && items.length > 0 && (
-        <ul role="list" className={cn("m-0 mt-2 grid list-none grid-flow-col gap-ui-2 overflow-x-auto overscroll-x-contain p-1", "auto-cols-[calc((100%_-_1rem)/3)] [scrollbar-width:none] snap-x snap-proximity")}>
+        <ul ref={strip} role="list" className={cn("m-0 mt-2 grid list-none grid-flow-col gap-ui-2 overflow-x-auto overscroll-x-contain p-1", "auto-cols-[calc((100%_-_1rem)/3)] [scrollbar-width:none] snap-x snap-proximity")}>
           {items.map(item => (
             <li key={item.id} className="relative min-w-0 snap-start">
-              <button type="button" aria-label={item.title} onClick={() => setActiveStoryId(item.id)}
-                className="grid w-full min-w-0 cursor-pointer appearance-none gap-1.5 rounded-xl border-0! bg-transparent! p-0! text-center font-sans text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring">
+              <button type="button" aria-label={item.title} data-story-audio-id={item.id}
+                onPointerEnter={() => preloadStoryAudio(item.music, 'intent')} onFocus={() => preloadStoryAudio(item.music, 'intent')}
+                onClick={() => { startPreparedStoryAudio(item.music); setActiveStoryId(item.id) }}
+                className="story-highlight-preview grid w-full min-w-0 cursor-pointer appearance-none gap-1.5 rounded-xl text-center font-sans text-foreground focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring">
                 <HighlightPreview item={item} />
                 <span className="line-clamp-2 wrap-anywhere px-0.5 text-sm font-semibold leading-snug">{item.title}</span>
               </button>
@@ -140,6 +150,10 @@ export default function StoryHighlights({ request, username, owner = false, clas
             )}
           </DialogContent>
         </Dialog>
+      )}
+      {activeStoryId !== null && !activeStory && createPortal(
+        <StoryRouteStatus state={refreshError ? 'error' : items ? 'ready' : 'loading'} onClose={() => setActiveStoryId(null)} onRetry={refresh} />,
+        document.body,
       )}
       {items && activeStory && createPortal(
         <StoryViewer mode="highlight" title={activeStory.title} activeStory={activeStory}

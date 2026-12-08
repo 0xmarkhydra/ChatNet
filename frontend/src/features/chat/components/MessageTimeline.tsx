@@ -66,7 +66,7 @@ function JumpToLatest({ messagesScrollRef }: Pick<ChatSectionProps, 'messagesScr
     if (!element) return;
     element.scrollTo({ top: element.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   };
-  return <button type="button" className="chat-jump-latest absolute bottom-ui-3 left-1/2 z-[12] grid size-control-touch -translate-x-1/2 cursor-pointer place-items-center rounded-full border border-solid border-border-subtle bg-card p-0 text-primary shadow-ui-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={jumpLatest} aria-label={trUi("chat.latestMessage")} title={trUi("chat.latestMessage")}><ArrowDown size={20} aria-hidden="true" /></button>;
+  return <button type="button" className="chat-jump-latest absolute bottom-ui-3 left-1/2 z-(--chat-jump-latest-layer) grid size-control-touch -translate-x-1/2 cursor-pointer place-items-center rounded-full border border-solid border-border-subtle bg-card p-0 text-primary shadow-ui-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={jumpLatest} aria-label={trUi("chat.latestMessage")} title={trUi("chat.latestMessage")}><ArrowDown size={20} aria-hidden="true" /></button>;
 }
 
 type Props = Omit<Pick<ChatSectionProps, "activeChatTranslationSettings" | "activeConversation" | "activeConversationId" | "apiFetch" | "bottomRef" | "chatOnline" | "chatOutbox" | "conversationBlocked" | "effectiveAutoTranslate" | "effectiveTargetLanguage" | "groupActivities" | "hasMoreMessages" | "languageOptions" | "loadMissingMessages" | "loadOlderMessages" | "manuallyTranslated" | "messageGapBefore" | "messageGapLoading" | "messageInputRef" | "setMessageScrollAtBottom" | "messagesLoadingMore" | "messageHistoryLoading" | "unreadMessageId" | "messageHistoryError" | "retryMessageHistory" | "messagesScrollRef" | "chatScrollRefs" | "outgoingMessage" | "onReactionUsers" | "onForwardMessage" | "reactionPreviews" | "retryQueuedChatMessages" | "selectedChannelId" | "session" | "setGroupActivityViewedId" | "setManuallyTranslated" | "setReplyingTo" | "setTranslationOriginals" | "sortedGroupActivityEvents" | "t" | "toggleReaction" | "translateMessage" | "translationFailures" | "translationOriginals" | "translationPending" | "translations" | "updateChatOutbox" | "visibleMessages">, "activeConversation"> & Pick<ReturnType<typeof useMessageLongPress>, "beginMessageLongPress" | "cancelMessageLongPress" | "moveMessageLongPress" | "openMessageActions" | "openMessageReactions" | "suppressMessageClick"> & {
@@ -122,7 +122,7 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
 
   return (
     <div className="chat-timeline-frame relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <div className="messages min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain scroll-auto!" style={{ backgroundImage: wallpaperBackground(activeConversation.wallpaper) }} ref={messagesScrollRef} onScroll={event => syncScroll(event.currentTarget)}>
+    <div className="messages min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain chat-message-scroll" style={{ backgroundImage: wallpaperBackground(activeConversation.wallpaper) }} ref={messagesScrollRef} onScroll={event => syncScroll(event.currentTarget)}>
                     {hasMoreMessages && (
                       <button type="button" className="soco-load-more soco-older-messages"
                         onClick={() => void loadOlderMessages()} disabled={messagesLoadingMore}
@@ -311,7 +311,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isG
   return (
     <article
       data-message-id={message.id}
-      className={'message message-press-target min-w-0 animate-none!' + (mine ? ' mine' : '') + (isGroup ? ' channel-message' : '') + (groupPosition !== 'single' ? ` message-group-${groupPosition}` : '')}
+      className={'message message-press-target min-w-0' + (mine ? ' mine' : '') + (isGroup ? ' channel-message' : '') + (groupPosition !== 'single' ? ` message-group-${groupPosition}` : '')}
       title={!groupEnd ? formatTime(message.createdAt, uiLocale) + (message.editedAt && !message.deleted ? ' · ' + trUi('chat.edited') : '') : undefined}
       onPointerDown={(event) => {
         suppressMessageClickRef.current = null

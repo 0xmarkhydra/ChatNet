@@ -25,24 +25,17 @@ export function useMobileScrollChrome(activeTab?: string) {
     let touchTravel = 0;
     let touchDirection: "down" | "up" | null = null;
 
-    // Keep both bars mounted; transition layout and position with one curve.
-    // Important utilities override legacy mobile shell styles without changing desktop.
-    const motion = ["transition-[translate,margin-bottom]!", "duration-[290ms]!", "ease-[cubic-bezier(0.215,0.61,0.355,1)]!", "motion-reduce:duration-0!"];
-    const headerHidden = ["-translate-y-full!", "mb-[calc(-1*var(--mobile-header-height))]!", "pointer-events-none!"];
-    const navHidden = ["translate-y-[calc(100%+var(--bottom-nav-offset,16px)+24px)]!", "pointer-events-none!"];
+    // Keep the shell state separate from presentation: both mounted bars follow
+    // the same feature-scoped CSS transition and retain their inert semantics.
     const setMotion = (enabled: boolean) => {
-      for (const bar of [header, navigation]) {
-        for (const token of motion) bar?.classList.toggle(token, enabled);
-      }
+      shell.classList.toggle("mobile-chrome-motion", enabled);
     };
     const setHidden = (next: boolean) => {
       if (hidden === next) return;
       hidden = next;
       shell.classList.toggle("mobile-chrome-hidden", hidden);
-      for (const [bar, tokens] of [[header, headerHidden], [navigation, navHidden]] as const) {
-        if (!bar) continue;
-        for (const token of tokens) bar.classList.toggle(token, hidden);
-        bar.inert = hidden;
+      for (const bar of [header, navigation]) {
+        if (bar) bar.inert = hidden;
       }
     };
     const resetMomentum = () => {

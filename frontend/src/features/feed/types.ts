@@ -60,8 +60,8 @@ export type StoryMusic = { provider: 'jamendo'; trackId: string; title: string; 
 export type MediaStoryInput = { file: File; music?: StoryMusic }
 export type TextStoryInput = { text: string; background: StoryBackground }
 
-export type StoryEditorDraft = { scene: import('./lib/storyEditorLayers').StoryComposition; music: import('./components/StoryMusicEditor').StoryMusicSelection | null }
-export type StoryDraft = { kind: 'choose' } | { kind: 'media'; file: File; editor?: StoryEditorDraft } | { kind: 'text'; input?: TextStoryInput }
+export type StoryEditorDraft = { scene: import('./lib/storyEditorLayers').StoryComposition; music: import('./components/StoryMusicEditor').StoryMusicSelection | null; videoMuted?: boolean }
+export type StoryDraft = ({ kind: 'choose' } | { kind: 'media'; file: File; editor?: StoryEditorDraft } | { kind: 'text'; input?: TextStoryInput }) & { storageKey?: string; unconfirmed?: boolean; draftUpdatedAt?: string }
 
 export type PendingStoryView = { status: "posting" | "failed" | "unconfirmed"; percent: number | null; kind: "Ảnh" | "Video" | "Chữ" }
 

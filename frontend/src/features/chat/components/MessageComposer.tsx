@@ -90,7 +90,7 @@ export default function MessageComposer({ activeConversation, activeConversation
                           <strong>{trUi("chat.replying") + ' '}{userLabel(replyingTo.senderDisplayName, replyingTo.sender)}</strong>
                           <span>{replyingTo.deleted ? trUi("chat.recalled") : (replyPreview(replyingTo.text) || attachmentLabel(replyingTo.attachments))}</span>
                         </div>
-                        <button type="button" className="ghost-action flex! size-8! shrink-0 items-center justify-center self-center m-0! p-0! border-0! bg-transparent! shadow-none!" onClick={() => setReplyingTo(null)} aria-label={trUi("chat.cancelReply")} title={trUi("chat.cancelReply")}><X size={18} aria-hidden="true" /></button>
+                        <button type="button" className="ghost-action chat-reply-cancel shrink-0 items-center justify-center self-center" onClick={() => setReplyingTo(null)} aria-label={trUi("chat.cancelReply")} title={trUi("chat.cancelReply")}><X size={18} aria-hidden="true" /></button>
                       </div>
                     )}
                     {messageAttachments.length > 0 && (

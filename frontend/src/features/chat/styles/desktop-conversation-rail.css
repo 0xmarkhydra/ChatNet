@@ -1,3 +1,5 @@
+@import './chat-rail-tokens.css';
+
 /* Desktop chat: always-visible compact avatar dock, sliding channel panel. */
 .desktop-conversation-rail { display: none; }
 .avatar-rail-list-scrim, .avatar-rail-list-close { display: none; }
@@ -60,7 +62,7 @@
     width: 49px;
     height: 49px;
     border-radius: 15px !important;
-    background: #eaf2ff !important;
+    background: var(--chat-rail-action-fill) !important;
     color: #2a6de0 !important;
   }
   .desktop-conversation-rail-search,
@@ -147,7 +149,7 @@
     border: 1.5px solid white;
     border-radius: 12px;
     color: white;
-    background: #3478ef;
+    background: var(--chat-unread-fill, #3478ef);
     font-size: 9px;
     font-weight: 800;
     pointer-events: none;
@@ -161,7 +163,7 @@
     gap: 5px;
     width: 100%;
     padding-top: 9px;
-    border-top: 1px solid #e8edf6;
+    border-top: 1px solid var(--chat-rail-footer-line);
   }
   .desktop-conversation-rail-plus {
     width: 44px;
@@ -383,10 +385,10 @@
     white-space: nowrap;
     min-width: 0;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-heading-create {
+  .desktop-conversation-rail .desktop-conversation-rail-heading-create {
     display: none;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-heading-create {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-heading-create {
     display: grid;
     flex: 0 0 34px;
     width: 34px;
@@ -415,7 +417,7 @@
     outline: 0;
     padding: 0 9px;
     border-radius: 10px;
-    background: #f3f6fc;
+    background: var(--chat-rail-search-fill);
     font: inherit;
     font-size: 13px;
     color: #273b5b;
@@ -474,12 +476,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    color: #243752;
+    color: var(--chat-rail-title);
   }
   .modern-shell.app-layout .desktop-conversation-rail-meta-top time {
     font-size: 10px;
     flex-shrink: 0;
-    color: #8d9cb0;
+    color: var(--chat-rail-time-ink);
   }
   .modern-shell.app-layout .desktop-conversation-rail-meta small {
     font-size: 11px;
@@ -492,12 +494,12 @@
     right: 7px;
     bottom: 4px;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-empty {
+  .desktop-conversation-rail .desktop-conversation-rail-empty {
     font-size: 12px;
     color: #8090a5;
     padding: 10px 5px;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer {
     opacity: 0;
     pointer-events: none;
   }
@@ -565,9 +567,9 @@
     min-height: 53px;
     flex: 0 0 auto;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-mute {
+  .desktop-conversation-rail .desktop-conversation-rail-mute {
     position: absolute;
-    z-index: 3;
+    z-index: var(--chat-rail-time-action-layer);
     top: 4px;
     right: 6px;
     display: none;
@@ -582,18 +584,18 @@
     color: #70829c;
     cursor: pointer;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-mute.is-muted {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-mute.is-muted {
     display: grid;
-    color: #597aaf;
+    color: var(--chat-rail-action-ink);
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-row:is(:hover,:focus-within) .desktop-conversation-rail-mute {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-row:is(:hover,:focus-within) .desktop-conversation-rail-mute {
     display: grid;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-mute:hover {
-    background: #dce9ff;
-    color: #2a67cd;
+  .desktop-conversation-rail .desktop-conversation-rail-mute:hover {
+    background: var(--chat-rail-action-hover-fill);
+    color: var(--chat-rail-action-hover-ink);
   }
-  .modern-shell.app-layout .desktop-conversation-rail-mute:focus-visible {
+  .desktop-conversation-rail .desktop-conversation-rail-mute:focus-visible {
     outline: 2px solid #5b8cdd;
     outline-offset: 1px;
   }
@@ -648,8 +650,8 @@
     color: #243852;
     border: 0;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-footer,
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer {
+  .desktop-conversation-rail .desktop-conversation-rail-footer,
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer {
     display: flex;
     flex-direction: column;
     flex: 0 0 auto;
@@ -659,19 +661,19 @@
     min-width: 0;
     gap: 6px;
     padding: 8px 0 0;
-    border-top: 1px solid #e8edf6;
+    border-top: 1px solid var(--chat-rail-footer-line);
     opacity: 1;
     visibility: visible;
     pointer-events: auto;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-footer-category {
+  .desktop-conversation-rail .desktop-conversation-rail-footer-category {
     display: flex;
     flex: 0 0 auto;
     justify-content: center;
     width: 44px;
     min-width: 0;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-footer-category .conversation-categories {
+  .desktop-conversation-rail .desktop-conversation-rail-footer-category .conversation-categories {
     width: 100%;
     min-height: 0;
     margin: 0;
@@ -679,13 +681,13 @@
     border: 0;
     background: transparent;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-footer-category .category-toolbar {
+  .desktop-conversation-rail .desktop-conversation-rail-footer-category .category-toolbar {
     justify-content: center;
     width: 100%;
     min-height: 0;
     gap: 4px;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-footer-category .category-filter-trigger {
+  .desktop-conversation-rail .desktop-conversation-rail-footer-category .category-filter-trigger {
     display: flex;
     flex: 0 0 auto;
     align-items: center;
@@ -700,14 +702,14 @@
     padding: 0;
     gap: 0;
     border-radius: 13px;
-    background: #eaf2ff;
+    background: var(--chat-rail-action-fill);
     color: #2b70d8;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-footer-category .category-filter-trigger > span,
-  .modern-shell.app-layout .desktop-conversation-rail-footer-category .category-filter-trigger > svg:last-child,
-  .modern-shell.app-layout .desktop-conversation-rail-footer-category .category-filter-mobile-icon,
-  .modern-shell.app-layout .desktop-conversation-rail-footer-category .category-manage-trigger,
-  .modern-shell.app-layout .desktop-conversation-rail-footer-category .category-clear {
+  .desktop-conversation-rail .desktop-conversation-rail-footer-category .category-filter-trigger > span,
+  .desktop-conversation-rail .desktop-conversation-rail-footer-category .category-filter-trigger > svg:last-child,
+  .desktop-conversation-rail .desktop-conversation-rail-footer-category .category-filter-mobile-icon,
+  .desktop-conversation-rail .desktop-conversation-rail-footer-category .category-manage-trigger,
+  .desktop-conversation-rail .desktop-conversation-rail-footer-category .category-clear {
     display: none;
   }
   .modern-shell.app-layout .desktop-conversation-rail-plus {
@@ -719,22 +721,22 @@
     height: 42px;
     border-radius: 13px;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer {
     flex-direction: row;
     justify-content: flex-end;
     align-items: center;
     padding: 8px 5px 0;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category {
     flex: 1 1 auto;
     justify-content: flex-start;
     width: auto;
     min-width: 0;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-toolbar {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-toolbar {
     justify-content: flex-start;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-filter-trigger {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-filter-trigger {
     flex: 1 1 auto;
     justify-content: flex-start;
     width: auto;
@@ -742,21 +744,21 @@
     padding: 0 10px;
     gap: 7px;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-filter-trigger > span,
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-filter-trigger > svg:last-child,
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-manage-trigger {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-filter-trigger > span,
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-filter-trigger > svg:last-child,
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-manage-trigger {
     display: inline-flex;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-manage-trigger {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-manage-trigger {
     flex: 0 0 33px;
     width: 33px;
     height: 38px;
     padding: 0;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-clear {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-clear {
     display: inline-flex;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-clear {
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-footer-category .category-clear {
     flex: 0 0 24px;
     padding: 0;
   }
@@ -798,7 +800,7 @@
     min-width: 292px;
     max-width: 292px;
     height: auto;
-    z-index: 65;
+    z-index: var(--chat-rail-details-layer);
     overflow-x: hidden;
     overflow-y: auto;
   }
@@ -810,13 +812,13 @@
     --conversation-time-slot: 58px;
     --conversation-time-inset: 13px;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-time-space {
+  .desktop-conversation-rail .desktop-conversation-rail-time-space {
     flex: 0 0 var(--conversation-time-slot);
     height: 22px;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-time-actions {
+  .desktop-conversation-rail .desktop-conversation-rail-time-actions {
     position: absolute;
-    z-index: 3;
+    z-index: var(--chat-rail-time-action-layer);
     top: 5px;
     right: var(--conversation-time-inset);
     display: grid;
@@ -826,35 +828,35 @@
     visibility: hidden;
     pointer-events: none;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-time-actions > time {
+  .desktop-conversation-rail .desktop-conversation-rail-time-actions > time {
     grid-area: 1 / 1;
     font-size: 10px;
     line-height: 1;
-    color: #8d9cb0;
+    color: var(--chat-rail-time-ink);
     white-space: nowrap;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-time-actions > .desktop-conversation-rail-more-action {
+  .desktop-conversation-rail .desktop-conversation-rail-time-actions > .desktop-conversation-rail-more-action {
     grid-area: 1 / 1;
     width: 28px;
     height: 24px;
     border-radius: 6px;
     visibility: hidden;
     pointer-events: none;
-    color: #597aaf;
+    color: var(--chat-rail-action-ink);
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-time-actions,
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-time-actions,
   .modern-shell.app-layout .social-chat-layout[data-split-expanded="true"] > .desktop-conversation-rail.is-revealing .desktop-conversation-rail-time-actions {
     visibility: visible;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-row:is(:hover, :has(:focus-visible)) .desktop-conversation-rail-time-actions > time {
+  .desktop-conversation-rail .desktop-conversation-rail-row:is(:hover, :has(:focus-visible)) .desktop-conversation-rail-time-actions > time {
     visibility: hidden;
   }
-  .modern-shell.app-layout .desktop-conversation-rail.is-expanded .desktop-conversation-rail-row:is(:hover, :has(:focus-visible)) .desktop-conversation-rail-more-action,
+  .desktop-conversation-rail.is-expanded .desktop-conversation-rail-row:is(:hover, :has(:focus-visible)) .desktop-conversation-rail-more-action,
   .modern-shell.app-layout .social-chat-layout[data-split-expanded="true"] > .desktop-conversation-rail.is-revealing .desktop-conversation-rail-row:is(:hover, :has(:focus-visible)) .desktop-conversation-rail-more-action {
     visibility: visible;
     pointer-events: auto;
   }
-  .modern-shell.app-layout .desktop-conversation-rail-more-action:hover { background: #dce9ff; color: #2a67cd; }
+  .desktop-conversation-rail .desktop-conversation-rail-more-action:hover { background: var(--chat-rail-action-hover-fill); color: var(--chat-rail-action-hover-ink); }
 }
 /* Keep one row geometry across desktop inbox, compact dock and split picker. */
 @media (min-width:761px) {
@@ -879,7 +881,7 @@
   /* Reserve the same avatar footprint even in a narrow, non-picker dock. */
   .modern-shell.app-layout .social-chat-layout.avatar-rail-layout:not(.desktop-channel-panel-open):not(.avatar-rail-expanded)
   > .desktop-conversation-rail .desktop-conversation-rail-row {
-    width:100% !important;
+    --chat-rail-row-width: 100%;
   }
 }
 @media (min-width:761px) and (max-width:1000px) {

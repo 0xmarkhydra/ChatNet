@@ -1,4 +1,8 @@
 /* Compact live interpretation dialog; all content remains inside the safe viewport. */
+.live-interpretation-modal { border: 0; border-radius: 0; }
+@media (min-width: 761px) {
+  .live-interpretation-modal { border: 1px solid var(--soco-line); border-radius: var(--soco-space-5); }
+}
 .live-interpretation-heading {
   display:flex; align-items:center; flex:none; gap:10px; min-height:54px;
   padding:8px 16px; border-bottom:1px solid var(--soco-line);
@@ -27,7 +31,7 @@
 .live-interpretation-empty { margin:auto; text-align:center; color:var(--soco-muted); font-size:14px; }
 .live-interpretation-empty svg { margin:0 auto 12px; }
 .live-interpretation-segment { flex:none; min-width:0; padding:14px; border-radius:12px; background:var(--soco-surface); overflow-wrap:anywhere; }
-.live-interpretation-segment[data-direction="self"] { border-inline-start:3px solid var(--soco-primary,#4f46e5); }
+.live-interpretation-segment[data-direction="self"] { border-inline-start:3px solid var(--soco-primary, var(--soco-blue)); }
 .live-interpretation-segment p { margin:0; }
 .live-interpretation-original { font-size:14px; line-height:1.5; color:var(--soco-muted); }
 .live-interpretation-translation { font-size:clamp(20px,2.5vw,28px); font-weight:600; line-height:1.45; color:var(--soco-text); }

@@ -21,7 +21,7 @@ export default function AppHeader({ className, start, center, end, mobileSearchA
         <strong>Sovo</strong>
       </div>
       {mobileSearchActions ? (
-        <div className="appbar-mobile-controls app-mobile:ml-auto! app-mobile:justify-end!">
+        <div className="appbar-mobile-controls">
           <div className="appbar-center">{center}</div>
           <div className="appbar-end">{end}</div>
         </div>
