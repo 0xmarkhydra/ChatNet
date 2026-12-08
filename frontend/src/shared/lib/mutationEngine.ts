@@ -1,5 +1,8 @@
 import { createMutationCoordinator, type OptimisticMutation } from './mutationCoordinator'
 import { mutationContract } from './mutationPolicy'
+import type { ApiRequest } from '../types/api'
+import { createFeedCreateRequest } from './feedCreateReplay'
+import { createBrowserFeedJournal, feedJournalEnabled } from './feedCreateJournal'
 import { createPersistentMutationQueue, MutationSessionChangedError } from './persistentMutationQueue'
 
 type QueueOptions = Parameters<typeof createPersistentMutationQueue>[0]
@@ -13,8 +16,8 @@ type ReconcilePlan<T> = {
 }
 
 /**
- * In-memory mutation path for Feed/Story: no persistent journal is created.
- * This never retries ambiguous writes or promotes them to durable replay.
+ * Feed/Story uses in-memory mutation by default, with a gated durable path.
+ * Default is no replay; only an explicitly enabled Feed create can resend once.
  */
 export function createSessionMutationEngine(isCurrent: () => boolean = () => true) {
   const coordinator = createMutationCoordinator()
@@ -47,13 +50,30 @@ export function createSessionMutationEngine(isCurrent: () => boolean = () => tru
 
   // Opt in only on a deployment with the verified Feed receipt migration.
   // A key identifies this submission, not its content or the UI lock.
-  // This path sends exactly once and does not schedule or persist replay.
+  // Same-request replay is separately gated; no durable or scheduled replay.
   function runFeedCreate<T>(key: string, plan: Omit<OptimisticMutation<T>, 'request'> & {
-    request: (idempotencyKey: string | undefined) => Promise<T>
+    request: (idempotencyKey: string | undefined, withReplay: (request: ApiRequest) => ApiRequest) => Promise<T>
+    feedScope?: { accountId: number; sessionId: string }
   }): Promise<T> {
     return runOptimistic(key, {
       ...plan,
-      request: () => plan.request(import.meta.env.VITE_FEED_CREATE_IDEMPOTENCY === '1' ? crypto.randomUUID() : undefined),
+      request: () => {
+        const idempotencyKey = import.meta.env.VITE_FEED_CREATE_IDEMPOTENCY === '1' ? crypto.randomUUID() : undefined
+        const replayEnabled = import.meta.env.VITE_FEED_CREATE_REPLAY === '1'
+        const current = () => isCurrent() && (!plan.isCurrent || plan.isCurrent())
+        return plan.request(idempotencyKey, request => {
+          if (!feedJournalEnabled()) return createFeedCreateRequest(request, idempotencyKey, replayEnabled, current)
+          return async (path, init) => {
+            const scope = plan.feedScope
+            if (!scope || !idempotencyKey || typeof init?.body !== 'string' ||
+                new Headers(init.headers).get('Idempotency-Key') !== idempotencyKey || init.method !== 'POST')
+              throw new Error('Invalid durable Feed request')
+            const journal = createBrowserFeedJournal(scope.accountId, scope.sessionId, current)
+            await journal.enqueue(path, idempotencyKey, init.body)
+            return journal.submit(idempotencyKey, request)
+          }
+        })
+      },
     })
   }
 
@@ -67,7 +87,7 @@ export function createSessionMutationEngine(isCurrent: () => boolean = () => tru
  * - explicit durable submission ONLY for backend-verified checkout intents
  *
  * Callers own the domain-specific cache changes and server response validation.
- * No automatic network retry, interval or online listener is installed.
+ * No retry is enabled by default, and no interval or online listener is installed.
  */
 export function createMutationEngine(options: QueueOptions) {
   const session = createSessionMutationEngine(() => options.isCurrent?.() ?? true)

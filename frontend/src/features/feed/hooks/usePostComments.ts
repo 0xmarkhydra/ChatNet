@@ -99,6 +99,7 @@ export function usePostComments({
     ++feedRevisionRef.current;
     try {
       const updated = await engine.runFeedCreate(key, {
+        feedScope: { accountId: session.user.id, sessionId: visit.sessionId },
         isCurrent,
         preview: () => setPendingComments(current => ({
           ...current,
@@ -108,8 +109,8 @@ export function usePostComments({
             content, attachments, createdAt: new Date().toISOString(),
           },
         })),
-        request: idempotencyKey => enqueue(post.id, async () => {
-          const response = await submitComment(apiFetch, post.id, content, parentId, attachments, idempotencyKey);
+        request: (idempotencyKey, withReplay) => enqueue(post.id, async () => {
+          const response = await submitComment(withReplay(apiFetch), post.id, content, parentId, attachments, idempotencyKey);
           if (!response.ok) throw new Error(
             "Chưa xác nhận được bình luận. Bản nháp được giữ lại; kiểm tra bài viết trước khi gửi lại.",
           );

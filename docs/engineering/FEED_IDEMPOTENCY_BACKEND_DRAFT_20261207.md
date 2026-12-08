@@ -27,9 +27,26 @@ Optional `Idempotency-Key` for `POST /api/posts`, `POST /api/posts/{id}/comments
 ## Web integration (draft)
 
 - The Post, Comment and Story create hooks use the shared session mutation engine to generate a fresh UUID per submission, only with `VITE_FEED_CREATE_IDEMPOTENCY=1`.
-- Leave the flag unset on production until the Feed migration, backend integration tests and gateway deployment are verified. The default sends no new header. The engine does not automatically replay or persist these requests; uncertain responses retain the existing review/draft behavior.
+- Leave both `VITE_FEED_CREATE_IDEMPOTENCY` and `VITE_FEED_CREATE_REPLAY` unset on production until the Feed migration, backend integration tests and gateway deployment are verified. The default sends no new header and never resends. With both flags explicitly enabled, the same request may be resent once after 502/503/504, only in the original account visit and without Retry-After. No persistence or scheduled retries are enabled. Uncertain results retain the draft.
 - The gateway and service CORS allowlist now includes `Idempotency-Key`. The API transport separates distinct keyed intents, including identical request bodies.
-- Exact same-key replay and durable recovery must retain the original serialized payload and account scope; these are subsequent work, not guaranteed by the opt-in first submission.
+- Bounded in-memory replay snapshots the exact serialized body and key; uploads and geolocation are not repeated. A non-successful replay preserves the original ambiguous result. Durable recovery across reload, restart and offline periods remains subsequent work. CI on PR #444 reported failed jobs before logs became available; the updated PostgreSQL integration is still unverified.
+
+## Flutter integration (draft)
+
+- The shared `mobile/lib/api.dart` REST client generates a cryptographically random 192-bit URL-safe key for only the three Feed create routes. The JSON request body is serialized exactly once, and the same account ID and session generation are required before sending, refreshing authentication, replaying or accepting a response.
+- Leave `--dart-define=FEED_CREATE_IDEMPOTENCY=true` and `--dart-define=FEED_CREATE_REPLAY=true` unset in production until the backend receipt migration and deployment are verified. The defaults preserve the existing REST behavior. With both explicitly enabled, at most one ambiguous-outcome replay is attempted (502/503/504 without Retry-After, or Dio connection/timeout errors); the existing 401 refresh is bounded to one per intent and preserves the key/body.
+- A later failed replay preserves the original ambiguous error. No retry is attached to reactions, saves, edits, deletions, media upload or chat. The optional native Feed queue below retains the original intent instead of issuing a new key on recovery.
+- `dart analyze` on the changed REST client and new isolated test file: PASS. The tests use Dio interceptors, not a real backend. Flutter test execution was blocked locally by missing Windows plugin symlink support and the ProgramFiles(x86) environment variable. Do not count these tests as passing until executed. No production request was sent.
+- Mobile Story UI/repository changes in other worktrees are outside this task; no UI code was modified.
+
+## Persistent mobile Feed queue (draft)
+
+- A third flag, `FEED_CREATE_PERSISTENCE=true`, opts into the secure-storage journal. Keep all three flags disabled until the deployed receipt contract, device storage behavior, privacy and recovery UX are verified.
+- The journal scope includes the server origin, authenticated account and JWT session ID. A restart in the same restored session can list and explicitly recover an intent with `pendingFeedCreates()` and `recoverFeedCreate(key)`. No automatic recovery listener is attached. A different login session cannot recover the old journal; logout cleanup/retention and explicit user-directed discard remain to be designed.
+- Store the serialized body before any request, mark uncertainty durably before sending, cap explicit submissions at eight and apply exponential backoff. Only a validated authoritative result removes the record. Storage failure, ambiguous responses and stale sessions fail closed. No tokens or local files are stored; the serialized body can contain private text and signed media references, so platform secure-storage limits and privacy review are mandatory.
+- While an unresolved entry exists on the same route, reject a new intent rather than risk duplicate creation. This is conservative draft behavior, not production UX. Terminal HTTP rejections and Retry-After handling for later explicit recovery still need classification and review; the queue does not automatically resend them. The in-process lock is not a cross-isolate or cross-process transaction.
+- `dart tool/feed_create_queue_check.dart` passed six deterministic groups using an injected in-memory storage port: write-ahead persistence, duplicate guards, restart/reconstruction, session/account/server isolation, backoff and attempt limits, invalid/stale ACKs and corrupt storage. `dart analyze` passed. Physical restart, native plugin storage and Flutter runtime remain unverified.
+- Web durable queue, user-facing pending/recovery UI, cache reconciliation after explicit recovery and connectivity scheduling are outstanding.
 
 ## Required tests & review before release
 

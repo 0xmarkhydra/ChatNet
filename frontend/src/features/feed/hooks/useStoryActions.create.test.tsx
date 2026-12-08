@@ -18,9 +18,10 @@ vi.mock('../../../shared/context/ApiContext', () => ({ useApi: () => ({ apiFetch
 vi.mock('../../../shared/context/NoticeContext', () => ({ useNotice: () => ({ setNotice: api.notice }) }))
 vi.mock('../lib/storyDraftStorage', () => ({ saveStoryDraft: api.save, markStorySubmitted: api.mark, deleteStoryDraft: api.remove }))
 
-it.each([201, 400, 503])('retains the editable snapshot until a confirmed create (%i)', async status => {
+it.each([[201, null], [400, null], [503, null], [503, 201], [503, 400]] as const)('retains the editable snapshot until a confirmed create (%i, replay %s)', async (status, replayStatus) => {
   vi.clearAllMocks()
   vi.stubEnv('VITE_FEED_CREATE_IDEMPOTENCY', status === 503 ? '1' : '0')
+  vi.stubEnv('VITE_FEED_CREATE_REPLAY', replayStatus === null ? '0' : '1')
   const input = { text: 'Story', background: 'berry' as const }
   const draft: StoryDraft = { kind: 'text', input }
   const saved = { ...draft, storageKey: '2:revision' }
@@ -43,7 +44,12 @@ it.each([201, 400, 503])('retains the editable snapshot until a confirmed create
     expect(api.mark).toHaveBeenCalledWith(saved, true)
     expect(api.remove).not.toHaveBeenCalled()
     await act(async () => respond(Response.json(status === 201 ? { id: 12, ...input } : { error: 'Rejected' }, { status })))
-    if (status === 201) expect(api.remove).toHaveBeenCalledWith(saved.storageKey)
+    if (replayStatus !== null) {
+      expect(api.request).toHaveBeenCalledTimes(2)
+      expect(api.remove).not.toHaveBeenCalled()
+      await act(async () => respond(Response.json(replayStatus === 201 ? { id: 12, ...input } : { error: 'Rejected' }, { status: replayStatus })))
+    }
+    if (status === 201 || replayStatus === 201) expect(api.remove).toHaveBeenCalledWith(saved.storageKey)
     else {
       expect(api.remove).not.toHaveBeenCalled()
       expect(actions.pendingStory?.status).toBe(status === 400 ? 'failed' : 'unconfirmed')
@@ -52,7 +58,11 @@ it.each([201, 400, 503])('retains the editable snapshot until a confirmed create
         expect(deps.setStoryDraft).toHaveBeenLastCalledWith(saved)
       } else expect(deps.refreshStories).toHaveBeenCalledOnce()
     }
-    expect(api.request).toHaveBeenCalledOnce()
+    expect(api.request).toHaveBeenCalledTimes(replayStatus === null ? 1 : 2)
+    if (replayStatus !== null) {
+      expect(api.request.mock.calls[0][1].body).toBe(api.request.mock.calls[1][1].body)
+      expect(new Headers(api.request.mock.calls[0][1].headers).get('Idempotency-Key')).toBe(new Headers(api.request.mock.calls[1][1].headers).get('Idempotency-Key'))
+    }
     const key = new Headers(api.request.mock.calls[0][1].headers).get('Idempotency-Key')
     if (status === 503) expect(key).toMatch(/^[A-Za-z0-9_-]{22,100}$/)
     else expect(key).toBeNull()

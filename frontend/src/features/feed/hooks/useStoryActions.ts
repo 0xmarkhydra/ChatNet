@@ -85,13 +85,14 @@ export function useStoryActions({
       }
       if (!isCurrent()) return;
       const result = await storyMutations.runFeedCreate(`story:create:${sessionId}`, {
+        feedScope: { accountId: session.user.id, sessionId },
         isCurrent,
         preview: () => {},
-        request: async idempotencyKey => {
+        request: async (idempotencyKey, withReplay) => {
           await markStorySubmitted(saved, true);
           if (!isCurrent()) throw new Error('Session changed');
           requestStarted = true;
-          const response = await submitStory(apiFetch, body, idempotencyKey);
+          const response = await submitStory(withReplay(apiFetch), body, idempotencyKey);
           const value = (await response.json().catch(() => null)) as (Story & { error?: string }) | null;
           if ([400, 403, 413, 415, 422, 429].includes(response.status)) {
             requestStarted = false;

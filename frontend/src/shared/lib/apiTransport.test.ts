@@ -101,6 +101,21 @@ describe('framework-independent API transport', () => {
     expect(mutationRequests.size).toBe(0)
   })
 
+  it('rejects both coalesced writes and new requests after the account changes', async () => {
+    let finish!: (response: Response) => void
+    const request = vi.fn(() => new Promise<Response>(resolve => { finish = resolve }))
+    const { apiFetch, changeSession } = setup(request)
+    const init = { method: 'POST', body: '{}', headers: { 'Idempotency-Key': 'intent_aaaaaaaaaaaaaaaaaaaa' } }
+    const first = apiFetch('/api/posts', init)
+    const second = apiFetch('/api/posts', init)
+    const outcomes = Promise.allSettled([first, second])
+    changeSession({ ...session, user: { ...session.user, id: 8 } })
+    await expect(apiFetch('/api/posts', init)).rejects.toBeInstanceOf(ApiRequestError)
+    finish(Response.json({ id: 42 }))
+    expect((await outcomes).map(value => value.status)).toEqual(['rejected', 'rejected'])
+    expect(request).toHaveBeenCalledOnce()
+  })
+
   it('rejects stale GET results after switching sessions', async () => {
     let finish!: (response: Response) => void
     const { apiFetch, changeSession } = setup(() => new Promise((resolve) => { finish = resolve }))
