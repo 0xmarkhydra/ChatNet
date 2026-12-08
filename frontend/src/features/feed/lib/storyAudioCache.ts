@@ -144,6 +144,7 @@ type Prepared = {
   priority: number
 }
 const pool = new Map<string, Prepared>()
+const poolExpiry = new Map<Prepared, ReturnType<typeof setTimeout>>()
 const keyOf = (music: StoryMusic, format: StoryAudioFormat) => JSON.stringify([music.trackId, music.start, format])
 let player: HTMLAudioElement | undefined
 let active: Prepared | undefined
@@ -179,9 +180,14 @@ function prepare(music: StoryMusic, format: StoryAudioFormat, audio: HTMLAudioEl
   } }
 }
 
+function forgetWarm(key: string, entry: Prepared) {
+  pool.delete(key)
+  clearTimeout(poolExpiry.get(entry))
+  poolExpiry.delete(entry)
+}
 function remove(key: string, entry: Prepared) {
   if (pool.get(key) !== entry) return
-  pool.delete(key)
+  forgetWarm(key, entry)
   entry.dispose()
 }
 
@@ -219,6 +225,7 @@ export function preloadStoryAudio(music: StoryMusic | undefined, priority: Prior
   }
   const entry = prepare(music, format, new Audio(), rank[priority])
   pool.set(key, entry)
+  poolExpiry.set(entry, setTimeout(() => remove(key, entry), TTL))
   void entry.ready.catch(() => remove(key, entry))
 }
 
@@ -236,7 +243,7 @@ function acquire(music: StoryMusic, format: StoryAudioFormat): Prepared {
   if (active) release(active)
   const warmed = pool.get(key)
   if (!player && warmed && warmed.expires > Date.now() && !warmed.audio.error) {
-    pool.delete(key)
+    forgetWarm(key, warmed)
     player = warmed.audio
     active = warmed
     return warmed

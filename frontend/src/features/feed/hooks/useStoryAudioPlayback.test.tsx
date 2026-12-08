@@ -214,6 +214,28 @@ describe('story audio', () => {
     expect(state.failed).toBe(true)
   })
 
+  it('releases speculative audio when its TTL expires without another story interaction', async () => {
+    const track = music('expiry-test')
+    preloadStoryAudio(track, 'intent')
+    await act(async () => {})
+    expect(created[0].src).not.toBe('')
+    await act(async () => { await vi.advanceTimersByTimeAsync(120000) })
+    expect(created[0].src).toBe('')
+    expect(created[0].load).toHaveBeenCalled()
+    await render(90, track)
+    expect(resolve).toHaveBeenCalledTimes(2)
+    expect(created[1].paused).toBe(false)
+  })
+  it('does not release an adopted player when the original preload timer expires', async () => {
+    const track = music('active-ttl-test')
+    preloadStoryAudio(track)
+    await act(async () => {})
+    await render(91, track)
+    await act(async () => { await vi.advanceTimersByTimeAsync(120000) })
+    expect(created[0].src).not.toBe('')
+    expect(created[0].paused).toBe(false)
+  })
+
   it('stops an abandoned click handoff and reuses the cached track URL', async () => {
     const track = music('handoff-test')
     preloadStoryAudio(track)

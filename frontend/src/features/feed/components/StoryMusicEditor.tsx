@@ -118,7 +118,7 @@ export default function StoryMusicEditor({ videoDuration, saved, disabled, activ
   }
   return <div className="flex min-h-0 flex-col gap-3">
     <input ref={input} hidden type="file" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac,.webm" onChange={event => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; if (file) pick(file) }} />
-    <audio ref={audio} src={src} autoPlay={active && screen === 'list' && Boolean(preview)} preload="metadata" onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onLoadedMetadata={event => {
+    <audio ref={audio} src={src} autoPlay={active && screen === 'list' && Boolean(preview)} preload={active && screen === 'trim' ? 'auto' : 'metadata'} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)} onLoadedMetadata={event => {
       if (screen === 'trim' && Number.isFinite(event.currentTarget.duration)) setLength(event.currentTarget.duration)
     }} onTimeUpdate={event => {
       if (screen === 'trim' && segment > 0 && event.currentTarget.currentTime >= offset + segment) event.currentTarget.currentTime = offset

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import VisitorProfile from './VisitorProfile'
 import { loadVisitorPosts, loadVisitorProfile } from '../api/profile'
@@ -44,10 +45,10 @@ describe('VisitorProfile session isolation', () => {
       feedback: () => {},
     } as const
     try {
-      await act(async () => root.render(<VisitorProfile {...props} username="alice" />))
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} username="alice" /></MemoryRouter>))
       await act(async () => profilePending.get('alice')?.(new Response(JSON.stringify({ id: 1, username: 'alice' }))))
       expect(element.textContent).toContain('Hồ sơ @alice')
-      await act(async () => root.render(<VisitorProfile {...props} username="bob" />))
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} username="bob" /></MemoryRouter>))
       expect(element.textContent).not.toContain('Hồ sơ @alice')
       expect(element.textContent).not.toContain('Hồ sơ @bob')
       await act(async () => profilePending.get('bob')?.(new Response(JSON.stringify({ id: 2, username: 'bob' }))))
@@ -81,7 +82,7 @@ describe('VisitorProfile data-driven sections', () => {
         avatarSet: false, coverSet: false, updatedAt: '2026-01-01',
       })))
       vi.mocked(loadVisitorPosts).mockResolvedValue(new Response('[]'))
-      await act(async () => root.render(<VisitorProfile {...props} />))
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} /></MemoryRouter>))
       expect(element.textContent).toContain('Bài viết')
       expect(element.querySelector('.profile-page-tabbar [role="tab"][aria-selected="true"]')?.textContent).toBe('Bài viết')
       expect(element.querySelector('.profile-page-aside .profile-page-about h2')?.textContent).toBe('Thông tin cá nhân')
@@ -109,7 +110,7 @@ describe('VisitorProfile data-driven sections', () => {
           contentType: 'video/mp4', url: '/media/real.mp4',
         }],
       }])))
-      await act(async () => root.render(<VisitorProfile {...props} token="new-session" />))
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} token="new-session" /></MemoryRouter>))
       expect(element.querySelector('#visitor-profile-tab-image')).not.toBeNull()
       expect(element.querySelector('#visitor-profile-tab-video')).not.toBeNull()
       expect(element.textContent).toContain('Giới thiệu')
@@ -120,7 +121,7 @@ describe('VisitorProfile data-driven sections', () => {
       await act(async () => element.querySelector<HTMLButtonElement>('#visitor-profile-tab-video')?.click())
       expect(element.querySelector('.visitor-media-grid video')?.getAttribute('src')).toBe('/media/real.mp4')
       expect(element.querySelector('.visitor-media-grid img')).toBeNull()
-      await act(async () => root.render(<VisitorProfile {...props} token="new-session" mobile />))
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} token="new-session" mobile /></MemoryRouter>))
       expect(element.querySelector('[aria-label="Tải lại hồ sơ"]')).toBeNull()
       expect(element.textContent).not.toContain('Chỉnh sửa thông tin')
       const all = [...element.querySelectorAll('button')].find(button => button.textContent === 'Bài viết')
