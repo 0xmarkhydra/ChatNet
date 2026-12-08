@@ -15,6 +15,7 @@ import 'localization.dart';
 import 'contacts_screen.dart';
 import 'explore_screen.dart';
 import 'feed_screen.dart';
+import 'features/feed/presentation/widgets/feed_recovery_sheet.dart';
 import 'notification_sheet.dart';
 import 'presentation/notification_store.dart';
 import 'state/app_providers.dart';
@@ -690,6 +691,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ),
           tooltip: tr(context, 'feed.communities'),
         ),
+        FeedRecoveryAction(api: widget.api, style: style),
         bell,
       ];
     }
@@ -705,6 +707,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             size: 21,
           ),
         ),
+        FeedRecoveryAction(api: widget.api, style: style),
         bell,
         Padding(
           padding: const EdgeInsets.only(left: 4),
