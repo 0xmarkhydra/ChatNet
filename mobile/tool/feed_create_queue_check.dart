@@ -461,5 +461,102 @@ Future<void> main() async {
   stdout.writeln(
     'PASS: durable ACK, restart, read-only synchronization, identity and session guards',
   );
+  // A new draft is admitted exactly once. Reopening a route must recover
+  // the original key, never treat the persisted payload as a new draft.
+  time = 10000;
+  final comments = queue('server-a:7:session-comment-draft');
+  final commentDraft = FeedCreateIntent(
+    key: key,
+    path: '/api/posts/42/comments',
+    body: '{"content":"same","parentId":77}',
+    createdAt: time,
+  );
+  await comments.enqueue(commentDraft, requireNew: true);
+  await rejects(
+    () => comments.enqueue(commentDraft, requireNew: true),
+    'duplicate initial admission',
+  );
+  await rejects(
+    () => comments.enqueue(
+      FeedCreateIntent(
+        key: 'intent_bbbbbbbbbbbbbbbbbbbb',
+        path: commentDraft.path,
+        body: commentDraft.body,
+        createdAt: time,
+      ),
+      requireNew: true,
+    ),
+    'same route blocked, independent draft',
+  );
+  var commentPosts = 0;
+  Future<int> sendComment(FeedCreateIntent row) async {
+    commentPosts++;
+    check(
+      row.key == key && row.body == commentDraft.body,
+      'reply identity and payload',
+    );
+    return 42;
+  }
+
+  time--;
+  await rejects(
+    () => comments.submit<int>(key, sendComment, (n) => n > 0),
+    'clock moved backwards',
+  );
+  check(commentPosts == 0, 'no write with inconsistent clock');
+  time++;
+  await rejects(
+    () => comments.submit<int>(
+      key,
+      sendComment,
+      (n) => n > 0,
+      confirmationId: (n) => n,
+      readConfirmed: (_, id) async => id,
+      reconcile: (_, _) async => throw StateError('editor disposed'),
+    ),
+    'editor closed before settlement',
+  );
+  final reopened = queue('server-a:7:session-comment-draft');
+  final pendingComment = (await reopened.list()).single;
+  check(
+    pendingComment.confirmedId == 42 &&
+        pendingComment.body == commentDraft.body,
+    'reopen restores submitted reply',
+  );
+  await rejects(
+    () => reopened.enqueue(commentDraft, requireNew: true),
+    'initial path cannot resubmit acknowledged draft',
+  );
+  await reopened.submit<int>(
+    pendingComment.key,
+    sendComment,
+    (n) => n > 0,
+    confirmationId: (n) => n,
+    readConfirmed: (_, id) async => id,
+    reconcile: (row, _) async {
+      check(
+        row.key == pendingComment.key && row.path == commentDraft.path,
+        'settle original draft only',
+      );
+    },
+  );
+  check(
+    commentPosts == 1 && (await reopened.list()).isEmpty,
+    'reopen settles via read only',
+  );
+  final nextDraft = FeedCreateIntent(
+    key: 'intent_bbbbbbbbbbbbbbbbbbbb',
+    path: commentDraft.path,
+    body: commentDraft.body,
+    createdAt: time,
+  );
+  await reopened.enqueue(nextDraft, requireNew: true);
+  check(
+    (await reopened.list()).single.key == nextDraft.key,
+    'distinct new draft with identical text allowed after settlement',
+  );
+  stdout.writeln(
+    'PASS: draft admission, reply identity, clock guard and reopen settlement',
+  );
   stdout.writeln('ALL FEED QUEUE CHECKS PASSED');
 }
