@@ -5,12 +5,13 @@ import { bindStoryVideoProgress } from './storyVideoProgress'
 function setup() {
   const video = document.createElement('video')
   const bar = document.createElement('span')
-  const clock = { duration: 10, time: 0, paused: true, ended: false }
+  const clock = { duration: 10, time: 0, paused: true, ended: false, seekableEnd: 0 }
   Object.defineProperties(video, {
     duration: { get: () => clock.duration },
     currentTime: { get: () => clock.time },
     paused: { get: () => clock.paused },
     ended: { get: () => clock.ended },
+    seekable: { get: () => ({ length: clock.seekableEnd ? 1 : 0, end: () => clock.seekableEnd }) },
   })
   const frames = new Map<number, FrameRequestCallback>()
   let id = 0
@@ -77,7 +78,8 @@ it('handles missing metadata and clamps progress after seeking', () => {
   clock.duration = NaN
   clock.time = 3
   emit('durationchange')
-  expect(bar.style.transform).toBe('scaleX(0)')
+  expect(bar.style.transform).toBe('scaleX(0.2)')
+  expect(bar.dataset.indeterminate).toBe('true')
   clock.duration = 10
   emit('loadedmetadata')
   expect(bar.style.transform).toBe('scaleX(0.3)')
@@ -87,5 +89,24 @@ it('handles missing metadata and clamps progress after seeking', () => {
   clock.time = -1
   emit('seeking')
   expect(bar.style.transform).toBe('scaleX(0)')
+  dispose()
+})
+
+it('recovers a finite seekable end for legacy WebM and completes only when video ends', () => {
+  const { clock, bar, emit, dispose } = setup()
+  clock.duration = Infinity
+  clock.time = 3
+  emit('durationchange')
+  expect(bar.dataset.indeterminate).toBe('true')
+  clock.seekableEnd = 30
+  emit('progress')
+  expect(bar.dataset.indeterminate).toBe('false')
+  expect(bar.style.transform).toBe('scaleX(0.1)')
+  clock.time = 15
+  emit('timeupdate')
+  expect(bar.style.transform).toBe('scaleX(0.5)')
+  clock.ended = true
+  emit('ended')
+  expect(bar.style.transform).toBe('scaleX(1)')
   dispose()
 })

@@ -77,15 +77,30 @@ export const jamendoMusicProvider: MusicProvider = {
     return new File(chunks, track.title.replace(/[\\/:*?"<>|]/g, '_').slice(0, 100) + '.' + ext, { type: mime })
   },
 }
-/** Resolve the saved track ID to a fresh streaming URL; never persist expiring URLs. */
-export async function resolveStoryMusic(trackId: string, signal: AbortSignal): Promise<string> {
+export type StoryAudioFormat = 'mp31' | 'mp32'
+
+/** Resolve multiple saved IDs without persisting expiring URLs. Include singles as well as album tracks. */
+export async function resolveStoryMusicBatch(trackIds: readonly string[], signal: AbortSignal, format: StoryAudioFormat = 'mp32'): Promise<Map<string, string>> {
+  const ids = [...new Set(trackIds.filter(id => /^\d+$/.test(id)))]
+  if (!ids.length) return new Map()
   const clientId = (import.meta.env.VITE_JAMENDO_CLIENT_ID as string | undefined)?.trim()
-  if (!clientId) throw new Error('Chưa cấu hình Jamendo.')
-  const params = new URLSearchParams({ client_id: clientId, format: 'json', id: trackId, audioformat: 'mp32' })
+  if (!clientId) throw new Error('Jamendo client ID missing')
+  const params = new URLSearchParams({ client_id: clientId, format: 'json', id: ids.join('+'), type: 'single+albumtrack', limit: String(ids.length), audioformat: format })
   const response = await fetch('https://api.jamendo.com/v3.0/tracks/?' + params, { signal, credentials: 'omit' })
-  if (!response.ok) throw new Error('Không tải được bài hát.')
-  const data = await response.json() as { results?: { id?: string; audio?: string }[] }
-  const track = data.results?.find(item => String(item.id) === trackId)
-  if (!https(track?.audio)) throw new Error('Bài hát không còn khả dụng.')
-  return track.audio
+  if (!response.ok) throw new Error('Jamendo HTTP ' + response.status)
+  const data = await response.json() as { headers?: { status?: string; code?: number }; results?: { id?: string; audio?: string }[] }
+  if (data.headers?.status !== 'success') throw new Error('Jamendo API ' + (data.headers?.code ?? 'unknown'))
+  const result = new Map<string, string>()
+  const requested = new Set(ids)
+  for (const track of data.results ?? []) {
+    const id = String(track.id)
+    if (requested.has(id) && https(track.audio)) result.set(id, track.audio)
+  }
+  return result
+}
+
+export async function resolveStoryMusic(trackId: string, signal: AbortSignal): Promise<string> {
+  const url = (await resolveStoryMusicBatch([trackId], signal)).get(trackId)
+  if (!url) throw new Error('Jamendo track unavailable')
+  return url
 }
