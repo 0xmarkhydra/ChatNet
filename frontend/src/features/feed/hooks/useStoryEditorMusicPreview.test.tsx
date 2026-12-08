@@ -38,6 +38,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount())
   vi.restoreAllMocks()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 describe('editor music preview', () => {
@@ -88,5 +89,37 @@ describe('editor music preview', () => {
     audio.currentTime = 22
     await act(async () => preview.onTimeUpdate())
     expect(audio.paused).toBe(true)
+  })
+  it('stops indefinite loading and lets the user retry after a stalled media play', async () => {
+    vi.useFakeTimers()
+    await render()
+    const audio = host.querySelector('audio')!
+    let resolveLate!: () => void
+    vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementationOnce(function (this: HTMLMediaElement) {
+      paused.set(this, false)
+      return new Promise<void>(resolve => { resolveLate = resolve })
+    })
+    // Local file-like source avoids the provider retry and exercises the media play deadline.
+    const local = { ...track, provider: undefined }
+    await act(async () => preview.select(local))
+    await render({music: local})
+    expect(preview.status).toBe('loading')
+    await act(async () => { await vi.advanceTimersByTimeAsync(8000) })
+    expect(preview.status).toBe('error')
+    expect(audio.paused).toBe(true)
+    await act(async () => resolveLate())
+    expect(preview.status).toBe('error')
+    await act(async () => preview.toggle())
+    expect(preview.status).toBe('playing')
+  })
+  it('does not report playback after the video has already passed the music segment', async () => {
+    await render({video:true})
+    await act(async () => preview.select(track))
+    await render({music:track,video:true,playing:true})
+    const video = host.querySelector('video')!
+    Object.defineProperty(video, 'readyState', { configurable: true, value: 4 })
+    video.currentTime = 12
+    await act(async () => host.querySelector('audio')!.dispatchEvent(new Event('playing')))
+    expect(host.querySelector('audio')!.paused).toBe(true)
   })
 })

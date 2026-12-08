@@ -1,4 +1,4 @@
-import { decodeStoryImage, paintStory, type StoryComposition } from '../lib/storyEditorLayers'
+import { decodeStoryImage, paintStory, paintStoryLayers, type StoryComposition } from '../lib/storyEditorLayers'
 import { videoDuration } from '../lib/storyTimeline'
 
 type Options = {
@@ -31,9 +31,9 @@ function waitForVideo(video: HTMLVideoElement, signal: AbortSignal) {
 /** Render the same composition as the preview. Muted source video never enters the audio graph. */
 export async function renderEditedStoryVideo(file: File, { scene, muted, music }: Options, signal: AbortSignal): Promise<File> {
   signal.throwIfAborted()
-  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Video export unavailable')
   const hasEdits = Boolean(scene.layers.length || scene.strokes.length || scene.filter !== 'none')
   if (!hasEdits && !muted && !music) return file
+  if (!window.MediaRecorder || !HTMLCanvasElement.prototype.captureStream) throw new Error('Video export unavailable')
 
   const withAudio = !muted || Boolean(music)
   const mime = (withAudio
@@ -50,7 +50,14 @@ export async function renderEditedStoryVideo(file: File, { scene, muted, music }
   let destination: MediaStreamAudioDestinationNode | undefined
   let stream: MediaStream | undefined
   let recorder: MediaRecorder | undefined
-  let frame = 0
+  let frame: number | null = null
+  const useVideoFrames = typeof video.requestVideoFrameCallback === 'function' && typeof video.cancelVideoFrameCallback === 'function'
+  function cancelFrame() {
+    if (frame === null) return
+    if (useVideoFrames) video.cancelVideoFrameCallback(frame)
+    else cancelAnimationFrame(frame)
+    frame = null
+  }
   try {
     // Resume in the publishing gesture, before asynchronous media decoding.
     if (withAudio) {
@@ -78,9 +85,20 @@ export async function renderEditedStoryVideo(file: File, { scene, muted, music }
     canvas.height = hasEdits ? 1280 : Math.max(2, Math.round(video.videoHeight * scale / 2) * 2)
     const drawing = canvas.getContext('2d')
     if (!drawing) throw new Error('Canvas unavailable')
+    // Layers and strokes are static over the clip. Rasterize them once, not on every video frame.
+    const overlay = scene.layers.length || scene.strokes.length ? document.createElement('canvas') : undefined
+    if (overlay) {
+      overlay.width = canvas.width; overlay.height = canvas.height
+      const overlayContext = overlay.getContext('2d')
+      if (!overlayContext) throw new Error('Canvas overlay unavailable')
+      paintStoryLayers(overlayContext, scene, images)
+    }
+    const backgroundScene: StoryComposition = { ...scene, layers: [], strokes: [] }
     function paint() {
-      if (hasEdits) paintStory(drawing!, video, scene, images)
-      else drawing!.drawImage(video, 0, 0, canvas.width, canvas.height)
+      if (hasEdits) {
+        paintStory(drawing!, video, backgroundScene, images)
+        if (overlay) drawing!.drawImage(overlay, 0, 0)
+      } else drawing!.drawImage(video, 0, 0, canvas.width, canvas.height)
     }
     paint()
     stream = canvas.captureStream(25)
@@ -101,13 +119,16 @@ export async function renderEditedStoryVideo(file: File, { scene, muted, music }
     const chunks: Blob[] = []
     const blob = await new Promise<Blob>((resolve, reject) => {
       let settled = false
+      let totalBytes = 0
+      let lastPaint = -Infinity
       let lastTime = 0
       let lastProgress = performance.now()
       function cleanup() {
-        cancelAnimationFrame(frame)
+        cancelFrame()
         video.removeEventListener('ended', ended)
         video.removeEventListener('error', failed)
         signal.removeEventListener('abort', aborted)
+        document.removeEventListener('visibilitychange', visibilityChanged)
         window.clearInterval(watchdog)
         activeRecorder.ondataavailable = null
         activeRecorder.onstop = null
@@ -121,20 +142,37 @@ export async function renderEditedStoryVideo(file: File, { scene, muted, music }
       }
       function ended() {
         if (settled) return
-        paint()
-        if (activeRecorder.state !== 'inactive') activeRecorder.stop()
+        try {
+          cancelFrame()
+          paint()
+          if (activeRecorder.state !== 'inactive') activeRecorder.stop()
+          else fail(new Error('Video ended before recording began'))
+        } catch (error) { fail(error) }
       }
       function failed() { fail(new Error('Video export failed')) }
       function aborted() { fail(signal.reason ?? new DOMException('Aborted', 'AbortError')) }
-      function tick() {
-        if (settled) return
-        try { paint(); frame = requestAnimationFrame(tick) } catch (error) { fail(error) }
+      function visibilityChanged() {
+        // Background throttling can silently produce frozen video with live audio.
+        if (document.hidden) fail(new Error('Video export interrupted while page is hidden'))
+      }
+      function tick(now = performance.now()) {
+        frame = null
+        if (settled || video.ended) return
+        try {
+          if (useVideoFrames || now - lastPaint >= 32) { paint(); lastPaint = now }
+          frame = useVideoFrames ? video.requestVideoFrameCallback(tick) : requestAnimationFrame(tick)
+        } catch (error) { fail(error) }
       }
       const watchdog = window.setInterval(() => {
         if (video.currentTime > lastTime + .01) { lastTime = video.currentTime; lastProgress = performance.now() }
         else if (performance.now() - lastProgress > 15000) fail(new Error('Video export stalled'))
       }, 1000)
-      activeRecorder.ondataavailable = event => { if (event.data.size) chunks.push(event.data) }
+      activeRecorder.ondataavailable = event => {
+        if (!event.data.size) return
+        totalBytes += event.data.size
+        if (totalBytes > 150 * 1024 * 1024) { fail(new Error('Exported video exceeds size limit')); return }
+        chunks.push(event.data)
+      }
       activeRecorder.onerror = failed
       activeRecorder.onstop = () => {
         if (settled) return
@@ -145,7 +183,9 @@ export async function renderEditedStoryVideo(file: File, { scene, muted, music }
       video.addEventListener('ended', ended, { once: true })
       video.addEventListener('error', failed, { once: true })
       signal.addEventListener('abort', aborted, { once: true })
+      document.addEventListener('visibilitychange', visibilityChanged)
       if (signal.aborted) { aborted(); return }
+      if (document.hidden) { visibilityChanged(); return }
       void video.play().then(() => {
         if (settled) return
         try {
@@ -160,7 +200,7 @@ export async function renderEditedStoryVideo(file: File, { scene, muted, music }
     const type = blob.type === 'video/mp4' ? 'video/mp4' : 'video/webm'
     return new File([blob], type === 'video/mp4' ? 'edited-story.mp4' : 'edited-story.webm', { type })
   } finally {
-    cancelAnimationFrame(frame)
+    cancelFrame()
     video.pause()
     if (recorder && recorder.state !== 'inactive') recorder.stop()
     try { source?.stop() } catch { /* already ended */ }

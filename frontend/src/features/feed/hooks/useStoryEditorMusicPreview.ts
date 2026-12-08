@@ -91,8 +91,9 @@ export function useStoryEditorMusicPreview(
     request.current = controller
     const timeout = window.setTimeout(() => controller.abort(), 8000)
     try {
-      const urls = await resolveStoryMusicBatch([selection.trackId], controller.signal, 'mp31')
-      if (sourceRef.current !== source || controller.signal.aborted) return
+      const urls = await resolveStoryMusicBatch([selection.trackId], controller.signal, source.url ? 'mp32' : 'mp31')
+      if (sourceRef.current !== source) return
+      if (controller.signal.aborted) throw new Error('Story music resolution timed out')
       const url = urls.get(selection.trackId)
       const audio = audioRef.current
       if (!url || !audio) throw new Error('Story music unavailable')
@@ -122,6 +123,19 @@ export function useStoryEditorMusicPreview(
       clear()
     }
   }, [clear, audioRef])
+
+  useEffect(() => {
+    if (status !== 'loading' || suspended) return
+    const source = sourceRef.current
+    const timer = window.setTimeout(() => {
+      if (!source || sourceRef.current !== source) return
+      denied.current = true
+      request.current?.abort()
+      pause()
+      setStatus('error')
+    }, 8000)
+    return () => window.clearTimeout(timer)
+  }, [status, suspended, pause])
 
   function select(selection: StoryMusicSelection | null) {
     wantsPlay.current = true
@@ -189,7 +203,8 @@ export function useStoryEditorMusicPreview(
     onPlaying: () => {
       const source = sourceRef.current
       const video = videoRef.current
-      if (!source || !wantsPlay.current || suspendedRef.current || (video && video.paused)) { pause(); return }
+      if (!source || !wantsPlay.current || suspendedRef.current || (video && (video.paused || video.readyState < 3))) { pause(); return }
+      if (video && storyAudioPosition(source.selection.start, source.selection.duration, offset()) === undefined) { pause(); return }
       if (video) play(source, true)
       setStatus('playing')
     },

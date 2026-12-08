@@ -54,14 +54,24 @@ try {
       } finally { video.pause(); video.removeAttribute('src'); video.load(); URL.revokeObjectURL(url) }
     }
     const original = await inspect(file)
+    const untouched = await renderEditedStoryVideo(file, {scene:emptyComposition, muted:false}, AbortSignal.timeout(25000))
+    if (untouched !== file) throw new Error('Unedited video must skip re-encoding')
     const muted = await renderEditedStoryVideo(file, {scene:emptyComposition, muted:true}, AbortSignal.timeout(25000))
     const silent = await inspect(muted)
     const scene = {...emptyComposition, strokes:[{color:'#ff0000',points:[{x:300,y:640},{x:420,y:640}]}]}
     const edited = await renderEditedStoryVideo(file, {scene, muted:false}, AbortSignal.timeout(25000))
     const withLayer = await inspect(edited, true)
-    return {original, silent, withLayer}
+    const abort = new AbortController()
+    const timer = setTimeout(() => abort.abort(), 250)
+    let aborted = false
+    try { await renderEditedStoryVideo(file, {scene, muted:true}, abort.signal) }
+    catch (error) { if (!abort.signal.aborted) throw error; aborted = error?.name === 'AbortError' }
+    finally { clearTimeout(timer) }
+    return {original, silent, withLayer, aborted, passthrough:untouched === file}
   })
   console.log(JSON.stringify(result))
+  assert.equal(result.passthrough, true)
+  assert.equal(result.aborted, true)
   assert.equal(result.original.audioTracks, 1)
   assert.equal(result.silent.audioTracks, 0)
   assert.equal(result.silent.videoTracks, 1)

@@ -35,7 +35,7 @@ export const jamendoMusicProvider: MusicProvider = {
   async search(query, signal) {
     const clientId = (import.meta.env.VITE_JAMENDO_CLIENT_ID as string | undefined)?.trim()
     if (!clientId) throw new Error('Chưa cấu hình Jamendo Client ID (VITE_JAMENDO_CLIENT_ID).')
-    const params = new URLSearchParams({ client_id: clientId, format: 'json', limit: '20', audioformat: 'mp32', audiodlformat: 'mp32', include: 'licenses' })
+    const params = new URLSearchParams({ client_id: clientId, format: 'json', limit: '20', audioformat: 'mp31', audiodlformat: 'mp32', include: 'licenses' })
     if (query.trim()) params.set('search', query.trim())
     else params.set('order', 'popularity_week')
     const response = await fetch('https://api.jamendo.com/v3.0/tracks/?' + params, { signal, credentials: 'omit' })
