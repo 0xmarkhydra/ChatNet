@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import StoryDraftOverlay from './StoryDraftOverlay'
 import type { StoryDraft } from '../types'
 
-const db = vi.hoisted(() => ({ saveStoryDraft: vi.fn(), deleteStoryDraft: vi.fn() }))
+const db = vi.hoisted(() => ({ saveStoryDraft: vi.fn(), deleteStoryDraft: vi.fn(), listStoryDraftKeys: vi.fn(async () => []), loadStoryDraft: vi.fn() }))
 vi.mock('../lib/storyDraftStorage', () => db)
 vi.mock('../../profile', () => ({ ProfileOverlay: ({ children }: { children: React.ReactNode }) => children }))
 beforeEach(() => {

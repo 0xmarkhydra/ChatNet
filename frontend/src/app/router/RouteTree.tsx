@@ -1,5 +1,6 @@
 import { usePostMediaRoute } from "../../features/feed/components/PostMediaRouteProvider";
 import { storyBackground, highlightFromPath, storyIdFromPath, StoryNavigationContext } from "../../features/feed/hooks/useStoryViewerRoute";
+import { storyCreationBackground } from "../../features/feed/hooks/useStoryCreationRoute";
 import LegacyHomeRedirect from "./LegacyHomeRedirect";
 import NotFoundPage from "./NotFoundPage";
 import type { ReactNode } from "react";
@@ -18,7 +19,7 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
   // context provider when an overlay opens/closes, remounting the route tree.
   return (
     <StoryNavigationContext.Provider value={{ location, navigate }}>
-    <Routes location={background ?? storyBackground(location) ?? highlightProfile ?? location}>
+    <Routes location={background ?? storyCreationBackground(location) ?? storyBackground(location) ?? highlightProfile ?? location}>
       <Route path="/" element={<>{children}</>}>
         <Route index element={<LegacyHomeRedirect />} />
         <Route path={TAB_PATH.chat.slice(1)} element={<FeatureRouteLayout />}>

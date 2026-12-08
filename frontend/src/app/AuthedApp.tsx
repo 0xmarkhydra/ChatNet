@@ -66,6 +66,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { feedCommentIdFromPath } from "../shared/utils/feedPostPath";
 import { ROUTE, TAB_PATH, chatConversationIdFromPath, feedPostIdFromPath, feedPostPath } from "./router/routes";
 import { useAppRouteNavigation } from "./router/useAppRouteNavigation";
+import { useStoryCreationRoute } from "../features/feed/hooks/useStoryCreationRoute";
 import { useGlobalSearchShortcut } from "./navigation/useGlobalSearchShortcut";
 import { resolveDesktopSection } from "./navigation/resolveDesktopSection";
 import { createVisitorNavigation } from "./navigation/createVisitorNavigation";
@@ -368,26 +369,9 @@ export default function AuthedApp({
     desktopProfileSettings, setDesktopProfileSettings,
     visitorUsername, openVisitorProfile, closeVisitor,
   } = useAppRouteNavigation();
-  const { likePreviews, pendingComments, pendingPost, setLikePreviews, setPendingComments, setPendingPost, activePostId, activeStoryId, commentEditors, commentSortOrder, feedCheckInLocation, feedCheckInOpen, feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef, searchHasScrolled, setActivePostId, setActiveStoryId, setCommentEditors, setCommentSortOrder, setFeedCheckInLocation, setFeedCheckInOpen, setFeedCommunitiesOpen, setFeedComposerOpen, setFeedFilter, setSearchHasScrolled, setStoryBusy, setStoryDraft: setStoryDraftState, storyBusy, storyDraft } = useFeedUiState({ tab, sessionId: session.sessionId });
+  const { likePreviews, pendingComments, pendingPost, setLikePreviews, setPendingComments, setPendingPost, activePostId, activeStoryId, commentEditors, commentSortOrder, feedCheckInLocation, feedCheckInOpen, feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef, searchHasScrolled, setActivePostId, setActiveStoryId, setCommentEditors, setCommentSortOrder, setFeedCheckInLocation, setFeedCheckInOpen, setFeedCommunitiesOpen, setFeedComposerOpen, setFeedFilter, setSearchHasScrolled, setStoryBusy, setStoryDraft: setStoryDraftState, storyBusy, storyDraft: storedStoryDraft } = useFeedUiState({ tab, sessionId: session.sessionId });
 
-  const storyRoute = /^\/stories\/create(?:\/(?:media|text))?$/.test(routeLocation.pathname);
-  const storyReturn = useRef("/");
-  const setStoryDraft = useCallback((next: import("react").SetStateAction<import("../features/feed/types").StoryDraft | null>) => {
-    const draft = typeof next === "function" ? next(storyDraft) : next;
-    if (draft) {
-      if (!storyRoute) storyReturn.current = routeLocation.pathname + routeLocation.search + routeLocation.hash;
-      setStoryDraftState(draft);
-      navigate(draft.kind === "choose" ? "/stories/create" : "/stories/create/" + draft.kind, { replace: storyRoute });
-    } else {
-      setStoryDraftState(null);
-      if (storyRoute) navigate(storyReturn.current, { replace: true });
-    }
-  }, [storyRoute, routeLocation.pathname, routeLocation.search, routeLocation.hash, navigate, setStoryDraftState, storyDraft]);
-  useEffect(() => {
-    // Initialize on route entry, not when a submitted draft is cleared.
-    if (storyRoute) setStoryDraftState(current => current ?? { kind: "choose" });
-    else setStoryDraftState(null);
-  }, [storyRoute, setStoryDraftState]);
+  const { storyDraft, setStoryDraft } = useStoryCreationRoute(storedStoryDraft, setStoryDraftState);
 
   const tabRef = useLatest(tab);
   const {
