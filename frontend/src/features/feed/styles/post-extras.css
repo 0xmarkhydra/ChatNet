@@ -64,7 +64,7 @@
 
 /* Inline metadata must follow the author line's typography. */
 .soco-feed-section-label.feed-filter-aligned { justify-content: flex-end; }
-label > input.post-topic-search-input { border: 0; background: transparent; padding: 0; box-shadow: none; outline: none; }
+label > input.post-composer-topic-input { border: 0; background: transparent; padding: 0; box-shadow: none; outline: none; }
 .feed-post-extras.feed-post-extras-inline { display: inline; margin: 0; font-size: inherit; font-weight: 400; line-height: inherit; color: var(--soco-muted); }
 .feed-post-extras.feed-post-extras-block { display: block; font-size: var(--soco-type-label); color: var(--soco-muted); overflow-wrap: anywhere; }
 .feed-post-extras :is(.post-extra-action,.post-extra-feeling) { display: inline; border: 0; background: transparent; padding: 0; font-size: inherit; line-height: inherit; white-space: normal; }

@@ -1,4 +1,9 @@
 export default {
+  "feed.composerSlow": "Waiting for confirmation. You don’t need to submit again.",
+  "feed.composerDraftHint": "Your draft is still here. If the connection dropped, check your posts before submitting again.",
+  "feed.composerEmptyHint": "Write something or add a photo to publish.",
+  "feed.addTopicShort": "Add",
+  "feed.topicRequired": "Choose at least one topic to publish.",
   "feed.topicCreate": "Create topic “{name}”",
   "feed.topicSelectionCount": "{count}/5 topics",
   "feed.topicRemove": "Remove topic {name}",

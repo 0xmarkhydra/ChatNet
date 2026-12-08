@@ -1,4 +1,9 @@
 export default {
+  "feed.composerSlow": "確認を待っています。再送信する必要はありません。",
+  "feed.composerDraftHint": "下書きはここに残っています。接続が切れた場合は、再送信する前に投稿を確認してください。",
+  "feed.composerEmptyHint": "内容を入力するか、写真を追加して投稿できます。",
+  "feed.addTopicShort": "追加",
+  "feed.topicRequired": "投稿するにはトピックを1つ以上選択してください。",
   "feed.topicCreate": "「{name}」を作成",
   "feed.topicSelectionCount": "{count}/5 トピック",
   "feed.topicRemove": "{name} を削除",

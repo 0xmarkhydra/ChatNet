@@ -1,4 +1,9 @@
 export default {
+  "feed.composerSlow": "正在等待确认，无需再次提交。",
+  "feed.composerDraftHint": "草稿仍在这里。如果连接中断，请先查看帖子再重新提交。",
+  "feed.composerEmptyHint": "输入内容或添加照片即可发布。",
+  "feed.addTopicShort": "添加",
+  "feed.topicRequired": "请至少选择一个话题后再发布。",
   "feed.topicCreate": "创建主题“{name}”",
   "feed.topicSelectionCount": "{count}/5 个主题",
   "feed.topicRemove": "移除主题 {name}",

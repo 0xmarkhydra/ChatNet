@@ -20,8 +20,8 @@ it('debounces suggestions, selects multiple topics, avoids duplicates and allows
     return {ok: true, json: async () => topics.filter(item => item.key.includes(q.toLowerCase()))} as Response
   })
   function Harness() {
-    const [value, setValue] = useState<string[] | null>([])
-    return <ApiContext.Provider value={{ apiFetch: path => apiFetch(path), pendingRequests:{current:new Set()}, mutationRequests:{current:new Map()} }}><UiLocaleContext.Provider value={{locale:'en'}}><PostTopicPicker value={value} onChange={setValue} disabled={false} /><output>{JSON.stringify(value)}</output></UiLocaleContext.Provider></ApiContext.Provider>
+    const [value, setValue] = useState<string[]>([])
+    return <ApiContext.Provider value={{ apiFetch: path => apiFetch(path), pendingRequests:{current:new Set()}, mutationRequests:{current:new Map()} }}><UiLocaleContext.Provider value={{locale:'en'}}><PostTopicPicker showRequired={false} value={value} onChange={setValue} disabled={false} /><output>{JSON.stringify(value)}</output></UiLocaleContext.Provider></ApiContext.Provider>
   }
   await act(async () => root.render(<Harness />))
   const input = host.querySelector('input')!
@@ -41,4 +41,13 @@ it('debounces suggestions, selects multiple topics, avoids duplicates and allows
   expect(host.querySelector('output')?.textContent).toBe('["Flutter","Flutter Dev"]')
   await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Remove topic Flutter"]')!.click())
   expect(host.querySelector('output')?.textContent).toBe('["Flutter Dev"]')
+  await act(async () => type('Tiếng Việt'))
+  await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true, isComposing: true})) })
+  expect(host.querySelector('output')?.textContent).toBe('["Flutter Dev"]')
+  for (const name of ['Tiếng Việt', 'AI', 'Web', 'Mobile']) {
+    await act(async () => type(name))
+    await act(async () => { input.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true})) })
+  }
+  expect(host.querySelector('output')?.textContent).toBe('["Flutter Dev","Tiếng Việt","AI","Web","Mobile"]')
+  expect(host.querySelector('input')).toBeNull()
 })

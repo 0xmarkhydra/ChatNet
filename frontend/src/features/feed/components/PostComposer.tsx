@@ -1,9 +1,8 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { lazy, Suspense, useLayoutEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from 'react'
 import { checkInDisplayName, formatMapCheckIn } from '../utils/publicPostLocation'
 const PostMapPicker = lazy(() => import('./PostMapPicker'))
-import { Hash, MapPin, X } from 'lucide-react'
-import FeedComposerIconButton from './FeedComposerIconButton'
+import { LoaderCircle, Globe, Ellipsis, Image as ImageIcon, Palette, UserRoundPlus, Smile, MapPin, X } from 'lucide-react'
 import NewsfeedCamera from './NewsfeedCamera'
 import { useNewsfeedCameraLayout } from '../hooks/useNewsfeedCameraLayout'
 import { userLabel } from '../../../shared/utils/userLabel'
@@ -17,6 +16,18 @@ import type { Post } from '../types'
 import type { MediaAttachment } from '../../../shared/utils/media'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
+
+const toolClass = 'post-composer-tool inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border-0 bg-transparent px-2 py-1 text-sm font-semibold text-foreground shadow-none enabled:hover:bg-surface-input aria-pressed:bg-surface-input disabled:opacity-50'
+
+function SubmissionWaitHint() {
+  const trUi = useUiTranslation()
+  const [slow, setSlow] = useState(false)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 8000)
+    return () => window.clearTimeout(timer)
+  }, [])
+  return <>{slow ? trUi('feed.composerSlow') : null}</>
+}
 
 type Props = {
   name: string
@@ -69,6 +80,8 @@ export default function PostComposer({
 }: Props) {
   const trUi = useUiTranslation()
 
+  const [savedTopics, setSavedTopics] = useState<string[]>([])
+  const [moreTools, setMoreTools] = useState(false)
   const mobileCamera = useNewsfeedCameraLayout()
   const cameraEnabled = cameraFirst && mobileCamera
   const [cameraOpen, setCameraOpen] = useState(cameraEnabled && !editingPost && !postAttachments.length && !postText.trim() && !checkInOpen)
@@ -117,20 +130,43 @@ export default function PostComposer({
     .filter(Boolean).join('\n')).length
   const overLimit = contentLength > 5000
   const isPosting = !!pendingPost || editBusy || mediaUploading === 'feed'
-  const postAudience = editingPost?.communityId ? <span className="text-xs text-muted-foreground">{trUi('feed.community')}</span> : postTopic !== null ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Hash size={14} />{trUi('common.public')}</span> : <PostAudiencePicker value={postVisibility} disabled={isPosting} onChange={setPostVisibility} />
+  const needsTopic = postTopic !== null && postTopic.length === 0
+  const hasContent = !!postText.trim() || postAttachments.length > 0 || !!location || taggedFriends.length > 0 || !!feelingId
+  const publicCheckIn = !editingPost?.communityId && (postTopic !== null || postVisibility === 'public')
+  const submitting = !!pendingPost || editBusy
+  const submitDisabled = isPosting || !!mediaUploading || overLimit || needsTopic || (checkInOpen && !location) || !hasContent
+  const submitLabel = editBusy ? trUi('feed.storyEditor.saving') : pendingPost ? trUi('feed.posting') : mediaUploading === 'feed' ? trUi('common.processing') : editingPost ? trUi('common.saveChanges') : trUi('feed.publishShort')
+  const postAudience = editingPost?.communityId ? <span className="text-xs text-muted-foreground">{trUi('feed.community')}</span> : postTopic !== null ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Globe size={14} />{trUi('common.public')}</span> : <PostAudiencePicker value={postVisibility} disabled={isPosting} onChange={setPostVisibility} />
 
+  const destination = setPostTopic && !editingPost?.communityId && (
+              <select aria-label={trUi('feed.postDestination')} value={postTopic === null ? 'personal' : 'topic'}
+                disabled={isPosting || !!editingPost}
+                className="post-composer-destination h-7 min-h-0 w-auto max-w-full rounded-md border-0 bg-surface-input px-1.5 py-0 text-xs font-semibold text-foreground shadow-none"
+                onChange={event => {
+                  if (event.target.value === 'personal') {
+                    setSavedTopics(postTopic ?? [])
+                    setPostTopic(null)
+                  } else {
+                    setPostTopic(savedTopics)
+                  }
+                }}>
+                <option value="personal">{trUi('feed.personalDestination')}</option>
+                <option value="topic">{trUi('feed.topicDestination')}</option>
+              </select>
+            )
   if (cameraEnabled && cameraOpen && !editingPost) return <NewsfeedCamera onWrite={() => setCameraOpen(false)} onSelect={(files, capturedAt) => { setCameraOpen(false); void addFeedFiles(files, capturedAt) }} />
 
   return (
-    <form className={`post-box zalo-post-composer smart-post-composer ${popup ? 'profile-popup-composer' : ''}`} onSubmit={createPost}>
-      <div className="post-prompt compact-post-prompt">
-        <UserAvatar username={name} name={userLabel(displayName, name)} className="avatar self-avatar" />
-        {popup && <div className="profile-post-author">
-          <strong>{displayName || name}</strong>
-          {postAudience}
+    <form className={`smart-post-composer flex min-w-0 flex-col gap-3 bg-card ${popup ? 'post-composer-popup max-h-[min(78dvh,48rem)] min-h-0 p-4 sm:px-6 sm:py-5' : 'rounded-xl border border-border p-3'}`} onSubmit={event => { if (submitDisabled) { event.preventDefault(); return } createPost(event) }}>
+      <div className={popup ? 'flex min-h-0 flex-col gap-3 overflow-y-auto' : 'contents'}>
+      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
+        <UserAvatar username={name} name={userLabel(displayName, name)} className="size-11 shrink-0 self-avatar" />
+        {popup && <div className="flex min-w-0 flex-col items-start gap-1">
+          <strong className="max-w-full wrap-anywhere text-sm font-semibold">{displayName || name}</strong>
+          <div className="flex flex-wrap items-center gap-2">{destination}{postAudience}</div>
         </div>}
         <textarea ref={postComposerRef}
-          className={postBackground ? 'feed-composer-bg bg-' + postBackground : ''}
+          className={`col-span-full box-border w-full min-w-0 resize-none overflow-y-hidden border-0 bg-transparent px-0 py-2 text-foreground shadow-none outline-none placeholder:text-muted-foreground ${popup ? 'post-composer-text min-h-24 sm:min-h-32 text-xl leading-relaxed' : 'min-h-16 text-base'} ${postBackground ? 'feed-composer-bg rounded-xl p-5 bg-' + postBackground : ''}`}
           disabled={isPosting}
           aria-label={trUi("feed.postContent")}
           placeholder={trUi("feed.whatThinking")}
@@ -140,9 +176,9 @@ export default function PostComposer({
           maxLength={5000}
         />
       </div>
-      {setPostTopic && !editingPost?.communityId && <PostTopicPicker value={postTopic} onChange={setPostTopic} disabled={isPosting || !!editingPost} />}
+      {setPostTopic && postTopic !== null && !editingPost?.communityId && <PostTopicPicker value={postTopic} showRequired={needsTopic && hasContent} onChange={setPostTopic} disabled={isPosting || !!editingPost} />}
       <input ref={feedAlbumInputRef} className="hidden-media-input" type="file" accept="image/*,video/*" multiple
-        aria-label={trUi("common.ui.choosePostMedia")}
+        aria-label={trUi("common.ui.choosePostMedia")} disabled={isPosting || !!editingPost}
         onChange={event => {
           const files = Array.from(event.currentTarget.files || [])
           event.currentTarget.value = ''
@@ -155,11 +191,11 @@ export default function PostComposer({
             <button type="button" aria-label={trUi("common.ui.removeCheckin")} disabled={isPosting}
               onClick={() => { setCheckInOpen?.(false); setCheckInLocation(''); setActiveTool(null) }}><X size={17} aria-hidden="true" /></button>
           </span>
-          {postVisibility === 'public' ? <input type="text" aria-label={trUi("common.ui.checkinPlace")} value={checkInDisplayName(checkInLocation)} maxLength={120}
+          {publicCheckIn ? <input type="text" aria-label={trUi("common.ui.checkinPlace")} value={checkInDisplayName(checkInLocation)} maxLength={120}
             onChange={event => setCheckInLocation(event.target.value)}
             placeholder={trUi("common.ui.placeName")} disabled={isPosting} required /> :
             <Suspense fallback={<small>{trUi("discover.loadingMap")}</small>}><PostMapPicker value={checkInLocation} disabled={isPosting} onConfirm={pin => { setCheckInLocation(formatMapCheckIn(pin)); setActiveTool(null) }} /></Suspense>}
-          <small>{postVisibility === "public" ? trUi("feed.publicGpsHint") : trUi("feed.privateGpsHint")}</small>
+          <small>{publicCheckIn ? trUi("feed.publicGpsHint") : trUi("feed.privateGpsHint")}</small>
           {location && <span className="flex min-w-0 max-w-full items-start gap-1 text-xs font-medium text-neutral-600"><MapPin size={14} className="mt-1 shrink-0 text-neutral-500" aria-hidden="true" /><span className="min-w-0 rounded-md bg-neutral-100 px-1.5 py-0.5 line-clamp-2 [overflow-wrap:anywhere]" title={checkInDisplayName(location)}>{checkInDisplayName(location)}</span></span>}
         </div>
       )}
@@ -201,31 +237,12 @@ export default function PostComposer({
         </div>
       )}
       {cameraEnabled && !editingPost && !postAttachments.length && <button type="button" disabled={isPosting} onClick={() => setCameraOpen(true)} className="mx-3 flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary/10 text-sm font-semibold text-primary">{trUi('feed.cameraCapture')}</button>}
-      <div className="composer-shortcuts smart-composer-actions" role="group" aria-label={trUi("feed.addToPost")}>
-        <span className="smart-composer-actions-title">{trUi("feed.addToPost")}</span>
-        <div className="smart-composer-action-icons">
-          <FeedComposerIconButton icon="photo" disabled={isPosting || !!editingPost} data-tooltip={editingPost ? trUi("common.ui.editMediaDisabled") : trUi("feed.addMedia")} aria-label={trUi("feed.addMedia")}
-            onClick={() => { selectTool('media'); feedAlbumInputRef.current?.click() }} />
-          <FeedComposerIconButton icon="background" disabled={isPosting} data-tooltip={trUi("common.ui.chooseTextBackground")} aria-label={trUi("common.ui.textBackground")}
-            aria-expanded={showPostBackgrounds} aria-pressed={showPostBackgrounds}
-            onClick={() => { selectTool('background'); postComposerRef.current?.focus() }} />
-          <FeedComposerIconButton icon="tag" disabled={isPosting} data-tooltip={trUi("feed.tagFriends")} aria-label={trUi("feed.tagFriends")}
-            aria-expanded={tagPickerOpen} aria-pressed={taggedFriends.length > 0}
-            onClick={() => selectTool('tag')} />
-          <FeedComposerIconButton icon="feeling" disabled={isPosting} data-tooltip={trUi("common.ui.feelingPrompt")} aria-label={trUi("common.ui.feeling")}
-            aria-expanded={feelingPickerOpen} aria-pressed={Boolean(feelingId)}
-            onClick={() => selectTool('feeling')} />
-          {setCheckInOpen && <FeedComposerIconButton icon="location" disabled={isPosting} data-tooltip={trUi("common.ui.tagLocation")} aria-label={trUi("common.ui.checkIn")}
-            aria-expanded={activeTool === 'checkin' && checkInOpen} aria-pressed={checkInOpen && !!checkInLocation.trim()}
-            onClick={() => selectTool('checkin')} />}
-        </div>
-      </div>
-      <div className="feed-composer-settings">
-        {!popup && postAudience}
+      <div className="flex flex-wrap items-center gap-2 empty:hidden">
+        {!popup && <>{destination}{postAudience}</>}
         {showPostBackgrounds && <div className="feed-background-palette" aria-label={trUi("common.ui.choosePostBackground")}>
           {(['', 'violet', 'blue', 'sunset', 'mint', 'night'] as const).map(bg => (
             <button key={bg || 'none'} type="button" className={'feed-palette-dot bg-' + (bg || 'none')}
-              aria-pressed={postBackground === bg} aria-label={bg ? trUi(`feed.background.${bg}`) : trUi("common.ui.noBackground")} onClick={() => setPostBackground(bg)}>
+              disabled={isPosting} aria-pressed={postBackground === bg} aria-label={bg ? trUi(`feed.background.${bg}`) : trUi("common.ui.noBackground")} onClick={() => setPostBackground(bg)}>
               {postBackground === bg ? '✓' : ''}
             </button>
           ))}
@@ -235,9 +252,35 @@ export default function PostComposer({
       {overLimit && <p className="smart-composer-error" role="alert">{trUi('feed.contentLimit')}</p>}
       {checkInOpen && !location && <p className="smart-composer-hint">{trUi('feed.selectLocationHint')}</p>}
        {submitError && <p className="profile-post-error" role="alert">{submitError}</p>}
+      </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-t border-border pt-3" role="group" aria-label={trUi("feed.addToPost")}>
+          <button type="button" className={`${toolClass.replace("bg-transparent", "bg-surface-input").replace("text-foreground", "text-success")} post-composer-media`} disabled={isPosting || !!editingPost} data-tooltip={editingPost ? trUi("common.ui.editMediaDisabled") : trUi("feed.addMedia")} aria-label={trUi("feed.addMedia")}
+            onClick={() => { selectTool('media'); feedAlbumInputRef.current?.click() }}><ImageIcon size={18} />{trUi('common.photos')}</button>
+          <button type="button" aria-expanded={moreTools} onClick={() => setMoreTools(value => !value)} className={`${toolClass} post-composer-more sm:hidden`} disabled={isPosting}>
+            <Ellipsis size={18} />{trUi('common.more')}
+          </button>
+          <div className={`basis-full flex-wrap items-center gap-1 sm:contents ${moreTools ? 'flex' : 'hidden'}`}>
+          <button type="button" className={toolClass} disabled={isPosting} data-tooltip={trUi("common.ui.chooseTextBackground")} aria-label={trUi("common.ui.textBackground")}
+            aria-expanded={showPostBackgrounds} aria-pressed={showPostBackgrounds}
+            onClick={() => { selectTool('background'); postComposerRef.current?.focus() }}><Palette size={18} />{trUi('common.ui.textBackground')}</button>
+          <button type="button" className={toolClass} disabled={isPosting} data-tooltip={trUi("feed.tagFriends")} aria-label={trUi("feed.tagFriends")}
+            aria-expanded={tagPickerOpen} aria-pressed={taggedFriends.length > 0}
+            onClick={() => selectTool('tag')}><UserRoundPlus size={18} />{trUi('feed.tagFriends')}</button>
+          <button type="button" className={toolClass} disabled={isPosting} data-tooltip={trUi("common.ui.feelingPrompt")} aria-label={trUi("common.ui.feeling")}
+            aria-expanded={feelingPickerOpen} aria-pressed={Boolean(feelingId)}
+            onClick={() => selectTool('feeling')}><Smile size={18} />{trUi('common.ui.feeling')}</button>
+          {setCheckInOpen && <button type="button" className={toolClass} disabled={isPosting} data-tooltip={trUi("common.ui.tagLocation")} aria-label={trUi("common.ui.checkIn")}
+            aria-expanded={activeTool === 'checkin' && checkInOpen} aria-pressed={checkInOpen && !!checkInLocation.trim()}
+            onClick={() => selectTool('checkin')}><MapPin size={18} />{trUi('common.location')}</button>}
+        </div>
+      </div>
       {(popup || postText.trim() || postAttachments.length > 0 || checkInOpen || taggedFriends.length > 0 || feelingId) && (
-        <button className="feed-submit" disabled={isPosting || !!mediaUploading || overLimit || (postTopic !== null && postTopic.length === 0) || (checkInOpen && !location) ||
-          (!postText.trim() && postAttachments.length === 0 && !location && taggedFriends.length === 0 && !feelingId)}>{isPosting ? trUi("common.processing") : editingPost ? trUi("common.saveChanges") : trUi('feed.publishShort')}</button>
+        <div className="order-8 flex shrink-0 items-center justify-between gap-3">
+          <small aria-live="polite" aria-atomic="true" className="min-w-0 flex-1 text-xs text-muted-foreground">
+            {submitting ? <><span className="sr-only">{submitLabel} </span><SubmissionWaitHint /></> : submitError && hasContent ? trUi('feed.composerDraftHint') : !hasContent && trUi('feed.composerEmptyHint')}
+          </small>
+          <button aria-busy={isPosting} className="post-composer-submit inline-flex min-h-10 w-auto shrink-0 items-center justify-center gap-2 rounded-lg border-0 bg-primary px-7 py-2 text-sm font-semibold text-primary-foreground shadow-none enabled:hover:bg-primary/90 disabled:bg-border disabled:text-muted-foreground" disabled={submitDisabled}>{isPosting && <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />}{submitLabel}</button>
+        </div>
       )}
     </form>
   )
