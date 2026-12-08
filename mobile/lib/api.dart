@@ -312,6 +312,45 @@ class Api {
     );
   }
 
+  bool get supportsFeedDraftRecovery =>
+      !isDemo &&
+      session != null &&
+      chatStateStorageKey != null &&
+      feedCreateIdempotency &&
+      feedCreatePersistence;
+
+  FeedCreateIntent newFeedDraft(String path, Json body) {
+    if (!supportsFeedDraftRecovery || !isFeedCreatePath(path)) {
+      throw const ApiError('Feed recovery is unavailable.');
+    }
+    final random = Random.secure();
+    return FeedCreateIntent(
+      key: base64UrlEncode(List<int>.generate(24, (_) => random.nextInt(256))),
+      path: path,
+      body: jsonEncode(body),
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  /// Submit a caller-owned immutable draft. The key is the draft identity,
+  /// allocated once by the editor. The queue owns the submitted payload until
+  /// the editor has reconciled it; the caller must not invent a key on retry.
+  Future<dynamic> submitFeedDraft(
+    FeedCreateIntent draft, {
+    required Future<void> Function(FeedCreateIntent, dynamic) reconcile,
+  }) async {
+    final queue = _feedQueue();
+    await queue.enqueue(draft, requireNew: true);
+    return queue.submit<dynamic>(
+      draft.key,
+      (row) => _sendFeedIntent(row, allowReplay: false),
+      _confirmedFeedCreateForKey,
+      reconcile: reconcile,
+      confirmationId: (value) => value['id'] as int,
+      readConfirmed: _readConfirmedFeedCreate,
+    );
+  }
+
   /// Only queued, never-attempted entries may be discarded.
   Future<void> discardUnsentFeedCreate(String key) =>
       _feedQueue().discardQueued(key);

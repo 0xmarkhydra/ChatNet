@@ -186,11 +186,19 @@ class FeedCreateQueue {
   Future<List<FeedCreateIntent>> list() =>
       _locked(() async => List.unmodifiable(await _read()));
 
-  Future<void> enqueue(FeedCreateIntent intent) => _locked(() async {
+  Future<void> enqueue(
+    FeedCreateIntent intent, {
+    bool requireNew = false,
+  }) => _locked(() async {
     final row = FeedCreateIntent.decode(intent.toJson());
     final rows = await _read();
     final existing = rows.where((r) => r.key == row.key).firstOrNull;
     if (existing != null) {
+      if (requireNew) {
+        throw const FeedQueueError(
+          'Draft already submitted; recover the existing intent',
+        );
+      }
       if (existing.path != row.path || existing.body != row.body) {
         throw const FeedQueueError('Feed key reused with another request');
       }
@@ -254,6 +262,7 @@ class FeedCreateQueue {
           return original;
         }
         if (original.requiresReview ||
+            now() < original.createdAt ||
             original.attempts >= 8 ||
             now() - original.createdAt > feedQueueMaxAgeMs ||
             now() < original.nextAttemptAt) {

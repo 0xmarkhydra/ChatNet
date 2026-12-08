@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'state/app_providers.dart';
@@ -11,6 +14,8 @@ import 'package:flutter/services.dart';
 import 'presentation/chat_rich_media.dart' show showStickerPicker, createStickerPng;
 
 import 'api.dart';
+import 'data/feed_create_queue.dart';
+import 'features/feed/data/feed_recovery_policy.dart';
 import 'public_post_location.dart';
 import 'reaction_participants_sheet.dart';
 import 'theme.dart';
@@ -89,6 +94,24 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   }
 
   bool submitting = false;
+  late final _draftApi = widget.api;
+  late final _draftEpoch = widget.api.generation;
+  late final _draftScope = widget.api.chatStateStorageKey;
+  FeedCreateIntent? _pendingComment;
+  String? _boundDraftKey;
+  int? _boundParent;
+  bool _pendingLoading = false;
+  bool _pendingReadError = false;
+  Timer? _commentRecoveryClock;
+  bool get _durableComments => _draftApi.supportsFeedDraftRecovery;
+  bool get _draftCurrent => mounted &&
+      identical(widget.api, _draftApi) &&
+      _draftApi.generation == _draftEpoch &&
+      _draftApi.chatStateStorageKey == _draftScope;
+  String get _commentPath => '/api/posts/$postId/comments';
+  bool get _draftBlocked => !_draftCurrent || (_durableComments &&
+      (_pendingLoading || _pendingReadError || _pendingComment != null));
+
   bool uploadingCommentMedia = false;
   final _commentAttachments = <int?, List<Json>>{};
   List<Json> get _attachments => _commentAttachments[_focusedCommentId] ?? const [];
@@ -105,10 +128,15 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   void initState() {
     super.initState();
     post = {...widget.initialPost};
+    // Capture identity before the first async storage read.
+    final durable = _durableComments;
+    final current = _draftCurrent;
+    if (durable && current) unawaited(_readPendingComment());
   }
 
   @override
   void dispose() {
+    _commentRecoveryClock?.cancel();
     commentController.dispose();
     commentFocus.dispose();
     super.dispose();
@@ -250,7 +278,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
 
   Future<void> _insertEmoji() async {
     final emoji = await showStickerPicker(context);
-    if (!mounted || emoji == null) return;
+    if (!_draftCurrent || emoji == null || submitting || _draftBlocked) return;
     final value = commentController.value;
     final start = value.selection.isValid ? value.selection.start : value.text.length;
     final end = value.selection.isValid ? value.selection.end : start;
@@ -261,7 +289,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   }
 
   Future<void> _attachCommentMedia({bool sticker = false}) async {
-    if (uploadingCommentMedia || submitting) return;
+    if (uploadingCommentMedia || submitting || _draftBlocked) return;
     final id = _focusedCommentId;
     final existing = _attachments;
     if (existing.length >= 12) return;
@@ -290,7 +318,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
           additions.add(await widget.api.upload('feed', file.name, mime, bytes));
         }
       }
-      if (!mounted) return;
+      if (!_draftCurrent) return;
       setState(() => _commentAttachments[id] = [...existing, ...additions]);
     } catch (error) {
       _show('Không thể tải ảnh: $error');
@@ -299,22 +327,195 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     }
   }
 
+  Future<void> _readPendingComment() async {
+    if (!_draftCurrent || !_durableComments || _pendingLoading) return;
+    final path = _commentPath;
+    setState(() => _pendingLoading = true);
+    try {
+      final rows = await _draftApi.pendingFeedCreates();
+      if (!_draftCurrent || _commentPath != path) return;
+      final pending = rows.where((row) => row.path == path).firstOrNull;
+      _commentRecoveryClock?.cancel();
+      _commentRecoveryClock = pending == null ? null : Timer.periodic(
+        const Duration(seconds: 5), (_) {
+          if (mounted) setState(() {});
+        },
+      );
+      setState(() {
+        _pendingComment = pending;
+        _pendingReadError = false;
+        if (pending == null || pending.key != _boundDraftKey) {
+          _boundDraftKey = null;
+          _boundParent = null;
+        }
+      });
+    } catch (_) {
+      if (_draftCurrent) setState(() => _pendingReadError = true);
+    } finally {
+      if (_draftCurrent) setState(() => _pendingLoading = false);
+    }
+  }
+
+  Future<void> _settleComment(FeedCreateIntent row, dynamic response) async {
+    if (!_draftCurrent || row.path != _commentPath) {
+      throw const FeedQueueError('Comment editor session changed');
+    }
+    final updated = object(response);
+    if (updated['id'] != postId || updated['comments'] is! List) {
+      throw const FeedQueueError('Comment acknowledgement mismatch');
+    }
+    // Update the actual mounted detail and its owning Feed/Profile cache,
+    // preserving unrelated top-level post metadata.
+    _update({
+      ...post,
+      'comments': updated['comments'],
+      if (updated.containsKey('commentCount')) 'commentCount': updated['commentCount'],
+    });
+    // Only the editor owning this exact submitted key may clear its draft.
+    // A reopened editor or another reply draft is never cleared by content.
+    if (_boundDraftKey == row.key) {
+      final parent = _boundParent;
+      setState(() {
+        _drafts.remove(parent);
+        _commentAttachments.remove(parent);
+        if (_focusedCommentId == parent) {
+          commentController.clear();
+          commentFocus.unfocus();
+        }
+        _boundDraftKey = null;
+        _boundParent = null;
+      });
+    }
+  }
+
+  Future<void> _recoverComment({bool discard = false}) async {
+    final row = _pendingComment;
+    if (!_draftCurrent || !_durableComments || submitting || uploadingCommentMedia ||
+        _pendingLoading || _pendingReadError || row == null) {
+      return;
+    }
+    final policy = FeedRecoveryPolicy.forIntent(
+      row, now: DateTime.now().millisecondsSinceEpoch,
+      reconciliationAvailable: _draftApi.feedCreateReplay,
+    );
+    if (discard ? !policy.canDiscard : !policy.canRetry) return;
+    setState(() => submitting = true);
+    try {
+      if (discard) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Text(tr(context, 'feed.recovery.discard')),
+            content: Text(tr(context, 'feed.recovery.commentDiscardConfirm')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr(context, 'common.close'))),
+              TextButton(onPressed: () => Navigator.pop(context, true), child: Text(tr(context, 'feed.recovery.discard'))),
+            ],
+          ),
+        );
+        if (!_draftCurrent || confirmed != true) return;
+        await _draftApi.discardUnsentFeedCreate(row.key);
+        if (mounted && _draftCurrent) {
+          _show(tr(context, 'feed.recovery.discarded'));
+        }
+      } else {
+        await _draftApi.recoverFeedCreate(row.key, reconcile: _settleComment);
+        if (mounted && _draftCurrent) {
+          _show(tr(context, 'feed.recovery.confirmed'));
+        }
+      }
+    } catch (_) {
+      if (mounted && _draftCurrent) {
+        _show(tr(context, 'feed.recovery.actionFailed'));
+      }
+    } finally {
+      if (_draftCurrent) {
+        await _readPendingComment();
+        if (_draftCurrent) setState(() => submitting = false);
+      }
+    }
+  }
+
+  Widget _commentRecoveryNotice() {
+    if (!_draftCurrent) return Text(tr(context, 'feed.recovery.sessionChanged'));
+    if (_pendingLoading) return const LinearProgressIndicator();
+    final row = _pendingComment;
+    if (row == null && !_pendingReadError) return const SizedBox.shrink();
+    final policy = row == null ? null : FeedRecoveryPolicy.forIntent(
+      row, now: DateTime.now().millisecondsSinceEpoch,
+      reconciliationAvailable: _draftApi.feedCreateReplay,
+    );
+    final enabled = !submitting && !uploadingCommentMedia && !_pendingReadError;
+    final original = row == null ? null : jsonDecode(row.body);
+    final preview = original is Map && original['content'] is String
+        ? (original['content'] as String).trim() : '';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: SocoTokens.space2),
+      child: Column(
+        key: const ValueKey('comment-draft-recovery'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(tr(context, _pendingReadError
+              ? 'feed.recovery.storageUnavailable'
+              : 'feed.recovery.${policy!.status.name}')),
+          if (row != null && !_pendingReadError) ...[
+            if (preview.isNotEmpty)
+              Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
+            Text(tr(context, 'feed.recovery.commentPendingHint'),
+                style: Theme.of(context).textTheme.bodySmall),
+          ],
+          Wrap(
+            spacing: SocoTokens.space2,
+            children: [
+              if (policy?.canRetry == true)
+                TextButton(
+                  key: const ValueKey('comment-draft-retry'),
+                  onPressed: enabled ? () => unawaited(_recoverComment()) : null,
+                  child: Text(tr(context, row!.confirmedId == null ? 'common.retry' : 'feed.recovery.sync')),
+                ),
+              if (policy?.canDiscard == true)
+                TextButton(
+                  key: const ValueKey('comment-draft-discard'),
+                  onPressed: enabled ? () => unawaited(_recoverComment(discard: true)) : null,
+                  child: Text(tr(context, 'feed.recovery.discard')),
+                ),
+              TextButton(
+                key: const ValueKey('comment-draft-refresh'),
+                onPressed: !submitting ? () => unawaited(_readPendingComment()) : null,
+                child: Text(tr(context, 'feed.recovery.refresh')),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _submit() async {
     final text = commentController.text.trim();
     final id = _focusedCommentId;
     final reply = replyingTo;
     final attachments = _attachments;
-    if (submitting || uploadingCommentMedia || (text.isEmpty && attachments.isEmpty) || (id != null && reply == null)) return;
+    if (!_draftCurrent || submitting || uploadingCommentMedia || _draftBlocked || (text.isEmpty && attachments.isEmpty) || (id != null && reply == null)) return;
+    final payload = <String, dynamic>{
+      'content': text,
+      if (attachments.isNotEmpty) 'attachments': attachments,
+      if (reply != null) 'parentId': reply['id'],
+    };
     setState(() => submitting = true);
     try {
+      if (_durableComments) {
+        if (!_draftCurrent) throw const FeedQueueError('Comment editor session changed');
+        final draft = _draftApi.newFeedDraft(_commentPath, payload);
+        _boundDraftKey = draft.key;
+        _boundParent = id;
+        await _draftApi.submitFeedDraft(draft, reconcile: _settleComment);
+        return;
+      }
       final updated = object(
-        await widget.api.request('POST', '/api/posts/$postId/comments', {
-          'content': text,
-          if (attachments.isNotEmpty) 'attachments': attachments,
-          if (reply != null) 'parentId': reply['id'],
-        }),
+        await widget.api.request('POST', _commentPath, payload),
       );
-      if (!mounted) return;
+      if (!_draftCurrent) return;
       _drafts.remove(id);
       _commentAttachments.remove(id);
       if (_focusedCommentId == id) {
@@ -323,9 +524,16 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       }
       _update(updated);
     } catch (error) {
-      _show('Không thể gửi bình luận: $error');
+      if (mounted && _draftCurrent) {
+        _show(_durableComments
+            ? tr(context, 'feed.recovery.actionFailed')
+            : 'Không thể gửi bình luận: $error');
+      }
     } finally {
-      if (mounted) setState(() => submitting = false);
+      if (_draftCurrent) {
+        if (_durableComments) await _readPendingComment();
+        if (_draftCurrent) setState(() => submitting = false);
+      }
     }
   }
 
@@ -1336,7 +1544,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final isCommentDetail = _focusedCommentId != null;
     final reply = replyingTo;
     final mention = _replyMention(reply);
-    final canCompose = !submitting && (!isCommentDetail || reply != null);
+    final canCompose = !submitting && !_draftBlocked && (!isCommentDetail || reply != null);
     return Dialog.fullscreen(
       backgroundColor: surface,
       child: SafeArea(
@@ -1437,6 +1645,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (_durableComments) _commentRecoveryNotice(),
                   if (_attachments.isNotEmpty)
                     SizedBox(
                       height: 76,
@@ -1452,7 +1661,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                               top: 0,
                               child: IconButton(
                                 tooltip: 'Xóa ảnh',
-                                onPressed: submitting || uploadingCommentMedia ? null : () => setState(() {
+                                onPressed: !canCompose || uploadingCommentMedia ? null : () => setState(() {
                                   _commentAttachments[_focusedCommentId] = [..._attachments]..removeAt(index);
                                 }),
                                 icon: const AppIcon(LucideIcons.x, size: 16),
