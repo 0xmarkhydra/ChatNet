@@ -2,7 +2,7 @@
 import { act, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
-import { useMediaUploads, type UseMediaUploadsDeps } from './useMediaUploads'
+import { useMediaUploads, useMediaUploadController, type UseMediaUploadsDeps } from './useMediaUploads'
 import { uploadPresignedFile } from '../lib/mediaUpload'
 import type { MediaAttachment } from '../../../shared/utils/media'
 
@@ -22,19 +22,22 @@ it('selects valid files before the feed limit and suppresses a concurrent upload
     }), { status: 200 })
   })
   let updated = previous
-  const deps: UseMediaUploadsDeps = {
-    activeConversationId: null, apiFetch, channelDraftKey: '', mediaUploadAbort: { current: null },
-    mediaUploading: null, messageAttachments: [], messageSending: false, pendingPost: null,
-    postAttachments: previous, selectedChannelId: 0, session, sessionRef: { current: session },
-    setChannelDrafts: vi.fn(), setMediaUploading: vi.fn(), setMediaUploadProgress: vi.fn(),
+  const sessionRef = { current: session }
+  const deps: Omit<UseMediaUploadsDeps, 'mediaUploading' | 'mediaUploadAbort' | 'uploadMediaFiles'> = {
+    activeConversationId: null, channelDraftKey: '', messageAttachments: [], messageSending: false, pendingPost: null,
+    postAttachments: previous, selectedChannelId: 0, session, sessionRef,
+    setChannelDrafts: vi.fn(),
     setMessageDrafts: vi.fn(), setNotice: vi.fn(),
     setPostAttachments: update => { updated = typeof update === 'function' ? update(updated) : update },
   }
   let completeUpload: (() => void) | undefined
   vi.mocked(uploadPresignedFile).mockImplementation(() => new Promise<void>(resolve => { completeUpload = resolve }))
   let result: ReturnType<typeof useMediaUploads> | undefined
+  let controller: ReturnType<typeof useMediaUploadController> | undefined
   function Harness() {
-    const value = useMediaUploads(deps)
+    const upload = useMediaUploadController({ apiFetch, session, sessionRef })
+    const value = useMediaUploads({ ...deps, ...upload })
+    useEffect(() => { controller = upload }, [upload])
     useEffect(() => { result = value }, [value])
     return null
   }
@@ -53,7 +56,7 @@ it('selects valid files before the feed limit and suppresses a concurrent upload
     await first
     expect(updated).toHaveLength(12)
     expect(updated.at(-1)).toMatchObject({ name: 'valid.jpg', feedCameraCapturedAt: '2026-12-09T00:00:00Z' })
-    expect(deps.mediaUploadAbort.current).toBeNull()
+    expect(controller!.mediaUploadAbort.current).toBeNull()
   } finally {
     act(() => root.unmount())
     vi.unstubAllGlobals()

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
 import { type Post } from "../../feed";
 import type { ProfilePublicDetails, ProfileMediaState } from "../types";
@@ -21,7 +21,6 @@ export function useProfileState({ sessionId }: UseProfileStateDeps) {
   }, []);
   const [profileComposerOpen, setProfileComposerOpen] = useState(false);
   const [profileEditorOpen, setProfileEditorOpen] = useState(false);
-  const [postSubmitError, setPostSubmitError] = useState("");
   // Profile timeline belongs to a login visit, even when switching A → B → A.
   const [profilePosts, setProfilePosts] = useScopedState<Post[]>(sessionId, []);
   const [profilePostsBusy, setProfilePostsBusy] = useScopedState(sessionId, false);
@@ -31,6 +30,8 @@ export function useProfileState({ sessionId }: UseProfileStateDeps) {
   const profilePagingBusy = useRef(false);
   const profileIdentityRef = useRef<HTMLButtonElement>(null);
   const profileHeadingRef = useRef<HTMLHeadingElement>(null);
+  const avatarFileInputRef = useRef<HTMLInputElement>(null);
+  const coverFileInputRef = useRef<HTMLInputElement>(null);
   const [profileMedia, setProfileMedia] = useScopedState<ProfileMediaState | null>(sessionId, null);
   const [profileBusy, setProfileBusy] = useScopedState<"avatar" | "cover" | null>(sessionId, null);
   const [profileDisplayNameDraft, setProfileDisplayNameDraft] = useScopedState(sessionId, "");
@@ -42,7 +43,6 @@ export function useProfileState({ sessionId }: UseProfileStateDeps) {
 
   return {
     isProfileDesktop,
-    postSubmitError,
     profileBioDraft,
     profileBusy,
     profileCityDraft,
@@ -52,6 +52,8 @@ export function useProfileState({ sessionId }: UseProfileStateDeps) {
     profileEditorOpen,
     profileHasMore,
     profileHeadingRef,
+    avatarFileInputRef,
+    coverFileInputRef,
     profileIdentityRef,
     profileLoadSequence,
     profileMedia,
@@ -62,7 +64,6 @@ export function useProfileState({ sessionId }: UseProfileStateDeps) {
     profileSaving,
     profileTimelineOpen,
     profileUsernameDraft,
-    setPostSubmitError,
     setProfileBioDraft,
     setProfileBusy,
     setProfileCityDraft,
@@ -79,4 +80,17 @@ export function useProfileState({ sessionId }: UseProfileStateDeps) {
     setProfileTimelineOpen,
     setProfileUsernameDraft,
   };
+}
+
+export function useProfileSurfaceLifecycle(
+  visible: boolean,
+  setComposerOpen: Dispatch<SetStateAction<boolean>>,
+  setEditorOpen: Dispatch<SetStateAction<boolean>>,
+) {
+  useEffect(() => {
+    if (!visible) {
+      setComposerOpen(false);
+      setEditorOpen(false);
+    }
+  }, [visible, setComposerOpen, setEditorOpen]);
 }

@@ -35,6 +35,9 @@ export function useFeedUiState({
   const [feedCheckInOpen, setFeedCheckInOpen] = useScopedState(tab, false);
   const [feedCheckInLocation, setFeedCheckInLocation] = useScopedState(tab, "");
   const [storyDraft, setStoryDraft] = useScopedState<StoryDraft | null>(sessionId, null);
+  const [communityPosts, setCommunityPosts] = useState<Post[]>([]);
+  const postComposerRef = useRef<HTMLTextAreaElement>(null);
+  const feedAlbumInputRef = useRef<HTMLInputElement>(null);
   const feedViewRef = useRef<HTMLDivElement>(null);
   const [searchHasScrolled, setSearchHasScrolled] = useState(false);
   const [activePostId, setActivePostId] = useState<number | null>(null);
@@ -53,6 +56,10 @@ export function useFeedUiState({
     openStoryReply,
     commentEditors,
     commentSortOrder,
+    communityPosts,
+    setCommunityPosts,
+    postComposerRef,
+    feedAlbumInputRef,
     feedCheckInLocation,
     feedCheckInOpen,
     feedCommunitiesOpen,

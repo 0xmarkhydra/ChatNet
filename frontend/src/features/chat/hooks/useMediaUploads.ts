@@ -1,4 +1,4 @@
-import { type SetStateAction } from "react";
+import { useEffect, useRef, useState, type SetStateAction } from "react";
 import { type MediaAttachment, type PresignedUpload } from "../../../shared/utils/media";
 import { emptyDraft, type MessageDraft } from "../types";
 import { uploadPresignedFile } from "../lib/mediaUpload";
@@ -8,76 +8,43 @@ import { type Session } from "../../../shared/types/session";
 import { type ToastKind } from "../../../shared/utils/toast";
 import type { Dispatch, RefObject } from "react";
 
-export type UseMediaUploadsDeps = {
-  activeConversationId: number | null;
+type MediaUploadScope = "chat" | "feed" | "story" | "profile";
+
+type MediaUploadControllerDeps = {
   apiFetch: (path: string, init?: RequestInit) => Promise<Response>;
+  session: Session | null;
+  sessionRef: RefObject<Session | null>;
+};
+
+export type UseMediaUploadsDeps = Omit<MediaUploadControllerDeps, "apiFetch"> & {
+  activeConversationId: number | null;
   channelDraftKey: string;
   mediaUploadAbort: RefObject<AbortController | null>;
-  mediaUploading: "chat" | "feed" | "story" | "profile" | null;
+  mediaUploading: MediaUploadScope | null;
   messageAttachments: MediaAttachment[];
   messageSending: boolean;
   pendingPost: Post | null;
   postAttachments: MediaAttachment[];
   selectedChannelId: number;
-  session: Session | null;
-  sessionRef: RefObject<Session | null>;
   setChannelDrafts: Dispatch<SetStateAction<Record<string, MessageDraft>>>;
-  setMediaUploading: Dispatch<SetStateAction<"chat" | "feed" | "story" | "profile" | null>>;
-  setMediaUploadProgress: Dispatch<SetStateAction<{ loaded: number; total: number; } | null>>;
+  uploadMediaFiles: (files: File[], scope: MediaUploadScope) => Promise<MediaAttachment[]>;
   setMessageDrafts: Dispatch<SetStateAction<Record<number, MessageDraft>>>;
   setNotice: (message: string, kind?: ToastKind) => void;
   setPostAttachments: Dispatch<SetStateAction<MediaAttachment[]>>;
 };
 
-export function useMediaUploads({
-  activeConversationId,
-  apiFetch,
-  channelDraftKey,
-  mediaUploadAbort,
-  mediaUploading,
-  messageAttachments,
-  messageSending,
-  pendingPost,
-  postAttachments,
-  selectedChannelId,
-  session,
-  sessionRef,
-  setChannelDrafts,
-  setMediaUploading,
-  setMediaUploadProgress,
-  setMessageDrafts,
-  setNotice,
-  setPostAttachments,
-}: UseMediaUploadsDeps) {
-  function setMessageAttachments(update: SetStateAction<MediaAttachment[]>) {
-    if (!activeConversationId) return;
-    if (selectedChannelId > 0) {
-      setChannelDrafts(current => {
-        const previous = current[channelDraftKey] ?? emptyDraft;
-        return {
-          ...current,
-          [channelDraftKey]: {
-            ...previous,
-            attachments: typeof update === 'function' ? update(previous.attachments) : update,
-          },
-        };
-      });
-      return;
-    }
-    setMessageDrafts((current) => {
-      const previous = current[activeConversationId] ?? emptyDraft;
-      return {
-        ...current,
-        [activeConversationId]: {
-          ...previous,
-          attachments:
-            typeof update === "function"
-              ? update(previous.attachments)
-              : update,
-        },
-      };
-    });
-  }
+/** One upload lock and transport for Chat, Feed, Story and Profile. */
+export function useMediaUploadController({ apiFetch, session, sessionRef }: MediaUploadControllerDeps) {
+  const [mediaUploading, setMediaUploading] = useState<MediaUploadScope | null>(null);
+  const [mediaUploadProgress, setMediaUploadProgress] = useState<{ loaded: number; total: number } | null>(null);
+  const mediaUploadAbort = useRef<AbortController | null>(null);
+  useEffect(() => {
+    return () => {
+      mediaUploadAbort.current?.abort();
+      mediaUploadAbort.current = null;
+    };
+  }, []);
+
   async function uploadMediaFiles(
     files: File[],
     scope: "chat" | "feed" | "story" | "profile",
@@ -212,6 +179,64 @@ export function useMediaUploads({
       }
     }
   }
+
+  function resetMediaUpload() {
+    mediaUploadAbort.current?.abort();
+    mediaUploadAbort.current = null;
+    setMediaUploading(null);
+    setMediaUploadProgress(null);
+  }
+
+  return { mediaUploading, mediaUploadProgress, mediaUploadAbort, uploadMediaFiles, resetMediaUpload };
+}
+
+export function useMediaUploads({
+  activeConversationId,
+  channelDraftKey,
+  mediaUploadAbort,
+  mediaUploading,
+  messageAttachments,
+  messageSending,
+  pendingPost,
+  postAttachments,
+  selectedChannelId,
+  session,
+  sessionRef,
+  setChannelDrafts,
+  uploadMediaFiles,
+  setMessageDrafts,
+  setNotice,
+  setPostAttachments,
+}: UseMediaUploadsDeps) {
+  function setMessageAttachments(update: SetStateAction<MediaAttachment[]>) {
+    if (!activeConversationId) return;
+    if (selectedChannelId > 0) {
+      setChannelDrafts(current => {
+        const previous = current[channelDraftKey] ?? emptyDraft;
+        return {
+          ...current,
+          [channelDraftKey]: {
+            ...previous,
+            attachments: typeof update === 'function' ? update(previous.attachments) : update,
+          },
+        };
+      });
+      return;
+    }
+    setMessageDrafts((current) => {
+      const previous = current[activeConversationId] ?? emptyDraft;
+      return {
+        ...current,
+        [activeConversationId]: {
+          ...previous,
+          attachments:
+            typeof update === "function"
+              ? update(previous.attachments)
+              : update,
+        },
+      };
+    });
+  }
   async function addChatFiles(files: File[]) {
     if (!files.length) return;
     if (!activeConversationId) {
@@ -301,6 +326,5 @@ export function useMediaUploads({
     addChatFiles,
     addFeedFiles,
     setMessageAttachments,
-    uploadMediaFiles,
   };
 }
