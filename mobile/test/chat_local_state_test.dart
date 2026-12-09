@@ -6,6 +6,36 @@ import 'package:soco/data/chat_local_state.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('Story reply drafts stay in session memory only', () async {
+    FlutterSecureStorage.setMockInitialValues({});
+    final api = Api();
+    api.session = {
+      'token':
+          'test.${base64Url.encode(utf8.encode(jsonEncode({'sid': 'draft-story', 'uid': 1})))}.sig',
+      'user': {'id': 1},
+    };
+    final first = ChatLocalState.shared(api);
+    first.storyReplyDrafts[7] = (
+      text: 'private unsent text',
+      clientId: null,
+      failed: false,
+    );
+    expect(
+      ChatLocalState.shared(api).storyReplyDrafts[7]?.text,
+      'private unsent text',
+    );
+    await first.persist();
+    final restored = ChatLocalState(api);
+    await restored.restore();
+    expect(restored.storyReplyDrafts, isEmpty);
+    expect(
+      await api.storage.read(key: api.chatStateStorageKey!),
+      isNot(contains('private unsent text')),
+    );
+    api.generation++;
+    expect(ChatLocalState.shared(api).storyReplyDrafts, isEmpty);
+    api.dispose();
+  });
   test(
     'durable draft and outbox restore only for the original session',
     () async {

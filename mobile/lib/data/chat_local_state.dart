@@ -19,6 +19,10 @@ class ChatLocalState {
   final int generation;
   final String? key;
   final drafts = <String, Json>{};
+  // Unsent Story replies are session memory only, never included in persist().
+  final storyReplyDrafts =
+      <int, ({String text, String? clientId, bool failed})>{};
+  final storyReplyInFlight = <int>{};
   final outbox = <Json>[];
   Future<void> _writes = Future.value();
   bool get current => api.generation == generation && api.session != null;
@@ -81,6 +85,41 @@ class ChatLocalState {
   bool get draining => _draining;
   final changes = StreamController<Json?>.broadcast();
 
+  /// Verify the direct recipient and encryption mode before persisting a reply.
+  Future<int> resolveStoryReplyRoom(String author) async {
+    if (!current) throw const ApiError('Session changed.');
+    final recipient = author.trim().toLowerCase();
+    final room = object(
+      await api.request('POST', '/api/conversations/direct', {
+        'username': recipient,
+      }),
+    );
+    final id = room['id'];
+    if (!current ||
+        id is! int ||
+        id <= 0 ||
+        room['type'] != 'direct' ||
+        room['otherUsername']?.toString().toLowerCase() != recipient ||
+        room['blockedByMe'] == true ||
+        room['blockedByOther'] == true) {
+      throw const ApiError('Story reply recipient unavailable.');
+    }
+    await _requireLegacyStoryReply(id);
+    return id;
+  }
+
+  Future<void> _requireLegacyStoryReply(int room) async {
+    if (!current) throw const ApiError('Session changed.');
+    final status = object(
+      await api.request('GET', '/api/conversations/$room/e2ee/status'),
+    );
+    if (!current ||
+        status['mode'] != 'legacy' ||
+        status['autoEnabled'] == true) {
+      throw const ApiError('Story reply encryption not verified.', 409);
+    }
+  }
+
   /// Persist before allowing the sender to see the row.
   Future<void> enqueue(Json row) async {
     await restore();
@@ -89,6 +128,15 @@ class ChatLocalState {
         .where((item) => item['clientId'] == row['clientId'])
         .firstOrNull;
     if (existing != null) {
+      if (row['storyReply'] == true) {
+        final prior = object(existing['body']);
+        final next = object(row['body']);
+        if (existing['roomId'] != row['roomId'] ||
+            prior['text'] != next['text'] ||
+            prior['replyToStoryId'] != next['replyToStoryId']) {
+          throw const ApiError('Conflicting Story reply intent.', 409);
+        }
+      }
       if (existing['status'] == 'saving') {
         throw const ApiError('Tin nhắn đang được lưu.');
       }
@@ -175,11 +223,29 @@ class ChatLocalState {
               return;
             }
           }
+          final body = object(row['body']);
+          final storyId = body['replyToStoryId'];
+          if (row['storyReply'] == true || storyId != null) {
+            if (room is! int ||
+                channel != 0 ||
+                body['replyToMessageId'] != null ||
+                (storyId != null && (storyId is! int || storyId <= 0))) {
+              throw const ApiError('Invalid Story reply intent.', 409);
+            }
+            await _requireLegacyStoryReply(room);
+            if (!current || !foreground()) {
+              if (current) {
+                row['status'] = 'queued';
+                await persist();
+              }
+              return;
+            }
+          }
           final result = object(
             await api.request(
               'POST',
               '/api/conversations/$room/messages',
-              object(row['body']),
+              body,
             ),
           );
           if (!current) return;
@@ -188,6 +254,13 @@ class ChatLocalState {
                   result['conversationId'] != room) ||
               ((result['channelId'] as num?)?.toInt() ?? 0) != channel) {
             throw const ApiError('Chưa xác nhận được tin nhắn.');
+          }
+          if (storyId != null &&
+              (result['clientId'] != row['clientId'] ||
+                  (result['deleted'] == true
+                      ? result['replyToStoryId'] != null
+                      : result['replyToStoryId'] != storyId))) {
+            throw const ApiError('Unverified Story reply receipt.', 409);
           }
           outbox.remove(row);
           changes.add({
