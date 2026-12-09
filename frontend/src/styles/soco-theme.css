@@ -457,25 +457,6 @@ button { transition: background-color .18s ease, color .18s ease, border-color .
 .secure-call-overlay, .incoming-call-layer { color: #fff; }
 .secure-call-controls button:not(.call-end-button) { background: rgba(255,255,255,.12); }
 
-/* Compact, polished bottom navigation */
-.bottom-navigation {
-  border-top: 1px solid var(--soco-line);
-  background: rgba(255,255,255,.96);
-  backdrop-filter: saturate(170%) blur(22px);
-  -webkit-backdrop-filter: saturate(170%) blur(22px);
-  box-shadow: 0 -6px 22px rgba(42,62,125,.045);
-}
-.bottom-navigation > button { color: #8792a8; font-weight: 650; }
-.bottom-navigation > button.active { color: var(--soco-blue); }
-.bottom-navigation .nav-icon {
-  min-width: 42px;
-  min-height: 30px;
-  border-radius: 14px;
-  display: grid;
-  place-items: center;
-}
-.bottom-navigation > button.active .nav-icon { color: var(--soco-blue); background: #edf3ff; }
-
 /* Desktop and tablet: retain real two-panel functionality */
 @media (min-width: 761px) {
   .modern-shell { max-width: 1440px; }
@@ -549,12 +530,6 @@ button { transition: background-color .18s ease, color .18s ease, border-color .
     border-radius: 27px 27px 0 0;
     box-shadow: 0 -18px 50px rgba(25,42,96,.16);
   }
-  .bottom-navigation {
-    flex-shrink: 0;
-    padding-bottom: max(5px, env(safe-area-inset-bottom));
-  }
-  .bottom-navigation > button { min-height: 57px; font-size: 10px; gap: 3px; }
-  .bottom-navigation .nav-icon { min-height: 30px; }
   .mobile-conversation-open ~ .bottom-navigation, .conversation-open > .bottom-navigation { display: none; }
   /* The appbar is a direct child of the shell, not of the conversation frame. */
   .modern-shell.conversation-open > .chatnet-appbar { display: none; }
@@ -566,7 +541,6 @@ button { transition: background-color .18s ease, color .18s ease, border-color .
   .appbar-search { padding-inline: 7px; }
   .appbar-icon-button { width: 36px; }
   .chat-head .room-avatar { display: none; }
-  .bottom-navigation > button { font-size: 9px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0ms !important; }

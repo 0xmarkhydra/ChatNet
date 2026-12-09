@@ -8,16 +8,6 @@
   --dock-layer: 300;
 }
 
-.bottom-navigation .bottom-nav-avatar {
-  width: 26px;
-  height: 26px;
-  font-size: 10px;
-  box-shadow: none;
-}
-.bottom-navigation > button.active .bottom-nav-avatar {
-  box-shadow: 0 0 0 2px var(--dock-active-ink);
-}
-
 /* Mobile floating glass bottom navigation: icon-only, content scrolls behind it. */
 @media (max-width: 760px) {
   main.app-layout {
@@ -25,83 +15,6 @@
     --bottom-nav-offset: max(16px, env(safe-area-inset-bottom));
     --bottom-nav-space: calc(var(--bottom-nav-height) + var(--bottom-nav-offset) + 12px);
     position: relative;
-  }
-
-  main.app-layout > .bottom-navigation {
-    /* Keep the floating dock above full-height Chat/Contacts panes. */
-    position: fixed;
-    z-index: var(--dock-layer);
-    right: max(24px, env(safe-area-inset-right));
-    bottom: var(--bottom-nav-offset);
-    left: max(24px, env(safe-area-inset-left));
-    box-sizing: border-box;
-    width: auto;
-    height: var(--bottom-nav-height);
-    min-height: var(--bottom-nav-height);
-    gap: 4px;
-    padding: 4px;
-    border: 1px solid rgba(255, 255, 255, .45);
-    border-radius: 28px;
-    /* Soft translucent glass: list items remain faintly visible through the dock. */
-    background: rgba(255, 255, 255, .32);
-    box-shadow: 0 6px 22px rgba(17, 24, 39, .12), inset 0 1px 0 rgba(255, 255, 255, .5);
-    -webkit-backdrop-filter: blur(12px) saturate(135%);
-    backdrop-filter: blur(12px) saturate(135%);
-  }
-
-  main.app-layout > .bottom-navigation > button {
-    min-height: 46px;
-    padding-block: 0;
-    border-radius: 23px;
-    color: var(--dock-idle-ink);
-    -webkit-tap-highlight-color: transparent;
-    transition: transform .12s ease-out;
-  }
-  main.app-layout > .bottom-navigation > button:active {
-    transform: scale(.97);
-  }
-  main.app-layout > .bottom-navigation > button.active {
-    color: var(--dock-active-ink);
-  }
-  main.app-layout > .bottom-navigation > button:focus-visible {
-    outline: 2px solid var(--dock-focus-ring);
-    outline-offset: -2px;
-  }
-
-  main.app-layout > .bottom-navigation .nav-label {
-    display: none;
-  }
-  main.app-layout > .bottom-navigation .nav-icon {
-    height: 28px;
-    min-height: 28px;
-    transition: transform .22s cubic-bezier(.215,.61,.355,1), color .18s ease;
-  }
-  main.app-layout > .bottom-navigation .nav-icon svg {
-    width: 22px;
-    height: 22px;
-    stroke-width: 1.7;
-  }
-  main.app-layout > .bottom-navigation > button.active .nav-icon svg {
-    stroke-width: 1.9;
-  }
-  main.app-layout > .bottom-navigation > button.active .nav-icon {
-    transform: scale(1.04);
-  }
-  main.app-layout > .bottom-navigation .nav-icon b {
-    top: -2px;
-    right: -6px;
-    border: 2px solid rgba(255, 255, 255, .9);
-    box-sizing: content-box;
-  }
-
-  main.app-layout > .bottom-navigation .nav-liquid-pill {
-    border: 0;
-    border-radius: 23px;
-    background: rgba(79, 70, 229, .16);
-    box-shadow: none;
-  }
-  main.app-layout > .bottom-navigation .nav-liquid-pill::after {
-    background: none;
   }
 
   /* The nav floats over the page, so every routed page reserves its space. */
@@ -137,14 +50,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  main.app-layout > .bottom-navigation,
   main.app-layout > header {
     transition: none;
-  }
-  main.app-layout > .bottom-navigation > button,
-  main.app-layout > .bottom-navigation .nav-icon {
-    transition: none;
-    transform: none;
   }
 }
 
