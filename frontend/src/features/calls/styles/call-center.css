@@ -336,7 +336,6 @@
 @media(max-width:760px) {
   .app-shell:has(.call-center.is-embedded:not(.is-contact-panel)) > .chatnet-appbar {display:none;}
 }
-@media(max-width:760px) { .modern-shell .bottom-navigation { grid-template-columns: repeat(5,minmax(0,1fr)); } }
 
 /* On PWA phones the call details open above history, not beneath the list. */
 @media (max-width: 760px) {
