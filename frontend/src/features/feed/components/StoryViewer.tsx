@@ -1,5 +1,5 @@
 import { useUiTranslation, useUiLocale } from '@/shared/i18n/locale'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type Dispatch, type SetStateAction } from 'react'
 import {
   BookmarkPlus, ChevronLeft, ChevronRight, Flag,
   MoreHorizontal, Pause, Play, Share2, Trash2, Music2,
@@ -69,6 +69,8 @@ type Props = {
   storyBusy: boolean
   deleteStory: (story: Story) => Promise<void>
   onReply: (story: Story, message: string) => Promise<boolean>
+  replyDrafts?: Record<number, string>
+  setReplyDrafts?: Dispatch<SetStateAction<Record<number, string>>>
   onProfile: (username: string) => void
   onShare: (story: Story) => void
   onReport: (story: Story) => void
@@ -118,8 +120,10 @@ export default function StoryViewer(props: Props) {
   const [paused, setPaused] = useScopedState(activeStory.id, false)
   const [muted, setMuted] = useState(readStoryMuted)
   const [imageProgress, setImageProgress] = useScopedState(activeStory.id, 0)
-  // Keep unsent text by story for this viewer visit; never persist plaintext before E2EE verification.
-  const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({})
+  // Never persist plaintext before E2EE verification; the session overlay owns unsent drafts.
+  const [localDrafts, setLocalDrafts] = useState<Record<number, string>>({})
+  const replyDrafts = feed?.replyDrafts ?? localDrafts
+  const setReplyDrafts = feed?.setReplyDrafts ?? setLocalDrafts
   const reply = replyDrafts[activeStory.id] ?? ''
   const [replySending, setReplySending] = useState(false)
   const [replyFocused, setReplyFocused] = useScopedState(activeStory.id, false)

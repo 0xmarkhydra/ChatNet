@@ -85,6 +85,10 @@ try {
       await page.waitForURL('**/stories/29')
       await page.locator('[data-slot="story-viewer"]').waitFor({ timeout: 10000 })
       assert.equal(await timeline.evaluate(el => el === window.__replyTimeline), true)
+      const draft = 'QA unsent private draft'
+      await page.locator('[data-slot="story-reply-composer"] input').fill(draft)
+      assert.equal(await page.evaluate(value => [localStorage, sessionStorage].some(storage =>
+        Object.keys(storage).some(key => storage.getItem(key)?.includes(value))), draft), false)
       await page.goBack()
       await page.waitForURL('**/chat/12')
       await page.locator('[data-slot="story-viewer"]').waitFor({ state: 'detached' })
@@ -93,6 +97,7 @@ try {
       await card(2).locator('button').click()
       await page.waitForURL('**/stories/29')
       await page.locator('[data-slot="story-viewer"]').waitFor()
+      assert.equal(await page.locator('[data-slot="story-reply-composer"] input').inputValue(), draft)
       permitted = false
       await page.evaluate(() => window.dispatchEvent(new Event('chatnet:privacy-updated')))
       await page.locator('[data-slot="story-viewer"]').waitFor({ state: 'detached' })
@@ -107,7 +112,7 @@ try {
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
       assert.ok(overflow <= 1, 'No horizontal page overflow: ' + overflow)
       assert.deepEqual(errors, [])
-      console.log(JSON.stringify({ viewport, cards: 6, photo: true, text: true, videoWithoutDownload: true, expiredOrUnavailable: true, authorMismatch: true, recalled: true, failedOutbox: true, sameTimeline: true, scrollDelta: 0, revokedPreview: true, overflow, errors }))
+      console.log(JSON.stringify({ viewport, cards: 6, photo: true, text: true, videoWithoutDownload: true, expiredOrUnavailable: true, authorMismatch: true, recalled: true, failedOutbox: true, sameTimeline: true, scrollDelta: 0, revokedPreview: true, draftAfterReopen: true, noPlaintextStorage: true, overflow, errors }))
     } finally { await context.close() }
   }
 } finally { await browser.close(); await vite.close() }

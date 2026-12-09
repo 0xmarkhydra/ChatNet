@@ -61,5 +61,14 @@ export function useStoryViewerRoute(highlightUsername?: string) {
       state: previous !== null ? location.state : { storyBackground: location },
     })
   }, [])
-  return { activeStoryId, setActiveStoryId }
+  const isStoryReply = highlightUsername === undefined && activeStoryId !== null &&
+    location.state?.storyReplyId === activeStoryId &&
+    /^\/chat\/[1-9]\d*\/?$/.test(storyBackground(location)?.pathname ?? '')
+  const openStoryReply = useCallback((id: number) => {
+    const { location, navigate, highlightUsername } = current.current
+    if (highlightUsername !== undefined || !/^\/chat\/[1-9]\d*\/?$/.test(location.pathname) ||
+      !Number.isSafeInteger(id) || id <= 0) return
+    navigate('/stories/' + id, { state: { storyBackground: location, storyReplyId: id } })
+  }, [])
+  return { activeStoryId, setActiveStoryId, isStoryReply, openStoryReply }
 }
