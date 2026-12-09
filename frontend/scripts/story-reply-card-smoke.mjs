@@ -45,12 +45,13 @@ try {
     let videoReads = 0
     await page.route('**/story-reply-preview.svg', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="48" height="80"><rect width="48" height="80" fill="#508b9e"/></svg>' }))
     await page.route('**/never-fetch-video.mp4', route => { videoReads++; return route.abort() })
-    await page.route(url => url.pathname.startsWith('/api/'), route => {
+    await page.route(url => url.pathname.startsWith('/api/'), async route => {
       const req = route.request()
       const path = new URL(req.url()).pathname
       const json = data => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) })
       if (path === '/api/stories/references') {
         const ids = new URL(req.url()).searchParams.get('ids').split(',').map(Number)
+        if (ids.length === 1 && ids[0] === 29) await new Promise(resolve => setTimeout(resolve, 900))
         return json(stories.filter(s => ids.includes(s.id) && (permitted || s.id !== 29)))
       }
       if (path.endsWith('/e2ee/status')) return json({ mode: 'legacy' })
@@ -83,7 +84,17 @@ try {
       const before = await timeline.evaluate(el => { window.__replyTimeline = el; return el.scrollTop })
       await card(2).locator('button').click()
       await page.waitForURL('**/stories/29')
+      const fallback = page.locator('[data-slot="story-route-stage"]')
+      await fallback.waitFor()
+      const loadingBox = await fallback.boundingBox()
+      assert.ok(loadingBox)
+      assert.equal(await fallback.locator('[data-slot="skeleton"]').count(), 4)
+      assert.equal(await fallback.locator('img,video').count(), 0)
       await page.locator('[data-slot="story-viewer"]').waitFor({ timeout: 10000 })
+      const viewerBox = await page.locator('[data-slot="story-viewer"] section').first().boundingBox()
+      assert.ok(viewerBox)
+      for (const key of ['x', 'y', 'width', 'height']) assert.ok(Math.abs(loadingBox[key] - viewerBox[key]) <= 1, `Story loading stage ${key} changed: ${loadingBox[key]} -> ${viewerBox[key]}`)
+      console.log(JSON.stringify({ viewport, loadingBox, viewerBox, stableStoryStage: true }))
       assert.equal(await timeline.evaluate(el => el === window.__replyTimeline), true)
       const draft = 'QA unsent private draft'
       await page.locator('[data-slot="story-reply-composer"] input').fill(draft)
