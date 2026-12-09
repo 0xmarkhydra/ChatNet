@@ -61,6 +61,18 @@ const resetMocks = () => {
       if (name === 'setChatOutbox') expect(value).toEqual([])
     },
   })
+  refs.closeOutboxForLogout = () => {
+    outboxRef.current = []
+    Reflect.get(setters, 'setChatOutbox')([])
+    ;(refs.chatOutboxSession as { current: string }).current = ''
+    ;(refs.sendingClientIDs as { current: Set<string> }).current = new Set()
+  }
+  refs.resetMediaUpload = () => {
+    mediaUploadAbort.current?.abort()
+    mediaUploadAbort.current = null
+    Reflect.get(setters, 'setMediaUploading')(null)
+    Reflect.get(setters, 'setMediaUploadProgress')(null)
+  }
   const options = new Proxy(refs, {
     get: (target, key: string) =>
       Object.prototype.hasOwnProperty.call(target, key)
@@ -88,6 +100,8 @@ describe('createAppLogout session teardown', () => {
     expect(t.events).toContain('setProfilePosts')
     expect(t.events).toContain('setPosts')
     expect(t.events).toContain('uploadAbort')
+    expect(t.events.indexOf('endSession')).toBeLessThan(t.events.indexOf('uploadAbort'))
+    expect(t.events.indexOf('uploadAbort')).toBeLessThan(t.events.indexOf('setMediaUploading'))
     expect(t.mediaUploadAbort.current).toBeNull()
     expect(t.events).toContain('resetSavedPosts')
     expect(resetConversationMembershipOnLogout).toHaveBeenCalledTimes(1)
