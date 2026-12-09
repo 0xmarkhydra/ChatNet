@@ -39,6 +39,7 @@ type message struct {
 	SenderDisplayName    string              `json:"senderDisplayName,omitempty"`
 	Text                 string              `json:"text"`
 	Forwarded            bool                `json:"forwarded,omitempty"`
+	ReplyToStoryID       *int64              `json:"replyToStoryId,omitempty"`
 	ReplyToMessageID     *int64              `json:"replyToMessageId,omitempty"`
 	ReplyToSender        string              `json:"replyToSender,omitempty"`
 	ReplyToDisplayName   string              `json:"replyToDisplayName,omitempty"`
@@ -1128,7 +1129,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
 		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
-		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),
+		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
 		           FROM conversation_members cmr
@@ -1183,7 +1184,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		if rows.Scan(
 			&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 			&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
-			&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReadByUserIDs,
+			&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs,
 			&m.TranslatedText, &m.TranslationLanguage, &m.CreatedAt, &m.FirstUnreadMessageID,
 		) == nil {
 			if m.Deleted {
@@ -1277,11 +1278,7 @@ func messageRequestFingerprintForwarded(conversationID int64, text string, reply
 }
 
 // replyExistingMessage returns true once it wrote a response for an existing client ID.
-func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, senderID, conversationID int64, clientID, text string, replyTo *int64, attachments []mediax.AttachmentInput, forwarded bool, channelIDs ...int64) bool {
-	var channelID int64
-	if len(channelIDs) > 0 {
-		channelID = channelIDs[0]
-	}
+func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, senderID, conversationID int64, clientID, text string, replyTo *int64, attachments []mediax.AttachmentInput, forwarded bool, channelID int64, storyID *int64) bool {
 	var messageID int64
 	var fingerprint *string
 	err := s.db.QueryRow(r.Context(), `
@@ -1300,11 +1297,11 @@ func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, se
 		return true
 	}
 	if fingerprint != nil {
-		if *fingerprint != messageRequestFingerprintForwarded(conversationID, text, replyTo, attachments, forwarded, channelID) {
+		if *fingerprint != messageRequestFingerprintStory(conversationID, text, replyTo, attachments, forwarded, channelID, storyID) {
 			httpx.Error(w, http.StatusConflict, "client id was already used for another message")
 			return true
 		}
-	} else if !sameMessageRequestForwarded(m, conversationID, text, replyTo, attachments, forwarded, channelID) {
+	} else if storyID != nil || m.ReplyToStoryID != nil || !sameMessageRequestForwarded(m, conversationID, text, replyTo, attachments, forwarded, channelID) {
 		// Compatibility for rows created before the additive fingerprint migration.
 		httpx.Error(w, http.StatusConflict, "client id was already used for another message")
 		return true
@@ -1329,6 +1326,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Text             string                   `json:"text"`
 		ClientID         string                   `json:"clientId"`
+		ReplyToStoryID   *int64                   `json:"replyToStoryId"`
 		ReplyToMessageID *int64                   `json:"replyToMessageId"`
 		Forwarded        bool                     `json:"forwarded"`
 		ChannelID        int64                    `json:"channelId"`
@@ -1351,7 +1349,11 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "text must be <= 4000 characters")
 		return
 	}
-	if body.ClientID != "" && s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID) {
+	if body.ReplyToStoryID != nil && (*body.ReplyToStoryID <= 0 || body.ReplyToMessageID != nil || body.ChannelID != 0 || body.Forwarded || body.Text == "" || body.ClientID == "" || len(body.Attachments) != 0) {
+		httpx.Error(w, http.StatusBadRequest, "invalid story reply")
+		return
+	}
+	if body.ClientID != "" && s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID) {
 		return
 	}
 
@@ -1407,7 +1409,12 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.ReplyToStoryID != nil && !s.validateStoryReply(w, r, tx, conversationID, claims.UserID, *body.ReplyToStoryID) {
+		return
+	}
+
 	m := message{
+		ReplyToStoryID:   body.ReplyToStoryID,
 		ClientID:         body.ClientID,
 		ConversationID:   conversationID,
 		ChannelID:        body.ChannelID,
@@ -1420,7 +1427,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	fingerprint := ""
 	if body.ClientID != "" {
-		fingerprint = messageRequestFingerprintForwarded(conversationID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID)
+		fingerprint = messageRequestFingerprintStory(conversationID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID)
 	}
 	if err := tx.QueryRow(r.Context(), "SELECT username,display_name FROM users WHERE id=$1", claims.UserID).Scan(&m.Sender, &m.SenderDisplayName); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load message sender")
@@ -1428,15 +1435,15 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO messages(conversation_id,user_id,text,reply_to_message_id,client_id,request_fingerprint,channel_id,forwarded)
-		VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,0),$8)
+		INSERT INTO messages(conversation_id,user_id,text,reply_to_message_id,client_id,request_fingerprint,channel_id,forwarded,reply_to_story_id)
+		VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,0),$8,$9)
 		ON CONFLICT (user_id,client_id) WHERE client_id IS NOT NULL DO NOTHING
 		RETURNING id,text,created_at`,
-		conversationID, claims.UserID, body.Text, body.ReplyToMessageID, body.ClientID, fingerprint, body.ChannelID, body.Forwarded,
+		conversationID, claims.UserID, body.Text, body.ReplyToMessageID, body.ClientID, fingerprint, body.ChannelID, body.Forwarded, body.ReplyToStoryID,
 	).Scan(&m.ID, &m.Text, &m.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_ = tx.Rollback(r.Context())
-		if !s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID) {
+		if !s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID) {
 			httpx.Error(w, http.StatusConflict, "message retry could not be resolved")
 		}
 		return
@@ -1514,7 +1521,7 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 	err := s.db.QueryRow(ctx, `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
 		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
-		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),
+		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
 		           FROM conversation_members cmr
@@ -1535,7 +1542,7 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 		  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))`, messageID, viewerID).Scan(
 		&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 		&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
-		&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReadByUserIDs, &m.CreatedAt,
+		&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs, &m.CreatedAt,
 	)
 	if err != nil {
 		return message{}, err

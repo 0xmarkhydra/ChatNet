@@ -1,4 +1,12 @@
 export default {
+  "chat.storyReplyOutgoingNamed": "You replied to {name}'s story",
+  "chat.storyReplyTitle": "Story",
+  "chat.storyReplyLoading": "Loading story…",
+  "chat.storyReplyUnavailable": "Story unavailable",
+  "chat.storyReplyOpen": "View story",
+  "chat.storyReplyVideo": "Video story",
+  "chat.storyReplyOutgoing": "You replied to a story",
+  "chat.storyReplyIncoming": "Replied to your story",
   "chat.reply": "Reply",
   "chat.messages": "Messages",
   "chat.groupCreate": "Create group",

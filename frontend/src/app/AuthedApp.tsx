@@ -251,6 +251,7 @@ import FeedSection from "../features/feed/components/FeedSection";
 import { useConversationNotificationToggle } from "../features/chat/hooks/useConversationNotificationToggle";
 import StoryRouteStatus from "../features/feed/components/StoryRouteStatus";
 import StoryOverlay from "../features/feed/components/StoryOverlay";
+import { useStoryReferenceViewer } from "../features/feed/hooks/useStoryReferenceViewer";
 import ProfileOverviewSection from "../features/profile/components/ProfileOverviewSection";
 import ProfileSection from "../features/profile/components/ProfileSection";
 import { confirmMobileProfileExit, mobileProfileDirty } from "../features/profile/components/MobileProfileEditor";
@@ -944,7 +945,9 @@ export default function AuthedApp({
   );
   useRoutedPostMedia({ activePost, routedPost, feedRoutePostId, isFeed: tab === "feed" });
 
-  const activeStory = stories.find(story => story.id === activeStoryId) ?? null;
+  const isReferencedStory = tab === "chat" && activeStoryId !== null;
+  const referenceViewer = useStoryReferenceViewer(session.sessionId, isReferencedStory ? activeStoryId : null, apiFetch);
+  const activeStory = isReferencedStory ? referenceViewer.story : stories.find(story => story.id === activeStoryId) ?? null;
   const effectiveAppLocale = resolveEffectiveLocale(
     appLocale,
     isAppLocale,
@@ -1330,6 +1333,8 @@ export default function AuthedApp({
           items,
           message.clientId!,
           message.conversationId,
+          message.replyToStoryId,
+          message.deleted,
         );
       });
     },
@@ -1381,7 +1386,7 @@ export default function AuthedApp({
 
   const { editOwnMessage, recallOwnMessage } = useMessageEdits({ actionLocks, activeConversationIdRef, messageChanges, setMessages, setReplyingTo, setTranslations });
   const { toggleReaction } = useMessageReactions({ actionLocks, activeConversationIdRef, messageChanges, setMessages, setReactionPreviews });
-  const { cancelStory, createStory, deleteStory, pendingStory, replyToStory, reportStory, retryStory, shareStory } = useStoryActions({ refreshStories, mediaUploading, name, openDirectByUsername, ownSendScrollConversation, retryQueuedChatMessages, setActiveStoryId, setChatOnline, setStories, setStoryBusy, setStoryDraft, storyBusy, updateChatOutbox, uploadMediaFiles });
+  const { cancelStory, createStory, deleteStory, pendingStory, replyToStory, reportStory, retryStory, shareStory } = useStoryActions({ refreshStories, mediaUploading, name, retryQueuedChatMessages, setActiveStoryId, setChatOnline, setStories, setStoryBusy, setStoryDraft, storyBusy, updateChatOutbox, uploadMediaFiles });
   const pendingStoryView: PendingStoryView | null = pendingStory
     ? {
         status: pendingStory.status,
@@ -2219,6 +2224,7 @@ export default function AuthedApp({
         chat: <>
         {tab === 'chat' && desktopSection === null && translationSettingsConversationId === null && (
           <ChatSection
+          onOpenStoryReply={(story) => setActiveStoryId(story.id)}
           onContactSaved={(id, metadata) => setContactMetadata(current => ({ ...current, [id]: metadata }))}
           notificationBusyId={notificationBusyId}
           toggleConversationNotifications={toggleConversationNotifications}
@@ -2580,7 +2586,7 @@ export default function AuthedApp({
         />
 
         {activeStoryId !== null && !activeStory && (
-          <StoryRouteStatus state={storyLoadState} onClose={() => setActiveStoryId(null)} onRetry={() => void refreshStories()} />
+          <StoryRouteStatus state={isReferencedStory ? referenceViewer.status : storyLoadState} onClose={() => setActiveStoryId(null)} onRetry={isReferencedStory ? referenceViewer.retry : () => void refreshStories()} />
         )}
         {activeStory && (
           <StoryOverlay
@@ -2595,7 +2601,7 @@ export default function AuthedApp({
           reportStory={reportStory}
           setActiveStoryId={setActiveStoryId}
           shareStory={shareStory}
-          stories={stories}
+          stories={isReferencedStory ? [activeStory] : stories}
           storyBusy={storyBusy}
         />
         )}

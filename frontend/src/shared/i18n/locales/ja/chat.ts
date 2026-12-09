@@ -1,4 +1,12 @@
 export default {
+  "chat.storyReplyOutgoingNamed": "{name}さんのストーリーに返信しました",
+  "chat.storyReplyTitle": "ストーリー",
+  "chat.storyReplyLoading": "ストーリーを読み込み中…",
+  "chat.storyReplyUnavailable": "ストーリーを表示できません",
+  "chat.storyReplyOpen": "ストーリーを見る",
+  "chat.storyReplyVideo": "動画ストーリー",
+  "chat.storyReplyOutgoing": "ストーリーに返信しました",
+  "chat.storyReplyIncoming": "あなたのストーリーへの返信",
   "chat.reply": "返信",
   "chat.messages": "メッセージ",
   "chat.groupCreate": "グループを作成",

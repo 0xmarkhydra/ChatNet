@@ -1,4 +1,7 @@
 export default {
+  "feed.storyReplyInputLabel": "{name}のストーリーに返信",
+  "feed.storyReplyPreparing": "送信準備中…",
+  "feed.storyReplyRetryDraft": "未送信 · 送信ボタンで再試行",
   "feed.composerSlow": "確認を待っています。再送信する必要はありません。",
   "feed.composerDraftHint": "下書きはここに残っています。接続が切れた場合は、再送信する前に投稿を確認してください。",
   "feed.composerEmptyHint": "内容を入力するか、写真を追加して投稿できます。",
@@ -260,5 +263,11 @@ export default {
   "feed.storyHub.imageDraft": "写真ストーリー",
   "feed.storyHub.videoDraft": "動画ストーリー",
   "feed.storyHub.resume": "続ける",
-  "feed.storyHub.delete": "下書きを削除"
+  "feed.storyHub.delete": "下書きを削除",
+  "feed.storyReplyTooLong": "返信が長すぎます。内容を短くしてください。",
+  "feed.storyReplyOffline": "暗号化を確認するには接続が必要です。下書きは保持されています。",
+  "feed.storyReplyFailed": "ストーリーへの返信を準備できませんでした。再試行してください。",
+  "feed.storyReplyEncrypted": "この会話には暗号化が必要です。端末の準備ができたらチャットから送信してください。",
+  "feed.storyReplyQueueFailed": "返信をキューに保存できませんでした。下書きは保持されています。",
+  "feed.storyReplyQueued": "返信を送信キューに追加しました。"
 } as const

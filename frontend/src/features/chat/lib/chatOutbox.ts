@@ -14,6 +14,7 @@ export type QueuedChatMessage = {
   channelId?: number
   text: string
   attachments: QueuedChatAttachment[]
+  replyToStoryId?: number
   replyToMessageId?: number
   replyToSender?: string
   replyToText?: string
@@ -53,6 +54,7 @@ function validItem(value: unknown): value is QueuedChatMessage {
     (m.channelId === undefined || (Number.isSafeInteger(m.channelId) && m.channelId >= 0)) &&
     typeof m.text === 'string' && m.text.length <= 4000 &&
     typeof m.createdAt === 'string' && !Number.isNaN(Date.parse(m.createdAt)) &&
+    (m.replyToStoryId === undefined || (validID(m.replyToStoryId) && m.replyToMessageId === undefined && !m.channelId)) &&
     (m.replyToMessageId === undefined || validID(m.replyToMessageId)) &&
     (m.replyToSender === undefined || typeof m.replyToSender === 'string') &&
     (m.replyToText === undefined || typeof m.replyToText === 'string') &&
@@ -74,6 +76,7 @@ function safeItem(item: QueuedChatMessage): QueuedChatMessage {
     text: item.text,
     attachments: item.attachments.map(({ storageRef, name, sizeBytes, contentType, kind }) =>
       ({ storageRef, name, sizeBytes, contentType, kind })),
+    ...(item.replyToStoryId ? { replyToStoryId: item.replyToStoryId } : {}),
     ...(item.replyToMessageId ? { replyToMessageId: item.replyToMessageId } : {}),
     ...(item.replyToSender ? { replyToSender: item.replyToSender } : {}),
     ...(item.replyToText ? { replyToText: item.replyToText } : {}),
@@ -172,9 +175,13 @@ export function confirmChatMessage(
   items: QueuedChatMessage[],
   clientId: string,
   conversationId: number,
+  replyToStoryId?: number,
+  deleted = false,
 ): QueuedChatMessage[] {
-  return items.filter((item) =>
-    item.clientId !== clientId || item.conversationId !== conversationId)
+  const remaining = items.filter((item) =>
+    item.clientId !== clientId || item.conversationId !== conversationId ||
+    (!deleted && item.replyToStoryId !== replyToStoryId))
+  return remaining.length === items.length ? items : remaining
 }
 
 export function retryableChatMessages(items: QueuedChatMessage[]): QueuedChatMessage[] {

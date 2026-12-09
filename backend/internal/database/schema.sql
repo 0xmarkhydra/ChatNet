@@ -166,6 +166,8 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_message_id BIGINT;
+-- Keep the opaque Story reference after expiry/deletion; never retain private media.
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_story_id BIGINT;
 -- Persist the forwarded marker separately so the original message remains unchanged.
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS forwarded BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;

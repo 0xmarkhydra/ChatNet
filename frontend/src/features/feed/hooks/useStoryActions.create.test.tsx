@@ -29,9 +29,9 @@ it.each([[201, null], [400, null], [503, null], [503, 201], [503, 400]] as const
   let respond!: (value: Response) => void
   api.request.mockImplementation(() => new Promise<Response>(resolve => { respond = resolve }))
   const deps: UseStoryActionsDeps = {
-    name: 'user', mediaUploading: null, storyBusy: false, ownSendScrollConversation: { current: null },
+    name: 'user', mediaUploading: null, storyBusy: false,
     refreshStories: vi.fn(), setActiveStoryId: vi.fn(), setChatOnline: vi.fn(), setStories: vi.fn(),
-    setStoryBusy: vi.fn(), setStoryDraft: vi.fn(), openDirectByUsername: vi.fn(), retryQueuedChatMessages: vi.fn(),
+    setStoryBusy: vi.fn(), setStoryDraft: vi.fn(), retryQueuedChatMessages: vi.fn(),
     updateChatOutbox: vi.fn(), uploadMediaFiles: vi.fn(),
   }
   let actions!: ReturnType<typeof useStoryActions>

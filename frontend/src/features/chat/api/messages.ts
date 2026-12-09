@@ -35,6 +35,7 @@ export type SendMessageInput = {
   attachments: unknown;
   clientId: string;
   channelId?: number;
+  replyToStoryId?: number;
   replyToMessageId?: number;
 };
 
@@ -47,6 +48,7 @@ export function sendMessage(request: ApiRequest, item: SendMessageInput) {
       attachments: item.attachments,
       clientId: item.clientId,
       ...(item.channelId ? { channelId: item.channelId } : {}),
+      ...(item.replyToStoryId ? { replyToStoryId: item.replyToStoryId } : {}),
       ...(item.replyToMessageId
         ? { replyToMessageId: item.replyToMessageId }
         : {}),

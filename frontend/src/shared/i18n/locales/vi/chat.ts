@@ -1,4 +1,12 @@
 export default {
+  "chat.storyReplyOutgoingNamed": "Bạn đã trả lời tin của {name}",
+  "chat.storyReplyTitle": "Story",
+  "chat.storyReplyLoading": "Đang tải tin…",
+  "chat.storyReplyUnavailable": "Tin không còn khả dụng",
+  "chat.storyReplyOpen": "Xem Story",
+  "chat.storyReplyVideo": "Story video",
+  "chat.storyReplyOutgoing": "Bạn đã trả lời tin",
+  "chat.storyReplyIncoming": "Đã trả lời tin của bạn",
   "chat.reply": "Trả lời",
   "chat.messages": "Tin nhắn",
   "chat.groupCreate": "Tạo nhóm",

@@ -1,4 +1,12 @@
 export default {
+  "chat.storyReplyOutgoingNamed": "{name}님의 스토리에 답장했습니다",
+  "chat.storyReplyTitle": "스토리",
+  "chat.storyReplyLoading": "스토리 불러오는 중…",
+  "chat.storyReplyUnavailable": "볼 수 없는 스토리입니다",
+  "chat.storyReplyOpen": "스토리 보기",
+  "chat.storyReplyVideo": "동영상 스토리",
+  "chat.storyReplyOutgoing": "스토리에 답장했습니다",
+  "chat.storyReplyIncoming": "내 스토리에 답장했습니다",
   "chat.reply": "답장",
   "chat.messages": "메시지",
   "chat.groupCreate": "그룹 만들기",

@@ -24,6 +24,7 @@ import type { Message, GroupMember } from "../types";
 import MessageMentionText from "./MessageMentionText";
 import { wallpaperBackground } from './ChatWallpaperPicker';
 import MessageReactionQuickPicker from "./MessageReactionQuickPicker";
+import StoryReplyCard, { StoryReplyPreviewProvider } from "./StoryReplyCard";
 
 
 // Isolate scroll-button state so scrolling never rerenders the message bubbles.
@@ -71,12 +72,13 @@ function JumpToLatest({ messagesScrollRef }: Pick<ChatSectionProps, 'messagesScr
 
 type Props = Omit<Pick<ChatSectionProps, "activeChatTranslationSettings" | "activeConversation" | "activeConversationId" | "apiFetch" | "bottomRef" | "chatOnline" | "chatOutbox" | "conversationBlocked" | "effectiveAutoTranslate" | "effectiveTargetLanguage" | "groupActivities" | "hasMoreMessages" | "languageOptions" | "loadMissingMessages" | "loadOlderMessages" | "manuallyTranslated" | "messageGapBefore" | "messageGapLoading" | "messageInputRef" | "setMessageScrollAtBottom" | "messagesLoadingMore" | "messageHistoryLoading" | "unreadMessageId" | "messageHistoryError" | "retryMessageHistory" | "messagesScrollRef" | "chatScrollRefs" | "outgoingMessage" | "onReactionUsers" | "onForwardMessage" | "reactionPreviews" | "retryQueuedChatMessages" | "selectedChannelId" | "session" | "setGroupActivityViewedId" | "setManuallyTranslated" | "setReplyingTo" | "setTranslationOriginals" | "sortedGroupActivityEvents" | "t" | "toggleReaction" | "translateMessage" | "translationFailures" | "translationOriginals" | "translationPending" | "translations" | "updateChatOutbox" | "visibleMessages">, "activeConversation"> & Pick<ReturnType<typeof useMessageLongPress>, "beginMessageLongPress" | "cancelMessageLongPress" | "moveMessageLongPress" | "openMessageActions" | "openMessageReactions" | "suppressMessageClick"> & {
   activeConversation: NonNullable<ChatSectionProps["activeConversation"]>;
+  onOpenStoryReply?: ChatSectionProps["onOpenStoryReply"];
   messageReaderMembers: Array<{ id: number; username: string; displayName: string }>;
   groupMembers: GroupMember[];
   onProfile: (username: string) => void;
   setReadersTarget: Dispatch<SetStateAction<{ message: Message; readerIds: number[]; sessionId: string } | null>>;
 };
-export default function MessageTimeline({ activeChatTranslationSettings, activeConversation, activeConversationId, apiFetch, beginMessageLongPress, bottomRef, cancelMessageLongPress, chatOnline, chatOutbox, conversationBlocked, effectiveAutoTranslate, effectiveTargetLanguage, groupActivities, hasMoreMessages, languageOptions, loadMissingMessages, loadOlderMessages, manuallyTranslated, messageGapBefore, messageGapLoading, messageInputRef, setMessageScrollAtBottom, messagesLoadingMore, messageHistoryLoading, unreadMessageId, messageHistoryError, retryMessageHistory, messagesScrollRef, chatScrollRefs, outgoingMessage, moveMessageLongPress, openMessageActions, openMessageReactions, onReactionUsers, onForwardMessage, reactionPreviews, retryQueuedChatMessages, selectedChannelId, session, setGroupActivityViewedId, setManuallyTranslated, setReplyingTo, setTranslationOriginals, sortedGroupActivityEvents, suppressMessageClick, t, toggleReaction, translateMessage, translationFailures, translationOriginals, translationPending, translations, updateChatOutbox, visibleMessages, messageReaderMembers, setReadersTarget, groupMembers, onProfile }: Props) {
+export default function MessageTimeline({ activeChatTranslationSettings, activeConversation, activeConversationId, apiFetch, beginMessageLongPress, bottomRef, cancelMessageLongPress, chatOnline, chatOutbox, conversationBlocked, effectiveAutoTranslate, effectiveTargetLanguage, groupActivities, hasMoreMessages, languageOptions, loadMissingMessages, loadOlderMessages, manuallyTranslated, messageGapBefore, messageGapLoading, messageInputRef, setMessageScrollAtBottom, messagesLoadingMore, messageHistoryLoading, unreadMessageId, messageHistoryError, retryMessageHistory, messagesScrollRef, chatScrollRefs, outgoingMessage, moveMessageLongPress, openMessageActions, openMessageReactions, onReactionUsers, onForwardMessage, reactionPreviews, retryQueuedChatMessages, selectedChannelId, session, setGroupActivityViewedId, setManuallyTranslated, setReplyingTo, setTranslationOriginals, sortedGroupActivityEvents, suppressMessageClick, t, toggleReaction, translateMessage, translationFailures, translationOriginals, translationPending, translations, updateChatOutbox, visibleMessages, messageReaderMembers, setReadersTarget, groupMembers, onProfile, onOpenStoryReply }: Props) {
   const trUi = useUiTranslation()
   const uiLocale = useUiLocale()
   const timelineDateFormatter = useMemo(() => new Intl.DateTimeFormat(uiLocale, { day: '2-digit', month: '2-digit', year: 'numeric' }), [uiLocale])
@@ -120,7 +122,14 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
   const yesterdayLabel = yesterday.toDateString();
   const translatedLanguage = languageOptions.find(option => option.value === effectiveTargetLanguage)?.localizedLanguage || effectiveTargetLanguage.toUpperCase();
 
+  const queuedMessages = chatOutbox.filter(item => item.conversationId === activeConversationId && (item.channelId || 0) === selectedChannelId);
+  const storyReferenceIds = activeConversation.type === "direct" && !conversationBlocked
+    ? [...new Set([...visibleMessages.filter(message => !message.deleted), ...queuedMessages]
+        .map(item => item.replyToStoryId).filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))]
+    : [];
+
   return (
+    <StoryReplyPreviewProvider ids={storyReferenceIds} request={apiFetch} onOpen={onOpenStoryReply}>
     <div className="chat-timeline-frame relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
     <div className="messages min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain chat-message-scroll" style={{ backgroundImage: wallpaperBackground(activeConversation.wallpaper) }} ref={messagesScrollRef} onScroll={event => syncScroll(event.currentTarget)}>
                     {hasMoreMessages && (
@@ -182,6 +191,7 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                             </div>
                           )}
                         <MessageTimelineRow message={message} mine={mine} isGroup={activeConversation.type === 'group'}
+                          storyAuthor={activeConversation.type === "direct" ? (mine ? activeConversation.otherUsername : session.user.username) : undefined}
                           groupPosition={groupPosition} groupReaderIds={groupReaderIds}
                           groupMembers={activeConversation.type === 'group' ? groupMembers : noMembers}
                           messageReaderMembers={messageReaderMembers} sessionId={session.sessionId}
@@ -205,8 +215,9 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                         Không tải được hoạt động nhóm. Nhấn để thử lại.
                       </button>
                     )}
-                    {chatOutbox.filter((item) => item.conversationId === activeConversationId && (item.channelId || 0) === selectedChannelId).map((item) => (
+                    {queuedMessages.map((item) => (
                       <article className="message mine outgoing-preview chat-outbox-message" key={item.clientId} aria-busy={item.status !== 'failed'}>
+                        {item.replyToStoryId && <StoryReplyCard storyId={item.replyToStoryId} mine author={activeConversation.otherUsername} />}
                         {item.replyToMessageId && (
                           <div className="message-reply-quote">
                             <strong>{item.replyToSender || trUi("chat.reply")}</strong><span>{replyPreview(item.replyToText || '')}</span>
@@ -215,9 +226,9 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                         {item.text && (isGiphyMedia(item.text.trim()) ? <img src={item.text.trim()} alt="Sticker GIPHY" referrerPolicy="no-referrer" loading="lazy" decoding="async" className="block h-auto max-h-48 w-40 max-w-full object-contain" /> : <div className="bubble"><span className="message-selectable-text">{item.text}</span></div>)}
                         <MediaAttachmentsView items={item.attachments} />
                         <div className="chat-outbox-footer">
-                          {(item.status === 'failed' || !chatOnline) && (
+                          {(item.status === 'failed' || !chatOnline || item.replyToStoryId) && (
                             <span className={item.status === 'failed' ? 'message-stamp chat-outbox-error' : 'message-stamp'} role="status">
-                              {item.status === 'failed' ? item.error || 'Không gửi được' : trUi("chat.waitingNetwork")}
+                              {item.status === 'failed' ? item.error || 'Không gửi được' : !chatOnline ? trUi("chat.waitingNetwork") : item.status === "unconfirmed" ? trUi("common.mutationRecovery.unconfirmed") : trUi("common.sending")}
                             </span>
                           )}
                           {!conversationBlocked && (item.status === 'failed' || (item.status === 'unconfirmed' && chatOnline)) && (
@@ -236,6 +247,7 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                   </div>
       <JumpToLatest messagesScrollRef={messagesScrollRef} />
     </div>
+    </StoryReplyPreviewProvider>
   );
 }
 type RowActions = Pick<Props, 'apiFetch' | 'beginMessageLongPress' | 'cancelMessageLongPress' | 'moveMessageLongPress' | 'openMessageActions' | 'openMessageReactions' | 'onReactionUsers' | 'onForwardMessage' | 'toggleReaction' | 'setManuallyTranslated' | 'setReplyingTo' | 'setTranslationOriginals' | 'translateMessage' | 'onProfile' | 'setReadersTarget'>;
@@ -244,6 +256,7 @@ const noReaders: number[] = [];
 type RowProps = {
   message: Message;
   mine: boolean;
+  storyAuthor?: string;
   isGroup: boolean;
   groupPosition: ReturnType<typeof getMessageGroupPosition>;
   groupReaderIds: number[];
@@ -267,7 +280,7 @@ type RowProps = {
 };
 
 // Bubble-local state stays mounted when unrelated draft, rail, or receipt updates render the parent.
-const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isGroup, groupPosition, groupReaderIds, groupMembers, messageReaderMembers, deliveryStatus, sessionId, conversationBlocked, effectiveAutoTranslate, translationDisplay, translatedLanguage, translation, originalVisible, manualTranslation, translationBusy, translationFailed, reactionBusy, messageInputRef, suppressMessageClick: suppressMessageClickRef, actions }: RowProps) {
+const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, storyAuthor, isGroup, groupPosition, groupReaderIds, groupMembers, messageReaderMembers, deliveryStatus, sessionId, conversationBlocked, effectiveAutoTranslate, translationDisplay, translatedLanguage, translation, originalVisible, manualTranslation, translationBusy, translationFailed, reactionBusy, messageInputRef, suppressMessageClick: suppressMessageClickRef, actions }: RowProps) {
   const trUi = useUiTranslation()
   const uiLocale = useUiLocale()
   const { apiFetch, beginMessageLongPress, cancelMessageLongPress, moveMessageLongPress, openMessageActions, openMessageReactions, onReactionUsers, onForwardMessage, toggleReaction, setManuallyTranslated, setReplyingTo, setTranslationOriginals, translateMessage, onProfile, setReadersTarget } = actions;
@@ -348,6 +361,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isG
           {groupStart && <div className={isGroup ? 'message-meta' : 'message-meta chat-message-meta-direct'}>{userLabel(message.senderDisplayName, message.sender)}</div>}
         </>
       )}
+      {!message.deleted && message.replyToStoryId && <StoryReplyCard storyId={message.replyToStoryId} mine={mine} author={storyAuthor} />}
       {message.replyToMessageId && (
         <div className="message-reply-quote">
           <strong>{userLabel(message.replyToDisplayName, message.replyToSender)}</strong>
