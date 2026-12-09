@@ -21,6 +21,10 @@ import { MobileProfileMenu, MobileProfilePrivacy, MobileProfileScreen, isMobileP
 import MobileProfileEditor, { confirmMobileProfileExit, mobileProfileDirty, type MobileProfileEditorProps } from "./MobileProfileEditor";
 import ProfileDetailsCard from "./ProfileDetailsCard";
 import ProfileMediaGallery from "./ProfileMediaGallery";
+import { selectProfileMedia } from "../utils/profileMedia";
+import { ProfileMobileTabs } from "./ProfileTabs";
+import { useProfileContentTabs } from "./profileContentTabs";
+import ProfileTimelineSkeleton from "./ProfileTimelineSkeleton";
 import { userLabel } from "../../../shared/utils/userLabel";
 import MediaAttachmentsView from "../../../shared/ui/MediaAttachmentsView";
 import { SocoEmptyState, SocoTextAction } from "../../../shared/ui/SocoUI";
@@ -238,10 +242,11 @@ export default function ProfileSection({
   const [avatarPicker, setAvatarPicker] = useState<{ opener: HTMLButtonElement | null } | null>(null);
   const openAvatarPicker = (opener: HTMLButtonElement | null) => setAvatarPicker({ opener });
   const displayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
-  const [timelineView, setTimelineView] = useState<"all" | "image" | "video">("all");
+  const [timelineView, setTimelineView] = useState<"posts" | "image" | "video">("posts");
+  const mobileTabs = useProfileContentTabs();
   const mobileTimeline = profileTimelineOpen && !isProfileDesktop;
   const profileFriends = useProfileFriends({ apiFetch, enabled: !isProfileDesktop, initialFriends: friends, sessionId: session.sessionId });
-  const mediaSelected = mobileTimeline && timelineView !== "all";
+  const mediaSelected = mobileTimeline && timelineView !== "posts";
   const activeSettings = mobileTimeline ? settingsView : null;
   const editingProfile = isMobileProfileEdit(activeSettings);
   const openEdit = (fromMenu: boolean) => setSettingsView(fromMenu ? "edit-from-menu" : "edit");
@@ -474,9 +479,9 @@ export default function ProfileSection({
                 <CoverHeader label={trUi("common.ui.profileNavigation")}
                   leading={<CoverHeaderAction label={trUi("common.ui.accountMenu")} onClick={closeProfileTimeline}><Menu size={24} aria-hidden="true" /></CoverHeaderAction>}
                 >
-                  <CoverHeaderAction label="Chỉnh sửa trang cá nhân" onClick={() => openEdit(false)}><PencilLine size={24} aria-hidden="true" /></CoverHeaderAction>
+                  <CoverHeaderAction label={trUi("profile.editPersonal")} onClick={() => openEdit(false)}><PencilLine size={24} aria-hidden="true" /></CoverHeaderAction>
                   <CoverHeaderAction label={trUi("common.search")} asChild><Link to="/search"><Search size={24} aria-hidden="true" /></Link></CoverHeaderAction>
-                  <CoverHeaderAction label="Cài đặt trang cá nhân" onClick={() => setSettingsView("menu")}><Ellipsis size={25} className="rounded-full border-2 border-current p-0.5" aria-hidden="true" /></CoverHeaderAction>
+                  <CoverHeaderAction label={trUi("profile.profileSettings")} onClick={() => setSettingsView("menu")}><Ellipsis size={25} className="rounded-full border-2 border-current p-0.5" aria-hidden="true" /></CoverHeaderAction>
                 </CoverHeader>
             )}
             <ProfileHero username={name}
@@ -514,7 +519,7 @@ export default function ProfileSection({
                   </small>
                   <Button ref={profileIdentityRef} variant="ghost" size="lg" className="gap-1 px-2 text-primary"
                     aria-label={trUi("profile.openProfile")} onClick={() => {
-                      setTimelineView("all");
+                      setTimelineView("posts");
                       setProfileTimelineOpen(true);
                       setGlobalSearch("");
                     }}>{trUi("profile.viewProfile") + ' '}<ChevronRight size={16} aria-hidden="true" />
@@ -528,16 +533,11 @@ export default function ProfileSection({
             </div>}
 
             {mobileTimeline && (
-              <div className="sticky top-[var(--cover-header-offset)] z-20 flex w-full shrink-0 flex-wrap gap-ui-2 bg-card px-ui-4 py-ui-2 box-border" style={{ "--cover-header-offset": COVER_HEADER_OFFSET } as CSSProperties} role="group" aria-label={trUi("profile.profileContent")}>
-                <Button size="lg" variant={timelineView === "all" ? "secondary" : "ghost"}
-                  className="profile-mobile-tab min-h-control-touch"
-                  aria-pressed={timelineView === "all"} onClick={() => setTimelineView("all")}>{trUi("discover.posts")}</Button>
-                {(["image", "video"] as const).map(kind => (
-                  <Button key={kind} size="lg" variant={timelineView === kind ? "secondary" : "ghost"}
-                    className="profile-mobile-tab profile-mobile-media-tab min-h-control-touch"
-                    aria-pressed={timelineView === kind} onClick={() => setTimelineView(kind)}>{trUi(kind === "image" ? "common.photos" : "common.ui.video")}</Button>
-                ))}
-                <Button variant="ghost" size="icon" className="profile-mobile-settings ml-auto size-control-touch" aria-label={trUi("common.settings")} onClick={closeProfileTimeline}><Settings size={20} aria-hidden="true" /></Button>
+              <div className="sticky top-[var(--cover-header-offset)] z-20 w-full shrink-0" style={{ "--cover-header-offset": COVER_HEADER_OFFSET } as CSSProperties}>
+                <ProfileMobileTabs tabs={mobileTabs} active={timelineView} onChange={tab => {
+                  if (tab === "posts" || tab === "image" || tab === "video") setTimelineView(tab);
+                }} className="relative top-auto z-auto"
+                  action={<Button variant="ghost" size="icon" className="profile-mobile-settings size-control-touch shrink-0" aria-label={trUi("common.settings")} onClick={closeProfileTimeline}><Settings size={20} aria-hidden="true" /></Button>} />
               </div>
             )}
 
@@ -546,10 +546,8 @@ export default function ProfileSection({
                 {profilePostsError && <p role="alert">{profilePostsError}{" "}
                   <Button variant="outline" onClick={() => void loadProfilePosts(false, true)}>{trUi("common.retry")}</Button></p>}
                 <ProfileMediaGallery
-                  items={profilePosts.flatMap(post => (post.attachments ?? []).flatMap((attachment, index) =>
-                    attachment.kind === timelineView && attachment.url ? [{ postId: post.id, attachment, index }] : [],
-                  ))}
-                  emptyText={trUi(timelineView === "image" ? "profile.noLoadedPhotos" : "profile.noLoadedVideos")}
+                  items={selectProfileMedia(profilePosts, timelineView === "video" ? "video" : "image")}
+                   emptyText={trUi(timelineView === "image" ? "profile.noLoadedPhotos" : "profile.noLoadedVideos")}
                   postsBusy={profilePostsBusy} onOpenPost={onOpenPost} onCreatePost={() => setProfileComposerOpen(true)} />
                 {profileHasMore && <Button variant="outline" disabled={profilePostsBusy}
                   onClick={() => void loadProfilePosts(true)}>{trUi("profile.olderPosts")}</Button>}
@@ -628,6 +626,7 @@ export default function ProfileSection({
                   </div>
                 )}
 
+                {profilePostsBusy && !profilePostsError && profilePosts.length === 0 && !pendingPost && <ProfileTimelineSkeleton />}
                 <div className={mobileTimeline ? "feed zalo-feed profile-mobile-full-bleed border-t-8 border-solid border-background border-x-0 border-b-0" : "feed zalo-feed profile-timeline-legacy-feed"}>
                   {pendingPost && (
                     <article

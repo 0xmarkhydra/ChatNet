@@ -81,5 +81,17 @@ export default {
   "profile.heroFriendCount": "친구 {count}명",
   "profile.heroFriendCount.one": "친구 {count}명",
   "profile.hasFriends": "친구 {count}명",
-  "profile.hasFriends.one": "친구 {count}명"
+  "profile.hasFriends.one": "친구 {count}명",
+  "profile.acceptFriendRequest": "친구 요청 수락",
+  "profile.friendRequestsDisabled": "이 계정은 친구 요청을 받지 않습니다.",
+  "profile.publicInfoOnly": "공개 정보만 표시됩니다.",
+  "profile.noVisitorPosts": "표시할 게시물이 없습니다",
+  "profile.noVisitorPostsHint": "아직 게시물이 없거나 회원님에게 공유된 게시물이 없습니다.",
+  "profile.visitorUnavailable": "프로필을 찾을 수 없거나 볼 수 없습니다.",
+  "profile.visitorLoadFailed": "프로필을 불러오지 못했습니다.",
+  "profile.timelineLoadFailed": "타임라인을 불러오지 못했습니다.",
+  "profile.olderPostsLoadFailed": "이전 게시물을 불러오지 못했습니다.",
+  "profile.reactionFailed": "반응을 업데이트하지 못했습니다.",
+  "profile.friendActionFailed": "친구 관계를 업데이트하지 못했습니다.",
+  "profile.unfriendFailed": "친구를 삭제하지 못했습니다."
 } as const

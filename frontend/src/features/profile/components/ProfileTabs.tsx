@@ -2,6 +2,7 @@ import '../styles/profile-page.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { cn } from '@/shared/lib/utils'
+import { Button } from '@/shared/ui/button'
 
 type Props<T extends string> = {
   idPrefix?: string
@@ -28,10 +29,11 @@ export default function ProfileTabs<T extends string>({ idPrefix = 'profile-page
       tabbar.style.setProperty('--profile-tab-width', `${current.width}px`)
       tabbar.classList.add('is-measured')
     }
+    revealTab(tabbar, tab)
     placeIndicator()
     const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(placeIndicator)
     observer?.observe(tabbar)
-    observer?.observe(tab)
+    tabbar.querySelectorAll('[role="tab"]').forEach(element => observer?.observe(element))
     tabbar.addEventListener('scroll', placeIndicator, { passive: true })
     window.addEventListener('resize', placeIndicator)
     return () => {
@@ -39,7 +41,7 @@ export default function ProfileTabs<T extends string>({ idPrefix = 'profile-page
       tabbar.removeEventListener('scroll', placeIndicator)
       window.removeEventListener('resize', placeIndicator)
     }
-  }, [active])
+  }, [active, trUi])
 
   return (
     <div className={cn("profile-page-tabbar sticky top-0 z-12 mx-auto box-border flex min-h-[61px] w-full max-w-[1060px] items-center gap-1 overflow-x-auto border-0 border-t border-solid border-border-subtle bg-card px-6 shadow-[0_2px_10px_rgba(30,51,96,.06)] app-mobile:min-h-[52px] app-mobile:px-2.5", className)} ref={tabbarRef} role="tablist" aria-label={trUi("common.ui.chooseProfileContent")}>
@@ -49,7 +51,7 @@ export default function ProfileTabs<T extends string>({ idPrefix = 'profile-page
           aria-selected={active === tab.id} aria-controls={`${idPrefix}-tab-content`}
           tabIndex={active === tab.id ? 0 : -1}
           ref={active === tab.id ? activeTabRef : undefined}
-          className={`relative z-[1] my-1.5 min-h-12 shrink-0 cursor-pointer rounded-[10px] border-0 bg-transparent px-[18px] text-[15px] font-semibold text-muted-foreground transition-colors duration-200 hover:bg-accent app-mobile:min-h-11 app-mobile:px-3 ${active === tab.id ? 'is-active text-primary' : ''}`} onClick={() => onChange(tab.id)}
+          className={`relative z-[1] my-1.5 min-h-12 shrink-0 whitespace-nowrap cursor-pointer rounded-[10px] border-0 bg-transparent px-[18px] text-[15px] font-semibold text-muted-foreground transition-colors duration-200 hover:bg-accent app-mobile:min-h-11 app-mobile:px-3 ${active === tab.id ? 'is-active text-primary' : ''}`} onClick={() => onChange(tab.id)}
           onKeyDown={event => {
             const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length
               : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length
@@ -60,6 +62,39 @@ export default function ProfileTabs<T extends string>({ idPrefix = 'profile-page
             tabbarRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[target]?.focus()
           }}>{tab.label}</button>
       ))}
+      {action}
+    </div>
+  )
+}
+
+// Scroll the tab strip without moving any vertical scroll ancestor.
+function revealTab(strip: HTMLElement, tab: HTMLElement) {
+  const frame = strip.getBoundingClientRect()
+  const item = tab.getBoundingClientRect()
+  if (item.left < frame.left) strip.scrollLeft -= frame.left - item.left
+  else if (item.right > frame.right) strip.scrollLeft += item.right - frame.right
+}
+
+export function ProfileMobileTabs<T extends string>({ tabs, active, onChange, action, className }: Props<T>) {
+  const t = useUiTranslation()
+  const stripRef = useRef<HTMLDivElement>(null)
+  const activeRef = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const strip = stripRef.current
+    const tab = activeRef.current
+    if (!strip || !tab) return
+    const reveal = () => revealTab(strip, tab)
+    reveal()
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(reveal)
+    observer?.observe(strip)
+    strip.querySelectorAll('button').forEach(element => observer?.observe(element))
+    return () => observer?.disconnect()
+  }, [active, t])
+  return (
+    <div className={cn('sticky top-0 z-12 flex w-full min-w-0 shrink-0 items-center gap-ui-1 border-b border-border-subtle bg-card px-ui-4 py-ui-2 box-border', className)}>
+      <div ref={stripRef} role="group" aria-label={t('profile.profileContent')} className="flex min-w-0 flex-1 gap-ui-2 overflow-x-auto">
+        {tabs.map(tab => <Button key={tab.id} ref={active === tab.id ? activeRef : undefined} size="lg" variant={active === tab.id ? 'secondary' : 'ghost'} className="profile-mobile-tab min-h-control-touch shrink-0 whitespace-nowrap" aria-pressed={active === tab.id} onClick={() => onChange(tab.id)}>{tab.label}</Button>)}
+      </div>
       {action}
     </div>
   )

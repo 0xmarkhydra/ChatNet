@@ -45,10 +45,10 @@ export default function ProfileHero({ displayName, username, city, workplace, sc
         <div className="relative -mt-7 grid min-w-0 justify-items-center gap-ui-2 rounded-t-profile-cover bg-card px-ui-4 pb-ui-3 text-center">
           <div className="relative -mt-22 box-border size-45 rounded-full bg-card p-1.25" data-profile-avatar-wrap>{avatar}</div>
           <div className="min-w-0 max-w-full wrap-anywhere">
-            <h1 ref={headingRef} tabIndex={-1} className="m-0 profile-mobile-name tracking-[-0.5px] focus:outline-none">{displayName}</h1>
+            <h1 ref={headingRef} tabIndex={-1} dir="auto" className="m-0 profile-mobile-name tracking-[-0.5px] focus:outline-none">{displayName}</h1>
             <p className="m-0 mt-ui-1 profile-mobile-handle">@{username}</p>
             {friendCount !== undefined && friendCount > 0 && <p className="m-0 mt-ui-1 profile-mobile-friend-count">{trUi('profile.heroFriendCount', { count: friendCount })}</p>}
-            {bio?.trim() && <p className="m-0 mt-ui-3 profile-mobile-bio">{bio}</p>}
+            {bio?.trim() && <p dir="auto" className="m-0 mt-ui-3 profile-mobile-bio wrap-anywhere">{bio}</p>}
             {identityNotice}
           </div>
           {actions && <div className="mt-ui-2 grid w-full min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)] gap-ui-2 profile-narrow:grid-cols-1">{actions}</div>}
@@ -66,13 +66,13 @@ export default function ProfileHero({ displayName, username, city, workplace, sc
       <div className={`profile-page-hero-bottom ${desktopMasthead ? "profile-masthead-body" : ""}`}>
         <div className={`profile-page-avatar-wrap ${desktopMasthead ? "profile-masthead-avatar" : ""}`}>{note}{avatar}</div>
         <div className={`profile-page-identity-text ${desktopMasthead ? "profile-masthead-offset" : ""}`}>
-          <h1 className={desktopMasthead ? "profile-masthead-name" : undefined}>{displayName}</h1>
+          <h1 dir="auto" className={desktopMasthead ? "profile-masthead-name wrap-anywhere" : "wrap-anywhere"}>{displayName}</h1>
           <div className="profile-page-identity-summary">
             {!desktopMasthead && <div className="profile-page-identity-meta">@{username}</div>}
             {friendCount !== undefined && friendCount > 0 &&
               <p className="profile-page-friend-summary">{trUi('profile.heroFriendCount', { count: friendCount })}</p>}
           </div>
-          {desktopMasthead && bio?.trim() && <p className="m-0 mt-ui-1 text-ui-body font-normal text-foreground">{bio}</p>}
+          {desktopMasthead && bio?.trim() && <p dir="auto" className="m-0 mt-ui-1 text-ui-body font-normal text-foreground wrap-anywhere">{bio}</p>}
           {details.length > 0 && <ul role="list" className="profile-page-identity-details mt-1.25 flex list-none flex-wrap gap-x-3 gap-y-1.25 p-0 text-sm leading-[1.45] text-muted-foreground">
             {details.map(({ id, text, label, Icon }) => <li key={id} className="flex min-w-0 max-w-full items-start gap-1.25">
               <Icon size={15} className="mt-0.5 shrink-0" aria-hidden="true" />
