@@ -360,7 +360,8 @@ void main() {
     await openChatParityDemo(tester, api);
     final groupRow = find.byKey(const ValueKey('rail-room-1'));
     expect(groupRow, findsOneWidget);
-    expect(tester.getSize(groupRow).height, closeTo(46, 5));
+    // Topic-enabled rooms reserve a third preview line in the current inbox.
+    expect(tester.getSize(groupRow).height, closeTo(84, 1));
     final cluster = find.descendant(
       of: groupRow,
       matching: find.byType(ConversationAvatarView),
@@ -433,9 +434,26 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
     await tester.pumpAndSettle();
     expect(find.text('Thông tin hội thoại'), findsOneWidget);
-    expect(find.text('Tắt thông báo hội thoại'), findsOneWidget);
-    expect(find.text('Xóa lịch sử trò chuyện'), findsOneWidget);
     expect(find.text('File phương tiện'), findsOneWidget);
+    final panel = find.byKey(const ValueKey('chat-info-panel'));
+    final scrollable = find
+        .descendant(of: panel, matching: find.byType(Scrollable))
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Tắt thông báo hội thoại'),
+      200,
+      scrollable: scrollable,
+    );
+    expect(find.text('Tắt thông báo hội thoại').hitTestable(), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Xóa lịch sử trò chuyện'),
+      200,
+      scrollable: scrollable,
+    );
+    expect(find.text('Xóa lịch sử trò chuyện').hitTestable(), findsOneWidget);
+    final position = tester.state<ScrollableState>(scrollable).position;
+    position.jumpTo(position.minScrollExtent);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-info-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-info-close')), findsNothing);
@@ -456,9 +474,29 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
     await tester.pumpAndSettle();
     expect(find.text('Thông tin nhóm'), findsOneWidget);
-    expect(find.text('Thành viên và quản lý nhóm'), findsOneWidget);
-    expect(find.text('Tạo kênh'), findsOneWidget);
-    expect(find.text('Tắt thông báo nhóm'), findsOneWidget);
+    final scrollable = find
+        .descendant(
+          of: find.byKey(const ValueKey('chat-info-panel')),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    for (final label in [
+      'Thành viên và quản lý nhóm',
+      'Tạo kênh',
+      'Tắt thông báo nhóm',
+    ]) {
+      await tester.scrollUntilVisible(
+        find.text(label),
+        160,
+        scrollable: scrollable,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(find.text(label)),
+        alignment: 0.5,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(label).hitTestable(), findsOneWidget);
+    }
   });
 
   testWidgets(

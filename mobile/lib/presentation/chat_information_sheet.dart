@@ -72,6 +72,8 @@ Future<ChatInfoAction?> showChatInformationSheet(
           _infoText(sheetContext, key, fallback);
       final title = channel
           ? label('chat.channelInfo', 'Thông tin kênh')
+          : group
+          ? label('chat.groupInfo', 'Thông tin nhóm')
           : label('chat.conversationInfo', 'Thông tin hội thoại');
       final secondary = channel
           ? 'Kênh của nhóm ${conversation['name'] ?? ''}'
