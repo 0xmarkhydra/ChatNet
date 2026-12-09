@@ -39,7 +39,7 @@ export function useFeedUiState({
   const [searchHasScrolled, setSearchHasScrolled] = useState(false);
   const [activePostId, setActivePostId] = useState<number | null>(null);
   const [commentSortOrder, setCommentSortOrder] = useState<CommentSortOrder>('newest');
-  const { activeStoryId, setActiveStoryId } = useStoryViewerRoute();
+  const { activeStoryId, setActiveStoryId, isStoryReply, openStoryReply } = useStoryViewerRoute();
   const [storyBusy, setStoryBusy] = useScopedState(sessionId, false);
   const [commentEditors, setCommentEditors] = useScopedState<Record<number, DiscussionDraft>>(sessionId, {});
   const [pendingPost, setPendingPost] = useScopedState<Post | null>(sessionId, null);
@@ -49,6 +49,8 @@ export function useFeedUiState({
   return {
     activePostId,
     activeStoryId,
+    isStoryReply,
+    openStoryReply,
     commentEditors,
     commentSortOrder,
     feedCheckInLocation,
