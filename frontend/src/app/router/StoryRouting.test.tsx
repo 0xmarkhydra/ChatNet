@@ -69,6 +69,36 @@ describe('story URL navigation', () => {
     })
   }
 
+  it('distinguishes Chat Reply Card navigation from ordinary Story navigation', async () => {
+    const container = document.createElement('div')
+    const root = createRoot(container)
+    function Shell() {
+      const { activeStoryId, isStoryReply, openStoryReply, setActiveStoryId } = useStoryViewerRoute()
+      const navigate = useNavigate()
+      return <><output>{activeStoryId ?? 'closed'}:{String(isStoryReply)}</output>
+        <button onClick={() => openStoryReply(42)}>Reply Card</button>
+        <button onClick={() => setActiveStoryId(42)}>Normal Story</button>
+        <button onClick={() => navigate(-1)}>Back</button>
+        <button onClick={() => navigate(1)}>Forward</button></>
+    }
+    const click = async (label: string) => {
+      const button = [...container.querySelectorAll('button')].find(node => node.textContent === label)!
+      await act(async () => button.click())
+    }
+    try {
+      await act(async () => root.render(<MemoryRouter initialEntries={['/chat/12']}><Shell /></MemoryRouter>))
+      await click('Reply Card')
+      expect(container.querySelector('output')?.textContent).toBe('42:true')
+      await click('Back')
+      expect(container.querySelector('output')?.textContent).toBe('closed:false')
+      await click('Forward')
+      expect(container.querySelector('output')?.textContent).toBe('42:true')
+      await click('Back')
+      await click('Normal Story')
+      expect(container.querySelector('output')?.textContent).toBe('42:false')
+    } finally { await act(async () => root.unmount()) }
+  })
+
   it('restores a direct URL and closes to Feed without relying on history', async () => {
     const container = document.createElement('div')
     const root = createRoot(container)

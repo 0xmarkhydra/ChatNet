@@ -370,7 +370,7 @@ export default function AuthedApp({
     desktopProfileSettings, setDesktopProfileSettings,
     visitorUsername, openVisitorProfile, closeVisitor,
   } = useAppRouteNavigation();
-  const { likePreviews, pendingComments, pendingPost, setLikePreviews, setPendingComments, setPendingPost, activePostId, activeStoryId, commentEditors, commentSortOrder, feedCheckInLocation, feedCheckInOpen, feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef, searchHasScrolled, setActivePostId, setActiveStoryId, setCommentEditors, setCommentSortOrder, setFeedCheckInLocation, setFeedCheckInOpen, setFeedCommunitiesOpen, setFeedComposerOpen, setFeedFilter, setSearchHasScrolled, setStoryBusy, setStoryDraft: setStoryDraftState, storyBusy, storyDraft: storedStoryDraft } = useFeedUiState({ tab, sessionId: session.sessionId });
+  const { likePreviews, pendingComments, pendingPost, setLikePreviews, setPendingComments, setPendingPost, activePostId, activeStoryId, isStoryReply, openStoryReply, commentEditors, commentSortOrder, feedCheckInLocation, feedCheckInOpen, feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef, searchHasScrolled, setActivePostId, setActiveStoryId, setCommentEditors, setCommentSortOrder, setFeedCheckInLocation, setFeedCheckInOpen, setFeedCommunitiesOpen, setFeedComposerOpen, setFeedFilter, setSearchHasScrolled, setStoryBusy, setStoryDraft: setStoryDraftState, storyBusy, storyDraft: storedStoryDraft } = useFeedUiState({ tab, sessionId: session.sessionId });
 
   const { storyDraft, setStoryDraft } = useStoryCreationRoute(storedStoryDraft, setStoryDraftState);
 
@@ -945,7 +945,7 @@ export default function AuthedApp({
   );
   useRoutedPostMedia({ activePost, routedPost, feedRoutePostId, isFeed: tab === "feed" });
 
-  const isReferencedStory = tab === "chat" && activeStoryId !== null;
+  const isReferencedStory = isStoryReply;
   const referenceViewer = useStoryReferenceViewer(session.sessionId, isReferencedStory ? activeStoryId : null, apiFetch);
   const activeStory = isReferencedStory ? referenceViewer.story : stories.find(story => story.id === activeStoryId) ?? null;
   const effectiveAppLocale = resolveEffectiveLocale(
@@ -2224,7 +2224,7 @@ export default function AuthedApp({
         chat: <>
         {tab === 'chat' && desktopSection === null && translationSettingsConversationId === null && (
           <ChatSection
-          onOpenStoryReply={(story) => setActiveStoryId(story.id)}
+          onOpenStoryReply={(story) => openStoryReply(story.id)}
           onContactSaved={(id, metadata) => setContactMetadata(current => ({ ...current, [id]: metadata }))}
           notificationBusyId={notificationBusyId}
           toggleConversationNotifications={toggleConversationNotifications}
@@ -2588,8 +2588,7 @@ export default function AuthedApp({
         {activeStoryId !== null && !activeStory && (
           <StoryRouteStatus state={isReferencedStory ? referenceViewer.status : storyLoadState} onClose={() => setActiveStoryId(null)} onRetry={isReferencedStory ? referenceViewer.retry : () => void refreshStories()} />
         )}
-        {activeStory && (
-          <StoryOverlay
+        <StoryOverlay
           key={session.sessionId}
           request={apiFetch}
           activeStory={activeStory}
@@ -2601,10 +2600,9 @@ export default function AuthedApp({
           reportStory={reportStory}
           setActiveStoryId={setActiveStoryId}
           shareStory={shareStory}
-          stories={isReferencedStory ? [activeStory] : stories}
+          stories={isReferencedStory ? (activeStory ? [activeStory] : []) : stories}
           storyBusy={storyBusy}
         />
-        )}
 
         </>,
       }}

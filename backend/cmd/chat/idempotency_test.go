@@ -269,6 +269,124 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 		t.Fatalf("expected exactly one durable message, count=%d err=%v", count, err)
 	}
 
+	t.Run("story reply authorization, history and immutable receipt", func(t *testing.T) {
+		createStory := func(owner int64) int64 {
+			t.Helper()
+			var id int64
+			if err := db.QueryRow(ctx, `INSERT INTO stories(user_id,kind,text_content,text_background)
+				VALUES($1,'text','test story','berry') RETURNING id`, owner).Scan(&id); err != nil {
+				t.Fatal(err)
+			}
+			return id
+		}
+		peerStory, otherStory, ownStory := createStory(users[1]), createStory(users[2]), createStory(users[0])
+		secondStory := createStory(users[1])
+		storyClientID := "story-" + clientID
+		sendStory := func(actorToken string, ref int64, id string) (int, message) {
+			t.Helper()
+			req := httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/conversations/%d/messages", conversationID),
+				strings.NewReader(fmt.Sprintf(`{"clientId":%q,"text":"story reply","replyToStoryId":%d}`, id, ref)))
+			req.SetPathValue("id", fmt.Sprint(conversationID))
+			req.Header.Set("Authorization", "Bearer "+actorToken)
+			res := httptest.NewRecorder()
+			handler.ServeHTTP(res, req)
+			var msg message
+			_ = json.Unmarshal(res.Body.Bytes(), &msg)
+			return res.Code, msg
+		}
+		for _, ref := range []int64{otherStory, ownStory} {
+			if code, _ := sendStory(token, ref, fmt.Sprintf("wrong-story-%d", ref)); code != http.StatusNotFound {
+				t.Fatalf("non-peer Story must be rejected, got %d", code)
+			}
+		}
+		if code, _ := sendStory(outsiderToken, peerStory, "outsider-"+storyClientID); code != http.StatusForbidden {
+			t.Fatalf("nonmember Story reply must be rejected, got %d", code)
+		}
+		code, original := sendStory(token, peerStory, storyClientID)
+		if code != http.StatusCreated || original.ReplyToStoryID == nil || *original.ReplyToStoryID != peerStory {
+			t.Fatalf("Story reply receipt: status=%d msg=%+v", code, original)
+		}
+		// Earlier events may already be buffered; inspect the exact new message.
+		deadline := time.After(3 * time.Second)
+		for received := false; !received; {
+			select {
+			case event := <-events:
+				if event == nil {
+					t.Fatal("realtime subscription closed")
+				}
+				var update realtimeEvent
+				if json.Unmarshal([]byte(event.Payload), &update) == nil && update.Type == "message" &&
+					update.Message != nil && update.Message.ID == original.ID {
+					if update.Message.ReplyToStoryID == nil || *update.Message.ReplyToStoryID != peerStory {
+						t.Fatal("realtime receipt omitted Story reference")
+					}
+					received = true
+				}
+			case <-deadline:
+				t.Fatal("peer did not receive Story reply realtime")
+			}
+		}
+		if code, _ := sendStory(token, secondStory, storyClientID); code != http.StatusConflict {
+			t.Fatalf("changed Story reference must conflict: %d", code)
+		}
+		peerToken, err := authx.Sign("test", users[1], "peer", "Peer")
+		if err != nil { t.Fatal(err) }
+		readHistory := func(actorToken string) message {
+			t.Helper()
+			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/conversations/%d/messages", conversationID), nil)
+			req.SetPathValue("id", fmt.Sprint(conversationID))
+			req.Header.Set("Authorization", "Bearer "+actorToken)
+			res := httptest.NewRecorder()
+			authx.Middleware("test", http.HandlerFunc(s.listMessages)).ServeHTTP(res, req)
+			var history []message
+			if res.Code != http.StatusOK || json.Unmarshal(res.Body.Bytes(), &history) != nil {
+				t.Fatalf("history: %d %s", res.Code, res.Body.String())
+			}
+			for _, item := range history {
+				if item.ID == original.ID { return item }
+			}
+			t.Fatal("Story reply missing from history")
+			return message{}
+		}
+		for _, actorToken := range []string{token, peerToken} {
+			if item := readHistory(actorToken); item.ReplyToStoryID == nil || *item.ReplyToStoryID != peerStory {
+				t.Fatalf("Story reference missing in history: %+v", item)
+			}
+		}
+		if _, err := db.Exec(ctx, "UPDATE stories SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1", peerStory); err != nil {
+			t.Fatal(err)
+		}
+		if code, _ := sendStory(token, peerStory, "expired-"+storyClientID); code != http.StatusNotFound {
+			t.Fatalf("new reply to expired Story must fail: %d", code)
+		}
+		if code, receipt := sendStory(token, peerStory, storyClientID); code != http.StatusOK || receipt.ID != original.ID || receipt.ReplyToStoryID == nil || *receipt.ReplyToStoryID != peerStory {
+			t.Fatalf("replay after expiry must return original receipt: %d %+v", code, receipt)
+		}
+		if _, err := db.Exec(ctx, "DELETE FROM stories WHERE id=$1", peerStory); err != nil { t.Fatal(err) }
+		if item := readHistory(peerToken); item.ReplyToStoryID == nil || *item.ReplyToStoryID != peerStory {
+			t.Fatal("deleted Story must not delete historical reply reference")
+		}
+		if code, receipt := sendStory(token, peerStory, storyClientID); code != http.StatusOK || receipt.ID != original.ID {
+			t.Fatalf("replay after Story deletion failed: %d %+v", code, receipt)
+		}
+		for _, pair := range [][2]int64{{users[0], users[1]}, {users[1], users[0]}} {
+			if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1]); err != nil { t.Fatal(err) }
+			code, _ := sendStory(token, secondStory, fmt.Sprintf("blocked-%d-%s", pair[0], clientID))
+			if _, err := db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1]); err != nil { t.Fatal(err) }
+			if code != http.StatusForbidden { t.Fatalf("blocked direct reply must fail: %d", code) }
+		}
+		recall := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/messages/%d", original.ID), nil)
+		recall.SetPathValue("id", fmt.Sprint(original.ID))
+		recall.Header.Set("Authorization", "Bearer "+token)
+		res := httptest.NewRecorder()
+		authx.Middleware("test", http.HandlerFunc(s.deleteMessage)).ServeHTTP(res, recall)
+		if res.Code != http.StatusOK { t.Fatalf("recall: %d %s", res.Code, res.Body.String()) }
+		if item := readHistory(peerToken); !item.Deleted || item.ReplyToStoryID != nil { t.Fatalf("recalled Story reference exposed: %+v", item) }
+		if code, receipt := sendStory(token, peerStory, storyClientID); code != http.StatusOK || receipt.ID != original.ID || !receipt.Deleted || receipt.ReplyToStoryID != nil {
+			t.Fatalf("recalled Story reply receipt: %d %+v", code, receipt)
+		}
+	})
+
 	t.Run("kicked member loses write and history privileges", func(t *testing.T) {
 		var groupID int64
 		if err := db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by)
