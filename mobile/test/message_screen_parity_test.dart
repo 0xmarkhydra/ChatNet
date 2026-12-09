@@ -48,7 +48,177 @@ class _WarmHistoryApi extends DemoApi {
   }
 }
 
+class _DelayedSendApi extends DemoApi {
+  final firstAck = Completer<void>();
+  final sent = <Json>[];
+  bool reject = false;
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/conversations/2/messages') {
+      sent.add({...body!});
+      if (sent.length == 1) await firstAck.future;
+      if (reject) throw const ApiError('rejected', 403);
+      final result = await super.request(method, path, body);
+      if (result is Map) result['readByUserIds'] = [1];
+      return result;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  testWidgets(
+    'outbox renders optimistic bubbles and reconciles without duplicates',
+    (tester) async {
+      final api = _DelayedSendApi();
+      api.preferences['autoTranslate'] = false;
+      await openChatParityDemo(tester, api);
+      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.pumpAndSettle();
+      final input = find.byKey(const ValueKey('composer-message-input'));
+      final send = find.byKey(const ValueKey('composer-primary-action'));
+      await tester.enterText(input, 'Optimistic one');
+      await tester.pump();
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      expect(api.sent.length, 1);
+      final client = api.sent.first['clientId'];
+      final delivery = find.byKey(ValueKey('chat-delivery-$client'));
+      expect(
+        find.byKey(ValueKey('chat-message-outbox-$client')),
+        findsOneWidget,
+      );
+      expect(tester.widget<Text>(delivery).data, 'Đang gửi');
+      await tester.enterText(input, 'Optimistic two');
+      await tester.pump();
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).controller!.text, isEmpty);
+      expect(find.text('Optimistic two'), findsOneWidget);
+      expect(api.sent.length, 1);
+      api.firstAck.complete();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(api.sent.length, 2);
+      expect(api.sent.map((row) => row['clientId']).toSet().length, 2);
+      expect(find.text('Optimistic one'), findsOneWidget);
+      expect(find.text('Optimistic two'), findsOneWidget);
+      expect(find.byKey(ValueKey('chat-message-outbox-$client')), findsNothing);
+      final second = find.byKey(
+        ValueKey('chat-delivery-${api.sent.last['clientId']}'),
+      );
+      expect(tester.widget<Text>(second).data, 'Đã gửi');
+      expect(find.text('Đang gửi'), findsNothing);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'failed outgoing bubble retains text and retries original clientId',
+    (tester) async {
+      final api = _DelayedSendApi()..reject = true;
+      api.firstAck.complete();
+      api.preferences['autoTranslate'] = false;
+      await openChatParityDemo(tester, api);
+      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.pumpAndSettle();
+      final input = find.byKey(const ValueKey('composer-message-input'));
+      await tester.enterText(input, 'Retry this');
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('composer-primary-action')));
+      await tester.pumpAndSettle();
+      final client = api.sent.first['clientId'];
+      final bubble = find.byKey(ValueKey('chat-message-outbox-$client'));
+      expect(
+        find.descendant(of: bubble, matching: find.text('Không gửi được')),
+        findsOneWidget,
+      );
+      api.reject = false;
+      final retry = find.descendant(
+        of: bubble,
+        matching: find.byType(IconButton),
+      );
+      await tester.tap(retry);
+      await tester.pumpAndSettle();
+      expect(api.sent.map((row) => row['clientId']).toList(), [client, client]);
+      expect(find.text('Retry this'), findsOneWidget);
+      expect(bubble, findsNothing);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(ValueKey('chat-delivery-$client'))).data,
+        'Đã gửi',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'conversation chrome shares wallpaper and identity opens settings',
+    (tester) async {
+      final api = DemoApi();
+      api.preferences['autoTranslate'] = false;
+      api.rooms.firstWhere((room) => room['id'] == 2)['wallpaper'] = 'sand';
+      await openChatParityDemo(tester, api);
+      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.pumpAndSettle();
+      final header = find.byKey(const ValueKey('conversation-header'));
+      final composer = find.byKey(const ValueKey('conversation-composer'));
+      expect(tester.widget<Container>(header).decoration, isNull);
+      expect(tester.widget<Container>(composer).decoration, isNull);
+      Color background(Finder finder) => tester
+          .widget<ColoredBox>(
+            find.ancestor(of: finder, matching: find.byType(ColoredBox)).first,
+          )
+          .color;
+      expect(background(header), const Color(0xFFF7ECDA));
+      expect(background(composer), background(header));
+      final input = tester.widget<TextField>(
+        find.byKey(const ValueKey('composer-message-input')),
+      );
+      expect(input.decoration!.fillColor, isNot(background(composer)));
+      final back = find.byTooltip('Quay lại');
+      expect(
+        tester.getTopLeft(back).dx - tester.getTopLeft(header).dx,
+        lessThanOrEqualTo(4),
+      );
+      expect(tester.getSize(back), const Size(32, 44));
+      final identity = find.byKey(const ValueKey('chat-more-actions'));
+      final avatar = find.descendant(
+        of: identity,
+        matching: find.byType(ConversationAvatarView),
+      );
+      expect(
+        tester.getTopLeft(avatar).dx - tester.getTopLeft(header).dx,
+        lessThanOrEqualTo(36),
+      );
+      expect(tester.getTopLeft(avatar).dx, tester.getTopRight(back).dx);
+      expect(tester.widget(identity), isA<InkWell>());
+      expect(
+        find.descendant(of: identity, matching: find.text('Linh Nguyễn')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('composer-voice-action')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(of: identity, matching: find.text('Linh Nguyễn')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chat-info-panel')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('channel photo editor removes only the selected channel avatar', (
     tester,
   ) async {
@@ -175,10 +345,7 @@ void main() {
       expect(channelPreviews([], query: 'không có'), isEmpty);
       expect(entries.last.initials, 'BD');
       expect(
-        channelPreviewTime(
-          '2026-11-17T10:05:00',
-          now: DateTime(2026, 11, 18),
-        ),
+        channelPreviewTime('2026-11-17T10:05:00', now: DateTime(2026, 11, 18)),
         'Th 3',
       );
       expect(channelPreviewTime('not a timestamp'), '');
@@ -235,25 +402,26 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('topic picker has its own header, owner action and back navigation', (
-    tester,
-  ) async {
-    await openChatParityDemo(tester, DemoApi());
-    await tester.tap(find.byKey(const ValueKey('rail-room-1')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
-    expect(find.byKey(const ValueKey('topic-group-menu')), findsOneWidget);
-    expect(find.byKey(const ValueKey('channel-search-open')), findsOneWidget);
-    expect(find.byKey(const ValueKey('topic-create-action')), findsOneWidget);
-    expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
-    expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('topic-group-back')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
-    expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
-    expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'topic picker has its own header, owner action and back navigation',
+    (tester) async {
+      await openChatParityDemo(tester, DemoApi());
+      await tester.tap(find.byKey(const ValueKey('rail-room-1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
+      expect(find.byKey(const ValueKey('topic-group-menu')), findsOneWidget);
+      expect(find.byKey(const ValueKey('channel-search-open')), findsOneWidget);
+      expect(find.byKey(const ValueKey('topic-create-action')), findsOneWidget);
+      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+      expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('topic-group-back')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
+      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+      expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('direct conversation opens information panel, not group menu', (
     tester,
@@ -293,42 +461,78 @@ void main() {
     expect(find.text('Tắt thông báo nhóm'), findsOneWidget);
   });
 
-  testWidgets('Like and Send share a fixed composer action', (tester) async {
-    final api = DemoApi();
-    await openChatParityDemo(tester, api);
+  testWidgets(
+    'composer expands only with keyboard and keeps Like and Send in one slot',
+    (tester) async {
+      final api = DemoApi();
+      await openChatParityDemo(tester, api);
+      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.pumpAndSettle();
+      final action = find.byKey(const ValueKey('composer-primary-action'));
+      final input = find.byKey(const ValueKey('composer-message-input'));
+      final media = find.byKey(const ValueKey('composer-quick-media'));
+      final voice = find.byKey(const ValueKey('composer-voice-action'));
+      final emoji = find.byKey(const ValueKey('composer-emoji-action'));
+      expect(media, findsOneWidget);
+      expect(voice, findsOneWidget);
+      expect(emoji, findsOneWidget);
+      expect(find.byTooltip('Gửi Like'), findsOneWidget);
+      final idleWidth = tester.getSize(input).width;
+      final initialSize = tester.getSize(action);
+      final initialX = tester.getTopLeft(action).dx;
+      await tester.tap(input);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(input).width, idleWidth);
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.pumpAndSettle();
+      expect(media, findsNothing);
+      expect(voice, findsNothing);
+      expect(tester.getSize(input).width, greaterThan(idleWidth + 60));
+      expect(emoji, findsOneWidget);
+      await tester.enterText(input, 'Bản nháp');
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Gửi tin nhắn'), findsOneWidget);
+      expect(tester.getSize(action), initialSize);
+      expect(tester.getTopLeft(action).dx, initialX);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(tester.getSize(input).width, idleWidth);
+      expect(media, findsOneWidget);
+      expect(voice, findsOneWidget);
+      expect(tester.widget<TextField>(input).controller?.text, 'Bản nháp');
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.text('Bản nháp'), findsOneWidget);
+      expect(tester.widget<TextField>(input).controller?.text, isEmpty);
+      tester.widget<TextField>(input).focusNode!.unfocus();
+      await tester.pumpAndSettle();
+      expect(tester.getSize(input).width, idleWidth);
+      await tester.tap(action);
+      await tester.pumpAndSettle();
+      expect(find.text('👍'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets('emoji button inside composer opens existing emoji picker', (
+    tester,
+  ) async {
+    await openChatParityDemo(tester, DemoApi());
     await tester.tap(find.text('Linh Nguyễn').first);
     await tester.pumpAndSettle();
-    final action = find.byKey(const ValueKey('composer-primary-action'));
-    final input = find.byType(TextField).last;
-    expect(find.byTooltip('Gửi Like'), findsOneWidget);
-    expect(find.byTooltip('Gửi tin nhắn'), findsNothing);
-    final initialSize = tester.getSize(action);
-    final initialPosition = tester.getTopLeft(action);
-    await tester.enterText(input, '   ');
-    await tester.pump();
-    expect(find.byTooltip('Gửi Like'), findsOneWidget);
-    await tester.enterText(input, 'Bản nháp');
-    await tester.pump();
-    expect(find.byTooltip('Gửi Like'), findsNothing);
-    expect(find.byTooltip('Gửi tin nhắn'), findsOneWidget);
-    expect(tester.getSize(action), initialSize);
-    expect(tester.getTopLeft(action), initialPosition);
-    await tester.enterText(input, '');
-    await tester.pump();
-    expect(find.byTooltip('Gửi Like'), findsOneWidget);
-    await tester.tap(action);
+    final input = find.byKey(const ValueKey('composer-message-input'));
+    final emoji = find.byKey(const ValueKey('composer-emoji-action'));
+    expect(find.descendant(of: input, matching: emoji), findsOneWidget);
+    await tester.tap(emoji);
     await tester.pumpAndSettle();
-    expect(find.text('👍'), findsOneWidget);
-    await tester.enterText(input, 'Bản nháp');
-    await tester.pump();
-    await tester.tap(action);
+    expect(find.text('Emoji'), findsOneWidget);
+    expect(find.text('Tệp tin'), findsNothing);
+    await tester.tap(find.text('😀').last);
     await tester.pumpAndSettle();
-    expect(find.text('Bản nháp'), findsOneWidget);
-    expect(tester.widget<TextField>(input).controller?.text, isEmpty);
-    expect(find.byTooltip('Gửi Like'), findsOneWidget);
+    expect(tester.widget<TextField>(input).controller?.text, contains('😀'));
     expect(tester.takeException(), isNull);
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pumpAndSettle();
   });
 
   testWidgets('composer exposes PWA separate file, media and emoji actions', (
@@ -368,8 +572,20 @@ void main() {
       await tester.tap(find.text('Sovo Design Team').first);
       await tester.pumpAndSettle();
 
-      expect(tester.widget<Text>(find.byKey(const ValueKey('topic-preview-5'))).textSpan!.toPlainText(), 'Bạn: Đã sửa màu nền');
-      expect(tester.widget<Text>(find.byKey(const ValueKey('topic-preview-0'))).textSpan!.toPlainText(), 'Linh Nguyễn: Thông báo chung');
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('topic-preview-5')))
+            .textSpan!
+            .toPlainText(),
+        'Bạn: Đã sửa màu nền',
+      );
+      expect(
+        tester
+            .widget<Text>(find.byKey(const ValueKey('topic-preview-0')))
+            .textSpan!
+            .toPlainText(),
+        'Linh Nguyễn: Thông báo chung',
+      );
       expect(find.text('104'), findsOneWidget);
       expect(find.byKey(const ValueKey('mobile-channel-5')), findsOneWidget);
 

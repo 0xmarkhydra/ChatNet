@@ -227,14 +227,19 @@ void main() {
 
     expect(find.text('Linh Nguyễn'), findsWidgets);
     expect(find.textContaining('Bản dịch minh họa.'), findsOneWidget);
-    await tester.tap(find.text('Hiện bản gốc'));
+    expect(find.text('Hiện bản gốc'), findsNothing);
+    await tester.longPress(find.textContaining('Bản dịch minh họa.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem bản gốc'));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
     expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
-    await tester.tap(find.text('Hiện VI · AI'));
+    await tester.longPress(find.text('Mình vừa cập nhật bảng màu mới.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem bản dịch'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Bản dịch minh họa.'), findsOneWidget);
-    expect(find.text('Hai bạn đã là bạn bè'), findsOneWidget);
+    expect(find.text('Hai bạn đã là bạn bè'), findsNothing);
   });
 
   testWidgets('mobile chat exposes translation and shared content actions', (
@@ -250,10 +255,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('chat-translation-action')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('chat-translation-action')), findsNothing);
     expect(
       find.byWidgetPredicate((widget) {
         final key = widget.key;
@@ -262,7 +264,13 @@ void main() {
       }),
       findsWidgets,
     );
-    await tester.tap(find.byKey(const ValueKey('chat-translation-action')));
+    expect(
+      find.byKey(const ValueKey('global-interpretation-shortcut')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dịch AI'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('chat-auto-translate')), findsOneWidget);
@@ -270,8 +278,12 @@ void main() {
       find.byKey(const ValueKey('chat-translation-language')),
       findsOneWidget,
     );
+    await tester.tap(find.byKey(const ValueKey('chat-auto-translate')));
+    await tester.pumpAndSettle();
     await tester.tapAt(const Offset(16, 180));
     await tester.pumpAndSettle();
+    expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
+    expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
     await tester.pumpAndSettle();
     expect(find.text('File phương tiện'), findsOneWidget);
