@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-09.post-title';
+const uiBundleVersion = '2026-12-09.story-reply';
 
 const uiSourceMessages = <String, String>{
   'calls.ambientAuto': 'Tự động hai chiều',
@@ -126,6 +126,12 @@ const uiSourceMessages = <String, String>{
       'Phiên đăng nhập đã thay đổi. Đóng cửa sổ này.',
   'feed.createStory': 'Tạo tin',
   'feed.yourStory': 'Tin của bạn',
+  'chat.storyReplyOutgoing': 'Bạn đã trả lời tin',
+  'chat.storyReplyIncoming': 'Đã trả lời tin của bạn',
+  'chat.storyReplyLoading': 'Đang tải tin…',
+  'chat.storyReplyUnavailable': 'Tin không còn khả dụng',
+  'chat.storyReplyOpen': 'Mở tin',
+  'chat.storyReplyVideo': 'Video',
   'feed.threadPrompt': 'Có gì mới?',
   'feed.continuePost': 'Tiếp tục bài viết',
   'feed.publishShort': 'Đăng',
@@ -382,6 +388,12 @@ const demoEnglishBundle = <String, String>{
   'feed.recovery.sessionChanged': 'Your session changed. Close this window.',
   'feed.createStory': 'Create story',
   'feed.yourStory': 'Your story',
+  'chat.storyReplyOutgoing': 'You replied to a story',
+  'chat.storyReplyIncoming': 'Replied to your story',
+  'chat.storyReplyLoading': 'Loading story…',
+  'chat.storyReplyUnavailable': 'Story unavailable',
+  'chat.storyReplyOpen': 'Open story',
+  'chat.storyReplyVideo': 'Video',
   'feed.threadPrompt': 'What\'s new?',
   'feed.continuePost': 'Continue post',
   'feed.publishShort': 'Post',

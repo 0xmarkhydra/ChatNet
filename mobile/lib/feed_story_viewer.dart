@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
@@ -25,9 +26,13 @@ class FeedStoryViewer extends StatefulWidget {
     required this.onProfile,
     this.onConversation,
     this.highlightMode = false,
+    this.referenceMode = false,
+    this.validateReference,
   });
   final Api api;
   final bool highlightMode;
+  final bool referenceMode;
+  final Future<bool> Function()? validateReference;
   final List<Json> stories;
   final int initialIndex;
   final ValueChanged<int> onSeen;
@@ -44,6 +49,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   int revision = 0;
   int reactionRevision = 0;
   Timer? timer;
+  Timer? referenceTimer;
+  Timer? referenceExpiryTimer;
+  bool checkingReference = false;
   VideoPlayerController? video;
   bool muted = true;
   bool changingVolume = false;
@@ -69,7 +77,10 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   final reply = TextEditingController();
   final replyFocus = FocusNode();
   String? replyClientId;
-  final _replyDrafts = <int, ({String text, String? clientId, bool failed})>{};
+  late final _replyState = ChatLocalState.shared(widget.api);
+  Map<int, ({String text, String? clientId, bool failed})> get _replyDrafts =>
+      _replyState.storyReplyDrafts;
+  StreamSubscription<Json?>? _replyChanges;
   bool sendingReply = false;
   bool replyFailed = false;
   String? replyNotice;
@@ -151,6 +162,23 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     WidgetsBinding.instance.addObserver(this);
     replyFocus.addListener(_playback);
     _start();
+    _replyChanges = _replyState.changes.stream.listen((_) {
+      if (!mounted || !_replyState.current || sendingReply || closing) return;
+      _discardAcceptedDraft();
+    });
+    if (widget.referenceMode) {
+      referenceTimer = Timer.periodic(
+        const Duration(seconds: 30),
+        (_) => unawaited(_validateReference()),
+      );
+      final expiry = DateTime.tryParse(story['expiresAt']?.toString() ?? '');
+      referenceExpiryTimer = Timer(
+        expiry?.difference(DateTime.now()) ?? Duration.zero,
+        () {
+          if (mounted) _closeReference();
+        },
+      );
+    }
   }
 
   @override
@@ -204,6 +232,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     foreground = state == AppLifecycleState.resumed;
+    if (foreground && widget.referenceMode) unawaited(_validateReference());
     _playback();
   }
 
@@ -254,7 +283,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     }
     emoji = _reactions[id] ?? '';
     error = '';
-    final draft = _replyDrafts[id];
+    final draft = _replyState.current ? _replyDrafts[id] : null;
     reply.text = draft?.text ?? '';
     replyClientId = draft?.clientId;
     replyFailed = draft?.failed ?? false;
@@ -383,7 +412,23 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     _playback();
   }
 
+  // A reopened viewer may still hold a draft accepted by the previous route.
+  bool _discardAcceptedDraft() {
+    if (replyClientId == null || _replyDrafts[id]?.clientId == replyClientId) {
+      return false;
+    }
+    setState(() {
+      reply.clear();
+      replyClientId = null;
+      replyFailed = false;
+      replyNotice = null;
+    });
+    _playback();
+    return true;
+  }
+
   void _saveDraft() {
+    if (!_replyState.current) return;
     if (reply.text.trim().isEmpty) {
       _replyDrafts.remove(id);
     } else {
@@ -484,6 +529,35 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     }
   }
 
+  Future<void> _validateReference() async {
+    final validate = widget.validateReference;
+    if (validate == null ||
+        checkingReference ||
+        closing ||
+        !mounted ||
+        !foreground) {
+      return;
+    }
+    checkingReference = true;
+    try {
+      if (!await validate() && mounted && !closing) _closeReference();
+    } catch (_) {
+      if (mounted && !closing) _closeReference();
+    } finally {
+      checkingReference = false;
+    }
+  }
+
+  void _closeReference() {
+    if (closing || !mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    closing = true;
+    timer?.cancel();
+    _playback();
+    Navigator.of(context).removeRoute(route);
+  }
+
   void _close() {
     if (closing) return;
     closing = true;
@@ -508,7 +582,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       unawaited(_turnTo(next, delta.sign, width));
       return;
     }
-    _saveDraft();
+    if (!_discardAcceptedDraft()) _saveDraft();
     setState(() {
       index = next;
       _start();
@@ -609,7 +683,15 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
 
   Future<void> _sendReply() async {
     final message = reply.text.trim();
-    if (message.isEmpty || own || sendingReply || busy || closing) return;
+    if (message.isEmpty ||
+        own ||
+        sendingReply ||
+        busy ||
+        closing ||
+        !_replyState.current) {
+      return;
+    }
+    if (_discardAcceptedDraft()) return;
     final storyId = id;
     final author = story['author'];
     if (author is! String || author.trim().isEmpty) {
@@ -617,7 +699,20 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       return;
     }
     final createdAt = story['createdAt'];
+    final expiry = DateTime.tryParse(story['expiresAt']?.toString() ?? '');
+    final structured = const bool.fromEnvironment('STORY_REPLY_REFERENCE');
+    final text = structured
+        ? message
+        : '↪️ Trả lời Story (${displayDateTime(createdAt)})\n$message';
+    if (expiry == null ||
+        !expiry.isAfter(DateTime.now()) ||
+        utf8.encode(text).length > 4000) {
+      setState(() => replyNotice = 'Gửi thất bại. Thử lại');
+      return;
+    }
+    if (!_replyState.storyReplyInFlight.add(storyId)) return;
     final clientId = replyClientId ??= ChatLocalState.clientId();
+    _saveDraft();
     noticeTimer?.cancel();
     setState(() {
       sendingReply = true;
@@ -627,14 +722,21 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     replyFocus.unfocus();
     _playback();
     try {
-      final state = ChatLocalState.shared(widget.api);
+      final state = _replyState;
+      final roomId = await state.resolveStoryReplyRoom(author);
+      if (!mounted || closing || id != storyId || !state.current) return;
+      if (!expiry.isAfter(DateTime.now())) {
+        throw const ApiError('Story reply unavailable.');
+      }
       await state.enqueue({
         'clientId': clientId,
-        'recipient': author,
+        'roomId': roomId,
         'channelId': 0,
+        'storyReply': true,
         'body': {
-          'text': '↪️ Trả lời Story (${displayDateTime(createdAt)})\n$message',
+          'text': text,
           'clientId': clientId,
+          if (structured) 'replyToStoryId': storyId,
         },
       });
       unawaited(
@@ -646,8 +748,11 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
             )
             .catchError((Object _) {}),
       );
-      if (!mounted || id != storyId) return;
-      _replyDrafts.remove(storyId);
+      if (_replyState.current && _replyDrafts[storyId]?.clientId == clientId) {
+        _replyDrafts.remove(storyId);
+        _replyState.changes.add(null);
+      }
+      if (!mounted || id != storyId || !_replyState.current) return;
       setState(() {
         reply.clear();
         replyClientId = null;
@@ -666,6 +771,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         _saveDraft();
       }
     } finally {
+      _replyState.storyReplyInFlight.remove(storyId);
       if (mounted && id == storyId) {
         setState(() => sendingReply = false);
         _playback();
@@ -730,6 +836,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
 
   @override
   void dispose() {
+    unawaited(_replyChanges?.cancel());
     replyFocus.removeListener(_playback);
     replyFocus.dispose();
     reply.dispose();
@@ -737,6 +844,8 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     timer?.cancel();
     reactionTimer?.cancel();
     noticeTimer?.cancel();
+    referenceTimer?.cancel();
+    referenceExpiryTimer?.cancel();
     motion.dispose();
     canvasMotion.dispose();
     progress.dispose();
@@ -903,11 +1012,13 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           const SizedBox(width: 12),
           InkWell(
             key: const ValueKey('story-author-profile'),
-            onTap: () {
-              final author = story['author'].toString();
-              _close();
-              widget.onProfile(author);
-            },
+            onTap: widget.referenceMode
+                ? null
+                : () {
+                    final author = story['author'].toString();
+                    _close();
+                    widget.onProfile(author);
+                  },
             child: UserAvatar(
               name:
                   story['authorDisplayName']?.toString() ??
@@ -994,13 +1105,20 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
             },
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'share', child: Text('Chia sẻ Story')),
-              if (!widget.highlightMode && own) ...const [
-                PopupMenuItem(value: 'views', child: Text('Người đã xem')),
-                PopupMenuItem(
+              if (!widget.highlightMode && own) ...[
+                const PopupMenuItem(
+                  value: 'views',
+                  child: Text('Người đã xem'),
+                ),
+                const PopupMenuItem(
                   value: 'highlight',
                   child: Text('Thêm vào Tin nổi bật'),
                 ),
-                PopupMenuItem(value: 'delete', child: Text('Xóa story')),
+                if (!widget.referenceMode)
+                  const PopupMenuItem(
+                    value: 'delete',
+                    child: Text('Xóa story'),
+                  ),
               ] else if (!widget.highlightMode)
                 const PopupMenuItem(
                   value: 'report',

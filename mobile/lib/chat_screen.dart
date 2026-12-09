@@ -7,6 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
 import 'data/chat_local_state.dart';
+import 'features/chat/data/story_reply_reference_repository.dart';
+import 'features/chat/models/story_reply_reference.dart';
+import 'features/chat/presentation/widgets/story_reply_card.dart';
+import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
+import 'feed_story_create_sheet.dart' show storyBackgrounds;
+import 'feed_story_viewer.dart';
 import 'presentation/mobile_avatar_channel_split.dart';
 import 'presentation/mobile_channel_picker.dart';
 import 'presentation/mobile_header_search.dart';
@@ -5553,10 +5559,31 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               ? 'Thử thay đổi từ khóa hoặc bộ lọc.'
                               : 'Gửi tin nhắn đầu tiên ngay bây giờ.',
                         )
-                      : _messageTimeline(
-                          visibleMessages,
-                          activities: activities,
-                          events: searchingMessages ? const [] : activityEvents,
+                      : StoryReplyPreviewScope(
+                          ids:
+                              visibleMessages
+                                  .map(messageStoryReplyId)
+                                  .whereType<int>()
+                                  .toSet()
+                                  .toList()
+                                ..sort(),
+                          enabled:
+                              chatVisible &&
+                              room['type'] == 'direct' &&
+                              !conversationBlocked,
+                          scopeKey:
+                              '${widget.api.generation}:${room['id']}:$selectedChannelId:$historyCacheRevision',
+                          load: (ids) =>
+                              readStoryReplyReferences(widget.api, ids),
+                          onOpen: (story) =>
+                              _openStoryReference(story, room['id']),
+                          child: _messageTimeline(
+                            visibleMessages,
+                            activities: activities,
+                            events: searchingMessages
+                                ? const []
+                                : activityEvents,
+                          ),
                         ),
                 ),
               ),
@@ -5966,6 +5993,45 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
+  Future<void> _openStoryReference(Json story, Object? roomId) async {
+    if (!mounted ||
+        !chatVisible ||
+        active?['id'] != roomId ||
+        conversationBlocked) {
+      return;
+    }
+    final storyId = story['id'] as int;
+    final generation = widget.api.generation;
+    final author = story['author'] as String;
+    await showDialog<void>(
+      context: context,
+      barrierColor: Colors.black,
+      builder: (_) => FeedStoryViewer(
+        api: widget.api,
+        stories: [story],
+        initialIndex: 0,
+        referenceMode: true,
+        onSeen: (_) {},
+        onDelete: (_) {},
+        onProfile: (_) {},
+        validateReference: () async {
+          if (!mounted ||
+              widget.api.generation != generation ||
+              active?['id'] != roomId ||
+              conversationBlocked) {
+            return false;
+          }
+          final fresh = await readStoryReplyReferences(widget.api, [storyId]);
+          return mounted &&
+              widget.api.generation == generation &&
+              active?['id'] == roomId &&
+              !conversationBlocked &&
+              findStoryReplyReference(fresh, storyId, author) != null;
+        },
+      ),
+    );
+  }
+
   Widget _messageBubble(
     Json message, {
     bool joinsPrevious = false,
@@ -5979,6 +6045,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final reactions = objects(message['reactions']);
     final rawText = message['text']?.toString().trim() ?? '';
     final gif = !deleted && isGiphyMedia(rawText);
+    final storyReplyId = active?['type'] == 'direct'
+        ? messageStoryReplyId(message)
+        : null;
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
@@ -6033,6 +6102,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ),
                     ],
                   ),
+                ),
+              if (storyReplyId != null)
+                StoryReplyCard(
+                  storyId: storyReplyId,
+                  mine: mine,
+                  author: conversationBlocked
+                      ? null
+                      : (mine
+                                ? (active?['otherUsername'])
+                                : widget.api.user['username'])
+                            ?.toString(),
+                  backgrounds: storyBackgrounds,
+                  baseUrl: Uri.parse(Api.siteUrl),
                 ),
               if (message['replyToMessageId'] != null)
                 Container(
