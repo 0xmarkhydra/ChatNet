@@ -4,7 +4,11 @@ import { useEffect, type Dispatch, type SetStateAction } from "react";
 export function useGroupSettingsEscape(
   open: boolean,
   setOpen: Dispatch<SetStateAction<boolean>>,
+  setMemberViewOpen?: Dispatch<SetStateAction<boolean>>,
 ) {
+  useEffect(() => {
+    if (!open) setMemberViewOpen?.(false);
+  }, [open, setMemberViewOpen]);
   useEffect(() => {
     if (!open) return;
     const onEscape = (event: KeyboardEvent) => {

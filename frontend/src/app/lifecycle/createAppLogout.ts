@@ -14,7 +14,7 @@ export type AppLogoutDependencies = {
   setNearbyUntil: (value: number) => void
   setNearbyBusy: (value: boolean) => void
   setNearbyScanning: (value: boolean) => void
-  setChatOutbox: (value: never[]) => void
+  closeOutboxForLogout: () => void
   setConversations: (value: never[]) => void
   setHasMoreConversations: (value: boolean) => void
   setConversationLoadingMore: (value: boolean) => void
@@ -32,8 +32,7 @@ export type AppLogoutDependencies = {
   setProfileBusy: (value: null) => void
   setProfileSaving: (value: boolean) => void
   setStoryBusy: (value: boolean) => void
-  setMediaUploading: (value: null) => void
-  setMediaUploadProgress: (value: null) => void
+  resetMediaUpload: () => void
   setFriendBusyIds: (value: Set<number>) => void
   setFriendActionBusy: (value: null) => void
   setMessageDrafts: (value: Record<string, never>) => void
@@ -64,9 +63,6 @@ export type AppLogoutDependencies = {
   setPostAttachments: (value: never[]) => void
   setTranslations: (value: Record<string, never>) => void
   nearbyRequest: { current: number }
-  chatOutboxRef: { current: unknown }
-  chatOutboxSession: { current: string }
-  sendingClientIDs: { current: Set<string> }
   pendingSend: { current: unknown }
   conversationOffset: { current: number }
   conversationPagingBusy: { current: boolean }
@@ -78,7 +74,6 @@ export type AppLogoutDependencies = {
   messageSound: { current: { clearSeen(): void } | null }
   preferenceRevision: { current: number }
   sendingRef: { current: boolean }
-  mediaUploadAbort: { current: { abort(): void } | null }
   friendActionRef: { current: { clear(): void } }
   feedRevision: { current: number }
   draftBeforeEdit: { current: unknown }
@@ -103,7 +98,7 @@ export type AppLogoutDependencies = {
  * across identities. The remaining feature resets run in their original order.
  */
 export function createAppLogout(deps: AppLogoutDependencies) {
-  const { setNearbyUsers, setNearbyUntil, setNearbyBusy, setNearbyScanning, setChatOutbox, setConversations, setHasMoreConversations, setConversationLoadingMore, setActiveConversationId, setMessages, setHasMoreMessages, setMessagesLoadingMore, setOutgoingMessage, setPendingPost, setPendingComments, setLikePreviews, setReactionPreviews, setMessageSending, setGroupBusy, setProfileBusy, setProfileSaving, setStoryBusy, setMediaUploading, setMediaUploadProgress, setFriendBusyIds, setFriendActionBusy, setMessageDrafts, setFriends, setFriendRequests, setFriendMenuId, setFriendPreview, setPostText, setPostTaggedFriends, setPostFeelingId, setEditingPost, setPostEditBusy, setPosts, setProfileTimelineOpen, setProfileComposerOpen, setFeedComposerOpen, setProfileEditorOpen, setPostSubmitError, setProfilePosts, setProfileHasMore, setProfilePostsBusy, setProfilePostsError, setHasMorePosts, setPostsLoadingMore, setStories, setActiveStoryId, setCommentEditors, setPostAttachments, setTranslations, nearbyRequest, chatOutboxRef, chatOutboxSession, sendingClientIDs, pendingSend, conversationOffset, conversationPagingBusy, messagesPagingBusy, actionLocks, pendingRequests, mutationRequests, messageReceipts, messageSound, preferenceRevision, sendingRef, mediaUploadAbort, friendActionRef, feedRevision, draftBeforeEdit, profileLoadSequence, profilePagingBusy, postsPagingBusy, visitorUsername, navigate, sessionRef, endSession, setNotice, resetSavedPosts, revokedConversationIds, membershipSnapshot, membershipSyncSequence, membershipEventSequence } = deps
+  const { setNearbyUsers, setNearbyUntil, setNearbyBusy, setNearbyScanning, closeOutboxForLogout, setConversations, setHasMoreConversations, setConversationLoadingMore, setActiveConversationId, setMessages, setHasMoreMessages, setMessagesLoadingMore, setOutgoingMessage, setPendingPost, setPendingComments, setLikePreviews, setReactionPreviews, setMessageSending, setGroupBusy, setProfileBusy, setProfileSaving, setStoryBusy, resetMediaUpload, setFriendBusyIds, setFriendActionBusy, setMessageDrafts, setFriends, setFriendRequests, setFriendMenuId, setFriendPreview, setPostText, setPostTaggedFriends, setPostFeelingId, setEditingPost, setPostEditBusy, setPosts, setProfileTimelineOpen, setProfileComposerOpen, setFeedComposerOpen, setProfileEditorOpen, setPostSubmitError, setProfilePosts, setProfileHasMore, setProfilePostsBusy, setProfilePostsError, setHasMorePosts, setPostsLoadingMore, setStories, setActiveStoryId, setCommentEditors, setPostAttachments, setTranslations, nearbyRequest, pendingSend, conversationOffset, conversationPagingBusy, messagesPagingBusy, actionLocks, pendingRequests, mutationRequests, messageReceipts, messageSound, preferenceRevision, sendingRef, friendActionRef, feedRevision, draftBeforeEdit, profileLoadSequence, profilePagingBusy, postsPagingBusy, visitorUsername, navigate, sessionRef, endSession, setNotice, resetSavedPosts, revokedConversationIds, membershipSnapshot, membershipSyncSequence, membershipEventSequence } = deps
 
   // Best-effort remote unsubscription must never block local logout.
   function unsubscribeRemotePresence(currentToken?: string) {
@@ -131,10 +126,7 @@ export function createAppLogout(deps: AppLogoutDependencies) {
 
   // Never end a session while its optimistic outbox still appears sendable.
   function clearOutgoingBeforeSessionEnd() {
-    chatOutboxRef.current = []
-    setChatOutbox([])
-    chatOutboxSession.current = ''
-    sendingClientIDs.current = new Set<string>()
+    closeOutboxForLogout()
     pendingSend.current = null
   }
 
@@ -170,10 +162,7 @@ export function createAppLogout(deps: AppLogoutDependencies) {
     setProfileBusy(null)
     setProfileSaving(false)
     setStoryBusy(false)
-    mediaUploadAbort.current?.abort()
-    mediaUploadAbort.current = null
-    setMediaUploading(null)
-    setMediaUploadProgress(null)
+    resetMediaUpload()
     friendActionRef.current.clear()
     setFriendBusyIds(new Set())
     setFriendActionBusy(null)

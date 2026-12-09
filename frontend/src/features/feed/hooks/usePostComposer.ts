@@ -44,7 +44,6 @@ export type UsePostComposerDeps = {
   setFeedComposerOpen: Dispatch<SetStateAction<boolean>>;
   setPendingPost: Dispatch<SetStateAction<Post | null>>;
   setPosts: Dispatch<SetStateAction<Post[]>>;
-  setPostSubmitError: Dispatch<SetStateAction<string>>;
   setProfileComposerOpen: Dispatch<SetStateAction<boolean>>;
   setProfilePosts: Dispatch<SetStateAction<Post[]>>;
   syncFeedPost: (updated: Post) => void;
@@ -66,7 +65,6 @@ export function usePostComposer({
   setFeedComposerOpen,
   setPendingPost,
   setPosts,
-  setPostSubmitError,
   setProfileComposerOpen,
   setProfilePosts,
   syncFeedPost,
@@ -81,6 +79,7 @@ export function usePostComposer({
   const engine = useMemo(() => createSessionMutationEngine(), []);
   const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === visit.sessionId;
   const [postText, setPostText] = useState("");
+  const [postSubmitError, setPostSubmitError] = useState("");
   const [postTopic, setPostTopic] = useState<string[] | null>(null);
   const [postTaggedFriends, setPostTaggedFriends] = useState<TaggedFriend[]>([]);
   const [postFeelingId, setPostFeelingId] = useState("");
@@ -289,6 +288,8 @@ export function usePostComposer({
     postFeelingId,
     postTaggedFriends,
     postText,
+    postSubmitError,
+    setPostSubmitError,
     postVisibility,
     postTopic,
     setPostTopic,

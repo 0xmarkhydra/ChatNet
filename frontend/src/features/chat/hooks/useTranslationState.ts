@@ -1,14 +1,17 @@
 import { useState, useRef, useEffect } from "react";
+import { useLatest } from "../../../shared/hooks/useLatest";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
 import { type ConversationTranslationSettingsMap, readConversationTranslationSettings } from "../lib/conversationTranslationSettings";
 import { type Session } from "../../../shared/types/session";
 
 export type UseTranslationStateDeps = {
   session: Session | null;
+  activeConversationId?: number | null;
 };
 
 export function useTranslationState({
   session,
+  activeConversationId = null,
 }: UseTranslationStateDeps) {
   const [translations, setTranslations] = useState<Record<number, string>>({});
   const [targetLanguage, setTargetLanguage] = useState("en");
@@ -39,7 +42,6 @@ export function useTranslationState({
       document.removeEventListener("keydown", onEscape);
     };
   }, [translationMenuOpen]);
-  const translationLanguageRef = useRef(targetLanguage);
   useEffect(() => {
     translationAttempted.current.clear();
   }, [translationScope]);
@@ -54,7 +56,16 @@ export function useTranslationState({
     setConversationTranslationOverrides(userId ? readConversationTranslationSettings(userId) : {});
   }
 
+  const activeChatTranslationSettings = activeConversationId === null
+    ? undefined : conversationTranslationOverrides[activeConversationId];
+  const effectiveAutoTranslate = activeChatTranslationSettings?.enabled ?? autoTranslate;
+  const effectiveTargetLanguage = activeChatTranslationSettings?.targetLanguage ?? targetLanguage;
+  const translationLanguageRef = useLatest(effectiveTargetLanguage);
+
   return {
+    activeChatTranslationSettings,
+    effectiveAutoTranslate,
+    effectiveTargetLanguage,
     autoTranslate,
     conversationTranslationOverrides,
     manuallyTranslated,
