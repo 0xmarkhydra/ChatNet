@@ -71,7 +71,8 @@ void main() {
       expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
       expect(
         tester.getSize(find.byKey(const ValueKey('header-search-open'))),
-        const Size(42, 42),
+        tab == 'profile' ? const Size(48, 48) : const Size(42, 42),
+        reason: 'search target on $tab',
       );
       await tester.tap(find.byKey(const ValueKey('header-search-open')));
       await tester.pumpAndSettle();
@@ -156,15 +157,39 @@ void main() {
     expect(find.text('Bạn bè'), findsWidgets);
     expect(find.text('Nhóm chat'), findsWidgets);
     expect(find.text('Lời mời'), findsWidgets);
-    expect(find.byKey(const ValueKey('friends-local-search')), findsOneWidget);
+    // Contacts uses the shared header search rather than a duplicate input.
+    expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('shell-global-search'));
+    expect(search, findsOneWidget);
+    await tester.enterText(search, 'không có ai');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-row-2')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('feed-composer-open')));
     await tester.pumpAndSettle();
-    expect(find.text('Gắn thẻ'), findsOneWidget);
-    expect(find.text('Vị trí'), findsOneWidget);
+    // The composer renders these actions as icon buttons with tooltips.
+    final tag = find.byTooltip('Gắn thẻ');
+    final location = find.byTooltip('Vị trí');
+    expect(tag.hitTestable(), findsOneWidget);
+    expect(location.hitTestable(), findsOneWidget);
+    await tester.tap(tag);
+    await tester.pumpAndSettle();
+    expect(find.text('Gắn thẻ bạn bè'), findsOneWidget);
+    await tester.tap(find.text('Xong'));
+    await tester.pumpAndSettle();
+    await tester.tap(location);
+    await tester.pumpAndSettle();
+    expect(find.text('Gắn thẻ vị trí'), findsOneWidget);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Đóng').last);
     await tester.pumpAndSettle();
 
@@ -178,9 +203,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('explore-tab-recent')));
     await tester.pumpAndSettle();
-    expect(find.text('Tên hoặc @username'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('explore-nearby-scanner')),
+      findsOneWidget,
+    );
     expect(find.text('5 km'), findsOneWidget);
-    expect(find.text('Bật và tìm người'), findsOneWidget);
+    expect(find.text('Bật và tìm người').hitTestable(), findsOneWidget);
+    // Nearby filtering also uses the common header rather than a local field.
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shell-global-search')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('open chat survives mobile to tablet resize', (tester) async {
