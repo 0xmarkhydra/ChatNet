@@ -17,6 +17,7 @@ import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/app_outline_button.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
+import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'public_post_location.dart';
@@ -91,7 +92,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool loading = true;
   bool posting = false;
   bool uploading = false;
-  int? busyPost;
+  final _pendingReactions = <int>{};
   String error = '';
   Timer? _searchDebounce;
   int _searchRevision = 0;
@@ -741,29 +742,75 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
   }
 
-  Future<void> _like(Json post, {String emoji = '👍'}) async {
-    final id = (post['id'] as num).toInt();
-    if (busyPost != null) return;
-    setState(() => busyPost = id);
+  Json _latestReactionPost(Json fallback) {
+    for (final list in [posts, communityPosts, _searchResults, savedPosts]) {
+      for (final item in list) {
+        if (item['id'] == fallback['id']) return item;
+      }
+    }
+    return fallback;
+  }
+
+  Future<void> _like(
+    Json post, {
+    String emoji = '👍',
+    ValueChanged<Json>? onPatch,
+  }) async {
+    if (!mounted || post['repostKind'] == 'quick') return;
+    final current = _latestReactionPost(post);
+    final id = (current['id'] as num).toInt();
+    if (_pendingReactions.contains(id)) return;
+    final previous = postReactionFields(current);
+    final optimistic = optimisticPostReaction(current, emoji);
+    final api = widget.api;
+    final epoch = api.generation;
+    bool isCurrent() =>
+        mounted && identical(widget.api, api) && api.generation == epoch;
+    void apply(Json fields) {
+      if (!isCurrent()) return;
+      _applyUpdatedPost({..._latestReactionPost(current), ...fields});
+      onPatch?.call(fields);
+    }
+
+    setState(() => _pendingReactions.add(id));
+    apply(optimistic);
     try {
       final updated = object(
-        await widget.api.request(
+        await api.request(
           'POST',
           '/api/posts/$id/${emoji == '👍' ? 'like' : 'reactions'}',
           emoji == '👍' ? null : {'emoji': emoji},
         ),
       );
-      if (!mounted) return;
-      if (updated['id'] != post['id'] ||
+      if (!isCurrent()) return;
+      if (updated['id'] != id ||
           updated['liked'] is! bool ||
           updated['likes'] is! num) {
         throw const ApiError('Không cập nhật được cảm xúc.');
       }
-      _applyUpdatedPost({...post, ...updated});
-    } catch (value) {
-      _show(value.toString());
+      apply(postReactionFields(updated));
+    } catch (error) {
+      if (!isCurrent()) return;
+      final latest = _latestReactionPost({...current, ...optimistic});
+      if (matchesPostReaction(latest, optimistic)) {
+        apply(previous);
+      } else {
+        onPatch?.call(postReactionFields(latest));
+      }
+      // Read back the canonical state; never replay a non-idempotent toggle.
+      try {
+        final fresh = object(await api.request('GET', '/api/posts/$id'));
+        if (fresh['id'] == id &&
+            fresh['liked'] is bool &&
+            fresh['likes'] is num) {
+          apply(postReactionFields(fresh));
+        }
+      } catch (_) {
+        // Offline: keep the rollback until the next successful feed refresh.
+      }
+      if (isCurrent()) _show(error.toString());
     } finally {
-      if (mounted) setState(() => busyPost = null);
+      if (isCurrent()) setState(() => _pendingReactions.remove(id));
     }
   }
 
@@ -824,6 +871,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         api: widget.api,
         initialPost: post,
         onUpdate: _applyUpdatedPost,
+        onReaction: (emoji, onPatch) =>
+            _like(_latestReactionPost(post), emoji: emoji, onPatch: onPatch),
         onShare: _sharePost,
         onPostAction: (detail, action) => action == 'options'
             ? _showPostOptions(detail)
@@ -2603,7 +2652,31 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 ],
                 if (media.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  FeedPostMedia(items: media),
+                  FeedPostMedia(
+                    items: media,
+                    post: post,
+                    onLike:
+                        _pendingReactions.contains((post['id'] as num).toInt())
+                        ? null
+                        : () {
+                            final current = _latestReactionPost(post);
+                            return _like(
+                              current,
+                              emoji: togglePostReactionEmoji(current),
+                            );
+                          },
+                    onAction: (action) async {
+                      final current = _latestReactionPost(post);
+                      switch (action) {
+                        case 'comment':
+                          await _openPostDetail(current);
+                        case 'repost':
+                          await _sharePost(current);
+                        case 'share':
+                          await _postAction(current, 'share');
+                      }
+                    },
+                  ),
                 ],
                 if (original != null) ...[
                   const SizedBox(height: 10),
@@ -2661,7 +2734,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   children: [
                     if (post['repostKind'] != 'quick') ...[
                       GestureDetector(
-                        onLongPress: busyPost != null
+                        onLongPress:
+                            _pendingReactions.contains(
+                              (post['id'] as num).toInt(),
+                            )
                             ? null
                             : () async {
                                 final emoji =
@@ -2707,7 +2783,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ),
                           child: TextButton.icon(
                             key: ValueKey('feed-post-like-${post['id']}'),
-                            onPressed: busyPost != null
+                            onPressed:
+                                _pendingReactions.contains(
+                                  (post['id'] as num).toInt(),
+                                )
                                 ? null
                                 : () => _like(
                                     post,

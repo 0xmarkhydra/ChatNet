@@ -5,13 +5,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'state/app_providers.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
+import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
-import 'presentation/chat_rich_media.dart' show showStickerPicker, createStickerPng;
+import 'presentation/chat_rich_media.dart'
+    show showStickerPicker, createStickerPng;
 
 import 'api.dart';
 import 'data/feed_create_queue.dart';
@@ -59,6 +61,7 @@ class FeedPostDetail extends ConsumerStatefulWidget {
     required this.api,
     required this.initialPost,
     required this.onUpdate,
+    this.onReaction,
     required this.onShare,
     required this.onPostAction,
     required this.onCommentAction,
@@ -67,6 +70,8 @@ class FeedPostDetail extends ConsumerStatefulWidget {
   final Api api;
   final Json initialPost;
   final ValueChanged<Json> onUpdate;
+  final Future<void> Function(String emoji, ValueChanged<Json> onPatch)?
+  onReaction;
   final Future<void> Function(Json post) onShare;
   final Future<void> Function(Json post, String action) onPostAction;
   final Future<Json?> Function(Json post, Json comment, String action)
@@ -104,17 +109,21 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   bool _pendingReadError = false;
   Timer? _commentRecoveryClock;
   bool get _durableComments => _draftApi.supportsFeedDraftRecovery;
-  bool get _draftCurrent => mounted &&
+  bool get _draftCurrent =>
+      mounted &&
       identical(widget.api, _draftApi) &&
       _draftApi.generation == _draftEpoch &&
       _draftApi.chatStateStorageKey == _draftScope;
   String get _commentPath => '/api/posts/$postId/comments';
-  bool get _draftBlocked => !_draftCurrent || (_durableComments &&
-      (_pendingLoading || _pendingReadError || _pendingComment != null));
+  bool get _draftBlocked =>
+      !_draftCurrent ||
+      (_durableComments &&
+          (_pendingLoading || _pendingReadError || _pendingComment != null));
 
   bool uploadingCommentMedia = false;
   final _commentAttachments = <int?, List<Json>>{};
-  List<Json> get _attachments => _commentAttachments[_focusedCommentId] ?? const [];
+  List<Json> get _attachments =>
+      _commentAttachments[_focusedCommentId] ?? const [];
   bool liking = false;
   bool saving = false;
   final _pendingCommentLikes = <int, bool>{};
@@ -163,26 +172,55 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   }
 
   Future<void> _like({String emoji = '👍'}) async {
-    if (liking) return;
+    if (!mounted || liking || post['repostKind'] == 'quick') return;
+    final parentReaction = widget.onReaction;
+    if (parentReaction != null) {
+      setState(() => liking = true);
+      try {
+        await parentReaction(emoji, (fields) {
+          if (mounted) setState(() => post = {...post, ...fields});
+        });
+      } finally {
+        if (mounted) setState(() => liking = false);
+      }
+      return;
+    }
+    final id = postId;
+    final api = widget.api;
+    final epoch = api.generation;
+    final previous = postReactionFields(post);
+    final optimistic = optimisticPostReaction(post, emoji);
     setState(() => liking = true);
+    _update({...post, ...optimistic});
     try {
       final updated = object(
-        await widget.api.request(
+        await api.request(
           'POST',
-          '/api/posts/$postId/${emoji == '👍' ? 'like' : 'reactions'}',
+          '/api/posts/$id/${emoji == '👍' ? 'like' : 'reactions'}',
           emoji == '👍' ? null : {'emoji': emoji},
         ),
       );
-      if (updated['id'] != post['id'] ||
+      if (!mounted || !identical(widget.api, api) || api.generation != epoch) {
+        return;
+      }
+      if (updated['id'] != id ||
           updated['liked'] is! bool ||
           updated['likes'] is! num) {
         throw const ApiError('Không cập nhật được cảm xúc.');
       }
-      _update({...post, ...updated});
+      _update({...post, ...postReactionFields(updated)});
     } catch (error) {
+      if (!mounted || !identical(widget.api, api) || api.generation != epoch) {
+        return;
+      }
+      if (matchesPostReaction(post, optimistic)) {
+        _update({...post, ...previous});
+      }
       _show('Không cập nhật được cảm xúc: $error');
     } finally {
-      if (mounted) setState(() => liking = false);
+      if (mounted && identical(widget.api, api) && api.generation == epoch) {
+        setState(() => liking = false);
+      }
     }
   }
 
@@ -280,11 +318,16 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final emoji = await showStickerPicker(context);
     if (!_draftCurrent || emoji == null || submitting || _draftBlocked) return;
     final value = commentController.value;
-    final start = value.selection.isValid ? value.selection.start : value.text.length;
+    final start = value.selection.isValid
+        ? value.selection.start
+        : value.text.length;
     final end = value.selection.isValid ? value.selection.end : start;
     final text = value.text.replaceRange(start, end, emoji);
     if (text.length > 1000) return;
-    commentController.value = TextEditingValue(text: text, selection: TextSelection.collapsed(offset: start + emoji.length));
+    commentController.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: start + emoji.length),
+    );
     commentFocus.requestFocus();
   }
 
@@ -300,7 +343,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         final emoji = await showStickerPicker(context);
         if (!mounted || emoji == null) return;
         final bytes = await createStickerPng(emoji);
-        additions.add(await widget.api.upload('feed', 'sticker.png', 'image/png', bytes));
+        additions.add(
+          await widget.api.upload('feed', 'sticker.png', 'image/png', bytes),
+        );
       } else {
         final files = await FilePicker.pickFiles(type: FileType.image);
         if (!mounted || files.isEmpty) return;
@@ -314,8 +359,12 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             throw StateError('Mỗi ảnh không quá 20 MB.');
           }
           final mime = lookupMimeType(file.name, headerBytes: bytes);
-          if (mime == null || !mime.startsWith('image/')) throw StateError('Chỉ hỗ trợ ảnh');
-          additions.add(await widget.api.upload('feed', file.name, mime, bytes));
+          if (mime == null || !mime.startsWith('image/')) {
+            throw StateError('Chỉ hỗ trợ ảnh');
+          }
+          additions.add(
+            await widget.api.upload('feed', file.name, mime, bytes),
+          );
         }
       }
       if (!_draftCurrent) return;
@@ -336,11 +385,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       if (!_draftCurrent || _commentPath != path) return;
       final pending = rows.where((row) => row.path == path).firstOrNull;
       _commentRecoveryClock?.cancel();
-      _commentRecoveryClock = pending == null ? null : Timer.periodic(
-        const Duration(seconds: 5), (_) {
-          if (mounted) setState(() {});
-        },
-      );
+      _commentRecoveryClock = pending == null
+          ? null
+          : Timer.periodic(const Duration(seconds: 5), (_) {
+              if (mounted) setState(() {});
+            });
       setState(() {
         _pendingComment = pending;
         _pendingReadError = false;
@@ -369,7 +418,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     _update({
       ...post,
       'comments': updated['comments'],
-      if (updated.containsKey('commentCount')) 'commentCount': updated['commentCount'],
+      if (updated.containsKey('commentCount'))
+        'commentCount': updated['commentCount'],
     });
     // Only the editor owning this exact submitted key may clear its draft.
     // A reopened editor or another reply draft is never cleared by content.
@@ -390,12 +440,18 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
 
   Future<void> _recoverComment({bool discard = false}) async {
     final row = _pendingComment;
-    if (!_draftCurrent || !_durableComments || submitting || uploadingCommentMedia ||
-        _pendingLoading || _pendingReadError || row == null) {
+    if (!_draftCurrent ||
+        !_durableComments ||
+        submitting ||
+        uploadingCommentMedia ||
+        _pendingLoading ||
+        _pendingReadError ||
+        row == null) {
       return;
     }
     final policy = FeedRecoveryPolicy.forIntent(
-      row, now: DateTime.now().millisecondsSinceEpoch,
+      row,
+      now: DateTime.now().millisecondsSinceEpoch,
       reconciliationAvailable: _draftApi.feedCreateReplay,
     );
     if (discard ? !policy.canDiscard : !policy.canRetry) return;
@@ -408,8 +464,14 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             title: Text(tr(context, 'feed.recovery.discard')),
             content: Text(tr(context, 'feed.recovery.commentDiscardConfirm')),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(context, false), child: Text(tr(context, 'common.close'))),
-              TextButton(onPressed: () => Navigator.pop(context, true), child: Text(tr(context, 'feed.recovery.discard'))),
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(tr(context, 'common.close')),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(tr(context, 'feed.recovery.discard')),
+              ),
             ],
           ),
         );
@@ -437,32 +499,45 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   }
 
   Widget _commentRecoveryNotice() {
-    if (!_draftCurrent) return Text(tr(context, 'feed.recovery.sessionChanged'));
+    if (!_draftCurrent) {
+      return Text(tr(context, 'feed.recovery.sessionChanged'));
+    }
     if (_pendingLoading) return const LinearProgressIndicator();
     final row = _pendingComment;
     if (row == null && !_pendingReadError) return const SizedBox.shrink();
-    final policy = row == null ? null : FeedRecoveryPolicy.forIntent(
-      row, now: DateTime.now().millisecondsSinceEpoch,
-      reconciliationAvailable: _draftApi.feedCreateReplay,
-    );
+    final policy = row == null
+        ? null
+        : FeedRecoveryPolicy.forIntent(
+            row,
+            now: DateTime.now().millisecondsSinceEpoch,
+            reconciliationAvailable: _draftApi.feedCreateReplay,
+          );
     final enabled = !submitting && !uploadingCommentMedia && !_pendingReadError;
     final original = row == null ? null : jsonDecode(row.body);
     final preview = original is Map && original['content'] is String
-        ? (original['content'] as String).trim() : '';
+        ? (original['content'] as String).trim()
+        : '';
     return Padding(
       padding: const EdgeInsets.only(bottom: SocoTokens.space2),
       child: Column(
         key: const ValueKey('comment-draft-recovery'),
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(tr(context, _pendingReadError
-              ? 'feed.recovery.storageUnavailable'
-              : 'feed.recovery.${policy!.status.name}')),
+          Text(
+            tr(
+              context,
+              _pendingReadError
+                  ? 'feed.recovery.storageUnavailable'
+                  : 'feed.recovery.${policy!.status.name}',
+            ),
+          ),
           if (row != null && !_pendingReadError) ...[
             if (preview.isNotEmpty)
               Text(preview, maxLines: 2, overflow: TextOverflow.ellipsis),
-            Text(tr(context, 'feed.recovery.commentPendingHint'),
-                style: Theme.of(context).textTheme.bodySmall),
+            Text(
+              tr(context, 'feed.recovery.commentPendingHint'),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
           ],
           Wrap(
             spacing: SocoTokens.space2,
@@ -470,18 +545,31 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
               if (policy?.canRetry == true)
                 TextButton(
                   key: const ValueKey('comment-draft-retry'),
-                  onPressed: enabled ? () => unawaited(_recoverComment()) : null,
-                  child: Text(tr(context, row!.confirmedId == null ? 'common.retry' : 'feed.recovery.sync')),
+                  onPressed: enabled
+                      ? () => unawaited(_recoverComment())
+                      : null,
+                  child: Text(
+                    tr(
+                      context,
+                      row!.confirmedId == null
+                          ? 'common.retry'
+                          : 'feed.recovery.sync',
+                    ),
+                  ),
                 ),
               if (policy?.canDiscard == true)
                 TextButton(
                   key: const ValueKey('comment-draft-discard'),
-                  onPressed: enabled ? () => unawaited(_recoverComment(discard: true)) : null,
+                  onPressed: enabled
+                      ? () => unawaited(_recoverComment(discard: true))
+                      : null,
                   child: Text(tr(context, 'feed.recovery.discard')),
                 ),
               TextButton(
                 key: const ValueKey('comment-draft-refresh'),
-                onPressed: !submitting ? () => unawaited(_readPendingComment()) : null,
+                onPressed: !submitting
+                    ? () => unawaited(_readPendingComment())
+                    : null,
                 child: Text(tr(context, 'feed.recovery.refresh')),
               ),
             ],
@@ -496,7 +584,14 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final id = _focusedCommentId;
     final reply = replyingTo;
     final attachments = _attachments;
-    if (!_draftCurrent || submitting || uploadingCommentMedia || _draftBlocked || (text.isEmpty && attachments.isEmpty) || (id != null && reply == null)) return;
+    if (!_draftCurrent ||
+        submitting ||
+        uploadingCommentMedia ||
+        _draftBlocked ||
+        (text.isEmpty && attachments.isEmpty) ||
+        (id != null && reply == null)) {
+      return;
+    }
     final payload = <String, dynamic>{
       'content': text,
       if (attachments.isNotEmpty) 'attachments': attachments,
@@ -505,7 +600,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     setState(() => submitting = true);
     try {
       if (_durableComments) {
-        if (!_draftCurrent) throw const FeedQueueError('Comment editor session changed');
+        if (!_draftCurrent) {
+          throw const FeedQueueError('Comment editor session changed');
+        }
         final draft = _draftApi.newFeedDraft(_commentPath, payload);
         _boundDraftKey = draft.key;
         _boundParent = id;
@@ -525,9 +622,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       _update(updated);
     } catch (error) {
       if (mounted && _draftCurrent) {
-        _show(_durableComments
-            ? tr(context, 'feed.recovery.actionFailed')
-            : 'Không thể gửi bình luận: $error');
+        _show(
+          _durableComments
+              ? tr(context, 'feed.recovery.actionFailed')
+              : 'Không thể gửi bình luận: $error',
+        );
       }
     } finally {
       if (_draftCurrent) {
@@ -1031,7 +1130,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                   children: [
                     FeedPostAuthorLine(
                       name: display,
-                      time: _relative(post['createdAt']).replaceFirst(' trước', ''),
+                      time: _relative(
+                        post['createdAt'],
+                      ).replaceFirst(' trước', ''),
                       visibility: post['visibility']?.toString(),
                       onAuthorTap: () => _visit(author),
                       authorKey: const ValueKey('post-detail-author'),
@@ -1066,7 +1167,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     api: widget.api,
                     cache: _translations,
                     target:
-                        ref.watch(preferencesProvider).value?.targetLanguage ?? '',
+                        ref.watch(preferencesProvider).value?.targetLanguage ??
+                        '',
                     colored: false,
                     onOpen: () {},
                     maxLines: null,
@@ -1076,7 +1178,26 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                 ],
                 if (objects(post['attachments']).isNotEmpty) ...[
                   const SizedBox(height: 12),
-                  FeedPostMedia(items: objects(post['attachments'])),
+                  FeedPostMedia(
+                    items: objects(post['attachments']),
+                    post: post,
+                    onLike: liking
+                        ? null
+                        : () => _like(emoji: togglePostReactionEmoji(post)),
+                    onAction: (action) async {
+                      if (!mounted) return;
+                      switch (action) {
+                        case 'comment':
+                          if (submitting) return;
+                          _returnToPost();
+                          commentFocus.requestFocus();
+                        case 'repost':
+                          await widget.onShare(post);
+                        case 'share':
+                          await widget.onPostAction(post, 'share');
+                      }
+                    },
+                  ),
                 ],
                 if (post['originalPost'] is Map) ...[
                   const SizedBox(height: 12),
@@ -1095,13 +1216,16 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         Text(
                           (post['originalPost'] as Map)['authorDisplayName']
                                   ?.toString() ??
-                              (post['originalPost'] as Map)['author']?.toString() ??
+                              (post['originalPost'] as Map)['author']
+                                  ?.toString() ??
                               '',
                           style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          (post['originalPost'] as Map)['content']?.toString() ?? '',
+                          (post['originalPost'] as Map)['content']
+                                  ?.toString() ??
+                              '',
                           maxLines: 8,
                           overflow: TextOverflow.ellipsis,
                         ),
@@ -1224,9 +1348,13 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     if (post['repostKind'] == 'quick') {
       return Align(
         alignment: Alignment.centerLeft,
-        child: action('post-detail-share', tr(context, 'feed.repost'),
-          LucideIcons.repeat2, (post['repostCount'] as num?)?.toInt() ?? 0,
-          () => widget.onShare(post)),
+        child: action(
+          'post-detail-share',
+          tr(context, 'feed.repost'),
+          LucideIcons.repeat2,
+          (post['repostCount'] as num?)?.toInt() ?? 0,
+          () => widget.onShare(post),
+        ),
       );
     }
     return Container(
@@ -1243,7 +1371,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             liking
                 ? null
                 : () => _like(
-                    emoji: reaction.isNotEmpty ? reaction : (liked ? '👍' : '❤️'),
+                    emoji: reaction.isNotEmpty
+                        ? reaction
+                        : (liked ? '👍' : '❤️'),
                   ),
             color: liked ? SocoTokens.reactionLike : socoMuted,
             longPress: liking ? null : _chooseReaction,
@@ -1312,14 +1442,16 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       });
     }
 
-    final direct = ordered(focused['id'])
-        .where((comment) => !seen.contains(comment['id']))
-        .toList();
+    final direct = ordered(
+      focused['id'],
+    ).where((comment) => !seen.contains(comment['id'])).toList();
     final hasReplies = direct.isNotEmpty;
     final initialLiked = focused['liked'] == true;
     final liked = _pendingCommentLikes[focused['id']] ?? initialLiked;
-    final commentLikes = ((focused['likes'] as num?)?.toInt() ?? 0) +
-        (liked ? 1 : 0) - (initialLiked ? 1 : 0);
+    final commentLikes =
+        ((focused['likes'] as num?)?.toInt() ?? 0) +
+        (liked ? 1 : 0) -
+        (initialLiked ? 1 : 0);
     List<Json> branch(Json root) {
       final visited = <Object?>{...seen, root['id']};
       final result = <Json>[root];
@@ -1348,31 +1480,40 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
           const Divider(height: 1),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: SocoTokens.space4),
-            child: Row(
+            child: OverflowBar(
+              alignment: hasReplies
+                  ? MainAxisAlignment.spaceBetween
+                  : MainAxisAlignment.end,
+              overflowAlignment: OverflowBarAlignment.end,
               children: [
-                if (hasReplies) ...[
-                  const AppIcon(LucideIcons.arrowDownUp),
-                  const SizedBox(width: 6),
-                  DropdownButton<bool>(
-                    key: const ValueKey('comment-detail-sort'),
-                    value: newestFirst,
-                    underline: const SizedBox.shrink(),
-                    items: [
-                      DropdownMenuItem(
-                        value: true,
-                        child: Text(tr(context, 'feed.newest')),
-                      ),
-                      DropdownMenuItem(
-                        value: false,
-                        child: Text(tr(context, 'feed.oldest')),
+                if (hasReplies)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const AppIcon(LucideIcons.arrowDownUp),
+                      const SizedBox(width: 6),
+                      DropdownButton<bool>(
+                        key: const ValueKey('comment-detail-sort'),
+                        value: newestFirst,
+                        underline: const SizedBox.shrink(),
+                        items: [
+                          DropdownMenuItem(
+                            value: true,
+                            child: Text(tr(context, 'feed.newest')),
+                          ),
+                          DropdownMenuItem(
+                            value: false,
+                            child: Text(tr(context, 'feed.oldest')),
+                          ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) {
+                            setState(() => newestFirst = value);
+                          }
+                        },
                       ),
                     ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => newestFirst = value);
-                    },
                   ),
-                ],
-                const Spacer(),
                 if (commentLikes > 0)
                   TextButton(
                     key: const ValueKey('comment-detail-reactions'),
@@ -1408,14 +1549,19 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             ),
           ),
           if (hasReplies) const Divider(height: 1),
-          for (final root in direct)
-            _commentGroup(branch(root), byId),
+          for (final root in direct) _commentGroup(branch(root), byId),
         ],
       ],
     );
   }
 
-  Widget _composerTool(IconData icon, String label, VoidCallback? onTap, {Key? key, bool send = false}) {
+  Widget _composerTool(
+    IconData icon,
+    String label,
+    VoidCallback? onTap, {
+    Key? key,
+    bool send = false,
+  }) {
     return IconButton(
       key: key,
       tooltip: label,
@@ -1423,7 +1569,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       style: IconButton.styleFrom(
         backgroundColor: Colors.transparent,
         foregroundColor: send ? socoBlue : socoMuted,
-        disabledForegroundColor: (send ? socoBlue : socoMuted).withValues(alpha: .4),
+        disabledForegroundColor: (send ? socoBlue : socoMuted).withValues(
+          alpha: .4,
+        ),
         minimumSize: const Size(32, 36),
         padding: EdgeInsets.zero,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -1461,7 +1609,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             width: double.infinity,
             child: Wrap(
-              alignment: WrapAlignment.spaceBetween,
+              alignment: hasComments
+                  ? WrapAlignment.spaceBetween
+                  : WrapAlignment.end,
               crossAxisAlignment: WrapCrossAlignment.center,
               spacing: 8,
               children: [
@@ -1532,8 +1682,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        for (final thread in threads)
-          _commentGroup(thread, byId),
+        for (final thread in threads) _commentGroup(thread, byId),
       ],
     );
   }
@@ -1544,7 +1693,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final isCommentDetail = _focusedCommentId != null;
     final reply = replyingTo;
     final mention = _replyMention(reply);
-    final canCompose = !submitting && !_draftBlocked && (!isCommentDetail || reply != null);
+    final canCompose =
+        !submitting && !_draftBlocked && (!isCommentDetail || reply != null);
     return Dialog.fullscreen(
       backgroundColor: surface,
       child: SafeArea(
@@ -1576,7 +1726,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                   Text(
                     tr(
                       context,
-                      isCommentDetail ? 'feed.comment' : 'feed.threadTitle',
+                      isCommentDetail ? 'feed.comment' : 'feed.postTitle',
                     ),
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontSize: SocoTokens.section,
@@ -1629,113 +1779,161 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                 ],
               ),
             ),
-            if (post['repostKind'] != 'quick') Container(
-              decoration: BoxDecoration(
-                color: surface,
-                border: Border(
-                  top: BorderSide(color: Theme.of(context).dividerColor),
+            if (post['repostKind'] != 'quick')
+              Container(
+                decoration: BoxDecoration(
+                  color: surface,
+                  border: Border(
+                    top: BorderSide(color: Theme.of(context).dividerColor),
+                  ),
                 ),
-              ),
-              padding: EdgeInsets.fromLTRB(
-                12,
-                8,
-                12,
-                MediaQuery.viewInsetsOf(context).bottom > 0 ? 7 : 13,
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_durableComments) _commentRecoveryNotice(),
-                  if (_attachments.isNotEmpty)
-                    SizedBox(
-                      height: 76,
-                      child: ListView.separated(
-                        scrollDirection: Axis.horizontal,
-                        itemCount: _attachments.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
-                        itemBuilder: (_, index) => Stack(
-                          children: [
-                            SizedBox(width: 72, height: 68, child: FeedPostMedia(items: [_attachments[index]])),
-                            Positioned(
-                              right: 0,
-                              top: 0,
-                              child: IconButton(
-                                tooltip: 'Xóa ảnh',
-                                onPressed: !canCompose || uploadingCommentMedia ? null : () => setState(() {
-                                  _commentAttachments[_focusedCommentId] = [..._attachments]..removeAt(index);
-                                }),
-                                icon: const AppIcon(LucideIcons.x, size: 16),
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  8,
+                  12,
+                  MediaQuery.viewInsetsOf(context).bottom > 0 ? 7 : 13,
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (_durableComments) _commentRecoveryNotice(),
+                    if (_attachments.isNotEmpty)
+                      SizedBox(
+                        height: 76,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          itemCount: _attachments.length,
+                          separatorBuilder: (_, _) => const SizedBox(width: 8),
+                          itemBuilder: (_, index) => Stack(
+                            children: [
+                              SizedBox(
+                                width: 72,
+                                height: 68,
+                                child: FeedPostMedia(
+                                  items: [_attachments[index]],
+                                ),
                               ),
-                            ),
-                          ],
+                              Positioned(
+                                right: 0,
+                                top: 0,
+                                child: IconButton(
+                                  tooltip: 'Xóa ảnh',
+                                  onPressed:
+                                      !canCompose || uploadingCommentMedia
+                                      ? null
+                                      : () => setState(() {
+                                          _commentAttachments[_focusedCommentId] =
+                                              [..._attachments]
+                                                ..removeAt(index);
+                                        }),
+                                  icon: const AppIcon(LucideIcons.x, size: 16),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
-                    ),
-                  if (uploadingCommentMedia) const LinearProgressIndicator(),
-                  Container(
-                    key: const ValueKey('post-detail-composer-pill'),
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).brightness == Brightness.dark
-                          ? Theme.of(context).colorScheme.surfaceContainerHighest
-                          : socoCanvas,
-                      borderRadius: BorderRadius.circular(32),
-                      border: Border.all(color: Theme.of(context).dividerColor),
-                    ),
-                    child: Row(
-                      children: [
-                        UserAvatar(
-                          name: widget.api.user['displayName']?.toString() ?? '',
-                          username: widget.api.user['username']?.toString(),
-                          size: 32,
-                          circular: true,
-                          showShadow: false,
-                          fetchProfileImage: !widget.api.isDemo,
+                    if (uploadingCommentMedia) const LinearProgressIndicator(),
+                    Container(
+                      key: const ValueKey('post-detail-composer-pill'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).brightness == Brightness.dark
+                            ? Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainerHighest
+                            : socoCanvas,
+                        borderRadius: BorderRadius.circular(32),
+                        border: Border.all(
+                          color: Theme.of(context).dividerColor,
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: TextField(
-                            key: const ValueKey('post-detail-comment-input'),
-                            controller: commentController,
-                            focusNode: commentFocus,
-                            enabled: canCompose,
-                            inputFormatters: [LengthLimitingTextInputFormatter(1000)],
-                            minLines: 1,
-                            maxLines: 3,
-                            decoration: InputDecoration(
-                              hintText: isCommentDetail
-                                  ? [tr(context, 'feed.reply'), mention].where((part) => part.isNotEmpty).join(' ')
-                                  : tr(context, 'feed.commentPlaceholder'),
-                              isDense: true,
-                              filled: false,
-                              contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                              border: InputBorder.none,
-                              enabledBorder: InputBorder.none,
-                              focusedBorder: InputBorder.none,
-                              disabledBorder: InputBorder.none,
+                      ),
+                      child: Row(
+                        children: [
+                          UserAvatar(
+                            name:
+                                widget.api.user['displayName']?.toString() ??
+                                '',
+                            username: widget.api.user['username']?.toString(),
+                            size: 32,
+                            circular: true,
+                            showShadow: false,
+                            fetchProfileImage: !widget.api.isDemo,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('post-detail-comment-input'),
+                              controller: commentController,
+                              focusNode: commentFocus,
+                              enabled: canCompose,
+                              inputFormatters: [
+                                LengthLimitingTextInputFormatter(1000),
+                              ],
+                              minLines: 1,
+                              maxLines: 3,
+                              decoration: InputDecoration(
+                                hintText: isCommentDetail
+                                    ? [tr(context, 'feed.reply'), mention]
+                                          .where((part) => part.isNotEmpty)
+                                          .join(' ')
+                                    : tr(context, 'feed.commentPlaceholder'),
+                                isDense: true,
+                                filled: false,
+                                contentPadding: const EdgeInsets.symmetric(
+                                  vertical: 8,
+                                ),
+                                border: InputBorder.none,
+                                enabledBorder: InputBorder.none,
+                                focusedBorder: InputBorder.none,
+                                disabledBorder: InputBorder.none,
+                              ),
+                              style: const TextStyle(fontSize: SocoTokens.body),
                             ),
-                            style: const TextStyle(fontSize: SocoTokens.body),
                           ),
-                        ),
-                        _composerTool(LucideIcons.smile, 'Emoji', canCompose ? _insertEmoji : null),
-                        _composerTool(LucideIcons.sticker, 'Sticker', canCompose && !uploadingCommentMedia ? () => _attachCommentMedia(sticker: true) : null),
-                        _composerTool(LucideIcons.image, 'Ảnh', canCompose && !uploadingCommentMedia ? () => _attachCommentMedia() : null),
-                        ValueListenableBuilder<TextEditingValue>(
-                          valueListenable: commentController,
-                          builder: (_, value, _) => _composerTool(
-                            LucideIcons.sendHorizontal,
-                            tr(context, 'feed.sendComment'),
-                            canCompose && !uploadingCommentMedia && (value.text.trim().isNotEmpty || _attachments.isNotEmpty) ? _submit : null,
-                            key: const ValueKey('post-detail-send-comment'),
-                            send: true,
+                          _composerTool(
+                            LucideIcons.smile,
+                            'Emoji',
+                            canCompose ? _insertEmoji : null,
                           ),
-                        ),
-                      ],
+                          _composerTool(
+                            LucideIcons.sticker,
+                            'Sticker',
+                            canCompose && !uploadingCommentMedia
+                                ? () => _attachCommentMedia(sticker: true)
+                                : null,
+                          ),
+                          _composerTool(
+                            LucideIcons.image,
+                            'Ảnh',
+                            canCompose && !uploadingCommentMedia
+                                ? () => _attachCommentMedia()
+                                : null,
+                          ),
+                          ValueListenableBuilder<TextEditingValue>(
+                            valueListenable: commentController,
+                            builder: (_, value, _) => _composerTool(
+                              LucideIcons.sendHorizontal,
+                              tr(context, 'feed.sendComment'),
+                              canCompose &&
+                                      !uploadingCommentMedia &&
+                                      (value.text.trim().isNotEmpty ||
+                                          _attachments.isNotEmpty)
+                                  ? _submit
+                                  : null,
+                              key: const ValueKey('post-detail-send-comment'),
+                              send: true,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),

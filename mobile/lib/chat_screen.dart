@@ -3085,15 +3085,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final category = _folderCategories
         .where((c) => c['id'] == choice)
         .firstOrNull;
-    final controller = TextEditingController(
-      text: category?['name']?.toString() ?? '',
-    );
+    var name = category?['name']?.toString() ?? '';
     final result = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(category == null ? 'Tạo thư mục' : 'Sửa thư mục'),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: name,
+          onChanged: (value) => name = value,
           maxLength: 40,
           autofocus: true,
           decoration: const InputDecoration(labelText: 'Tên thư mục'),
@@ -3110,7 +3109,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
           TextButton(
             onPressed: () {
-              if (controller.text.trim().isNotEmpty) {
+              if (name.trim().isNotEmpty) {
                 Navigator.pop(context, 'save');
               }
             },
@@ -3119,8 +3118,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ],
       ),
     );
-    final name = controller.text.trim();
-    controller.dispose();
+    name = name.trim();
     if (!mounted || result == null) return;
     try {
       if (result == 'delete') {
