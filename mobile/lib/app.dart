@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'core/theme/soco_shad_theme.dart';
+import 'core/i18n/ui_bundle_loader.dart';
 
 import 'state/app_providers.dart';
 
@@ -37,7 +38,12 @@ class _SocoAppState extends State<SocoApp> {
   }
 
   void _authenticated(Api next) {
-    setState(() => api = next);
+    ++localeRequest;
+    setState(() {
+      api = next;
+      messages = uiSourceMessages;
+      uiLocale = 'vi';
+    });
     unawaited(_loadLocale());
   }
 
@@ -52,53 +58,67 @@ class _SocoAppState extends State<SocoApp> {
 
   Future<void> _loadLocale([String? preference]) async {
     final request = ++localeRequest;
+    final client = api;
+    final generation = client.generation;
+    bool isCurrent() =>
+        mounted &&
+        request == localeRequest &&
+        identical(api, client) &&
+        generation == client.generation;
+
     try {
       final prefs = preference == null
-          ? object(await api.request('GET', '/api/preferences'))
+          ? object(await client.request('GET', '/api/preferences'))
           : null;
+      if (!isCurrent()) return;
       final locale = _effectiveLocale(
         preference ?? prefs?['appLocale']?.toString() ?? 'auto',
       );
-      // ponytail: Demo keeps English offline; signed-in users load every catalog locale from the server.
-      final fallback = locale == 'en' && api.isDemo
-          ? {...uiSourceMessages, ...demoEnglishBundle}
-          : uiSourceMessages;
-      if (mounted && request == localeRequest) {
-        setState(() {
-          messages = fallback;
-          uiLocale = locale;
-        });
-      }
-      if (locale == 'vi' || api.isDemo) return;
-      final response = object(
-        await api.request('POST', '/api/i18n/bundle', {
-          'locale': locale,
-          'version': uiBundleVersion,
-          'messages': uiSourceMessages,
-        }),
-      );
-      final translated = object(response['messages']);
-      if (!mounted || request != localeRequest) return;
+      final fallback = <String, String>{
+        ...uiSourceMessages,
+        if (locale == 'en') ...demoEnglishBundle,
+        if (locale == uiLocale) ...messages,
+      };
       setState(() {
-        messages = {
-          ...uiSourceMessages,
-          for (final entry in translated.entries)
-            if (entry.value is String &&
-                entry.value.toString().trim().isNotEmpty)
-              entry.key: entry.value.toString(),
-        };
+        messages = fallback;
+        uiLocale = locale;
       });
+      if (locale == 'vi' || client.isDemo) return;
+      final result = await loadUiBundle(
+        locale: locale,
+        version: uiBundleVersion,
+        source: uiSourceMessages,
+        fallback: fallback,
+        isCurrent: isCurrent,
+        fetch: (payload) async =>
+            object(await client.request('POST', '/api/i18n/bundle', payload)),
+      );
+      if (result == null || !isCurrent()) return;
+      setState(() => messages = result.messages);
+      if (result.failedBatches > 0) {
+        debugPrint(
+          'UI localization: ${result.failedBatches} incomplete batches',
+        );
+      }
     } catch (_) {
-      // Vietnamese source remains usable when locale sync is unavailable.
+      if (isCurrent()) debugPrint('UI localization could not be loaded');
     }
   }
 
   Future<void> _logout() async {
     final current = api;
+    ++localeRequest;
     try {
       await current.logout();
     } finally {
-      if (mounted) setState(() => api = Api());
+      if (mounted && identical(api, current)) {
+        ++localeRequest;
+        setState(() {
+          api = Api();
+          messages = uiSourceMessages;
+          uiLocale = 'vi';
+        });
+      }
       current.dispose();
     }
   }
