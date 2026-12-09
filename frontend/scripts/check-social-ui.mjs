@@ -96,7 +96,8 @@ try {
       if (!/doesn't exist|not found/.test(String(error)) || channel === 'chrome') throw error
     }
   }
-  const page = await browser.newPage({ viewport: { width: 1586, height: 992 } })
+  // This suite uses Vietnamese accessible names. The auto preference must resolve consistently across hosts.
+  const page = await browser.newPage({ viewport: { width: 1586, height: 992 }, locale: 'vi-VN' })
   if (process.argv.includes('--smart-composer-only')) {
     await page.context().grantPermissions(['geolocation'], { origin })
     await page.context().setGeolocation({ latitude: 21.03, longitude: 105.85, accuracy: 5 })

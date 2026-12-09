@@ -1,0 +1,43 @@
+// @vitest-environment jsdom
+import { act } from "react";
+import { createRoot } from "react-dom/client";
+import { expect, it, vi } from "vitest";
+import { useActiveChatPresentation } from "./useActiveChatPresentation";
+import type { Conversation, Message, MessageReaction } from "../types";
+import type { GroupActivity } from "../types/groupActivities";
+
+it("isolates channel messages and pins, suppresses deleted reactions and derives direct peer", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.createElement("div"));
+  const main = { id: 1, conversationId: 5, text: "main" } as Message;
+  const deleted = { id: 2, conversationId: 5, channelId: 9, deleted: true } as Message;
+  const other = { id: 3, conversationId: 6, channelId: 9 } as Message;
+  const channel = { id: 4, conversationId: 5, channelId: 9 } as Message;
+  const activity = { id: 8, pinnedAt: "2026-12-09T10:00:00Z" } as GroupActivity;
+  const preview = [{ emoji: "👍", count: 1 }] as MessageReaction[];
+  const group = { id: 5, type: "group" } as Conversation;
+  let result!: ReturnType<typeof useActiveChatPresentation>;
+  function Probe({ selectedChannelId, activeConversation }: { selectedChannelId: number; activeConversation: Conversation }) {
+    result = useActiveChatPresentation({
+      activeConversation, activeConversationId: activeConversation.id, selectedChannelId, userId: 1,
+      pinnedMessages: [{ message: main, pinnedAt: "2026-12-09T09:00:00Z" }, { message: channel, pinnedAt: "2026-12-09T11:00:00Z" }],
+      activities: [activity], events: [], groupActivityViewedId: 8,
+      messages: [main, deleted, other, channel], reactionPreviews: { 2: preview, 4: preview },
+    });
+    return null;
+  }
+  try {
+    act(() => root.render(<Probe selectedChannelId={0} activeConversation={group} />));
+    expect(result.visibleMessages).toEqual([main]);
+    expect(result.pinnedItems.map(item => item.type)).toEqual(["activity", "message"]);
+    expect(result.viewedGroupActivity).toBe(activity);
+    act(() => root.render(<Probe selectedChannelId={9} activeConversation={group} />));
+    expect(result.visibleMessages).toEqual([{ ...deleted, reactions: [] }, { ...channel, reactions: preview }]);
+    expect(result.pinnedItems.map(item => item.type)).toEqual(["message"]);
+    expect(result.chatFriend).toBeNull();
+    const direct = { id: 6, type: "direct", otherUserId: 2, otherUsername: "peer", name: "Peer", blockedByMe: true } as Conversation;
+    act(() => root.render(<Probe selectedChannelId={9} activeConversation={direct} />));
+    expect(result.conversationBlocked).toBe(true);
+    expect(result.chatFriend).toMatchObject({ id: 2, username: "peer", displayName: "Peer" });
+  } finally { act(() => root.unmount()); vi.unstubAllGlobals(); }
+});

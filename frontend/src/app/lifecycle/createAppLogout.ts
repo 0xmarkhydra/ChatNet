@@ -5,23 +5,21 @@ import type { Notice } from '../../shared/types/api'
 import { API } from '../../shared/lib/config'
 import { TAB_PATH } from '../router/routes'
 import { getOneSignalPushState } from '../../features/notifications/lib/onesignal'
-import { resetConversationMembershipOnLogout } from '../../features/chat/lib/conversationMembershipLifecycle'
-
-type MembershipReset = Parameters<typeof resetConversationMembershipOnLogout>[0]
 
 export type AppLogoutDependencies = {
+  resetInboxOnLogout: () => void
+  resetHistoryOnLogout: () => void
+  resetDraftOnLogout: () => void
+  resetCollectionsOnLogout: () => void
+  resetProfileVisitOnLogout: () => void
+  resetProfilePostsOnLogout: () => void
+  resetPagingOnLogout: () => void
   setNearbyUsers: (value: never[]) => void
   setNearbyUntil: (value: number) => void
   setNearbyBusy: (value: boolean) => void
   setNearbyScanning: (value: boolean) => void
   closeOutboxForLogout: () => void
-  setConversations: (value: never[]) => void
-  setHasMoreConversations: (value: boolean) => void
-  setConversationLoadingMore: (value: boolean) => void
   setActiveConversationId: (value: null) => void
-  setMessages: (value: never[]) => void
-  setHasMoreMessages: (value: boolean) => void
-  setMessagesLoadingMore: (value: boolean) => void
   setOutgoingMessage: (value: null) => void
   setPendingPost: (value: null) => void
   setPendingComments: (value: Record<string, never>) => void
@@ -40,33 +38,15 @@ export type AppLogoutDependencies = {
   setFriendRequests: (value: never[]) => void
   setFriendMenuId: (value: null) => void
   setFriendPreview: (value: null) => void
-  setPostText: (value: string) => void
-  setPostTaggedFriends: (value: never[]) => void
-  setPostFeelingId: (value: string) => void
-  setEditingPost: (value: null) => void
-  setPostEditBusy: (value: boolean) => void
-  setPosts: (value: never[]) => void
-  setProfileTimelineOpen: (value: boolean) => void
-  setProfileComposerOpen: (value: boolean) => void
   setFeedComposerOpen: (value: boolean) => void
   setProfileEditorOpen: (value: boolean) => void
   setPostSubmitError: (value: string) => void
-  setProfilePosts: (value: never[]) => void
-  setProfileHasMore: (value: boolean) => void
-  setProfilePostsBusy: (value: boolean) => void
-  setProfilePostsError: (value: string) => void
-  setHasMorePosts: (value: boolean) => void
-  setPostsLoadingMore: (value: boolean) => void
-  setStories: (value: never[]) => void
   setActiveStoryId: (value: null) => void
   setCommentEditors: (value: Record<string, never>) => void
   setPostAttachments: (value: never[]) => void
   setTranslations: (value: Record<string, never>) => void
   nearbyRequest: { current: number }
   pendingSend: { current: unknown }
-  conversationOffset: { current: number }
-  conversationPagingBusy: { current: boolean }
-  messagesPagingBusy: { current: boolean }
   actionLocks: { current: Set<string> }
   pendingRequests: { current: { clear(): void } }
   mutationRequests: { current: { clear(): void } }
@@ -76,20 +56,11 @@ export type AppLogoutDependencies = {
   sendingRef: { current: boolean }
   friendActionRef: { current: { clear(): void } }
   feedRevision: { current: number }
-  draftBeforeEdit: { current: unknown }
-  profileLoadSequence: { current: number }
-  profilePagingBusy: { current: boolean }
-  postsPagingBusy: { current: boolean }
   visitorUsername: string | null
   navigate: NavigateFunction
   sessionRef: RefObject<Session | null>
   endSession: (revoke?: boolean, clearStorage?: boolean, notify?: Notice) => void
   setNotice: Notice
-  resetSavedPosts: () => void
-  revokedConversationIds: MembershipReset['revokedConversationIds']
-  membershipSnapshot: MembershipReset['membershipSnapshot']
-  membershipSyncSequence: MembershipReset['membershipSyncSequence']
-  membershipEventSequence: MembershipReset['membershipEventSequence']
 }
 
 /**
@@ -98,7 +69,19 @@ export type AppLogoutDependencies = {
  * across identities. The remaining feature resets run in their original order.
  */
 export function createAppLogout(deps: AppLogoutDependencies) {
-  const { setNearbyUsers, setNearbyUntil, setNearbyBusy, setNearbyScanning, closeOutboxForLogout, setConversations, setHasMoreConversations, setConversationLoadingMore, setActiveConversationId, setMessages, setHasMoreMessages, setMessagesLoadingMore, setOutgoingMessage, setPendingPost, setPendingComments, setLikePreviews, setReactionPreviews, setMessageSending, setGroupBusy, setProfileBusy, setProfileSaving, setStoryBusy, resetMediaUpload, setFriendBusyIds, setFriendActionBusy, setMessageDrafts, setFriends, setFriendRequests, setFriendMenuId, setFriendPreview, setPostText, setPostTaggedFriends, setPostFeelingId, setEditingPost, setPostEditBusy, setPosts, setProfileTimelineOpen, setProfileComposerOpen, setFeedComposerOpen, setProfileEditorOpen, setPostSubmitError, setProfilePosts, setProfileHasMore, setProfilePostsBusy, setProfilePostsError, setHasMorePosts, setPostsLoadingMore, setStories, setActiveStoryId, setCommentEditors, setPostAttachments, setTranslations, nearbyRequest, pendingSend, conversationOffset, conversationPagingBusy, messagesPagingBusy, actionLocks, pendingRequests, mutationRequests, messageReceipts, messageSound, preferenceRevision, sendingRef, friendActionRef, feedRevision, draftBeforeEdit, profileLoadSequence, profilePagingBusy, postsPagingBusy, visitorUsername, navigate, sessionRef, endSession, setNotice, resetSavedPosts, revokedConversationIds, membershipSnapshot, membershipSyncSequence, membershipEventSequence } = deps
+  const {
+    resetInboxOnLogout, resetHistoryOnLogout, resetDraftOnLogout, resetCollectionsOnLogout,
+    resetProfileVisitOnLogout, resetProfilePostsOnLogout, resetPagingOnLogout, setNearbyUsers,
+    setNearbyUntil, setNearbyBusy, setNearbyScanning, closeOutboxForLogout, setActiveConversationId,
+    setOutgoingMessage, setPendingPost, setPendingComments, setLikePreviews, setReactionPreviews,
+    setMessageSending, setGroupBusy, setProfileBusy, setProfileSaving, setStoryBusy, resetMediaUpload,
+    setFriendBusyIds, setFriendActionBusy, setMessageDrafts, setFriends, setFriendRequests,
+    setFriendMenuId, setFriendPreview, setFeedComposerOpen, setProfileEditorOpen, setPostSubmitError,
+    setActiveStoryId, setCommentEditors, setPostAttachments, setTranslations, nearbyRequest,
+    pendingSend, actionLocks, pendingRequests, mutationRequests, messageReceipts, messageSound,
+    preferenceRevision, sendingRef, friendActionRef, feedRevision, visitorUsername, navigate,
+    sessionRef, endSession, setNotice,
+  } = deps
 
   // Best-effort remote unsubscription must never block local logout.
   function unsubscribeRemotePresence(currentToken?: string) {
@@ -131,20 +114,9 @@ export function createAppLogout(deps: AppLogoutDependencies) {
   }
 
   function resetFeatureStateAfterSessionEnd() {
-    setConversations([])
-    resetConversationMembershipOnLogout({
-      revokedConversationIds, membershipSnapshot,
-      membershipSyncSequence, membershipEventSequence,
-    })
-    setHasMoreConversations(false)
-    setConversationLoadingMore(false)
-    conversationOffset.current = 0
-    conversationPagingBusy.current = false
+    resetInboxOnLogout()
     setActiveConversationId(null)
-    setMessages([])
-    setHasMoreMessages(false)
-    setMessagesLoadingMore(false)
-    messagesPagingBusy.current = false
+    resetHistoryOnLogout()
     setOutgoingMessage(null)
     setPendingPost(null)
     setPendingComments({})
@@ -172,29 +144,14 @@ export function createAppLogout(deps: AppLogoutDependencies) {
     setFriendRequests([])
     setFriendMenuId(null)
     setFriendPreview(null)
-    setPostText('')
-    setPostTaggedFriends([])
-    setPostFeelingId('')
-    setEditingPost(null)
-    setPostEditBusy(false)
-    draftBeforeEdit.current = null
-    setPosts([])
-    resetSavedPosts()
-    ++profileLoadSequence.current
-    profilePagingBusy.current = false
-    setProfileTimelineOpen(false)
-    setProfileComposerOpen(false)
+    resetDraftOnLogout()
+    resetCollectionsOnLogout()
+    resetProfileVisitOnLogout()
     setFeedComposerOpen(false)
     setProfileEditorOpen(false)
     setPostSubmitError('')
-    setProfilePosts([])
-    setProfileHasMore(false)
-    setProfilePostsBusy(false)
-    setProfilePostsError('')
-    setHasMorePosts(false)
-    setPostsLoadingMore(false)
-    postsPagingBusy.current = false
-    setStories([])
+    resetProfilePostsOnLogout()
+    resetPagingOnLogout()
     setActiveStoryId(null)
     setCommentEditors({})
     setPostAttachments([])
