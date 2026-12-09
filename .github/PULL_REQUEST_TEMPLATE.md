@@ -4,6 +4,15 @@
 - Affected UI flows, API/auth contracts, session/realtime/outbox behavior:
 - AI-assisted changes (if any): what was independently checked?
 
+## Mandatory agent/contributor preflight and reuse
+
+- [ ] Read AGENTS.md, AGENT_QUALITY_GATES.md and applicable architecture/UI/skill documents (list paths below).
+- [ ] Checked worktree/PR ownership; inspected callers, existing tests and shared primitives before adding code.
+- Sources read / existing implementations reused:
+- Performance and async-state evidence (or N/A with reason): rebuilds, requests, lifecycle, optimistic/rollback/retry/offline/idempotency and session isolation.
+- [ ] Mobile when applicable: AppIcon + Lucide, SocoTokens, shared widgets, existing GIPHY picker/catalog and tr() localization; no new legacy icons, alternate packs or wrong-layer imports.
+- [ ] No new dependencies, duplicated UI system or undocumented policy exceptions; explain owner-approved exceptions explicitly.
+
 ## Architecture and React review
 
 - [ ] New cross-feature imports use public `index.ts`; no new cycles or reverse imports.
@@ -23,6 +32,8 @@
 | `npm run build` | | |
 | Feature-specific API/outbox/session/etc. checks | | |
 | Manual browser/mobile/two-device QA (when relevant) | | |
+| Mobile policy self-tests + diff gate (when applicable) | | |
+| Dart format, Flutter analyze, Flutter tests and build (when applicable) | | |
 
 ## Risk and handoff
 
