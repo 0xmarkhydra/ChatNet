@@ -13,6 +13,7 @@ export default function NewsfeedCamera({ onSelect, onWrite }: Props) {
   const gallery = useRef<HTMLInputElement>(null)
   const streamRef = useRef<MediaStream | null>(null)
   const activeCapture = useRef(0)
+  const captureInFlight = useRef(false)
   const [facing, setFacing] = useState<'user' | 'environment'>('user')
   const [attempt, setAttempt] = useState(0)
   const [ready, setReady] = useState(false)
@@ -40,6 +41,7 @@ export default function NewsfeedCamera({ onSelect, onWrite }: Props) {
     void acquire()
     return () => {
       active = false
+      captureInFlight.current = false
       stream?.getTracks().forEach(track => track.stop())
       if (target) target.srcObject = null
       if (streamRef.current === stream) streamRef.current = null
@@ -49,28 +51,40 @@ export default function NewsfeedCamera({ onSelect, onWrite }: Props) {
   useEffect(() => () => { if (shot) URL.revokeObjectURL(shot.url) }, [shot])
 
   function resetCamera() {
+    activeCapture.current++
+    captureInFlight.current = false
     setReady(false)
     setFailed(false)
   }
   function capture() {
     const target = video.current
     const stream = streamRef.current
-    if (!ready || !target?.videoWidth || !target.videoHeight || !stream) return
+    if (captureInFlight.current || !ready || !target?.videoWidth || !target.videoHeight || !stream) return
     const canvas = document.createElement('canvas')
     const edge = Math.min(target.videoWidth, target.videoHeight)
     canvas.width = canvas.height = Math.min(edge, 1080)
     const context = canvas.getContext('2d')
-    if (!context) { setFailed(true); return }
+    if (!context) { setReady(false); setFailed(true); return }
     const capturedAt = new Date().toISOString()
     const generation = ++activeCapture.current
-    if (facing === 'user') { context.translate(canvas.width, 0); context.scale(-1, 1) }
-    context.drawImage(target, (target.videoWidth - edge) / 2, (target.videoHeight - edge) / 2, edge, edge, 0, 0, canvas.width, canvas.height)
-    canvas.toBlob(blob => {
-      if (generation !== activeCapture.current || streamRef.current !== stream) return
-      if (!blob) { setFailed(true); return }
-      const file = new File([blob], 'soco-moment.jpg', { type: 'image/jpeg' })
-      setShot({ file, capturedAt, url: URL.createObjectURL(blob) })
-    }, 'image/jpeg', 0.9)
+    captureInFlight.current = true
+    const failCapture = () => {
+      captureInFlight.current = false
+      setReady(false)
+      setFailed(true)
+    }
+    try {
+      if (facing === 'user') { context.translate(canvas.width, 0); context.scale(-1, 1) }
+      context.drawImage(target, (target.videoWidth - edge) / 2, (target.videoHeight - edge) / 2, edge, edge, 0, 0, canvas.width, canvas.height)
+      canvas.toBlob(blob => {
+        if (generation !== activeCapture.current || streamRef.current !== stream) return
+        if (!blob) { failCapture(); return }
+        const file = new File([blob], 'soco-moment.jpg', { type: 'image/jpeg' })
+        setShot({ file, capturedAt, url: URL.createObjectURL(blob) })
+      }, 'image/jpeg', 0.9)
+    } catch {
+      failCapture()
+    }
   }
 
   return (

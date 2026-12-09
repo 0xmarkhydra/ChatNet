@@ -749,7 +749,31 @@ try {
       await dialog.waitFor({ state: 'hidden' })
     }
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
-    console.log('PASS: responsive composer layout and check-in at 260, 284, 320, 390 and 1586px')
+    // Simulate the reduced visual area when a mobile keyboard is open.
+    await page.setViewportSize({ width: 390, height: 320 })
+    await prompt.click()
+    await dialog.waitFor({ state: 'visible' })
+    const longCaption = dialog.getByRole('textbox', { name: 'Nội dung bài viết' })
+    await longCaption.fill('Một hành trình dài.\n'.repeat(60))
+    await dialog.locator('.post-composer-more').click()
+    const scroll = dialog.locator('[data-slot="post-composer-scroll"]')
+    const scrollMetrics = await scroll.evaluate(node => {
+      node.scrollTop = node.scrollHeight
+      return { height: node.clientHeight, total: node.scrollHeight, top: node.scrollTop }
+    })
+    assert(scrollMetrics.height >= 90 && scrollMetrics.total > scrollMetrics.height && scrollMetrics.top > 0,
+      'Short viewport must retain a usable scroll area: ' + JSON.stringify(scrollMetrics))
+    const shortSubmit = dialog.locator('.post-composer-submit')
+    await shortSubmit.scrollIntoViewIfNeeded()
+    assert(await shortSubmit.evaluate(button => {
+      const r = button.getBoundingClientRect()
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)
+      return hit === button || button.contains(hit)
+    }), 'Publish remains reachable after the keyboard reduces viewport height')
+    assert((await longCaption.inputValue()).length > 500, 'Long caption retained during viewport changes')
+    await dialog.getByRole('button', { name: 'Đóng tạo bài viết' }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    console.log('PASS: responsive composer at 260, 284, 320, 390 and 1586px plus short-viewport scroll and publish reachability')
     await browser.close()
     server.kill()
     process.exit(0)
