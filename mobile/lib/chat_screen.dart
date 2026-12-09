@@ -6184,6 +6184,173 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final storyReplyId = active?['type'] == 'direct'
         ? messageStoryReplyId(message)
         : null;
+    final direct = active?['type'] == 'direct';
+    final senderName =
+        message['senderDisplayName']?.toString() ??
+        (direct ? (active?['name']?.toString()) : null) ??
+        message['sender']?.toString() ??
+        '';
+    final senderUsername = direct
+        ? ((active?['otherUsername'])?.toString() ??
+              message['sender']?.toString())
+        : message['sender']?.toString();
+    final metadata = [
+      if (mine && !deleted && (pending != null || !joinsNext)) delivery,
+      if (message['editedAt'] != null) 'Đã sửa',
+      if (showsTranslation) 'Đã dịch bằng AI',
+    ].join(' · ');
+    final showMetadata = metadata.isNotEmpty;
+    final content = Column(
+      crossAxisAlignment: mine
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        if (message['forwarded'] == true)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 5, left: 5),
+            child: Text(
+              'Đã chuyển tiếp 1 tin nhắn',
+              style: TextStyle(color: socoMuted, fontSize: 11),
+            ),
+          ),
+        if (!mine && active?['type'] == 'group' && !joinsPrevious)
+          Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 5),
+            child: Text(
+              senderName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+        if (storyReplyId != null)
+          StoryReplyCard(
+            storyId: storyReplyId,
+            mine: mine,
+            author: conversationBlocked
+                ? null
+                : (mine
+                          ? (active?['otherUsername'])
+                          : widget.api.user['username'])
+                      ?.toString(),
+            backgrounds: storyBackgrounds,
+            baseUrl: Uri.parse(Api.siteUrl),
+          ),
+        if (message['replyToMessageId'] != null)
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(9),
+            decoration: BoxDecoration(
+              color: mine ? const Color(0xFFE7EEFF) : const Color(0xFFF0F2F8),
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(12),
+              ),
+            ),
+            child: Text(
+              '@${message['replyToSender'] ?? 'user'} · ${message['replyToText'] ?? 'Tin nhắn đã thu hồi'}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 12, color: socoMuted),
+            ),
+          ),
+        if (gif)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Image.network(
+              rawText,
+              width: 160,
+              height: 150,
+              fit: BoxFit.contain,
+              semanticLabel: 'Sticker GIPHY',
+              errorBuilder: (_, _, _) => const SizedBox(
+                width: 160,
+                height: 150,
+                child: Center(child: Icon(Icons.broken_image_outlined)),
+              ),
+            ),
+          )
+        else if (deleted || rawText.isNotEmpty)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+            decoration: BoxDecoration(
+              gradient: mine && !deleted ? socoGradient : null,
+              color: mine && !deleted ? null : Colors.white,
+              border: mine ? null : Border.all(color: const Color(0xFFE3E9F5)),
+              borderRadius: BorderRadius.only(
+                topLeft: Radius.circular(!mine && joinsPrevious ? 6 : 18),
+                topRight: Radius.circular(mine && joinsPrevious ? 6 : 18),
+                bottomLeft: Radius.circular(!mine && joinsNext ? 6 : 18),
+                bottomRight: Radius.circular(mine && joinsNext ? 6 : 18),
+              ),
+            ),
+            child: ChatMentionText(
+              text: deleted
+                  ? 'Tin nhắn đã được thu hồi'
+                  : showsTranslation
+                  ? translated
+                  : message['text']?.toString() ?? '',
+              members: mentionMembers,
+              onMemberTap: _showMentionProfile,
+              style: TextStyle(
+                color: mine && !deleted ? Colors.white : socoText,
+                fontStyle: deleted ? FontStyle.italic : FontStyle.normal,
+                fontSize: 14,
+                height: 1.46,
+              ),
+            ),
+          ),
+        if (objects(message['attachments']).isNotEmpty)
+          _attachments(objects(message['attachments'])),
+        if (reactions.isNotEmpty)
+          Wrap(
+            spacing: 4,
+            children: [
+              for (final reaction in reactions)
+                ActionChip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text('${reaction['emoji']} ${reaction['count']}'),
+                  onPressed: () => showReactionParticipants(
+                    context,
+                    api: widget.api,
+                    id: (message['id'] as num).toInt(),
+                    isPost: false,
+                    initialEmoji: reaction['emoji'].toString(),
+                    reactions: reactions,
+                  ),
+                ),
+            ],
+          ),
+        if (showMetadata)
+          Padding(
+            padding: const EdgeInsets.only(top: 3, left: 5, right: 5),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: Text(
+                    metadata,
+                    key: mine && !deleted
+                        ? ValueKey(
+                            'chat-delivery-${message['clientId'] ?? message['id']}',
+                          )
+                        : null,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: failed ? SocoTokens.danger : null,
+                    ),
+                  ),
+                ),
+                if (failed && pending != null)
+                  IconButton(
+                    tooltip: tr(context, 'common.retry'),
+                    onPressed: () => _retryOutgoing(pending),
+                    icon: const AppIcon(LucideIcons.refreshCw, size: 16),
+                    visualDensity: VisualDensity.compact,
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
     return Align(
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
@@ -6198,192 +6365,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             left: mine ? 48 : 0,
             right: mine ? 0 : 48,
           ),
-          child: Column(
-            crossAxisAlignment: mine
-                ? CrossAxisAlignment.end
-                : CrossAxisAlignment.start,
-            children: [
-              if (message['forwarded'] == true)
-                const Padding(
-                  padding: EdgeInsets.only(bottom: 5, left: 5),
-                  child: Text(
-                    'Đã chuyển tiếp 1 tin nhắn',
-                    style: TextStyle(color: socoMuted, fontSize: 11),
-                  ),
-                ),
-              if (!mine && active?['type'] == 'group' && !joinsPrevious)
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 5),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      UserAvatar(
-                        name:
-                            message['senderDisplayName']?.toString() ??
-                            message['sender']?.toString() ??
-                            '',
-                        username: message['sender']?.toString(),
-                        size: 29,
-                        circular: true,
-                        fetchProfileImage: !widget.api.isDemo,
-                      ),
-                      const SizedBox(width: 7),
-                      Flexible(
-                        child: Text(
-                          message['senderDisplayName']?.toString() ??
-                              message['sender']?.toString() ??
-                              '',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              if (storyReplyId != null)
-                StoryReplyCard(
-                  storyId: storyReplyId,
-                  mine: mine,
-                  author: conversationBlocked
-                      ? null
-                      : (mine
-                                ? (active?['otherUsername'])
-                                : widget.api.user['username'])
-                            ?.toString(),
-                  backgrounds: storyBackgrounds,
-                  baseUrl: Uri.parse(Api.siteUrl),
-                ),
-              if (message['replyToMessageId'] != null)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(
-                    color: mine
-                        ? const Color(0xFFE7EEFF)
-                        : const Color(0xFFF0F2F8),
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(12),
-                    ),
-                  ),
-                  child: Text(
-                    '@${message['replyToSender'] ?? 'user'} · ${message['replyToText'] ?? 'Tin nhắn đã thu hồi'}',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: socoMuted),
-                  ),
-                ),
-              if (gif)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: Image.network(
-                    rawText,
-                    width: 160,
-                    height: 150,
-                    fit: BoxFit.contain,
-                    semanticLabel: 'Sticker GIPHY',
-                    errorBuilder: (_, _, _) => const SizedBox(
-                      width: 160,
-                      height: 150,
-                      child: Center(child: Icon(Icons.broken_image_outlined)),
-                    ),
-                  ),
-                )
-              else if (deleted || rawText.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 13,
-                    vertical: 10,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: mine && !deleted ? socoGradient : null,
-                    color: mine && !deleted ? null : Colors.white,
-                    border: mine
-                        ? null
-                        : Border.all(color: const Color(0xFFE3E9F5)),
-                    borderRadius: BorderRadius.only(
-                      topLeft: Radius.circular(!mine && joinsPrevious ? 6 : 18),
-                      topRight: Radius.circular(mine && joinsPrevious ? 6 : 18),
-                      bottomLeft: Radius.circular(!mine && joinsNext ? 6 : 18),
-                      bottomRight: Radius.circular(mine && joinsNext ? 6 : 18),
-                    ),
-                  ),
-                  child: ChatMentionText(
-                    text: deleted
-                        ? 'Tin nhắn đã được thu hồi'
-                        : showsTranslation
-                        ? translated
-                        : message['text']?.toString() ?? '',
-                    members: mentionMembers,
-                    onMemberTap: _showMentionProfile,
-                    style: TextStyle(
-                      color: mine && !deleted ? Colors.white : socoText,
-                      fontStyle: deleted ? FontStyle.italic : FontStyle.normal,
-                      fontSize: 14,
-                      height: 1.46,
-                    ),
-                  ),
-                ),
-              if (objects(message['attachments']).isNotEmpty)
-                _attachments(objects(message['attachments'])),
-              if (reactions.isNotEmpty)
-                Wrap(
-                  spacing: 4,
+          child: mine
+              ? content
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    for (final reaction in reactions)
-                      ActionChip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text(
-                          '${reaction['emoji']} ${reaction['count']}',
-                        ),
-                        onPressed: () => showReactionParticipants(
-                          context,
-                          api: widget.api,
-                          id: (message['id'] as num).toInt(),
-                          isPost: false,
-                          initialEmoji: reaction['emoji'].toString(),
-                          reactions: reactions,
-                        ),
-                      ),
+                    SizedBox(
+                      width: 34,
+                      child: joinsNext
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: EdgeInsets.only(
+                                right: 6,
+                                bottom: showMetadata ? 18 : 0,
+                              ),
+                              child: UserAvatar(
+                                name: senderName,
+                                username: senderUsername,
+                                size: 28,
+                                circular: true,
+                                fetchProfileImage: !widget.api.isDemo,
+                              ),
+                            ),
+                    ),
+                    Flexible(child: content),
                   ],
                 ),
-              if (pending != null ||
-                  !joinsNext ||
-                  message['editedAt'] != null ||
-                  showsTranslation)
-                Padding(
-                  padding: const EdgeInsets.only(top: 3, left: 5, right: 5),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Flexible(
-                        child: Text(
-                          mine && !deleted
-                              ? delivery
-                              : '${displayTime(message['createdAt'])}${message['editedAt'] != null ? ' · đã sửa' : ''}${showsTranslation ? ' · Đã dịch bằng AI' : ''}',
-                          key: mine && !deleted
-                              ? ValueKey(
-                                  'chat-delivery-${message['clientId'] ?? message['id']}',
-                                )
-                              : null,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(
-                                color: failed ? SocoTokens.danger : null,
-                              ),
-                        ),
-                      ),
-                      if (failed && pending != null)
-                        IconButton(
-                          tooltip: tr(context, 'common.retry'),
-                          onPressed: () => _retryOutgoing(pending),
-                          icon: const AppIcon(LucideIcons.refreshCw, size: 16),
-                          visualDensity: VisualDensity.compact,
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
         ),
       ),
     );

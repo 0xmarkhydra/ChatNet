@@ -377,6 +377,75 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets(
+    'direct chat shows sender avatar at end of each received cluster',
+    (tester) async {
+      final api = DemoApi();
+      api.preferences['autoTranslate'] = false;
+      api.rooms.firstWhere((room) => room['id'] == 2)['otherUsername'] =
+          'linhnguyen';
+      final now = DateTime.now().toUtc();
+      api.messages[2] = [
+        api.message(20, 2, 2, 'Linh Nguyễn', 'First')
+          ..['createdAt'] = now
+              .subtract(const Duration(minutes: 3))
+              .toIso8601String(),
+        api.message(21, 2, 2, 'Linh Nguyễn', 'Second')
+          ..['createdAt'] = now
+              .subtract(const Duration(minutes: 2))
+              .toIso8601String(),
+        api.message(22, 2, 1, 'Minh Anh', 'Own')
+          ..['createdAt'] = now
+              .subtract(const Duration(minutes: 1))
+              .toIso8601String(),
+        api.message(23, 2, 2, 'Linh Nguyễn', 'Third')
+          ..['createdAt'] = now.toIso8601String(),
+      ];
+      await openChatParityDemo(tester, api);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+      await tester.pumpAndSettle();
+      Finder bubble(int id) => find.byKey(ValueKey('chat-message-$id'));
+      Finder avatar(int id) =>
+          find.descendant(of: bubble(id), matching: find.byType(UserAvatar));
+      expect(avatar(20), findsNothing);
+      expect(avatar(21), findsOneWidget);
+      expect(avatar(22), findsNothing);
+      expect(avatar(23), findsOneWidget);
+      final timeLabel = RegExp(r'\b\d{1,2}:\d{2}\b');
+      for (final id in [20, 21, 22, 23]) {
+        expect(
+          find.descendant(
+            of: bubble(id),
+            matching: find.textContaining(timeLabel),
+          ),
+          findsNothing,
+        );
+      }
+      expect(
+        find.descendant(of: bubble(22), matching: find.text('Đã xem')),
+        findsOneWidget,
+      );
+      final portrait = tester.widget<UserAvatar>(avatar(23));
+      expect(portrait.circular, isTrue);
+      expect(portrait.size, 28);
+      expect(
+        portrait.username,
+        api.rooms.firstWhere((room) => room['id'] == 2)['otherUsername'],
+      );
+      expect(
+        tester.getTopLeft(find.text('First')).dx,
+        tester.getTopLeft(find.text('Second')).dx,
+      );
+      expect(
+        tester.getTopRight(avatar(23)).dx,
+        lessThan(tester.getTopLeft(find.text('Third')).dx),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('group messages show sender portrait, own messages do not', (
     tester,
   ) async {
