@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/core/theme/soco_shad_theme.dart';
+import 'package:shadcn_ui/shadcn_ui.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'package:soco/feed_screen.dart';
 import 'package:soco/state/app_providers.dart';
@@ -49,6 +51,10 @@ void main() {
       ProviderScope(
         overrides: [apiProvider.overrideWithValue(api)],
         child: MaterialApp(
+          builder: (_, child) => ShadTheme(
+            data: socoShadTheme,
+            child: ShadAppBuilder(child: child),
+          ),
           home: Scaffold(
             body: FeedScreen(api: api, query: ''),
           ),

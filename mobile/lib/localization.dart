@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-04.notification-center';
+const uiBundleVersion = '2026-12-09.post-title';
 
 const uiSourceMessages = <String, String>{
   'calls.ambientAuto': 'Tự động hai chiều',
@@ -91,12 +91,16 @@ const uiSourceMessages = <String, String>{
   'nav.discover': 'Quanh đây',
   'nav.feed': 'Bảng tin',
   'feed.communities': 'Cộng đồng',
-  'feed.recovery.commentPendingHint': 'Bình luận trước đang chờ xử lý. Gửi lại dùng đúng nội dung đã lưu, không phải nội dung đang soạn.',
-  'feed.recovery.commentDiscardConfirm': 'Xóa nội dung chưa gửi trong hàng đợi? Thao tác này không xóa bản nháp khác đang soạn.',
+  'feed.recovery.commentPendingHint':
+      'Bình luận trước đang chờ xử lý. Gửi lại dùng đúng nội dung đã lưu, không phải nội dung đang soạn.',
+  'feed.recovery.commentDiscardConfirm':
+      'Xóa nội dung chưa gửi trong hàng đợi? Thao tác này không xóa bản nháp khác đang soạn.',
   'feed.recovery.title': 'Bài đăng đang chờ',
   'feed.recovery.refresh': 'Làm mới danh sách',
-  'feed.recovery.hint': 'Theo dõi thao tác đăng bài, bình luận và tin chưa được xác nhận. Không tự động gửi lại.',
-  'feed.recovery.retryUnavailable': 'Gửi lại chưa khả dụng. Hãy kiểm tra dữ liệu đã đăng trước khi tạo bản nháp mới.',
+  'feed.recovery.hint':
+      'Theo dõi thao tác đăng bài, bình luận và tin chưa được xác nhận. Không tự động gửi lại.',
+  'feed.recovery.retryUnavailable':
+      'Gửi lại chưa khả dụng. Hãy kiểm tra dữ liệu đã đăng trước khi tạo bản nháp mới.',
   'feed.recovery.empty': 'Không có thao tác đang chờ.',
   'feed.recovery.acknowledged': 'Server đã xác nhận · chờ đồng bộ',
   'feed.recovery.sync': 'Đồng bộ lại',
@@ -104,18 +108,22 @@ const uiSourceMessages = <String, String>{
   'feed.recovery.unconfirmed': 'Chưa xác nhận',
   'feed.recovery.deferred': 'Đang chờ thời hạn gửi lại',
   'feed.recovery.review': 'Cần kiểm tra thủ công',
-  'feed.recovery.reviewHint': 'Không tự gửi lại. Kiểm tra nội dung đã đăng trước khi tạo mới.',
+  'feed.recovery.reviewHint':
+      'Không tự gửi lại. Kiểm tra nội dung đã đăng trước khi tạo mới.',
   'feed.recovery.sending': 'Đang xử lý…',
   'feed.recovery.post': 'Bài viết',
   'feed.recovery.comment': 'Bình luận',
   'feed.recovery.story': 'Tin',
   'feed.recovery.discard': 'Hủy thao tác',
-  'feed.recovery.discardConfirm': 'Xóa thao tác chưa gửi khỏi hàng đợi? Bản nháp trong trình soạn thảo không bị xóa.',
+  'feed.recovery.discardConfirm':
+      'Xóa thao tác chưa gửi khỏi hàng đợi? Bản nháp trong trình soạn thảo không bị xóa.',
   'feed.recovery.discarded': 'Đã xóa thao tác chưa gửi.',
   'feed.recovery.confirmed': 'Đã xác nhận và đồng bộ.',
-  'feed.recovery.actionFailed': 'Chưa hoàn tất. Kiểm tra trạng thái trước khi thử lại.',
+  'feed.recovery.actionFailed':
+      'Chưa hoàn tất. Kiểm tra trạng thái trước khi thử lại.',
   'feed.recovery.storageUnavailable': 'Không đọc được hàng đợi. Thử làm mới.',
-  'feed.recovery.sessionChanged': 'Phiên đăng nhập đã thay đổi. Đóng cửa sổ này.',
+  'feed.recovery.sessionChanged':
+      'Phiên đăng nhập đã thay đổi. Đóng cửa sổ này.',
   'feed.createStory': 'Tạo tin',
   'feed.yourStory': 'Tin của bạn',
   'feed.threadPrompt': 'Có gì mới?',
@@ -137,7 +145,7 @@ const uiSourceMessages = <String, String>{
   'feed.commentPlaceholder': 'Viết bình luận...',
   'feed.sendComment': 'Gửi bình luận',
   'feed.closeDetail': 'Đóng chi tiết bài viết',
-  'feed.threadTitle': 'Chuỗi',
+  'feed.postTitle': 'Bài viết',
   'feed.newest': 'Mới nhất',
   'feed.oldest': 'Cũ nhất',
   'feed.viewActivity': 'Xem hoạt động',
@@ -339,12 +347,16 @@ const demoEnglishBundle = <String, String>{
   'nav.discover': 'Nearby',
   'nav.feed': 'Feed',
   'feed.communities': 'Communities',
-  'feed.recovery.commentPendingHint': 'A previous comment is pending. Retry uses the saved submission, not the current editor text.',
-  'feed.recovery.commentDiscardConfirm': 'Remove the unsent queued submission? Other editor drafts will not be removed.',
+  'feed.recovery.commentPendingHint':
+      'A previous comment is pending. Retry uses the saved submission, not the current editor text.',
+  'feed.recovery.commentDiscardConfirm':
+      'Remove the unsent queued submission? Other editor drafts will not be removed.',
   'feed.recovery.title': 'Pending publications',
   'feed.recovery.refresh': 'Refresh queue',
-  'feed.recovery.hint': 'Review posts, comments and stories awaiting confirmation. Nothing is resent automatically.',
-  'feed.recovery.retryUnavailable': 'Retry is not available yet. Check published content before creating another draft.',
+  'feed.recovery.hint':
+      'Review posts, comments and stories awaiting confirmation. Nothing is resent automatically.',
+  'feed.recovery.retryUnavailable':
+      'Retry is not available yet. Check published content before creating another draft.',
   'feed.recovery.empty': 'No pending submissions.',
   'feed.recovery.acknowledged': 'Server confirmed · awaiting sync',
   'feed.recovery.sync': 'Sync again',
@@ -352,17 +364,21 @@ const demoEnglishBundle = <String, String>{
   'feed.recovery.unconfirmed': 'Unconfirmed',
   'feed.recovery.deferred': 'Waiting for retry deadline',
   'feed.recovery.review': 'Needs manual review',
-  'feed.recovery.reviewHint': 'Do not resend automatically. Check published content before creating another draft.',
+  'feed.recovery.reviewHint':
+      'Do not resend automatically. Check published content before creating another draft.',
   'feed.recovery.sending': 'Processing…',
   'feed.recovery.post': 'Post',
   'feed.recovery.comment': 'Comment',
   'feed.recovery.story': 'Story',
   'feed.recovery.discard': 'Discard submission',
-  'feed.recovery.discardConfirm': 'Remove this unsent submission from the queue? The editor draft will not be deleted.',
+  'feed.recovery.discardConfirm':
+      'Remove this unsent submission from the queue? The editor draft will not be deleted.',
   'feed.recovery.discarded': 'Unsent submission removed.',
   'feed.recovery.confirmed': 'Confirmed and synchronized.',
-  'feed.recovery.actionFailed': 'Not completed. Check the status before retrying.',
-  'feed.recovery.storageUnavailable': 'Could not read the queue. Refresh to try again.',
+  'feed.recovery.actionFailed':
+      'Not completed. Check the status before retrying.',
+  'feed.recovery.storageUnavailable':
+      'Could not read the queue. Refresh to try again.',
   'feed.recovery.sessionChanged': 'Your session changed. Close this window.',
   'feed.createStory': 'Create story',
   'feed.yourStory': 'Your story',
@@ -385,7 +401,7 @@ const demoEnglishBundle = <String, String>{
   'feed.commentPlaceholder': 'Write a comment...',
   'feed.sendComment': 'Send comment',
   'feed.closeDetail': 'Close post details',
-  'feed.threadTitle': 'Thread',
+  'feed.postTitle': 'Post',
   'feed.newest': 'Newest',
   'feed.oldest': 'Oldest',
   'feed.viewActivity': 'View activity',
@@ -498,6 +514,71 @@ const demoEnglishBundle = <String, String>{
       'Could not update notifications. Please try again.',
 };
 
+// Media controls use local translations to avoid enlarging the legacy server
+// bundle, which already exceeds the backend's 160-entry limit.
+const _mediaControlMessages = <String, Map<String, String>>{
+  'vi': {
+    'media.play': 'Phát',
+    'media.pause': 'Tạm dừng',
+    'media.mute': 'Tắt âm thanh',
+    'media.unmute': 'Bật âm thanh',
+    'media.close': 'Đóng',
+    'media.like': 'Thích',
+    'media.unlike': 'Bỏ thích',
+    'media.comment': 'Bình luận',
+    'media.repost': 'Đăng lại',
+    'media.share': 'Chia sẻ',
+  },
+  'en': {
+    'media.play': 'Play',
+    'media.pause': 'Pause',
+    'media.mute': 'Mute',
+    'media.unmute': 'Unmute',
+    'media.close': 'Close',
+    'media.like': 'Like',
+    'media.unlike': 'Unlike',
+    'media.comment': 'Comment',
+    'media.repost': 'Repost',
+    'media.share': 'Share',
+  },
+  'zh': {
+    'media.play': '播放',
+    'media.pause': '暂停',
+    'media.mute': '静音',
+    'media.unmute': '取消静音',
+    'media.close': '关闭',
+    'media.like': '点赞',
+    'media.unlike': '取消点赞',
+    'media.comment': '评论',
+    'media.repost': '转发',
+    'media.share': '分享',
+  },
+  'ja': {
+    'media.play': '再生',
+    'media.pause': '一時停止',
+    'media.mute': 'ミュート',
+    'media.unmute': 'ミュート解除',
+    'media.close': '閉じる',
+    'media.like': 'いいね',
+    'media.unlike': 'いいねを取り消す',
+    'media.comment': 'コメント',
+    'media.repost': '再投稿',
+    'media.share': '共有',
+  },
+  'ko': {
+    'media.play': '재생',
+    'media.pause': '일시정지',
+    'media.mute': '음소거',
+    'media.unmute': '음소거 해제',
+    'media.close': '닫기',
+    'media.like': '좋아요',
+    'media.unlike': '좋아요 취소',
+    'media.comment': '댓글',
+    'media.repost': '다시 게시',
+    'media.share': '공유',
+  },
+};
+
 class UiTranslations extends InheritedWidget {
   const UiTranslations({
     super.key,
@@ -514,9 +595,11 @@ class UiTranslations extends InheritedWidget {
       'vi';
 
   static String text(BuildContext context, String key) {
-    return context
-            .dependOnInheritedWidgetOfExactType<UiTranslations>()
-            ?.messages[key] ??
+    final translations = context
+        .dependOnInheritedWidgetOfExactType<UiTranslations>();
+    return _mediaControlMessages[translations?.locale ?? 'vi']?[key] ??
+        _mediaControlMessages['vi']?[key] ??
+        translations?.messages[key] ??
         uiSourceMessages[key] ??
         key;
   }

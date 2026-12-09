@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../../../../api.dart';
 import '../../../../theme.dart';
@@ -6,11 +8,22 @@ import '../../../../media_viewer.dart';
 import '../../../../core/theme/soco_tokens.dart';
 import '../../../../core/widgets/app_icon.dart';
 import 'feed_attachment_image.dart';
+import 'feed_video_preview.dart';
+import 'feed_video_engagement_bar.dart';
 
 class FeedPostMedia extends StatefulWidget {
-  const FeedPostMedia({super.key, required this.items});
+  const FeedPostMedia({
+    super.key,
+    required this.items,
+    this.post,
+    this.onAction,
+    this.onLike,
+  });
 
   final List<Json> items;
+  final Json? post;
+  final Future<void> Function(String)? onAction;
+  final Future<void> Function()? onLike;
 
   @override
   State<FeedPostMedia> createState() => _FeedPostMediaState();
@@ -19,6 +32,8 @@ class FeedPostMedia extends StatefulWidget {
 class _FeedPostMediaState extends State<FeedPostMedia> {
   late List<Json> _items;
   late Widget _media;
+  ValueNotifier<Json>? _viewerPost;
+  bool _opening = false;
 
   static Object? _identity(Json item) {
     final ref = item['storageRef'];
@@ -28,7 +43,11 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
   static bool _sameMedia(List<Json> a, List<Json> b) {
     if (a.length != b.length) return false;
     for (var i = 0; i < a.length; i++) {
-      if (_identity(a[i]) != _identity(b[i]) || a[i]['kind'] != b[i]['kind']) return false;
+      if (_identity(a[i]) != _identity(b[i]) ||
+          (a[i]['kind'] == 'video' && a[i]['url'] != b[i]['url']) ||
+          a[i]['kind'] != b[i]['kind']) {
+        return false;
+      }
     }
     return true;
   }
@@ -43,6 +62,13 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
   @override
   void didUpdateWidget(covariant FeedPostMedia oldWidget) {
     super.didUpdateWidget(oldWidget);
+    final viewer = _viewerPost;
+    final post = widget.post;
+    if (viewer != null && post != null && post['id'] == viewer.value['id']) {
+      scheduleMicrotask(() {
+        if (mounted && identical(_viewerPost, viewer)) viewer.value = {...post};
+      });
+    }
     if (!_sameMedia(_items, widget.items)) {
       _items = widget.items.map((item) => {...item}).toList();
       _media = _buildMedia();
@@ -50,10 +76,52 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
   }
 
   Future<void> _open(BuildContext context, int index) async {
+    if (_opening || index >= widget.items.length) return;
     final items = widget.items;
     final item = items[index];
     if (item['kind'] != 'image') {
-      await openAttachment(context, item);
+      _opening = true;
+      final post = widget.post;
+      final viewer = post == null ? null : ValueNotifier<Json>({...post});
+      _viewerPost = viewer;
+      try {
+        await openAttachment(
+          context,
+          item['kind'] == 'video'
+              ? {
+                  ...item,
+                  'url': feedAttachmentImageUrl(item['url']?.toString() ?? ''),
+                }
+              : item,
+          buildActions: viewer == null || widget.onAction == null
+              ? null
+              : (close) => ValueListenableBuilder<Json>(
+                  valueListenable: viewer,
+                  builder: (context, current, _) => FeedVideoEngagementBar(
+                    post: current,
+                    onLike: !mounted || widget.onLike == null
+                        ? null
+                        : () {
+                            if (mounted &&
+                                widget.post?['id'] == current['id']) {
+                              final like = widget.onLike;
+                              if (like != null) unawaited(like());
+                            }
+                          },
+                    onAction: close,
+                  ),
+                ),
+          onAction: (action) async {
+            if (mounted && widget.post?['id'] == post?['id']) {
+              await widget.onAction?.call(action);
+            }
+          },
+        );
+      } finally {
+        _viewerPost = null;
+        _opening = false;
+        viewer?.dispose();
+      }
       return;
     }
     final images = items.where((item) => item['kind'] == 'image').toList();
@@ -87,17 +155,29 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                   attachment: item,
                   fit: fit,
                   errorBuilder: (_, _, _) {
-                    final latestUrl = widget.items.length > index ? widget.items[index]['url']?.toString() ?? '' : '';
+                    final latestUrl = widget.items.length > index
+                        ? widget.items[index]['url']?.toString() ?? ''
+                        : '';
                     if (latestUrl.isNotEmpty && latestUrl != item['url']) {
-                      return FeedAttachmentImage(attachment: widget.items[index], fit: fit, errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined));
+                      return FeedAttachmentImage(
+                        attachment: widget.items[index],
+                        fit: fit,
+                        errorBuilder: (_, _, _) =>
+                            const Icon(Icons.broken_image_outlined),
+                      );
                     }
                     return const SizedBox(
-                    height: 120,
-                    child: Center(
-                      child: AppIcon(LucideIcons.imageOff, color: socoMuted),
-                    ),
-                  );
+                      height: 120,
+                      child: Center(
+                        child: AppIcon(LucideIcons.imageOff, color: socoMuted),
+                      ),
+                    );
                   },
+                )
+              : item['kind'] == 'video'
+              ? FeedVideoPreview(
+                  key: ValueKey(item['url']),
+                  url: feedAttachmentImageUrl(item['url']?.toString() ?? ''),
                 )
               : const SizedBox(
                   height: 200,
