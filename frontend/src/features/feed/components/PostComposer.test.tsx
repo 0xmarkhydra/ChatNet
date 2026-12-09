@@ -152,3 +152,64 @@ it('shows pending feedback, announces a long wait, and clears it when submission
     vi.useRealTimers()
   }
 })
+
+it('resizes a popup textarea without reinstalling its viewport listener on every keystroke', () => {
+  vi.useFakeTimers()
+  const add = vi.spyOn(window, 'addEventListener')
+  const remove = vi.spyOn(window, 'removeEventListener')
+  try {
+    mount(<ComposerHarness error="Draft" />)
+    const textarea = host!.querySelector('textarea')!
+    const listener = add.mock.calls.filter(([type]) => type === 'resize').at(-1)?.[1]
+    expect(listener).toBeDefined()
+    const subscriptions = add.mock.calls.filter(([type]) => type === 'resize').length
+    let width = 320
+    let height = 120
+    const measure = vi.fn(() => height)
+    Object.defineProperties(textarea, {
+      clientWidth: { configurable: true, get: () => width },
+      scrollHeight: { configurable: true, get: measure },
+    })
+    const type = (value: string) => act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, value)
+      textarea.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    type('Hello')
+    expect(textarea.style.height).toBe('120px')
+    height = 180
+    type('Hello world')
+    expect(textarea.style.height).toBe('180px')
+    expect(add.mock.calls.filter(([type]) => type === 'resize')).toHaveLength(subscriptions)
+    expect(remove.mock.calls.some(([type, callback]) => type === 'resize' && callback === listener)).toBe(false)
+
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+      vi.advanceTimersByTime(32)
+    })
+    measure.mockClear()
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+      window.dispatchEvent(new Event('resize'))
+      vi.advanceTimersByTime(32)
+    })
+    expect(measure).not.toHaveBeenCalled()
+
+    width = 280
+    height = 220
+    act(() => {
+      window.dispatchEvent(new Event('resize'))
+      window.dispatchEvent(new Event('resize'))
+      vi.advanceTimersByTime(32)
+    })
+    expect(measure).toHaveBeenCalledTimes(1)
+    expect(textarea.style.height).toBe('220px')
+
+    act(() => root!.unmount())
+    root = undefined
+    expect(remove.mock.calls.some(([type, callback]) => type === 'resize' && callback === listener)).toBe(true)
+  } finally {
+    add.mockRestore()
+    remove.mockRestore()
+    vi.useRealTimers()
+  }
+})

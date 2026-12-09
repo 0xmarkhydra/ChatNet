@@ -11,7 +11,8 @@ import type { MediaAttachment } from "../../../shared/utils/media";
 import type { FriendConnection } from "../../contacts";
 import { patchPost, submitPost } from "../api/posts";
 import type { Post } from "../types";
-import { composePostContent, parsePostExtras } from "../utils/postExtras";
+import { parsePostExtras } from "../utils/postExtras";
+import { validatePostDraft } from "../utils/postDraftValidation";
 import { capturePublicPostLocation } from "../utils/publicPostLocation";
 
 export type TaggedFriend = { id: number; username: string; displayName: string };
@@ -147,38 +148,26 @@ export function usePostComposer({
   async function createPost(event: FormEvent) {
       event.preventDefault();
       const createKey = `feed:create:${session?.sessionId ?? "unauthenticated"}`;
-      if (
-        !session ||
-        actionLocks.current.has(createKey) ||
-        postEditBusy ||
-        mediaUploading ||
-        (!postText.trim() &&
-          postAttachments.length === 0 &&
-          postTaggedFriends.length === 0 &&
-          !postFeelingId &&
-          !(feedCheckInOpen && feedCheckInLocation.trim()))
-      )
-        return;
-
+      if (!session || pendingPost || actionLocks.current.has(createKey) || postEditBusy || mediaUploading) return;
+      const draft = validatePostDraft({
+        caption: postText, checkInOpen: feedCheckInOpen, checkInLocation: feedCheckInLocation,
+        taggedUsernames: postTaggedFriends.map(friend => friend.username), feelingId: postFeelingId,
+        attachmentCount: postAttachments.length, topics: postTopic,
+      });
+      if (!draft.hasContent) return;
       setPostSubmitError("");
-      if (feedCheckInOpen && !feedCheckInLocation.trim()) {
+      if (draft.missingLocation) {
         setPostSubmitError("Vui lòng nhập địa điểm check-in.");
         return;
       }
-      const locationText = feedCheckInOpen ? feedCheckInLocation.trim() : "";
-      const content = composePostContent({
-        caption: postText,
-        location: locationText,
-        taggedUsernames: postTaggedFriends.map(friend => friend.username),
-        feelingId: postFeelingId,
-      });
-      if (Array.from(content).length > 5000) {
+      if (draft.overLimit) {
         setPostSubmitError("Nội dung và địa điểm vượt quá 5.000 ký tự.");
         return;
       }
+      if (draft.invalidTopics) { setPostSubmitError(trUi('feed.topicPlaceholder')); return; }
+      const content = draft.content;
       const attachments = postAttachments;
       const topics = postTopic ?? undefined;
-      if (topics && (!topics.length || topics.length > 5 || topics.some(topic => !topic.trim() || Array.from(topic).length > 80))) { setPostSubmitError(trUi('feed.topicPlaceholder')); return; }
       const visibility = editingPost?.communityId ? "private" : topics?.length ? "public" : postVisibility;
       const background = postBackground;
       const sessionId = session.sessionId;

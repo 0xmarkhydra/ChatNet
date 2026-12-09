@@ -53,100 +53,6 @@
     color: #154dbb;
   }
   /* Compact composer -> functional existing PostComposer overlay */
-  .modern-shell.app-layout .social-feed-launcher {
-    display: flex;
-    flex-direction: column;
-    height: 110px;
-    padding: 15px 22px 0;
-  }
-  .social-feed-launcher-top {
-    display: flex;
-    align-items: center;
-    gap: 15px;
-    min-height: 49px;
-  }
-  .social-feed-launcher-prompt {
-    flex: 1 1 auto;
-    height: 49px;
-    min-width: 0;
-    padding: 0 23px;
-    border: 1px solid transparent;
-    border-radius: 11px;
-    background: var(--soco-surface-input);
-    color: #8b99ae;
-    font: inherit;
-    font-size: 13px;
-    text-align: left;
-    cursor: pointer;
-  }
-  .social-feed-launcher-prompt:hover {
-    background: #f0f5ff;
-    border-color: #e3eafe;
-  }
-  .social-feed-launcher-bottom {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 13px;
-    margin-top: 8px;
-    padding-top: 3px;
-    border-top: 1px solid var(--soco-border-subtle);
-  }
-  .social-feed-launcher-shortcuts {
-    display: flex;
-    align-items: center;
-    gap: clamp(10px, 3vw, 65px);
-    min-width: 0;
-  }
-  .social-feed-launcher-shortcuts button {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 28px;
-    padding: 0 5px;
-    border: 0;
-    background: none;
-    color: #667c9c;
-    font: inherit;
-    font-size: 12px;
-    font-weight: 620;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .social-feed-launcher-shortcuts button:hover {
-    color: var(--soco-blue);
-  }
-  .social-feed-launcher-shortcuts button:first-child svg {
-    color: #3e9b77;
-  }
-  .social-feed-launcher-shortcuts button:nth-child(2) svg {
-    color: var(--soco-violet);
-  }
-  .social-feed-launcher-shortcuts button:nth-child(3) svg {
-    color: #f3a13f;
-  }
-  .social-feed-launcher-publish {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    flex: 0 0 163px;
-    min-width: 0;
-    height: 31px;
-    padding: 0 11px;
-    border: none;
-    border-radius: 999px;
-    color: var(--soco-surface);
-    background: var(--soco-blue);
-    font: inherit;
-    font-size: 12px;
-    font-weight: 720;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .social-feed-launcher-publish:hover {
-    background: #1d52ce;
-  }
 
   /* Social V4 filter row */
   .modern-shell.app-layout .social-feed-filter-bar {
@@ -381,15 +287,6 @@
   .modern-shell.app-layout .social-feed :is(.social-feed-refresh, .social-feed-connect, .social-feed-suggestion-person, .social-feed-filter-options button, .social-feed-header-account):disabled {
     opacity: 0.55;
     cursor: not-allowed;
-  }
-}
-
-@media (min-width: 761px) and (max-width: 930px) {
-  .social-feed-launcher-shortcuts {
-    gap: 8px;
-  }
-  .social-feed-launcher-publish {
-    flex-basis: 139px;
   }
 }
 

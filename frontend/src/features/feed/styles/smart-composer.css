@@ -1,15 +1,4 @@
 /* Smart Composer uses the existing post-dialog and feed design tokens. */
-.smart-checkin-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-}
-.smart-checkin-heading strong {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
 .smart-checkin-heading button {
   display: inline-grid;
   place-items: center;
@@ -56,93 +45,6 @@
 }
 
 /* Consistent, icon-first feed composer on desktop and mobile PWA. */
-.modern-shell.app-layout .social-feed-launcher {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  height: auto;
-  min-height: 0;
-  padding: 12px 16px;
-  border: 1px solid #e5eaf2;
-  border-radius: 16px;
-  background: var(--soco-surface);
-  box-shadow: 0 3px 16px rgba(30, 51, 96, .035);
-}
-.social-feed-launcher .social-feed-launcher-top {
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  min-height: 42px;
-  width: 100%;
-  min-width: 0;
-}
-.social-feed-launcher .social-feed-launcher-prompt {
-  flex: 1 1 auto;
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 41px;
-  height: auto;
-  padding: 8px 17px;
-  border: 1px solid #eef0f4;
-  border-radius: 999px;
-  background: #f3f5f8;
-  color: #687487;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 480;
-  line-height: 1.5;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color .16s ease, border-color .16s ease;
-}
-.social-feed-launcher .social-feed-launcher-prompt:hover {
-  background: #edf1f7;
-  border-color: #e2e7f0;
-}
-.social-feed-launcher .social-feed-launcher-bottom {
-  display: flex;
-  justify-content: center;
-  margin: 0;
-  padding-top: 6px;
-  border-top: 1px solid #edf0f5;
-}
-.social-feed-launcher .social-feed-launcher-shortcuts {
-  display: flex;
-  flex: 0 0 auto;
-  justify-content: flex-end;
-  align-items: center;
-  gap: 6px;
-  width: auto;
-  min-width: 0;
-}
-.social-feed-launcher .social-feed-launcher-shortcuts > button {
-  display: inline-grid;
-  place-items: center;
-  box-sizing: border-box;
-  width: 40px;
-  height: 40px;
-  min-height: 40px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 11px;
-  background: #f5f7fa;
-  color: #526987;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background-color .16s ease, color .16s ease, border-color .16s ease,
-    filter var(--soco-motion-touch) ease-out,
-    transform var(--soco-motion-touch) var(--soco-motion-ease),
-    box-shadow var(--soco-motion-quick) ease-out;
-}
-.social-feed-launcher .social-feed-launcher-shortcuts > button svg {
-  display: block;
-  color: inherit;
-}
-.social-feed-launcher :is(button):disabled {
-  opacity: .45;
-  cursor: not-allowed;
-}
 .social-feed-launcher :is(button):focus-visible,
 .smart-post-composer :is(button, select, textarea):focus-visible {
   outline: 2px solid #7ca7f8;
@@ -173,25 +75,6 @@
   background: #f0f2f5;
 }
 .profile-post-dialog .profile-overlay-heading > button svg { width: 20px; height: 20px; }
-.modern-shell .profile-post-dialog .profile-popup-composer {
-  gap: 12px;
-  padding: 16px 20px 20px;
-}
-.profile-popup-composer .post-prompt { order: 1; gap: 11px; }
-.profile-popup-composer .self-avatar { width: 43px; height: 43px; }
-.profile-popup-composer .profile-post-author { gap: 5px; }
-.profile-popup-composer .profile-post-author strong { font-size: 14px; line-height: 1.25; }
-.smart-composer-visually-hidden {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
 /* Hallmark · component: audience picker · genre: modern-minimal · theme: Sovo · v2.0.0
    The selected audience carries the accent. Quiet rows keep every choice easy to scan. */
 .smart-post-composer .smart-composer-audience {
@@ -334,126 +217,7 @@
   .smart-post-composer :is(.smart-audience-trigger, .smart-audience-choice),
   .smart-audience-chevron { transition: none; }
 }
-.modern-shell .profile-popup-composer .post-prompt textarea {
-  min-height: 54px;
-  padding: 9px 0 4px;
-  color: #25344d;
-  font-size: 19px;
-  font-weight: 420;
-  line-height: 1.5;
-}
-.modern-shell .profile-popup-composer .post-prompt textarea::placeholder { color: #8995a6; }
-.profile-popup-composer .social-feed-checkin-field {
-  order: 2;
-  padding: 10px 12px;
-  background: #f8faff;
-  border-color: #e6ecf7;
-}
-.profile-popup-composer .feed-pending-media { order: 3; }
-.profile-popup-composer .smart-upload-progress { order: 4; }
-.modern-shell .profile-popup-composer .composer-shortcuts {
-  order: 5;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: nowrap;
-  gap: 12px;
-  margin: 0;
-  padding: 9px 11px;
-  /* The shared shortcut strip scrolls horizontally by default, which
-     clips the hover tooltip above each icon. This modal strip fits inline. */
-  overflow: visible;
-  position: relative;
-  z-index: 2;
-  border: 1px solid #e6ebf3;
-  border-radius: 12px;
-  background: var(--soco-surface);
-}
-.profile-popup-composer .composer-shortcuts::before { content: none; display: none; }
-.smart-composer-actions-title {
-  flex: 1 1 auto;
-  min-width: 0;
-  color: #384760;
-  font-size: 13px;
-  font-weight: 650;
-  line-height: 1.45;
-}
-.smart-composer-action-icons {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  flex: 0 0 auto;
-}
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button {
-  display: inline-grid;
-  place-items: center;
-  box-sizing: border-box;
-  flex: 0 0 39px;
-  width: 39px;
-  height: 39px;
-  min-height: 39px;
-  padding: 0;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  color: #536989;
-  background: #f3f6fa;
-  cursor: pointer;
-  transition: background-color .16s ease, border-color .16s ease, color .16s ease;
-}
-.profile-popup-composer .smart-composer-action-icons > button svg { color: inherit; }
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button:hover,
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button[aria-pressed="true"] {
-  color: #235dd4;
-  background: #eaf1ff;
-  border-color: #d7e4ff;
-}
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button:disabled { opacity: .45; cursor: not-allowed; }
-.profile-popup-composer .feed-composer-settings { order: 6; }
-.profile-popup-composer .feed-background-palette {
-  padding: 7px 10px;
-  border-radius: 11px;
-  background: var(--soco-surface-page);
-}
-.profile-popup-composer .smart-composer-count,
-.profile-popup-composer .smart-composer-error,
-.profile-popup-composer .smart-composer-hint,
-.profile-popup-composer .profile-post-error { order: 7; }
 .smart-composer-count { margin: 0; color: #65768b; font-size: 12px; text-align: right; }
-.modern-shell .profile-popup-composer .feed-submit {
-  order: 8;
-  width: 100%;
-  min-height: 43px;
-  margin: 0;
-  border: 0;
-  border-radius: 10px;
-  color: var(--soco-surface);
-  background: var(--soco-blue);
-  box-shadow: none;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 680;
-}
-.modern-shell .profile-popup-composer .feed-submit:not(:disabled):hover { background: #1d55d5; }
-.modern-shell .profile-popup-composer .feed-submit:disabled {
-  color: #95a0b1;
-  background: #e9edf3;
-  box-shadow: none;
-}
-
-@media (max-width: 760px) {
-  .modern-shell.app-layout .social-feed-launcher {
-    width: 100%;
-    margin: 0 0 13px;
-    padding: 11px 12px;
-    border-radius: 14px;
-  }
-  .social-feed-launcher .social-feed-launcher-top { gap: 8px; }
-  .social-feed-launcher .social-feed-launcher-prompt { min-height: 40px; padding: 8px 11px; font-size: 12px; }
-  .social-feed-launcher .social-feed-launcher-shortcuts { gap: 4px; }
-  .social-feed-launcher .social-feed-launcher-shortcuts > button { width: 34px; height: 38px; min-height: 38px; }
-  .social-feed-launcher .social-feed-launcher-shortcuts > button svg { width: 19px; height: 19px; }
-}
 @media (max-width: 480px) {
   .profile-overlay.profile-post-dialog {
     width: calc(100vw - 16px);
@@ -465,58 +229,9 @@
   .profile-post-dialog .profile-overlay-heading h2 { font-size: 18px; }
   .profile-post-dialog .profile-overlay-heading > button { top: 11px; right: 11px; }
   .profile-post-dialog .profile-overlay-body { min-width: 0; overflow-x: hidden; }
-  .modern-shell .profile-post-dialog .profile-popup-composer { gap: 10px; padding: 12px 10px 14px; }
-  .modern-shell .profile-popup-composer .post-prompt textarea { min-height: 52px; font-size: 18px; }
-  .modern-shell .profile-popup-composer .smart-composer-actions {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
-    padding: 7px 6px;
-  }
-  .smart-composer-actions-title { padding-inline: 2px; font-size: 12px; }
-  .smart-composer-action-icons { justify-content: center; flex-wrap: wrap; gap: 2px; }
-  .modern-shell .profile-popup-composer .smart-composer-action-icons > button {
-    flex: 1 1 44px;
-    width: 44px;
-    min-width: 44px;
-    max-width: 54px;
-    height: 44px;
-    min-height: 44px;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .social-feed-launcher .social-feed-launcher-prompt,
-  .social-feed-launcher .social-feed-launcher-shortcuts > button,
-  .modern-shell .profile-popup-composer .smart-composer-action-icons > button { transition: none; }
 }
 
 /* Launcher: independent accent colors, all three actions alongside the prompt. */
-.modern-shell.app-layout .social-feed-launcher .social-feed-launcher-shortcuts > button[aria-label="Ảnh / Video"] {
-  color: #168658;
-  --feed-shortcut-photo-surface: #e9f8ef;
-  background: var(--feed-shortcut-photo-surface);
-  border-color: #e0f0e6;
-}
-.modern-shell.app-layout .social-feed-launcher .social-feed-launcher-shortcuts > button[aria-label="Story"] {
-  color: #8250cb;
-  background: #f3edfe;
-  border-color: #ebe1fc;
-}
-.modern-shell.app-layout .social-feed-launcher .social-feed-launcher-shortcuts > button[aria-label="Check-in"] {
-  color: #d47a26;
-  background: #fff3e6;
-  border-color: #f9e7d3;
-}
-@media (hover: hover) and (pointer: fine) {
-  .social-feed-launcher .social-feed-launcher-shortcuts > button:enabled:hover {
-    filter: brightness(.97);
-    box-shadow: 0 5px 12px color-mix(in srgb, currentColor 21%, transparent);
-  }
-}
-.social-feed-launcher .social-feed-launcher-shortcuts > button:enabled:active {
-  filter: brightness(.92);
-  box-shadow: none;
-}
 .feed-shortcut-icon {
   display: inline-grid;
   place-items: center;
@@ -545,14 +260,6 @@
   transform-origin: 50% 85%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  @media (hover: hover) and (pointer: fine) {
-    .social-feed-launcher .social-feed-launcher-shortcuts > button:enabled:hover:not(:active) {
-      transform: translateY(-2px);
-    }
-  }
-  .social-feed-launcher .social-feed-launcher-shortcuts > button:enabled:active {
-    transform: scale(.93);
-  }
   .feed-shortcut-icon--photo.is-playing > svg:first-child {
     animation: feed-shortcut-photo-forward .6s var(--soco-motion-ease),
       feed-shortcut-photo-layer .6s step-end;
@@ -602,97 +309,11 @@
   85% { transform: translateY(-2px); animation-timing-function: ease-in; }
   95% { transform: translateY(0); }
 }
-.modern-shell.app-layout .social-feed-launcher .social-feed-launcher-shortcuts > button svg {
-  color: currentColor;
-}
 /* Match the same photo / palette / location accents inside the dialog. */
-.smart-composer-action-icons > button .feed-shortcut-icon--photo {
-  --feed-shortcut-photo-surface: #e9f8ef;
-}
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button[aria-label="Thêm ảnh hoặc video"] {
-  color: #168658;
-  background: #e9f8ef;
-  border-color: #e0f0e6;
-}
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button[aria-label="Nền chữ"] {
-  color: #8250cb;
-  background: #f3edfe;
-  border-color: #ebe1fc;
-}
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button[aria-label="Check-in địa điểm"] {
-  color: #d47a26;
-  background: #fff3e6;
-  border-color: #f9e7d3;
-}
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button:hover {
-  filter: brightness(.96);
-}
 
 /* Accessible descriptive tooltips for icon-only actions: mouse hover and keyboard focus. */
-.social-feed-launcher .social-feed-launcher-shortcuts > button[data-tooltip],
-.profile-popup-composer .smart-composer-action-icons > button[data-tooltip] {
-  position: relative;
-}
-.social-feed-launcher .social-feed-launcher-shortcuts > button[data-tooltip]::after,
-.profile-popup-composer .smart-composer-action-icons > button[data-tooltip]::after {
-  position: absolute;
-  bottom: calc(100% + 9px);
-  left: 50%;
-  z-index: 30;
-  box-sizing: border-box;
-  width: max-content;
-  max-width: min(220px, 60vw);
-  padding: 7px 10px;
-  border-radius: 8px;
-  background: #29344b;
-  box-shadow: 0 5px 18px rgba(19, 34, 57, .19);
-  color: var(--soco-surface);
-  content: attr(data-tooltip);
-  font-size: 12px;
-  font-weight: 580;
-  line-height: 1.35;
-  text-align: center;
-  white-space: normal;
-  pointer-events: none;
-  opacity: 0;
-  visibility: hidden;
-  transform: translate(-50%, 3px);
-  transition: opacity .12s ease, transform .12s ease, visibility .12s ease;
-}
-.social-feed-launcher .social-feed-launcher-shortcuts > button[data-tooltip]:is(:hover, :focus-visible)::after,
-.profile-popup-composer .smart-composer-action-icons > button[data-tooltip]:is(:hover, :focus-visible)::after {
-  visibility: visible;
-  opacity: 1;
-  transform: translate(-50%, 0);
-}
-.social-feed-launcher .social-feed-launcher-shortcuts > button[data-tooltip]:last-of-type::after,
-.profile-popup-composer .smart-composer-action-icons > button[data-tooltip]:last-child::after {
-  left: auto;
-  right: 0;
-  transform: translateY(3px);
-}
-.social-feed-launcher .social-feed-launcher-shortcuts > button[data-tooltip]:last-of-type:is(:hover, :focus-visible)::after,
-.profile-popup-composer .smart-composer-action-icons > button[data-tooltip]:last-child:is(:hover, :focus-visible)::after {
-  transform: translateY(0);
-}
-
-@media (max-width: 480px) {
-  .profile-popup-composer .smart-composer-action-icons > button[data-tooltip]:not(:is(:hover, :focus-visible))::after {
-    content: none;
-  }
-  .profile-popup-composer .smart-composer-action-icons > button[data-tooltip]:first-child::after {
-    left: 0;
-    transform: none;
-  }
-}
-@media (max-width: 480px) and (hover: none) {
-  .profile-popup-composer .smart-composer-action-icons > button[data-tooltip]::after { content: none; }
-}
 
 /* Friend tagging picker follows the same compact card and control rhythm. */
-.profile-popup-composer .smart-tag-picker {
-  order: 2;
-}
 .smart-tag-picker {
   display: grid;
   gap: 10px;
@@ -827,21 +448,9 @@
 @media (max-width: 480px) {
   .smart-tag-picker { padding: 10px; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .social-feed-launcher .social-feed-launcher-shortcuts > button[data-tooltip]::after,
-  .profile-popup-composer .smart-composer-action-icons > button[data-tooltip]::after {
-    transition: none;
-  }
-}
 /* Tag action shares the existing colored icon language. */
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button[aria-label="Gắn thẻ bạn bè"] {
-  color: #3366c5;
-  background: #eaf1ff;
-  border-color: #dce7fb;
-}
 
 /* Feeling picker: a compact, consistent extension of the post composer. */
-.profile-popup-composer .smart-feeling-picker { order: 2; }
 .smart-feeling-picker {
   display: grid;
   gap: 10px;
@@ -1142,11 +751,6 @@
 }
 .smart-feeling-options > button svg { margin-left: auto; flex-shrink: 0; }
 .smart-feeling-options > button:disabled { opacity: .55; cursor: not-allowed; }
-.modern-shell .profile-popup-composer .smart-composer-action-icons > button[aria-label="Cảm xúc"] {
-  color: #ba7b13;
-  background: #fff3d9;
-  border-color: #f8e6bd;
-}
 @media (max-width: 480px) {
   .smart-feeling-picker { padding: 10px; }
   .smart-feeling-options { grid-template-columns: repeat(2, minmax(0, 1fr)); }

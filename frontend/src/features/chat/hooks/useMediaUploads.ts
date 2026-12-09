@@ -268,19 +268,20 @@ export function useMediaUploads({
     }
   }
   async function addFeedFiles(files: File[], capturedAt?: string) {
-    if (!files.length || pendingPost || mediaUploading) return;
+    if (!files.length || !session || pendingPost || mediaUploading || mediaUploadAbort.current) return;
     const sessionId = session?.sessionId;
     const remaining = Math.max(0, 12 - postAttachments.length);
     if (remaining === 0) {
       setNotice("Mỗi bài viết tối đa 12 ảnh/video.");
       return;
     }
-    const selected = files.slice(0, remaining).filter(
+    const valid = files.filter(
       (file) => file.size > 0 && (file.type.startsWith("image/") || file.type.startsWith("video/")),
     );
-    if (selected.length < Math.min(files.length, remaining))
+    const selected = valid.slice(0, remaining);
+    if (valid.length < files.length)
       setNotice("Chỉ hỗ trợ ảnh/video hợp lệ và không rỗng.");
-    if (remaining < files.length) setNotice("Mỗi bài viết tối đa 12 ảnh/video.");
+    if (remaining < valid.length) setNotice("Mỗi bài viết tối đa 12 ảnh/video.");
     if (!selected.length) return;
     try {
       const uploaded = await uploadMediaFiles(selected, "feed");

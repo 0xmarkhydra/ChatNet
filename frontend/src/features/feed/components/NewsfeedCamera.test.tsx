@@ -15,7 +15,8 @@ it('uses real camera capture metadata only for the shutter, releases tracks, and
   vi.spyOn(HTMLVideoElement.prototype, 'videoWidth', 'get').mockReturnValue(1280)
   vi.spyOn(HTMLVideoElement.prototype, 'videoHeight', 'get').mockReturnValue(720)
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ translate: vi.fn(), scale: vi.fn(), drawImage: vi.fn() } as unknown as CanvasRenderingContext2D)
-  vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(new Blob(['photo'], { type: 'image/jpeg' })))
+  let completeCapture: BlobCallback | undefined
+  const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => { completeCapture = callback })
   const createObjectURL = vi.fn(() => 'blob:camera-preview')
   const revokeObjectURL = vi.fn()
   vi.stubGlobal('URL', Object.assign(class extends URL {}, { createObjectURL, revokeObjectURL }))
@@ -27,13 +28,34 @@ it('uses real camera capture metadata only for the shutter, releases tracks, and
   try {
     await act(async () => root.render(<UiLocaleContext.Provider value={{ locale: 'en' }}><NewsfeedCamera onSelect={onSelect} onWrite={onWrite} /></UiLocaleContext.Provider>))
     expect(getUserMedia).toHaveBeenCalledWith(expect.objectContaining({ audio: false }))
-    act(() => button('Take photo').click())
+    act(() => {
+      button('Take photo').click()
+      button('Take photo').click()
+    })
+    expect(encode).toHaveBeenCalledTimes(1)
+    act(() => completeCapture!(new Blob(['photo'], { type: 'image/jpeg' })))
     expect(host.querySelector('img')?.getAttribute('src')).toBe('blob:camera-preview')
     expect(stop).toHaveBeenCalled()
     act(() => button('Use photo').click())
     expect(onSelect).toHaveBeenLastCalledWith([expect.any(File)], expect.any(String))
     await act(async () => button('Retake').click())
     expect(getUserMedia).toHaveBeenCalledTimes(2)
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:camera-preview')
+
+    act(() => button('Take photo').click())
+    const staleCapture = completeCapture!
+    const switchButton = host.querySelector<HTMLButtonElement>('button[aria-label="Switch camera"]')!
+    await act(async () => switchButton.click())
+    expect(getUserMedia).toHaveBeenCalledTimes(3)
+    act(() => staleCapture(new Blob(['stale'], { type: 'image/jpeg' })))
+    expect(host.querySelector('img')).toBeNull()
+    expect(createObjectURL).toHaveBeenCalledTimes(1)
+
+    act(() => button('Take photo').click())
+    act(() => completeCapture!(null))
+    expect(button('Try again')).toBeDefined()
+    await act(async () => button('Try again').click())
+    expect(getUserMedia).toHaveBeenCalledTimes(4)
     const gallery = host.querySelector('input[type=file]')!
     const file = new File(['gallery'], 'gallery.jpg', { type: 'image/jpeg' })
     Object.defineProperty(gallery, 'files', { configurable: true, value: [file] })
