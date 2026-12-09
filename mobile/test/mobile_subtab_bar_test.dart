@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/core/widgets/mobile_subtab_bar.dart';
 
 Finder key(String value) => find.byKey(ValueKey(value));
 
@@ -21,6 +22,76 @@ Future<void> open(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets('filter pills and badges stay centered with equal heights', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var selected = 0;
+    const keys = [
+      ValueKey('filter-all'),
+      ValueKey('filter-unread'),
+      ValueKey('filter-groups'),
+      ValueKey('filter-long'),
+    ];
+    final badge = Container(
+      key: const ValueKey('test-badge'),
+      constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+      alignment: Alignment.center,
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      child: const Text('1', style: TextStyle(fontSize: 11, height: 1.15)),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Align(
+            alignment: Alignment.topCenter,
+            child: StatefulBuilder(
+              builder: (context, setState) => MobileSubtabBar(
+                key: const ValueKey('test-strip'),
+                scrollKey: const ValueKey('test-strip-scroll'),
+                labels: const ['All', 'Chưa đọc', 'Nhóm', 'Thư mục rất dài'],
+                tabKeys: keys,
+                badges: {0: badge},
+                selectedIndex: selected,
+                onSelected: (index) => setState(() => selected = index),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final strip = find.byKey(const ValueKey('test-strip'));
+    final all = find.byKey(keys[0]);
+    final unread = find.byKey(keys[1]);
+    final group = find.byKey(keys[2]);
+    expect(tester.getSize(strip).height, 46);
+    expect(tester.getSize(all).height, 30);
+    expect(tester.getSize(unread).height, 30);
+    expect(tester.getSize(group).height, 30);
+    expect(tester.getSize(find.byKey(const ValueKey('test-badge'))).height, 18);
+    expect(tester.getCenter(all).dy, tester.getCenter(unread).dy);
+    expect(tester.getCenter(all).dy, tester.getCenter(strip).dy);
+    expect(
+      tester.getCenter(find.byKey(const ValueKey('test-badge'))).dy,
+      tester.getCenter(all).dy,
+    );
+    await tester.tap(unread);
+    await tester.pumpAndSettle();
+    expect(selected, 1);
+    await tester.drag(
+      find.byKey(const ValueKey('test-strip-scroll')),
+      const Offset(-250, 0),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(keys[3]));
+    await tester.pumpAndSettle();
+    expect(selected, 3);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('chat filter stays at 46px after vertical scroll', (
     tester,
   ) async {
