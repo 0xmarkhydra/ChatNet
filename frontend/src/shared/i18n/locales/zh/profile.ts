@@ -81,5 +81,17 @@ export default {
   "profile.heroFriendCount": "{count} 位好友",
   "profile.heroFriendCount.one": "{count} 位好友",
   "profile.hasFriends": "有 {count} 位好友",
-  "profile.hasFriends.one": "有 {count} 位好友"
+  "profile.hasFriends.one": "有 {count} 位好友",
+  "profile.acceptFriendRequest": "接受好友请求",
+  "profile.friendRequestsDisabled": "此账号不接收好友请求。",
+  "profile.publicInfoOnly": "仅显示公开信息。",
+  "profile.noVisitorPosts": "暂无可显示的帖子",
+  "profile.noVisitorPostsHint": "此用户尚未发帖或未与你分享帖子。",
+  "profile.visitorUnavailable": "找不到该主页，或你无权查看。",
+  "profile.visitorLoadFailed": "无法加载个人主页。",
+  "profile.timelineLoadFailed": "无法加载动态。",
+  "profile.olderPostsLoadFailed": "无法加载更早的帖子。",
+  "profile.reactionFailed": "无法更新表态。",
+  "profile.friendActionFailed": "无法更新好友关系。",
+  "profile.unfriendFailed": "无法解除好友关系。"
 } as const

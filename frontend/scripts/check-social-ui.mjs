@@ -330,6 +330,7 @@ try {
       return json({ ...details, id: 101,
         attachment: { ...lastStoryCreated.attachment, url: origin + '/default-profile-cover.jpg' } })
     }
+    if (postProfileOnly && path === '/api/stories/highlights' && req.method() === 'GET') return json([])
     if (path === '/api/stories') return json([
       ...(createdTextStory && new URL(req.url()).searchParams.get('includeText') === 'true' ? [createdTextStory] : []), {
       id: 29, author: 'minhanh', authorDisplayName: 'Minh Anh',
@@ -350,7 +351,7 @@ try {
       if (req.method() === 'PUT') storedPrivacy = { ...storedPrivacy, ...req.postDataJSON() }
       return json(storedPrivacy)
     }
-    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: commentsOnly || storyTextOnly || process.argv.includes('--story-reply-only') || process.argv.includes('--smart-composer-only') || process.argv.includes('--mobile-post-composer-only') ? 'vi' : 'auto' })
+    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: postProfileOnly || commentsOnly || storyTextOnly || process.argv.includes('--story-reply-only') || process.argv.includes('--smart-composer-only') || process.argv.includes('--mobile-post-composer-only') ? 'vi' : 'auto' })
     if (path === '/api/i18n/bundle') return json({ locale: 'vi', version: 'mock', messages: {}, cache: 'hit' })
     if (path === '/api/users/nearby') return json({ users: [], expiresAt: new Date().toISOString() })
     return json({})
@@ -483,13 +484,13 @@ try {
   }
   if (postProfileOnly) {
     fixturePost.comments = [
-      { id: 501, author: 'phuonglinh', authorDisplayName: 'Phương Linh', content: 'Bình luận thử', createdAt: fixturePost.createdAt },
+      { id: 501, author: 'phuonglinh', authorDisplayName: 'Phương Linh', content: 'Bình luận thử', createdAt: fixturePost.createdAt, replyCount: 1, threadReplyCount: 1 },
       { id: 502, parentId: 501, author: 'soco_user', authorDisplayName: 'Sovo Tester', content: 'Phản hồi thử', createdAt: fixturePost.createdAt },
     ]
-    const feedURL = origin + '/feed?sort=latest'
-    const card = page.locator('.feed-post-card').first()
-    const details = page.getByRole('dialog', { name: 'Bài viết của Minh Anh' })
-    const profile = page.getByRole('dialog', { name: 'Trang cá nhân người dùng' })
+    const feedURL = origin + '/?sort=latest'
+    const card = page.locator('article[data-post-id="88"]')
+    const details = page.locator('[data-slot="post-detail-header"], dialog.post-comments-page')
+    const profile = page.locator('.visitor-profile')
     async function expectVisitor(username, displayName) {
       await page.waitForURL(origin + '/users/' + username)
       await details.waitFor({ state: 'detached' })
@@ -497,36 +498,42 @@ try {
     }
 
     await page.goto(feedURL)
-    await card.getByRole('button', { name: 'Mở bài viết' }).press('Enter')
-    await details.getByRole('button', { name: 'Minh Anh', exact: true }).click()
+    await card.locator('.post-thread-date, .feed-post-open-date').first().press('Enter')
+    await details.first().waitFor()
+    await page.locator('.post-comments-author-name').getByText('Minh Anh', { exact: true }).click()
     await expectVisitor('minhanh', 'Minh Anh')
+    await profile.locator('#visitor-profile-tab-image').click()
+    await profile.locator('.visitor-media-grid img').first().waitFor()
+    await profile.locator('#visitor-profile-tab-posts').click()
+    await profile.locator('article[data-post-id="88"]').waitFor()
     await page.goBack()
     await page.waitForURL(feedURL)
     assert(await details.count() === 0, 'Browser Back should not reopen dismissed post details')
 
     await page.setViewportSize({ width: 390, height: 844 })
     await page.goto(origin + '/feed/posts/88?ref=share&sort=latest')
-    await details.getByRole('button', { name: 'Phương Linh', exact: true }).click()
+    await details.first().waitFor()
+    await page.getByRole('button', { name: 'Phương Linh', exact: true }).first().click()
     await expectVisitor('phuonglinh', 'Phương Linh')
-    await profile.getByRole('button', { name: 'Quay lại' }).click()
+    await page.goBack()
     await page.waitForURL(feedURL)
     assert(await details.count() === 0, 'Returning from profile should remove the shared post route')
 
     await page.goto(origin + '/feed?tab=feed&post=88&sort=latest')
-    await details.getByRole('button', { name: 'Xem 1 phản hồi' }).click()
-    await details.getByRole('button', { name: 'Sovo Tester', exact: true }).press('Enter')
+    await details.first().waitFor()
+    await page.getByRole('button', { name: 'Trả lời Phương Linh', exact: true }).click()
+    await page.getByRole('button', { name: 'Sovo Tester', exact: true }).first().press('Enter')
     await page.waitForURL(origin + '/profile')
     await details.waitFor({ state: 'detached' })
     await page.goBack()
     await page.waitForURL(feedURL)
     assert(await details.count() === 0, 'Browser Back should not reopen a legacy post link')
-
-    await card.getByRole('button', { name: 'Bình luận', exact: true }).click()
-    const inline = card.getByRole('region', { name: 'Bình luận về bài viết' })
-    await inline.getByRole('button', { name: 'Phương Linh', exact: true }).click()
+    await card.locator('.post-thread-date, .feed-post-open-date').first().click()
+    await details.first().waitFor()
+    await page.getByRole('button', { name: 'Phương Linh', exact: true }).first().click()
     await expectVisitor('phuonglinh', 'Phương Linh')
     assert(errors.length === 0, 'Uncaught JS errors: ' + errors.join(', '))
-    console.log('SOCCO-67 PASS: author and commenter profiles, inline comments, own profile, browser Back, and shared links')
+    console.log('Profile route smoke PASS: author, commenter, own profile, desktop media, mobile, Back, shared and legacy links')
     await browser.close()
     server.kill()
     process.exit(0)

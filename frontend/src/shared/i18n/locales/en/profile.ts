@@ -81,5 +81,17 @@ export default {
   "profile.heroFriendCount": "{count} friends",
   "profile.heroFriendCount.one": "{count} friend",
   "profile.hasFriends": "Has {count} friends",
-  "profile.hasFriends.one": "Has {count} friend"
+  "profile.hasFriends.one": "Has {count} friend",
+  "profile.acceptFriendRequest": "Accept friend request",
+  "profile.friendRequestsDisabled": "This account is not accepting friend requests.",
+  "profile.publicInfoOnly": "Only public information is displayed.",
+  "profile.noVisitorPosts": "No posts to display",
+  "profile.noVisitorPostsHint": "This person has not posted or shared any posts with you yet.",
+  "profile.visitorUnavailable": "This profile could not be found or is unavailable to you.",
+  "profile.visitorLoadFailed": "Could not load profile.",
+  "profile.timelineLoadFailed": "Could not load timeline.",
+  "profile.olderPostsLoadFailed": "Could not load older posts.",
+  "profile.reactionFailed": "Could not update reaction.",
+  "profile.friendActionFailed": "Could not update friendship.",
+  "profile.unfriendFailed": "Could not remove friend."
 } as const

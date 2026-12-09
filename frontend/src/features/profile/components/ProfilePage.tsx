@@ -3,7 +3,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowRight, MapPin, Camera, ChevronDown, Image as ImageIcon, Mail, PencilLine, Plus, RefreshCw, Users, UserRound, Ellipsis } from 'lucide-react'
 import type { Post } from '../../feed'
 import type { FriendConnection } from '../../contacts'
-import ProfileMediaGallery, { type ProfileMediaItem } from './ProfileMediaGallery'
+import ProfileMediaGallery from './ProfileMediaGallery'
+import { selectProfileMedia } from '../utils/profileMedia'
 import ProfileSidebar from './ProfileSidebar'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import PostComposerLauncher from '../../../shared/ui/PostComposerLauncher'
@@ -11,9 +12,11 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import ProfileAvatarMenu from './ProfileAvatarMenu'
 import ProfileHero from './ProfileHero'
 import ProfileTabs from './ProfileTabs'
+import { useProfileContentTabs, type ProfileContentTab } from './profileContentTabs'
+import ProfileTimelineSkeleton from './ProfileTimelineSkeleton'
 import { Button } from '@/shared/ui/button'
 
-type Section = 'posts' | 'image' | 'video' | 'about' | 'friends'
+type Section = ProfileContentTab
 
 type Props = {
   highlights?: ReactNode
@@ -66,16 +69,8 @@ export default function ProfilePage({
 
   const [section, setSection] = useState<Section>('posts')
   const acceptedFriends = useMemo(() => friends.filter(friend => friend.status === 'accepted'), [friends])
-  const media = useMemo<ProfileMediaItem[]>(() => posts.flatMap(post => (post.attachments || [])
-    .filter(item => (item.kind === 'image' || item.kind === 'video') && item.url)
-    .map((attachment, index) => ({ postId: post.id, attachment, index }))), [posts])
-  const tabs: { id: Section; label: string }[] = [
-    { id: 'posts', label: trUi('discover.posts') },
-    { id: 'about', label: trUi('common.about') },
-    { id: 'friends', label: trUi('contacts.friends') },
-    { id: 'image', label: trUi('common.photos') },
-    { id: 'video', label: trUi('common.ui.video') },
-  ]
+  const media = useMemo(() => selectProfileMedia(posts), [posts])
+  const tabs = useProfileContentTabs({ about: true, friends: true })
 
 
   return (
@@ -143,20 +138,7 @@ export default function ProfilePage({
                   <Button variant="secondary" size="sm" disabled={postsBusy} onClick={onReloadPosts}><RefreshCw size={16} aria-hidden="true" />{trUi('common.refresh')}</Button>
                 </div>
                 {postsBusy && posts.length === 0 && !pendingPost && !postsError && (
-                  <div role="status" aria-live="polite" aria-busy="true" className="grid gap-ui-3">
-                    <span className="sr-only">{trUi('common.ui.loadingPosts')}</span>
-                    <div aria-hidden="true" className="grid animate-pulse gap-ui-3 rounded-ui-lg border border-border bg-card p-ui-3 motion-reduce:animate-none">
-                      <div className="flex items-center gap-ui-3">
-                        <div className="size-10 shrink-0 rounded-full bg-muted" />
-                        <div className="grid flex-1 gap-ui-2">
-                          <div className="h-3 w-28 rounded bg-muted" />
-                          <div className="h-2 w-16 rounded bg-muted" />
-                        </div>
-                      </div>
-                      <div className="h-3 w-3/4 rounded bg-muted" />
-                      <div className="aspect-[4/3] w-full rounded-ui-md bg-muted" />
-                    </div>
-                  </div>
+                  <ProfileTimelineSkeleton />
                 )}
                 {postsError && <div className="profile-page-error" role="alert">{postsError}
                   <button type="button" onClick={onReloadPosts}>{trUi("common.retry")}</button></div>}
@@ -170,7 +152,10 @@ export default function ProfilePage({
             {(section === 'image' || section === 'video') && (
               <div className="profile-page-subsection">
                 <h2>{trUi(section === "image" ? "common.photos" : "common.ui.video")}</h2>
-                <ProfileMediaGallery items={media.filter(item => item.attachment.kind === section)} emptyText={trUi(section === "image" ? "profile.noLoadedPhotos" : "profile.noLoadedVideos")} postsBusy={postsBusy} onOpenPost={onOpenPost} onCreatePost={onCreatePost} />
+                {postsError && <div className="profile-page-error" role="alert">{postsError}
+                  <button type="button" disabled={postsBusy} onClick={onReloadPosts}>{trUi("common.retry")}</button></div>}
+                {(!postsError || media.some(item => item.attachment.kind === section)) &&
+                  <ProfileMediaGallery items={media.filter(item => item.attachment.kind === section)} emptyText={trUi(section === "image" ? "profile.noLoadedPhotos" : "profile.noLoadedVideos")} postsBusy={postsBusy} onOpenPost={onOpenPost} onCreatePost={onCreatePost} />}
                 {hasMorePosts && <button className="profile-page-more-posts app-desktop:mt-[15px] app-desktop:flex app-desktop:min-h-[42px] app-desktop:w-full app-desktop:cursor-pointer app-desktop:items-center app-desktop:justify-center app-desktop:gap-2 app-desktop:rounded-[11px] app-desktop:border app-desktop:border-[#dde7fa] app-desktop:bg-[#f5f7ff] app-desktop:text-xs app-desktop:font-bold app-desktop:text-[#315fc6]" type="button" onClick={onLoadMorePosts} disabled={postsBusy}>{trUi("profile.loadOlderPosts")}</button>}
               </div>
             )}

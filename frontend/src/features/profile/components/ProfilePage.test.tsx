@@ -137,3 +137,29 @@ it('shows post loading skeleton before empty state', async () => {
     environment.IS_REACT_ACT_ENVIRONMENT = previous
   }
 })
+
+it('shows gallery errors and retry instead of a misleading empty gallery', async () => {
+  const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
+  const previous = env.IS_REACT_ACT_ENVIRONMENT
+  env.IS_REACT_ACT_ENVIRONMENT = true
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const onReloadPosts = vi.fn()
+  try {
+    await act(async () => root.render(<ProfilePage {...defaultProps} postsError="Network error" onReloadPosts={onReloadPosts} />))
+    await act(async () => host.querySelector<HTMLButtonElement>('#profile-page-tab-image')?.click())
+    const panel = host.querySelector('#profile-page-tab-content')!
+    expect(panel.querySelector('[role="alert"]')?.textContent).toContain('Network error')
+    expect(panel.textContent).not.toContain('Media gallery')
+    await act(async () => panel.querySelector<HTMLButtonElement>('[role="alert"] button')?.click())
+    expect(onReloadPosts).toHaveBeenCalledOnce()
+    await act(async () => root.render(<ProfilePage {...defaultProps} onReloadPosts={onReloadPosts} />))
+    expect(panel.querySelector('[role="alert"]')).toBeNull()
+    expect(panel.textContent).toContain('Media gallery')
+  } finally {
+    await act(async () => root.unmount())
+    host.remove()
+    env.IS_REACT_ACT_ENVIRONMENT = previous
+  }
+})
