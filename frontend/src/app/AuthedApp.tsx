@@ -31,7 +31,7 @@ import { useChatInboxRuntime } from "../features/chat/hooks/useChatInboxRuntime"
 import { revokeConversationMembership,restoreConversationFromNotification } from "../features/chat/lib/conversationMembershipLifecycle";
 import { useChatRoomRuntime } from "../features/chat/hooks/useChatRoomRuntime";
 import { useContactData,useContactSurfaceLifecycle } from "../features/contacts/hooks/useContactData";
-import { selectFriendRelationship } from "../features/contacts/utils/friendRelationship";
+import { createContactPresentation } from "../features/contacts/utils/contactPresentation";
 import { useFeedDataRuntime } from "../features/feed/hooks/useFeedDataRuntime";
 
 import { API } from "../shared/lib/config";
@@ -65,6 +65,7 @@ import { useNotificationPresentation } from "../features/notifications/hooks/use
 import "../features/chat/styles/community-groups.css";
 import GroupInviteJoinDialog from "../features/chat/components/GroupInviteJoinDialog";
 import ContactsView from "../features/contacts/components/ContactsView";
+import { createContactsViewBindings } from "../features/contacts/components/createContactsViewBindings";
 import PrivacyControls from "../features/profile/components/PrivacyControls";
 import {
 type Dispatch,
@@ -90,7 +91,6 @@ import { useDocumentLocale } from "../features/i18n/hooks/useDocumentLocale";
 import AppShellHeader from "./header/AppShellHeader";
 import AppLayout from "./layouts/AppLayout";
 import AppShellOverlays from "./layouts/AppShellOverlays";
-import { mergeContactSearchResults } from "./selectors/appListSelectors";
 import { withContactNicknames, selectConversationRail } from "../features/chat/lib/conversationRailSelectors";
 import { selectDisplayedFeedPosts } from "./selectors/feedListSelector";
 import { createSecondaryPageSlots } from "./router/createSecondaryPageSlots";
@@ -143,6 +143,7 @@ import { useFriendSearchRequests } from "../features/contacts/hooks/useFriendSea
 import { useAppLocaleState } from "../features/i18n/hooks/useAppLocaleState";
 import { useLanguagePreferencesLifecycle } from "../features/i18n/hooks/useLanguagePreferencesLifecycle";
 import { useTranslationState } from "../features/chat/hooks/useTranslationState";
+import { useChatTranslationSettingsUi } from "../features/chat/hooks/useChatTranslationSettingsUi";
 import { useProfileState,useProfileSurfaceLifecycle } from "../features/profile/hooks/useProfileState";
 import { createProfileEditorPresentation } from "../features/profile/hooks/createProfileEditorPresentation";
 import { useProfileIdentityActions } from "../features/profile/hooks/useProfileIdentityActions";
@@ -201,12 +202,11 @@ export default function AuthedApp({
     setTranslationPickerOpen, uiBundle,
   } = localeState;
 
-  const { friendActionBusy, friendActionRef, friendBusyIds, friendMenuId, friendQuery, friendResults, friendSearchError, friendSearchRetry, friendSearching, setFriendActionBusy, setFriendBusyIds, setFriendMenuId, setFriendQuery, setFriendResults, setFriendSearchError, setFriendSearchRetry, setFriendSearching } = useFriendSearch({  });
+  const friendSearch = useFriendSearch({});
+  const { friendActionBusy, friendActionRef, friendBusyIds, friendQuery, friendResults, friendSearchError, friendSearchRetry, friendSearching, setFriendActionBusy, setFriendBusyIds, setFriendMenuId, setFriendQuery, setFriendResults, setFriendSearchError, setFriendSearchRetry, setFriendSearching } = friendSearch;
 
   const blockedState = useBlockedUsers({ sessionId: session.sessionId });
-  const {
-    blockedBusy, setBlockedBusy, setBlockedError, setBlockedOpen, setBlockedUsers,
-  } = blockedState;
+  const { blockedBusy, setBlockedError, setBlockedOpen, setBlockedUsers } = blockedState;
 
   const { nearbyBusy, nearbyRadiusKm, nearbyRequest, nearbyResultRadiusKm, nearbyScanning, nearbyUntil, nearbyUsers, setNearbyBusy, setNearbyRadiusKm, setNearbyResultRadiusKm, setNearbyScanning, setNearbyUntil, setNearbyUsers } = useNearbyState({  });
 
@@ -303,8 +303,7 @@ export default function AuthedApp({
     "groups" | "calls" | null
   >(null);
   const desktopSection = resolveDesktopSection(routeLocation.pathname, desktopSectionState);
-  const translationSettingsScope = JSON.stringify([session.user.id, activeConversationId]);
-  const [translationSettingsConversationId, setTranslationSettingsConversationId] = useScopedState<number | null>(translationSettingsScope, null);
+  const { translationSettingsConversationId, setTranslationSettingsConversationId, translationSettingsSearch, setTranslationSettingsSearch } = useChatTranslationSettingsUi(session.user.id, activeConversationId);
   const desktopProfileOverview = isProfileDesktop && !desktopProfileSettings;
   const mobileSettingsScope = tab === "profile" && profileTimelineOpen && !isProfileDesktop ? session?.sessionId ?? null : null;
   const [mobileSettingsView, setMobileSettingsView] = useScopedState<MobileProfileSettingsView>(mobileSettingsScope, null);
@@ -334,8 +333,6 @@ export default function AuthedApp({
     setActivePostId,
   });
   const { mediaUploading, mediaUploadProgress, mediaUploadAbort, uploadMediaFiles, resetMediaUpload } = useMediaUploadController({ apiFetch, session, sessionRef });
-  const [translationSettingsSearch, setTranslationSettingsSearch] =
-    useState("");
   const translationState = useTranslationState({ session, activeConversationId });
   const {
     activeChatTranslationSettings, effectiveAutoTranslate, effectiveTargetLanguage, autoTranslate,
@@ -378,26 +375,15 @@ export default function AuthedApp({
     conversationCategories, resetInboxOnLogout,
   } = chatInbox;
 
-  const {
-    friends,
-    setFriends,
-    friendRequests,
-    setFriendRequests,
-    contactMetadata,
-    setContactMetadata,
-    friendSyncRequest: friendSyncRequestRef,
-    friendSyncSessionId,
-    friendSyncError,
-    friendSyncBusy,
-    clearFriendConnections,
-    refreshFriendConnections,
-  } = useContactData({
+  const contactData = useContactData({
     session,
     sessionRef,
     apiFetch,
     setStatus,
     setNotice,
   });
+  const { friends, setFriends, friendRequests, setFriendRequests, contactMetadata, setContactMetadata, friendSyncSessionId, friendSyncError, friendSyncBusy, clearFriendConnections, refreshFriendConnections } = contactData;
+  const { contactSearchResults, friendRelationship } = createContactPresentation(contactData, friendSearch);
 
   const feedData = useFeedDataRuntime({
     session, sessionRef, apiFetch, setStatus, setNotice, actionLocks, setActivePostId,
@@ -591,12 +577,6 @@ export default function AuthedApp({
       setActiveConversationId(conversationId);
     },
   });
-
-  const contactSearchResults = mergeContactSearchResults(friendQuery, friends, friendRequests, friendResults);
-
-  function friendRelationship(userId: number) {
-    return selectFriendRelationship(userId, friends, friendRequests);
-  }
 
   useContactSurfaceLifecycle({
     token: session.token, tab, desktopSection, newChatMode, chatFriendId: chatFriend?.id,
@@ -814,7 +794,12 @@ export default function AuthedApp({
   const pendingStoryView = selectPendingStoryView(pendingStory, mediaUploading, mediaUploadProgress);
   const openOwnStory = createOpenOwnStory(stories, name, setActiveStoryId);
 
-  const { actOnFriend, blockContact, changePersonalContact, declineFriendRequest, loadBlockedUsers, openBlockedFriendConversation, removeAcceptedFriend, reportContact, unblockContact } = useContactActions({ apiFetch, blockedBusy, contactMetadata, conversations, friendActionRef, friendBusyIds, friendRelationship, friends, friendSyncRequest: friendSyncRequestRef, openDirectByUsername, refreshConversations, refreshFriendConnections, session, sessionRef, setActiveConversationId: selectRoutedConversation, setBlockedBusy, setBlockedError, setBlockedOpen, setBlockedUsers, setContactMetadata, setConversations, setDesktopSection, setFriendActionBusy, setFriendBusyIds, setFriendMenuId, setFriendPreview, setFriendRequests, setFriendResults, setFriends, setNotice, setTab });
+  const contactActions = useContactActions({
+    ...contactData, ...friendSearch, ...blockedState,
+    apiFetch, conversations, friendRelationship, openDirectByUsername, refreshConversations, session, sessionRef,
+    setActiveConversationId: selectRoutedConversation, setConversations, setDesktopSection, setFriendPreview, setNotice, setTab,
+  });
+  const { actOnFriend, blockContact, declineFriendRequest, loadBlockedUsers, removeAcceptedFriend, unblockContact } = contactActions;
 
   useChatOutboxReconnect({
     sessionId: session?.sessionId ?? null,
@@ -981,49 +966,16 @@ export default function AuthedApp({
     refreshPosts, refreshFollowing: followingFeed.refresh, retrySearch: postSearch.retry, loadProfilePosts, tab, feedFilter, feedSearchActive,
   });
 
-  const contactsContent = (
-    <ContactsView
-      screen={contactsScreen}
-      onScreenChange={setContactsScreen}
-      mobileSearch={phoneSearchLayout && (tab === 'contacts' || (desktopSection === 'calls' && routeLocation.pathname === '/calls/directory')) ? { query: mobileQuery, onQuery: setMobileQuery } : undefined}
-      friendQuery={friendQuery}
-      setFriendQuery={setFriendQuery}
-      friendSearching={friendSearching}
-      friendSearchError={friendSearchError}
-      setFriendSearchRetry={setFriendSearchRetry}
-      contactSearchResults={contactSearchResults}
-      friendRelationship={friendRelationship}
-      friendBusyIds={friendBusyIds}
-      actOnFriend={actOnFriend}
-      setFriendMenuId={setFriendMenuId}
-      friendMenuId={friendMenuId}
-      blockContact={blockContact}
-      unblockContact={unblockContact}
-      onOpenBlockedChat={(id) => { void openBlockedFriendConversation(id) }}
-      reportContact={reportContact}
-      friendRequests={friendRequests}
-      suggestions={friendResults}
-      suggestionsLoading={friendSearching && friendResults.length === 0}
-      suggestionsError={friendSearchError}
-      onRetrySuggestions={() => setFriendSearchRetry(value => value + 1)}
-      onSettings={() => navigate("/settings/privacy")}
-      declineFriendRequest={declineFriendRequest}
-      friends={friends}
-      friendsLoading={friendSyncBusy && friendSyncSessionId !== session.sessionId}
-      friendsError={friendSyncError}
-      onRetryFriends={() => void refreshFriendConnections()}
-      contactMetadata={contactMetadata}
-      openDirectByUsername={openDirectByUsername}
-      setFriendPreview={setFriendPreview}
-      changePersonalContact={changePersonalContact}
-      removeAcceptedFriend={removeAcceptedFriend}
-      connectionUrl={connectUrl()}
-      onScanQr={() => setQrOpen("scan")}
-      embeddedInCalls={tab === "chat" && desktopSection === "calls"}
-      callConversations={tab === "chat" && desktopSection === "calls" ? displayConversations : undefined}
-      onOpenCallChat={(id) => { setDesktopSection(null); selectRoutedConversation(id); }}
-    />
-  );
+  const contactsContent = <ContactsView {...createContactsViewBindings({
+    data: contactData, search: friendSearch, actions: contactActions, sessionId: session.sessionId,
+    contactSearchResults, friendRelationship, screen: contactsScreen, onScreenChange: setContactsScreen,
+    mobileSearch: phoneSearchLayout && (tab === 'contacts' || (desktopSection === 'calls' && routeLocation.pathname === '/calls/directory')) ? { query: mobileQuery, onQuery: setMobileQuery } : undefined,
+    openDirectByUsername, setFriendPreview, connectionUrl: connectUrl(),
+    onSettings: () => navigate("/settings/privacy"), onScanQr: () => setQrOpen("scan"),
+    embeddedInCalls: tab === "chat" && desktopSection === "calls",
+    callConversations: displayConversations,
+    onOpenCallChat: id => { setDesktopSection(null); selectRoutedConversation(id); },
+  })} />;
 
   const searchInConversationList = phoneSearchLayout && tab === "chat" &&
     desktopSection === null && translationSettingsConversationId === null;

@@ -38,7 +38,7 @@ The dependency-free Node guard compares the actual Dart source against the merge
 
 The Mobile engineering policy workflow runs the guard and its self-tests on PRs and pushes to main/dev; existing Flutter Web release checks still run. Web/PWA retains its existing CSS, design debt, architecture, React Hooks, i18n, baseline, test and build gates. Backend retains Go and integration gates. Do not duplicate or relax these.
 
-For Mobile changes also run dart format on task files, flutter analyze, relevant flutter test and build as required by the Flutter standards. For Web/PWA run npm lint, architecture, design system, unit tests, build and feature checks. For backend run appropriate Go tests and integration checks. Report the exact commands, PASS/FAIL/NOT RUN/BLOCKED and visual/runtime evidence. A static gate is not a runtime test.
+For Mobile changes also run dart format on task files, flutter analyze, relevant flutter test and build as required by the Flutter standards. For Web/PWA run npm lint, architecture, design system, unit tests, build and feature checks. When AuthedApp changes, also run `npm --prefix frontend run check:authedapp-growth` against freshly fetched origin/main. The PR workflow compares against its actual target ref; no mutable growth baseline. Review feature ownership and require the Web/PWA quality check in branch protection. For backend run appropriate Go tests and integration checks. Report the exact commands, PASS/FAIL/NOT RUN/BLOCKED and visual/runtime evidence. A static gate is not a runtime test.
 
 ## 4. PR review and release
 

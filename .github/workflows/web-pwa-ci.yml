@@ -56,6 +56,9 @@ jobs:
         run: node --test scripts/architecture-boundaries-selfcheck.mjs
       - name: Check feature dependency boundaries
         run: npm run check:architecture
+      - name: Reject AuthedApp growth in pull requests
+        if: github.event_name == 'pull_request'
+        run: node scripts/authedapp-composition-check.mjs --against "origin/${{ github.base_ref }}"
       - name: Test baseline ratchet enforcement
         run: node --test scripts/baseline-ratchet-check.selfcheck.mjs
       - name: Reject baseline increases in pull requests
