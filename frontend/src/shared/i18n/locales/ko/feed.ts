@@ -1,4 +1,7 @@
 export default {
+  "feed.storyReplyInputLabel": "{name}님의 스토리에 답장",
+  "feed.storyReplyPreparing": "전송 준비 중…",
+  "feed.storyReplyRetryDraft": "전송 실패 · 다시 보내기",
   "feed.composerSlow": "확인을 기다리는 중입니다. 다시 전송할 필요가 없습니다.",
   "feed.composerDraftHint": "작성한 내용은 그대로 있습니다. 연결이 끊겼다면 다시 보내기 전에 게시물을 확인하세요.",
   "feed.composerEmptyHint": "내용을 입력하거나 사진을 추가해 게시하세요.",
@@ -260,5 +263,11 @@ export default {
   "feed.storyHub.imageDraft": "사진 스토리",
   "feed.storyHub.videoDraft": "동영상 스토리",
   "feed.storyHub.resume": "계속",
-  "feed.storyHub.delete": "임시 저장 삭제"
+  "feed.storyHub.delete": "임시 저장 삭제",
+  "feed.storyReplyTooLong": "답장이 너무 깁니다. 내용을 줄여 주세요.",
+  "feed.storyReplyOffline": "암호화를 확인하려면 연결이 필요합니다. 초안은 유지됩니다.",
+  "feed.storyReplyFailed": "스토리 답장을 준비하지 못했습니다. 다시 시도해 주세요.",
+  "feed.storyReplyEncrypted": "이 대화에는 암호화가 필요합니다. 기기가 준비되면 채팅에서 보내세요.",
+  "feed.storyReplyQueueFailed": "답장을 대기열에 저장하지 못했습니다. 초안은 유지됩니다.",
+  "feed.storyReplyQueued": "답장이 전송 대기열에 추가되었습니다."
 } as const

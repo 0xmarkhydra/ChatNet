@@ -2,7 +2,7 @@ import { useUiTranslation, useUiLocale } from '@/shared/i18n/locale'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   BookmarkPlus, ChevronLeft, ChevronRight, Flag,
-  MoreHorizontal, Pause, Play, Send, Share2, Trash2, Music2,
+  MoreHorizontal, Pause, Play, Share2, Trash2, Music2,
   Volume2, VolumeX, X,
 } from 'lucide-react'
 import { userLabel } from '../../../shared/utils/userLabel'
@@ -11,6 +11,7 @@ import type { Story } from '../types'
 import type { ApiRequest } from '@/shared/types/api'
 import StoryPreview from './StoryPreview'
 import StoryReactionBar from './StoryReactionBar'
+import StoryReplyComposer, { type StoryReplyState } from './StoryReplyComposer'
 import { preloadStoryAudio, readStoryMuted, writeStoryMuted } from '../lib/storyAudioCache'
 import { useStoryAudioPlayback } from '../hooks/useStoryAudioPlayback'
 import { recordStoryView } from '../api/stories'
@@ -117,15 +118,20 @@ export default function StoryViewer(props: Props) {
   const [paused, setPaused] = useScopedState(activeStory.id, false)
   const [muted, setMuted] = useState(readStoryMuted)
   const [imageProgress, setImageProgress] = useScopedState(activeStory.id, 0)
-  const [reply, setReply] = useScopedState(activeStory.id, '')
-  const [replySending, setReplySending] = useScopedState(activeStory.id, false)
+  // Keep unsent text by story for this viewer visit; never persist plaintext before E2EE verification.
+  const [replyDrafts, setReplyDrafts] = useState<Record<number, string>>({})
+  const reply = replyDrafts[activeStory.id] ?? ''
+  const [replySending, setReplySending] = useState(false)
+  const [replyFocused, setReplyFocused] = useScopedState(activeStory.id, false)
+  const [replyStates, setReplyStates] = useState<Record<number, StoryReplyState>>({})
+  const replyState = replyStates[activeStory.id] ?? 'idle'
+  const replyLock = useRef(false)
+  const replyStoryId = useLatest(activeStory.id)
   const [highlightOpen, setHighlightOpen] = useScopedState(activeStory.id, false)
   const [highlightSaved, setHighlightSaved] = useScopedState(activeStory.id, false)
   const [menuOpen, setMenuOpen] = useScopedState(activeStory.id, false)
   const [activityOpen, setActivityOpen] = useScopedState(activeStory.id, false)
   const imageElapsedRef = useRef(0)
-  const replySequence = useRef(0)
-  const activeStoryId = useLatest(activeStory.id)
   const stageRef = useRef<HTMLElement>(null)
   const mediaRef = useRef<HTMLDivElement>(null)
   const carouselRef = useRef<HTMLDivElement>(null)
@@ -228,7 +234,7 @@ export default function StoryViewer(props: Props) {
   const [videoWaiting, setVideoWaiting] = useScopedState(activeStory.id, true)
   const duration = !isVideo && music && Number.isFinite(music.duration) && music.duration >= 5 && music.duration <= 15
     ? music.duration * 1000 : attachment ? STORY_DURATION : 15_000
-  const playbackPaused = paused || menuOpen || replySending || activityOpen || closing || transitioning || highlightOpen
+  const playbackPaused = paused || menuOpen || replySending || replyFocused || Boolean(reply.trim()) || activityOpen || closing || transitioning || highlightOpen
   useLayoutEffect(() => { imageElapsedRef.current = 0 }, [activeStory.id])
   const audio = useStoryAudioPlayback(activeStory.id, music, playbackPaused || (isVideo && videoWaiting), muted, imageElapsedRef)
   const musicError = audio.failed
@@ -262,10 +268,6 @@ export default function StoryViewer(props: Props) {
     // Best effort: a view that cannot be recorded must not interrupt watching; reopening retries it.
     void recordStoryView(send, activeStory.id).catch(() => {})
   }, [activeStory.id, countsAsView, latestRequest])
-
-  useEffect(() => {
-    ++replySequence.current
-  }, [activeStory.id])
 
   useEffect(() => {
     if (isVideo || playbackPaused) return
@@ -333,13 +335,18 @@ export default function StoryViewer(props: Props) {
       }
       if (event.key === 'Escape') {
         event.preventDefault()
+        if (document.activeElement === replyInputRef.current && replyInputRef.current) {
+          replyInputRef.current.blur()
+          dialogRef.current?.focus({ preventScroll: true })
+          return
+        }
         if (menuOpen) setMenuOpen(false)
         else setActiveStoryId(null)
         return
       }
       const typing = event.target instanceof HTMLElement &&
         (event.target.matches('input,textarea') || event.target.isContentEditable)
-      if (typing) return
+      if (typing || event.isComposing || (event.target instanceof Element && event.target.closest('[data-slot="story-reply-composer"]'))) return
       if (event.key === 'ArrowLeft' && previousId !== null) {
         event.preventDefault()
         setActiveStoryId(previousId)
@@ -365,7 +372,7 @@ export default function StoryViewer(props: Props) {
       if (event.ctrlKey || event.metaKey || menuOpen || activityOpen || highlightOpen || closing) return
       const target = event.target
       if (target instanceof Element) {
-        if (target.closest('input, textarea, select, [contenteditable="true"], [role="menu"]')) return
+        if (target.closest('input, textarea, select, [contenteditable="true"], [role="menu"], [data-slot="story-reply-composer"]')) return
         for (let node: Element | null = target; node && node !== viewer; node = node.parentElement) {
           if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(node).overflowY)) return
         }
@@ -391,14 +398,27 @@ export default function StoryViewer(props: Props) {
   async function submitReply(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const text = reply.trim()
-    if (!feed || isOwner || replySending || !text) return
-    const id = ++replySequence.current
+    if (!feed || isOwner || replyLock.current || !text) return
     const storyId = activeStory.id
+    const submitted = reply
+    replyLock.current = true
     setReplySending(true)
+    setReplyStates(current => ({ ...current, [storyId]: 'preparing' }))
     try {
-      if (await feed.onReply(activeStory, text) && id === replySequence.current && activeStoryId.current === storyId) setReply('')
-    } finally {
-      if (id === replySequence.current && activeStoryId.current === storyId) setReplySending(false)
+      if (await feed.onReply(activeStory, text)) {
+        setReplyDrafts(current => {
+          if (current[storyId] !== submitted) return current
+          const next = { ...current }
+          delete next[storyId]
+          return next
+        })
+        setReplyStates(current => ({ ...current, [storyId]: 'queued' }))
+        if (replyStoryId.current === storyId) replyInputRef.current?.blur()
+      } else setReplyStates(current => ({ ...current, [storyId]: 'failed' }))
+    } catch { setReplyStates(current => ({ ...current, [storyId]: 'failed' })) }
+    finally {
+      replyLock.current = false
+      setReplySending(false)
     }
   }
 
@@ -412,6 +432,7 @@ export default function StoryViewer(props: Props) {
   return (
     <div
       data-slot="story-viewer"
+      data-story-id={activeStory.id}
       className={'fixed inset-0 z-350 overflow-hidden bg-story-viewer-backdrop text-white transition-opacity duration-200 motion-reduce:transition-none ' + (closing ? 'opacity-0 pointer-events-none' : 'opacity-100')}
       role="dialog"
       aria-modal="true"
@@ -585,19 +606,12 @@ export default function StoryViewer(props: Props) {
               {request && feed && <StoryReactionBar key={activeStory.id} request={request} storyId={activeStory.id} />}
               <div className="mt-ui-2 flex items-center gap-ui-2">
                 {feed && !isOwner ? (
-                  <form className="flex min-w-0 flex-1 items-center gap-ui-2" onSubmit={submitReply}>
-                    <input ref={replyInputRef} value={reply}
-                      onChange={(event) => setReply(event.target.value)}
-                      onFocus={() => setPaused(true)}
-                      onBlur={() => setPaused(false)}
-                      placeholder={trUi('common.ui.replyToPlaceholder', { name: authorLabel })}
-                      aria-label={'Trả lời Story của ' + authorLabel} maxLength={2000}
-                      className="h-12 min-w-0 flex-1 rounded-full border border-white/70 bg-black/30 px-ui-4 text-[length:var(--soco-type-subtitle)] text-white outline-none placeholder:text-white/75 focus-visible:border-white focus-visible:ring-2 focus-visible:ring-white/40" />
-                    <button type="submit" title={trUi("common.ui.sendStoryReply")} aria-label={trUi("common.ui.replyStory")} disabled={!reply.trim() || replySending}
-                      className={iconButton + ' size-12'}>
-                      <Send size={22} aria-hidden="true" />
-                    </button>
-                  </form>
+                  <StoryReplyComposer author={authorLabel} value={reply} state={replyState} busy={replySending}
+                    inputRef={replyInputRef} onSubmit={submitReply} onFocusChange={setReplyFocused}
+                    onChange={value => {
+                      setReplyDrafts(current => ({ ...current, [activeStory.id]: value }))
+                      setReplyStates(current => current[activeStory.id] === 'preparing' ? current : ({ ...current, [activeStory.id]: 'idle' }))
+                    }} />
                 ) : <span className="flex-1" />}
               </div>
             </div>

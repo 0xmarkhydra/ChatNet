@@ -1,4 +1,7 @@
 export default {
+  "feed.storyReplyInputLabel": "Reply to {name}'s story",
+  "feed.storyReplyPreparing": "Preparing reply…",
+  "feed.storyReplyRetryDraft": "Not sent · Tap send to retry",
   "feed.composerSlow": "Waiting for confirmation. You don’t need to submit again.",
   "feed.composerDraftHint": "Your draft is still here. If the connection dropped, check your posts before submitting again.",
   "feed.composerEmptyHint": "Write something or add a photo to publish.",
@@ -260,5 +263,11 @@ export default {
   "feed.storyHub.imageDraft": "Photo story",
   "feed.storyHub.videoDraft": "Video story",
   "feed.storyHub.resume": "Continue",
-  "feed.storyHub.delete": "Delete draft"
+  "feed.storyHub.delete": "Delete draft",
+  "feed.storyReplyTooLong": "Reply is too long. Shorten your message.",
+  "feed.storyReplyOffline": "Connect to verify encryption. Your draft is still here.",
+  "feed.storyReplyFailed": "Couldn't prepare the story reply. Try again.",
+  "feed.storyReplyEncrypted": "This conversation requires encryption. Send from Chat when your device is ready.",
+  "feed.storyReplyQueueFailed": "Couldn't save the reply to the queue. Your draft is still here.",
+  "feed.storyReplyQueued": "Reply queued for delivery."
 } as const

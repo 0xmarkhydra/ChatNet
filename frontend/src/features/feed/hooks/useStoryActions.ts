@@ -4,7 +4,7 @@ import type { Story, StoryDraft, TextStoryInput, MediaStoryInput } from "../type
 import { submitStory } from "../api/stories";
 import { STORY_TEXT_LIMIT, storyTextLength } from "../utils/storyText";
 import { restoreStoryAfterFailedDelete } from "../utils/storyMutation";
-import { type QueuedChatMessage, enqueueChatMessage } from "../../chat";
+import { type QueuedChatMessage, enqueueChatMessage, createDirectConversation, getConversationEncryptionStatus } from "../../chat";
 import { userLabel } from "../../../shared/utils/userLabel";
 import { type Conversation } from "../../chat";
 import { useSession } from "../../../shared/context/SessionContext";
@@ -12,10 +12,10 @@ import { useApi } from "../../../shared/context/ApiContext";
 import { useNotice } from "../../../shared/context/NoticeContext";
 import { type SetStateAction, useMemo, useRef } from "react";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
-import { useUiTranslation } from "@/shared/i18n/locale";
+import { useUiLocale, useUiTranslation } from "@/shared/i18n/locale";
 import { createSessionMutationEngine } from "../../../shared/lib/mutationEngine";
 import { useLatest } from "../../../shared/hooks/useLatest";
-import type { Dispatch, RefObject } from "react";
+import type { Dispatch } from "react";
 
 export type PendingStory = { draft: StoryDraft; input: MediaStoryInput | TextStoryInput; status: "posting" | "failed" | "unconfirmed" };
 
@@ -23,8 +23,6 @@ export type UseStoryActionsDeps = {
   refreshStories: () => Promise<void>;
   mediaUploading: "chat" | "feed" | "story" | "profile" | null;
   name: string;
-  openDirectByUsername: (username: string, mediaType?: "audio" | "video", onOpened?: (conversation: Conversation) => void) => Promise<void>;
-  ownSendScrollConversation: RefObject<number | null>;
   retryQueuedChatMessages: () => Promise<void>;
   setActiveStoryId: Dispatch<SetStateAction<number | null>>;
   setChatOnline: Dispatch<SetStateAction<boolean>>;
@@ -40,8 +38,6 @@ export function useStoryActions({
   refreshStories,
   mediaUploading,
   name,
-  openDirectByUsername,
-  ownSendScrollConversation,
   retryQueuedChatMessages,
   setActiveStoryId,
   setChatOnline,
@@ -56,6 +52,8 @@ export function useStoryActions({
   const { apiFetch } = useApi();
   const { setNotice } = useNotice();
   const trUi = useUiTranslation();
+  const locale = useUiLocale();
+  const replyAttempt = useRef<{ identity: typeof sessionRef.current } | null>(null);
   const [pendingStory, setPendingStory] = useScopedState<PendingStory | null>(session?.sessionId ?? null, null);
   const visit = useMemo(() => ({ sessionId: session?.sessionId }), [session?.sessionId]);
   const latestVisit = useLatest(visit);
@@ -184,33 +182,75 @@ export function useStoryActions({
   }
   async function replyToStory(story: Story, message: string): Promise<boolean> {
     const content = message.trim();
-    if (!content || !sessionRef.current || story.author === sessionRef.current.user.username)
+    const identity = sessionRef.current;
+    if (!identity || !content || story.author === identity.user.username ||
+        !Number.isSafeInteger(story.id) || story.id <= 0 || replyAttempt.current?.identity === identity) return false;
+    const stillActive = () => Number.isFinite(Date.parse(story.expiresAt)) && Date.parse(story.expiresAt) > Date.now();
+    if (!stillActive()) {
+      setNotice(trUi("feed.storyEditor.unavailable"), "warning");
       return false;
-
-    let queued = false;
-    await openDirectByUsername(story.author, undefined, (conversation) => {
+    }
+    const structuredReply = import.meta.env.VITE_STORY_REPLY_REFERENCE === "1";
+    const text = structuredReply ? content : `↪️ ${trUi("common.ui.replyStory")} (${new Date(story.createdAt).toLocaleString(locale, {
+      day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+    })})\n${content}`;
+    if (new TextEncoder().encode(text).length > 4000) {
+      setNotice(trUi("feed.storyReplyTooLong"), "warning");
+      return false;
+    }
+    const attempt = { identity };
+    replyAttempt.current = attempt;
+    const isCurrent = () => latestVisit.current === visit && sessionRef.current === identity;
+    try {
+      // Fail closed: a new plaintext item must not be persisted before checking E2EE.
+      if (!navigator.onLine) {
+        setNotice(trUi("feed.storyReplyOffline"), "warning");
+        return false;
+      }
+      const response = await createDirectConversation(apiFetch, story.author.trim().toLowerCase());
+      const conversation = await response.json().catch(() => null) as Conversation | null;
+      if (!isCurrent()) return false;
+      if (!response.ok || !conversation || !Number.isSafeInteger(conversation.id) ||
+          conversation.id <= 0 || conversation.type !== "direct" ||
+          conversation.otherUsername?.toLowerCase() !== story.author.toLowerCase()) {
+        setNotice(trUi("feed.storyReplyFailed"), "warning");
+        return false;
+      }
+      const mode = await getConversationEncryptionStatus(apiFetch, conversation.id);
+      if (!isCurrent()) return false;
+      if (mode !== "legacy") {
+        setNotice(trUi("feed.storyReplyEncrypted"), "warning");
+        return false;
+      }
+      if (!stillActive()) {
+        setNotice(trUi("feed.storyEditor.unavailable"), "warning");
+        return false;
+      }
       const item: QueuedChatMessage = {
         clientId: crypto.randomUUID(),
         conversationId: conversation.id,
-        text: `↪️ Trả lời Story (${new Date(story.createdAt).toLocaleString("vi-VN", {
-          day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
-        })})\n${content}`,
+        text,
         attachments: [],
+        ...(structuredReply ? { replyToStoryId: story.id } : {}),
         createdAt: new Date().toISOString(),
         status: "queued",
       };
       const next = updateChatOutbox((items) => enqueueChatMessage(items, item));
       if (!next.some((pending) => pending.clientId === item.clientId)) {
-        setNotice("Không thể lưu phản hồi Story vào hàng đợi. Nội dung vẫn được giữ lại.", "warning");
-        return;
+        setNotice(trUi("feed.storyReplyQueueFailed"), "warning");
+        return false;
       }
-      queued = true;
-      ownSendScrollConversation.current = conversation.id;
-      setActiveStoryId(null);
+      // Queue acceptance is not a delivery ACK. Keep the viewer and background route.
+      setNotice(trUi("feed.storyReplyQueued"), "info");
       if (navigator.onLine) void retryQueuedChatMessages();
       else setChatOnline(false);
-    });
-    return queued;
+      return true;
+    } catch {
+      if (isCurrent()) setNotice(trUi("feed.storyReplyFailed"), "warning");
+      return false;
+    } finally {
+      if (replyAttempt.current === attempt) replyAttempt.current = null;
+    }
   }
   async function shareStory(story: Story) {
     const url = story.attachment?.url;

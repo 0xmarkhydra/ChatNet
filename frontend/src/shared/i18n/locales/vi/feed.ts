@@ -1,4 +1,7 @@
 export default {
+  "feed.storyReplyInputLabel": "Trả lời Story của {name}",
+  "feed.storyReplyPreparing": "Đang chuẩn bị gửi…",
+  "feed.storyReplyRetryDraft": "Chưa gửi được · Nhấn gửi để thử lại",
   "feed.composerSlow": "Đang chờ xác nhận. Bạn không cần bấm đăng lại.",
   "feed.composerDraftHint": "Nội dung vẫn ở đây. Nếu kết nối bị ngắt, hãy kiểm tra bài viết trước khi gửi lại.",
   "feed.composerEmptyHint": "Viết nội dung hoặc thêm ảnh để đăng.",
@@ -260,5 +263,11 @@ export default {
   "feed.storyHub.imageDraft": "Story ảnh",
   "feed.storyHub.videoDraft": "Story video",
   "feed.storyHub.resume": "Tiếp tục",
-  "feed.storyHub.delete": "Xóa bản nháp"
+  "feed.storyHub.delete": "Xóa bản nháp",
+  "feed.storyReplyTooLong": "Phản hồi quá dài. Hãy rút ngắn nội dung.",
+  "feed.storyReplyOffline": "Chưa có kết nối để xác minh mã hóa. Nội dung vẫn được giữ lại.",
+  "feed.storyReplyFailed": "Không thể chuẩn bị phản hồi Story. Vui lòng thử lại.",
+  "feed.storyReplyEncrypted": "Cuộc trò chuyện yêu cầu mã hóa. Hãy gửi từ Chat khi thiết bị đã sẵn sàng.",
+  "feed.storyReplyQueueFailed": "Không lưu được phản hồi vào hàng đợi. Nội dung vẫn được giữ lại.",
+  "feed.storyReplyQueued": "Phản hồi đã vào hàng đợi gửi tin nhắn."
 } as const

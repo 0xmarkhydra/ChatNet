@@ -1,9 +1,25 @@
 import type { ApiRequest } from '../../../shared/types/api'
 import { attachmentRequestBody, type MediaAttachment } from '../../../shared/utils/media'
-import type { TextStoryInput, StoryMusic } from '../types'
+import type { Story, TextStoryInput, StoryMusic } from '../types'
 
-export function listStories(request: ApiRequest) {
-  return request('/api/stories?includeText=true')
+export function listStories(request: ApiRequest, init?: RequestInit) {
+  return request('/api/stories?includeText=true', init)
+}
+
+/** Resolve only the requested active references, in bounded batches. Never fall back to stale or unverified previews. */
+export async function readStoryReferences(request: ApiRequest, ids: readonly number[], signal: AbortSignal): Promise<Story[]> {
+  const unique = [...new Set(ids.filter(id => Number.isSafeInteger(id) && id > 0))]
+  const stories: Story[] = []
+  for (let start = 0; start < unique.length; start += 50) {
+    if (signal.aborted) throw new Error('Story reference request aborted')
+    const batch = unique.slice(start, start + 50)
+    const response = await request(`/api/stories/references?ids=${batch.join(',')}`, { signal, cache: 'no-store' })
+    if (!response.ok) throw new Error('Story references unavailable')
+    const data: unknown = await response.json()
+    if (!Array.isArray(data)) throw new Error('Invalid story references')
+    for (const item of data) if (item && batch.includes(item.id)) stories.push(item as Story)
+  }
+  return stories
 }
 
 export function submitStory(request: ApiRequest, input: TextStoryInput | { attachment: MediaAttachment; music?: StoryMusic }, idempotencyKey?: string) {

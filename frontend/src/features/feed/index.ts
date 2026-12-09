@@ -1,4 +1,5 @@
 export type { Post, Story } from './types'
+export { listStories, readStoryReferences } from './api/stories'
 export type { PostMentionNotification } from './utils/postMentionNotifications'
 export { getSharedPostPreview, type SharedPostPreview } from './api/posts'
 export { default as FeedPostCard } from './components/FeedPostCard'

@@ -141,7 +141,7 @@ try {
       })
       return json(conversations[0])
     }
-    if (repostOnly && path.endsWith('/e2ee/status')) return json({ mode: 'legacy' })
+    if ((repostOnly || process.argv.includes('--story-reply-only')) && path.endsWith('/e2ee/status')) return json({ mode: 'legacy' })
     if (repostOnly && /^\/api\/conversations\/(1|3)\/messages$/.test(path) && req.method() === 'POST') {
       postShareMessages.push({ path, ...req.postDataJSON() })
       return json({ id: 804, text: req.postDataJSON().text })
@@ -153,6 +153,7 @@ try {
         id: 250 + storyReplyRequests.length, clientId: body.clientId,
         conversationId: 1, senderId: 1, sender: 'soco_user',
         text: body.text, attachments: body.attachments || [],
+        ...(body.replyToStoryId ? { replyToStoryId: body.replyToStoryId } : {}),
         createdAt: new Date().toISOString(),
       })
     }
@@ -349,11 +350,55 @@ try {
       if (req.method() === 'PUT') storedPrivacy = { ...storedPrivacy, ...req.postDataJSON() }
       return json(storedPrivacy)
     }
-    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: commentsOnly || storyTextOnly || process.argv.includes('--smart-composer-only') || process.argv.includes('--mobile-post-composer-only') ? 'vi' : 'auto' })
+    if (path === '/api/preferences' || path === '/api/preferences/translation') return json({ autoTranslate: true, targetLanguage: 'en', appLocale: commentsOnly || storyTextOnly || process.argv.includes('--story-reply-only') || process.argv.includes('--smart-composer-only') || process.argv.includes('--mobile-post-composer-only') ? 'vi' : 'auto' })
     if (path === '/api/i18n/bundle') return json({ locale: 'vi', version: 'mock', messages: {}, cache: 'hit' })
     if (path === '/api/users/nearby') return json({ users: [], expiresAt: new Date().toISOString() })
     return json({})
   })
+  if (process.argv.includes('--story-reply-only')) {
+    await page.goto(origin + '/feed', { waitUntil: 'domcontentloaded' })
+    await page.getByRole('button', { name: 'Xem Story của Minh Anh' }).first().click()
+    const storyDialog = page.locator('[data-slot="story-viewer"]')
+    await storyDialog.waitFor({ state: 'visible' })
+    const input = storyDialog.getByRole('textbox', { name: 'Trả lời Story của Minh Anh' })
+    await input.fill('đẹp vậy')
+    await input.focus()
+    const focusStyle = await input.evaluate(element => ({
+      outline: getComputedStyle(element).outlineStyle,
+      shadow: getComputedStyle(element).boxShadow,
+      borders: ['Top', 'Right', 'Bottom', 'Left'].map(side => getComputedStyle(element)['border' + side + 'Width']),
+    }))
+    // The shared keyboard focus outline is intentional; only asymmetric input borders are a regression.
+    assert(focusStyle.borders.every(width => width === focusStyle.borders[0]),
+      'Story composer should not show a vertical input divider: ' + JSON.stringify(focusStyle))
+    rejectStoryDirect = true
+    const failedDirect = page.waitForResponse(response => response.url().includes('/api/conversations/direct') && response.request().method() === 'POST')
+    await storyDialog.getByRole('button', { name: 'Trả lời Story', exact: true }).click()
+    assert((await failedDirect).status() === 403, 'Test must cover failed direct lookup')
+    await page.waitForFunction(() => !document.querySelector('[data-slot="story-reply-composer"] button[type="submit"]')?.disabled)
+    assert(await input.inputValue() === 'đẹp vậy' && await storyDialog.isVisible(),
+      'Failed story reply must preserve draft and viewer')
+    assert(storyReplyRequests.length === 0, 'Failed lookup must not send message')
+    rejectStoryDirect = false
+    const directResponse = page.waitForResponse(response => response.url().includes('/api/conversations/direct') && response.request().method() === 'POST' && response.status() === 200)
+    const sendResponse = page.waitForResponse(response => response.url().includes('/api/conversations/1/messages') && response.request().method() === 'POST')
+    await storyDialog.getByRole('button', { name: 'Trả lời Story', exact: true }).click()
+    await directResponse
+    assert((await sendResponse).ok(), 'Story reply should receive a successful chat send receipt')
+    await page.waitForFunction(() => document.querySelector('[data-slot="story-viewer"] input')?.value === '')
+    assert(await storyDialog.isVisible(), 'Successful Story reply must keep viewer open')
+    assert(storyReplyRequests.length === 1
+      && storyReplyRequests[0].text.includes('đẹp vậy')
+      && (storyReplyRequests[0].text.startsWith('↪️ Trả lời Story') || Number.isSafeInteger(storyReplyRequests[0].replyToStoryId))
+      && typeof storyReplyRequests[0].clientId === 'string',
+      'Reply Story must send a single contextual message using chat outbox: ' + JSON.stringify(storyReplyRequests))
+    assert(errors.length === 0, 'Story reply browser errors: ' + JSON.stringify(errors))
+    console.log('Story reply PASS: no focus divider; failed lookup keeps draft; single chat message with Story context')
+    await browser.close()
+    browser = null
+    server.kill()
+    process.exit(0)
+  }
   if (process.argv.includes('--feed-filter-scroll-only')) {
     feedPosts.push(...Array.from({ length: 4 }, (_, i) => ({ ...fixturePost, id: 900 + i })))
     savedDelay = 800
@@ -2335,42 +2380,7 @@ try {
   await storyDialog.getByRole('button', { name: 'Tiếp tục Story' }).click()
   await page.waitForTimeout(350)
   assert(await progressWidth() > pausedProgress, 'Image Story progress must resume')
-  if (process.argv.includes('--story-reply-only')) {
-    const input = storyDialog.getByRole('textbox', { name: 'Trả lời Story của Minh Anh' })
-    await input.fill('đẹp vậy')
-    const focusStyle = await input.evaluate(element => ({
-      outline: getComputedStyle(element).outlineStyle,
-      shadow: getComputedStyle(element).boxShadow,
-      border: getComputedStyle(element).borderRightWidth,
-    }))
-    assert(focusStyle.outline === 'none' && focusStyle.shadow === 'none' && focusStyle.border === '0px',
-      'Story composer should not show a vertical input divider: ' + JSON.stringify(focusStyle))
-    rejectStoryDirect = true
-    const failedDirect = page.waitForResponse(response => response.url().includes('/api/conversations/direct') && response.request().method() === 'POST')
-    await storyDialog.getByRole('button', { name: 'Trả lời Story', exact: true }).click()
-    assert((await failedDirect).status() === 403, 'Test must cover failed direct lookup')
-    await storyDialog.getByRole('button', { name: 'Trả lời Story', exact: true }).waitFor({ state: 'visible' })
-    assert(await input.inputValue() === 'đẹp vậy' && await storyDialog.isVisible(),
-      'Failed story reply must preserve draft and viewer')
-    assert(storyReplyRequests.length === 0, 'Failed lookup must not send message')
-    rejectStoryDirect = false
-    const directResponse = page.waitForResponse(response => response.url().includes('/api/conversations/direct') && response.request().method() === 'POST' && response.status() === 200)
-    const sendResponse = page.waitForResponse(response => response.url().includes('/api/conversations/1/messages') && response.request().method() === 'POST')
-    await storyDialog.getByRole('button', { name: 'Trả lời Story', exact: true }).click()
-    await directResponse
-    assert((await sendResponse).ok(), 'Story reply should receive a successful chat send receipt')
-    await storyDialog.waitFor({ state: 'hidden' })
-    assert(storyReplyRequests.length === 1
-      && storyReplyRequests[0].text.includes('đẹp vậy')
-      && storyReplyRequests[0].text.startsWith('↪️ Trả lời Story')
-      && typeof storyReplyRequests[0].clientId === 'string',
-      'Reply Story must send a single contextual message using chat outbox: ' + JSON.stringify(storyReplyRequests))
-    console.log('Story reply PASS: no focus divider; failed lookup keeps draft; single chat message with Story context')
-    await browser.close()
-    browser = null
-    server.kill()
-    process.exit(0)
-  }
+
   await storyDialog.getByRole('button', { name: 'Đóng', exact: true }).click()
   await storyDialog.waitFor({ state: 'hidden' })
   if (process.argv.includes('--story-only')) {

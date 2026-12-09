@@ -16,6 +16,7 @@ export type Message = {
   senderDisplayName?: string
   text: string
   forwarded?: boolean
+  replyToStoryId?: number
   replyToMessageId?: number
   replyToSender?: string
   replyToDisplayName?: string

@@ -68,6 +68,7 @@ export type ChatSectionProps = Omit<ChatViewProps, "apiFetch" | "session" | "set
 
 
 export default function ChatSection({
+  onOpenStoryReply,
   notificationBusyId,
   toggleConversationNotifications,
   activeChatTranslationSettings,
@@ -981,6 +982,7 @@ export default function ChatSection({
                   )}
                   <MessageTimeline
                      key={`${session.sessionId}:${activeConversationId}:${selectedChannelId}`}
+                     onOpenStoryReply={onOpenStoryReply}
                      unreadMessageId={messageSearchOpen ? null : unreadMessageId}
                     activeChatTranslationSettings={activeChatTranslationSettings}
                     activeConversation={activeConversation}

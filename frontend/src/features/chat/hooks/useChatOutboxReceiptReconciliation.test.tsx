@@ -64,6 +64,16 @@ describe("useChatOutboxReceiptReconciliation", () => {
     expect(app.itemsRef.current).toEqual(items);
     expect(app.itemsRef.current).toBe(items);
   });
+  it("does not discard a Story reply until the server receipt includes the same reference", () => {
+    const item = { ...queued(1, "a"), replyToStoryId: 29 };
+    const app = mountReceipts([item]);
+    app.render([confirmed(1, "a")]);
+    expect(app.itemsRef.current).toEqual([item]);
+    app.render([{ ...confirmed(1, "a"), replyToStoryId: 30 }]);
+    expect(app.itemsRef.current).toEqual([item]);
+    app.render([{ ...confirmed(1, "a"), replyToStoryId: 29 }]);
+    expect(app.itemsRef.current).toEqual([]);
+  });
   it("keeps unrelated queued items and skips redundant writes", () => {
     const app = mountReceipts([queued(1, "a"), queued(1, "b")]);
     app.render([confirmed(1, "a")]);

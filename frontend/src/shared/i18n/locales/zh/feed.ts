@@ -1,4 +1,7 @@
 export default {
+  "feed.storyReplyInputLabel": "回复 {name} 的快拍",
+  "feed.storyReplyPreparing": "正在准备发送…",
+  "feed.storyReplyRetryDraft": "未发送 · 点击发送重试",
   "feed.composerSlow": "正在等待确认，无需再次提交。",
   "feed.composerDraftHint": "草稿仍在这里。如果连接中断，请先查看帖子再重新提交。",
   "feed.composerEmptyHint": "输入内容或添加照片即可发布。",
@@ -260,5 +263,11 @@ export default {
   "feed.storyHub.imageDraft": "照片动态",
   "feed.storyHub.videoDraft": "视频动态",
   "feed.storyHub.resume": "继续",
-  "feed.storyHub.delete": "删除草稿"
+  "feed.storyHub.delete": "删除草稿",
+  "feed.storyReplyTooLong": "回复过长，请缩短内容。",
+  "feed.storyReplyOffline": "需要联网验证加密状态，草稿仍保留。",
+  "feed.storyReplyFailed": "无法准备快拍回复，请重试。",
+  "feed.storyReplyEncrypted": "此对话需要加密，请在设备准备就绪后通过聊天发送。",
+  "feed.storyReplyQueueFailed": "无法将回复保存到发送队列，草稿仍保留。",
+  "feed.storyReplyQueued": "回复已加入发送队列。"
 } as const

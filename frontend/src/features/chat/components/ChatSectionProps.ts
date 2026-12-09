@@ -15,6 +15,7 @@ import type { GroupActivity, GroupActivityEvent, GroupActivityKind } from "./Gro
 import type { LanguageOption } from "../../i18n";
 
 export type ChatSectionProps = {
+  onOpenStoryReply?: (story: import('../../feed').Story) => void;
   notificationBusyId: number | null;
   toggleConversationNotifications: (conversation: Conversation, muteMinutes?: number) => Promise<void>;
   activeChatTranslationSettings: ChatTranslationSettings | undefined;

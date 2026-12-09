@@ -1,4 +1,12 @@
 export default {
+  "chat.storyReplyOutgoingNamed": "你回复了 {name} 的快拍",
+  "chat.storyReplyTitle": "快拍",
+  "chat.storyReplyLoading": "正在加载快拍…",
+  "chat.storyReplyUnavailable": "快拍不可用",
+  "chat.storyReplyOpen": "查看快拍",
+  "chat.storyReplyVideo": "视频快拍",
+  "chat.storyReplyOutgoing": "你回复了快拍",
+  "chat.storyReplyIncoming": "回复了你的快拍",
   "chat.reply": "回复",
   "chat.messages": "消息",
   "chat.groupCreate": "创建群组",

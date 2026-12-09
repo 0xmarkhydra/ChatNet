@@ -73,6 +73,7 @@ services:
         VITE_API_URL: ${VITE_API_URL:-https://api-chat.codelocal.cloud}
         VITE_API_PROXY: "0"
         VITE_JAMENDO_CLIENT_ID: ${VITE_JAMENDO_CLIENT_ID:-}
+        VITE_STORY_REPLY_REFERENCE: ${VITE_STORY_REPLY_REFERENCE:-0}
     environment:
       PORT: "8080"
       BACKEND_URL: http://backend:8080
