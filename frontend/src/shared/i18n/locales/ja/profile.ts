@@ -81,5 +81,17 @@ export default {
   "profile.heroFriendCount": "友達 {count} 人",
   "profile.heroFriendCount.one": "友達 {count} 人",
   "profile.hasFriends": "友達が {count} 人います",
-  "profile.hasFriends.one": "友達が {count} 人います"
+  "profile.hasFriends.one": "友達が {count} 人います",
+  "profile.acceptFriendRequest": "友達リクエストを承認",
+  "profile.friendRequestsDisabled": "このアカウントは友達リクエストを受け付けていません。",
+  "profile.publicInfoOnly": "公開情報のみ表示されます。",
+  "profile.noVisitorPosts": "表示できる投稿がありません",
+  "profile.noVisitorPostsHint": "まだ投稿がないか、あなたに公開されていません。",
+  "profile.visitorUnavailable": "プロフィールが見つからないか、閲覧できません。",
+  "profile.visitorLoadFailed": "プロフィールを読み込めませんでした。",
+  "profile.timelineLoadFailed": "タイムラインを読み込めませんでした。",
+  "profile.olderPostsLoadFailed": "過去の投稿を読み込めませんでした。",
+  "profile.reactionFailed": "リアクションを更新できませんでした。",
+  "profile.friendActionFailed": "友達関係を更新できませんでした。",
+  "profile.unfriendFailed": "友達を解除できませんでした。"
 } as const

@@ -81,5 +81,17 @@ export default {
   "profile.heroFriendCount": "{count} người bạn",
   "profile.heroFriendCount.one": "{count} người bạn",
   "profile.hasFriends": "Có {count} bạn bè",
-  "profile.hasFriends.one": "Có {count} bạn bè"
+  "profile.hasFriends.one": "Có {count} bạn bè",
+  "profile.acceptFriendRequest": "Chấp nhận kết bạn",
+  "profile.friendRequestsDisabled": "Tài khoản này đang tắt nhận lời mời kết bạn.",
+  "profile.publicInfoOnly": "Chỉ thông tin công khai được hiển thị.",
+  "profile.noVisitorPosts": "Chưa có bài viết để hiển thị",
+  "profile.noVisitorPostsHint": "Người này chưa đăng bài hoặc chưa chia sẻ bài viết với bạn.",
+  "profile.visitorUnavailable": "Không tìm thấy hồ sơ hoặc bạn không thể xem tài khoản này.",
+  "profile.visitorLoadFailed": "Không tải được hồ sơ.",
+  "profile.timelineLoadFailed": "Không tải được dòng thời gian.",
+  "profile.olderPostsLoadFailed": "Không tải được bài viết cũ.",
+  "profile.reactionFailed": "Không cập nhật được lượt thích.",
+  "profile.friendActionFailed": "Không cập nhật được kết bạn.",
+  "profile.unfriendFailed": "Không thể hủy kết bạn."
 } as const
