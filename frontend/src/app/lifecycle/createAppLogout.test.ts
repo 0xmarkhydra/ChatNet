@@ -1,6 +1,5 @@
 import { resetChatInboxOnLogout, resetChatHistoryOnLogout } from '../../features/chat/lib/chatLogoutReset'
 import { resetFeedCollectionsOnLogout, resetFeedPagingOnLogout, resetPostDraftOnLogout } from '../../features/feed/utils/feedLogoutReset'
-import { resetProfileVisitOnLogout, resetProfilePostsOnLogout } from '../../features/profile/utils/profileLogoutReset'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAppLogout, type AppLogoutDependencies } from './createAppLogout'
 import { getOneSignalPushState } from '../../features/notifications/lib/onesignal'
@@ -86,9 +85,9 @@ const resetMocks = () => {
   refs.resetHistoryOnLogout = () => resetChatHistoryOnLogout(options as unknown as Parameters<typeof resetChatHistoryOnLogout>[0])
   refs.resetDraftOnLogout = () => resetPostDraftOnLogout(options as unknown as Parameters<typeof resetPostDraftOnLogout>[0])
   refs.resetCollectionsOnLogout = () => resetFeedCollectionsOnLogout(options as unknown as Parameters<typeof resetFeedCollectionsOnLogout>[0])
-  refs.resetProfileVisitOnLogout = () => resetProfileVisitOnLogout(options as unknown as Parameters<typeof resetProfileVisitOnLogout>[0])
-  refs.resetProfilePostsOnLogout = () => resetProfilePostsOnLogout(options as unknown as Parameters<typeof resetProfilePostsOnLogout>[0])
   refs.resetPagingOnLogout = () => resetFeedPagingOnLogout(options as unknown as Parameters<typeof resetFeedPagingOnLogout>[0])
+  // The fixture reuses one spy-backed owner projection for each narrow dependency group.
+  for (const owner of ['chatInbox', 'chatRoom', 'chatPanel', 'chatRuntime', 'chatDrafts', 'chatOutbox', 'feedData', 'feedUi', 'feedMutations', 'profile', 'nearby', 'contacts', 'friendSearch', 'translation', 'locale']) refs[owner] = options
   return { options, events, outboxRef, pendingSend, mediaUploadAbort, session }
 }
 
