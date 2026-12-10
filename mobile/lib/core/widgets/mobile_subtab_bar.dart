@@ -89,13 +89,13 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
         ? Duration.zero
         : const Duration(milliseconds: 180);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 2, 10, 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       child: Container(
         height: 38,
         width: double.infinity,
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(19),
           border: Border.all(color: const Color(0xFFF0F1F3)),
           boxShadow: const [
             BoxShadow(
@@ -106,10 +106,12 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
           ],
         ),
         padding: const EdgeInsets.all(3),
+        clipBehavior: Clip.antiAlias,
         child: SingleChildScrollView(
           key: widget.scrollKey,
           scrollDirection: Axis.horizontal,
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (var i = 0; i < widget.labels.length; i++)
                 Semantics(
@@ -118,22 +120,19 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
                   button: true,
                   child: InkWell(
                     key: widget.tabKeys[i],
-                    borderRadius: BorderRadius.circular(20),
+                    borderRadius: BorderRadius.circular(15),
                     onTap: () => widget.onSelected(i),
                     onLongPress: widget.longPressActions[i],
                     child: AnimatedContainer(
                       duration: duration,
                       curve: Curves.easeOutCubic,
                       alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
                       decoration: BoxDecoration(
                         color: i == widget.selectedIndex
                             ? const Color(0xFFE8F0F7)
                             : Colors.transparent,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(15),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -152,7 +151,7 @@ class _MobileSubtabBarState extends State<MobileSubtabBar> {
                           ),
                           if (widget.badges[i] != null) ...[
                             const SizedBox(width: 5),
-                            widget.badges[i]!,
+                            SizedBox(height: 18, child: widget.badges[i]!),
                           ],
                         ],
                       ),

@@ -1654,9 +1654,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       }
       return;
     }
-    final controller = TextEditingController(
-      text: checkInDisplayName(checkInLocation),
-    );
+    var locationName = checkInDisplayName(checkInLocation);
     final location = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -1664,8 +1662,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
-              controller: controller,
+            TextFormField(
+              initialValue: locationName,
+              onChanged: (value) => locationName = value,
               autofocus: true,
               maxLength: 120,
               decoration: const InputDecoration(hintText: 'Nhập tên địa điểm'),
@@ -1687,13 +1686,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             child: const Text('Xóa'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            onPressed: () => Navigator.pop(ctx, locationName.trim()),
             child: const Text('Lưu'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (location != null && mounted) {
       setState(() => checkInLocation = location);
       refreshSheet(() {});

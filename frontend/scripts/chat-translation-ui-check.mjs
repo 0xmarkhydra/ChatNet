@@ -36,7 +36,7 @@ try {
   const textById = { 11: short99, 12: short100, 13: long101 }
 
   for (const autoTranslate of [true, false]) {
-    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: 'block' })
+    const ctx = await browser.newContext({ viewport: { width: 1400, height: 900 }, locale: 'vi-VN', serviceWorkers: 'block' })
     const session = {
       token: 'mock.' + Buffer.from(JSON.stringify({exp:4102444800})).toString('base64url') + '.signed',
       refreshToken: 'r'.repeat(43), sessionId: 'translation-ui-'+String(autoTranslate),
@@ -99,9 +99,16 @@ try {
     const page = await ctx.newPage()
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
-    await page.goto(origin)
-    await page.locator('.zalo-conversation-list .conversation-item').first().click()
+    await page.goto(origin + '/chat')
+    await page.locator('.desktop-conversation-rail .desktop-conversation-rail-row button').first().click()
     const row = id => page.locator(`[data-message-id="${id}"]`)
+    // Use the visible desktop toolbar; the legacy inline action is mobile-only.
+    const translationAction = (id, name = 'Dịch tin nhắn') =>
+      row(id).locator('.chat-message-hover-toolbar').getByRole('button', { name, exact: true })
+    const clickTranslation = async (id, name) => {
+      await row(id).locator('.bubble').hover()
+      await translationAction(id, name).click()
+    }
     const assertReactionAnchored = async (id, state) => {
       const bounds = await row(id).evaluate(message => {
         const bubble = message.querySelector('.bubble')?.getBoundingClientRect()
@@ -132,7 +139,7 @@ try {
     } else {
       assert.equal(requests.length, 0, 'Do not translate automatically when disabled')
       assert.equal(await row(11).locator('.chat-translation-dual').count(), 0)
-      await row(11).getByRole('button', {name:'Dịch',exact:true}).click()
+      await clickTranslation(11)
       await row(11).locator('.chat-translation-loading').waitFor({state:'visible'})
     }
     await row(11).locator('.chat-translation-dual').waitFor({state:'visible'})
@@ -146,12 +153,12 @@ try {
     assert.ok(!(await row(11).locator('.bubble').innerText()).includes('Bản dịch:'))
 
     if (!autoTranslate) {
-      await row(12).getByRole('button', {name:'Dịch',exact:true}).click()
+      await clickTranslation(12)
     }
     await row(12).locator('.chat-translation-dual').waitFor({state:'visible'})
     assert.equal(await row(12).locator('.chat-translation-original').innerText(), short100)
     if (!autoTranslate) {
-      await row(13).getByRole('button', {name:'Dịch',exact:true}).click()
+      await clickTranslation(13)
       await row(13).locator('.chat-translation-loading').waitFor({state:'visible'})
     }
     await row(13).locator('.translation-flip-pill').waitFor({state:'visible'})
@@ -170,7 +177,7 @@ try {
     await assertReactionAnchored(13, 'collapsed again')
     // Own short bilingual text must stay compact and legible on its gradient.
     if (!autoTranslate) {
-      await row(15).getByRole('button', { name:'Dịch',exact:true }).click()
+      await clickTranslation(15)
     }
     await row(15).locator('.chat-translation-dual').waitFor({state:'visible'})
     await assertReactionAnchored(15, 'sent bilingual')
@@ -200,14 +207,15 @@ try {
       assert.deepEqual([...requests].sort((a,b)=>a-b), [11,12,13,17],
         'Automatic translation must not re-request already translated outgoing messages')
     } else {
-      await row(11).getByRole('button', {name:'Ẩn dịch'}).click()
+      await clickTranslation(11, 'Ẩn dịch')
       assert.equal(await row(11).locator('.chat-translation-dual').count(),0, 'Manual translation can be hidden')
-      assert.equal(await row(11).getByRole('button', {name:'Dịch',exact:true}).count(),1)
-      await row(14).getByRole('button', {name:'Dịch',exact:true}).click()
+      await row(11).locator('.bubble').hover()
+      assert.equal(await translationAction(11).count(), 1)
+      await clickTranslation(14)
       await row(14).locator('.translation-flip-pill').waitFor({state:'visible'})
       assert.equal(await row(14).locator('.translation-flip-content').innerText(), 'Own translated output')
       const originalBefore = await row(16).locator('.bubble').boundingBox()
-      await row(16).getByRole('button', {name:'Dịch',exact:true}).click()
+      await clickTranslation(16)
       await row(16).locator('.chat-translation-loading').waitFor({state:'visible'})
       const originalDuring = await row(16).locator('.bubble').boundingBox()
       assert.ok(originalBefore && originalDuring &&
@@ -220,10 +228,11 @@ try {
       assert.ok(shortTranslated?.width < 220, 'Short bilingual message must not stretch to panel width')
       assert.equal(requests.length,4, 'Manual toggle must reuse existing translations')
       // A non-JSON cloud proxy error should produce a useful status and keep retry available.
-      await row(17).getByRole('button', {name:'Dịch', exact:true}).click()
-      await row(17).getByRole('button', {name:'Thử dịch lại'}).waitFor({state:'visible'})
+      await clickTranslation(17)
+      await row(17).locator('.bubble').hover()
+      await translationAction(17, 'Thử dịch lại').waitFor({state:'visible'})
       await page.getByText('Dịch vụ AI hoặc backend không phản hồi (HTTP 502)', {exact:false}).waitFor({state:'visible'})
-      await row(17).getByRole('button', {name:'Thử dịch lại'}).click()
+      await clickTranslation(17, 'Thử dịch lại')
       await row(17).locator('.chat-translation-dual').waitFor({state:'visible'})
       assert.equal(requests.filter(id => id === 17).length, 2,
         'Manual translation retry must issue a second request after upstream failure')

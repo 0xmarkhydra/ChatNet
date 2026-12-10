@@ -1,0 +1,121 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/httpx"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+)
+
+func (s *server) mountTravelPassport(mux *http.ServeMux) {
+	mount := func(pattern string, h http.HandlerFunc) {
+		mux.Handle(pattern, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
+	}
+	mount("GET /api/feed/travel/catalog", s.travelCatalog)
+	mount("GET /api/feed/travel/passports/{username}", s.travelSummary)
+	mount("GET /api/feed/travel/passports/{username}/trips", s.listTravelTrips)
+	mount("PUT /api/feed/travel/me/settings", s.updateTravelVisibility)
+	mount("PUT /api/feed/travel/me/trips/{id}", s.putTravelTrip)
+	mount("DELETE /api/feed/travel/me/trips/{id}", s.deleteTravelTrip)
+}
+
+func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	claims, ok := authx.ClaimsFromContext(r.Context())
+	if !ok {
+		httpx.Error(w, 401, "authentication required")
+		return
+	}
+	username := strings.ToLower(strings.TrimSpace(r.PathValue("username")))
+	if username == "" || len(username) > 64 {
+		httpx.Error(w, 404, "profile not found")
+		return
+	}
+	limit := 20
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 100 {
+			httpx.Error(w, 400, "invalid limit")
+			return
+		}
+		limit = n
+	}
+	var after *string
+	if raw := r.URL.Query().Get("after"); raw != "" {
+		id, err := uuid.Parse(raw)
+		if err != nil {
+			httpx.Error(w, 400, "invalid cursor")
+			return
+		}
+		v := id.String()
+		after = &v
+	}
+	if !s.allowFeedWrite(w, r, "travel-trips-list", 60, time.Minute) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		httpx.Error(w, 503, "travel trips unavailable")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var userID int64
+	var visibility string
+	err = tx.QueryRow(ctx, `SELECT u.id,COALESCE(t.visibility,'counts') FROM users u LEFT JOIN travel_passport_settings t ON t.user_id=u.id
+ WHERE u.username=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))`, username, claims.UserID).Scan(&userID, &visibility)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "profile not found")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "travel trips unavailable")
+		return
+	}
+	owner := claims.UserID == userID
+	if !owner && visibility != "details" {
+		httpx.Error(w, 404, "travel trips not available")
+		return
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,current_trip,looking_for_companion
+ FROM travel_trips WHERE user_id=$1 AND ($2 OR shared) AND ($3::uuid IS NULL OR id>$3::uuid) ORDER BY id LIMIT $4`, userID, owner, after, limit+1)
+	if err != nil {
+		httpx.Error(w, 503, "travel trips unavailable")
+		return
+	}
+	items := []travelTrip{}
+	for rows.Next() {
+		var t travelTrip
+		if err := rows.Scan(&t.ID, &t.Title, &t.Destination, &t.StartDate, &t.EndDate, &t.Shared, &t.Current, &t.LookingForCompanion); err != nil {
+			rows.Close()
+			httpx.Error(w, 503, "travel trips unavailable")
+			return
+		}
+		items = append(items, t)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		httpx.Error(w, 503, "travel trips unavailable")
+		return
+	}
+	var next *string
+	if len(items) > limit {
+		items = items[:limit]
+		v := items[len(items)-1].ID
+		next = &v
+	}
+	if err = tx.Commit(ctx); err != nil {
+		httpx.Error(w, 503, "travel trips unavailable")
+		return
+	}
+	httpx.JSON(w, 200, map[string]any{"trips": items, "nextCursor": next})
+}

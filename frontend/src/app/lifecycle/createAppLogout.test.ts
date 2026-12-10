@@ -1,3 +1,5 @@
+import { resetChatInboxOnLogout, resetChatHistoryOnLogout } from '../../features/chat/lib/chatLogoutReset'
+import { resetFeedCollectionsOnLogout, resetFeedPagingOnLogout, resetPostDraftOnLogout } from '../../features/feed/utils/feedLogoutReset'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAppLogout, type AppLogoutDependencies } from './createAppLogout'
 import { getOneSignalPushState } from '../../features/notifications/lib/onesignal'
@@ -79,6 +81,13 @@ const resetMocks = () => {
         ? target[key]
         : Reflect.get(setters, key),
   }) as unknown as AppLogoutDependencies
+  refs.resetInboxOnLogout = () => resetChatInboxOnLogout(options as unknown as Parameters<typeof resetChatInboxOnLogout>[0])
+  refs.resetHistoryOnLogout = () => resetChatHistoryOnLogout(options as unknown as Parameters<typeof resetChatHistoryOnLogout>[0])
+  refs.resetDraftOnLogout = () => resetPostDraftOnLogout(options as unknown as Parameters<typeof resetPostDraftOnLogout>[0])
+  refs.resetCollectionsOnLogout = () => resetFeedCollectionsOnLogout(options as unknown as Parameters<typeof resetFeedCollectionsOnLogout>[0])
+  refs.resetPagingOnLogout = () => resetFeedPagingOnLogout(options as unknown as Parameters<typeof resetFeedPagingOnLogout>[0])
+  // The fixture reuses one spy-backed owner projection for each narrow dependency group.
+  for (const owner of ['chatInbox', 'chatRoom', 'chatPanel', 'chatRuntime', 'chatDrafts', 'chatOutbox', 'feedData', 'feedUi', 'feedMutations', 'profile', 'nearby', 'contacts', 'friendSearch', 'translation', 'locale']) refs[owner] = options
   return { options, events, outboxRef, pendingSend, mediaUploadAbort, session }
 }
 
@@ -105,6 +114,23 @@ describe('createAppLogout session teardown', () => {
     expect(t.mediaUploadAbort.current).toBeNull()
     expect(t.events).toContain('resetSavedPosts')
     expect(resetConversationMembershipOnLogout).toHaveBeenCalledTimes(1)
+    // All feature-owned resets still execute in the original teardown order.
+    expect(t.events.slice(t.events.indexOf('setChatOutbox'))).toEqual([
+      'setChatOutbox', 'endSession', 'setConversations', 'setHasMoreConversations',
+      'setConversationLoadingMore', 'setActiveConversationId', 'setMessages', 'setHasMoreMessages',
+      'setMessagesLoadingMore', 'setOutgoingMessage', 'setPendingPost', 'setPendingComments',
+      'setLikePreviews', 'setReactionPreviews', 'pendingRequests.clear', 'mutationRequests.clear',
+      'messageReceipts.clear', 'messageSound.clearSeen', 'setMessageSending', 'setGroupBusy',
+      'setProfileBusy', 'setProfileSaving', 'setStoryBusy', 'uploadAbort', 'setMediaUploading',
+      'setMediaUploadProgress', 'friendActionRef.clear', 'setFriendBusyIds', 'setFriendActionBusy',
+      'setMessageDrafts', 'setFriends', 'setFriendRequests', 'setFriendMenuId', 'setFriendPreview',
+      'setPostText', 'setPostTaggedFriends', 'setPostFeelingId', 'setEditingPost', 'setPostEditBusy',
+      'setPosts', 'resetSavedPosts', 'setProfileTimelineOpen', 'setProfileComposerOpen',
+      'setFeedComposerOpen', 'setProfileEditorOpen', 'setPostSubmitError', 'setProfilePosts',
+      'setProfileHasMore', 'setProfilePostsBusy', 'setProfilePostsError', 'setHasMorePosts',
+      'setPostsLoadingMore', 'setStories', 'setActiveStoryId', 'setCommentEditors',
+      'setPostAttachments', 'setTranslations',
+    ])
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
     const calls = vi.mocked(fetch).mock.calls
     expect(calls.map(([url]) => String(url))).toEqual([

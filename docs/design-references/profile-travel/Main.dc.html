@@ -1,0 +1,251 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hồ sơ cá nhân du lịch</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+a{color:#4F46E5}a:hover{color:#3730A3}
+@media (max-width:760px){.rail{display:none !important}}
+</style>
+</helmet>
+<div style="width:100%;display:flex;background:#F4F5FB;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#14172B;min-height:100%">
+
+<nav class="rail" aria-label="Điều hướng chính" style="width:76px;flex:none;background:#fff;border-right:1px solid #E6E8F3;display:flex;flex-direction:column;align-items:center;padding:20px 0;gap:8px">
+  <div style="width:42px;height:42px;border-radius:14px;background:linear-gradient(135deg,#4F46E5,#8B5CF6 60%,#FF7A59);display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:22px;margin-bottom:18px">S</div>
+  <button aria-label="Tìm kiếm" style="width:46px;height:46px;border:0;background:transparent;border-radius:14px;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button>
+  <button aria-label="Bảng tin" style="width:46px;height:46px;border:0;background:transparent;border-radius:14px;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg></button>
+  <button aria-label="Tin nhắn, 1 mới" style="position:relative;width:46px;height:46px;border:0;background:transparent;border-radius:14px;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg><span style="position:absolute;top:5px;right:5px;min-width:16px;height:16px;border-radius:8px;background:#4F46E5;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center">1</span></button>
+  <button aria-label="Khám phá" style="width:46px;height:46px;border:0;background:transparent;border-radius:14px;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></button>
+  <button aria-label="Chuyến đi" style="width:46px;height:46px;border:0;background:transparent;border-radius:14px;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></button>
+  <div style="flex:1"></div>
+  <button aria-label="Thông báo, 3 mới" style="position:relative;width:46px;height:46px;border:0;background:transparent;border-radius:14px;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></svg><span style="position:absolute;top:5px;right:5px;min-width:16px;height:16px;border-radius:8px;background:#4F46E5;color:#fff;font-size:10px;font-weight:700;display:flex;align-items:center;justify-content:center">3</span></button>
+  <button aria-label="Cài đặt" style="width:46px;height:46px;border:0;background:transparent;border-radius:14px;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+  <div style="width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#4F46E5,#8B5CF6);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 3px #E0E7FF;margin-top:6px">T</div>
+</nav>
+
+<main style="flex:1 1 0;min-width:0">
+<div style="max-width:1180px;margin:0 auto;padding:20px 28px 56px;box-sizing:border-box">
+
+  <section aria-label="Ảnh bìa" style="position:relative;height:300px;border-radius:28px;overflow:hidden;background:#2B2A8F">
+    <svg viewBox="0 0 1200 300" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true">
+      <defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2A8F"/><stop offset=".55" stop-color="#6C4DF0"/><stop offset="1" stop-color="#FF9F7A"/></linearGradient></defs>
+      <rect width="1200" height="300" fill="url(#sky)"/>
+      <circle cx="860" cy="185" r="96" fill="#FFD9A0" opacity=".22"/>
+      <circle cx="860" cy="185" r="54" fill="#FFE2B0"/>
+      <g fill="#fff" opacity=".7"><circle cx="90" cy="40" r="1.6"/><circle cx="260" cy="70" r="1.2"/><circle cx="420" cy="30" r="1.6"/><circle cx="560" cy="60" r="1.2"/><circle cx="1010" cy="38" r="1.6"/><circle cx="1130" cy="82" r="1.2"/></g>
+      <path d="M120 130 Q380 10 650 92" stroke="#fff" stroke-opacity=".75" stroke-width="2" stroke-dasharray="2 9" stroke-linecap="round" fill="none"/>
+      <path d="M650 92l-14-4 3 9 -9 3z" fill="#fff"/>
+      <path d="M0 220L140 140 240 200 380 110 520 210 640 150 780 215 1000 130 1120 190 1200 160V300H0z" fill="#4B3FC9" opacity=".6"/>
+      <path d="M0 260L180 190 300 245 470 175 620 250 820 185 980 255 1200 200V300H0z" fill="#2E2A8C"/>
+      <path d="M0 290L220 245 420 280 700 240 950 285 1200 250V300H0z" fill="#1B1A5E"/>
+    </svg>
+    <div style="position:absolute;top:18px;left:20px;display:flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:rgba(20,23,43,.38);color:#fff;font-size:13px;font-weight:600;backdrop-filter:blur(8px)">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>
+      Ảnh bìa: Hà Giang, 2026
+    </div>
+    <button style="position:absolute;right:20px;bottom:56px;display:flex;align-items:center;gap:8px;height:44px;padding:0 18px;border:0;border-radius:999px;background:#fff;color:#14172B;font-weight:600;font-size:14px;box-shadow:0 4px 14px rgba(20,23,43,.18)">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+      Đổi ảnh bìa
+    </button>
+  </section>
+
+  <section aria-label="Thông tin hồ sơ" style="position:relative;margin-top:-44px;background:#fff;border:1px solid #E6E8F3;border-radius:28px;box-shadow:0 12px 40px rgba(60,50,160,.08);padding:0 32px">
+    <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+      <div style="position:relative;flex:none;margin-top:-76px">
+        <div style="width:160px;height:160px;border-radius:50%;background:linear-gradient(135deg,#4F46E5,#8B5CF6 65%,#FF7A59);border:6px solid #fff;box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:64px;box-shadow:0 8px 24px rgba(79,70,229,.25)">T</div>
+        <span title="Đang hoạt động" style="position:absolute;right:14px;top:112px;width:22px;height:22px;border-radius:50%;background:#10B981;border:4px solid #fff"></span>
+        <button aria-label="Đổi ảnh đại diện" style="position:absolute;right:2px;bottom:6px;width:38px;height:38px;border-radius:50%;border:3px solid #fff;background:#EEF0FF;color:#4F46E5;display:flex;align-items:center;justify-content:center;padding:0"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></button>
+      </div>
+
+      <div style="flex:1 1 320px;min-width:0;padding-top:24px">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          <h1 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:40px;line-height:1.1;letter-spacing:-.02em">Trung</h1>
+          <svg width="26" height="26" viewBox="0 0 24 24" aria-label="Đã xác minh" role="img"><circle cx="12" cy="12" r="11" fill="#4F46E5"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </div>
+        <div style="margin-top:6px;font-size:15px;color:#5B6482;display:flex;gap:14px;flex-wrap:wrap;align-items:center">
+          <span>@tran.d.trung</span>
+          <span style="display:inline-flex;align-items:center;gap:5px"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Hà Nội, Việt Nam</span>
+        </div>
+        <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+          <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:#EEF0FF;color:#3730A3;font-size:13px;font-weight:600"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg>Hướng dẫn viên địa phương</span>
+          <span style="display:inline-flex;align-items:center;gap:6px;padding:6px 12px;border-radius:999px;background:#F1F3FA;color:#3B4363;font-size:13px;font-weight:600">Tiếng Việt · English · 中文</span>
+          <span style="display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border-radius:999px;background:#FFF1EC;color:#B3391B;font-size:13px;font-weight:600"><span style="width:8px;height:8px;border-radius:50%;background:#FF6B45"></span>Đang ở Sapa · 12–18/12 · Tìm bạn đồng hành</span>
+        </div>
+      </div>
+
+      <div style="flex:none;padding-top:24px;display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+        <button style="display:flex;align-items:center;gap:8px;height:46px;padding:0 20px;border:0;border-radius:14px;background:#4F46E5;color:#fff;font-weight:700;font-size:14.5px;box-shadow:0 6px 16px rgba(79,70,229,.3)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/></svg>Chỉnh sửa hồ sơ</button>
+        <button style="display:flex;align-items:center;gap:8px;height:46px;padding:0 18px;border:1px solid #D9DCF0;border-radius:14px;background:#fff;color:#14172B;font-weight:600;font-size:14.5px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12M8 7l4-4 4 4M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Chia sẻ</button>
+        <button aria-label="Thêm tùy chọn" style="width:46px;height:46px;border:1px solid #D9DCF0;border-radius:14px;background:#fff;color:#14172B;display:flex;align-items:center;justify-content:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+      </div>
+    </div>
+
+    <p style="margin:22px 0 0;max-width:720px;font-size:16px;line-height:1.65;color:#2A3050">Mình là người Hà Nội, thích dẫn bạn bè quốc tế đi ăn phở vỉa hè, săn bình minh trên Tây Bắc và tìm những góc ít người biết đến.</p>
+
+    <div style="margin-top:24px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
+      <div style="padding:18px 20px;border-radius:22px;background:#F3F2FF;border:1px solid #E3E1FD">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="width:38px;height:38px;border-radius:12px;background:#4F46E5;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span><span style="font-size:12.5px;font-weight:700;color:#3730A3">22%</span></div>
+        <div style="margin-top:14px;display:flex;align-items:baseline;gap:6px"><span style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:38px;line-height:1;letter-spacing:-.02em">14</span><span style="font-size:15px;font-weight:600;color:#5B6482">/ 63</span></div>
+        <div style="margin-top:6px;font-size:14px;font-weight:600;color:#2A3050">Tỉnh thành đã đến</div>
+        <div style="margin-top:12px;height:17px;display:flex;align-items:center"><div style="flex:1;height:6px;border-radius:3px;background:#D9D7FA"><div style="width:22%;height:100%;border-radius:3px;background:#4F46E5"></div></div></div>
+      </div>
+      <div style="padding:18px 20px;border-radius:22px;background:#FFF3EE;border:1px solid #FFE0D4">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="width:38px;height:38px;border-radius:12px;background:#E8573A;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg></span><span style="display:flex;gap:4px"><span style="padding:3px 8px;border-radius:999px;background:#fff;font-size:11.5px;font-weight:700;color:#B3391B">VN</span><span style="padding:3px 8px;border-radius:999px;background:#fff;font-size:11.5px;font-weight:700;color:#B3391B">TH</span><span style="padding:3px 8px;border-radius:999px;background:#fff;font-size:11.5px;font-weight:700;color:#B3391B">JP</span></span></div>
+        <div style="margin-top:14px;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:38px;line-height:1;letter-spacing:-.02em">3</div>
+        <div style="margin-top:6px;font-size:14px;font-weight:600;color:#2A3050">Quốc gia</div>
+        <div style="margin-top:12px;font-size:12.5px;color:#5B6482;white-space:nowrap">Việt Nam · Thái Lan · Nhật Bản</div>
+      </div>
+      <div style="padding:18px 20px;border-radius:22px;background:#EAF8F4;border:1px solid #CDEFE4">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="width:38px;height:38px;border-radius:12px;background:#0E9F6E;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="6" r="2.5"/><path d="M8.5 18H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h5.5"/></svg></span><svg width="64" height="26" viewBox="0 0 64 26" aria-hidden="true"><path d="M2 22L12 17 22 19 32 11 42 14 52 6 62 3" stroke="#0E9F6E" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div style="margin-top:14px;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:38px;line-height:1;letter-spacing:-.02em">38</div>
+        <div style="margin-top:6px;font-size:14px;font-weight:600;color:#2A3050">Chuyến đi đã chia sẻ</div>
+        <div style="margin-top:12px;font-size:12.5px;font-weight:700;color:#0B6B4D;line-height:1.4">+4 trong tháng này</div>
+      </div>
+      <div style="padding:18px 20px;border-radius:22px;background:#FFF8E6;border:1px solid #FFEBB8">
+        <div style="display:flex;justify-content:space-between;align-items:center"><span style="width:38px;height:38px;border-radius:12px;background:#D98A00;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0M17 4.5a4 4 0 0 1 0 7M19 20a6 6 0 0 0-3-5"/></svg></span><span style="display:flex"><span style="width:26px;height:26px;border-radius:50%;background:#7B55F2;border:2px solid #FFF8E6;box-sizing:border-box"></span><span style="width:26px;height:26px;border-radius:50%;background:#14B8A6;border:2px solid #FFF8E6;box-sizing:border-box;margin-left:-8px"></span><span style="width:26px;height:26px;border-radius:50%;background:#FF7A59;border:2px solid #FFF8E6;box-sizing:border-box;margin-left:-8px"></span><span style="width:26px;height:26px;border-radius:50%;background:#4F46E5;border:2px solid #FFF8E6;box-sizing:border-box;margin-left:-8px"></span></span></div>
+        <div style="margin-top:14px;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:38px;line-height:1;letter-spacing:-.02em">4</div>
+        <div style="margin-top:6px;font-size:14px;font-weight:600;color:#2A3050">Người bạn</div>
+        <div style="margin-top:12px;font-size:12.5px;color:#5B6482;line-height:1.4">2 người đang hoạt động</div>
+      </div>
+    </div>
+
+    <div role="tablist" aria-label="Mục hồ sơ" style="margin-top:22px;border-top:1px solid #EDEFF8;display:flex;gap:4px;overflow-x:auto;padding:4px 0">
+      <sc-for list="{{tabs}}" as="t" hint-placeholder-count="6">
+        <button role="tab" aria-selected="{{ t.selected }}" onClick="{{ t.pick }}" style="height:54px;padding:0 18px;border:0;border-bottom:3px solid {{t.line}};background:transparent;font-size:15px;font-weight:600;color:{{t.fg}};white-space:nowrap">{{t.label}}</button>
+      </sc-for>
+    </div>
+  </section>
+
+  <div style="margin-top:24px;display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
+
+    <aside style="flex:1 1 340px;max-width:400px;min-width:0;display:flex;flex-direction:column;gap:24px">
+      <section style="background:#fff;border:1px solid #E6E8F3;border-radius:24px;padding:24px">
+        <div style="display:flex;justify-content:space-between;align-items:center"><h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-size:20px;font-weight:700">Giới thiệu</h2><button aria-label="Sửa giới thiệu" style="width:36px;height:36px;border:0;border-radius:10px;background:#F4F5FB;color:#4F46E5;display:flex;align-items:center;justify-content:center;padding:0"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/></svg></button></div>
+        <ul style="list-style:none;margin:16px 0 0;padding:0;display:flex;flex-direction:column;gap:14px;font-size:14.5px">
+          <li style="display:flex;gap:12px;align-items:center"><span style="color:#4F46E5;display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M3 13h18"/></svg></span>Hướng dẫn viên tự do</li>
+          <li style="display:flex;gap:12px;align-items:center"><span style="color:#4F46E5;display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>Sống tại Hà Nội, Việt Nam</li>
+          <li style="display:flex;gap:12px;align-items:center"><span style="color:#4F46E5;display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18"/></svg></span>Nói tiếng Việt, English, 中文</li>
+          <li style="display:flex;gap:12px;align-items:center"><span style="color:#4F46E5;display:flex"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></span>Email chỉ hiển thị với bạn</li>
+        </ul>
+        <div style="margin-top:20px;font-size:13px;font-weight:600;color:#5B6482">Sở thích du lịch</div>
+        <div style="margin-top:10px;display:flex;flex-wrap:wrap;gap:8px">
+          <span style="padding:7px 13px;border-radius:999px;background:#EEF0FF;color:#3730A3;font-size:13px;font-weight:600">Ẩm thực đường phố</span>
+          <span style="padding:7px 13px;border-radius:999px;background:#FFF1EC;color:#B3391B;font-size:13px;font-weight:600">Săn bình minh</span>
+          <span style="padding:7px 13px;border-radius:999px;background:#E6F7F1;color:#0B6B4D;font-size:13px;font-weight:600">Trekking</span>
+          <span style="padding:7px 13px;border-radius:999px;background:#FFF6E0;color:#8A5A00;font-size:13px;font-weight:600">Cà phê</span>
+          <span style="padding:7px 13px;border-radius:999px;background:#F1F3FA;color:#3B4363;font-size:13px;font-weight:600">Nhiếp ảnh</span>
+        </div>
+      </section>
+
+      <section style="background:#fff;border:1px solid #E6E8F3;border-radius:24px;padding:24px">
+        <h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-size:20px;font-weight:700">Huy hiệu hành trình</h2>
+        <div style="margin-top:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px">
+          <div style="padding:14px;border-radius:18px;background:#F6F7FF;display:flex;flex-direction:column;gap:10px"><span style="width:40px;height:40px;border-radius:13px;background:#4F46E5;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></span><div><div style="font-weight:700;font-size:14px">Dẫn đường bản địa</div><div style="font-size:12.5px;color:#5B6482;margin-top:2px">Đã dẫn 120+ du khách</div></div></div>
+          <div style="padding:14px;border-radius:18px;background:#FFF5F1;display:flex;flex-direction:column;gap:10px"><span style="width:40px;height:40px;border-radius:13px;background:#E8573A;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18M7 18a5 5 0 0 1 10 0M12 4v4M5 9l2 2M19 9l-2 2"/></svg></span><div><div style="font-weight:700;font-size:14px">Thợ săn bình minh</div><div style="font-size:12.5px;color:#5B6482;margin-top:2px">25 lần dậy sớm</div></div></div>
+          <div style="padding:14px;border-radius:18px;background:#EFFAF5;display:flex;flex-direction:column;gap:10px"><span style="width:40px;height:40px;border-radius:13px;background:#0E9F6E;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20l6-11 4 6 3-4 5 9z"/></svg></span><div><div style="font-weight:700;font-size:14px">Chinh phục Tây Bắc</div><div style="font-size:12.5px;color:#5B6482;margin-top:2px">6 cung đường</div></div></div>
+          <div style="padding:14px;border-radius:18px;background:#FFF9E8;display:flex;flex-direction:column;gap:10px"><span style="width:40px;height:40px;border-radius:13px;background:#D98A00;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 11h14l-1.2 8H6.2zM8 11V8M12 11V6M16 11V8"/></svg></span><div><div style="font-weight:700;font-size:14px">Sành ăn đường phố</div><div style="font-size:12.5px;color:#5B6482;margin-top:2px">80 quán đã review</div></div></div>
+        </div>
+      </section>
+    </aside>
+
+    <div style="flex:999 1 560px;min-width:0;display:flex;flex-direction:column;gap:24px">
+
+      <section style="background:#fff;border:1px solid #E6E8F3;border-radius:24px;padding:16px 20px;display:flex;align-items:center;gap:14px">
+        <div style="flex:none;width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#4F46E5,#8B5CF6);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center">T</div>
+        <button style="flex:1;min-width:0;height:46px;border:0;border-radius:999px;background:#F4F5FB;color:#5B6482;text-align:left;padding:0 20px;font-size:15px">Chuyến đi gần đây của bạn thế nào?</button>
+        <button aria-label="Thêm ảnh" style="flex:none;width:46px;height:46px;border:0;border-radius:14px;background:#E6F7F1;color:#0B6B4D;display:flex;align-items:center;justify-content:center;padding:0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg></button>
+        <button aria-label="Thêm video" style="flex:none;width:46px;height:46px;border:0;border-radius:14px;background:#F0EAFF;color:#6D3FD0;display:flex;align-items:center;justify-content:center;padding:0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="3"/><path d="M16 10l5-3v10l-5-3"/></svg></button>
+        <button aria-label="Gắn địa điểm" style="flex:none;width:46px;height:46px;border:0;border-radius:14px;background:#FFF1EC;color:#B3391B;display:flex;align-items:center;justify-content:center;padding:0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></button>
+      </section>
+
+      <section style="background:#fff;border:1px solid #E6E8F3;border-radius:24px;padding:24px">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap">
+          <div><h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-size:22px;font-weight:700">Bản đồ dấu chân</h2><p style="margin:4px 0 0;font-size:14px;color:#5B6482">14 điểm đến từ các bài viết đã gắn địa điểm</p></div>
+          <button style="height:38px;padding:0 16px;border:0;border-radius:12px;background:#EEF0FF;color:#3730A3;font-weight:600;font-size:13.5px">Xem toàn màn hình</button>
+        </div>
+        <svg viewBox="0 0 640 280" style="margin-top:18px;width:100%;height:auto;border-radius:18px;display:block" role="img" aria-label="Bản đồ tuyến đi: Hà Giang, Hà Nội, Ninh Bình, Hội An, Đà Lạt">
+          <rect width="640" height="280" fill="#EEF0FF"/>
+          <path d="M20 90C60 30 150 20 230 50S350 60 420 40 590 30 620 100 560 190 500 220 340 270 240 250 90 240 40 190 0 130 20 90z" fill="#DDE1FF"/>
+          <path d="M60 110C100 70 170 80 220 100S330 130 380 110 500 80 560 120" stroke="#fff" stroke-width="2" fill="none" opacity=".8"/>
+          <path d="M80 70C150 100 190 120 250 130S380 170 440 190 520 215 560 215" stroke="#4F46E5" stroke-width="3" stroke-dasharray="1 9" stroke-linecap="round" fill="none"/>
+          <g font-family="Plus Jakarta Sans,sans-serif" font-size="13" font-weight="700" fill="#14172B">
+            <circle cx="80" cy="70" r="11" fill="#fff" stroke="#4F46E5" stroke-width="3"/><circle cx="80" cy="70" r="4" fill="#4F46E5"/><text x="98" y="60">Hà Giang</text>
+            <circle cx="190" cy="115" r="11" fill="#fff" stroke="#4F46E5" stroke-width="3"/><circle cx="190" cy="115" r="4" fill="#4F46E5"/><text x="176" y="97">Hà Nội</text>
+            <circle cx="262" cy="134" r="11" fill="#fff" stroke="#4F46E5" stroke-width="3"/><circle cx="262" cy="134" r="4" fill="#4F46E5"/><text x="278" y="128">Ninh Bình</text>
+            <circle cx="420" cy="182" r="11" fill="#fff" stroke="#E8573A" stroke-width="3"/><circle cx="420" cy="182" r="4" fill="#E8573A"/><text x="408" y="212">Hội An</text>
+            <circle cx="560" cy="215" r="11" fill="#fff" stroke="#E8573A" stroke-width="3"/><circle cx="560" cy="215" r="4" fill="#E8573A"/><text x="520" y="248">Đà Lạt</text>
+          </g>
+        </svg>
+        <div style="margin-top:14px;display:flex;gap:18px;flex-wrap:wrap;font-size:13px;color:#5B6482">
+          <span style="display:inline-flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:50%;background:#4F46E5"></span>Miền Bắc · 6 điểm</span>
+          <span style="display:inline-flex;align-items:center;gap:8px"><span style="width:10px;height:10px;border-radius:50%;background:#E8573A"></span>Miền Trung &amp; Nam · 8 điểm</span>
+        </div>
+      </section>
+
+      <section>
+        <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px"><h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-size:22px;font-weight:700">Chuyến đi nổi bật</h2><a href="#" style="font-size:14px;font-weight:600;text-decoration:none">Xem tất cả</a></div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">
+          <sc-for list="{{trips}}" as="tr" hint-placeholder-count="3">
+            <article style="background:#fff;border:1px solid #E6E8F3;border-radius:22px;overflow:hidden">
+              <div style="position:relative;height:150px;background:{{tr.bg}}">
+                <svg viewBox="0 0 240 150" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true"><path d="M0 100Q50 60 100 90T200 70L240 80V150H0z" fill="#fff" opacity=".2"/><path d="M0 125Q60 95 120 118T240 105V150H0z" fill="#14172B" opacity=".22"/><circle cx="190" cy="40" r="16" fill="#fff" opacity=".5"/></svg>
+                <span style="position:absolute;left:12px;top:12px;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.92);font-size:12px;font-weight:700;color:#14172B">{{tr.days}}</span>
+              </div>
+              <div style="padding:14px 16px 16px"><div style="font-weight:700;font-size:15px;line-height:1.35">{{tr.title}}</div><div style="margin-top:6px;font-size:13px;color:#5B6482">{{tr.meta}}</div></div>
+            </article>
+          </sc-for>
+        </div>
+      </section>
+
+      <section style="background:#fff;border:1px solid #E6E8F3;border-radius:24px;overflow:hidden">
+        <div style="padding:22px 24px 0;display:flex;gap:14px;align-items:center">
+          <div style="flex:none;width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#4F46E5,#8B5CF6);color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center">T</div>
+          <div style="flex:1;min-width:0"><div style="font-weight:700;font-size:15px">Trung <span style="font-weight:500;color:#5B6482;margin-left:6px">1/12/2026</span></div>
+            <div style="margin-top:4px;display:flex;gap:8px;flex-wrap:wrap"><span style="display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:#EEF0FF;color:#3730A3;font-size:12px;font-weight:600"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/></svg>Phú Thượng, Hà Nội</span><span style="padding:3px 10px;border-radius:999px;background:#F1F3FA;color:#3B4363;font-size:12px;font-weight:600">Check-in · Hà Đông</span></div></div>
+          <button aria-label="Tùy chọn bài viết" style="width:38px;height:38px;border:0;border-radius:10px;background:transparent;color:#5B6482;display:flex;align-items:center;justify-content:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+        </div>
+        <p style="margin:14px 24px 0;font-size:15.5px;line-height:1.6">Bình minh ở Hà Đông hôm nay đẹp bất ngờ. Ai đến Hà Nội mùa đông nhớ dậy sớm nhé!</p>
+        <div style="margin:16px 0 0;height:260px;position:relative;background:linear-gradient(180deg,#5B4BE0 0%,#C06BD8 55%,#FFA27A 100%)">
+          <svg viewBox="0 0 800 260" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true"><circle cx="600" cy="170" r="46" fill="#FFE6B8"/><path d="M0 200Q120 150 260 190T520 180 800 190V260H0z" fill="#3B2FA8" opacity=".7"/><path d="M0 235Q180 205 360 232T800 220V260H0z" fill="#1B1A5E"/><path d="M150 232V210M158 232V206M166 232V212" stroke="#0F0E3D" stroke-width="3"/></svg>
+        </div>
+        <div style="padding:14px 24px;display:flex;gap:22px;align-items:center;color:#3B4363;font-size:14px;font-weight:600">
+          <span style="display:inline-flex;align-items:center;gap:7px;color:#D6336C"><svg width="21" height="21" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 21s-8-5.2-8-11a4.5 4.5 0 0 1 8-2.8A4.5 4.5 0 0 1 20 10c0 5.8-8 11-8 11z"/></svg>4</span>
+          <span style="display:inline-flex;align-items:center;gap:7px"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>13</span>
+          <span style="display:inline-flex;align-items:center;gap:7px"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4L10 14M21 4l-6 17-4-7-7-4z"/></svg>Chia sẻ</span>
+          <span style="flex:1"></span>
+          <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-label="Lưu bài viết" role="img"><path d="M6 4h12v17l-6-4-6 4z"/></svg>
+        </div>
+      </section>
+
+    </div>
+  </div>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tab: 'trips' }; }
+  renderVals() {
+    const tabDefs = [['trips', 'Hành trình'], ['posts', 'Bài viết'], ['photos', 'Ảnh'], ['video', 'Video'], ['about', 'Giới thiệu'], ['friends', 'Bạn bè']];
+    const tabs = tabDefs.map(([id, label]) => { const on = this.state.tab === id; return { label, selected: on, pick: () => this.setState({ tab: id }), fg: on ? '#4F46E5' : '#5B6482', line: on ? '#4F46E5' : 'transparent' }; });
+    const trips = [
+      { title: 'Tây Bắc mùa lúa chín', meta: 'Hà Giang → Sapa · 5 điểm dừng', days: '8 ngày', bg: 'linear-gradient(160deg,#FFB547,#FF7A59 55%,#C2410C)' },
+      { title: 'Hội An lên đèn', meta: 'Hội An · Đà Nẵng · 3 điểm dừng', days: '4 ngày', bg: 'linear-gradient(160deg,#5EEAD4,#14B8A6 55%,#0F766E)' },
+      { title: 'Đà Lạt săn mây', meta: 'Đà Lạt · Langbiang · 4 điểm dừng', days: '3 ngày', bg: 'linear-gradient(160deg,#A78BFA,#6D5CF0 55%,#3730A3)' }
+    ];
+    return { tabs, trips };
+  }
+}
+</script>
+</body>
+</html>

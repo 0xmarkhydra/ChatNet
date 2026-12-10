@@ -399,10 +399,10 @@ class UserAvatar extends StatelessWidget {
     this.imageUrl,
     this.username,
     this.fetchProfileImage = true,
-    this.circular = false,
+    bool? circular,
     this.showShadow = true,
     this.storyStatus = AvatarStoryStatus.none,
-  });
+  }) : circular = circular ?? !group;
 
   final String name;
   final double size;

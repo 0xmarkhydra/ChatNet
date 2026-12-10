@@ -396,8 +396,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             interpretationBottomInset: compact ? 86 : 0,
             onCategoryChanged: (category) {
               if (mounted) {
-                setState(() => _exploreInterpretationSelected =
-                    category == ExploreCategory.interpretation);
+                setState(
+                  () => _exploreInterpretationSelected =
+                      category == ExploreCategory.interpretation,
+                );
               }
             },
             onOpenConversation: _openChat,
@@ -993,14 +995,18 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         ],
                       ),
                       if (tab != SocoTab.profile &&
-                          !(tab == SocoTab.discover && _exploreInterpretationSelected))
+                          !(tab == SocoTab.chat && conversationOpen) &&
+                          !(tab == SocoTab.discover &&
+                              _exploreInterpretationSelected))
                         Positioned(
                           right: 16,
                           bottom: compact
                               ? (hideBottomNav ? 144 : navBottom + 77)
                               : 88,
                           child: FloatingActionButton.small(
-                            key: const ValueKey('global-interpretation-shortcut'),
+                            key: const ValueKey(
+                              'global-interpretation-shortcut',
+                            ),
                             heroTag: null,
                             shape: const CircleBorder(),
                             tooltip: tr(context, 'calls.ambientTab'),
