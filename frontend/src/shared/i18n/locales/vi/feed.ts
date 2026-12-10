@@ -103,6 +103,7 @@ export default {
   "feed.cameraRetake": "Chụp lại",
   "feed.cameraUsePhoto": "Dùng ảnh",
   "feed.cameraCapture": "Chụp ảnh",
+  "feed.liveUnavailable": "Phát trực tiếp — chưa khả dụng",
   "feed.cameraSwitch": "Đổi camera",
   "feed.cameraLocationRequired": "Cần vị trí khi đăng ảnh.",
   "feed.reposted": "Đã đăng lại",

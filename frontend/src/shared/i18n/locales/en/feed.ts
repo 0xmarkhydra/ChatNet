@@ -103,6 +103,7 @@ export default {
   "feed.cameraRetake": "Retake",
   "feed.cameraUsePhoto": "Use photo",
   "feed.cameraCapture": "Take photo",
+  "feed.liveUnavailable": "Live — not available yet",
   "feed.cameraSwitch": "Switch camera",
   "feed.cameraLocationRequired": "Location is required when posting photos.",
   "feed.reposted": "Reposted",

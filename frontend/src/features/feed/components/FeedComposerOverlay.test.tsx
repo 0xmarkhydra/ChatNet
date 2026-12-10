@@ -39,12 +39,12 @@ it('uses the branded full-screen composer only for new mobile Newsfeed posts', (
     expect(close).toHaveBeenCalledWith(false)
     expect(setCheckIn).toHaveBeenCalledWith(false)
     render({ id: 1 } as Post)
-    expect(dialog.dataset.slot).toBeUndefined()
+    expect(dialog.dataset.slot).toBe('post-composer-dialog')
     expect(dialog.querySelector('img')).toBeNull()
     mobile = false
     render()
-    expect(dialog.dataset.slot).toBeUndefined()
-    expect(dialog.classList.contains('profile-overlay')).toBe(true)
+    expect(dialog.dataset.slot).toBe('post-composer-dialog')
+    expect(dialog.classList.contains('max-w-140')).toBe(true)
     expect(dialog.querySelector('img')).toBeNull()
   } finally {
     act(() => root.unmount())

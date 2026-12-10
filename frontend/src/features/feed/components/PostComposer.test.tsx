@@ -85,7 +85,7 @@ it('localizes audience labels and descriptions in all five locales, retaining se
   const render = (locale: string) => root!.render(<UiLocaleContext.Provider value={{ locale }}><ComposerHarness /></UiLocaleContext.Provider>)
   mount(<UiLocaleContext.Provider value={{locale:'vi'}}><ComposerHarness /></UiLocaleContext.Provider>)
   const trigger = () => host!.querySelector<HTMLButtonElement>('.smart-audience-trigger')!
-  act(() => trigger().click())
+  act(() => trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   for (const [locale, heading, publicLabel, friendsLabel, privateLabel] of [
     ['vi','Ai có thể xem bài viết?','Công khai','Bạn bè','Chỉ mình tôi'],
     ['en','Who can see your post?','Public','Friends','Only me'],
@@ -98,21 +98,23 @@ it('localizes audience labels and descriptions in all five locales, retaining se
     expect([...host!.querySelectorAll('[role="menuitemradio"]')].map(el => el.getAttribute('aria-label'))).toEqual([publicLabel,friendsLabel,privateLabel])
     expect(host!.querySelector('[aria-checked="true"]')?.getAttribute('aria-label')).toBe(publicLabel)
   }
-  act(() => (host!.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]')[2]).click())
+  act(() => (host!.querySelectorAll<HTMLElement>('[role="menuitemradio"]')[2]).click())
   act(() => render('en'))
   expect(trigger().textContent).toBe('Only me')
-  act(() => trigger().click())
+  act(() => trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
   expect(host!.querySelector('[aria-checked="true"]')?.getAttribute('aria-label')).toBe('Only me')
 })
 it('restores selected topics when switching destinations and requires a topic for topic posts', () => {
   mount(<ApiContext.Provider value={{ apiFetch: vi.fn(), pendingRequests: { current: new Set() }, mutationRequests: { current: new Map() } }}>
     <ComposerHarness topics />
   </ApiContext.Provider>)
-  const destination = host!.querySelector('select')!
-  const switchTo = (value: string) => act(() => {
-    destination.value = value
-    destination.dispatchEvent(new Event('change', { bubbles: true }))
-  })
+  const destination = host!.querySelector<HTMLButtonElement>('.post-composer-destination')!
+  const switchTo = (value: string) => {
+    act(() => destination.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+    const options = Array.from(document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-radio-item"]'))
+    expect(options).toHaveLength(2)
+    act(() => options[value === 'personal' ? 0 : 1].click())
+  }
   const textarea = host!.querySelector('textarea')!
   act(() => {
     Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Hello')
@@ -120,6 +122,10 @@ it('restores selected topics when switching destinations and requires a topic fo
   })
   const submit = host!.querySelector<HTMLButtonElement>('.post-composer-submit')!
   switchTo('personal')
+  const audienceTrigger = host!.querySelector<HTMLButtonElement>('.smart-audience-trigger')!
+  expect(destination.getAttribute('data-slot')).toBe('button')
+  expect(audienceTrigger.getAttribute('data-slot')).toBe('button')
+  expect(destination.className.replace('post-composer-destination', '')).toBe(audienceTrigger.className.replace('smart-audience-trigger', ''))
   expect(host!.textContent).not.toContain('# Flutter')
   expect(submit.disabled).toBe(false)
   switchTo('topic')
@@ -153,63 +159,54 @@ it('shows pending feedback, announces a long wait, and clears it when submission
   }
 })
 
-it('resizes a popup textarea without reinstalling its viewport listener on every keystroke', () => {
-  vi.useFakeTimers()
-  const add = vi.spyOn(window, 'addEventListener')
-  const remove = vi.spyOn(window, 'removeEventListener')
-  try {
-    mount(<ComposerHarness error="Draft" />)
-    const textarea = host!.querySelector('textarea')!
-    const listener = add.mock.calls.filter(([type]) => type === 'resize').at(-1)?.[1]
-    expect(listener).toBeDefined()
-    const subscriptions = add.mock.calls.filter(([type]) => type === 'resize').length
-    let width = 320
-    let height = 120
-    const measure = vi.fn(() => height)
-    Object.defineProperties(textarea, {
-      clientWidth: { configurable: true, get: () => width },
-      scrollHeight: { configurable: true, get: measure },
-    })
-    const type = (value: string) => act(() => {
-      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, value)
-      textarea.dispatchEvent(new Event('input', { bubbles: true }))
-    })
-    type('Hello')
-    expect(textarea.style.height).toBe('120px')
-    height = 180
-    type('Hello world')
-    expect(textarea.style.height).toBe('180px')
-    expect(add.mock.calls.filter(([type]) => type === 'resize')).toHaveLength(subscriptions)
-    expect(remove.mock.calls.some(([type, callback]) => type === 'resize' && callback === listener)).toBe(false)
+it('keeps the popup editor at a fixed scrollable height for long drafts', () => {
+  mount(<ComposerHarness error="Draft" />)
+  const textarea = host!.querySelector('textarea')!
+  const longDraft = 'A long caption.\n'.repeat(120)
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, longDraft)
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(textarea.value).toBe(longDraft)
+  expect(textarea.classList.contains('h-38')).toBe(true)
+  expect(textarea.classList.contains('overflow-y-auto')).toBe(true)
+  expect(textarea.style.height).toBe('')
+  expect(host!.querySelector('.post-composer-submit')).not.toBeNull()
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(textarea, 'Short')
+    textarea.dispatchEvent(new Event('input', { bubbles: true }))
+  })
+  expect(textarea.value).toBe('Short')
+  expect(textarea.style.height).toBe('')
+})
 
-    act(() => {
-      window.dispatchEvent(new Event('resize'))
-      vi.advanceTimersByTime(32)
-    })
-    measure.mockClear()
-    act(() => {
-      window.dispatchEvent(new Event('resize'))
-      window.dispatchEvent(new Event('resize'))
-      vi.advanceTimersByTime(32)
-    })
-    expect(measure).not.toHaveBeenCalled()
+it('opens the camera from the desktop toolbar and returns to the existing draft', () => {
+  mount(<UiLocaleContext.Provider value={{ locale: 'en' }}><ComposerHarness /></UiLocaleContext.Provider>)
+  const camera = host!.querySelector<HTMLButtonElement>('button[aria-label="Take photo"]')!
+  expect(camera).not.toBeNull()
+  act(() => camera.click())
+  expect(host!.querySelector('[data-slot="newsfeed-camera"]')).not.toBeNull()
+  const back = Array.from(host!.querySelectorAll('button')).find(button => button.textContent?.trim() && button.textContent.trim() !== 'Retry')!
+  act(() => back.click())
+  expect(host!.querySelector('textarea')).not.toBeNull()
+  expect(host!.querySelector('[data-slot="newsfeed-camera"]')).toBeNull()
+})
 
-    width = 280
-    height = 220
-    act(() => {
-      window.dispatchEvent(new Event('resize'))
-      window.dispatchEvent(new Event('resize'))
-      vi.advanceTimersByTime(32)
-    })
-    expect(measure).toHaveBeenCalledTimes(1)
-    expect(textarea.style.height).toBe('220px')
-
-    act(() => root!.unmount())
-    root = undefined
-    expect(remove.mock.calls.some(([type, callback]) => type === 'resize' && callback === listener)).toBe(true)
-  } finally {
-    add.mockRestore()
-    remove.mockRestore()
-    vi.useRealTimers()
-  }
+it('uses equal-sized background swatches and retains the selected background', () => {
+  mount(<ComposerHarness />)
+  const background = host!.querySelector<HTMLButtonElement>('[aria-expanded="false"].post-composer-tool[aria-pressed]')!
+  act(() => background.click())
+  const swatches = Array.from(host!.querySelectorAll<HTMLButtonElement>('.feed-palette-dot'))
+  expect(swatches).toHaveLength(6)
+  expect(swatches.every(button => button.classList.contains('size-9') && button.classList.contains('shrink-0'))).toBe(true)
+  expect(swatches[0].getAttribute('aria-pressed')).toBe('true')
+  act(() => swatches[1].click())
+  expect(swatches[0].getAttribute('aria-pressed')).toBe('false')
+  expect(swatches[1].getAttribute('aria-pressed')).toBe('true')
+  expect(swatches[1].querySelector('svg')).not.toBeNull()
+  expect(host!.querySelector('textarea')?.classList.contains('placeholder:text-white!')).toBe(true)
+  act(() => swatches[3].click())
+  expect(host!.querySelector('textarea')?.classList.contains('placeholder:text-black!')).toBe(true)
+  act(() => swatches[0].click())
+  expect(host!.querySelector('textarea')?.classList.contains('placeholder:text-muted-foreground')).toBe(true)
 })

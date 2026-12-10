@@ -103,6 +103,7 @@ export default {
   "feed.cameraRetake": "다시 촬영",
   "feed.cameraUsePhoto": "사진 사용",
   "feed.cameraCapture": "사진 촬영",
+  "feed.liveUnavailable": "라이브 — 아직 사용할 수 없음",
   "feed.cameraSwitch": "카메라 전환",
   "feed.cameraLocationRequired": "사진을 게시하려면 위치 정보가 필요합니다.",
   "feed.reposted": "재게시함",
