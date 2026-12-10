@@ -85,7 +85,9 @@ func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 404, "travel trips not available")
 		return
 	}
-	rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,current_trip,looking_for_companion
+	rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,
+ current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date,
+ looking_for_companion AND current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date
  FROM travel_trips WHERE user_id=$1 AND ($2 OR shared) AND ($3::uuid IS NULL OR id>$3::uuid) ORDER BY id LIMIT $4`, userID, owner, after, limit+1)
 	if err != nil {
 		httpx.Error(w, 503, "travel trips unavailable")
