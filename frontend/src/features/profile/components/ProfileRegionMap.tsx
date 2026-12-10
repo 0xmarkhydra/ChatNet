@@ -45,6 +45,7 @@ export default function ProfileRegionMap({ data, catalog }: { data: TravelPasspo
     </div>}
     {selectedVisit && <p role="status" className="m-0 rounded-ui-md bg-accent p-ui-3 text-ui-body"><strong>{label(selectedVisit.code)}</strong>{date && <> · {t('profile.travelFirstRecorded', { date })}</>}</p>}
   </>
+  const attribution = <>{t('profile.travelMapApproximate')} <a href="https://data.humdata.org/dataset/cod-ab-vnm" target="_blank" rel="noreferrer" className="underline">GSO / OCHA HDX (CC BY-IGO)</a> · <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer" className="underline">Natural Earth / geo-countries (PDDL)</a>.</>
   return <figure className="m-0 grid min-w-0 gap-ui-3">
     <div className="flex flex-wrap items-center justify-between gap-ui-2">
       {modes}
@@ -53,6 +54,7 @@ export default function ProfileRegionMap({ data, catalog }: { data: TravelPasspo
         <DialogContent className="max-w-5xl" aria-describedby={undefined}>
           <DialogTitle className="m-0 pe-10">{t('profile.footprint')}</DialogTitle>
           {modes}{map(true)}{legend}{visitDetails}
+          <p className="m-0 text-ui-caption leading-relaxed text-muted-foreground">{attribution}</p>
         </DialogContent>
       </Dialog>
     </div>
@@ -60,7 +62,7 @@ export default function ProfileRegionMap({ data, catalog }: { data: TravelPasspo
     {legend}
     {visitDetails}
     <figcaption className="text-ui-caption leading-relaxed text-muted-foreground">
-      {t('profile.travelMapApproximate')} <a href="https://data.humdata.org/dataset/cod-ab-vnm" target="_blank" rel="noreferrer" className="underline">GSO / OCHA HDX (CC BY-IGO)</a> · <a href="https://www.naturalearthdata.com/" target="_blank" rel="noreferrer" className="underline">Natural Earth / geo-countries (PDDL)</a>.
+      {attribution}
     </figcaption>
   </figure>
 }
