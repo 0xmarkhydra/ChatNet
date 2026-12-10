@@ -1,12 +1,25 @@
 # Prompt cho GPT — Trang cá nhân du lịch SocCo (desktop + mobile)
 
-> Dán nguyên phần dưới dòng `---` vào GPT. Đính kèm: ảnh trang hiện tại, ảnh bản GPT cũ, ảnh chụp canvas desktop + mobile + vài ảnh cận cảnh, và hai file `docs/design-references/profile-travel/Main.dc.html`, `Mobile.dc.html`.
+> GPT chạy trong CodeLocal nên đọc được repo. Chỉ cần bảo GPT đọc file này (hoặc dán phần dưới dòng `---`). Đính kèm thêm ảnh chụp canvas desktop + mobile + vài ảnh cận cảnh, vì ảnh không nằm trong repo. Hai file nguồn thiết kế ở `docs/design-references/profile-travel/`.
 
 ---
 
-## 0. Tài liệu đính kèm (đọc trước)
+## 0. Tài liệu và việc cần đọc trước khi làm
 
-Bạn không mở được link web nào, chỉ có các file đính kèm dưới đây. Thứ tự ưu tiên khi có mâu thuẫn: **ảnh chụp design > mã nguồn tham chiếu > văn bản trong prompt này**, riêng mục 3 (ràng buộc kỹ thuật) và mục 6 (logic dữ liệu) luôn thắng.
+Bạn đang chạy trong repo ChatNet nên **đọc được code thật**. Không có link web nào mở được; thiết kế đích nằm ở file trong repo và ảnh đính kèm. Thứ tự ưu tiên khi có mâu thuẫn: **ảnh chụp design > mã nguồn tham chiếu > văn bản trong prompt này**, riêng mục 3 (ràng buộc kỹ thuật) và mục 6 (logic dữ liệu) luôn thắng.
+
+**Đọc trước khi thiết kế (theo thứ tự):**
+1. `AGENTS.md`, `CLAUDE.md` và `docs/engineering/FRONTEND_STANDARDS.md`, `FRONTEND_STRUCTURE.md`, `AGENT_FILE_OWNERSHIP.md`; skill `react-frontend-engineering`, `ios-inspired-ui-design`, `ponytail` (đường dẫn `.agents/skills/<tên>/SKILL.md`).
+2. Code trang cá nhân hiện tại: `frontend/src/features/profile/` (nhất là `ProfilePage.tsx`, `ProfileHero.tsx`, `VisitorProfileHero.tsx`, `ProfileTabs.tsx`, `ProfileSidebar.tsx`, `ProfileDetailsCard.tsx`, `ProfileMediaGallery.tsx`, `ProfileFriendsPreview.tsx`, `ProfileSection.tsx`).
+3. Địa điểm bài viết: `frontend/src/features/feed/components/PostLocationTag.tsx` và `usePostComposer.ts`.
+4. Dịch và ngôn ngữ: `frontend/src/features/i18n/hooks/useLanguagePreferencesLifecycle.ts`, `frontend/src/shared/i18n/` (catalogue `locales/{vi,en,zh,ja,ko}`), `frontend/src/features/chat/api/translation.ts`, `frontend/src/features/feed/components/FeedDiscussion.tsx`.
+5. Backend (Go): tìm xem đã có dữ liệu tỉnh/thành, quốc gia, tọa độ của bài viết hay chưa, và API nào trả về.
+
+**Phải kiểm chứng, không tin mù quáng:** các nhận định trong prompt này về code (ví dụ "chưa có dữ liệu địa điểm theo tỉnh", "`/api/translate` chỉ dùng cho chat/cuộc gọi/bình luận", "đã có cài đặt `autoTranslate`/`targetLanguage`") là do người viết đọc lướt. Hãy tự xác minh trong code và **báo rõ chỗ nào đúng, chỗ nào sai** ở đầu câu trả lời. Nếu code thực tế khác prompt, theo code và nói rõ.
+
+**Tái sử dụng trước khi tạo mới:** liệt kê component, hook, token Tailwind/SocCo đã có mà thiết kế này dùng lại được; chỉ đề xuất cái mới khi không có sẵn. Không đụng file đang bị agent khác sở hữu (xem `AGENT_FILE_OWNERSHIP.md`) và chưa sửa code app cho tới khi mình duyệt thiết kế.
+
+**Tham chiếu thiết kế đích:**
 
 1. `ảnh hiện trạng`: trang cá nhân hiện tại (kiểu Facebook). Chỉ để biết cái cần thay, không giữ bố cục.
 2. `ảnh GPT cũ`: bản trang khách xem trước đó. Giữ ý tưởng tab "Địa điểm", bỏ phần còn đơn sơ.
