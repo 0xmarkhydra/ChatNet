@@ -31,6 +31,7 @@ export default function FeedComposerOverlay({
 
   return (
       <ProfileOverlay
+          compactComposer
           fullScreenBrand={mobileCamera && !editingPost}
           title={editingPost ? trUi("feed.editPost") : trUi("feed.newPost")}
           busy={!!pendingPost || postEditBusy || mediaUploading === "feed"}

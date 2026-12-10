@@ -1,10 +1,11 @@
 import { memo } from 'react'
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { Ellipsis, Image as ImageIcon, Palette, UserRoundPlus, Smile, MapPin } from 'lucide-react'
+import { Ellipsis, Images, Camera, Radio, Palette, UserRoundPlus, Smile, MapPin } from 'lucide-react'
+import { Button } from '@/shared/ui/button'
 
 export type ComposerTool = 'media' | 'background' | 'tag' | 'feeling' | 'checkin'
 
-const toolClass = 'post-composer-tool inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border-0 bg-transparent px-2 py-1 text-sm font-semibold text-foreground shadow-none enabled:hover:bg-surface-input aria-pressed:bg-surface-input disabled:opacity-50'
+const toolClass = 'post-composer-tool size-11 rounded-ui-sm px-0 text-muted-foreground hover:bg-secondary hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-primary sm:size-9'
 
 type Props = {
   isPosting: boolean
@@ -18,36 +19,32 @@ type Props = {
   canCheckIn: boolean
   checkInExpanded: boolean
   hasLocation: boolean
+  canCamera: boolean
   onToggleMore: () => void
   onChooseMedia: () => void
+  onChooseCamera: () => void
   onChooseBackground: () => void
   selectTool: (tool: ComposerTool) => void
 }
 
-function PostComposerToolbar({ isPosting, editing, moreTools, showPostBackgrounds, tagPickerOpen, hasTags, feelingPickerOpen, hasFeeling, canCheckIn, checkInExpanded, hasLocation, onToggleMore, onChooseMedia, onChooseBackground, selectTool }: Props) {
-  const trUi = useUiTranslation()
+function PostComposerToolbar({ isPosting, editing, moreTools, showPostBackgrounds, tagPickerOpen, hasTags, feelingPickerOpen, hasFeeling, canCheckIn, checkInExpanded, hasLocation, canCamera, onToggleMore, onChooseMedia, onChooseCamera, onChooseBackground, selectTool }: Props) {
+  const t = useUiTranslation()
+  const tools = [
+    { Icon: Palette, color: 'text-[var(--soco-violet)]', label: t('common.ui.textBackground'), expanded: showPostBackgrounds, pressed: showPostBackgrounds, action: onChooseBackground },
+    { Icon: UserRoundPlus, color: 'text-primary', label: t('feed.tagFriends'), expanded: tagPickerOpen, pressed: hasTags, action: () => selectTool('tag') },
+    { Icon: Smile, color: 'text-warning', label: t('common.ui.feeling'), expanded: feelingPickerOpen, pressed: hasFeeling, action: () => selectTool('feeling') },
+    ...(canCheckIn ? [{ Icon: MapPin, color: 'text-composer-location', label: t('common.ui.checkIn'), expanded: checkInExpanded, pressed: hasLocation, action: () => selectTool('checkin') }] : []),
+  ]
   return (
-      <div className="flex shrink-0 flex-wrap items-center gap-1 border-t border-border pt-3" role="group" aria-label={trUi("feed.addToPost")}>
-          <button type="button" className={`${toolClass.replace("bg-transparent", "bg-surface-input").replace("text-foreground", "text-success")} post-composer-media`} disabled={isPosting || editing} data-tooltip={editing ? trUi("common.ui.editMediaDisabled") : trUi("feed.addMedia")} aria-label={trUi("feed.addMedia")}
-            onClick={onChooseMedia}><ImageIcon size={18} />{trUi('common.photos')}</button>
-          <button type="button" aria-expanded={moreTools} onClick={onToggleMore} className={`${toolClass} post-composer-more sm:hidden`} disabled={isPosting}>
-            <Ellipsis size={18} />{trUi('common.more')}
-          </button>
-          <div className={`basis-full flex-wrap items-center gap-1 sm:contents ${moreTools ? 'flex' : 'hidden'}`}>
-          <button type="button" className={toolClass} disabled={isPosting} data-tooltip={trUi("common.ui.chooseTextBackground")} aria-label={trUi("common.ui.textBackground")}
-            aria-expanded={showPostBackgrounds} aria-pressed={showPostBackgrounds}
-            onClick={onChooseBackground}><Palette size={18} />{trUi('common.ui.textBackground')}</button>
-          <button type="button" className={toolClass} disabled={isPosting} data-tooltip={trUi("feed.tagFriends")} aria-label={trUi("feed.tagFriends")}
-            aria-expanded={tagPickerOpen} aria-pressed={hasTags}
-            onClick={() => selectTool('tag')}><UserRoundPlus size={18} />{trUi('feed.tagFriends')}</button>
-          <button type="button" className={toolClass} disabled={isPosting} data-tooltip={trUi("common.ui.feelingPrompt")} aria-label={trUi("common.ui.feeling")}
-            aria-expanded={feelingPickerOpen} aria-pressed={hasFeeling}
-            onClick={() => selectTool('feeling')}><Smile size={18} />{trUi('common.ui.feeling')}</button>
-          {canCheckIn && <button type="button" className={toolClass} disabled={isPosting} data-tooltip={trUi("common.ui.tagLocation")} aria-label={trUi("common.ui.checkIn")}
-            aria-expanded={checkInExpanded} aria-pressed={hasLocation}
-            onClick={() => selectTool('checkin')}><MapPin size={18} />{trUi('common.location')}</button>}
-        </div>
+    <div className="relative flex min-w-0 flex-1 items-center gap-0.5 sm:gap-1" role="group" aria-label={t('feed.addToPost')}>
+      <Button variant="ghost" size="icon" className={toolClass + ' post-composer-media'} disabled={isPosting || editing} title={t(editing ? 'common.ui.editMediaDisabled' : 'feed.addMedia')} aria-label={t('feed.addMedia')} onClick={onChooseMedia}><Images className="text-composer-media" size={22} aria-hidden="true" /></Button>
+      {canCamera && <Button variant="ghost" size="icon" className={toolClass} disabled={isPosting} title={t('feed.cameraCapture')} aria-label={t('feed.cameraCapture')} onClick={onChooseCamera}><Camera className="text-[var(--soco-teal)]" size={22} aria-hidden="true" /></Button>}
+      <Button variant="ghost" size="icon" className={toolClass + ' post-composer-more sm:hidden'} aria-label={t('common.more')} title={t('common.more')} aria-expanded={moreTools} onClick={onToggleMore} disabled={isPosting}><Ellipsis size={22} aria-hidden="true" /></Button>
+      <div className={moreTools ? 'absolute bottom-full left-0 z-10 mb-2 flex min-w-max flex-col rounded-ui-md border border-border bg-card p-1 shadow-md sm:contents' : 'hidden sm:contents'}>
+        <Button variant="ghost" size="icon" className={toolClass + ' w-full justify-start gap-2 px-2 text-destructive opacity-60 cursor-not-allowed hover:bg-transparent hover:text-destructive sm:w-9 sm:justify-center sm:px-0'} aria-disabled="true" title={t('feed.liveUnavailable')} aria-label={t('feed.liveUnavailable')}><Radio className="text-destructive" size={22} aria-hidden="true" /><span className="text-xs sm:sr-only">{t('feed.liveUnavailable')}</span></Button>
+        {tools.map(({ Icon, color, label, expanded, pressed, action }) => <Button key={label} variant="ghost" size="icon" className={toolClass + ' w-full justify-start gap-2 px-2 sm:w-9 sm:justify-center sm:px-0'} disabled={isPosting} title={label} aria-label={label} aria-expanded={expanded} aria-pressed={pressed} onClick={() => { if (moreTools) onToggleMore(); action() }}><Icon className={color} size={22} aria-hidden="true" /><span className="text-xs sm:sr-only">{label}</span></Button>)}
       </div>
+    </div>
   )
 }
 

@@ -103,6 +103,7 @@ export default {
   "feed.cameraRetake": "重拍",
   "feed.cameraUsePhoto": "使用照片",
   "feed.cameraCapture": "拍照",
+  "feed.liveUnavailable": "直播 — 暂不可用",
   "feed.cameraSwitch": "切换相机",
   "feed.cameraLocationRequired": "发布照片时需要定位。",
   "feed.reposted": "已转发",

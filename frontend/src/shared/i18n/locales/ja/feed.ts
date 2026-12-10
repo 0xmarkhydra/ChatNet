@@ -103,6 +103,7 @@ export default {
   "feed.cameraRetake": "撮り直す",
   "feed.cameraUsePhoto": "写真を使う",
   "feed.cameraCapture": "撮影する",
+  "feed.liveUnavailable": "ライブ配信 — 現在利用できません",
   "feed.cameraSwitch": "カメラ切替",
   "feed.cameraLocationRequired": "写真の投稿には位置情報が必要です。",
   "feed.reposted": "再投稿済み",
