@@ -1,0 +1,384 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/httpx"
+	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+)
+
+const travelMaxCheckins = 10000
+
+type travelVisit struct {
+	Code           string    `json:"code"`
+	FirstVisitedAt time.Time `json:"firstVisitedAt"`
+}
+type travelTrip struct {
+	ID                  string `json:"id"`
+	Title               string `json:"title"`
+	Destination         string `json:"destination"`
+	StartDate           string `json:"startDate"`
+	EndDate             string `json:"endDate"`
+	Shared              bool   `json:"shared"`
+	Current             bool   `json:"current"`
+	LookingForCompanion bool   `json:"lookingForCompanion"`
+}
+type travelPassport struct {
+	IsOwner          bool          `json:"isOwner"`
+	Visibility       string        `json:"visibility"`
+	CatalogVersion   string        `json:"catalogVersion"`
+	GeographyStatus  string        `json:"geographyStatus"`
+	GeographyVersion string        `json:"geographyVersion,omitempty"`
+	ProvincesVisited *int          `json:"provincesVisited"`
+	ProvincesTotal   *int          `json:"provincesTotal"`
+	CountriesCount   *int          `json:"countriesCount"`
+	Provinces        []travelVisit `json:"provinces"`
+	Countries        []travelVisit `json:"countries"`
+	TripsCount       *int          `json:"tripsCount"`
+	TripsThisMonth   *int          `json:"tripsThisMonth"`
+	Trips            []travelTrip  `json:"trips"`
+	CurrentTrip      *travelTrip   `json:"currentTrip"`
+	Badges           []string      `json:"badges"`
+}
+
+func travelInt(n int) *int { return &n }
+
+func travelBadges(provinces, countries, trips int) []string {
+	out := []string{}
+	if provinces > 0 || countries > 0 {
+		out = append(out, "first_checkin")
+	}
+	if provinces >= 10 {
+		out = append(out, "ten_provinces")
+	}
+	if provinces >= len(travelProvinces) {
+		out = append(out, "all_vietnam")
+	}
+	if countries >= 3 {
+		out = append(out, "three_countries")
+	}
+	if trips >= 5 {
+		out = append(out, "five_shared_trips")
+	}
+	return out
+}
+func travelVisitList(m map[string]time.Time) []travelVisit {
+	out := make([]travelVisit, 0, len(m))
+	for code, t := range m {
+		out = append(out, travelVisit{code, t})
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].FirstVisitedAt.Equal(out[j].FirstVisitedAt) {
+			return out[i].Code < out[j].Code
+		}
+		return out[i].FirstVisitedAt.Before(out[j].FirstVisitedAt)
+	})
+	return out
+}
+func travelRemember(m map[string]time.Time, code string, t time.Time) {
+	if code == "" {
+		return
+	}
+	if old, ok := m[code]; !ok || t.Before(old) {
+		m[code] = t
+	}
+}
+func validTravelCheckin(location *postLocation, created time.Time) bool {
+	return validPostLocation(location, created) && *location.Accuracy <= 1000
+}
+func (s *server) travelCatalog(w http.ResponseWriter, r *http.Request) {
+	httpx.JSON(w, 200, map[string]any{"version": travelCatalogVersion, "countryCode": "VN", "provinces": travelProvinces, "provincesTotal": len(travelProvinces)})
+}
+func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	claims, ok := authx.ClaimsFromContext(r.Context())
+	if !ok {
+		httpx.Error(w, 401, "authentication required")
+		return
+	}
+	username := strings.ToLower(strings.TrimSpace(r.PathValue("username")))
+	if username == "" || len(username) > 64 {
+		httpx.Error(w, 404, "profile not found")
+		return
+	}
+	if !s.allowFeedWrite(w, r, "travel-summary", 60, time.Minute) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	tx, err := s.db.BeginTx(ctx, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly})
+	if err != nil {
+		httpx.Error(w, 503, "travel passport unavailable")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var userID int64
+	var visibility string
+	err = tx.QueryRow(ctx, `
+ SELECT u.id,COALESCE(t.visibility,'counts') FROM users u
+ LEFT JOIN travel_passport_settings t ON t.user_id=u.id
+ WHERE u.username=$1 AND NOT EXISTS (SELECT 1 FROM user_blocks b
+ WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))`, username, claims.UserID).Scan(&userID, &visibility)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "profile not found")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "travel passport unavailable")
+		return
+	}
+	owner := userID == claims.UserID
+	out := travelPassport{IsOwner: owner, Visibility: visibility, CatalogVersion: travelCatalogVersion, GeographyStatus: "hidden"}
+	if !owner && visibility == "private" {
+		httpx.JSON(w, 200, out)
+		return
+	}
+	details := owner || visibility == "details"
+	if details {
+		out.ProvincesTotal = travelInt(len(travelProvinces))
+	}
+	var trips, month int
+	err = tx.QueryRow(ctx, `SELECT count(*),count(*) FILTER (WHERE created_at>=date_trunc('month',NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')
+ FROM travel_trips WHERE user_id=$1 AND shared`, userID).Scan(&trips, &month)
+	if err != nil {
+		httpx.Error(w, 503, "travel passport unavailable")
+		return
+	}
+	out.TripsCount = travelInt(trips)
+	out.TripsThisMonth = travelInt(month)
+	if details {
+		out.Trips = []travelTrip{}
+		rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,current_trip,looking_for_companion
+ FROM travel_trips WHERE user_id=$1 AND shared ORDER BY created_at DESC,id LIMIT 3`, userID)
+		if err != nil {
+			httpx.Error(w, 503, "travel passport unavailable")
+			return
+		}
+		for rows.Next() {
+			var t travelTrip
+			if err := rows.Scan(&t.ID, &t.Title, &t.Destination, &t.StartDate, &t.EndDate, &t.Shared, &t.Current, &t.LookingForCompanion); err != nil {
+				rows.Close()
+				httpx.Error(w, 503, "travel passport unavailable")
+				return
+			}
+			out.Trips = append(out.Trips, t)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			httpx.Error(w, 503, "travel passport unavailable")
+			return
+		}
+		var current travelTrip
+		err = tx.QueryRow(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,current_trip,looking_for_companion
+ FROM travel_trips WHERE user_id=$1 AND current_trip AND ($2 OR shared)
+ AND (NOW() AT TIME ZONE 'UTC')::date BETWEEN start_date AND end_date`, userID, owner).Scan(&current.ID, &current.Title, &current.Destination, &current.StartDate, &current.EndDate, &current.Shared, &current.Current, &current.LookingForCompanion)
+		if err == nil {
+			out.CurrentTrip = &current
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, 503, "travel passport unavailable")
+			return
+		}
+	}
+	out.GeographyStatus = "unavailable"
+	if s.travelGeo != nil {
+		out.GeographyVersion = s.travelGeo.Version
+		rows, err := tx.Query(ctx, `SELECT p.publish_location,p.created_at,split_part(p.content, chr(10), 1) FROM posts p
+ WHERE p.user_id=$1 AND p.visibility='public' AND p.community_id IS NULL AND p.repost_of IS NULL
+ AND (p.publish_location IS NOT NULL OR p.content LIKE '📍 %') AND `+feedAccessSQL+` ORDER BY p.id DESC LIMIT $3`, userID, claims.UserID, travelMaxCheckins+1)
+		if err != nil {
+			httpx.Error(w, 503, "travel passport unavailable")
+			return
+		}
+		provinces, countries := map[string]time.Time{}, map[string]time.Time{}
+		count, unresolved := 0, 0
+		// Exact coordinates only: repeated check-ins can reuse lookup without
+		// rounding across administrative boundaries.
+		resolved := make(map[travelPoint][2]string)
+		for rows.Next() {
+			var raw []byte
+			var created time.Time
+			var firstLine string
+			if err := rows.Scan(&raw, &created, &firstLine); err != nil {
+				rows.Close()
+				httpx.Error(w, 503, "travel passport unavailable")
+				return
+			}
+			count++
+			if count > travelMaxCheckins {
+				break
+			}
+			var loc postLocation
+			if len(raw) > 0 && json.Unmarshal(raw, &loc) != nil {
+				loc = postLocation{}
+			}
+			key, evidenceAt, ok := travelCheckinPoint(firstLine, &loc, created)
+			if !ok {
+				continue
+			}
+			codes, found := resolved[key]
+			if !found {
+				codes[0], codes[1] = s.travelGeo.resolve(key[1], key[0])
+				resolved[key] = codes
+			}
+			country, province := codes[0], codes[1]
+			if country == "" || (country == "VN" && province == "") {
+				unresolved++
+			}
+			travelRemember(countries, country, evidenceAt)
+			travelRemember(provinces, province, evidenceAt)
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			httpx.Error(w, 503, "travel passport unavailable")
+			return
+		}
+		if count <= travelMaxCheckins {
+			out.GeographyStatus = "ready"
+			if unresolved > 0 {
+				out.GeographyStatus = "partial"
+			}
+			out.ProvincesVisited = travelInt(len(provinces))
+			out.CountriesCount = travelInt(len(countries))
+			if details {
+				out.Provinces = travelVisitList(provinces)
+				out.Countries = travelVisitList(countries)
+				out.Badges = travelBadges(len(provinces), len(countries), trips)
+			}
+		} else {
+			out.GeographyStatus = "limit_exceeded"
+		}
+	}
+	if details && out.Badges == nil {
+		out.Badges = travelBadges(0, 0, trips)
+	}
+	if err = tx.Commit(ctx); err != nil {
+		httpx.Error(w, 503, "travel passport unavailable")
+		return
+	}
+	httpx.JSON(w, 200, out)
+}
+func travelDecode(w http.ResponseWriter, r *http.Request, v any) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	d.DisallowUnknownFields()
+	if d.Decode(v) != nil || d.Decode(new(any)) != io.EOF {
+		httpx.Error(w, 400, "invalid body")
+		return false
+	}
+	return true
+}
+func (s *server) updateTravelVisibility(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	claims, ok := authx.ClaimsFromContext(r.Context())
+	if !ok {
+		httpx.Error(w, 401, "authentication required")
+		return
+	}
+	var body struct {
+		Visibility string `json:"visibility"`
+	}
+	if !travelDecode(w, r, &body) {
+		return
+	}
+	if body.Visibility != "private" && body.Visibility != "counts" && body.Visibility != "details" {
+		httpx.Error(w, 400, "invalid visibility")
+		return
+	}
+	if !s.allowFeedWrite(w, r, "travel-settings", 30, time.Minute) {
+		return
+	}
+	_, err := s.db.Exec(r.Context(), `INSERT INTO travel_passport_settings(user_id,visibility) VALUES($1,$2) ON CONFLICT(user_id) DO UPDATE SET visibility=EXCLUDED.visibility`, claims.UserID, body.Visibility)
+	if err != nil {
+		httpx.Error(w, 503, "travel settings unavailable")
+		return
+	}
+	httpx.JSON(w, 200, body)
+}
+func validTravelText(v string, max int) bool {
+	return utf8.ValidString(v) && utf8.RuneCountInString(v) > 0 && utf8.RuneCountInString(v) <= max && strings.IndexFunc(v, unicode.IsControl) < 0
+}
+func validTravelTrip(t travelTrip) bool {
+	a, e1 := time.Parse("2006-01-02", t.StartDate)
+	b, e2 := time.Parse("2006-01-02", t.EndDate)
+	return validTravelText(t.Title, 120) && validTravelText(t.Destination, 160) && e1 == nil && e2 == nil && a.Year() >= 1900 && b.Year() <= 2100 && !b.Before(a) && (!t.LookingForCompanion || t.Current)
+}
+func (s *server) putTravelTrip(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	claims, ok := authx.ClaimsFromContext(r.Context())
+	if !ok {
+		httpx.Error(w, 401, "authentication required")
+		return
+	}
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || id == uuid.Nil {
+		httpx.Error(w, 400, "invalid trip id")
+		return
+	}
+	var t travelTrip
+	if !travelDecode(w, r, &t) {
+		return
+	}
+	if t.ID != "" && t.ID != id.String() {
+		httpx.Error(w, 400, "trip id mismatch")
+		return
+	}
+	t.ID = id.String()
+	t.Title = strings.TrimSpace(t.Title)
+	t.Destination = strings.TrimSpace(t.Destination)
+	if !validTravelTrip(t) {
+		httpx.Error(w, 400, "invalid trip")
+		return
+	}
+	if !s.allowFeedWrite(w, r, "travel-trip", 30, time.Minute) {
+		return
+	}
+	_, err = s.db.Exec(r.Context(), `INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion)
+ VALUES($1,$2::uuid,$3,$4,$5::date,$6::date,$7,$8,$9)
+ ON CONFLICT(user_id,id) DO UPDATE SET title=EXCLUDED.title,destination=EXCLUDED.destination,start_date=EXCLUDED.start_date,end_date=EXCLUDED.end_date,shared=EXCLUDED.shared,current_trip=EXCLUDED.current_trip,looking_for_companion=EXCLUDED.looking_for_companion,updated_at=NOW()`,
+		claims.UserID, t.ID, t.Title, t.Destination, t.StartDate, t.EndDate, t.Shared, t.Current, t.LookingForCompanion)
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			httpx.Error(w, 409, "another current trip exists")
+			return
+		}
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	httpx.JSON(w, 200, t)
+}
+func (s *server) deleteTravelTrip(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	claims, ok := authx.ClaimsFromContext(r.Context())
+	if !ok {
+		httpx.Error(w, 401, "authentication required")
+		return
+	}
+	id, err := uuid.Parse(r.PathValue("id"))
+	if err != nil || id == uuid.Nil {
+		httpx.Error(w, 400, "invalid trip id")
+		return
+	}
+	if !s.allowFeedWrite(w, r, "travel-trip", 30, time.Minute) {
+		return
+	}
+	_, err = s.db.Exec(r.Context(), `DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid`, claims.UserID, id.String())
+	if err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	w.WriteHeader(204)
+}
