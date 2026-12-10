@@ -206,4 +206,52 @@ func TestTravelPassportPrivacyIntegration(t *testing.T) {
 	if got := load(0); got.TripsCount == nil || *got.TripsCount != 0 || got.CurrentTrip != nil {
 		t.Fatal("deletion did not reconcile summary")
 	}
+	// Simulate a trip that expired while no one was using the application.
+	if _, err = db.Exec(ctx, `INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion)
+ VALUES($1,'65089e8a-3990-47b4-a044-6683992ec724','Old','Hanoi',((NOW() AT TIME ZONE 'UTC')::date-2),((NOW() AT TIME ZONE 'UTC')::date-1),TRUE,TRUE,TRUE)`, ids[0]); err != nil {
+		t.Fatal(err)
+	}
+	if got := load(0); got.CurrentTrip != nil || len(got.Trips) != 1 || got.Trips[0].Current || got.Trips[0].LookingForCompanion {
+		t.Fatalf("expired trip exposed active status: %+v", got)
+	}
+	rec := request(0, "GET", summaryPath+"/trips", "", 200)
+	var listed struct {
+		Trips []travelTrip `json:"trips"`
+	}
+	if err = json.Unmarshal(rec.Body.Bytes(), &listed); err != nil || len(listed.Trips) != 1 || listed.Trips[0].Current || listed.Trips[0].LookingForCompanion {
+		t.Fatalf("expired trip list status: %s (%v)", rec.Body.String(), err)
+	}
+	// Two simultaneous requests after expiry must not create two active trips.
+	token, err := authx.Sign("travel-test", ids[0], names[0], names[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	statuses := make(chan int, 2)
+	for _, path := range []string{tripPath, "/api/feed/travel/me/trips/65089e8a-3990-47b4-a044-6683992ec723"} {
+		go func(path string) {
+			<-start
+			req := httptest.NewRequest("PUT", path, strings.NewReader(trip))
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			statuses <- rec.Code
+		}(path)
+	}
+	close(start)
+	a, b := <-statuses, <-statuses
+	if !((a == 200 && b == 409) || (a == 409 && b == 200)) {
+		t.Fatalf("concurrent trip writes: %d and %d", a, b)
+	}
+	var currentCount int
+	if err = db.QueryRow(ctx, "SELECT count(*) FROM travel_trips WHERE user_id=$1 AND current_trip", ids[0]).Scan(&currentCount); err != nil || currentCount != 1 {
+		t.Fatalf("expected one current trip, got %d (%v)", currentCount, err)
+	}
+	yesterday := time.Now().UTC().AddDate(0, 0, -1).Format("2006-01-02")
+	past := fmt.Sprintf(`{"title":"Past","destination":"Hanoi","startDate":%q,"endDate":%q,"shared":true,"current":true,"lookingForCompanion":true}`, yesterday, yesterday)
+	rec = request(0, "PUT", "/api/feed/travel/me/trips/65089e8a-3990-47b4-a044-6683992ec725", past, 200)
+	var canonical travelTrip
+	if err = json.Unmarshal(rec.Body.Bytes(), &canonical); err != nil || canonical.Current || canonical.LookingForCompanion {
+		t.Fatalf("past trip write returned active flags: %s (%v)", rec.Body.String(), err)
+	}
 }

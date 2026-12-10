@@ -102,6 +102,66 @@ func TestTravelRealDataScaleIntegration(t *testing.T) {
 		t.Fatalf("unexpected result: %s", rec.Body.String())
 	}
 	t.Logf("%d unique check-ins, real geometry, PostgreSQL, session + Redis rate limiter: %s", travelMaxCheckins, elapsed)
+	// Free-text location labels are not geographic evidence and must not consume the candidate limit.
+	if _, err = db.Exec(ctx, `INSERT INTO posts(user_id,content,visibility)
+ SELECT $1,'📍 Text only','public' FROM generate_series(1,$2::integer)`, id, travelMaxCheckins+1); err != nil {
+		t.Fatal(err)
+	}
+	rec = get(path, token, 200)
+	if err = json.Unmarshal(rec.Body.Bytes(), &result); err != nil || result.GeographyStatus != "ready" || result.ProvincesVisited == nil || *result.ProvincesVisited != 2 || result.CountriesCount == nil || *result.CountriesCount != 3 {
+		t.Fatalf("text-only posts affected passport: %s", rec.Body.String())
+	}
+
+	// Independent authenticated viewers concurrently load the same large passport.
+	// Default counts visibility must never expose detail arrays to these viewers.
+	const viewers = 8
+	tokens := make([]string, viewers)
+	for i := range tokens {
+		viewer := fmt.Sprintf("%s_viewer_%d", name, i)
+		var viewerID int64
+		if err = db.QueryRow(ctx, `INSERT INTO users(email,username,password_hash,display_name) VALUES($1,$2,'test',$2) RETURNING id`, viewer+"@example.invalid", viewer).Scan(&viewerID); err != nil {
+			t.Fatal(err)
+		}
+		defer db.Exec(context.Background(), "DELETE FROM users WHERE id=$1", viewerID)
+		var viewerSID string
+		if err = db.QueryRow(ctx, `INSERT INTO auth_sessions(token_hash,user_id,expires_at) VALUES($1,$2,NOW()+interval '1 hour') RETURNING session_id::text`, viewer, viewerID).Scan(&viewerSID); err != nil {
+			t.Fatal(err)
+		}
+		tokens[i], err = authx.Sign(s.jwtSecret, viewerID, viewer, viewer, viewerSID)
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	type response struct {
+		rec     *httptest.ResponseRecorder
+		elapsed time.Duration
+	}
+	responses := make(chan response, viewers)
+	begin := make(chan struct{})
+	for _, viewerToken := range tokens {
+		go func(token string) {
+			<-begin
+			start := time.Now()
+			req := httptest.NewRequest("GET", path, nil)
+			req.Header.Set("Authorization", "Bearer "+token)
+			rec := httptest.NewRecorder()
+			mux.ServeHTTP(rec, req)
+			responses <- response{rec, time.Since(start)}
+		}(viewerToken)
+	}
+	start = time.Now()
+	close(begin)
+	var slowest time.Duration
+	for i := 0; i < viewers; i++ {
+		res := <-responses
+		slowest = max(slowest, res.elapsed)
+		var visitor travelPassport
+		if res.rec.Code != 200 || json.Unmarshal(res.rec.Body.Bytes(), &visitor) != nil || visitor.IsOwner || visitor.Visibility != "counts" || visitor.GeographyStatus != "ready" || visitor.ProvincesVisited == nil || *visitor.ProvincesVisited != 2 || visitor.CountriesCount == nil || *visitor.CountriesCount != 3 || visitor.ProvincesTotal != nil || visitor.Provinces != nil || visitor.Countries != nil || visitor.Badges != nil || visitor.Trips != nil || visitor.CurrentTrip != nil {
+			t.Errorf("concurrent visitor response: %d %s", res.rec.Code, res.rec.Body.String())
+		}
+	}
+	t.Logf("%d concurrent distinct viewers, %d check-ins + %d text labels: wall=%s slowest=%s", viewers, travelMaxCheckins, travelMaxCheckins+1, time.Since(start), slowest)
+
 	insert(1)
 	rec = get(path, token, 200)
 	if err = json.Unmarshal(rec.Body.Bytes(), &result); err != nil || result.GeographyStatus != "limit_exceeded" || result.ProvincesVisited != nil || result.CountriesCount != nil {

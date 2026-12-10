@@ -160,7 +160,9 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 	out.TripsThisMonth = travelInt(month)
 	if details {
 		out.Trips = []travelTrip{}
-		rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,current_trip,looking_for_companion
+		rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,
+ current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date,
+ looking_for_companion AND current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date
  FROM travel_trips WHERE user_id=$1 AND shared ORDER BY created_at DESC,id LIMIT 3`, userID)
 		if err != nil {
 			httpx.Error(w, 503, "travel passport unavailable")
@@ -197,7 +199,8 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 		out.GeographyVersion = s.travelGeo.Version
 		rows, err := tx.Query(ctx, `SELECT p.publish_location,p.created_at,split_part(p.content, chr(10), 1) FROM posts p
  WHERE p.user_id=$1 AND p.visibility='public' AND p.community_id IS NULL AND p.repost_of IS NULL
- AND (p.publish_location IS NOT NULL OR p.content LIKE '📍 %') AND `+feedAccessSQL+` ORDER BY p.id DESC LIMIT $3`, userID, claims.UserID, travelMaxCheckins+1)
+ AND (p.publish_location IS NOT NULL OR p.content LIKE '📍 %')
+ AND (p.publish_location IS NOT NULL OR strpos(split_part(p.content, chr(10), 1), ' [map:') > 0) AND `+feedAccessSQL+` ORDER BY p.id DESC LIMIT $3`, userID, claims.UserID, travelMaxCheckins+1)
 		if err != nil {
 			httpx.Error(w, 503, "travel passport unavailable")
 			return
@@ -345,16 +348,37 @@ func (s *server) putTravelTrip(w http.ResponseWriter, r *http.Request) {
 	if !s.allowFeedWrite(w, r, "travel-trip", 30, time.Minute) {
 		return
 	}
-	_, err = s.db.Exec(r.Context(), `INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion)
- VALUES($1,$2::uuid,$3,$4,$5::date,$6::date,$7,$8,$9)
- ON CONFLICT(user_id,id) DO UPDATE SET title=EXCLUDED.title,destination=EXCLUDED.destination,start_date=EXCLUDED.start_date,end_date=EXCLUDED.end_date,shared=EXCLUDED.shared,current_trip=EXCLUDED.current_trip,looking_for_companion=EXCLUDED.looking_for_companion,updated_at=NOW()`,
-		claims.UserID, t.ID, t.Title, t.Destination, t.StartDate, t.EndDate, t.Shared, t.Current, t.LookingForCompanion)
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	defer tx.Rollback(ctx)
+	// Release an expired current trip atomically with the next write.
+	if t.Current {
+		if _, err = tx.Exec(ctx, `UPDATE travel_trips SET current_trip=FALSE,looking_for_companion=FALSE,updated_at=NOW()
+ WHERE user_id=$1 AND current_trip AND end_date < (NOW() AT TIME ZONE 'UTC')::date`, claims.UserID); err != nil {
+			httpx.Error(w, 503, "travel trip unavailable")
+			return
+		}
+	}
+	err = tx.QueryRow(ctx, `INSERT INTO travel_trips(user_id,id,title,destination,start_date,end_date,shared,current_trip,looking_for_companion)
+ VALUES($1,$2::uuid,$3,$4,$5::date,$6::date,$7,$8 AND $6::date >= (NOW() AT TIME ZONE 'UTC')::date,$9 AND $6::date >= (NOW() AT TIME ZONE 'UTC')::date)
+ ON CONFLICT(user_id,id) DO UPDATE SET title=EXCLUDED.title,destination=EXCLUDED.destination,start_date=EXCLUDED.start_date,end_date=EXCLUDED.end_date,shared=EXCLUDED.shared,current_trip=EXCLUDED.current_trip,looking_for_companion=EXCLUDED.looking_for_companion,updated_at=NOW()
+ RETURNING current_trip,looking_for_companion`,
+		claims.UserID, t.ID, t.Title, t.Destination, t.StartDate, t.EndDate, t.Shared, t.Current, t.LookingForCompanion).Scan(&t.Current, &t.LookingForCompanion)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
 			httpx.Error(w, 409, "another current trip exists")
 			return
 		}
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
 		httpx.Error(w, 503, "travel trip unavailable")
 		return
 	}
