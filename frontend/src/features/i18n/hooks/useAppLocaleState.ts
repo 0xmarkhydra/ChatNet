@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { loadAppLocalePreference, loadCachedBundle } from "../lib/i18n";
 
 export type UseAppLocaleStateDeps = {
@@ -14,9 +14,16 @@ export function useAppLocaleState({
   const [localePickerOpen, setLocalePickerOpen] = useState(false);
   const [localeSearch, setLocaleSearch] = useState("");
   const [translationPickerOpen, setTranslationPickerOpen] = useState(false);
+  const preferenceRevision = useRef(0);
+  const advancePreferenceRevision = useCallback(() => ++preferenceRevision.current, []);
+  const [translationPreferencesLoaded, setTranslationPreferencesLoaded] = useState(false);
 
   return {
     appLocale,
+    preferenceRevision,
+    advancePreferenceRevision,
+    translationPreferencesLoaded,
+    setTranslationPreferencesLoaded,
     languageSearch,
     localePickerOpen,
     localeSearch,

@@ -301,6 +301,12 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
   const longTranslation = hasTranslation && translationEnabled && (translationDisplay === 'translated' ||
     (translationDisplay !== 'bilingual' && Array.from(message.text).length > 100))
   const isTranslating = !giphyUrl && translationBusy
+  const hideManualTranslation = !effectiveAutoTranslate && translationView.mode === 'dual'
+  const translationActionLabel = hideManualTranslation ? trUi('chat.hideTranslation') : translationFailed && !hasTranslation ? trUi('chat.retryTranslation') : trUi('common.ui.translateMessage')
+  const handleTranslationAction = () => {
+    if (hideManualTranslation) setManuallyTranslated(current => ({ ...current, [message.id]: false }))
+    else void translateMessage(message)
+  }
   const reactionControls = !conversationBlocked ? (
     <div className="message-reactions">
       {(message.reactions || []).map((reaction) => (
@@ -419,19 +425,21 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
             </div>
           )}
           {longTranslation && (
-            <button
-              type="button"
-              className={originalVisible ? 'translation-flip-pill original' : 'translation-flip-pill translated'}
-              aria-label={originalVisible ? trUi('common.ui.showTranslated') : trUi('common.ui.showOriginal')}
-              onClick={() => setTranslationOriginals((current) => ({
-                ...current, [message.id]: !current[message.id],
-              }))}
-            >
-              <span className="translation-flip-icon" aria-hidden="true">↔</span>
-              <b>{originalVisible ? trUi('chat.translatedShort') : trUi('chat.originalShort')}</b>
-              <small>{originalVisible ? translatedLanguage : trUi('chat.originalText')}</small>
-              <span className="translation-flip-swap" aria-hidden="true">↔</span>
-            </button>
+            <div className={!conversationBlocked && message.reactions?.length ? 'flex flex-col items-start pt-6' : 'flex flex-col items-start'}>
+              <button
+                type="button"
+                className={originalVisible ? 'translation-flip-pill original' : 'translation-flip-pill translated'}
+                aria-label={originalVisible ? trUi('common.ui.showTranslated') : trUi('common.ui.showOriginal')}
+                onClick={() => setTranslationOriginals((current) => ({
+                  ...current, [message.id]: !current[message.id],
+                }))}
+              >
+                <span className="translation-flip-icon" aria-hidden="true">↔</span>
+                <b>{originalVisible ? trUi('chat.translatedShort') : trUi('chat.originalShort')}</b>
+                <small>{originalVisible ? translatedLanguage : trUi('chat.originalText')}</small>
+                <span className="translation-flip-swap" aria-hidden="true">↔</span>
+              </button>
+            </div>
           )}
           {isTranslating && (
             <span className="chat-translation-loading" role="status" aria-live="polite">
@@ -456,9 +464,9 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
                 <Forward size={18} aria-hidden="true" />
               </button>
               {Boolean(message.text.trim()) && !giphyUrl && (
-                <button type="button" title={trUi("chat.translate")} aria-label={trUi("common.ui.translateMessage")}
+                <button type="button" title={translationActionLabel} aria-label={translationActionLabel}
                   disabled={isTranslating}
-                  onClick={() => void translateMessage(message)}>
+                  onClick={handleTranslationAction}>
                   <Languages size={18} aria-hidden="true" />
                 </button>
               )}

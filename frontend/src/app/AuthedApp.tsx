@@ -110,7 +110,7 @@ import StoryOverlay from "../features/feed/components/StoryOverlay";
 import { useStoryViewerSurface } from "../features/feed/hooks/useStoryViewerSurface";
 import ProfileOverviewSection from "../features/profile/components/ProfileOverviewSection";
 import ProfileSection from "../features/profile/components/ProfileSection";
-import type { MobileProfileSettingsView } from "../features/profile/components/MobileProfileSettings";
+import { useProfileSurfaceUi } from "../features/profile/hooks/useProfileSurfaceUi";
 import ChatSection from "../features/chat/components/ChatSection";
 import ChatActionDialogs from "../features/chat/components/ChatActionDialogs";
 import ChatShareDialogs from "../features/chat/components/ChatShareDialogs";
@@ -190,17 +190,15 @@ export default function AuthedApp({
 
   const profileState = useProfileState({ sessionId: session?.sessionId ?? null });
   const {
-    isProfileDesktop, profileBioDraft, profileBusy, profileCityDraft, profilePublicDetailsDraft, profileComposerOpen,
-    profileDisplayNameDraft, profileEditorOpen, profileIdentityRef, profileMedia, profilePosts, profileSaving,
-    profileTimelineOpen, profileUsernameDraft, setProfileBioDraft, setProfileBusy, setProfileCityDraft,
-    setProfilePublicDetailsDraft, setProfileComposerOpen, setProfileDisplayNameDraft, setProfileEditorOpen,
-    setProfileMedia, setProfileSaving, setProfileTimelineOpen, setProfileUsernameDraft,
+    isProfileDesktop, profilePublicDetailsDraft, profileComposerOpen, profileEditorOpen, profileMedia,
+    profilePosts, profileTimelineOpen, setProfileBusy, setProfilePublicDetailsDraft, setProfileComposerOpen,
+    setProfileEditorOpen, setProfileSaving, setProfileTimelineOpen,
   } = profileState;
 
   const localeState = useAppLocaleState({  });
   const {
-    appLocale, languageSearch, localeSearch, setAppLocale, setLanguageSearch, setLocalePickerOpen, setLocaleSearch,
-    setTranslationPickerOpen, uiBundle,
+    appLocale, languageSearch, localeSearch, setAppLocale, setLanguageSearch, uiBundle, preferenceRevision,
+    translationPreferencesLoaded, setTranslationPreferencesLoaded,
   } = localeState;
 
   const friendSearch = useFriendSearch({});
@@ -284,8 +282,6 @@ export default function AuthedApp({
     confirmOutgoingMessage, closeOutboxForLogout, chatOutboxRef, chatOutboxSession, sendingClientIDs,
     retryOutboxBusy, setChatOnline, updateChatOutbox,
   } = chatOutboxState;
-  const preferenceRevision = useRef(0);
-  const advancePreferenceRevision = useCallback(() => ++preferenceRevision.current, []);
   const { openVisitor, setFriendPreview } = createVisitorNavigation({
     getOwnUsername: () => session?.user.username,
     openOwnProfile: () => {
@@ -302,9 +298,9 @@ export default function AuthedApp({
   >(null);
   const desktopSection = resolveDesktopSection(routeLocation.pathname, desktopSectionState);
   const { translationSettingsConversationId, setTranslationSettingsConversationId, translationSettingsSearch, setTranslationSettingsSearch } = useChatTranslationSettingsUi(session.user.id, activeConversationId);
-  const desktopProfileOverview = isProfileDesktop && !desktopProfileSettings;
-  const mobileSettingsScope = tab === "profile" && profileTimelineOpen && !isProfileDesktop ? session?.sessionId ?? null : null;
-  const [mobileSettingsView, setMobileSettingsView] = useScopedState<MobileProfileSettingsView>(mobileSettingsScope, null);
+  const { desktopProfileOverview, mobileSettingsScope, mobileSettingsView, setMobileSettingsView, closeProfileTimeline } = useProfileSurfaceUi({
+    state: profileState, tab, sessionId: session?.sessionId ?? null, desktopProfileSettings,
+  });
   const mobileSearch = useMobileHeaderSearch({
     sessionId: session?.sessionId ?? null, routeLocation, tab, phoneSearchLayout, desktopSection,
     activeConversationId, selectedChannelId, feedFilter, feedCommunitiesOpen, chatListFilter, profileTimelineOpen,
@@ -335,14 +331,11 @@ export default function AuthedApp({
   const translationState = useTranslationState({ session, activeConversationId });
   const {
     activeChatTranslationSettings, effectiveAutoTranslate, effectiveTargetLanguage, autoTranslate,
-    conversationTranslationOverrides, manuallyTranslated, setAutoTranslate, setConversationTranslationOverrides,
-    setManuallyTranslated, setTargetLanguage, setTranslationFailures, setTranslationMenuOpen,
-    setTranslationOriginals, setTranslationPending, setTranslations, targetLanguage, translationAttempted,
-    translationFailures, translationLanguageRef, translationMenuOpen, translationOriginals, translationPending,
+    conversationTranslationOverrides, manuallyTranslated, setAutoTranslate, setManuallyTranslated,
+    setTargetLanguage, setTranslationMenuOpen, setTranslationOriginals, setTranslations, targetLanguage,
+    translationAttempted, translationFailures, translationMenuOpen, translationOriginals, translationPending,
     translations,
   } = translationState;
-  const [translationPreferencesLoaded, setTranslationPreferencesLoaded] =
-    useState(false);
   const [status, setStatus] = useState("Đang kết nối...");
   const isStandalone = useAppInstallState(() => {
     setInstallPrompt(null);
@@ -498,7 +491,10 @@ export default function AuthedApp({
   const { createDirect, openDirectByUsername } = useDirectConversations({ actionLocks, directUsername, membershipEventSequenceRef: membershipEventSequence, membershipSnapshot, refreshConversations, revokedConversationIds, setActiveConversationId: selectRoutedConversation, setChatCreateError, setConversations, setDesktopSection, setDirectUsername, setFriendQuery, setFriendResults, setGlobalSearch, setNewChatMode, setTab, setTranslations });
   const { createGroup } = useGroupCreation({ actionLocks, membershipEventSequenceRef: membershipEventSequence, membershipSnapshot, refreshConversations, revokedConversationIds, setActiveConversationId: selectRoutedConversation, setChatCreateError, setConversations, setFriendQuery, setNewChatMode, setTab });
 
-  const { changeAppLocale, changeAutoTranslate, changeTargetLanguage, saveConversationTranslationSettings, translateMessage } = useTranslationActions({ activeChatTranslationSettings, activeConversationId, activeConversationIdRef, apiFetch, appLocale, autoTranslate, conversationTranslationOverrides, effectiveTargetLanguage, preferenceRevision, advancePreferenceRevision, session, sessionRef, setAppLocale, setAutoTranslate, setConversationTranslationOverrides, setLanguageSearch, setLocalePickerOpen, setLocaleSearch, setManuallyTranslated, setNotice, setTargetLanguage, setTranslationFailures, setTranslationMenuOpen, setTranslationOriginals, setTranslationPending, setTranslationPickerOpen, setTranslations, setTranslationSettingsSearch, targetLanguage, translationAttempted, translationFailures, translationLanguageRef, translations });
+  const { changeAppLocale, changeAutoTranslate, changeTargetLanguage, saveConversationTranslationSettings, translateMessage } = useTranslationActions({
+    ...translationState, ...localeState, activeConversationId, activeConversationIdRef,
+    apiFetch, session, sessionRef, setNotice, setTranslationSettingsSearch,
+  });
 
   const { addChatFiles, addFeedFiles, setMessageAttachments } = useMediaUploads({ activeConversationId, channelDraftKey, mediaUploadAbort, mediaUploading, messageAttachments, messageSending, pendingPost, postAttachments, selectedChannelId, session, sessionRef, setChannelDrafts, uploadMediaFiles, setMessageDrafts, setNotice, setPostAttachments });
 
@@ -525,27 +521,9 @@ export default function AuthedApp({
 
 
   const { saveProfileIdentity, updateProfileImage } = useProfileIdentityActions({
-    session, sessionRef, apiFetch, saveSession, setNotice, uploadMediaFiles,
+    ...profileState, session, sessionRef, apiFetch, saveSession, setNotice, uploadMediaFiles,
     onLoadError: () => setStatus("Đang kết nối lại..."),
-    isProfileDesktop,
-    profileSaving,
-    profileBusy,
-    profileDisplayNameDraft,
-    profileUsernameDraft,
-    profileBioDraft,
-    profileCityDraft,
-    profilePublicDetailsDraft,
-    setProfileMedia,
-    setProfileDisplayNameDraft,
-    setProfileUsernameDraft,
-    setProfileBioDraft,
-    setProfileCityDraft,
-    setProfilePublicDetailsDraft,
-    setProfileSaving,
-    setProfileBusy,
-    setProfileEditorOpen,
   });
-
 
   useLanguagePreferencesLifecycle({
     session,
@@ -610,11 +588,6 @@ export default function AuthedApp({
       setMessageActionId,
       setNotice,
     });
-  }
-
-  function closeProfileTimeline() {
-    setProfileTimelineOpen(false);
-    requestAnimationFrame(() => profileIdentityRef.current?.focus());
   }
 
   function logout(revoke = true, clearStorage = true) {
