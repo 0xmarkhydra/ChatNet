@@ -92,6 +92,7 @@ type server struct {
 	jwtSecret string
 	push      *onesignalx.Client
 	storage   *objectstore.Client
+	travelGeo *travelGeography
 }
 
 func main() {
@@ -116,6 +117,12 @@ func main() {
 		jwtSecret: config.Env("JWT_SECRET", "dev-secret-change-me"),
 		push:      onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 		storage:   objectstore.NewFromEnv(),
+	}
+	if geo, err := loadTravelGeography(config.Env("TRAVEL_BOUNDARIES_PATH", "")); err != nil {
+		log.Printf("travel geography unavailable: %v", err)
+	} else {
+		s.travelGeo = geo
+		log.Printf("travel geography loaded: %s", geo.Version)
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
@@ -164,6 +171,7 @@ func main() {
 	mux.Handle("PUT /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	mux.Handle("DELETE /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	s.mountMarketplace(mux)
+	s.mountTravelPassport(mux)
 
 	port := config.Env("PORT", "8083")
 	log.Printf("feed service listening on :%s", port)
