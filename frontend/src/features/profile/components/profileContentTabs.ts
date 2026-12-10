@@ -15,5 +15,5 @@ export function useProfileContentTabs({ about = false, friends = false, travel }
   const t = useUiTranslation()
   const tabs = definitions.filter(({ id }) => (id !== 'about' || about) && (id !== 'friends' || friends))
     .map(({ id, key }) => ({ id, label: t(key) }))
-  return travel ? [{ id: 'travel' as const, label: t('profile.travelJourney') }, ...tabs, ...(travel === 'visitor' ? [{ id: 'places' as const, label: t('profile.travelPlaces') }] : [])] : tabs
+  return travel ? [...tabs, { id: 'travel' as const, label: t('profile.travelJourney') }, ...(travel === 'visitor' ? [{ id: 'places' as const, label: t('profile.travelPlaces') }] : [])] : tabs
 }

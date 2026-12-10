@@ -2,7 +2,6 @@ import ProfileTravelManager from './ProfileTravelManager'
 import ProfileTravelRegions from './ProfileTravelRegions'
 import ProfileCurrentTrip from './ProfileCurrentTrip'
 import { useTravelPassport } from '../hooks/useTravelPassport'
-import ProfilePassportSummary from './ProfilePassportSummary'
 import ProfileTravelCollection from './ProfileTravelCollection'
 import ProfileTravelPlaces from './ProfileTravelPlaces'
 import { useUiTranslation } from '@/shared/i18n/locale'
@@ -249,7 +248,7 @@ export default function ProfileSection({
   const [avatarPicker, setAvatarPicker] = useState<{ opener: HTMLButtonElement | null } | null>(null);
   const openAvatarPicker = (opener: HTMLButtonElement | null) => setAvatarPicker({ opener });
   const displayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
-  const [timelineView, setTimelineView] = useState<"posts" | "image" | "video" | "travel" | "about" | "friends">("travel");
+  const [timelineView, setTimelineView] = useState<"posts" | "image" | "video" | "travel" | "about" | "friends">("posts");
   const mobileTabs = useProfileContentTabs({ travel: 'owner', about: true, friends: true });
   const mobileTimeline = profileTimelineOpen && !isProfileDesktop;
   const passport = useTravelPassport({ request: apiFetch, username: name, sessionKey: session.sessionId, owner: true, enabled: mobileTimeline, revision: JSON.stringify((profilePosts ?? []).map(post => [post.id, post.visibility, post.content, post.publishLocation])) });
@@ -527,7 +526,7 @@ export default function ProfileSection({
                   </small>
                   <Button ref={profileIdentityRef} variant="ghost" size="lg" className="gap-1 px-2 text-primary"
                     aria-label={trUi("profile.openProfile")} onClick={() => {
-                      setTimelineView("travel");
+                      setTimelineView("posts");
                       setProfileTimelineOpen(true);
                       setGlobalSearch("");
                     }}>{trUi("profile.viewProfile") + ' '}<ChevronRight size={16} aria-hidden="true" />
@@ -540,9 +539,6 @@ export default function ProfileSection({
                 onRetry={() => void profileFriends.reload()} onViewFriend={onViewFriend} onViewAll={() => switchTab("contacts")} />
             </div>}
 
-            {mobileTimeline && <ProfileCurrentTrip trip={passport.data?.currentTrip} />}
-            {mobileTimeline && <ProfilePassportSummary passport={passport} compact friendCount={friendCount} />}
-            {mobileTimeline && <div className="flex justify-end px-ui-4 pb-ui-3"><ProfileTravelManager key={session.sessionId + ":" + name} request={apiFetch} username={name} passport={passport} /></div>}
             {mobileTimeline && (
               <div className="sticky top-[var(--cover-header-offset)] z-20 w-full shrink-0" style={{ "--cover-header-offset": COVER_HEADER_OFFSET } as CSSProperties}>
                 <ProfileMobileTabs tabs={mobileTabs} active={timelineView} onChange={tab => {
@@ -625,8 +621,10 @@ export default function ProfileSection({
                 )}
                 {mobileTimeline && timelineView === "travel" && (
                   <div className="grid min-w-0 gap-4 py-ui-4">
-                    {passport.data && <ProfileTravelRegions passport={passport} />}
-                    <ProfileTravelPlaces showMap={!passport.data} posts={profilePosts} busy={profilePostsBusy} error={profilePostsError} more={profileHasMore} onRetry={() => void loadProfilePosts(false, true)} onMore={() => void loadProfilePosts(true)} onOpen={post => onOpenPost(post.id)} />
+                    <div className="flex justify-end"><ProfileTravelManager key={session.sessionId + ":" + name} request={apiFetch} username={name} passport={passport} /></div>
+                    <ProfileCurrentTrip trip={passport.data?.currentTrip} />
+                    <ProfileTravelRegions passport={passport} />
+                    <ProfileTravelPlaces showMap={false} posts={profilePosts} busy={profilePostsBusy} error={profilePostsError} more={profileHasMore} onRetry={() => void loadProfilePosts(false, true)} onMore={() => void loadProfilePosts(true)} onOpen={post => onOpenPost(post.id)} />
                     <ProfileTravelCollection passport={passport} kind="trips" />
                     <ProfileTravelCollection passport={passport} kind="badges" />
                   </div>

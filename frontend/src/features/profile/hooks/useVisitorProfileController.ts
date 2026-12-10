@@ -38,7 +38,7 @@ export function useVisitorProfileController({ username, request, currentUser, to
  const [loading,setLoading]=useScopedState(scope,false)
  const [error,setError]=useScopedState<UiCopyKey | ''>(scope,'')
  const [retry,setRetry]=useScopedState(scope,0)
- const [activeTab,setActiveTab]=useScopedState<ProfileContentTab>(scope,'travel')
+ const [activeTab,setActiveTab]=useScopedState<ProfileContentTab>(scope,'posts')
  const scroller=useRef<HTMLDivElement>(null)
  const alive=useRef(true)
  const latestToken=useLatest(token)
