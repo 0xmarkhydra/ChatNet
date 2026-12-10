@@ -1,3 +1,8 @@
+import ProfileCurrentTrip from './ProfileCurrentTrip'
+import { useTravelPassport } from '../hooks/useTravelPassport'
+import ProfileTravelRegions from './ProfileTravelRegions'
+import ProfilePassportSummary from './ProfilePassportSummary'
+import ProfileTravelCollection from './ProfileTravelCollection'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { StoryHighlights } from '../../feed'
 import VisitorProfileHero from './VisitorProfileHero'
@@ -48,6 +53,7 @@ export default function VisitorProfile({ username, mobile = false, friendOnline,
   scroller, tabs, visibleTab, setActiveTab, like, likePreviews, preview,
   loadMore, update, remove, postFeedback, retryTimeline, friendAction, removeFriendAction,
  } = useVisitorProfileController({ username, request, currentUser, token, relationship, onFriend, onRemoveFriend, onUpdated, updates, onDeleted, feedback })
+ const passport = useTravelPassport({ request, username, sessionKey: token, owner: false, enabled: Boolean(profile) && canShowTimeline && !error, revision: JSON.stringify([relation, visiblePosts.map(post => [post.id, post.visibility, post.content, post.publishLocation])]) })
  const [sidebarTop,setSidebarTop]=useState(16)
  const sidebar=useRef<HTMLElement>(null)
  const action=trUi(relation==='incoming'?'profile.acceptFriendRequest':relation==='accepted'?'contacts.friends':relation==='outgoing'?'contacts.cancelInvitation':'contacts.addFriend')
@@ -78,15 +84,21 @@ export default function VisitorProfile({ username, mobile = false, friendOnline,
       onFriendAction={friendAction}
       onRemoveFriendAction={removeFriendAction}
     />
+    <ProfileCurrentTrip trip={passport.data?.currentTrip} />
+    <ProfilePassportSummary passport={passport} visitor compact={mobile} friendCount={profile.friendCount} />
     {mobile ? <ProfileMobileTabs tabs={tabs} active={visibleTab} onChange={setActiveTab} /> : <ProfileTabs idPrefix="visitor-profile" tabs={tabs} active={visibleTab} onChange={setActiveTab} className="app-desktop:min-h-14 app-desktop:gap-0 app-desktop:px-0 app-desktop:shadow-none" />}
     <div className={mobile ? "grid min-w-0 gap-ui-4 px-ui-4" : "profile-page-columns app-desktop:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] app-desktop:gap-ui-3"}>
       {(!mobile || visibleTab==='posts') && <aside ref={sidebar} className={mobile ? "grid min-w-0 gap-ui-6 py-ui-2" : "profile-page-aside"} style={{'--profile-aside-top':sidebarTop+'px'} as CSSProperties}>
         <ProfileDetailsCard username={profile.username} bio={mobile ? undefined : profile.bio} city={profile.city} workplace={mobile ? profile.workplace : undefined} school={mobile ? profile.school : undefined} iconEdit={mobile} />
+        {!mobile && visibleTab === 'travel' && <ProfileTravelCollection passport={passport} kind="badges" />}
         <StoryHighlights key={profile.username} request={request} username={profile.username} className={mobile ? undefined : "profile-page-about"} mobileProfile={mobile} />
         {!mobile && media.some(item=>item.attachment.kind==='image')&&<section className="profile-page-recent"><div className="profile-page-recent-heading"><h2>{trUi("common.photos")}</h2><button type="button" onClick={()=>setActiveTab('image')}>{trUi("common.seeAll")}</button></div><div className="profile-page-recent-grid">{media.filter(item=>item.attachment.kind==='image').slice(0,5).map(({postId,attachment,index})=><button type="button" key={`${postId}:${attachment.id??attachment.storageRef}:${index}`} aria-label={trUi("common.ui.viewPostPhoto")} onClick={()=>setActiveTab('image')}><img src={attachment.url} alt={attachment.name||trUi("feed.postPhoto")} loading="lazy"/></button>)}</div></section>}
       </aside>}
       <section id="visitor-profile-tab-content" className={mobile ? "min-w-0" : "profile-page-main profile-page-panel"} role={mobile ? "region" : "tabpanel"}
         aria-label={mobile ? tabs.find(tab=>tab.id===visibleTab)?.label : undefined} aria-labelledby={mobile ? undefined : `visitor-profile-tab-${visibleTab}`}>
+    {(visibleTab==='travel' || visibleTab==='places') && <ProfileTravelRegions passport={passport} />}
+    {visibleTab === 'travel' && <ProfileTravelCollection passport={passport} kind="trips" />}
+    {mobile && visibleTab === 'travel' && <ProfileTravelCollection passport={passport} kind="badges" />}
     {(visibleTab==='image'||visibleTab==='video') && <section className="profile-page-subsection" aria-label={trUi(visibleTab==="image"?"common.photos":"common.ui.video")}>{!mobile && <h2>{trUi(visibleTab==="image"?"common.photos":"common.ui.video")}</h2>}<ProfileMediaGallery className="visitor-media-grid" items={media.filter(item=>item.attachment.kind===visibleTab)} emptyText={trUi(visibleTab==="image"?"profile.noSharedPhotos":"profile.noSharedVideos")} postsBusy={loading||!canShowTimeline&&!error} onOpenPost={id=>{const post=visiblePosts.find(post=>post.id===id);if(post)onPostOpen(post)}} />{canShowTimeline&&more && <button type="button" className="profile-page-more-posts" disabled={loading} onClick={()=>void loadMore()}>{trUi('profile.loadOlderPosts')}</button>}</section>}
     {visibleTab==='about' && <section className="profile-page-subsection"><h2>{trUi("common.about")}</h2>{profile.bio&&<p>{profile.bio}</p>}{profile.city&&<p><MapPin size={18} aria-hidden="true"/>{trUi('profile.livesInNamed', { name: profile.city })}</p>}{profile.workplace&&<p>{trUi('profile.workNamed', { name: profile.workplace })}</p>}{profile.school&&<p>{trUi('profile.schoolNamed', { name: profile.school })}</p>}<small>{trUi('profile.publicInfoOnly')}</small></section>}
         {visibleTab==='posts' && <div className={mobile ? "contents" : "flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-border-subtle bg-card"} data-slot="profile-timeline">
