@@ -3,6 +3,7 @@ import PostLocationTag from './PostLocationTag'
 import { PublicPostSnapBadge } from './PublicPostSnapBadge'
 import PostExtrasView from './PostExtrasView'
 import { parsePostExtras } from '../utils/postExtras'
+import { postLocationTags } from '../utils/publicPostLocation'
 import type { ReactNode } from 'react'
 
 import UserAvatar from '../../../shared/ui/UserAvatar'
@@ -37,6 +38,12 @@ export function PostCardHeader({
 }) {
   const trUi = useUiTranslation()
   const locale = useUiLocale()
+  const hasLocation = postLocationTags(post).length > 0
+  const classicDate = layout !== 'thread' && <small className={hasLocation ? "ml-2 inline text-sm text-muted-foreground" : "post-classic-date"}>
+    <button type="button" className="feed-post-open-date hover:underline" aria-label={trUi("common.ui.openPost")} onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>
+    {' · '}{post.communityId ? trUi('feed.community') : post.visibility === 'private' ? trUi("profile.onlyMe") : post.visibility === 'friends' ? trUi("contacts.friends") : trUi("common.public")}
+    <PublicPostSnapBadge post={post} />
+  </small>
 
   return (
     <header className={layout === 'thread' ? "col-start-2 flex min-w-0 items-start gap-2" : "feed-post-header post-card-header flex w-full min-w-0 items-start gap-[9px]"}>
@@ -50,15 +57,12 @@ export function PostCardHeader({
             <PostExtrasView inline hideLocation extras={parsePostExtras(post.content ?? '')} onAuthorOpen={onAuthorOpen} taggedNames={taggedNames} />
             {layout === 'thread' && <button type="button" className="post-thread-date ml-2" onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>}
             {layout === 'thread' && <PublicPostSnapBadge post={post} />}
+            {hasLocation && classicDate}
           </div>
           {(post.topics?.length ? post.topics : post.topic ? [post.topic] : []).map(topic => <span key={topic} className="mr-2 inline-block text-sm font-medium text-primary"># {topic}</span>)}
           {post.communityName && <span className="block text-sm font-medium text-muted-foreground">{trUi('feed.community')} · {post.communityName}</span>}
           {post.repostKind && <span className="block text-sm text-muted-foreground">{trUi(post.repostKind === 'quick' ? 'feed.reposted' : 'feed.quoted')}</span>}
-          {layout !== 'thread' && <small className="post-classic-date">
-            <button type="button" className="feed-post-open-date hover:underline" aria-label={trUi("common.ui.openPost")} onClick={openPost}>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</button>
-            {' · '}{post.communityId ? trUi('feed.community') : post.visibility === 'private' ? trUi("profile.onlyMe") : post.visibility === 'friends' ? trUi("contacts.friends") : trUi("common.public")}
-            <PublicPostSnapBadge post={post} />
-          </small>}
+          {!hasLocation && classicDate}
         </div>
         <FeedPostActions
           onEdit={post.repostKind === 'quick' ? undefined : onEditPost}
