@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>Hồ sơ khách du lịch trên di động</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+button{font-family:inherit;cursor:pointer}
+</style>
+</helmet>
+<div style="width:390px;height:1340px;box-sizing:border-box;background:#F4F5FB;font-family:'Plus Jakarta Sans',system-ui,sans-serif;color:#14172B;display:flex;flex-direction:column;overflow:hidden">
+
+  <div style="position:relative;height:170px;flex:none;background:#2B2A8F">
+    <svg viewBox="0 0 390 170" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true">
+      <defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2B2A8F"/><stop offset=".6" stop-color="#7B55F2"/><stop offset="1" stop-color="#FF9F7A"/></linearGradient></defs>
+      <rect width="390" height="170" fill="url(#sk)"/>
+      <circle cx="290" cy="112" r="34" fill="#FFD9A0" opacity=".25"/><circle cx="290" cy="112" r="20" fill="#FFE2B0"/>
+      <path d="M40 70Q130 10 230 50" stroke="#fff" stroke-opacity=".75" stroke-width="1.6" stroke-dasharray="2 7" stroke-linecap="round" fill="none"/>
+      <path d="M0 130L50 95 95 125 150 80 205 128 260 100 320 130 390 100V170H0z" fill="#4B3FC9" opacity=".6"/>
+      <path d="M0 150L70 122 130 148 210 114 290 150 390 125V170H0z" fill="#2E2A8C"/>
+      <path d="M0 166L100 148 200 164 300 146 390 160V170H0z" fill="#1B1A5E"/>
+    </svg>
+    <button aria-label="Quay lại" style="position:absolute;left:14px;top:14px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(20,23,43,.38);color:#fff;display:flex;align-items:center;justify-content:center;padding:0"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button aria-label="Thêm tùy chọn" style="position:absolute;right:14px;top:14px;width:44px;height:44px;border:0;border-radius:50%;background:rgba(20,23,43,.38);color:#fff;display:flex;align-items:center;justify-content:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>
+  </div>
+
+  <section style="margin:-34px 12px 0;position:relative;background:#fff;border:1px solid #E6E8F3;border-radius:26px;padding:0 18px 18px;box-shadow:0 10px 30px rgba(60,50,160,.08)">
+    <div style="display:flex;align-items:flex-end;gap:14px">
+      <div style="flex:none;width:96px;height:96px;margin-top:-48px;border-radius:50%;border:5px solid #fff;box-sizing:border-box;background:linear-gradient(135deg,#7B55F2,#B04FD8);display:flex;align-items:center;justify-content:center;color:#fff;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:36px;box-shadow:0 6px 18px rgba(79,70,229,.25)">MA</div>
+      <div style="min-width:0;padding-bottom:2px">
+        <div style="display:flex;align-items:center;gap:6px"><h1 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:26px;line-height:1.15">Minh Anh</h1><svg width="20" height="20" viewBox="0 0 24 24" aria-label="Đã xác minh" role="img"><circle cx="12" cy="12" r="11" fill="#4F46E5"/><path d="M7 12.5l3.2 3.2L17 9" stroke="#fff" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+        <div style="font-size:14px;color:#5B6482;margin-top:2px">@minhanh</div>
+      </div>
+    </div>
+    <p style="margin:14px 0 0;font-size:15px;line-height:1.55;color:#2A3050">{{bio}}</p>
+    <div style="margin-top:6px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:#5B6482">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h9M8.5 3v2M6 5c0 4 3 7 6 8M11 5c0 4-3 7-7 8M13 20l4-10 4 10M14.5 17h5"/></svg>
+      <span>{{note}}</span>
+      <button onClick="{{ toggle }}" style="min-height:32px;padding:0 4px;border:0;background:transparent;color:#4F46E5;font-weight:700;font-size:12.5px">{{toggleLabel}}</button>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap">
+      <span style="display:inline-flex;align-items:center;gap:5px;padding:5px 11px;border-radius:999px;background:#F1F3FA;color:#3B4363;font-size:12.5px;font-weight:600"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 1 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>Đà Lạt, Việt Nam</span>
+      <span style="padding:5px 11px;border-radius:999px;background:#EEF0FF;color:#3730A3;font-size:12.5px;font-weight:600">Tiếng Việt · English</span>
+      <span style="padding:5px 11px;border-radius:999px;background:#E6F7F1;color:#0B6B4D;font-size:12.5px;font-weight:600">Nhận lời mời đi cùng</span>
+    </div>
+
+    <div style="margin-top:16px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid #EDEFF8;border-bottom:1px solid #EDEFF8">
+      <div style="padding:12px 0"><div style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:22px;line-height:1">128</div><div style="margin-top:4px;font-size:12px;color:#5B6482">người theo dõi</div></div>
+      <div style="padding:12px 0 12px 14px;border-left:1px solid #EDEFF8"><div style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:22px;line-height:1">4</div><div style="margin-top:4px;font-size:12px;color:#5B6482">điểm đến</div></div>
+      <div style="padding:12px 0 12px 14px;border-left:1px solid #EDEFF8"><div style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:22px;line-height:1">24</div><div style="margin-top:4px;font-size:12px;color:#5B6482">người bạn</div></div>
+    </div>
+
+    <div style="margin-top:14px;display:flex;gap:10px">
+      <button style="flex:1;height:48px;border:0;border-radius:14px;background:#4F46E5;color:#fff;font-weight:700;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 6px 16px rgba(79,70,229,.3)"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg>Theo dõi</button>
+      <button style="flex:1;height:48px;border:1px solid #D9DCF0;border-radius:14px;background:#fff;color:#14172B;font-weight:600;font-size:15px;display:flex;align-items:center;justify-content:center;gap:8px"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>Nhắn tin</button>
+      <button aria-label="Kết bạn" style="flex:none;width:48px;height:48px;border:1px solid #D9DCF0;border-radius:14px;background:#fff;color:#14172B;display:flex;align-items:center;justify-content:center;padding:0"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 20a7 7 0 0 1 14 0M19 8v6M16 11h6"/></svg></button>
+    </div>
+  </section>
+
+  <div role="tablist" aria-label="Mục hồ sơ" style="display:flex;gap:2px;overflow-x:auto;padding:6px 12px 0;flex:none">
+    <button role="tab" aria-selected="true" style="height:48px;padding:0 14px;border:0;border-bottom:3px solid #4F46E5;background:transparent;font-size:14.5px;font-weight:700;color:#4F46E5;white-space:nowrap">Địa điểm</button>
+    <button role="tab" aria-selected="false" style="height:48px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:transparent;font-size:14.5px;font-weight:600;color:#5B6482;white-space:nowrap">Bài viết</button>
+    <button role="tab" aria-selected="false" style="height:48px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:transparent;font-size:14.5px;font-weight:600;color:#5B6482;white-space:nowrap">Ảnh</button>
+    <button role="tab" aria-selected="false" style="height:48px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:transparent;font-size:14.5px;font-weight:600;color:#5B6482;white-space:nowrap">Video</button>
+    <button role="tab" aria-selected="false" style="height:48px;padding:0 14px;border:0;border-bottom:3px solid transparent;background:transparent;font-size:14.5px;font-weight:600;color:#5B6482;white-space:nowrap">Giới thiệu</button>
+  </div>
+
+  <section style="margin:10px 12px 0;background:#fff;border:1px solid #E6E8F3;border-radius:24px;padding:18px;flex:none">
+    <h2 style="margin:0;font-family:'Bricolage Grotesque',sans-serif;font-size:19px;font-weight:700">Dấu chân du lịch</h2>
+    <p style="margin:4px 0 0;font-size:13px;color:#5B6482">Địa điểm gắn trong các bài viết đã đăng</p>
+    <svg viewBox="0 0 330 200" style="margin-top:14px;width:100%;height:auto;border-radius:16px;display:block" role="img" aria-label="Bản đồ: Hà Giang, Ninh Bình, Hội An, Đà Lạt">
+      <rect width="330" height="200" fill="#EEF0FF"/>
+      <path d="M14 70C40 22 100 14 150 36S230 44 280 30 322 80 300 130 220 186 150 176 40 170 18 130 4 96 14 70z" fill="#DDE1FF"/>
+      <path d="M52 50C100 76 130 86 168 92S250 124 280 146" stroke="#4F46E5" stroke-width="2.6" stroke-dasharray="1 8" stroke-linecap="round" fill="none"/>
+      <g font-family="Plus Jakarta Sans,sans-serif" font-size="11.5" font-weight="700" fill="#14172B">
+        <circle cx="52" cy="50" r="9" fill="#fff" stroke="#4F46E5" stroke-width="2.6"/><circle cx="52" cy="50" r="3.2" fill="#4F46E5"/><text x="66" y="44">Hà Giang</text>
+        <circle cx="130" cy="82" r="9" fill="#fff" stroke="#4F46E5" stroke-width="2.6"/><circle cx="130" cy="82" r="3.2" fill="#4F46E5"/><text x="114" y="66">Ninh Bình</text>
+        <circle cx="200" cy="108" r="9" fill="#fff" stroke="#E8573A" stroke-width="2.6"/><circle cx="200" cy="108" r="3.2" fill="#E8573A"/><text x="190" y="132">Hội An</text>
+        <circle cx="280" cy="146" r="9" fill="#fff" stroke="#E8573A" stroke-width="2.6"/><circle cx="280" cy="146" r="3.2" fill="#E8573A"/><text x="240" y="172">Đà Lạt</text>
+      </g>
+    </svg>
+  </section>
+
+  <section style="margin:14px 12px 0;flex:none">
+    <h2 style="margin:0 4px 10px;font-family:'Bricolage Grotesque',sans-serif;font-size:19px;font-weight:700">Chuyến đi nổi bật</h2>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <sc-for list="{{trips}}" as="tr" hint-placeholder-count="3">
+        <article style="display:flex;gap:14px;align-items:center;background:#fff;border:1px solid #E6E8F3;border-radius:20px;padding:10px">
+          <div style="flex:none;position:relative;width:84px;height:72px;border-radius:14px;overflow:hidden;background:{{tr.bg}}"><svg viewBox="0 0 84 72" preserveAspectRatio="none" style="position:absolute;inset:0;width:100%;height:100%" aria-hidden="true"><path d="M0 44Q20 28 42 40T84 34V72H0z" fill="#fff" opacity=".22"/><path d="M0 58Q28 44 56 56T84 50V72H0z" fill="#14172B" opacity=".22"/></svg></div>
+          <div style="min-width:0;flex:1"><div style="font-weight:700;font-size:14.5px;line-height:1.3">{{tr.title}}</div><div style="margin-top:4px;font-size:12.5px;color:#5B6482">{{tr.meta}}</div></div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5B6482" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+        </article>
+      </sc-for>
+    </div>
+  </section>
+
+  <nav aria-label="Điều hướng chính" style="margin-top:auto;flex:none;height:68px;background:#fff;border-top:1px solid #E6E8F3;display:flex;align-items:center;justify-content:space-around;padding:0 8px">
+    <button aria-label="Bảng tin" style="width:56px;height:48px;border:0;background:transparent;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h4"/></svg></button>
+    <button aria-label="Khám phá" style="width:56px;height:48px;border:0;background:transparent;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg></button>
+    <button aria-label="Tạo bài viết" style="width:52px;height:44px;border:0;border-radius:16px;background:#4F46E5;color:#fff;display:flex;align-items:center;justify-content:center"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+    <button aria-label="Tin nhắn" style="width:56px;height:48px;border:0;background:transparent;color:#5B6482;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg></button>
+    <button aria-label="Hồ sơ" style="width:56px;height:48px;border:0;background:transparent;color:#4F46E5;display:flex;align-items:center;justify-content:center"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg></button>
+  </nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"autoTranslate":{"editor":"boolean","default":true},"$preview":{"width":390,"height":1300}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { translated: null }; }
+  renderVals() {
+    const auto = this.props.autoTranslate ?? true;
+    const on = this.state.translated === null ? auto : this.state.translated;
+    return { bio: on ? 'Every trip is a new story.' : 'Mỗi chuyến đi là một câu chuyện mới.',
+      note: on ? 'Auto-translated from Vietnamese' : 'Original · Tiếng Việt',
+      toggleLabel: on ? 'See original' : 'Translate',
+      toggle: () => this.setState({ translated: !on }),
+      trips: [
+      { title: 'Đà Lạt săn mây', meta: 'Đà Lạt · 3 ngày', bg: 'linear-gradient(160deg,#A78BFA,#6D5CF0 55%,#3730A3)' },
+      { title: 'Hội An lên đèn', meta: 'Hội An · 4 ngày', bg: 'linear-gradient(160deg,#5EEAD4,#14B8A6 55%,#0F766E)' },
+      { title: 'Hà Giang mùa tam giác mạch', meta: 'Hà Giang · 5 ngày', bg: 'linear-gradient(160deg,#FFB547,#FF7A59 55%,#C2410C)' }
+    ] };
+  }
+}
+</script>
+</body>
+</html>
