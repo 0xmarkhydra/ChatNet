@@ -28,10 +28,10 @@ export default function ProfileTravelRegions({ passport }: { passport: TravelPas
       : <>
         {data && <Suspense fallback={mapFallback}><ProfileRegionMap data={data} catalog={catalog} /></Suspense>}
         {data?.geographyStatus === 'partial' && <p className="m-0 rounded-ui-md bg-warning/10 p-ui-3 text-ui-body text-foreground">{t('profile.travelPartial')}</p>}
-        {provinces != null && provinces.length > 0 && <div className="grid gap-ui-2 border-t border-solid border-border-subtle pt-ui-3"><h3 className="m-0 text-ui-label font-semibold">{t('profile.visitedProvinces')}</h3>
+        {provinces != null && provinces.length > 0 && <div className="grid gap-ui-2 border-x-0 border-b-0 border-t border-solid border-border-subtle pt-ui-3"><h3 className="m-0 text-ui-label font-semibold">{t('profile.visitedProvinces')}</h3>
           <ul className="m-0 flex list-none flex-wrap gap-ui-2 p-0">{provinces.map(item => <li key={item.code} className="max-w-full wrap-anywhere rounded-full bg-accent px-ui-3 py-ui-1 text-ui-label text-foreground">{provinceNames.get(item.code) ?? item.code}</li>)}</ul>
         </div>}
-        {countries != null && countries.length > 0 && <div className="grid gap-ui-2 border-t border-solid border-border-subtle pt-ui-3"><h3 className="m-0 text-ui-label font-semibold">{t('profile.visitedCountries')}</h3>
+        {countries != null && countries.length > 0 && <div className="grid gap-ui-2 border-x-0 border-b-0 border-t border-solid border-border-subtle pt-ui-3"><h3 className="m-0 text-ui-label font-semibold">{t('profile.visitedCountries')}</h3>
           <ul className="m-0 flex list-none flex-wrap gap-ui-2 p-0">{countries.map(item => <li key={item.code} className="max-w-full wrap-anywhere rounded-full bg-accent px-ui-3 py-ui-1 text-ui-label text-foreground">{/^[A-Z]{2}$/.test(item.code) ? labels.of(item.code) : item.code}</li>)}</ul>
         </div>}
         {!provinces?.length && !countries?.length && <p className="m-0 text-ui-body text-muted-foreground">{t('profile.travelEmpty')}</p>}

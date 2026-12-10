@@ -30,14 +30,14 @@ export default function ProfileRegionMap({ data, catalog }: { data: TravelPasspo
   </div>
   const map = (expanded: boolean) => <div className="overflow-hidden rounded-ui-lg border border-solid border-border-subtle bg-accent">
     <svg role="img" aria-label={t('profile.footprint')} viewBox={active === 'vietnam' ? boundaries.vietnamViewBox : '0 0 360 180'} className={cn('block w-full', active === 'vietnam' ? (expanded ? 'aspect-square max-h-[62dvh]' : 'aspect-square max-h-80') : 'aspect-[2/1]')}>
-      {boundaries[active].map(({ code, path }) => <path key={code} d={path} fillRule="evenodd" vectorEffect="non-scaling-stroke" data-geography-code={code} data-visited={visited.has(code) ? 'true' : 'false'} className={cn('stroke-card stroke-1', visited.has(code) ? 'cursor-pointer fill-primary hover:fill-primary/80' : 'fill-border', selected === code && visited.has(code) && 'stroke-foreground stroke-2')} onClick={visited.has(code) ? () => setSelected(code) : undefined}>
+      {boundaries[active].map(({ code, path }) => <path key={code} d={path} fillRule="evenodd" vectorEffect="non-scaling-stroke" data-geography-code={code} data-visited={visited.has(code) ? 'true' : 'false'} className={cn('stroke-card stroke-1', visited.has(code) ? 'cursor-pointer fill-primary hover:fill-primary/80' : 'fill-primary/20', selected === code && visited.has(code) && 'stroke-foreground stroke-2')} onClick={visited.has(code) ? () => setSelected(code) : undefined}>
         <title>{label(code)}</title>
       </path>)}
     </svg>
   </div>
   const legend = <div className="flex flex-wrap items-center gap-x-ui-4 gap-y-ui-2 text-ui-label text-muted-foreground">
     <span className="inline-flex items-center gap-ui-2"><span className="size-2.5 rounded-full bg-primary" aria-hidden="true" />{t('profile.travelMapVisited')}</span>
-    <span className="inline-flex items-center gap-ui-2"><span className="size-2.5 rounded-full border border-solid border-border bg-border" aria-hidden="true" />{t('profile.travelMapNotRecorded')}</span>
+    <span className="inline-flex items-center gap-ui-2"><span className="size-2.5 rounded-full border border-solid border-primary/20 bg-primary/20" aria-hidden="true" />{t('profile.travelMapNotRecorded')}</span>
   </div>
   const visitDetails = <>
     {visits.length > 0 && <div className="flex flex-wrap gap-ui-2" role="group" aria-label={t('profile.travelMapVisited')}>

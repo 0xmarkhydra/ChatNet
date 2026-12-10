@@ -11,6 +11,7 @@ const badgeStyles = new Map<string, { label: UiCopyKey; Icon: typeof Award; surf
   ['five_shared_trips', { label: 'profile.badgeFiveTrips', Icon: Route, surface: 'bg-accent', icon: 'bg-primary text-primary-foreground' }],
 ])
 
+const tripGrid = 'grid grid-cols-1 @sm:grid-cols-2 @xl:grid-cols-3 gap-ui-4'
 const tripSurfaces = ['bg-accent text-primary', 'bg-success/10 text-success', 'bg-info/10 text-info']
 
 export default function ProfileTravelCollection({ kind, passport }: { kind: 'badges' | 'trips'; passport?: TravelPassportState }) {
@@ -33,10 +34,10 @@ export default function ProfileTravelCollection({ kind, passport }: { kind: 'bad
     return Number.isSafeInteger(days) && days > 0 ? formatUiNumber(days, locale, { style: 'unit', unit: 'day', unitDisplay: 'short' }) : null
   }
 
-  return <section className={badges ? 'grid min-w-0 gap-ui-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-ui-6' : 'grid min-w-0 gap-ui-4'}>
+  return <section className={badges ? 'grid min-w-0 gap-ui-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-ui-4 sm:p-ui-6' : '@container grid min-w-0 gap-ui-4'}>
     <h2 className="m-0 text-ui-page font-bold leading-tight text-foreground">{t(badges ? 'profile.travelBadges' : 'profile.featuredTrips')}</h2>
-    {passport?.busy && !data ? <div role="status" aria-busy="true" aria-label={t('common.loading')} className={badges ? 'grid grid-cols-2 gap-ui-3' : 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-ui-4'}>
-      {Array.from({ length: badges ? 4 : 3 }, (_, index) => <div key={index} aria-hidden="true" className="h-32 rounded-ui-lg bg-accent motion-safe:animate-pulse" />)}
+    {passport?.busy && !data ? <div role="status" aria-busy="true" aria-label={t('common.loading')} className={badges ? 'grid grid-cols-2 gap-ui-3' : tripGrid}>
+      {Array.from({ length: badges ? 4 : 3 }, (_, index) => <div key={index} aria-hidden="true" className={badges ? "h-32 rounded-ui-lg bg-accent motion-safe:animate-pulse" : "overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card"}>{!badges && <><div className="aspect-[8/5] bg-accent motion-safe:animate-pulse" /><div className="grid gap-ui-2 p-ui-4"><div className="h-4 w-3/4 rounded bg-muted motion-safe:animate-pulse" /><div className="h-3 w-1/2 rounded bg-muted motion-safe:animate-pulse" /><div className="h-3 w-2/3 rounded bg-muted motion-safe:animate-pulse" /></div></>}</div>)}
     </div> : passport?.error && !data ? <div role="status" className="grid justify-items-start gap-ui-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-ui-4">
       <p className="m-0 text-ui-body text-muted-foreground">{t('profile.travelUnavailable')}</p><Button variant="outline" onClick={passport.retry}>{t('common.retry')}</Button>
     </div> : badges && badgeItems?.length ? <ul className="m-0 grid list-none grid-cols-2 gap-ui-3 p-0">
@@ -44,7 +45,7 @@ export default function ProfileTravelCollection({ kind, passport }: { kind: 'bad
         <span className={`grid size-control-md shrink-0 place-items-center rounded-ui-md ${icon}`}><Icon aria-hidden="true" className="size-icon-md" /></span>
         <span className="wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{t(label)}</span>
       </li>)}
-    </ul> : !badges && trips?.length ? <ul className="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(min(100%,160px),1fr))] gap-ui-4 p-0">
+    </ul> : !badges && trips?.length ? <ul className={`${tripGrid} m-0 list-none p-0`}>
       {trips.map((trip, index) => {
         const days = duration(trip.startDate, trip.endDate)
         return <li key={trip.id} className="min-w-0 overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card">
