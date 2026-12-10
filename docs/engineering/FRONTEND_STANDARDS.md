@@ -23,6 +23,12 @@ Follow `docs/engineering/AGENT_FILE_OWNERSHIP.md` before changing files while ot
 - Backend calls belong in `features/<owner>/api/` (or an established shared transport). UI components must not add direct domain `fetch` or `apiFetch` calls. Keep methods, payloads, auth, idempotency and error semantics unchanged unless explicitly authorized.
 - No arbitrary line-count limit. Split a large file when it mixes independent responsibilities, has difficult-to-test effects or causes unnecessary coupling; do **not** split mechanically, create one-hook-per-component wrappers or move complexity into an oversized `shared/` module.
 
+### AuthedApp composition and growth ratchet
+
+`frontend/src/app/AuthedApp.tsx` is the composition root: provider/route/shell selection and cross-feature wiring only. Feature data selection, local state, mutations, effects, and feature-specific JSX belong to the owning feature. Reuse its controllers and view contracts. Do not relocate a monolith into a new wrapper, compress formatting to pass checks, or create an app-level dumping ground.
+
+Run `npm --prefix frontend run check:architecture` and `npm --prefix frontend run check:authedapp-growth` after fetching main. PR CI compares the actual file against the target branch: nonblank source lines, TypeScript syntax nodes, and local state/ref call sites may not increase. The base moves with each merge; there is no editable numeric baseline or arbitrary fixed LOC target. Missing base refs fail the check. Add feature capabilities at their owners and keep composition wiring small; any exceptional contract change requires explicit owner review of the rule, not an inline suppression. Static metrics are a guardrail, not proof of good architecture; review responsibility boundaries and avoid cosmetic compression.
+
 ## React 19 and state ownership
 
 - Follow Rules of Hooks, purity, immutable updates and strict TypeScript. No Hook calls in conditions/loops; no reading or writing `ref.current` while rendering; no derived state stored unnecessarily.
