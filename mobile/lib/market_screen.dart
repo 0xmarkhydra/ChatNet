@@ -624,29 +624,6 @@ class _MarketScreenState extends State<MarketScreen> {
       key: const ValueKey('market-cart-list'),
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
       children: [
-        if (cart.isNotEmpty && widget.controller == null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Giỏ hàng (${cart.length})',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
-                      color: socoText,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  key: const ValueKey('market-cart-clear'),
-                  onPressed: busy ? null : _clearCart,
-                  child: const Text('Xóa hết'),
-                ),
-              ],
-            ),
-          ),
         _noticeBanner(icon: Icons.info_outline_rounded, text: _paymentNotice),
         const SizedBox(height: 12),
         if (cart.isEmpty)
@@ -690,7 +667,12 @@ class _MarketScreenState extends State<MarketScreen> {
                           }
                         }),
                       ),
-                      const SizedBox(width: 2),
+                      const Icon(
+                        Icons.storefront_outlined,
+                        size: 18,
+                        color: socoBlue,
+                      ),
+                      const SizedBox(width: 6),
                       Expanded(
                         child: Text(
                           entry.value.first['sellerName']?.toString() ??
@@ -1138,7 +1120,11 @@ class _MarketScreenState extends State<MarketScreen> {
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    backgroundColor: const Color(0xFFEFF4FF),
+                    foregroundColor: const Color(0xFF334155),
+                  ),
                   onPressed: () => _openChatWithSeller(order),
                   child: Text(isCompleted ? 'Mua lại' : 'Nhắn shop'),
                 ),
@@ -1146,6 +1132,13 @@ class _MarketScreenState extends State<MarketScreen> {
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton(
+                  style: isCompleted || isShipping
+                      ? null
+                      : FilledButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: socoMuted,
+                          side: const BorderSide(color: socoLine),
+                        ),
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(
                       builder: (_) => MarketOrderTrackingScreen(
@@ -1159,7 +1152,7 @@ class _MarketScreenState extends State<MarketScreen> {
                         ? 'Đánh giá ★'
                         : isShipping
                         ? 'Đã nhận hàng'
-                        : 'Hủy đặt',
+                        : 'Hủy đơn',
                   ),
                 ),
               ),
@@ -1474,6 +1467,60 @@ class _MarketScreenState extends State<MarketScreen> {
       color: socoCanvas,
       child: Column(
         children: [
+          if (!cartMode && controller == null && section == MarketSection.cart)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 20, 0),
+              child: Row(
+                children: [
+                  IconButton(
+                    key: const ValueKey('market-cart-back'),
+                    onPressed: () =>
+                        setState(() => section = MarketSection.products),
+                    icon: const Icon(Icons.arrow_back_rounded, color: socoText),
+                  ),
+                  Expanded(
+                    child: Text(
+                      'Giỏ hàng (${cart.length})',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 22,
+                        color: socoText,
+                      ),
+                    ),
+                  ),
+                  if (cart.isNotEmpty)
+                    TextButton(
+                      key: const ValueKey('market-cart-clear'),
+                      onPressed: busy ? null : _clearCart,
+                      child: const Text('Xóa chọn'),
+                    ),
+                ],
+              ),
+            ),
+          if (!cartMode && section == MarketSection.orders)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 4, 20, 0),
+              child: Row(
+                children: [
+                  IconButton(
+                    key: const ValueKey('market-orders-back'),
+                    onPressed: () =>
+                        setState(() => section = MarketSection.products),
+                    icon: const Icon(Icons.arrow_back_rounded, color: socoText),
+                  ),
+                  const Expanded(
+                    child: Text(
+                      'Đơn hàng',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 22,
+                        color: socoText,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (!cartMode) _subNav(),
           Expanded(
             child: loading
