@@ -32,6 +32,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final emailFocus = FocusNode();
   final passwordFocus = FocusNode();
   final otpFocus = FocusNode();
+  final nameController = TextEditingController();
+  final usernameController = TextEditingController();
+  final regPasswordController = TextEditingController();
+  final nameFocus = FocusNode();
+  final usernameFocus = FocusNode();
+  final regPasswordFocus = FocusNode();
   bool registering = false;
   bool chooser = true;
   bool passwordLogin = true;
@@ -104,6 +110,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     emailFocus.dispose();
     passwordFocus.dispose();
     otpFocus.dispose();
+    nameController.dispose();
+    usernameController.dispose();
+    regPasswordController.dispose();
+    nameFocus.dispose();
+    usernameFocus.dispose();
+    regPasswordFocus.dispose();
     super.dispose();
   }
 
@@ -156,6 +168,65 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  static final _usernamePattern = RegExp(
+    r'^[a-z0-9][a-z0-9_.-]{1,30}[a-z0-9]$',
+  );
+
+  Future<void> _register() async {
+    if (busy) return;
+    final email = emailController.text.trim();
+    final username = usernameController.text.trim().toLowerCase();
+    if (nameController.text.trim().isEmpty ||
+        !_usernamePattern.hasMatch(username) ||
+        !email.contains('@') ||
+        regPasswordController.text.length < 8) {
+      setState(
+        () => error = t2(
+          'Nhập đủ họ tên, tên người dùng (3-32 ký tự a-z, 0-9, . _ -), email hợp lệ và mật khẩu từ 8 ký tự.',
+          'Enter your name, a username (3-32 chars a-z, 0-9, . _ -), a valid email and a password of 8+ characters.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final challenge = await ref
+          .read(emailAuthProvider.notifier)
+          .startRegistration(
+            email: email,
+            username: username,
+            displayName: nameController.text,
+            password: regPasswordController.text,
+          );
+      if (!mounted) return;
+      verificationToken = challenge.verificationToken;
+      maskedEmail = challenge.emailMasked;
+      _startTimer(challenge.expiresInSeconds);
+    } catch (value) {
+      error = value.toString();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  int get _passwordScore {
+    final value = regPasswordController.text;
+    var score = 0;
+    if (value.length >= 8) score++;
+    if (value.length >= 12) score++;
+    if (RegExp(r'[A-Z]').hasMatch(value) && RegExp(r'[a-z]').hasMatch(value)) {
+      score++;
+    }
+    if (RegExp(r'\d').hasMatch(value) &&
+        RegExp(r'[^A-Za-z0-9]').hasMatch(value)) {
+      score++;
+    }
+    return score;
   }
 
   Future<void> _start() async {
@@ -459,7 +530,10 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 color: primary ? Colors.white : color.withValues(alpha: .12),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(icon, color: primary ? const Color(0xffea4335) : color),
+              child: Icon(
+                icon,
+                color: primary ? const Color(0xffea4335) : color,
+              ),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -593,8 +667,206 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     ],
   );
 
+  Widget _registerForm() {
+    TextField input(
+      String key,
+      TextEditingController c,
+      FocusNode f,
+      String hint, {
+      bool secret = false,
+      TextInputType? type,
+      List<String>? hints,
+    }) => TextField(
+      key: ValueKey(key),
+      controller: c,
+      focusNode: f,
+      enabled: !busy,
+      obscureText: secret && !showPassword,
+      keyboardType: type,
+      autofillHints: hints,
+      textAlignVertical: TextAlignVertical.center,
+      onChanged: (_) => setState(() {}),
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: Color(0xff0f172a),
+      ),
+      decoration: decoration(hint),
+    );
+    final score = _passwordScore;
+    final strengthColor = score >= 3
+        ? const Color(0xff16a34a)
+        : score == 2
+        ? const Color(0xfff59e0b)
+        : const Color(0xffef4444);
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Text(
+            t2('Tạo tài khoản mới', 'Create a new account'),
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: Color(0xff0f172a),
+            ),
+          ),
+          field(
+            title: t2('Họ và tên', 'Full name'),
+            focus: nameFocus,
+            frameKey: 'auth-name-frame',
+            input: input(
+              'auth-name-input',
+              nameController,
+              nameFocus,
+              'Nguyễn Minh Anh',
+              type: TextInputType.name,
+              hints: const [AutofillHints.name],
+            ),
+          ),
+          field(
+            title: t2('Tên người dùng', 'Username'),
+            focus: usernameFocus,
+            frameKey: 'auth-username-frame',
+            input: input(
+              'auth-username-input',
+              usernameController,
+              usernameFocus,
+              'minhanh.design',
+              hints: const [AutofillHints.newUsername],
+            ),
+          ),
+          field(
+            title: 'Email',
+            focus: emailFocus,
+            frameKey: 'auth-email-frame',
+            input: input(
+              'auth-email-input',
+              emailController,
+              emailFocus,
+              'name@example.com',
+              type: TextInputType.emailAddress,
+              hints: const [AutofillHints.email],
+            ),
+          ),
+          field(
+            title: tr('password'),
+            focus: regPasswordFocus,
+            frameKey: 'auth-register-password-frame',
+            input: input(
+              'auth-register-password-input',
+              regPasswordController,
+              regPasswordFocus,
+              tr('passwordPlaceholder'),
+              secret: true,
+              hints: const [AutofillHints.newPassword],
+            ),
+            trailing: IconButton(
+              tooltip: tr(showPassword ? 'hidePassword' : 'showPassword'),
+              onPressed: busy
+                  ? null
+                  : () => setState(() => showPassword = !showPassword),
+              icon: Icon(
+                showPassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 21,
+                color: muted,
+              ),
+            ),
+          ),
+          Row(
+            spacing: 6,
+            children: [
+              for (var i = 0; i < 4; i++)
+                Expanded(
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: regPasswordController.text.isNotEmpty && i < score
+                          ? strengthColor
+                          : line,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              if (regPasswordController.text.isNotEmpty)
+                Text(
+                  score >= 3
+                      ? t2('Mạnh', 'Strong')
+                      : score == 2
+                      ? t2('Khá', 'Fair')
+                      : t2('Yếu', 'Weak'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: strengthColor,
+                  ),
+                ),
+            ],
+          ),
+          if (error.isNotEmpty) message(error, alert: true),
+          submit(
+            busy
+                ? tr('sending')
+                : t2('Tạo tài khoản Sovo', 'Create Sovo account'),
+            busy ? null : _register,
+          ),
+          Row(
+            spacing: 10,
+            children: [
+              const Expanded(child: Divider(color: line)),
+              Text(
+                t2('hoặc đăng ký nhanh', 'or sign up quickly'),
+                style: const TextStyle(fontSize: 12, color: muted),
+              ),
+              const Expanded(child: Divider(color: line)),
+            ],
+          ),
+          Tooltip(
+            message: tr('googleUnavailable'),
+            child: outline(
+              t2('Tiếp tục với Gmail', 'Continue with Gmail'),
+              null,
+              icon: const Icon(Icons.mail_outline, size: 18),
+            ),
+          ),
+          Center(
+            child: TextButton(
+              key: const ValueKey('auth-mode'),
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                      registering = false;
+                      chooser = true;
+                      error = '';
+                    }),
+              child: Text.rich(
+                TextSpan(
+                  text: t2('Đã có tài khoản? ', 'Already have an account? '),
+                  style: const TextStyle(color: muted, fontSize: 14),
+                  children: [
+                    TextSpan(
+                      text: t2('Đăng nhập', 'Sign in'),
+                      style: const TextStyle(
+                        color: blue,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget form() {
-    if (chooser && !registering) return _chooser();
+    if (registering) return _registerForm();
+    if (chooser) return _chooser();
     final password = passwordLogin && !registering;
     final tablet = MediaQuery.sizeOf(context).width >= 768;
     return AutofillGroup(
@@ -923,7 +1195,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final tablet = size.width >= 768;
-    final heroHeight = tablet ? 260.0 : (size.height * .36).clamp(240.0, 330.0).toDouble();
+    final heroHeight = tablet
+        ? 260.0
+        : (size.height * .36).clamp(240.0, 330.0).toDouble();
     return Scaffold(
       backgroundColor: const Color(0xFF0F172A),
       body: Stack(
@@ -941,7 +1215,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   'assets/auth-hero.png',
                   fit: BoxFit.cover,
                   alignment: Alignment.topCenter,
-                  errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF1E1B4B)),
+                  errorBuilder: (_, _, _) =>
+                      const ColoredBox(color: Color(0xFF1E1B4B)),
                 ),
                 const DecoratedBox(
                   decoration: BoxDecoration(
@@ -1014,17 +1289,23 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                       ),
                       decoration: const BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                        borderRadius: BorderRadius.vertical(
+                          top: Radius.circular(28),
+                        ),
                       ),
-                      child: verificationToken == null ? form() : verification(),
+                      child: verificationToken == null
+                          ? form()
+                          : verification(),
                     ),
                   ),
                 ),
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: ColoredBox(color: Colors.white, child: Padding(
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Align(
+                    alignment: Alignment.bottomCenter,
+                    child: ColoredBox(
+                      color: Colors.white,
+                      child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -1103,8 +1384,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         ),
                       ),
                     ),
-                    ),
                   ),
+                ),
               ],
             ),
           ),

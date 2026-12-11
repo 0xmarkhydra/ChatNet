@@ -158,7 +158,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('auth-mode')));
     await tester.pumpAndSettle();
-    expect(find.text('Send verification code'), findsOneWidget);
+    expect(find.text('Create Sovo account'), findsOneWidget);
   });
 
   testWidgets('register mode uses email verification and hides password', (
@@ -171,7 +171,7 @@ void main() {
     await tester.tap(find.text('Tạo tài khoản mới'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('auth-password-input')), findsNothing);
-    expect(find.text('Gửi mã xác minh'), findsOneWidget);
+    expect(find.text('Tạo tài khoản Sovo'), findsOneWidget);
   });
 
   testWidgets(
