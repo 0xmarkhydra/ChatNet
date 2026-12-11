@@ -14,7 +14,7 @@ it("isolates mobile settings by visit and restores focus on timeline close", () 
   vi.stubGlobal("requestAnimationFrame", frame);
   const base: Parameters<typeof useProfileSurfaceUi>[0] = {
     state: { isProfileDesktop: false, profileTimelineOpen: true, setProfileTimelineOpen, profileIdentityRef: { current: button } },
-    tab: "profile", sessionId: "A", desktopProfileSettings: false,
+    ownProfileRoute: true, sessionId: "A",
   };
   let result!: ReturnType<typeof useProfileSurfaceUi>;
   function Probe({ props }: { props: typeof base }) { result = useProfileSurfaceUi(props); return null; }
@@ -25,7 +25,8 @@ it("isolates mobile settings by visit and restores focus on timeline close", () 
     act(() => stale("edit"));
     expect(result.mobileSettingsScope).toBe("A");
     expect(result.mobileSettingsView).toBe("edit");
-    render({ tab: "feed" });
+    render({ ownProfileRoute: false });
+    expect(result.profileTimelineVisible).toBe(false);
     expect(result.mobileSettingsView).toBeNull();
     render();
     act(() => stale("edit"));
@@ -35,9 +36,12 @@ it("isolates mobile settings by visit and restores focus on timeline close", () 
     expect(result.mobileSettingsView).toBeNull();
     render({ state: { ...base.state, isProfileDesktop: true } });
     expect(result.desktopProfileOverview).toBe(true);
+    expect(result.profileTimelineVisible).toBe(true);
     expect(result.mobileSettingsScope).toBeNull();
-    render({ state: { ...base.state, isProfileDesktop: true }, desktopProfileSettings: true });
+    render({ state: { ...base.state, isProfileDesktop: true }, ownProfileRoute: false });
     expect(result.desktopProfileOverview).toBe(false);
+    expect(result.profileTimelineVisible).toBe(false);
+    expect(result.mobileSettingsScope).toBeNull();
     result.closeProfileTimeline();
     expect(setProfileTimelineOpen).toHaveBeenCalledWith(false);
     expect(frame).toHaveBeenCalledOnce();

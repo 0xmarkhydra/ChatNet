@@ -1,0 +1,2 @@
+origin/main:frontend/src/features/feed/lib/storyVideoProgress.test.ts:79:  emit('durationchange')
+origin/main:frontend/src/features/feed/lib/storyVideoProgress.ts:24:  const updates = ['loadedmetadata', 'durationchange', 'timeupdate', 'seeking', 'seeked']

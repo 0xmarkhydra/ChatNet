@@ -493,7 +493,7 @@ try {
     const details = page.locator('[data-slot="post-detail-header"], dialog.post-comments-page')
     const profile = page.locator('.visitor-profile')
     async function expectVisitor(username, displayName) {
-      await page.waitForURL(origin + '/users/' + username)
+      await page.waitForURL(origin + '/' + username)
       await details.waitFor({ state: 'detached' })
       await profile.getByText(displayName, { exact: true }).first().waitFor()
     }
@@ -524,7 +524,7 @@ try {
     await details.first().waitFor()
     await page.getByRole('button', { name: 'Trả lời Phương Linh', exact: true }).click()
     await page.getByRole('button', { name: 'Sovo Tester', exact: true }).first().press('Enter')
-    await page.waitForURL(origin + '/profile')
+    await page.waitForURL(origin + '/soco_user')
     await details.waitFor({ state: 'detached' })
     await page.goBack()
     await page.waitForURL(feedURL)
