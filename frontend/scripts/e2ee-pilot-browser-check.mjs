@@ -171,6 +171,8 @@ async function handleAPI(req, res) {
 const vite = await createServer({
   root: fileURLToPath(new URL('../', import.meta.url)),
   configFile: false, logLevel: 'error',
+  cacheDir: fileURLToPath(new URL('../node_modules/.vite-e2ee-pilot-browser-check', import.meta.url)),
+  resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
   optimizeDeps: { noDiscovery: false, include: ['react', 'react-dom/client', 'react/jsx-runtime', 'lucide-react'] },
   plugins: [{
     name: 'isolated-e2ee-two-account-api',

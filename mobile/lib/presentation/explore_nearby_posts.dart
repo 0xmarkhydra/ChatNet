@@ -14,9 +14,11 @@ class ExploreNearbyPosts extends StatefulWidget {
     required this.preview,
     required this.onViewAll,
     this.onOpenPost,
+    this.query = '',
   });
   final Api api;
   final bool preview;
+  final String query;
   final VoidCallback onViewAll;
   final ValueChanged<int>? onOpenPost;
 
@@ -160,6 +162,15 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
     }
   }
 
+  List<Json> get visiblePosts => posts
+      .where(
+        (post) =>
+            "${post['content'] ?? ''} ${post['author'] ?? ''} ${post['authorDisplayName'] ?? ''}"
+                .toLowerCase()
+                .contains(widget.query.trim().toLowerCase()),
+      )
+      .toList();
+
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -265,7 +276,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
             ),
           ),
         ),
-      if (!locating && !loading && error.isEmpty && posts.isEmpty)
+      if (!locating && !loading && error.isEmpty && visiblePosts.isEmpty)
         Card(
           child: Padding(
             padding: const EdgeInsets.all(20),
@@ -277,7 +288,7 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
             ),
           ),
         ),
-      for (final post in (widget.preview ? posts.take(3) : posts))
+      for (final post in (widget.preview ? visiblePosts.take(3) : visiblePosts))
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -313,11 +324,14 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                         ],
                       ),
                     ),
-                    Text(
-                      (post['distanceMeters'] as int) < 100
-                          ? 'Dưới 100 m'
-                          : '${((post['distanceMeters'] as int) / 1000).toStringAsFixed(1)} km',
-                      style: const TextStyle(color: socoBlue),
+                    Flexible(
+                      child: Text(
+                        (post['distanceMeters'] as int) < 100
+                            ? 'Dưới 100 m'
+                            : '${((post['distanceMeters'] as int) / 1000).toStringAsFixed(1)} km',
+                        textAlign: TextAlign.end,
+                        style: const TextStyle(color: socoBlue),
+                      ),
                     ),
                   ],
                 ),
@@ -328,9 +342,15 @@ class _ExploreNearbyPostsState extends State<ExploreNearbyPosts> {
                   overflow: TextOverflow.ellipsis,
                 ),
                 for (final media in objects(post['attachments']).take(3))
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 260),
-                    child: AttachmentView(attachment: media),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxHeight: 360),
+                        child: AttachmentView(attachment: media),
+                      ),
+                    ),
                   ),
                 const Divider(),
                 TextButton.icon(

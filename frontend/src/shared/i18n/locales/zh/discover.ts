@@ -77,5 +77,10 @@ export default {
   "discover.joining": "正在加入…",
   "discover.joinFailed": "无法加入社区，请重试。",
   "discover.invalidLocation": "坐标无效。",
-  "discover.findPeopleNearby": "查找附近的人"
+  "discover.findPeopleNearby": "查找附近的人",
+  "discover.checkoutQueuedOffline": "请求已在离线时保存。联网后再次点击结算，将使用相同的请求密钥重试。",
+  "discover.checkoutPendingCount": "有 {v1} 个结算请求尚待确认。请查看订单，或联网后使用相同购物车重试。",
+  "discover.marketplaceCachedCatalog": "正在显示设备上缓存的公开商品列表。价格和库存可能已变化，请重新联网更新。",
+  "discover.reviewPendingOrders": "查看订单",
+  "discover.checkoutUnconfirmed": "结算请求尚未确认，服务器可能已收到。请检查订单；仅使用同一购物车重试以保留原请求密钥。"
 } as const

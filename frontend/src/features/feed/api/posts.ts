@@ -15,6 +15,10 @@ export type SharedPostPreview = {
   mediaLabel?: string;
 };
 
+export function requestPostDetail(request: ApiRequest, id: number, includeComments = false) {
+  return request(`/api/posts/${id}${includeComments ? "" : "?comments=none"}`);
+}
+
 export async function getSharedPostPreview(request: ApiRequest, id: number): Promise<SharedPostPreview | null> {
   const response = await request(`/api/posts/${id}?comments=none`, { cache: "no-store" });
   if (!response.ok) return null;
@@ -53,17 +57,24 @@ export function submitPost(
     visibility: PostVisibility;
     background: string;
     publishLocation?: PublishLocation;
+    topics?: string[];
+    photoSource?: Post['photoSource'];
+    cameraCapturedAt?: string;
   },
+  idempotencyKey?: string,
 ) {
   return request("/api/posts", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(idempotencyKey !== undefined ? { "Idempotency-Key": idempotencyKey } : {}) },
     body: JSON.stringify({
       content: input.content,
       attachments: input.attachments.map(attachmentRequestBody),
+      topics: input.topics,
       visibility: input.visibility,
       background: input.background,
       publishLocation: input.publishLocation,
+      photoSource: input.photoSource,
+      cameraCapturedAt: input.cameraCapturedAt,
     }),
   });
 }

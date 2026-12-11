@@ -1,3 +1,4 @@
+import '../styles/post-extras.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Fragment, useState, type ReactNode } from 'react'
 import { POST_FEELINGS } from '../utils/feelings'
@@ -9,9 +10,10 @@ type Props = {
   onAuthorOpen?: (username: string) => void
   taggedNames?: Record<string, string>
   inline?: boolean
+  hideLocation?: boolean
 }
 
-const action = 'inline! max-w-full border-0! bg-transparent! p-0! text-foreground! font-semibold! [font-size:inherit]! [line-height:inherit]! whitespace-normal! [overflow-wrap:anywhere] text-left hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:no-underline'
+const action = 'post-extra-action max-w-full [overflow-wrap:anywhere] text-left hover:underline focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:no-underline'
 
 // Keep interactive names inside localized phrases, including languages where the verb follows the name.
 function phrase(template: string, marker: string, value: ReactNode) {
@@ -19,15 +21,15 @@ function phrase(template: string, marker: string, value: ReactNode) {
   return <>{before}{value}{after}</>
 }
 
-export default function PostExtrasView({ extras, onAuthorOpen, taggedNames, inline = false }: Props) {
+export default function PostExtrasView({ extras, onAuthorOpen, taggedNames, inline = false, hideLocation = false }: Props) {
   const trUi = useUiTranslation()
   const [showAllTags, setShowAllTags] = useState(false)
   const [showFeelingInfo, setShowFeelingInfo] = useState(false)
   const feeling = POST_FEELINGS.find(item => item.id === extras.feelingId)
-  if (!extras.location && !extras.taggedUsernames.length && !feeling) return null
+  const location = hideLocation ? '' : checkInDisplayName(extras.location)
+  if (!location && !extras.taggedUsernames.length && !feeling) return null
   const usernames = showAllTags ? extras.taggedUsernames : extras.taggedUsernames.slice(0, 2)
   const feelingLabel = feeling ? trUi(`feed.feeling.${feeling.id}`) : ''
-  const location = checkInDisplayName(extras.location)
   const names = <>
     {usernames.map((username, index) => (
       <Fragment key={username}>
@@ -45,14 +47,14 @@ export default function PostExtrasView({ extras, onAuthorOpen, taggedNames, inli
     </button></>}
   </>
   return (
-    <span className={inline ? 'feed-post-extras inline! m-0! [font-size:inherit]! font-normal! [line-height:inherit]! text-muted-foreground!' : 'feed-post-extras block! text-ui-label! text-muted-foreground! [overflow-wrap:anywhere]'} aria-label={trUi('common.ui.postExtraInfo')}>
+    <span className={inline ? 'feed-post-extras feed-post-extras-inline' : 'feed-post-extras feed-post-extras-block'} aria-label={trUi('common.ui.postExtraInfo')}>
       {inline && ' '}
       {feeling && <>
-        <button type="button" className="inline! border-0! bg-transparent! p-0! font-normal! text-inherit! [font-size:inherit]! [line-height:inherit]! whitespace-normal! text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
+        <button type="button" className="post-extra-feeling text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-ring"
           aria-label={trUi('common.ui.viewFeelingNamed', { v1: feelingLabel })} aria-expanded={showFeelingInfo}
           onClick={() => setShowFeelingInfo(value => !value)}>
           <span aria-hidden="true">{feeling.emoji}</span>{' '}
-          {phrase(trUi('feed.postFeeling', { feeling: '{feeling}' }), '{feeling}', <strong className="inline! font-semibold! text-foreground!">{feelingLabel}</strong>)}
+          {phrase(trUi('feed.postFeeling', { feeling: '{feeling}' }), '{feeling}', <strong className="post-extra-feeling-label">{feelingLabel}</strong>)}
         </button>
         {showFeelingInfo && <span className="text-ui-caption text-muted-foreground" role="status">{' '}{trUi('feed.postFeelingInfo', { feeling: feelingLabel })}</span>}
       </>}

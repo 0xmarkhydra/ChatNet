@@ -24,6 +24,7 @@ import type { Message, GroupMember } from "../types";
 import MessageMentionText from "./MessageMentionText";
 import { wallpaperBackground } from './ChatWallpaperPicker';
 import MessageReactionQuickPicker from "./MessageReactionQuickPicker";
+import StoryReplyCard, { StoryReplyPreviewProvider } from "./StoryReplyCard";
 
 
 // Isolate scroll-button state so scrolling never rerenders the message bubbles.
@@ -66,17 +67,18 @@ function JumpToLatest({ messagesScrollRef }: Pick<ChatSectionProps, 'messagesScr
     if (!element) return;
     element.scrollTo({ top: element.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   };
-  return <button type="button" className="chat-jump-latest absolute bottom-ui-3 left-1/2 z-[12] grid size-control-touch -translate-x-1/2 cursor-pointer place-items-center rounded-full border border-solid border-border-subtle bg-card p-0 text-primary shadow-ui-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={jumpLatest} aria-label={trUi("chat.latestMessage")} title={trUi("chat.latestMessage")}><ArrowDown size={20} aria-hidden="true" /></button>;
+  return <button type="button" className="chat-jump-latest absolute bottom-ui-3 left-1/2 z-(--chat-jump-latest-layer) grid size-control-touch -translate-x-1/2 cursor-pointer place-items-center rounded-full border border-solid border-border-subtle bg-card p-0 text-primary shadow-ui-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" onClick={jumpLatest} aria-label={trUi("chat.latestMessage")} title={trUi("chat.latestMessage")}><ArrowDown size={20} aria-hidden="true" /></button>;
 }
 
 type Props = Omit<Pick<ChatSectionProps, "activeChatTranslationSettings" | "activeConversation" | "activeConversationId" | "apiFetch" | "bottomRef" | "chatOnline" | "chatOutbox" | "conversationBlocked" | "effectiveAutoTranslate" | "effectiveTargetLanguage" | "groupActivities" | "hasMoreMessages" | "languageOptions" | "loadMissingMessages" | "loadOlderMessages" | "manuallyTranslated" | "messageGapBefore" | "messageGapLoading" | "messageInputRef" | "setMessageScrollAtBottom" | "messagesLoadingMore" | "messageHistoryLoading" | "unreadMessageId" | "messageHistoryError" | "retryMessageHistory" | "messagesScrollRef" | "chatScrollRefs" | "outgoingMessage" | "onReactionUsers" | "onForwardMessage" | "reactionPreviews" | "retryQueuedChatMessages" | "selectedChannelId" | "session" | "setGroupActivityViewedId" | "setManuallyTranslated" | "setReplyingTo" | "setTranslationOriginals" | "sortedGroupActivityEvents" | "t" | "toggleReaction" | "translateMessage" | "translationFailures" | "translationOriginals" | "translationPending" | "translations" | "updateChatOutbox" | "visibleMessages">, "activeConversation"> & Pick<ReturnType<typeof useMessageLongPress>, "beginMessageLongPress" | "cancelMessageLongPress" | "moveMessageLongPress" | "openMessageActions" | "openMessageReactions" | "suppressMessageClick"> & {
   activeConversation: NonNullable<ChatSectionProps["activeConversation"]>;
+  onOpenStoryReply?: ChatSectionProps["onOpenStoryReply"];
   messageReaderMembers: Array<{ id: number; username: string; displayName: string }>;
   groupMembers: GroupMember[];
   onProfile: (username: string) => void;
   setReadersTarget: Dispatch<SetStateAction<{ message: Message; readerIds: number[]; sessionId: string } | null>>;
 };
-export default function MessageTimeline({ activeChatTranslationSettings, activeConversation, activeConversationId, apiFetch, beginMessageLongPress, bottomRef, cancelMessageLongPress, chatOnline, chatOutbox, conversationBlocked, effectiveAutoTranslate, effectiveTargetLanguage, groupActivities, hasMoreMessages, languageOptions, loadMissingMessages, loadOlderMessages, manuallyTranslated, messageGapBefore, messageGapLoading, messageInputRef, setMessageScrollAtBottom, messagesLoadingMore, messageHistoryLoading, unreadMessageId, messageHistoryError, retryMessageHistory, messagesScrollRef, chatScrollRefs, outgoingMessage, moveMessageLongPress, openMessageActions, openMessageReactions, onReactionUsers, onForwardMessage, reactionPreviews, retryQueuedChatMessages, selectedChannelId, session, setGroupActivityViewedId, setManuallyTranslated, setReplyingTo, setTranslationOriginals, sortedGroupActivityEvents, suppressMessageClick, t, toggleReaction, translateMessage, translationFailures, translationOriginals, translationPending, translations, updateChatOutbox, visibleMessages, messageReaderMembers, setReadersTarget, groupMembers, onProfile }: Props) {
+export default function MessageTimeline({ activeChatTranslationSettings, activeConversation, activeConversationId, apiFetch, beginMessageLongPress, bottomRef, cancelMessageLongPress, chatOnline, chatOutbox, conversationBlocked, effectiveAutoTranslate, effectiveTargetLanguage, groupActivities, hasMoreMessages, languageOptions, loadMissingMessages, loadOlderMessages, manuallyTranslated, messageGapBefore, messageGapLoading, messageInputRef, setMessageScrollAtBottom, messagesLoadingMore, messageHistoryLoading, unreadMessageId, messageHistoryError, retryMessageHistory, messagesScrollRef, chatScrollRefs, outgoingMessage, moveMessageLongPress, openMessageActions, openMessageReactions, onReactionUsers, onForwardMessage, reactionPreviews, retryQueuedChatMessages, selectedChannelId, session, setGroupActivityViewedId, setManuallyTranslated, setReplyingTo, setTranslationOriginals, sortedGroupActivityEvents, suppressMessageClick, t, toggleReaction, translateMessage, translationFailures, translationOriginals, translationPending, translations, updateChatOutbox, visibleMessages, messageReaderMembers, setReadersTarget, groupMembers, onProfile, onOpenStoryReply }: Props) {
   const trUi = useUiTranslation()
   const uiLocale = useUiLocale()
   const timelineDateFormatter = useMemo(() => new Intl.DateTimeFormat(uiLocale, { day: '2-digit', month: '2-digit', year: 'numeric' }), [uiLocale])
@@ -120,9 +122,16 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
   const yesterdayLabel = yesterday.toDateString();
   const translatedLanguage = languageOptions.find(option => option.value === effectiveTargetLanguage)?.localizedLanguage || effectiveTargetLanguage.toUpperCase();
 
+  const queuedMessages = chatOutbox.filter(item => item.conversationId === activeConversationId && (item.channelId || 0) === selectedChannelId);
+  const storyReferenceIds = activeConversation.type === "direct" && !conversationBlocked
+    ? [...new Set([...visibleMessages.filter(message => !message.deleted), ...queuedMessages]
+        .map(item => item.replyToStoryId).filter((id): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0))]
+    : [];
+
   return (
+    <StoryReplyPreviewProvider ids={storyReferenceIds} request={apiFetch} onOpen={onOpenStoryReply}>
     <div className="chat-timeline-frame relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-    <div className="messages min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain scroll-auto!" style={{ backgroundImage: wallpaperBackground(activeConversation.wallpaper) }} ref={messagesScrollRef} onScroll={event => syncScroll(event.currentTarget)}>
+    <div className="messages min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain chat-message-scroll" style={{ backgroundImage: wallpaperBackground(activeConversation.wallpaper) }} ref={messagesScrollRef} onScroll={event => syncScroll(event.currentTarget)}>
                     {hasMoreMessages && (
                       <button type="button" className="soco-load-more soco-older-messages"
                         onClick={() => void loadOlderMessages()} disabled={messagesLoadingMore}
@@ -182,6 +191,7 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                             </div>
                           )}
                         <MessageTimelineRow message={message} mine={mine} isGroup={activeConversation.type === 'group'}
+                          storyAuthor={activeConversation.type === "direct" ? (mine ? activeConversation.otherUsername : session.user.username) : undefined}
                           groupPosition={groupPosition} groupReaderIds={groupReaderIds}
                           groupMembers={activeConversation.type === 'group' ? groupMembers : noMembers}
                           messageReaderMembers={messageReaderMembers} sessionId={session.sessionId}
@@ -205,8 +215,9 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                         Không tải được hoạt động nhóm. Nhấn để thử lại.
                       </button>
                     )}
-                    {chatOutbox.filter((item) => item.conversationId === activeConversationId && (item.channelId || 0) === selectedChannelId).map((item) => (
+                    {queuedMessages.map((item) => (
                       <article className="message mine outgoing-preview chat-outbox-message" key={item.clientId} aria-busy={item.status !== 'failed'}>
+                        {item.replyToStoryId && <StoryReplyCard storyId={item.replyToStoryId} mine author={activeConversation.otherUsername} />}
                         {item.replyToMessageId && (
                           <div className="message-reply-quote">
                             <strong>{item.replyToSender || trUi("chat.reply")}</strong><span>{replyPreview(item.replyToText || '')}</span>
@@ -215,9 +226,9 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                         {item.text && (isGiphyMedia(item.text.trim()) ? <img src={item.text.trim()} alt="Sticker GIPHY" referrerPolicy="no-referrer" loading="lazy" decoding="async" className="block h-auto max-h-48 w-40 max-w-full object-contain" /> : <div className="bubble"><span className="message-selectable-text">{item.text}</span></div>)}
                         <MediaAttachmentsView items={item.attachments} />
                         <div className="chat-outbox-footer">
-                          {(item.status === 'failed' || !chatOnline) && (
+                          {(item.status === 'failed' || !chatOnline || item.replyToStoryId) && (
                             <span className={item.status === 'failed' ? 'message-stamp chat-outbox-error' : 'message-stamp'} role="status">
-                              {item.status === 'failed' ? item.error || 'Không gửi được' : trUi("chat.waitingNetwork")}
+                              {item.status === 'failed' ? item.error || 'Không gửi được' : !chatOnline ? trUi("chat.waitingNetwork") : item.status === "unconfirmed" ? trUi("common.mutationRecovery.unconfirmed") : trUi("common.sending")}
                             </span>
                           )}
                           {!conversationBlocked && (item.status === 'failed' || (item.status === 'unconfirmed' && chatOnline)) && (
@@ -236,6 +247,7 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                   </div>
       <JumpToLatest messagesScrollRef={messagesScrollRef} />
     </div>
+    </StoryReplyPreviewProvider>
   );
 }
 type RowActions = Pick<Props, 'apiFetch' | 'beginMessageLongPress' | 'cancelMessageLongPress' | 'moveMessageLongPress' | 'openMessageActions' | 'openMessageReactions' | 'onReactionUsers' | 'onForwardMessage' | 'toggleReaction' | 'setManuallyTranslated' | 'setReplyingTo' | 'setTranslationOriginals' | 'translateMessage' | 'onProfile' | 'setReadersTarget'>;
@@ -244,6 +256,7 @@ const noReaders: number[] = [];
 type RowProps = {
   message: Message;
   mine: boolean;
+  storyAuthor?: string;
   isGroup: boolean;
   groupPosition: ReturnType<typeof getMessageGroupPosition>;
   groupReaderIds: number[];
@@ -267,7 +280,7 @@ type RowProps = {
 };
 
 // Bubble-local state stays mounted when unrelated draft, rail, or receipt updates render the parent.
-const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isGroup, groupPosition, groupReaderIds, groupMembers, messageReaderMembers, deliveryStatus, sessionId, conversationBlocked, effectiveAutoTranslate, translationDisplay, translatedLanguage, translation, originalVisible, manualTranslation, translationBusy, translationFailed, reactionBusy, messageInputRef, suppressMessageClick: suppressMessageClickRef, actions }: RowProps) {
+const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, storyAuthor, isGroup, groupPosition, groupReaderIds, groupMembers, messageReaderMembers, deliveryStatus, sessionId, conversationBlocked, effectiveAutoTranslate, translationDisplay, translatedLanguage, translation, originalVisible, manualTranslation, translationBusy, translationFailed, reactionBusy, messageInputRef, suppressMessageClick: suppressMessageClickRef, actions }: RowProps) {
   const trUi = useUiTranslation()
   const uiLocale = useUiLocale()
   const { apiFetch, beginMessageLongPress, cancelMessageLongPress, moveMessageLongPress, openMessageActions, openMessageReactions, onReactionUsers, onForwardMessage, toggleReaction, setManuallyTranslated, setReplyingTo, setTranslationOriginals, translateMessage, onProfile, setReadersTarget } = actions;
@@ -288,6 +301,12 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isG
   const longTranslation = hasTranslation && translationEnabled && (translationDisplay === 'translated' ||
     (translationDisplay !== 'bilingual' && Array.from(message.text).length > 100))
   const isTranslating = !giphyUrl && translationBusy
+  const hideManualTranslation = !effectiveAutoTranslate && translationView.mode === 'dual'
+  const translationActionLabel = hideManualTranslation ? trUi('chat.hideTranslation') : translationFailed && !hasTranslation ? trUi('chat.retryTranslation') : trUi('common.ui.translateMessage')
+  const handleTranslationAction = () => {
+    if (hideManualTranslation) setManuallyTranslated(current => ({ ...current, [message.id]: false }))
+    else void translateMessage(message)
+  }
   const reactionControls = !conversationBlocked ? (
     <div className="message-reactions">
       {(message.reactions || []).map((reaction) => (
@@ -311,7 +330,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isG
   return (
     <article
       data-message-id={message.id}
-      className={'message message-press-target min-w-0 animate-none!' + (mine ? ' mine' : '') + (isGroup ? ' channel-message' : '') + (groupPosition !== 'single' ? ` message-group-${groupPosition}` : '')}
+      className={'message message-press-target min-w-0' + (mine ? ' mine' : '') + (isGroup ? ' channel-message' : '') + (groupPosition !== 'single' ? ` message-group-${groupPosition}` : '')}
       title={!groupEnd ? formatTime(message.createdAt, uiLocale) + (message.editedAt && !message.deleted ? ' · ' + trUi('chat.edited') : '') : undefined}
       onPointerDown={(event) => {
         suppressMessageClickRef.current = null
@@ -348,6 +367,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isG
           {groupStart && <div className={isGroup ? 'message-meta' : 'message-meta chat-message-meta-direct'}>{userLabel(message.senderDisplayName, message.sender)}</div>}
         </>
       )}
+      {!message.deleted && message.replyToStoryId && <StoryReplyCard storyId={message.replyToStoryId} mine={mine} author={storyAuthor} />}
       {message.replyToMessageId && (
         <div className="message-reply-quote">
           <strong>{userLabel(message.replyToDisplayName, message.replyToSender)}</strong>
@@ -405,19 +425,21 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isG
             </div>
           )}
           {longTranslation && (
-            <button
-              type="button"
-              className={originalVisible ? 'translation-flip-pill original' : 'translation-flip-pill translated'}
-              aria-label={originalVisible ? trUi('common.ui.showTranslated') : trUi('common.ui.showOriginal')}
-              onClick={() => setTranslationOriginals((current) => ({
-                ...current, [message.id]: !current[message.id],
-              }))}
-            >
-              <span className="translation-flip-icon" aria-hidden="true">↔</span>
-              <b>{originalVisible ? trUi('chat.translatedShort') : trUi('chat.originalShort')}</b>
-              <small>{originalVisible ? translatedLanguage : trUi('chat.originalText')}</small>
-              <span className="translation-flip-swap" aria-hidden="true">↔</span>
-            </button>
+            <div className={!conversationBlocked && message.reactions?.length ? 'flex flex-col items-start pt-6' : 'flex flex-col items-start'}>
+              <button
+                type="button"
+                className={originalVisible ? 'translation-flip-pill original' : 'translation-flip-pill translated'}
+                aria-label={originalVisible ? trUi('common.ui.showTranslated') : trUi('common.ui.showOriginal')}
+                onClick={() => setTranslationOriginals((current) => ({
+                  ...current, [message.id]: !current[message.id],
+                }))}
+              >
+                <span className="translation-flip-icon" aria-hidden="true">↔</span>
+                <b>{originalVisible ? trUi('chat.translatedShort') : trUi('chat.originalShort')}</b>
+                <small>{originalVisible ? translatedLanguage : trUi('chat.originalText')}</small>
+                <span className="translation-flip-swap" aria-hidden="true">↔</span>
+              </button>
+            </div>
           )}
           {isTranslating && (
             <span className="chat-translation-loading" role="status" aria-live="polite">
@@ -442,9 +464,9 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, isG
                 <Forward size={18} aria-hidden="true" />
               </button>
               {Boolean(message.text.trim()) && !giphyUrl && (
-                <button type="button" title={trUi("chat.translate")} aria-label={trUi("common.ui.translateMessage")}
+                <button type="button" title={translationActionLabel} aria-label={translationActionLabel}
                   disabled={isTranslating}
-                  onClick={() => void translateMessage(message)}>
+                  onClick={handleTranslationAction}>
                   <Languages size={18} aria-hidden="true" />
                 </button>
               )}

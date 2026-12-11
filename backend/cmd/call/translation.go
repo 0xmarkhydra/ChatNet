@@ -275,7 +275,7 @@ func translationAllowedOrigin(r *http.Request) bool {
 	if err != nil || parsed.Host == "" {
 		return false
 	}
-	// SocCO Desktop's packaged renderer uses an isolated, secure app:// origin.
+	// Sovo Desktop's packaged renderer uses an isolated, secure app:// origin.
 	// Translation still requires an authenticated, call-scoped, one-time ticket.
 	if parsed.Scheme == "app" {
 		return parsed.Host == "soco" && parsed.User == nil && parsed.Path == "" && parsed.RawQuery == "" && parsed.Fragment == ""
@@ -501,20 +501,19 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 }
 
 func geminiLiveSetup(target string) map[string]any {
-	return map[string]any{
-		"setup": map[string]any{
-			"model": "models/" + geminiTranslationModel,
-			"generationConfig": map[string]any{
-				"responseModalities":       []string{"AUDIO"},
-				"inputAudioTranscription":  map[string]any{},
-				"outputAudioTranscription": map[string]any{},
-				"translationConfig": map[string]any{
-					"targetLanguageCode": target,
-					"echoTargetLanguage": false,
-				},
-			},
+	return liveTranslationSetup(geminiTranslationModel, target)
+}
+
+func liveTranslationSetup(model, target string) map[string]any {
+	return map[string]any{"setup": map[string]any{
+		"model":                    "models/" + strings.TrimPrefix(model, "models/"),
+		"inputAudioTranscription":  map[string]any{},
+		"outputAudioTranscription": map[string]any{},
+		"generationConfig": map[string]any{
+			"responseModalities": []string{"AUDIO"},
+			"translationConfig":  map[string]any{"targetLanguageCode": target, "echoTargetLanguage": false},
 		},
-	}
+	}}
 }
 
 func publicGeminiLiveError(err error) string {
@@ -542,6 +541,10 @@ func safeTranslationError(err error) string {
 }
 
 func connectGeminiLive(ctx context.Context, target string) (*websocket.Conn, error) {
+	return connectGeminiLiveWithSetup(ctx, geminiLiveSetup(target))
+}
+
+func connectGeminiLiveWithSetup(ctx context.Context, setup map[string]any) (*websocket.Conn, error) {
 	apiKey := strings.TrimSpace(config.Env("GEMINI_API_KEY", ""))
 	if apiKey == "" {
 		return nil, errors.New("Gemini not configured")
@@ -566,7 +569,7 @@ func connectGeminiLive(ctx context.Context, target string) (*websocket.Conn, err
 		return nil, errors.New("Gemini Live websocket rejected connection")
 	}
 	_ = google.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	if err := google.WriteJSON(geminiLiveSetup(target)); err != nil {
+	if err := google.WriteJSON(setup); err != nil {
 		google.Close()
 		return nil, errors.New("Gemini Live setup failed")
 	}

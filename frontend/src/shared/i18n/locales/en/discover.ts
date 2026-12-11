@@ -77,5 +77,10 @@ export default {
   "discover.joining": "Joining…",
   "discover.joinFailed": "Could not join the community. Try again.",
   "discover.invalidLocation": "Invalid coordinates.",
-  "discover.findPeopleNearby": "Find nearby people"
+  "discover.findPeopleNearby": "Find nearby people",
+  "discover.checkoutQueuedOffline": "Request saved while offline. Reconnect and select checkout again to retry with the same operation key.",
+  "discover.checkoutPendingCount": "{v1} checkout request(s) await confirmation. Review Orders or retry with the same cart when online.",
+  "discover.marketplaceCachedCatalog": "Showing a locally cached public product list. Prices and availability may have changed; reconnect to refresh.",
+  "discover.reviewPendingOrders": "Review orders",
+  "discover.checkoutUnconfirmed": "Checkout could not be confirmed. The server may have received it. Review Orders; retry only with the same cart to keep the original operation key."
 } as const

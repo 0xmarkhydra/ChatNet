@@ -3,6 +3,7 @@ import { Plus, Search, Pin, RefreshCw, Images, Users, Languages, MoreHorizontal,
 import UiIcon from "../../../shared/ui/UiIcon";
 import UserAvatar from "../../../shared/ui/UserAvatar";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
+import { useLatest } from "../../../shared/hooks/useLatest";
 import ConversationAvatar from "./ConversationAvatar";
 import { userLabel } from "../../../shared/utils/userLabel";
 import ConversationCategories, { CategoryBadge, CategoryAssignment } from "./ConversationCategories";
@@ -37,7 +38,9 @@ import type { FriendSearchResult, FriendConnection } from "../../contacts";
 import { type QueuedChatMessage } from "../lib/chatOutbox";
 import { type GroupChannel } from "../utils/groupChannels";
 import { attachmentRequestBody, type MediaAttachment } from "../../../shared/utils/media";
-import { type Session } from "../../../shared/types/session";
+import { useApi } from "../../../shared/context/ApiContext";
+import { useNotice } from "../../../shared/context/NoticeContext";
+import { useSession } from "../../../shared/context/SessionContext";
 import { type ToastKind } from "../../../shared/utils/toast";
 import type { Tab } from "../../../shared/types/navigation";
 import { UI_MESSAGES } from "../../i18n";
@@ -55,16 +58,17 @@ import E2EEPilotGate from "./E2EEPilotGate";
 import ConversationHeader from "./ConversationHeader";
 import MessageTimeline from "./MessageTimeline";
 import PinnedItemsPanel from "./PinnedItemsPanel";
-import type { ChatSectionProps } from "./ChatSectionProps";
+import type { ChatSectionProps as ChatViewProps } from "./ChatSectionProps";
 import { useChatDragSurface } from "../hooks/useChatDragSurface";
 import { useChatSectionPanels } from "../hooks/useChatSectionPanels";
 import { useMessageLongPress } from "../hooks/useMessageLongPress";
 import useSlidingPill from "../../../shared/ui/useSlidingPill";
 
-export type { ChatSectionProps } from "./ChatSectionProps";
+export type ChatSectionProps = Omit<ChatViewProps, "apiFetch" | "session" | "setNotice">;
 
 
 export default function ChatSection({
+  onOpenStoryReply,
   notificationBusyId,
   toggleConversationNotifications,
   activeChatTranslationSettings,
@@ -75,7 +79,6 @@ export default function ChatSection({
   actOnFriend,
   addChatFiles,
   uploadMediaFiles,
-  apiFetch,
   blockContact,
   blockedBusy,
   bottomRef,
@@ -185,7 +188,6 @@ export default function ChatSection({
   selectGroupChannel,
   sendMessage,
   sendLike,
-  session,
   setActiveConversationId,
   setChatCreateError,
   setChatListFilter,
@@ -214,7 +216,6 @@ export default function ChatSection({
   setMessageSearchOpen,
   setMessageText,
   setNewChatMode,
-  setNotice,
   setQrOpen,
   setQuickSearchOpen,
   setReplyingTo,
@@ -244,6 +245,9 @@ export default function ChatSection({
   visibleMessages,
 }: ChatSectionProps) {
   const trUi = useUiTranslation()
+  const { apiFetch } = useApi()
+  const { setNotice } = useNotice()
+  const { session } = useSession()
 
   const {
     beginConversationLongPress, beginMessageLongPress, cancelConversationLongPress,
@@ -318,11 +322,15 @@ export default function ChatSection({
   const splitExpandedRef = useRef(false);
   const [mobileSplitExpanded, setMobileSplitExpanded] = useState(false);
   const splitEntryPending = useRef(false);
-  const groupSwitchRevision = useRef(0);
-  const pendingGroupSwitch = useRef<Conversation | null>(null);
+  // Keep the exiting picker visual independent of the selected conversation.
+  // Its data is frozen; the timeline always follows the latest click.
+  const [exitingPicker, setExitingPicker] = useState<{
+    conversation: Conversation; channels: GroupChannel[]; selectedId: number; unreadAvailable: boolean;
+  } | null>(null);
+  const exitTargetHasTopics = useRef(false);
   function cancelGroupSwitch() {
-    groupSwitchRevision.current++;
-    pendingGroupSwitch.current = null;
+    setExitingPicker(null);
+    exitTargetHasTopics.current = false;
   }
   const splitFrame = useRef(0);
   function cancelSplitEntry() {
@@ -331,11 +339,11 @@ export default function ChatSection({
     splitEntryPending.current = false;
     splitLayoutRef.current?.removeAttribute('data-split-priming');
   }
+  const mobileHeaderEnabledRef = useLatest(Boolean(mobileHeaderSearch));
   /** One target controls both viewports. No data or React updates per frame. */
-  const hasMobileHeaderSearch = Boolean(mobileHeaderSearch);
   const setSplitExpanded = useCallback((expanded: boolean) => {
     splitExpandedRef.current = expanded;
-    if (hasMobileHeaderSearch) setMobileSplitExpanded(expanded);
+    if (mobileHeaderEnabledRef.current) setMobileSplitExpanded(expanded);
     const layout = splitLayoutRef.current;
     if (!layout) return;
     layout.dataset.splitExpanded = String(expanded);
@@ -345,7 +353,7 @@ export default function ChatSection({
     for (const input of layout.querySelectorAll<HTMLInputElement>('.desktop-conversation-rail-search-field input, .conversation-avatar-rail-search-field input')) {
       input.tabIndex = expanded || !layout.classList.contains('group-channel-workspace') ? 0 : -1;
     }
-  }, [hasMobileHeaderSearch]);
+  }, [mobileHeaderEnabledRef]);
   function toggleGroupSplit() {
     cancelGroupSwitch();
     cancelSplitEntry();
@@ -373,8 +381,26 @@ export default function ChatSection({
       setSplitExpanded(false);
     });
     return () => cancelAnimationFrame(splitFrame.current);
-  }, [activeConversationId, hasTopics, setSplitExpanded]);
-  useEffect(() => () => { cancelGroupSwitch(); cancelSplitEntry(); }, []);
+  }, [activeConversationId, hasTopics, exitingPicker, setSplitExpanded]);
+  const openPickerFromExpandedRailRef = useLatest(openPickerFromExpandedRail);
+  useLayoutEffect(() => {
+    if (!exitingPicker) return;
+    const pane = splitLayoutRef.current?.querySelector<HTMLElement>('.group-channel-sidebar');
+    let cancelled = false;
+    if (pane) {
+      pane.inert = true;
+      pane.getBoundingClientRect();
+    }
+    const animations = pane?.getAnimations() ?? [];
+    void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
+      if (cancelled) return;
+      const reopen = exitTargetHasTopics.current;
+      setExitingPicker(null);
+      if (reopen) openPickerFromExpandedRailRef.current();
+    });
+    return () => { cancelled = true; };
+  }, [exitingPicker, openPickerFromExpandedRailRef]);
+  useEffect(() => () => { cancelSplitEntry(); }, []);
 
   const [desktopChannelPanelOpen, setDesktopChannelPanelOpen] = useState(false);
   const [channelSidebarOpen, setChannelSidebarOpen] = useState(false);
@@ -407,37 +433,35 @@ export default function ChatSection({
     setRailListOpen(false);
   }
   const conversationType = activeConversation?.type;
-  const headerSearchOpen = mobileHeaderSearch?.open;
+  const hasTopicsRef = useLatest(hasTopics);
   const onHeaderSearchSurfaceChange = mobileHeaderSearch?.onSurfaceChange;
   // Search follows the visible pane, including the split rail toggle.
   useLayoutEffect(() => {
     onHeaderSearchSurfaceChange?.(hasTopics && !mobileChannelSelected && !mobileSplitExpanded ? "channels" : "conversations");
   }, [hasTopics, mobileChannelSelected, mobileSplitExpanded, onHeaderSearchSurfaceChange]);
-  const registerRailToggle = mobileHeaderSearch?.registerRailToggle;
+  const registerHeaderActions = mobileHeaderSearch?.registerActions;
   useLayoutEffect(() => {
-    if (!registerRailToggle) return;
-    registerRailToggle(() => {
-      if (activeConversation) returnFromChannelPicker();
-      else setRailListOpen(open => !open);
+    if (!registerHeaderActions) return;
+    registerHeaderActions({
+      toggleRail() {
+        if (activeConversation) returnFromChannelPicker();
+        else setRailListOpen(open => !open);
+      },
+      prepareSearch() {
+        if (!activeConversationId) return;
+        if (hasTopics && mobileChannelSelected) {
+          cancelGroupSwitch();
+          cancelSplitEntry();
+          setMobileChannelSelected(false);
+          setChannelSidebarOpen(true);
+          setSplitExpanded(false);
+        } else if (!hasTopics) {
+          setRailListOpen(true);
+        }
+      },
     });
-    return () => registerRailToggle(null);
+    return () => registerHeaderActions(null);
   });
-  useLayoutEffect(() => {
-    if (!headerSearchOpen || !activeConversationId) return;
-    // Synchronize the pane with the external header after the committed layout.
-    const frame = requestAnimationFrame(() => {
-      if (hasTopics && mobileChannelSelected) {
-        cancelGroupSwitch();
-        cancelSplitEntry();
-        setMobileChannelSelected(false);
-        setChannelSidebarOpen(true);
-        setSplitExpanded(false);
-      } else if (!hasTopics) {
-        setRailListOpen(true);
-      }
-    });
-    return () => cancelAnimationFrame(frame);
-  }, [headerSearchOpen, activeConversationId, hasTopics, mobileChannelSelected, setSplitExpanded]);
   useLayoutEffect(() => {
     // Selection via the avatar rail already staged the full-width first
     // frame. Do not override it with a second, out-of-phase rAF reset.
@@ -452,20 +476,20 @@ export default function ChatSection({
     cancelSplitEntry();
     const isDesktop = window.matchMedia('(min-width: 761px)').matches;
     setSplitExpanded(false);
-    setChannelSidebarOpen(hasTopics);
-    setMobileChannelSelected(!hasTopics);
-    setRailListOpen(!activeConversationId || (isDesktop && !hasTopics));
-    setDesktopChannelPanelOpen(hasTopics);
-  }, [activeConversationId, conversationType, setSplitExpanded]);
-  useEffect(() => {
-    if (!hasTopics) {
-      setChannelSidebarOpen(false);
-      setDesktopChannelPanelOpen(false);
-    } else {
-      setDesktopChannelPanelOpen(true);
-    }
+    const showTopics = hasTopicsRef.current;
+    setChannelSidebarOpen(showTopics);
+    setMobileChannelSelected(!showTopics);
+    setRailListOpen(!activeConversationId || (isDesktop && !showTopics));
+    setDesktopChannelPanelOpen(showTopics);
+  }, [activeConversationId, conversationType, hasTopicsRef, setSplitExpanded]);
+  useLayoutEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      if (!hasTopics) setChannelSidebarOpen(false);
+      setDesktopChannelPanelOpen(hasTopics);
+    });
+    return () => cancelAnimationFrame(frame);
   }, [hasTopics]);
-  function activateConversationFromRail(conversation: Conversation) {
+  function activateConversationFromRail(conversation: Conversation, retainPicker = false) {
     // The avatar rail also contains historical/membership-recovered chats
     // that may not be in the first active-conversations API page. Hydrate immediately.
     setConversations(current => current.some(item => item.id === conversation.id)
@@ -478,7 +502,8 @@ export default function ChatSection({
     setChannelSidebarOpen((conversation.type === 'group' && conversation.hasTopics === true));
     if ((conversation.type === 'group' && conversation.hasTopics === true)) {
       setMobileChannelSelected(false);
-      openPickerFromExpandedRail();
+      if (retainPicker) setRailListOpen(false);
+      else openPickerFromExpandedRail();
     } else {
       cancelSplitEntry();
       setMobileChannelSelected(true);
@@ -497,52 +522,35 @@ export default function ChatSection({
       suppressConversationClickRef.current = null;
       return;
     }
-    if (pendingGroupSwitch.current) {
-      if (conversation.id === activeConversationId) {
-        cancelGroupSwitch();
-        setSplitExpanded(false);
-        return;
-      }
-      if ((conversation.type === 'group' && conversation.hasTopics === true)) {
-        pendingGroupSwitch.current = conversation;
-        prefetchConversation?.(conversation);
-        return;
-      }
-      cancelGroupSwitch();
-    }
+    const isMobile = window.matchMedia('(max-width: 760px)').matches;
     if (conversation.id === activeConversationId) {
       if (conversation.type !== 'group' || !conversation.hasTopics) return;
-      if (!mobileChannelSelected) {
+      if (isMobile ? !mobileChannelSelected : desktopChannelPanelOpen) {
         toggleGroupSplit();
         return;
       }
     }
-    // For group-to-group navigation, retract the current pane and reveal
-    // the new one. Use actual transition completion instead of a timer.
-    if ((conversation.type === 'group' && conversation.hasTopics === true) && hasTopics &&
-        !mobileChannelSelected && splitLayoutRef.current) {
-      const layout = splitLayoutRef.current;
-      const pane = layout.querySelector<HTMLElement>('.group-channel-sidebar');
-      if (pane) {
-        cancelSplitEntry();
-        pendingGroupSwitch.current = conversation;
-        const revision = ++groupSwitchRevision.current;
-        prefetchConversation?.(conversation);
-        setSplitExpanded(true);
-        // Flush styles once so getAnimations observes the current transition,
-        // including an interrupted or reversed animation.
-        pane.getBoundingClientRect();
-        const animations = pane.getAnimations();
-        void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
-          if (revision !== groupSwitchRevision.current) return;
-          const next = pendingGroupSwitch.current;
-          pendingGroupSwitch.current = null;
-          if (next) activateConversationFromRail(next);
-        });
-        return;
-      }
+    const nextHasTopics = conversation.type === 'group' && conversation.hasTopics === true;
+    if (exitingPicker) {
+      // Subsequent taps update the live conversation without restarting the slide.
+      exitTargetHasTopics.current = nextHasTopics;
+      activateConversationFromRail(conversation, true);
+      return;
     }
-    cancelGroupSwitch();
+    const pickerVisible = isMobile ? !mobileChannelSelected : desktopChannelPanelOpen;
+    if (hasTopics && pickerVisible && activeConversation &&
+        splitLayoutRef.current?.querySelector('.group-channel-sidebar') && !splitExpandedRef.current) {
+      cancelSplitEntry();
+      exitTargetHasTopics.current = nextHasTopics;
+      setExitingPicker({
+        conversation: activeConversation, channels: groupChannels,
+        selectedId: selectedChannelId, unreadAvailable: groupChannelUnreadAvailable,
+      });
+      setSplitExpanded(true);
+      // Update the actual chat now, not in an animation completion callback.
+      activateConversationFromRail(conversation, true);
+      return;
+    }
     activateConversationFromRail(conversation);
   }
   const selectedGroupChannel = activeConversation?.type === 'group'
@@ -611,8 +619,8 @@ export default function ChatSection({
     conversations: railConversations,
     onPrefetch: prefetchConversation,
     visibleConversationIds: railVisibleConversationIds,
-    loadError: conversationListError,
-    onRetry: refreshConversations,
+    loadError: !conversationListSearch.active && conversationCategories.selected !== null ? conversationCategories.listError : conversationListError,
+    onRetry: () => !conversationListSearch.active && conversationCategories.selected !== null ? conversationCategories.load(false, true) : refreshConversations(),
     searchValue: chatListQuery,
     onSearchChange: setChatListQuery,
     categoryControls: railCategoryControls,
@@ -647,28 +655,31 @@ export default function ChatSection({
     onLoadMore: railLoadMore,
   };
 
+  const pickerConversation = exitingPicker?.conversation ?? activeConversation;
+  const pickerMounted = Boolean(pickerConversation && (hasTopics || exitingPicker));
   return (
-      <div ref={splitLayoutRef} className={`messenger-layout modern-messenger social-chat-layout avatar-rail-layout ${activeConversation ? 'has-active' : ''}${railListOpen ? ' avatar-rail-expanded' : ''}${newChatMode !== 'none' ? ' avatar-rail-creation-open' : ''}${hasTopics && desktopChannelPanelOpen ? ' desktop-channel-panel-open' : ''}${hasTopics ? ' group-channel-workspace' : ''}${hasTopics && channelSidebarOpen ? ' mobile-channel-picker-open' : ''} mobile-conversation-rail-visible${!activeConversation ? ' mobile-rail-list-view' : hasTopics && !mobileChannelSelected ? ' mobile-rail-picker-view' : ' mobile-rail-chat-view'}${hasTopics && !channelSidebarOpen && !mobileChannelSelected ? ' mobile-channel-awaiting-choice' : ''}${conversationDetailsOpen ? ' details-open' : ''}${groupSettingsOpen && activeConversation?.type === 'group' ? ' group-sidebar-open' : ''}`}>
+      <div ref={splitLayoutRef} className={`messenger-layout modern-messenger social-chat-layout avatar-rail-layout ${activeConversation ? 'has-active' : ''}${railListOpen ? ' avatar-rail-expanded' : ''}${newChatMode !== 'none' ? ' avatar-rail-creation-open' : ''}${(hasTopics && desktopChannelPanelOpen) || exitingPicker ? ' desktop-channel-panel-open' : ''}${hasTopics || exitingPicker ? ' group-channel-workspace' : ''}${exitingPicker ? ' picker-exiting' : ''}${(hasTopics && channelSidebarOpen) || exitingPicker ? ' mobile-channel-picker-open' : ''} mobile-conversation-rail-visible${!activeConversation ? ' mobile-rail-list-view' : hasTopics && !mobileChannelSelected ? ' mobile-rail-picker-view' : ' mobile-rail-chat-view'}${hasTopics && !channelSidebarOpen && !mobileChannelSelected ? ' mobile-channel-awaiting-choice' : ''}${conversationDetailsOpen ? ' details-open' : ''}${groupSettingsOpen && activeConversation?.type === 'group' ? ' group-sidebar-open' : ''}`}>
             {activeConversation && hasTopics && !mobileChannelSelected && <div className="mobile-topic-header-slot" ref={setTopicHeaderTarget} />}
-            {activeConversation && hasTopics && (
+            {pickerMounted && pickerConversation && (
               <>
                 <GroupChannelSidebar
-                  key={activeConversation.id}
-                  groupName={activeConversation.name}
-                  memberCount={activeConversation.memberCount}
-                  groupAvatarUrl={activeConversation.avatarUrl}
-                  channels={groupChannels}
-                  selectedId={selectedChannelId}
-                  unreadAvailable={groupChannelUnreadAvailable}
-                  open={channelSidebarOpen || desktopChannelPanelOpen}
-                  onBack={returnFromChannelPicker}
-                  headerTarget={topicHeaderTarget}
+                  key={pickerConversation.id}
+                  groupName={pickerConversation.name}
+                  memberCount={pickerConversation.memberCount}
+                  groupAvatarUrl={pickerConversation.avatarUrl}
+                  channels={exitingPicker?.channels ?? groupChannels}
+                  selectedId={exitingPicker?.selectedId ?? selectedChannelId}
+                  unreadAvailable={exitingPicker?.unreadAvailable ?? groupChannelUnreadAvailable}
+                  open={Boolean(exitingPicker || channelSidebarOpen || desktopChannelPanelOpen)}
+                  onBack={exitingPicker ? undefined : returnFromChannelPicker}
+                  headerTarget={exitingPicker ? undefined : topicHeaderTarget}
                   onSelect={(id) => {
+                    if (exitingPicker) return;
                     selectGroupChannel(id);
                     setMobileChannelSelected(true);
                     setChannelSidebarOpen(false);
                   }}
-                  actions={{
+                  actions={!exitingPicker && activeConversation ? {
                     groupId: activeConversation.id,
                     userId: session.user.id,
                     canEdit: canEditGroup,
@@ -723,22 +734,22 @@ export default function ChatSection({
                        if (ok) { setMobileChannelSelected(true); setChannelSidebarOpen(false); }
                        return ok;
                      },
-                  }}
+                  } : undefined}
                 />
-                {channelSidebarOpen && <button type="button" className="group-channel-sidebar-overlay"
+                {!exitingPicker && channelSidebarOpen && <button type="button" className="group-channel-sidebar-overlay"
                   aria-label={trUi("chat.closeChannelList")} onClick={() => setChannelSidebarOpen(false)} />}
               </>
             )}
             <DesktopConversationRail
               {...railProps}
-              keepDetailsMounted={hasTopics && desktopChannelPanelOpen}
+              keepDetailsMounted={Boolean(exitingPicker || (hasTopics && desktopChannelPanelOpen))}
               onSearchCompact={returnFromDesktopChannelPicker}
               onCollapse={collapseDesktopChannelPicker}
             />
             <ConversationAvatarRail
               {...railProps}
               headerControls={Boolean(mobileHeaderSearch)}
-              keepDetailsMounted={hasTopics && !mobileChannelSelected}
+              keepDetailsMounted={Boolean(exitingPicker || (hasTopics && !mobileChannelSelected))}
               onSearchCompact={returnFromChannelPicker}
               onCollapse={() => {
                 if (hasTopics && !mobileChannelSelected) toggleGroupSplit();
@@ -971,6 +982,7 @@ export default function ChatSection({
                   )}
                   <MessageTimeline
                      key={`${session.sessionId}:${activeConversationId}:${selectedChannelId}`}
+                     onOpenStoryReply={onOpenStoryReply}
                      unreadMessageId={messageSearchOpen ? null : unreadMessageId}
                     activeChatTranslationSettings={activeChatTranslationSettings}
                     activeConversation={activeConversation}

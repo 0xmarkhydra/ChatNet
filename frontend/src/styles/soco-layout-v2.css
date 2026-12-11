@@ -1,5 +1,5 @@
 /*
- * SocCO 1.1: reusable screen layout and iOS-inspired interaction polish.
+ * Sovo 1.1: reusable screen layout and iOS-inspired interaction polish.
  * Unlike the legacy skin, this sheet styles the new semantic screen components.
  * Keep all behavior, routes and API requests in existing React feature modules.
  */
@@ -309,7 +309,7 @@
   .soco-text-action { transition: none; transform: none !important; }
 }
 
-/* Regression fix: legacy desktop profile uses a two-column grid; SocCO headings
+/* Regression fix: legacy desktop profile uses a two-column grid; Sovo headings
    were inserted as grid children and split the page into alternating columns. */
 @media (min-width: 900px) {
   .modern-shell .simple-view.profile-view {
@@ -380,59 +380,6 @@
   }
   .modern-shell .feed-view.zalo-feed-view { height: 100%; overflow-y: auto; }
 }
-/* Icon-only primary navigation shared by mobile, tablet and desktop. */
-.modern-shell .bottom-navigation {
-  min-height: calc(58px + env(safe-area-inset-bottom));
-  padding:
-    4px
-    max(8px, env(safe-area-inset-right))
-    max(4px, env(safe-area-inset-bottom))
-    max(8px, env(safe-area-inset-left));
-}
-
-.modern-shell .bottom-navigation > button {
-  width: min(72px, 100%);
-  min-height: 48px;
-  justify-self: center;
-  padding: 4px;
-  gap: 0;
-}
-
-.modern-shell .bottom-navigation .nav-icon {
-  width: 48px;
-  min-width: 48px;
-  height: 40px;
-  min-height: 40px;
-}
-
-@media (min-width: 761px) {
-  /* Desktop navigation is a compact floating dock, not a 1440px-wide tab bar. */
-  .modern-shell .bottom-navigation {
-    width: min(620px, calc(100% - 48px));
-    min-height: 64px;
-    align-self: center;
-    margin: 9px auto 10px;
-    padding-block: 6px;
-    border: 1px solid #e4eafa;
-    border-radius: 22px;
-    box-shadow: 0 8px 28px rgba(31, 56, 117, .09);
-  }
-
-  .modern-shell .bottom-navigation > button {
-    min-height: 52px;
-  }
-}
-/* SocCO feed and navigation simplification (approved mobile review). */
-.modern-shell .bottom-navigation > button.active,
-.modern-shell .bottom-navigation > button.active .nav-icon {
-  background: transparent;
-  box-shadow: none;
-  border-radius: 0;
-}
-.modern-shell .bottom-navigation > button.active .nav-icon {
-  color: var(--soco-blue);
-}
-.modern-shell .bottom-navigation > button.active::before { display: none; }
 .modern-shell .feed-view.zalo-feed-view > .soco-feed-section-label:first-of-type {
   margin-top: 12px;
 }
@@ -731,7 +678,7 @@
   }
 }
 
-/* SocCO account actions: Logout belongs to the settings card, not a detached
+/* Sovo account actions: Logout belongs to the settings card, not a detached
    wide footer with one red button pushed to the far right. */
 .modern-shell .profile-view > .settings-card { overflow: hidden; }
 .modern-shell .settings-card > .settings-row:last-child { border-bottom: 0; }
@@ -1037,7 +984,7 @@
   .modern-shell .profile-view .settings-current-locale { max-width: 42%; }
 }
 
-/* SocCO compact iPhone profile — one readable screen, no oversized edit form.
+/* Sovo compact iPhone profile — one readable screen, no oversized edit form.
    Controls stay >=44px high and font-size 16px prevents Safari input zoom. */
 @media (max-width: 760px) {
   .modern-shell .simple-view.profile-view {

@@ -1,0 +1,8 @@
+/* Picker controls own their reset across chat and feed surfaces. */
+.chat-emoji-picker .chat-emoji-picker-search input {
+  border: 0; background: transparent; padding: 0; font-size: var(--soco-type-body); line-height: 1.25rem; color: var(--soco-text); box-shadow: none; outline: none;
+}
+.chat-emoji-picker :is(.chat-emoji-picker-categories,.chat-emoji-picker-grid) button { border: 0; background: transparent; }
+.chat-emoji-picker .chat-emoji-picker-categories button { padding: var(--soco-space-1); }
+.chat-emoji-picker .chat-emoji-picker-grid button { padding: 0; }
+.chat-emoji-picker :is(.chat-emoji-picker-categories,.chat-emoji-picker-grid) button:is(:hover,[aria-pressed="true"]) { background: var(--soco-soft-blue); }

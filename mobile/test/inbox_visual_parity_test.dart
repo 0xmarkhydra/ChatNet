@@ -6,6 +6,64 @@ import 'package:soco/state/app_providers.dart';
 import 'package:soco/widgets.dart';
 
 void main() {
+  testWidgets(
+    'personal avatars default to circles; group shape stays unchanged',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Column(
+            children: [
+              UserAvatar(
+                key: ValueKey('personal'),
+                name: 'Linh',
+                online: true,
+                storyStatus: AvatarStoryStatus.unseen,
+                fetchProfileImage: false,
+              ),
+              UserAvatar(
+                key: ValueKey('group'),
+                name: 'Team',
+                group: true,
+                fetchProfileImage: false,
+              ),
+              UserAvatar(
+                key: ValueKey('round-group'),
+                name: 'Team',
+                group: true,
+                circular: true,
+                fetchProfileImage: false,
+              ),
+            ],
+          ),
+        ),
+      );
+      BoxDecoration background(String key) =>
+          tester
+                  .widget<DecoratedBox>(
+                    find
+                        .descendant(
+                          of: find.byKey(ValueKey(key)),
+                          matching: find.byType(DecoratedBox),
+                        )
+                        .first,
+                  )
+                  .decoration
+              as BoxDecoration;
+      expect(background('personal').shape, BoxShape.circle);
+      expect(background('personal').borderRadius, isNull);
+      expect(background('group').shape, BoxShape.rectangle);
+      expect(background('round-group').shape, BoxShape.circle);
+      final ring =
+          tester
+                  .widget<DecoratedBox>(
+                    find.byKey(const ValueKey('avatar-story-unseen')),
+                  )
+                  .decoration
+              as BoxDecoration;
+      expect(ring.borderRadius, BorderRadius.circular(48));
+    },
+  );
+
   testWidgets('avatar fallback matches PWA initials and group symbol', (
     tester,
   ) async {

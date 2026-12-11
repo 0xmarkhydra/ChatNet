@@ -72,6 +72,86 @@ class NearbyPostsDemoApi extends DemoApi {
 
 void main() {
   testWidgets(
+    'Explore interpretation opens without starting the microphone and unmounts on tab change',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ExploreScreen(api: DemoApi(), query: ''),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('ambient-interpretation-screen')),
+        findsNothing,
+      );
+      final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
+      await tester.ensureVisible(tab);
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('ambient-interpretation-screen')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const ValueKey('call-translation-screen')),
+        findsNothing,
+      );
+      expect(find.text('Bắt đầu phiên dịch'), findsOneWidget);
+      expect(find.text('Dừng nghe'), findsNothing);
+      await tester.tap(
+        find.byKey(const ValueKey('interpretation-mode-conversation')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Bạn'), findsWidgets);
+      expect(find.text('Đối phương'), findsWidgets);
+      await tester.tap(find.byTooltip('Toàn màn hình'));
+      await tester.pumpAndSettle();
+      expect(find.byType(Dialog), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close).last);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const ValueKey('explore-tab-all')));
+      await tester.tap(find.byKey(const ValueKey('explore-tab-all')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('ambient-interpretation-screen')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('explore-feature')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Explore remains usable at 320 logical pixels', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExploreScreen(api: DemoApi(), query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('explore-feature')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
+    await tester.ensureVisible(tab);
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ambient-interpretation-screen')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
     'nearby posts require explicit search, filter private and deduplicate pages',
     (tester) async {
       final api = NearbyPostsDemoApi();
@@ -300,16 +380,30 @@ void main() {
   testWidgets('search can filter people and be cleared in place', (
     tester,
   ) async {
-    await openDiscover(tester, DemoApi());
-    await scanPeople(tester);
-    await tester.enterText(
-      find.byKey(const ValueKey('nearby-search')),
-      'hoang',
+    final api = DemoApi();
+    final query = ValueNotifier<String>('');
+    addTearDown(query.dispose);
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<String>(
+            valueListenable: query,
+            builder: (_, value, _) => DiscoverScreen(api: api, query: value),
+          ),
+        ),
+      ),
     );
+    await tester.pumpAndSettle();
+    await scanPeople(tester);
+    expect(find.byKey(const ValueKey('nearby-search')), findsNothing);
+    query.value = 'hoang';
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('nearby-person-4')), findsOneWidget);
     expect(find.byKey(const ValueKey('nearby-person-2')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('nearby-clear-query')));
+    query.value = '';
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('nearby-person-2')), findsOneWidget);
   });

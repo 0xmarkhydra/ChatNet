@@ -71,7 +71,7 @@ describe("AppSidebar navigation", () => {
   it('groups capture with notifications, saved posts and settings without changing the route', () => {
     const onScreenshot = vi.fn();
     const { button, onNavigate } = renderSidebar('feed', false, false, { onScreenshot });
-    const capture = button('Chụp màn hình không kèm cửa sổ SocCO');
+    const capture = button('Chụp màn hình không kèm cửa sổ Sovo');
     expect(capture.closest('nav')).toBeNull();
     const utilities = capture.closest('[role="group"][aria-label="Tiện ích"]');
     expect(utilities).not.toBeNull();
@@ -86,10 +86,10 @@ describe("AppSidebar navigation", () => {
   });
 
   it('hides capture when unavailable and disables it during an active selection', () => {
-    expect(() => renderSidebar('feed').button('Chụp màn hình không kèm cửa sổ SocCO')).toThrow();
+    expect(() => renderSidebar('feed').button('Chụp màn hình không kèm cửa sổ Sovo')).toThrow();
     const onScreenshot = vi.fn();
     const { button } = renderSidebar('feed', false, false, { onScreenshot, screenshotBusy: true });
-    const capture = button('Chụp màn hình không kèm cửa sổ SocCO');
+    const capture = button('Chụp màn hình không kèm cửa sổ Sovo');
     expect(capture.disabled).toBe(true);
     act(() => capture.click());
     expect(onScreenshot).not.toHaveBeenCalled();

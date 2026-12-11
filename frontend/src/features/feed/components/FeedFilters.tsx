@@ -1,3 +1,4 @@
+import '../styles/post-extras.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import type { Dispatch, SetStateAction } from 'react'
 import { RefreshCw } from 'lucide-react'
@@ -43,7 +44,7 @@ export default function FeedFilters({
       </button>
     </div>
   ) : (
-    <div className="soco-feed-section-label soco-feed-posts-label justify-end!">
+    <div className="soco-feed-section-label soco-feed-posts-label feed-filter-aligned">
       <div ref={onHostMount} className="feed-filter-tabs sliding-pill-host" role="group" aria-label={trUi("feed.feedFilter")}>
         <span ref={onPillMount} className="sliding-pill feed-filter-active-pill" aria-hidden="true" />
         <button ref={filter === 'all' ? onActiveMount : undefined} type="button"

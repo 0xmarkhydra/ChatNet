@@ -17,19 +17,23 @@ function mount(router: "memory" | "hash", url = "/?sort=latest") {
     const location = useLocation();
     const navigate = useNavigate();
     const [active, setActive] = useState<number | null>(null);
-    const { openFeedPostDetails, closeFeedPostDetails } = usePostDetailNavigation({ setActivePostId: setActive });
+    const { focusedCommentRootId, openFeedCommentThread, openFeedPostDetails, closeFeedPostDetails, replaceFeedPostDetails } = usePostDetailNavigation({ sessionId: 'test-session', setActivePostId: setActive });
     return (
       <div>
         <output data-testid="url">{location.pathname + location.search}</output>
         <output data-testid="active">{active ?? "none"}</output>
         <button onClick={() => openFeedPostDetails(42, "alice")}>Open</button>
+        <button onClick={() => openFeedCommentThread(42, 7)}>Open thread</button>
+        <button onClick={() => openFeedCommentThread(42)}>Open all comments</button>
+        <output data-testid="thread">{focusedCommentRootId(42) ?? "none"}</output>
         <button onClick={() => openFeedPostDetails(0)}>Invalid</button>
         <button onClick={closeFeedPostDetails}>Close</button>
         <button onClick={() => {
-          const returnTo = closeFeedPostDetails();
+          const returnTo = replaceFeedPostDetails();
           navigate("/users/alice", { state: { returnTo } });
         }}>Open profile</button>
         <button onClick={() => navigate(-1)}>Back</button>
+        <button onClick={() => navigate(1)}>Forward</button>
         <output data-testid="returnTo">{location.state?.returnTo}</output>
       </div>
     );
@@ -60,6 +64,14 @@ afterEach(() => {
 });
 
 describe("post details use a permalink", () => {
+  it("keeps a selected thread associated with its post and clears it for the full discussion", () => {
+    const app = mount("memory");
+    app.click("Open thread");
+    expect(app.text("thread")).toBe("7");
+    app.click("Open all comments");
+    expect(app.text("thread")).toBe("none");
+  });
+
   it("navigates to a permalink and closes to the feed", () => {
     const app = mount("memory");
     app.click("Open");
@@ -70,6 +82,15 @@ describe("post details use a permalink", () => {
     expect(app.text("active")).toBe("none");
     app.click("Invalid");
     expect(app.text("active")).toBe("none");
+  });
+
+  it("returns to the exact source entry and preserves forward history", () => {
+    const app = mount("memory", "/users/bob?tab=posts");
+    app.click("Open");
+    app.click("Close");
+    expect(app.text("url")).toBe("/users/bob?tab=posts");
+    app.click("Forward");
+    expect(app.text("url")).toBe("/alice/post/42");
   });
 
   it("removes the post identifier when closing a shared link", () => {

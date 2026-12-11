@@ -5,12 +5,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { Link, MemoryRouter, Outlet, parsePath, useLocation, useNavigate } from "react-router-dom";
 import { PostMediaRouteProvider } from "../../features/feed/components/PostMediaRouteProvider";
 import { AppRouteTree } from "./RouteTree";
-import { ROUTE, TAB_PATH } from "./routes";
+import { ROUTE, TAB_PATH, visitorUsernameFromPath } from "./routes";
+import { SessionContext } from "../../shared/context/SessionContext";
+import type { Session } from "../../shared/types/session";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 const cleanup: Array<() => void> = [];
 
-function renderAt(path: string, initialState?: unknown) {
+function renderAt(path: string, initialState?: unknown, ownUsername?: string) {
   const container = document.createElement("div");
   document.body.append(container);
   const root = createRoot(container);
@@ -31,12 +33,12 @@ function renderAt(path: string, initialState?: unknown) {
         <Link to="/settings/devices">Thiết bị</Link>
         <Link to="/calls/translation">Dịch AI</Link>
         <Link to="/users/alice">Hồ sơ Alice</Link>
-        <Link to="/somewhere-unknown">Invalid</Link>
+        <Link to="/somewhere-unknown/more">Invalid</Link>
         <button type="button" data-testid="navigate-route" onClick={(event) => navigate(event.currentTarget.getAttribute("data-target") || "/feed")}>Navigate route</button>
         <button type="button" onClick={() => navigate(-1)}>History Back</button>
         <button type="button" onClick={() => navigate(1)}>History Forward</button>
         <Outlet context={{
-          beforeFeed: (location.pathname === "/" || /^\/[^/]+\/post\//.test(location.pathname) || ["/profile", "/settings", "/users", "/feed", "/chat"].some(prefix =>
+          beforeFeed: (visitorUsernameFromPath(location.pathname) !== null || location.pathname === "/" || /^\/[^/]+\/post\//.test(location.pathname) || ["/profile", "/settings", "/users", "/feed", "/chat"].some(prefix =>
             location.pathname === prefix || location.pathname.startsWith(prefix + "/")
           )) ? <span data-testid="shared-page-overlay">Overlay retained</span>
             : <p data-testid="page" data-page="legacy">Current screen</p>,
@@ -55,9 +57,10 @@ function renderAt(path: string, initialState?: unknown) {
     );
   }
 
+  const session: Session | null = ownUsername ? { token: "", sessionId: "test", user: { id: 1, username: ownUsername, email: "", displayName: ownUsername } } : null;
   act(() => root.render(
     <MemoryRouter initialEntries={[{ ...parsePath(path), state: initialState }]}>
-      <PostMediaRouteProvider><AppRouteTree><Shell /></AppRouteTree></PostMediaRouteProvider>
+      <PostMediaRouteProvider><AppRouteTree><SessionContext.Provider value={session ? { session, sessionRef: { current: session } } : null}><Shell /></SessionContext.Provider></AppRouteTree></PostMediaRouteProvider>
     </MemoryRouter>,
   ));
   cleanup.push(() => {
@@ -177,6 +180,24 @@ describe("app route tree", () => {
     }
   });
 
+  it("retains the feed DOM across post and comment history navigation", () => {
+    const app = renderAt("/");
+    const feed = app.page();
+    const navigate = app.container.querySelector<HTMLButtonElement>('[data-testid="navigate-route"]')!;
+    for (const path of ["/alice/post/42", "/alice/post/42/comment/7", "/feed/posts/42"]) {
+      act(() => {
+        navigate.setAttribute("data-target", path);
+        navigate.click();
+      });
+      expect(app.page()).toBe(feed);
+    }
+    for (let i = 0; i < 3; i++) {
+      app.history("Back");
+      expect(app.page()).toBe(feed);
+    }
+    expect(app.location()).toBe("/");
+  });
+
   it("keeps shared page overlays when Profile, Settings or visitors are route-owned", () => {
     for (const path of ["/profile", "/settings/privacy", "/users/alice"]) {
       const app = renderAt(path);
@@ -266,7 +287,7 @@ describe("app route tree", () => {
   it("renders Not Found for unknown paths without replacing the shell", () => {
     const { link, location, container, onMount, page } = renderAt("/chat");
     act(() => link("Invalid").click());
-    expect(location()).toBe("/somewhere-unknown");
+    expect(location()).toBe("/somewhere-unknown/more");
     expect(container.textContent).toContain("Không tìm thấy trang");
     expect(page()).toBeNull();
     expect(onMount).toHaveBeenCalledTimes(1);
@@ -356,7 +377,7 @@ describe("app route tree", () => {
       expect(app.page()?.textContent).toBe("Current screen");
       expect(app.onMount).toHaveBeenCalledTimes(1);
     }
-    for (const path of ["/contacts/calls", "/contacts/translation"]) {
+    for (const path of ["/contacts/calls", "/contacts/translation", "/contacts/interpretation"]) {
       const app = renderAt(path);
       expect(app.location()).toBe(path);
       expect(app.page()?.getAttribute("data-page")).toBe("contacts");
@@ -399,7 +420,7 @@ describe("app route tree", () => {
       ["/settings/broken", "Về Cài đặt", "/settings"],
       ["/calls/broken", "Về Cuộc gọi", "/contacts/calls"],
       ["/contacts/broken", "Về Danh bạ", "/contacts"],
-      ["/unknown", "Về Tin nhắn", "/chat"],
+      ["/unknown/more", "Về Tin nhắn", "/chat"],
     ];
     for (const [path, label, destination] of examples) {
       const app = renderAt(path);
@@ -419,4 +440,20 @@ describe("app route tree", () => {
       expect(container.textContent).toContain("Không tìm thấy trang");
     }
   });
+});
+
+it("canonicalizes legacy profile URLs while preserving query, hash, return state and shell identity", () => {
+  for (const [path, expected] of [["/profile", "/bob"], ["/users/Alice", "/alice"], ["/ALICE", "/alice"]]) {
+    const app = renderAt(path + "?from=invite#photos", { visitorReturnTo: "/contacts" }, "bob");
+    expect(app.location()).toBe(expected + "?from=invite");
+    expect(app.hash()).toBe("#photos");
+    expect(app.state()).toBe(JSON.stringify({ visitorReturnTo: "/contacts" }));
+    expect(app.page()?.getAttribute("data-page")).toBe("profile");
+    expect(app.onMount).toHaveBeenCalledTimes(1);
+  }
+  const reserved = renderAt("/users/chat", undefined, "bob");
+  expect(reserved.location()).toBe("/users/chat");
+  expect(reserved.page()?.getAttribute("data-page")).toBe("profile");
+  expect(renderAt("/chat", undefined, "bob").page()?.getAttribute("data-page")).toBe("chat");
+  expect(renderAt("/alice/post/42", undefined, "bob").page()?.getAttribute("data-page")).toBe("feed");
 });

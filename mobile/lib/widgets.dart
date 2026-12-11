@@ -290,7 +290,7 @@ class SocoLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'SocCO',
+      label: 'Sovo',
       image: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -399,10 +399,10 @@ class UserAvatar extends StatelessWidget {
     this.imageUrl,
     this.username,
     this.fetchProfileImage = true,
-    this.circular = false,
+    bool? circular,
     this.showShadow = true,
     this.storyStatus = AvatarStoryStatus.none,
-  });
+  }) : circular = circular ?? !group;
 
   final String name;
   final double size;

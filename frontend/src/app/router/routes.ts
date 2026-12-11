@@ -1,3 +1,4 @@
+import { profileUsernameFromPath } from "../../shared/utils/profilePath";
 import { feedPostIdFromPath } from '../../shared/utils/feedPostPath';
 import type { Tab } from "../../shared/types/navigation";
 
@@ -17,22 +18,8 @@ export const ROUTE = {
   search: "/search",
 } as const;
 
-/** Shareable user profiles; username is encoded as exactly one URL segment. */
-export function visitorProfilePath(username: string): string {
-  return `/users/${encodeURIComponent(username)}`;
-}
-
-export function visitorUsernameFromPath(pathname: string): string | null {
-  const match = /^\/users\/([^/]+)\/?$/.exec(pathname);
-  if (!match) return null;
-  try {
-    const username = decodeURIComponent(match[1]);
-    return username.trim() === username && username.length > 0 &&
-      username.length <= 254 && !/[\\/\u0000-\u001f]/.test(username) ? username : null;
-  } catch {
-    return null;
-  }
-}
+// Keep the existing public helper names while adopting the canonical profile path.
+export { profilePath as visitorProfilePath, profileUsernameFromPath as visitorUsernameFromPath } from "../../shared/utils/profilePath";
 
 export { feedPostIdFromPath, feedPostPath } from "../../shared/utils/feedPostPath";
 
@@ -52,6 +39,7 @@ export function chatConversationIdFromPath(pathname: string): number | null {
 export function fallbackPathForRoute(pathname: string): string {
   const segment = pathname.split("/")[1];
   switch (segment) {
+    case "stories":
     case "feed": return TAB_PATH.feed;
     case "profile":
     case "users": return TAB_PATH.profile;
@@ -68,9 +56,9 @@ export function fallbackPathForRoute(pathname: string): string {
 
 /** Keep route ownership in app; business state stays with the owning feature. */
 export function tabFromPath(pathname: string, legacyTab?: string | null): Tab {
-  const segment = pathname.split("/")[1];
+  const segment = pathname.split("/")[1].toLowerCase();
   if (feedPostIdFromPath(pathname) !== null) return "feed";
-  if (segment === "feed") return "feed";
+  if (segment === "feed" || segment === "stories") return "feed";
   if (pathname === "/") {
     return legacyTab && Object.hasOwn(TAB_PATH, legacyTab) ? legacyTab as Tab : "feed";
   }
@@ -81,5 +69,5 @@ export function tabFromPath(pathname: string, legacyTab?: string | null): Tab {
     (key) => TAB_PATH[key].slice(1) === segment,
   );
   if (tab) return tab;
-  return "chat";
+  return profileUsernameFromPath(pathname) !== null ? "profile" : "chat";
 }

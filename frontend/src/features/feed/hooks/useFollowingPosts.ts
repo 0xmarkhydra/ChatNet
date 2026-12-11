@@ -14,7 +14,7 @@ type State = {
   error: string
   loaded: boolean
 }
-const empty = (sessionId: string): State => ({
+const empty = (sessionId = ''): State => ({
   sessionId, posts: [], loading: false, loadingMore: false, hasMore: false, error: '', loaded: false,
 })
 
@@ -29,16 +29,19 @@ export function useFollowingPosts({
   // Every session and refresh belongs to a distinct visit. Late results from
   // a previous visit cannot overwrite current state, including A → B → A.
   const [state, setState] = useScopedState<State>(
-    JSON.stringify([sessionId || '', enabled, refreshVersion]),
-    empty(sessionId || ''),
+    JSON.stringify([sessionId || '']),
+    empty(),
   )
+  const loadedScope = useRef<{ sessionId: string; version: number } | null>(null)
   const revision = useRef(0)
   const busy = useRef(false)
   const pagingAbort = useRef<AbortController | null>(null)
   const requestRef = useLatest(request)
-  const current = state.sessionId === sessionId
-    ? { ...state, loading: state.loading || (enabled && !state.loaded && !state.error) }
+  const current = (state.sessionId === sessionId || !state.sessionId)
+    ? { ...state, sessionId: sessionId || '', loading: state.loading || (enabled && !state.loaded && !state.error) }
     : { ...empty(sessionId || ''), loading: enabled }
+
+  useEffect(() => () => { loadedScope.current = null }, [sessionId])
 
   useEffect(() => {
     if (!enabled || !sessionId) return
@@ -49,7 +52,7 @@ export function useFollowingPosts({
     pagingAbort.current?.abort()
     pagingAbort.current = null
     const abort = new AbortController()
-    void (async () => {
+    if (!(loadedScope.current?.sessionId === sessionId && loadedScope.current.version === refreshVersion)) void (async () => {
       try {
         const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE + '&comments=preview', {
           signal: abort.signal, cache: 'no-store',
@@ -58,12 +61,13 @@ export function useFollowingPosts({
         const posts = await response.json() as Post[]
         if (cancelled || id !== revision.current) return
         if (!Array.isArray(posts)) throw new Error('Danh sách bài viết không hợp lệ.')
-        setState({ sessionId, posts, loading: false, loadingMore: false,
-          hasMore: posts.length === FEED_PAGE_SIZE, error: '', loaded: true })
+        loadedScope.current = { sessionId, version: refreshVersion }
+        setState(previous => ({ sessionId, posts, loading: false, loadingMore: false,
+          hasMore: previous.posts.length > FEED_PAGE_SIZE ? previous.hasMore : posts.length === FEED_PAGE_SIZE, error: '', loaded: true }))
       } catch {
         if (!cancelled && id === revision.current) {
-          setState(previous => previous.sessionId === sessionId
-            ? { ...previous, loading: false, error: 'Không tải được bài viết từ bạn bè.', loaded: true }
+          setState(previous => (!previous.sessionId || previous.sessionId === sessionId)
+            ? { ...previous, sessionId, loading: false, error: 'Không tải được bài viết từ bạn bè.', loaded: true }
             : previous)
         }
       }
@@ -75,6 +79,7 @@ export function useFollowingPosts({
       pagingAbort.current = null
       ++generation.current
       busy.current = false
+      setState(previous => previous.loadingMore ? { ...previous, loadingMore: false } : previous)
     }
   }, [enabled, sessionId, refreshVersion, requestRef, setState])
 
@@ -126,7 +131,12 @@ export function useFollowingPosts({
   }
 
   return {
-    refresh: () => setRefreshVersion(value => value + 1),
+    refresh: () => {
+      // Keep cached content visible during revalidation, but replace it with
+      // the authoritative first page once the server responds.
+      setState(previous => ({ ...previous, loaded: false, error: '' }))
+      setRefreshVersion(value => value + 1)
+    },
     syncPost,
     patchPost,
     removePost,

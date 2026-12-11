@@ -31,10 +31,10 @@ void main() {
     await tester.tap(find.text('Call'));
     await tester.pump();
     expect(find.textContaining('chưa được hỗ trợ'), findsOneWidget);
-    expect(find.text('SocCO SECURE CALL'), findsNothing);
+    expect(find.text('Sovo SECURE CALL'), findsNothing);
   });
 
-  testWidgets('demo opens responsive SocCO shell', (tester) async {
+  testWidgets('demo opens responsive Sovo shell', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -71,7 +71,8 @@ void main() {
       expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
       expect(
         tester.getSize(find.byKey(const ValueKey('header-search-open'))),
-        const Size(42, 42),
+        tab == 'profile' ? const Size(48, 48) : const Size(42, 42),
+        reason: 'search target on $tab',
       );
       await tester.tap(find.byKey(const ValueKey('header-search-open')));
       await tester.pumpAndSettle();
@@ -104,10 +105,10 @@ void main() {
       'Linh',
     );
     await tester.pumpAndSettle();
-    expect(find.text('SocCO Design Team'), findsNothing);
+    expect(find.text('Sovo Design Team'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('header-search-close')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
     expect(
@@ -156,15 +157,39 @@ void main() {
     expect(find.text('Bạn bè'), findsWidgets);
     expect(find.text('Nhóm chat'), findsWidgets);
     expect(find.text('Lời mời'), findsWidgets);
-    expect(find.byKey(const ValueKey('friends-local-search')), findsOneWidget);
+    // Contacts uses the shared header search rather than a duplicate input.
+    expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('shell-global-search'));
+    expect(search, findsOneWidget);
+    await tester.enterText(search, 'không có ai');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-row-2')), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('feed-composer-open')));
     await tester.pumpAndSettle();
-    expect(find.text('Gắn thẻ'), findsOneWidget);
-    expect(find.text('Vị trí'), findsOneWidget);
+    // The composer renders these actions as icon buttons with tooltips.
+    final tag = find.byTooltip('Gắn thẻ');
+    final location = find.byTooltip('Vị trí');
+    expect(tag.hitTestable(), findsOneWidget);
+    expect(location.hitTestable(), findsOneWidget);
+    await tester.tap(tag);
+    await tester.pumpAndSettle();
+    expect(find.text('Gắn thẻ bạn bè'), findsOneWidget);
+    await tester.tap(find.text('Xong'));
+    await tester.pumpAndSettle();
+    await tester.tap(location);
+    await tester.pumpAndSettle();
+    expect(find.text('Gắn thẻ vị trí'), findsOneWidget);
+    await tester.tap(find.text('Hủy'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Đóng').last);
     await tester.pumpAndSettle();
 
@@ -178,9 +203,19 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('explore-tab-recent')));
     await tester.pumpAndSettle();
-    expect(find.text('Tên hoặc @username'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('explore-nearby-scanner')),
+      findsOneWidget,
+    );
     expect(find.text('5 km'), findsOneWidget);
-    expect(find.text('Bật và tìm người'), findsOneWidget);
+    expect(find.text('Bật và tìm người').hitTestable(), findsOneWidget);
+    // Nearby filtering also uses the common header rather than a local field.
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('shell-global-search')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('open chat survives mobile to tablet resize', (tester) async {
@@ -190,7 +225,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('SocCO Design Team').first);
+    await tester.tap(find.text('Sovo Design Team').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
     expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
@@ -227,14 +262,19 @@ void main() {
 
     expect(find.text('Linh Nguyễn'), findsWidgets);
     expect(find.textContaining('Bản dịch minh họa.'), findsOneWidget);
-    await tester.tap(find.text('Hiện bản gốc'));
+    expect(find.text('Hiện bản gốc'), findsNothing);
+    await tester.longPress(find.textContaining('Bản dịch minh họa.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem bản gốc'));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
     expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
-    await tester.tap(find.text('Hiện VI · AI'));
+    await tester.longPress(find.text('Mình vừa cập nhật bảng màu mới.'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Xem bản dịch'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Bản dịch minh họa.'), findsOneWidget);
-    expect(find.text('Hai bạn đã là bạn bè'), findsOneWidget);
+    expect(find.text('Hai bạn đã là bạn bè'), findsNothing);
   });
 
   testWidgets('mobile chat exposes translation and shared content actions', (
@@ -250,10 +290,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('chat-translation-action')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('chat-translation-action')), findsNothing);
     expect(
       find.byWidgetPredicate((widget) {
         final key = widget.key;
@@ -262,7 +299,13 @@ void main() {
       }),
       findsWidgets,
     );
-    await tester.tap(find.byKey(const ValueKey('chat-translation-action')));
+    expect(
+      find.byKey(const ValueKey('global-interpretation-shortcut')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Dịch AI'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('chat-auto-translate')), findsOneWidget);
@@ -270,8 +313,12 @@ void main() {
       find.byKey(const ValueKey('chat-translation-language')),
       findsOneWidget,
     );
+    await tester.tap(find.byKey(const ValueKey('chat-auto-translate')));
+    await tester.pumpAndSettle();
     await tester.tapAt(const Offset(16, 180));
     await tester.pumpAndSettle();
+    expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
+    expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
     await tester.pumpAndSettle();
     expect(find.text('File phương tiện'), findsOneWidget);
@@ -339,7 +386,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-folder-groups')));
     await tester.pumpAndSettle();
-    expect(find.text('SocCO Design Team'), findsOneWidget);
+    expect(find.text('Sovo Design Team'), findsOneWidget);
     expect(find.text('Linh Nguyễn'), findsNothing);
   });
 
@@ -382,7 +429,7 @@ void main() {
     await tester.tap(find.byTooltip('Gọi video'));
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(find.text('SocCO SECURE CALL'), findsOneWidget);
+    expect(find.text('Sovo SECURE CALL'), findsOneWidget);
     expect(find.text('Tắt mic'), findsOneWidget);
     expect(find.text('Tắt camera'), findsOneWidget);
     expect(find.text('Kết thúc'), findsOneWidget);

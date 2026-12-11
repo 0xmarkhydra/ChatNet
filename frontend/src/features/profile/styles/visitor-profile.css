@@ -1,6 +1,6 @@
 .visitor-name-link{border:0;background:transparent;color:inherit;font:inherit;font-weight:700;text-align:left;padding:0;cursor:pointer;overflow-wrap:anywhere}
 .visitor-name-link:hover{text-decoration:underline}
-.visitor-profile{position:fixed;inset:0;z-index:90;display:flex;flex-direction:column;background:var(--soco-surface-page);color:#243450}
+.visitor-profile{position:relative;inset:auto;z-index:auto;display:flex;flex-direction:column;background:var(--soco-surface-page);color:#243450}
 .visitor-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:8px max(16px,calc((100% - 1060px)/2));background:var(--soco-surface);border-bottom:1px solid var(--soco-line)}
 .visitor-toolbar button{display:grid;place-items:center;min-width:44px;min-height:44px;border:0;border-radius:10px;background:var(--soco-soft-blue);color:var(--soco-text);cursor:pointer}
 .visitor-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
@@ -13,3 +13,11 @@
 .visitor-profile .visitor-empty{max-width:1060px;margin:16px auto 0}
 @media(max-width:760px){.visitor-content{padding-inline:12px}.visitor-toolbar{padding-inline:12px}}
 @media(prefers-reduced-motion:reduce){.visitor-profile *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+/* The visitor profile is embedded in the application route, not a fixed overlay. */
+.visitor-profile-mobile { background: var(--soco-surface); }
+.visitor-profile-mobile > .visitor-scroll { scrollbar-gutter: auto; }
+.visitor-profile-mobile .visitor-content { padding-inline: 0; padding-bottom: 96px; }
+.visitor-profile-mobile .visitor-post-feed { margin-inline: calc(-1 * var(--soco-space-4)); width: calc(100% + 2 * var(--soco-space-4)); }
+@media (max-width: 760px) {
+  .visitor-profile .profile-page-post-feed { margin-inline: calc(-1 * var(--soco-space-3)); width: calc(100% + 2 * var(--soco-space-3)); }
+}

@@ -104,7 +104,7 @@ try {
       memberCount: 2, unreadCount: 0, lastMessage: 'x', createdAt: '2026-11-05T05:00:00Z', online: false }])
     if (path === '/api/conversations/1/messages') return reply(messages)
     if (path.endsWith('/e2ee/status')) return reply({ mode: 'legacy', epoch: 0, autoEnabled: false })
-    if (path === '/api/preferences') return reply({ autoTranslate: false, targetLanguage: 'vi' })
+    if (path === '/api/preferences') return reply({ autoTranslate: false, targetLanguage: 'vi', appLocale: 'vi' })
     if (path === '/api/i18n/bundle') return reply({ locale: 'vi', version: 'mock', messages: {}, cache: 'hit' })
     if (path === '/api/conversations/unread') return reply({ unreadCount: 0 })
     return reply([])
@@ -116,7 +116,25 @@ try {
 
   // ---- send
   const composer = page.getByPlaceholder(/Nhập tin nhắn|Nhắn Bạn bè/)
+  const primary = page.locator('.media-composer .chat-composer-primary')
+  async function expectPrimary(action, iconSize) {
+    await primary.locator('svg').waitFor()
+    assert.equal(await primary.getAttribute('data-action'), action)
+    assert.equal(await primary.getAttribute('type'), action === 'like' ? 'button' : 'submit')
+    const style = await primary.evaluate(button => {
+      const rect = button.getBoundingClientRect()
+      const css = getComputedStyle(button)
+      return { width: rect.width, height: rect.height, backgroundImage: css.backgroundImage,
+        icon: button.querySelector('svg').getBoundingClientRect().width }
+    })
+    assert.ok(Math.abs(style.width - 44) < 1 && Math.abs(style.height - 44) < 1,
+      'Like and Send keep the same touch target: ' + JSON.stringify(style))
+    assert.equal(style.backgroundImage, 'none', 'Primary action has no legacy gradient')
+    assert.ok(Math.abs(style.icon - iconSize) < 1, 'Primary icon size is retained: ' + JSON.stringify(style))
+  }
+  await expectPrimary('like', 24)
   await composer.fill('Xin chào')
+  await expectPrimary('send', 21)
   await composer.press('Enter')
   await until(() => writes.length === 1, 'the send request')
   assert.equal(writes[0].path, '/api/conversations/1/messages')
@@ -125,6 +143,7 @@ try {
   assert.match(writes[0].body.clientId, /^[0-9a-f-]{36}$/)
   assert.equal('channelId' in writes[0].body, false, 'direct chats carry no channelId')
   assert.equal(await composer.inputValue(), '', 'composer is cleared after sending')
+  await expectPrimary('like', 24)
 
   // ---- offline outbox: queued while offline, delivered once after reconnect
   await context.setOffline(true)
@@ -163,7 +182,7 @@ try {
   const quickReactions = page.getByRole('group', { name: 'Cảm xúc nhanh' })
   await quickReactions.waitFor()
   assert.equal(await page.getByRole('dialog', { name: 'Chọn cảm xúc' }).count(), 0, 'hover does not open the reaction dialog')
-  await quickReactions.getByRole('button', { name: 'Love', exact: true }).click()
+  await quickReactions.getByRole('button').filter({ hasText: '❤️' }).click()
   await quickReactions.waitFor({ state: 'hidden' })
   await until(() => writes.some(w => w.path === '/api/messages/9/reactions'), 'the reaction request')
   await page.waitForFunction(() => document.querySelector('[data-message-id="9"]')?.innerText.includes('❤️'))

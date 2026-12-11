@@ -1,5 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
+import { useLatest } from '../../../shared/hooks/useLatest'
+import type { Tab } from '../../../shared/types/navigation'
 import type { AppDataContext } from '../../../shared/types/api'
 import type { FriendConnection } from '../types'
 import { listFriendRequests, listContactMetadata, listFriends } from '../api/contacts'
@@ -26,6 +28,20 @@ export function useContactData({
   useEffect(() => () => {
     friendSyncAbort.current?.abort()
   }, [scope])
+  const clearFriendConnections = useCallback(() => {
+    friendSyncAbort.current?.abort()
+    ++friendSyncRequest.current
+    setFriends([])
+    setFriendRequests([])
+    setContactMetadata({})
+    setFriendSyncSessionId('')
+    setFriendSyncError('')
+    setFriendSyncBusy(false)
+  }, [
+    setFriends, setFriendRequests, setContactMetadata,
+    setFriendSyncSessionId, setFriendSyncError, setFriendSyncBusy,
+  ])
+
   async function refreshFriendConnections() {
     const sessionId = sessionRef.current?.sessionId
     if (!sessionId) return
@@ -93,11 +109,43 @@ export function useContactData({
     setContactMetadata,
     friendSyncRequest,
     friendSyncSessionId,
-    setFriendSyncSessionId,
     friendSyncError,
-    setFriendSyncError,
     friendSyncBusy,
-    setFriendSyncBusy,
+    clearFriendConnections,
     refreshFriendConnections,
   }
+}
+
+type SurfaceOptions = {
+  token?: string
+  tab: Tab
+  desktopSection: 'groups' | 'calls' | null
+  newChatMode: string
+  chatFriendId?: number
+  refreshFriendConnections: () => Promise<void>
+  clearFriendConnections: () => void
+  setBlockedUsers: Dispatch<SetStateAction<Array<{ id: number; username: string; displayName: string }>>>
+  setBlockedOpen: Dispatch<SetStateAction<boolean>>
+  setBlockedError: Dispatch<SetStateAction<string>>
+}
+
+export function useContactSurfaceLifecycle({
+  token, tab, desktopSection, newChatMode, chatFriendId,
+  refreshFriendConnections, clearFriendConnections, setBlockedUsers, setBlockedOpen, setBlockedError,
+}: SurfaceOptions) {
+  const refreshRef = useLatest(refreshFriendConnections)
+  useEffect(() => {
+    if (!token) {
+      clearFriendConnections()
+      setBlockedUsers([])
+      setBlockedOpen(false)
+      setBlockedError('')
+      return
+    }
+    if (tab === 'contacts' || (tab === 'chat' && desktopSection === 'calls') ||
+      newChatMode === 'friends' || newChatMode === 'group' || chatFriendId) {
+      void refreshRef.current()
+    }
+  }, [token, tab, desktopSection, newChatMode, chatFriendId, refreshRef,
+    clearFriendConnections, setBlockedUsers, setBlockedOpen, setBlockedError])
 }

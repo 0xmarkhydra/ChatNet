@@ -64,30 +64,11 @@ export default function AuthScreen({
         <div className="auth-brand">
           <div className="auth-brand-identity">
             <div className="auth-brand-logo-wrap">
-              <svg className="auth-logo-svg" viewBox="0 0 96 96" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-                <defs>
-                  <linearGradient id="soco_logo_grad" x1="6%" x2="98%" y1="20%" y2="90%">
-                    <stop offset="0%" stopColor="#126df7" />
-                    <stop offset="34%" stopColor="#0988f5" />
-                    <stop offset="67%" stopColor="#8b5cf6" />
-                    <stop offset="84%" stopColor="#ef4dbb" />
-                    <stop offset="100%" stopColor="#ff9f0e" />
-                  </linearGradient>
-                </defs>
-                <rect fill="#ffffff" height="96" rx="24" width="96" />
-                <path
-                  d="M71 24C62 17 48 15 34 19C19 23 15 40 27 47C39 54 61 50 66 63C71 75 51 83 34 77C26 74 21 71 17 67"
-                  fill="none"
-                  stroke="url(#soco_logo_grad)"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth="15"
-                />
-              </svg>
+              <img className="auth-logo-svg" src="/soco-mark.svg" alt="" />
             </div>
             <div className="auth-brand-meta">
               <div className="auth-brand-title-row">
-                <strong>SocCo</strong>
+                <strong>Sovo</strong>
                 <span className="auth-online-dot" aria-hidden="true" />
               </div>
               <p className="auth-brand-sub">{trUi("auth.brandSubtitle")}</p>
@@ -141,7 +122,7 @@ export default function AuthScreen({
 
                 <img
                   src="/login-hero.png"
-                  alt="SocCo Member"
+                  alt="Sovo Member"
                   className="auth-hero-img"
                 />
 
@@ -323,7 +304,7 @@ export default function AuthScreen({
       </section>
 
       <footer className="auth-hero-footer">
-        <span className="auth-footer-brand-desktop">© SocCo • ChatNet</span>
+        <span className="auth-footer-brand-desktop">© Sovo • ChatNet</span>
         <label className="auth-mobile-language" htmlFor="auth-mobile-language">{trUi("common.language")}<select id="auth-mobile-language" value={mobileLocale} onChange={(event) => {
             const nextLocale = normalizeAppLocale(event.target.value)
             setMobileLocale(nextLocale)
@@ -332,7 +313,7 @@ export default function AuthScreen({
             {APP_LOCALES.map(code => <option key={code} value={code}>{APP_LOCALE_LABELS[code]}</option>)}
           </select>
         </label>
-        <span className="auth-footer-brand-mobile">SocCo từ ChatNet Ecosystem</span>
+        <span className="auth-footer-brand-mobile">Sovo từ ChatNet Ecosystem</span>
       </footer>
     </main>
     </UiLocaleContext.Provider>

@@ -25,7 +25,7 @@ const session = {
 const now = new Date().toISOString()
 const conversations = [
   { id: 101, type: 'direct', name: 'Linh Anh', otherUserId: 2, otherUsername: 'linhanh', memberCount: 2, unreadCount: 2, online: true, lastMessage: 'Hẹn gặp lại nhé!', lastMessageAt: now, createdAt: now },
-  { id: 102, type: 'group', name: 'SocCo Design Team', memberCount: 4, unreadCount: 0, online: false, lastMessage: 'Cập nhật giao diện', lastMessageAt: now, createdAt: now },
+  { id: 102, type: 'group', name: 'Sovo Design Team', memberCount: 4, unreadCount: 0, online: false, lastMessage: 'Cập nhật giao diện', lastMessageAt: now, createdAt: now },
 ]
 const messages = [
   { id: 201, conversationId: 101, senderId: 2, sender: 'linhanh', senderDisplayName: 'Linh Anh', text: 'Xin chào bạn!', createdAt: now, attachments: [], readByUserIds: [] },
@@ -55,7 +55,7 @@ try {
   }
   assert.ok(ready, 'Vite did not start')
   browser = await chromium.launch({ headless: true })
-  const widths = process.argv.includes('--nav-only') ? [320, 375, 390, 430] : [320, 375, 390, 430, 768, 1440]
+  const widths = process.argv.includes('--nav-only') ? [320, 375, 390, 430, 600, 760] : [320, 375, 390, 430, 768, 1440]
   const selectedWidth = process.argv.find(arg => arg.startsWith('--width='))
   for (const width of (selectedWidth ? widths.filter(value => value === Number(selectedWidth.slice(8))) : widths)) {
     const phone = width <= 760
@@ -129,69 +129,74 @@ try {
       assert.equal(await rail.isVisible(), false, width + ': desktop rail must be hidden')
       assert.equal(await bottom.isVisible(), true, width + ': bottom tabs must remain visible')
       assert.equal(await bottom.locator('button').count(), 5, width + ': five primary navigation tabs')
-      assert.equal(await bottom.locator('.nav-label:visible').count(), 5, width + ': five visible labels')
+      assert.equal(await bottom.locator('.nav-label:visible').count(), 0, width + ': icon-only glass dock')
+      assert.equal(await bottom.locator('button[aria-label]').count(), 5, width + ': every icon has an accessible name')
       if (process.argv.includes('--nav-only')) {
         await bottom.locator('.nav-liquid-pill.is-ready').waitFor()
         const inspect = async () => bottom.evaluate(nav => {
+          const dock = nav.getBoundingClientRect()
           const items = [...nav.querySelectorAll(':scope > button')].map(button => {
             const box = button.getBoundingClientRect()
             const icon = button.querySelector('.nav-icon').getBoundingClientRect()
-            const label = button.querySelector('.nav-label')
-            const text = label.getBoundingClientRect()
             return { left: box.left, right: box.right, width: box.width, height: box.height,
               center: (box.left + box.right) / 2,
               iconCenter: (icon.left + icon.right) / 2,
-              labelCenter: (text.left + text.right) / 2,
-              labelY: text.top, clipped: label.scrollWidth > label.clientWidth + 1 }
+              iconY: (icon.top + icon.bottom) / 2 }
           })
           const activeTab = nav.querySelector('button.active').getBoundingClientRect()
           const icon = nav.querySelector('button.active .nav-icon').getBoundingClientRect()
-          const label = nav.querySelector('button.active .nav-label').getBoundingClientRect()
           const pill = nav.querySelector('.nav-liquid-pill').getBoundingClientRect()
           return { items, iconCenter: (icon.left + icon.right) / 2,
             pillCenter: (pill.left + pill.right) / 2, pillWidth: pill.width,
             tabWidth: activeTab.width, pillTop: pill.top, pillBottom: pill.bottom,
-            iconTop: icon.top, labelBottom: label.bottom }
+            iconTop: icon.top, iconBottom: icon.bottom,
+            dock: { left: dock.left, right: dock.right, height: dock.height, bottom: dock.bottom },
+            position: getComputedStyle(nav).position,
+            viewportWidth: innerWidth, viewportHeight: innerHeight,
+            documentWidth: document.documentElement.scrollWidth }
         })
         for (const index of [0, 1, 2, 3, 4, 0]) {
           await bottom.locator('button').nth(index).click()
           await page.waitForFunction(selected =>
             document.querySelectorAll('.bottom-navigation > button')[selected]?.getAttribute('aria-current') === 'page',
             index, { timeout: 5000 })
-          await page.waitForTimeout(580)
+          await page.waitForTimeout(350)
           const layout = await inspect()
           const widths = layout.items.map(item => item.width)
+          assert.ok(layout.position === 'fixed' && Math.abs(layout.dock.left - 24) <= 1 &&
+            Math.abs(layout.viewportWidth - layout.dock.right - 24) <= 1 &&
+            Math.abs(layout.dock.height - 56) <= 1 &&
+            Math.abs(layout.viewportHeight - layout.dock.bottom - 16) <= 1 &&
+            layout.documentWidth <= layout.viewportWidth + 1,
+            width + 'px: floating dock must fit viewport with symmetric safe-area gutters: ' + JSON.stringify(layout))
           assert.ok(Math.max(...widths) - Math.min(...widths) < 1,
             width + 'px: tab cells must be the same width: ' + JSON.stringify(layout))
           assert.ok(layout.items.every((item, i) =>
-            item.height >= 44 && !item.clipped &&
+            item.width >= 44 && item.height >= 44 &&
+            item.left >= layout.dock.left && item.right <= layout.dock.right &&
             Math.abs(item.center - item.iconCenter) <= 1 &&
-            Math.abs(item.labelCenter - item.iconCenter) <= 1 &&
-            Math.abs(item.labelY - layout.items[0].labelY) <= 1 &&
-            (i === 0 || Math.abs(item.left - layout.items[i - 1].right) <= 1)),
-            width + 'px: tab icon/label alignment is not consistent: ' + JSON.stringify(layout))
+            Math.abs(item.iconY - layout.items[0].iconY) <= 1 &&
+            (i === 0 || Math.abs(item.left - layout.items[i - 1].right - 4) <= 1)),
+            width + 'px: five accessible icons must stay centered and evenly spaced: ' + JSON.stringify(layout))
           assert.ok(Math.abs(layout.iconCenter - layout.pillCenter) <= 2 &&
             Math.abs(layout.pillWidth - (layout.tabWidth - 4)) <= 1 &&
-            layout.pillTop <= layout.iconTop && layout.pillBottom >= layout.labelBottom,
-            width + 'px: selected bubble must wrap the whole tab (icon and label): ' + JSON.stringify(layout))
+            layout.pillTop <= layout.iconTop && layout.pillBottom >= layout.iconBottom,
+            width + 'px: selected bubble must hug its tab: ' + JSON.stringify(layout))
         }
         if (width === 390) {
           const indicator = bottom.locator('.nav-liquid-pill')
           const startingPill = await indicator.boundingBox()
           const destinationIcon = await bottom.locator('button').nth(4).locator('.nav-icon').boundingBox()
           await bottom.locator('button').nth(4).click()
-          await page.waitForTimeout(135)
+          await page.waitForTimeout(75)
           const slidingPill = await indicator.boundingBox()
-          const elasticScale = await indicator.evaluate(el => getComputedStyle(el).scale)
           assert.ok(startingPill && destinationIcon && slidingPill &&
-            slidingPill.x > startingPill.x + 3 && slidingPill.x < destinationIcon.x - 3,
+            slidingPill.x > startingPill.x + 3 && slidingPill.x < destinationIcon.x + destinationIcon.width / 2 - startingPill.width / 2 - 3,
             'The bubble should glide between the old and new tabs, not jump immediately')
-          assert.ok(Number.parseFloat(elasticScale) > 1.03,
-            'The whole bubble should stretch elastically during the slide: ' + elasticScale)
           await page.waitForTimeout(500)
           const settledScale = await indicator.evaluate(el => getComputedStyle(el).scale)
           assert.ok(settledScale === '1' || settledScale === 'none',
-            'The bubble should return to its natural size after the spring: ' + settledScale)
+            'The gentle glide must not stretch the bubble: ' + settledScale)
           await bottom.locator('button').first().click()
           await page.waitForTimeout(580)
           await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -204,11 +209,11 @@ try {
         }
         await page.screenshot({ path: 'output/playwright/layout/mobile-bottom-nav-' + width + '.png' })
         assert.deepEqual(errors, [], width + 'px: unexpected browser errors')
-        console.log('PASS: 5 evenly spaced mobile tabs, labels, indicator and navigation at ' + width + 'px')
+        console.log('PASS: 5 evenly spaced icon-only glass tabs, viewport bounds, indicator and navigation at ' + width + 'px')
         // Selecting a group keeps activeConversation set while the joined
         // channel picker is shown. The bottom tabs must still be available
         // both before and after tapping the same avatar to retract it.
-        const groupAvatar = list.getByRole('button', { name: /Mở nhóm SocCo Design Team/ })
+        const groupAvatar = list.getByRole('button', { name: /Mở nhóm Sovo Design Team/ })
         await groupAvatar.click()
         await page.locator('.social-chat-layout.mobile-rail-picker-view').waitFor({ state: 'visible' })
         await page.waitForTimeout(600)
@@ -290,13 +295,10 @@ try {
         const items = [...nav.querySelectorAll(':scope > button')].map(button => {
           const box = button.getBoundingClientRect()
           const icon = button.querySelector('.nav-icon').getBoundingClientRect()
-          const label = button.querySelector('.nav-label')
-          const text = label.getBoundingClientRect()
           return {
             x: box.left, right: box.right, width: box.width, height: box.height,
             iconCenter: (icon.left + icon.right) / 2,
-            textCenter: (text.left + text.right) / 2,
-            textY: text.top, clipped: label.scrollWidth > label.clientWidth + 1,
+            iconY: (icon.top + icon.bottom) / 2,
           }
         })
         const activeIcon = nav.querySelector('button.active .nav-icon').getBoundingClientRect()
@@ -309,11 +311,10 @@ try {
         width + 'px: five tabs must share the width equally: ' + JSON.stringify(navLayout))
       assert.ok(navLayout.items.every((item, i) =>
         Math.abs(item.iconCenter - (item.x + item.right) / 2) <= 1 &&
-        Math.abs(item.textCenter - item.iconCenter) <= 1 &&
-        Math.abs(item.textY - navLayout.items[0].textY) <= 1 &&
-        !item.clipped &&
-        (i === 0 || Math.abs(navLayout.items[i - 1].right - item.x) <= 1)),
-        width + 'px: icons and labels must stay centered, aligned and legible')
+        item.width >= 44 && item.height >= 44 &&
+        Math.abs(item.iconY - navLayout.items[0].iconY) <= 1 &&
+        (i === 0 || Math.abs(navLayout.items[i - 1].right - item.x + 4) <= 1)),
+        width + 'px: icon-only tabs must stay centered, aligned and touch-friendly')
       assert.ok(Math.abs(navLayout.highlightCenter - navLayout.activeIconCenter) <= 2 &&
         navLayout.highlightWidth < navLayout.items[0].width,
         width + 'px: the active indicator must hug its icon, not the full tab')
@@ -536,7 +537,7 @@ try {
         await toolbar.getByRole('button', { name: 'Chuyển tiếp tin nhắn' }).click()
         const picker = page.getByRole('dialog', { name: 'Chuyển tiếp tin nhắn' })
         await picker.waitFor({ state: 'visible' })
-        await picker.getByRole('button', { name: /SocCo Design Team/ }).click()
+        await picker.getByRole('button', { name: /Sovo Design Team/ }).click()
         await picker.waitFor({ state: 'hidden' })
         assert.equal(forwardedPayload?.text, 'Ừ', 'Forward should send the original message to another conversation')
         assert.equal(forwardedPayload?.forwarded, true, 'Forward request must persist forwarding metadata')
@@ -700,7 +701,7 @@ try {
       console.log('PASS: newsfeed reaction participant list on PWA phone')
     }
     assert.deepEqual(errors, [], width + ': unexpected browser JS errors')
-    console.log('PASS: adaptive SocCo layout at ' + width + 'px')
+    console.log('PASS: adaptive Sovo layout at ' + width + 'px')
     await context.close()
   }
 } finally {

@@ -1,10 +1,10 @@
-# SocCO frontend design system — v1
+# Sovo frontend design system — v1
 
 **Status:** Normative for new/modified UI. Adoption is incremental; this document does **not** authorize a bulk redesign of legacy screens.
 
 ## Authority and integration
 
-Read [FRONTEND_STANDARDS.md](FRONTEND_STANDARDS.md), [UI_SKILL_ORCHESTRATION.md](UI_SKILL_ORCHESTRATION.md), and [UI_FOUNDATION.md](UI_FOUNDATION.md). User-approved screens/Penpot and the existing SocCO palette take precedence over generic skill suggestions. Implement tokens in `frontend/src/styles/soco-theme.css` and map them for Tailwind v4 in `frontend/src/styles/tailwind.css`. Tailwind Preflight stays disabled. Reuse `shared/ui` and Lucide. Do not install a competing UI kit or global CSS reset.
+Read [FRONTEND_STANDARDS.md](FRONTEND_STANDARDS.md), [UI_SKILL_ORCHESTRATION.md](UI_SKILL_ORCHESTRATION.md), and [UI_FOUNDATION.md](UI_FOUNDATION.md). User-approved screens/Penpot and the existing Sovo palette take precedence over generic skill suggestions. Implement tokens in `frontend/src/styles/soco-theme.css` and map them for Tailwind v4 in `frontend/src/styles/tailwind.css`. Tailwind Preflight stays disabled. Reuse `shared/ui` and Lucide. Do not install a competing UI kit or global CSS reset.
 
 ## Font family and typesetting
 

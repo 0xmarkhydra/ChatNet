@@ -5,6 +5,8 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/widgets/app_icon.dart';
 
 const storyBackgrounds = <String, List<Color>>{
   'berry': [Color(0xFFB82C78), Color(0xFF702F9D)],
@@ -51,6 +53,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
   final textController = TextEditingController();
   bool editingText = false;
   bool busy = false;
+  bool picking = false;
+  bool allowPop = false;
+  bool confirmingDiscard = false;
   String background = 'berry';
   String error = '';
   PlatformFile? selectedMedia;
@@ -67,7 +72,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
   }
 
   Future<void> _chooseMedia() async {
-    if (busy) return;
+    if (busy || picking) return;
+    setState(() => picking = true);
     try {
       final file = await FilePicker.pickFile(type: FileType.media);
       if (!mounted || file == null) return;
@@ -90,8 +96,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       final path = file.path;
       final video = isVideo && path != null
           ? (kIsWeb
-              ? VideoPlayerController.networkUrl(Uri.parse(path))
-              : VideoPlayerController.file(File(path)))
+                ? VideoPlayerController.networkUrl(Uri.parse(path))
+                : VideoPlayerController.file(File(path)))
           : null;
       setState(() {
         selectedMedia = file;
@@ -105,12 +111,19 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       });
       await previous?.dispose();
     } catch (_) {
-      if (mounted) setState(() => error = 'Không thể đọc tệp. Hãy chọn lại ảnh hoặc video.');
+      if (mounted) {
+        setState(
+          () => error = 'Không thể đọc tệp. Hãy chọn lại ảnh hoặc video.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => picking = false);
     }
   }
 
   void _backToChoice() {
-    if (busy) return;
+    if (busy || picking) return;
+    FocusScope.of(context).unfocus();
     videoController?.dispose();
     setState(() {
       editingText = false;
@@ -130,23 +143,46 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     final Widget content;
     if (!isVideo) {
       content = !kIsWeb && file.path != null
-          ? Image.file(File(file.path!), fit: BoxFit.contain,
-              errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, color: Colors.white, size: 64))
+          ? Image.file(
+              File(file.path!),
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const Icon(
+                Icons.broken_image_outlined,
+                color: Colors.white,
+                size: 64,
+              ),
+            )
           : FutureBuilder<Uint8List>(
               future: previewImageBytes,
               builder: (context, snapshot) {
                 if (snapshot.hasData) {
-                  return Image.memory(snapshot.data!, fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Icon(Icons.broken_image_outlined, color: Colors.white));
+                  return Image.memory(
+                    snapshot.data!,
+                    fit: BoxFit.contain,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.broken_image_outlined,
+                      color: Colors.white,
+                    ),
+                  );
                 }
                 if (snapshot.hasError) {
-                  return const Center(child: Text('Không thể xem trước ảnh này.', style: TextStyle(color: Colors.white)));
+                  return const Center(
+                    child: Text(
+                      'Không thể xem trước ảnh này.',
+                      style: TextStyle(color: Colors.white),
+                    ),
+                  );
                 }
                 return const Center(child: CircularProgressIndicator());
               },
             );
     } else if (controller == null) {
-      content = const Center(child: Text('Không thể xem trước video trên thiết bị này.', style: TextStyle(color: Colors.white)));
+      content = const Center(
+        child: Text(
+          'Không thể xem trước video trên thiết bị này.',
+          style: TextStyle(color: Colors.white),
+        ),
+      );
     } else {
       content = FutureBuilder<void>(
         future: initializingVideo,
@@ -155,22 +191,35 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
             return const Center(child: CircularProgressIndicator());
           }
           if (snapshot.hasError || !controller.value.isInitialized) {
-            return const Center(child: Text('Không thể xem trước video này.', style: TextStyle(color: Colors.white)));
+            return const Center(
+              child: Text(
+                'Không thể xem trước video này.',
+                style: TextStyle(color: Colors.white),
+              ),
+            );
           }
           return Stack(
             alignment: Alignment.center,
             children: [
-              Center(child: AspectRatio(
-                aspectRatio: controller.value.aspectRatio,
-                child: VideoPlayer(controller),
-              )),
+              Center(
+                child: AspectRatio(
+                  aspectRatio: controller.value.aspectRatio,
+                  child: VideoPlayer(controller),
+                ),
+              ),
               IconButton.filledTonal(
                 tooltip: controller.value.isPlaying ? 'Tạm dừng' : 'Phát video',
                 onPressed: () {
-                  controller.value.isPlaying ? controller.pause() : controller.play();
+                  controller.value.isPlaying
+                      ? controller.pause()
+                      : controller.play();
                   setState(() {});
                 },
-                icon: Icon(controller.value.isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded),
+                icon: Icon(
+                  controller.value.isPlaying
+                      ? Icons.pause_rounded
+                      : Icons.play_arrow_rounded,
+                ),
               ),
             ],
           );
@@ -182,13 +231,13 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       borderRadius: BorderRadius.circular(16),
       child: ColoredBox(
         color: Colors.black87,
-        child: SizedBox(height: 230, width: double.infinity, child: content),
+        child: SizedBox.expand(child: content),
       ),
     );
   }
 
   Future<void> _submit({bool media = false}) async {
-    if (busy) return;
+    if (busy || picking) return;
     final text = textController.text.trim();
     if (!media && (text.isEmpty || text.runes.length > 200)) return;
     if (media && selectedMedia == null) return;
@@ -202,196 +251,355 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           : await widget.onCreateText(text, background);
       if (!mounted) return;
       if (ok) {
-        Navigator.of(context).pop();
+        setState(() => allowPop = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) Navigator.of(context).pop();
+        });
       } else {
         setState(() => error = 'Chưa đăng được Story. Bản nháp vẫn được giữ.');
       }
     } catch (_) {
       if (mounted) setState(() => error = 'Không thể đăng Story. Thử lại sau.');
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && !allowPop) setState(() => busy = false);
     }
+  }
+
+  bool get hasDraft =>
+      textController.text.trim().isNotEmpty || selectedMedia != null;
+
+  Future<void> _exit() async {
+    if (busy || picking || confirmingDiscard || allowPop) return;
+    if (editingText || selectedMedia != null) {
+      if (selectedMedia != null &&
+          !await _confirmDiscard('Bỏ ảnh hoặc video đã chọn?')) {
+        return;
+      }
+      if (!mounted) return;
+      _backToChoice();
+      return;
+    }
+    await _close();
+  }
+
+  Future<bool> _confirmDiscard(String title) async {
+    if (confirmingDiscard) return false;
+    confirmingDiscard = true;
+    try {
+      return await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: Text(title),
+              content: const Text('Nội dung chưa đăng sẽ bị mất.'),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Tiếp tục chỉnh sửa'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Bỏ bản nháp'),
+                ),
+              ],
+            ),
+          ) ==
+          true;
+    } finally {
+      confirmingDiscard = false;
+    }
+  }
+
+  Future<void> _close() async {
+    if (busy || picking || confirmingDiscard || allowPop) return;
+    if (hasDraft && !await _confirmDiscard('Bỏ bản nháp?')) return;
+    if (!mounted) return;
+    setState(() => allowPop = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) Navigator.of(context).pop();
+    });
+  }
+
+  Widget _header(bool editing) => Row(
+    children: [
+      IconButton(
+        key: const ValueKey('story-back-to-choice'),
+        tooltip: editing ? 'Quay lại chọn loại tin' : 'Đóng',
+        onPressed: busy || picking ? null : _exit,
+        icon: AppIcon(
+          editing ? LucideIcons.arrowLeft : LucideIcons.x,
+          size: 24,
+        ),
+      ),
+      Expanded(
+        child: Text(
+          editingText
+              ? 'Tin văn bản'
+              : selectedMedia != null
+              ? 'Xem trước'
+              : 'Tạo tin',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            fontSize: SocoTokens.section,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      if (editing)
+        IconButton(
+          tooltip: 'Đóng',
+          onPressed: busy || picking ? null : _close,
+          icon: const AppIcon(LucideIcons.x, size: 24),
+        )
+      else
+        const SizedBox(width: 48),
+    ],
+  );
+
+  Widget _choices() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          Expanded(
+            child: _storyChoice(
+              key: const ValueKey('story-media-choice'),
+              title: 'Ảnh / video',
+              icon: LucideIcons.images,
+              colors: storyBackgrounds['indigo']!,
+              onTap: busy || picking ? null : _chooseMedia,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _storyChoice(
+              key: const ValueKey('story-text-choice'),
+              title: 'Văn bản',
+              icon: LucideIcons.type,
+              colors: storyBackgrounds['berry']!,
+              onTap: busy || picking
+                  ? null
+                  : () => setState(() {
+                      editingText = true;
+                      error = '';
+                    }),
+            ),
+          ),
+        ],
+      ),
+      const SizedBox(height: 24),
+      Text(
+        'Ảnh và video',
+        style: Theme.of(
+          context,
+        ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      ),
+      const SizedBox(height: 8),
+      ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: const AppIcon(LucideIcons.folderOpen, size: 24),
+        title: const Text('Chọn từ thiết bị'),
+        subtitle: const Text('Chọn một ảnh hoặc video để tạo tin'),
+        trailing: const AppIcon(LucideIcons.chevronRight),
+        onTap: busy || picking ? null : _chooseMedia,
+      ),
+      if (picking) const Center(child: CircularProgressIndicator()),
+    ],
+  );
+
+  Widget _textCanvas() => Container(
+    key: const ValueKey('story-text-preview'),
+    decoration: BoxDecoration(
+      gradient: LinearGradient(colors: storyBackgrounds[background]!),
+      borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+    ),
+    alignment: Alignment.center,
+    padding: const EdgeInsets.all(24),
+    child: TextField(
+      key: const ValueKey('story-text-input'),
+      controller: textController,
+      enabled: !busy,
+      maxLines: null,
+      textAlign: TextAlign.center,
+      style: const TextStyle(
+        color: Colors.white,
+        fontSize: SocoTokens.display,
+        fontWeight: FontWeight.w700,
+      ),
+      cursorColor: Colors.white,
+      onChanged: (_) => setState(() {}),
+      decoration: const InputDecoration(
+        hintText: 'Chạm để nhập văn bản',
+        hintStyle: TextStyle(color: Colors.white70),
+        filled: false,
+        border: InputBorder.none,
+        enabledBorder: InputBorder.none,
+        focusedBorder: InputBorder.none,
+        disabledBorder: InputBorder.none,
+      ),
+    ),
+  );
+
+  Widget _palette() => Row(
+    mainAxisAlignment: MainAxisAlignment.center,
+    children: [
+      for (final entry in storyBackgrounds.entries)
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Semantics(
+            selected: background == entry.key,
+            button: true,
+            label: storyBackgroundNames[entry.key]!,
+            child: InkWell(
+              key: ValueKey('story-color-${entry.key}'),
+              onTap: busy ? null : () => setState(() => background = entry.key),
+              borderRadius: BorderRadius.circular(24),
+              child: SizedBox.square(
+                dimension: 44,
+                child: Center(
+                  child: AnimatedContainer(
+                    duration: SocoTokens.motionFast,
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: entry.value),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: background == entry.key
+                            ? Theme.of(context).colorScheme.onSurface
+                            : Colors.transparent,
+                        width: 2,
+                      ),
+                    ),
+                    child: background == entry.key
+                        ? const AppIcon(
+                            LucideIcons.check,
+                            color: Colors.white,
+                            size: 18,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+    ],
+  );
+
+  Widget _editor() {
+    final length = textController.text.trim().runes.length;
+    final media = !editingText;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: media ? _mediaPreview(selectedMedia!) : _textCanvas()),
+        const SizedBox(height: 8),
+        if (!media) ...[
+          _palette(),
+          Text(
+            '$length / 200 ký tự',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: SocoTokens.caption,
+              color: length > 200
+                  ? Theme.of(context).colorScheme.error
+                  : Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ] else ...[
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  selectedMedia!.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              TextButton(
+                onPressed: busy || picking ? null : _chooseMedia,
+                child: const Text('Chọn lại'),
+              ),
+            ],
+          ),
+          Text(
+            '${((selectedSize ?? 0) / (1024 * 1024)).toStringAsFixed(1)} MB',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ],
+        const SizedBox(height: 8),
+        if (error.isNotEmpty)
+          Text(
+            error,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'Tin hiển thị trong 24 giờ',
+                style: TextStyle(fontSize: SocoTokens.caption),
+              ),
+            ),
+            FilledButton.icon(
+              key: ValueKey(
+                media ? 'story-media-publish' : 'story-text-publish',
+              ),
+              onPressed:
+                  busy || picking || (!media && (length == 0 || length > 200))
+                  ? null
+                  : () => _submit(media: media),
+              icon: busy
+                  ? const SizedBox.square(
+                      dimension: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const AppIcon(LucideIcons.sendHorizontal),
+              label: Text(busy ? 'Đang đăng...' : 'Chia sẻ tin'),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final text = textController.text.trim();
-    final length = text.runes.length;
-    final validText = length > 0 && length <= 200;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          16,
-          0,
-          16,
-          MediaQuery.viewInsetsOf(context).bottom + 16,
-        ),
-        child: SingleChildScrollView(
+    final editing = editingText || selectedMedia != null;
+    return PopScope(
+      canPop: allowPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _exit();
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: true,
+        body: SafeArea(
           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Row(
-                children: [
-                  if (editingText || selectedMedia != null)
-                    IconButton(
-                      key: const ValueKey('story-back-to-choice'),
-                      tooltip: 'Quay lại chọn loại tin',
-                      onPressed: busy
-                          ? null
-                          : _backToChoice,
-                      icon: const Icon(Icons.arrow_back_rounded),
-                    ),
-                  Expanded(
-                    child: Text(
-                      editingText ? 'Story dạng văn bản' : 'Tạo Story',
-                      style: const TextStyle(
-                        fontSize: 19,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
+              _header(editing),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: SocoTokens.space3,
                   ),
-                  IconButton(
-                    tooltip: 'Đóng',
-                    onPressed: busy ? null : () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (selectedMedia != null && !editingText) ...[
-                _mediaPreview(selectedMedia!),
-                const SizedBox(height: 10),
-                Text(selectedMedia!.name, maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w700)),
-                Text('${((selectedSize ?? 0) / (1024 * 1024)).toStringAsFixed(1)} MB · Story hiển thị trong 24 giờ.'),
-                const SizedBox(height: 12),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: busy ? null : _chooseMedia,
-                    icon: const Icon(Icons.image_outlined),
-                    label: const Text('Chọn tệp khác'),
-                  ),
-                ),
-                FilledButton.icon(
-                  key: const ValueKey('story-media-publish'),
-                  onPressed: busy ? null : () => _submit(media: true),
-                  icon: const Icon(Icons.send_rounded),
-                  label: Text(busy ? 'Đang đăng...' : 'Đăng Story'),
-                ),
-              ] else if (!editingText) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: _storyChoice(
-                        key: const ValueKey('story-media-choice'),
-                        title: 'Tạo tin có ảnh hoặc video',
-                        icon: Icons.photo_library_outlined,
-                        colors: storyBackgrounds['indigo']!,
-                        onTap: busy ? null : _chooseMedia,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _storyChoice(
-                        key: const ValueKey('story-text-choice'),
-                        title: 'Tạo tin dạng văn bản',
-                        icon: Icons.text_fields_rounded,
-                        colors: storyBackgrounds['berry']!,
-                        onTap: busy
-                            ? null
-                            : () => setState(() => editingText = true),
-                      ),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                const Text(
-                  'Nội dung tin',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                TextField(
-                  key: const ValueKey('story-text-input'),
-                  controller: textController,
-                  maxLines: 3,
-                  minLines: 2,
-                  autofocus: true,
-                  onChanged: (_) => setState(() {}),
-                  decoration: const InputDecoration(
-                    hintText: 'Bạn muốn chia sẻ điều gì?',
-                  ),
-                ),
-                Text(
-                  '$length / 200 ký tự',
-                  style: TextStyle(
-                    color: length > 200 ? Colors.red : Colors.grey,
-                  ),
-                  textAlign: TextAlign.end,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final entry in storyBackgrounds.entries)
-                      Tooltip(
-                        message: storyBackgroundNames[entry.key]!,
-                        child: ChoiceChip(
-                          key: ValueKey('story-color-${entry.key}'),
-                          label: Text(storyBackgroundNames[entry.key]!),
-                          selected: background == entry.key,
-                          onSelected: busy
-                              ? null
-                              : (_) => setState(() => background = entry.key),
+                  child: editing
+                      ? _editor()
+                      : ListView(
+                          children: [
+                            _choices(),
+                            if (error.isNotEmpty)
+                              Text(
+                                error,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                          ],
                         ),
-                      ),
-                  ],
                 ),
-                const SizedBox(height: 12),
-                Container(
-                  key: const ValueKey('story-text-preview'),
-                  height: 185,
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: storyBackgrounds[background]!,
-                    ),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    text.isEmpty ? 'Nội dung tin sẽ hiện ở đây' : text,
-                    textAlign: TextAlign.center,
-                    maxLines: 7,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 18,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                const Text('Tin sẽ hiển thị trong 24 giờ.'),
-                const SizedBox(height: 12),
-                FilledButton.icon(
-                  key: const ValueKey('story-text-publish'),
-                  onPressed: busy || !validText ? null : _submit,
-                  icon: const Icon(Icons.send_rounded),
-                  label: Text(busy ? 'Đang đăng...' : 'Đăng Story'),
-                ),
-              ],
-              if (busy)
-                const Padding(
-                  padding: EdgeInsets.only(top: 10),
-                  child: Center(child: CircularProgressIndicator()),
-                ),
-              if (error.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text(error, style: const TextStyle(color: Colors.red)),
-                ),
+              ),
             ],
           ),
         ),
@@ -405,37 +613,34 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     required IconData icon,
     required List<Color> colors,
     required VoidCallback? onTap,
-  }) => InkWell(
-    key: key,
-    onTap: onTap,
-    borderRadius: BorderRadius.circular(14),
-    child: Container(
-      height: 150,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: colors),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          CircleAvatar(
-            backgroundColor: Colors.white,
-            child: Icon(icon, color: Colors.black87),
-          ),
-          const SizedBox(height: 12),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Text(
+  }) => Material(
+    color: Colors.transparent,
+    borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      key: key,
+      onTap: onTap,
+      child: Ink(
+        height: 142,
+        decoration: BoxDecoration(gradient: LinearGradient(colors: colors)),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircleAvatar(
+              backgroundColor: Colors.white,
+              child: AppIcon(icon, color: Colors.black87, size: 24),
+            ),
+            const SizedBox(height: 12),
+            Text(
               title,
-              textAlign: TextAlign.center,
               style: const TextStyle(
                 color: Colors.white,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w600,
+                fontSize: SocoTokens.body,
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     ),
   );

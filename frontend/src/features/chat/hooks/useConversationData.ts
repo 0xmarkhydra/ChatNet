@@ -1,6 +1,8 @@
 import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react'
+import { sourceCopyBundle } from '../../../shared/i18n/locale'
 import type { AppDataContext } from '../../../shared/types/api'
-import { listConversations, listGroupConversations, listMembershipIds } from '../api/conversations'
+import { listConversations, listGroupConversations, listMembershipIds, updateConversationReadState } from '../api/conversations'
+import { hasConversationMembership } from "../lib/conversationMembershipLifecycle"
 import { loadVerifiedMembershipSnapshot } from '../lib/membershipSnapshot'
 import { appendConversationPage, loadVerifiedConversationPage } from '../lib/conversationPages'
 import { mergeOlderGroups, scanOlderGroupPages } from '../lib/olderGroupPages'
@@ -67,8 +69,7 @@ export function useConversationData({
           setConversations(current => {
             if (!isCurrent()) return current
             return mergeOlderGroups(current, groups, item =>
-              !revokedConversationIds.current.has(item.id) &&
-              (!membershipSnapshot.current || membershipSnapshot.current.has(item.id)))
+              hasConversationMembership(item.id, revokedConversationIds.current, membershipSnapshot.current))
           })
         },
       })
@@ -129,17 +130,34 @@ export function useConversationData({
       setStatus('Đang kết nối lại...')
       return
     }
-    const data = page.filter(item => !revokedConversationIds.current.has(item.id) &&
-      (!membershipSnapshot.current || membershipSnapshot.current.has(item.id)))
     setConversationListError('')
     setConversations(current => {
       if (!isCurrent()) return current
+      const allowed = (item: Conversation) => hasConversationMembership(item.id, revokedConversationIds.current, membershipSnapshot.current)
+      const data = page.filter(allowed)
       const freshIds = new Set(data.map(item => item.id))
-      return [...data, ...current.filter(item => !freshIds.has(item.id))]
+      return [...data, ...current.filter(item => allowed(item) && !freshIds.has(item.id))]
     })
     conversationOffset.current = Math.max(conversationOffset.current, page.length)
     if (conversationOffset.current === page.length) setHasMoreConversations(page.length === CHAT_LIST_PAGE_SIZE)
     void loadEarlierGroups(sessionId)
+  }
+
+  async function setConversationUnread(conversation: Conversation, unread: boolean) {
+    const sessionId = session?.sessionId
+    if (!sessionId || sessionRef.current?.sessionId !== sessionId) return
+    const isCurrent = () => sessionRef.current?.sessionId === sessionId &&
+      !revokedConversationIds.current.has(conversation.id)
+    try {
+      const response = await updateConversationReadState(apiFetch, conversation.id, unread)
+      if (!isCurrent()) return
+      if (!response.ok) throw new Error(sourceCopyBundle['copy.notifications.system.readFailed'])
+      setConversations(current => current.map(item =>
+        item.id === conversation.id ? { ...item, manualUnread: unread, unreadCount: unread ? item.unreadCount : 0 } : item))
+      void refreshConversations()
+    } catch (error) {
+      if (isCurrent()) setNotice(error instanceof Error ? error.message : sourceCopyBundle['copy.notifications.system.readFailed'], 'error')
+    }
   }
 
   function removeClearedConversation(id: number) {
@@ -181,8 +199,7 @@ export function useConversationData({
       setConversations(current => {
         if (!isCurrent()) return current
         return appendConversationPage(current, data, item =>
-          !revokedConversationIds.current.has(item.id) &&
-          (!membershipSnapshot.current || membershipSnapshot.current.has(item.id)))
+          hasConversationMembership(item.id, revokedConversationIds.current, membershipSnapshot.current))
       })
     } finally {
       // An earlier session's request must never release a newer page request.
@@ -212,6 +229,7 @@ export function useConversationData({
     reconcileConversationMemberships,
     refreshConversations,
     removeClearedConversation,
+    setConversationUnread,
     loadMoreConversations,
   }
 }

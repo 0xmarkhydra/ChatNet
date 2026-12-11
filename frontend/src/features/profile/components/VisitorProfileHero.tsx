@@ -1,3 +1,4 @@
+import '../styles/profile-page.css'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, MessageCircle, UserPlus, UserMinus, UserCheck } from 'lucide-react'
@@ -52,19 +53,19 @@ export default function VisitorProfileHero({
   }, [friendMenuOpen])
 
   const displayName = userLabel(profile.displayName, profile.username)
-  const buttonClass = 'flex min-h-control-touch w-full min-w-0 items-center justify-center gap-ui-1 rounded-ui-md border-0 px-ui-2 text-[14px] font-bold whitespace-normal disabled:opacity-50'
+  const buttonClass = 'flex min-h-control-touch w-full min-w-0 items-center justify-center gap-ui-1 rounded-ui-md border-0 px-ui-2 text-ui-body font-bold whitespace-normal disabled:opacity-50'
   const primary = mobile ? buttonClass + ' bg-primary text-white' : 'profile-page-primary'
   const secondary = mobile ? buttonClass + ' bg-secondary text-foreground' : 'profile-page-secondary'
-  return <ProfileHero centered={mobile} bio={mobile ? profile.bio : undefined} fallbackCoverTone={mobile ? avatarTone(displayName) : undefined}
+  return <ProfileHero centered={mobile} desktopMasthead={!mobile} bio={profile.bio} fallbackCoverTone={mobile ? avatarTone(displayName) : undefined}
     note={mobile ? <ProfileNote username={profile.username} request={request} refreshKey={relation} /> : undefined} displayName={displayName} username={profile.username} city={profile.city}
     workplace={profile.workplace} school={profile.school} friendCount={profile.friendCount}
     coverUrl={profile.coverSet ? profileAssetUrl(profile.username, 'cover', profile.updatedAt) : undefined}
     avatar={<>
-      <UserAvatar username={profile.username} name={displayName} className={mobile ? "avatar profile-hero-avatar size-full! rounded-full! text-5xl font-bold [&>.presence-dot]:right-auto! [&>.presence-dot]:left-2!" : "profile-page-avatar profile-hero-avatar"} online={online} />
+      <UserAvatar username={profile.username} name={displayName} className={mobile ? "avatar profile-hero-avatar profile-visitor-mobile-avatar text-5xl font-bold [--story-ring-width:5px] [--story-ring-offset:9px]" : "profile-page-avatar profile-hero-avatar [--story-ring-width:6px] [--story-ring-offset:11px]"} online={online} />
       {online && <span className="sr-only">{trUi("profile.active")}</span>}
       {!mobile && <ProfileNote username={profile.username} request={request} refreshKey={relation} />}
     </>}
-    identityNotice={!profile.allowFriendRequests && relation === 'none' && <small className="profile-page-hint">Tài khoản này đang tắt nhận lời mời kết bạn.</small>}
+    identityNotice={!profile.allowFriendRequests && relation === 'none' && <small className="profile-page-hint">{trUi('profile.friendRequestsDisabled')}</small>}
     actions={<>
           {relation === 'accepted' ? (
             <div className="visitor-friend-menu" ref={friendMenuRef}

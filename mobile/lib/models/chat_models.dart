@@ -192,6 +192,7 @@ class ChatMessage {
     this.channelId,
     this.senderDisplayName,
     this.replyToMessageId,
+    this.replyToStoryId,
     this.replyToSender,
     this.replyToDisplayName,
     this.replyToText,
@@ -215,6 +216,7 @@ class ChatMessage {
   final int? channelId;
   final String? senderDisplayName;
   final int? replyToMessageId;
+  final int? replyToStoryId;
   final String? replyToSender;
   final String? replyToDisplayName;
   final String? replyToText;
@@ -240,6 +242,7 @@ class ChatMessage {
     channelId: optionalField<int>(json, 'channelId'),
     senderDisplayName: optionalField<String>(json, 'senderDisplayName'),
     replyToMessageId: optionalField<int>(json, 'replyToMessageId'),
+    replyToStoryId: optionalField<int>(json, 'replyToStoryId'),
     replyToSender: optionalField<String>(json, 'replyToSender'),
     replyToDisplayName: optionalField<String>(json, 'replyToDisplayName'),
     replyToText: optionalField<String>(json, 'replyToText'),
@@ -264,6 +267,7 @@ class ChatMessage {
     Object? channelId = absent,
     Object? senderDisplayName = absent,
     Object? replyToMessageId = absent,
+    Object? replyToStoryId = absent,
     Object? replyToSender = absent,
     Object? replyToDisplayName = absent,
     Object? replyToText = absent,
@@ -292,6 +296,9 @@ class ChatMessage {
     replyToMessageId: identical(replyToMessageId, absent)
         ? this.replyToMessageId
         : replyToMessageId as int?,
+    replyToStoryId: identical(replyToStoryId, absent)
+        ? this.replyToStoryId
+        : replyToStoryId as int?,
     replyToSender: identical(replyToSender, absent)
         ? this.replyToSender
         : replyToSender as String?,
@@ -334,6 +341,7 @@ class ChatMessage {
     if (channelId != null) 'channelId': channelId,
     if (senderDisplayName != null) 'senderDisplayName': senderDisplayName,
     if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+    if (replyToStoryId != null) 'replyToStoryId': replyToStoryId,
     if (replyToSender != null) 'replyToSender': replyToSender,
     if (replyToDisplayName != null) 'replyToDisplayName': replyToDisplayName,
     if (replyToText != null) 'replyToText': replyToText,

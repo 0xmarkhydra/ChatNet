@@ -1,7 +1,7 @@
 export default {
   "search.recent": "最近搜索",
   "search.resultType": "结果类型",
-  "search.searchSocco": "在 SocCo 搜索",
+  "search.searchSocco": "在 Sovo 搜索",
   "search.openSearch": "打开搜索",
   "search.allPlaceholder": "搜索用户、帖子、社区、商品…",
   "search.saved": "搜索已保存",

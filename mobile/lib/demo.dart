@@ -52,7 +52,7 @@ class DemoApi extends Api {
     {
       'id': 1,
       'type': 'group',
-      'name': 'SocCO Design Team',
+      'name': 'Sovo Design Team',
       'memberCount': 4,
       'unreadCount': 0,
       'online': true,
@@ -196,7 +196,7 @@ class DemoApi extends Api {
       'id': 1,
       'author': 'Linh Nguyễn',
       'content':
-          'Một góc làm việc, một ý tưởng mới.\nHẹn cả nhóm ở buổi demo SocCO sáng mai!',
+          'Một góc làm việc, một ý tưởng mới.\nHẹn cả nhóm ở buổi demo Sovo sáng mai!',
       'likes': 24,
       'liked': false,
       'comments': [
@@ -437,13 +437,24 @@ class DemoApi extends Api {
         final offset = int.tryParse(uri.queryParameters['offset'] ?? '0') ?? 0;
         final limit =
             int.tryParse(uri.queryParameters['limit'] ?? '') ?? matching.length;
-        return matching.skip(offset).take(limit).map((room) => {
-          ...room,
-          if (room['type'] == 'group')
-            'hasTopics': (channels[room['id']] ?? const <Json>[]).any((item) => item['id'] != 0),
-          if (room['type'] == 'group')
-            'topicNames': (channels[room['id']] ?? const <Json>[]).where((item) => item['id'] != 0).map((item) => item['name'].toString()).toList(),
-        }).toList();
+        return matching
+            .skip(offset)
+            .take(limit)
+            .map(
+              (room) => {
+                ...room,
+                if (room['type'] == 'group')
+                  'hasTopics': (channels[room['id']] ?? const <Json>[]).any(
+                    (item) => item['id'] != 0,
+                  ),
+                if (room['type'] == 'group')
+                  'topicNames': (channels[room['id']] ?? const <Json>[])
+                      .where((item) => item['id'] != 0)
+                      .map((item) => item['name'].toString())
+                      .toList(),
+              },
+            )
+            .toList();
       }
       if (parts[2] == 'groups' || parts[2] == 'direct') {
         final group = parts[2] == 'groups';
@@ -560,14 +571,17 @@ class DemoApi extends Api {
         }
       }
       if (parts[3] == 'channels') {
-        final list = channels.putIfAbsent(id, () => [
-          {
-            'id': 0,
-            'name': 'Thảo luận chung',
-            'description': 'Kênh chính của nhóm',
-            'unreadCount': 0,
-          },
-        ]);
+        final list = channels.putIfAbsent(
+          id,
+          () => [
+            {
+              'id': 0,
+              'name': 'Thảo luận chung',
+              'description': 'Kênh chính của nhóm',
+              'unreadCount': 0,
+            },
+          ],
+        );
         if (method == 'POST' && parts.length == 4) {
           final created = <String, dynamic>{
             'id': ++serial,
@@ -598,10 +612,14 @@ class DemoApi extends Api {
         return list.map((channel) {
           if (channel.containsKey('lastMessage')) return {...channel};
           final channelId = (channel['id'] as num?)?.toInt() ?? 0;
-          final history = (messages[id] ?? <Json>[])
-              .where((m) => ((m['channelId'] as num?)?.toInt() ?? 0) == channelId)
-              .toList()
-            ..sort((a, b) => (b['id'] as num).compareTo(a['id'] as num));
+          final history =
+              (messages[id] ?? <Json>[])
+                  .where(
+                    (m) =>
+                        ((m['channelId'] as num?)?.toInt() ?? 0) == channelId,
+                  )
+                  .toList()
+                ..sort((a, b) => (b['id'] as num).compareTo(a['id'] as num));
           final latest = history.firstOrNull;
           if (latest == null) return {...channel};
           return {
@@ -633,7 +651,11 @@ class DemoApi extends Api {
         final selected = channels[id]
             ?.where((item) => item['id'] == channel)
             .firstOrNull;
-        final count = (selected?['unreadCount'] as num?)?.toInt() ?? (channel == 0 && room['hasTopics'] != true ? (room['unreadCount'] as num?)?.toInt() ?? 0 : 0);
+        final count =
+            (selected?['unreadCount'] as num?)?.toInt() ??
+            (channel == 0 && room['hasTopics'] != true
+                ? (room['unreadCount'] as num?)?.toInt() ?? 0
+                : 0);
         if (selected != null) selected['unreadCount'] = 0;
         room['unreadCount'] =
             ((room['unreadCount'] as num?)?.toInt() ?? 0) - count;
@@ -822,7 +844,11 @@ class DemoApi extends Api {
             final topicId = (data['channelId'] as num?)?.toInt() ?? 0;
             final topicRows = channels[id] ?? const <Json>[];
             room['hasTopics'] = topicRows.any((channel) => channel['id'] != 0);
-            room['lastMessageTopic'] = topicRows.where((channel) => channel['id'] == topicId).firstOrNull?['name'] ?? 'Thảo luận chung';
+            room['lastMessageTopic'] =
+                topicRows
+                    .where((channel) => channel['id'] == topicId)
+                    .firstOrNull?['name'] ??
+                'Thảo luận chung';
           }
           room['lastMessageSender'] = user['displayName'];
           room['lastMessageSenderId'] = user['id'];
@@ -990,7 +1016,7 @@ class DemoApi extends Api {
           ...person,
           'avatarSet': false,
           'coverSet': false,
-          'bio': 'Kết nối với bạn bè trên SocCO',
+          'bio': 'Kết nối với bạn bè trên Sovo',
           'city': 'Việt Nam',
           'allowFriendRequests': true,
           'updatedAt': DateTime.now().toIso8601String(),
@@ -1039,11 +1065,25 @@ class DemoApi extends Api {
     }
     if (parts[1] == 'feed' && parts.length >= 3 && parts[2] == 'mentions') {
       if (parts.length == 3 && method == 'GET') return postMentions;
-      if (parts.length == 5 && parts[4] == 'read' && method == 'POST') {
+      if (parts.length == 4 && parts[3] == 'read-all' && method == 'POST') {
+        for (final mention in postMentions) {
+          mention['readAt'] ??= DateTime.now().toUtc().toIso8601String();
+        }
+        return null;
+      }
+      if (parts.length == 5 &&
+          ['read', 'unread', 'hide'].contains(parts[4]) &&
+          method == 'POST') {
         final mention = postMentions.firstWhere(
           (item) => '${item['id']}' == parts[3],
         );
-        mention['readAt'] = DateTime.now().toUtc().toIso8601String();
+        if (parts[4] == 'hide') {
+          postMentions.remove(mention);
+        } else {
+          mention['readAt'] = parts[4] == 'read'
+              ? DateTime.now().toUtc().toIso8601String()
+              : null;
+        }
         return {...mention};
       }
     }

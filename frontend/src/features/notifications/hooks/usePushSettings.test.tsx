@@ -145,7 +145,7 @@ describe('push notification async session isolation', () => {
       await act(async () => { await probe.actions.togglePush() })
       expect(probe.setters.setPushEnabled).toHaveBeenCalledWith(true)
       expect(probe.setters.setPushBusy.mock.calls.map(([busy]) => busy)).toEqual([true, false])
-      expect(probe.setters.setNotice).toHaveBeenCalledWith('Đã bật thông báo SocCO.')
+      expect(probe.setters.setNotice).toHaveBeenCalledWith('Đã bật thông báo Sovo.')
       expect(sync).toHaveBeenCalledOnce()
     } finally {
       await probe.close()

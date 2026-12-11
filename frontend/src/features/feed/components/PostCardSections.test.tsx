@@ -113,7 +113,7 @@ it('localizes post age, quote status and engagement for every app locale without
   } finally { act(() => root.unmount()); vi.restoreAllMocks(); vi.unstubAllGlobals() }
 })
 
-it('renders check-in, mood and tagged profiles in the author line in all five locales', () => {
+it('renders a separate check-in pill and keeps mood and tagged profiles in the author line in all five locales', () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   const container = document.createElement('div')
   const root = createRoot(container)
@@ -127,10 +127,14 @@ it('renders check-in, mood and tagged profiles in the author line in all five lo
       </UiLocaleContext.Provider>))
       const line = container.querySelector('[data-slot="post-author-line"]')!
       expect(line.textContent).toContain('Nguyễn An')
-      expect(line.textContent).toContain('Hà Nội Phố')
+      expect(line.textContent).not.toContain('Hà Nội Phố')
+      expect(line.querySelector('.feed-post-open-date')).not.toBeNull()
+      const location = container.querySelector<HTMLAnchorElement>('[data-source="checkin"]')!
+      expect(location.textContent).toContain('Hà Nội Phố')
+      expect(location.parentElement?.classList.contains('col-span-2')).toBe(true)
       expect(line.textContent).toContain('Bob Trần')
       expect(line.textContent).toContain(feeling)
-      expect(line.querySelector('a')?.href).toContain('21.03%2C105.85')
+      expect(location.href).toContain('21.03%2C105.85')
       expect(container.querySelectorAll('a[href*="maps/search"]')).toHaveLength(1)
       expect(line.textContent).not.toContain('Caption')
     }
@@ -166,7 +170,8 @@ it('uses a single heart toggle, separate repost and share actions, and no reacti
     const legacy = { ...post, liked: true, myReaction: '👍' }
     render(legacy)
     expect(buttons[0].getAttribute('aria-pressed')).toBe('true')
-    expect(buttons[0].className).toContain('text-red-500!')
+    expect(buttons[0].classList.contains('post-thread-like')).toBe(true)
+    expect(buttons[0].querySelector('.lucide-heart')?.getAttribute('fill')).toBe('currentColor')
     act(() => buttons[0].click())
     expect(like).toHaveBeenLastCalledWith(legacy, '👍')
   } finally { act(() => root.unmount()); vi.unstubAllGlobals() }

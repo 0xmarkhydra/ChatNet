@@ -95,6 +95,18 @@ var chatTimedMuteSQL string
 //go:embed migrations/024_comment_attachments.sql
 var commentAttachmentsSQL string
 
+//go:embed migrations/025_activity_notifications.sql
+var activityNotificationsSQL string
+
+//go:embed migrations/026_story_music.sql
+var storyMusicSQL string
+
+//go:embed migrations/027_feed_create_receipts.sql
+var feedCreateReceiptsSQL string
+
+//go:embed migrations/028_travel_passport.sql
+var travelPassportSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -195,6 +207,18 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, commentAttachmentsSQL); err != nil {
 		return fmt.Errorf("apply comment attachments migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, activityNotificationsSQL); err != nil {
+		return fmt.Errorf("apply activity notifications migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, storyMusicSQL); err != nil {
+		return fmt.Errorf("apply story music migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, feedCreateReceiptsSQL); err != nil {
+		return fmt.Errorf("apply Feed create idempotency migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelPassportSQL); err != nil {
+		return fmt.Errorf("apply travel passport migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

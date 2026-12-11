@@ -339,3 +339,16 @@
     width: 100% !important;
   }
 }
+
+/* The header trigger belongs to the app bar, not the rail's 36px dock. */
+.chatnet-appbar button.chat-rail-header-trigger {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--soco-blue);
+}

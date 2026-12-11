@@ -68,7 +68,7 @@ export default function UserAvatar({
     <div
       className={cn('smart-avatar relative isolate grid shrink-0 place-items-center rounded-[var(--avatar-radius,50%)] bg-(image:--soco-avatar-gradient) text-primary-foreground',
         size ? avatarSizes[size] : !className && 'avatar',
-        `avatar-tone-${avatarTone(name)}`, group && 'group', online && 'is-online', className)}
+        `avatar-tone-${avatarTone(name)}`, (size === 'xs' || size === 'sm') && '[--story-ring-width:2px] [--story-ring-offset:4px]', group && 'group', online && 'is-online', className)}
       data-story-status={ring}
       role="img"
       aria-label={name}
@@ -86,8 +86,8 @@ export default function UserAvatar({
         />
       )}
       {ring !== 'none' && <span aria-hidden="true" data-slot="avatar-story-ring"
-        className={cn('pointer-events-none absolute -inset-[3px] z-4 rounded-[inherit] border-2 border-solid',
-          ring === 'unseen' ? 'border-primary' : 'border-muted-foreground/50')} />}
+        className={cn('pointer-events-none absolute [inset:calc(-1*var(--story-ring-offset,6px))] z-4 rounded-[inherit] [mask-image:radial-gradient(closest-side,transparent_calc(100%_-_var(--story-ring-width,3px)),black_calc(100%_-_var(--story-ring-width,3px)))]',
+          ring === 'unseen' ? 'bg-linear-to-tr from-primary via-sky-400 to-indigo-500' : 'bg-muted-foreground/40')} />}
       {online && <span className="presence-dot" aria-hidden="true" />}
     </div>
   )

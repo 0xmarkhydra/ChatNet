@@ -27,11 +27,11 @@ const session = {
 const conversations = [
   {id:101,type:'direct',name:'Linh Anh',otherUserId:2,otherUsername:'linhanh',memberCount:2,
     categoryId:5,unreadCount:125,lastMessage:'hello',createdAt:now,lastMessageAt:now},
-  {id:102,type:'group',name:'Nhóm Sản phẩm',memberCount:3,avatarMembers:['viewer','linhanh'],
+  {id:102,type:'group',name:'Nhóm Sản phẩm',hasTopics:true,topicNames:['Hỏi đáp'],memberCount:3,avatarMembers:['viewer','linhanh'],
     unreadCount:0,lastMessage:'group',createdAt:now,lastMessageAt:now},
 ]
 conversations.push({id:103,type:'direct',name:'Minh Khôi',otherUserId:3,otherUsername:'minhkhoi',memberCount:2,manualUnread:true,unreadCount:0,lastMessage:'hello',createdAt:now,lastMessageAt:now})
-conversations.push({id:104,type:'group',name:'Nhóm Kỹ thuật',memberCount:4,avatarMembers:['viewer','linhanh'],unreadCount:7,lastMessage:'engineering',createdAt:now,lastMessageAt:now})
+conversations.push({id:104,type:'group',name:'Nhóm Kỹ thuật',hasTopics:true,topicNames:['Kỹ thuật'],memberCount:4,avatarMembers:['viewer','linhanh'],unreadCount:7,lastMessage:'engineering',createdAt:now,lastMessageAt:now})
 const channels = [
   {id:0,conversationId:102,name:'Thảo luận chung',description:'Tổng quan',unreadCount:0,lastMessage:'',lastMessageAt:now},
   {id:7,conversationId:102,name:'Hỏi đáp',description:'Câu hỏi',unreadCount:0,lastMessage:'',lastMessageAt:now},
@@ -87,11 +87,11 @@ try {
       if (path === '/api/push/config') return json({configured:false})
       return json([])
     })
-    await page.goto(origin)
+    await page.goto(origin + '/chat')
     const rail=page.locator(isMobile?'.conversation-avatar-rail':'.desktop-conversation-rail')
     const rowSelector=isMobile?'.conversation-avatar-rail-item':'.desktop-conversation-rail-entry'
     const item=rail.locator(rowSelector)
-    await item.first().waitFor({state:'visible',timeout:15000})
+    await item.first().waitFor({state:'visible',timeout:20000}).catch(async error => { console.error('Fixture state:', page.url(), (await page.locator('body').innerText()).slice(0,500), errors); throw error })
     await page.emulateMedia({reducedMotion:'no-preference'})
     const layout=page.locator('.social-chat-layout.avatar-rail-layout')
     const sidebar=layout.locator(':scope > .group-channel-sidebar')
@@ -121,6 +121,19 @@ try {
     await page.waitForTimeout(350)
     assert.equal(await rail.locator('.conversation-rail-compact-unread:visible').count(),0)
     assert.ok(await item.filter({hasText:'Linh Anh'}).first().locator('.desktop-conversation-rail-unread,.conversation-avatar-rail-count').isVisible())
+    for (const name of ['Linh Anh', 'Minh Khôi', 'Nhóm Kỹ thuật']) {
+      const row = item.filter({hasText:name}).first()
+      const badge = row.locator('.desktop-conversation-rail-unread,.conversation-avatar-rail-count')
+      const geometry = await badge.evaluate(el => {
+        const b = el.getBoundingClientRect()
+        const r = el.closest('button').getBoundingClientRect()
+        const meta = el.parentElement.querySelector('.desktop-conversation-rail-meta-bottom > small,.conversation-avatar-rail-meta-bottom > small').getBoundingClientRect()
+        return {centerError:Math.abs(b.top+b.height/2-r.top-r.height/2),rightGap:r.right-b.right,overlap:meta.right-b.left}
+      })
+      assert.ok(geometry.centerError <= 1, name+' badge must be vertically centered '+JSON.stringify(geometry))
+      assert.ok(geometry.rightGap >= 0 && geometry.rightGap <= 24, name+' badge must sit at right edge '+JSON.stringify(geometry))
+      assert.ok(geometry.overlap <= 1, name+' badge must not overlap preview '+JSON.stringify(geometry))
+    }
     await group.click()
     await page.waitForTimeout(350)
     await inspect()

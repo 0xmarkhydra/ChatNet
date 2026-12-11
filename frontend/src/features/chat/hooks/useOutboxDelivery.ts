@@ -109,11 +109,12 @@ export function useOutboxDelivery({
         confirmed.id <= 0 ||
         confirmed.clientId !== item.clientId ||
         confirmed.conversationId !== item.conversationId ||
-        confirmed.senderId !== identity.user.id
+        confirmed.senderId !== identity.user.id ||
+        (!confirmed.deleted && confirmed.replyToStoryId !== item.replyToStoryId)
       )
         throw new Error("Unexpected send receipt");
       updateChatOutbox((items) =>
-        confirmChatMessage(items, item.clientId, item.conversationId),
+        confirmChatMessage(items, item.clientId, item.conversationId, confirmed.replyToStoryId, confirmed.deleted),
       );
       if (activeConversationIdRef.current === item.conversationId &&
           activeChannelIdRef.current === (item.channelId || 0)) {

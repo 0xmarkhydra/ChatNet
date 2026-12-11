@@ -1,13 +1,20 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import StoryComposer from './StoryComposer'
 
 const previousAct = (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
-;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+beforeEach(() => {
+  ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', { configurable: true, value: vi.fn(function(this: HTMLDialogElement) { this.open = true }) })
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', { configurable: true, value: vi.fn(function(this: HTMLDialogElement) { this.open = false }) })
+  Object.defineProperty(HTMLImageElement.prototype, 'decode', { configurable: true, value: vi.fn(async () => {}) })
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+})
 
 afterEach(() => {
+  vi.restoreAllMocks()
   ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previousAct
 })
 
@@ -27,15 +34,17 @@ describe('Story media preview and publishing', () => {
     try {
       await act(async () => root.render(
         <StoryComposer file={file} busy={false} onPublish={onPublish}
-          onBack={onBack} onChangeFile={() => {}} />,
+          onBack={onBack} onClose={onBack} onChangeFile={() => {}} />,
       ))
-      expect(host.textContent).toContain('photo.jpg')
-      expect(host.querySelector('img')?.getAttribute('src')).toBe('blob:story-preview')
-      await act(async () => { host.querySelector<HTMLButtonElement>('.smart-story-publish')?.click() })
+      expect(host.querySelector('canvas')).not.toBeNull()
+      expect(URL.createObjectURL).toHaveBeenCalledWith(file)
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:story-preview')
+      await act(async () => { const button = Array.from(host.querySelectorAll('button')).find(button => button.querySelector('.lucide-send')); expect(button?.disabled).toBe(false); button!.click() })
       expect(onPublish).toHaveBeenCalledTimes(1)
-      expect(host.querySelector('[role="alert"]')?.textContent).toContain('Tệp đã chọn vẫn được giữ lại')
-      expect(host.textContent).toContain('photo.jpg')
-      await act(async () => { host.querySelector<HTMLButtonElement>('.smart-story-change')?.click() })
+      expect(onPublish).toHaveBeenCalledWith(file, undefined, expect.objectContaining({ music: null }))
+      expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy()
+      expect(host.querySelector('canvas')).not.toBeNull()
+      await act(async () => { const button = host.querySelector<HTMLButtonElement>('header > button:last-child'); expect(button).not.toBeNull(); expect(button?.disabled).toBe(false); button!.click() })
       expect(onBack).toHaveBeenCalledTimes(1)
     } finally {
       await act(async () => root.unmount())
@@ -58,14 +67,14 @@ describe('Story media preview and publishing', () => {
     const photo = new File(['a'], 'photo.jpg', { type: 'image/jpeg' })
     const render = (file: File, busy = false) => act(async () => root.render(
       <StoryComposer file={file} busy={busy} onPublish={async () => true}
-        onBack={() => {}} onChangeFile={() => {}} />,
+        onBack={() => {}} onClose={() => {}} onChangeFile={() => {}} />,
     ))
 
     try {
       await render(photo)
       await render(photo, true)
       expect(create).toHaveBeenCalledTimes(1)
-      expect(revoke).not.toHaveBeenCalled()
+      expect(revoke.mock.calls).toEqual([['blob:preview-1']])
 
       await render(new File(['b'], 'clip.mp4', { type: 'video/mp4' }))
       expect(revoke.mock.calls).toEqual([['blob:preview-1']])

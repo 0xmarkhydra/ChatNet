@@ -1,5 +1,5 @@
 import { useUiTranslation, useUiLocale } from '@/shared/i18n/locale'
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { useSession } from '../../../shared/context/SessionContext'
 import { AtSign, Bell, Check, MessageCircle, Settings, UserRoundPlus, Users, X } from 'lucide-react'
@@ -9,7 +9,7 @@ import type { PostMentionNotification } from '../../feed'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { ConversationAvatar } from '../../chat'
 import useSlidingPill from '../../../shared/ui/useSlidingPill'
-import { buildNotificationItems, countUnreadNotificationItems, filterNotificationItems, type NotificationFilter } from '../utils/notification-items'
+import { buildNotificationItems, countUnreadNotificationItems, filterNotificationItems, groupNotificationItems, isUnreadNotificationItem, type NotificationFilter } from '../utils/notification-items'
 import '../styles/notifications-page.css'
 
 type Props = {
@@ -17,6 +17,7 @@ type Props = {
   conversations: Conversation[]
   mentions: PostMentionNotification[]
   onReadMention: (id: number) => void
+  onManageMention?: (id: number | null, action: 'read' | 'unread' | 'hide') => Promise<void>
   onOpenMention: (mention: PostMentionNotification) => void
   search: string
   busyFriendIds: Set<number>
@@ -35,7 +36,7 @@ const displayDate = (input: string, locale: string) => {
 }
 
 export default function NotificationsPage({
-  requests, conversations, mentions, onReadMention, onOpenMention, search, busyFriendIds, onAccept, onDecline,
+  requests, conversations, mentions, onReadMention, onManageMention, onOpenMention, search, busyFriendIds, onAccept, onDecline,
   onOpenConversation, onOpenInvitations, onOpenFriend, onSettings,
 }: Props) {
   const trUi = useUiTranslation()
@@ -53,6 +54,13 @@ export default function NotificationsPage({
   const filtered = filterNotificationItems(notifications, filter, search)
   const selected = filtered.find(n => n.key === selectedKey) ?? filtered[0] ?? null
   const unseenCount = countUnreadNotificationItems(notifications)
+  const grouped = groupNotificationItems(filtered)
+  const [managing, setManaging] = useScopedState<boolean>(sessionId, false)
+  async function manage(id: number | null, action: 'read' | 'unread' | 'hide') {
+    if (!onManageMention || managing) return
+    setManaging(true)
+    try { await onManageMention(id, action) } finally { setManaging(false) }
+  }
 
   useLayoutEffect(() => {
     const previous = previousNotifications.current
@@ -80,10 +88,23 @@ export default function NotificationsPage({
     if (item?.mention && !item.mention.readAt) onReadMention(item.mention.id)
   }
 
+  const openNotification = (key: string) => {
+    const item = notifications.find(value => value.key === key)
+    if (!item) return
+    setSelectedKey(item.key)
+    if (item.mention?.conversationId) { markRead(key); onOpenConversation(item.mention.conversationId) }
+    else if (item.mention) onOpenMention(item.mention)
+    else if (item.conversation) onOpenConversation(item.conversation.id)
+    else if (item.friend) onOpenInvitations()
+  }
+
   return <div className="np-screen" aria-label={trUi("common.ui.notificationsScreen")}>
     <div className="np-layout">
       <section className="np-card np-list-pane" aria-label={trUi("notifications.new")}>
-        <h2>{trUi("notifications.new")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+          <h2 className="font-bold text-ui-section">{trUi("notifications.new")}</h2>
+          {onManageMention && <button type="button" className="np-text-link min-h-control-touch" disabled={managing || !mentions.some(item => !item.readAt)} onClick={() => void manage(null, 'read')}>{trUi("notifications.readAll")}</button>}
+        </div>
         <div ref={filtersPillSetHost} className="np-filters sliding-pill-host" role="tablist" aria-label={trUi("common.ui.filterNotifications")}>
           <span ref={filtersPillSetPill} className="sliding-pill notifications-active-pill" aria-hidden="true" />
           {([['all','common.all'], ['unread','notifications.unread'], ['mentions','notifications.mentions']] as const)
@@ -92,9 +113,14 @@ export default function NotificationsPage({
               onClick={() => setFilter(key)} >{trUi(label)}</button>)}
         </div>
         <div className="np-notification-list" ref={notificationList}>
-          {filtered.map(item => <button key={item.key} type="button" data-notification-key={item.key}
-            className={'np-notification-row' + (selected?.key === item.key ? ' selected' : '') + (item.mention?.readAt ? ' is-read' : '')}
-            onClick={() => { setSelectedKey(item.key); markRead(item.key) }}>
+          {grouped.map(({day, groups}) => <Fragment key={day}>
+            {day && <h3 className="text-ui-caption font-semibold text-muted-foreground px-3 pt-2">{displayDate(day, locale)}</h3>}
+            {groups.map(group => <div key={group[0].key} className="min-w-0">
+              {group.length > 1 && <p className="text-ui-caption font-semibold text-muted-foreground px-3">{trUi("notifications.relatedCount", {count: group.length})}</p>}
+              {group.map(item => <div key={item.key} className="flex items-center min-w-0">
+                <button type="button" data-notification-key={item.key}
+            className={'np-notification-row' + (selected?.key === item.key ? ' selected' : '') + ' min-w-0 flex-1' + (!isUnreadNotificationItem(item) ? ' is-read' : '')}
+            onClick={() => openNotification(item.key)}>
             {(item.kind === 'friend' || item.kind === 'mention') && item.username
               ? <UserAvatar username={item.username} name={item.name} online={false} className="avatar np-avatar"/>
               : item.conversation ? <ConversationAvatar conversation={item.conversation} className="avatar np-avatar" />
@@ -106,7 +132,18 @@ export default function NotificationsPage({
             <span className="np-row-icon" aria-hidden="true">
               {item.kind === 'friend' ? <UserRoundPlus size={18}/> : item.kind === 'mention' ? <AtSign size={18}/> : <MessageCircle size={18}/>}
             </span>
-          </button>)}
+            {isUnreadNotificationItem(item) && <span className="size-2 shrink-0 rounded-full bg-primary" aria-hidden="true" />}
+          </button>
+          {item.mention && onManageMention && <details className="shrink-0 relative">
+            <summary aria-label={trUi("notifications.manage")} className="cursor-pointer list-none min-h-control-touch min-w-control-touch grid place-items-center">⋯</summary>
+            <div className="relative z-10 grid gap-1 p-2 rounded-ui-md bg-card shadow-ui-sm border border-border-subtle">
+              <button type="button" className="np-text-link" disabled={managing} onClick={() => void manage(item.mention!.id, item.mention!.readAt ? 'unread' : 'read')}>{trUi(item.mention.readAt ? "notifications.markUnread" : "notifications.markSeen")}</button>
+              <button type="button" className="np-text-link" disabled={managing} onClick={() => void manage(item.mention!.id, 'hide')}>{trUi("notifications.hideItem")}</button>
+            </div>
+          </details>}
+          </div>)}
+          </div>)}
+          </Fragment>)}
           {!filtered.length && <div className="np-empty" role="status">
             <Bell size={27}/>
             <strong>{filter === 'mentions' ? trUi('notifications.emptyMentions') : filter === 'unread' ? trUi('notifications.emptyUnread') : trUi('notifications.empty')}</strong>
@@ -128,8 +165,8 @@ export default function NotificationsPage({
           </div>
           <div className="np-detail-description">
             {selected.mention ? <>
-              <p><strong>{trUi(selected.mention.kind === 'repost' ? 'notifications.repostedPost' : selected.mention.kind === 'quote' ? 'notifications.quotedPost' : 'notifications.taggedPost')}</strong></p>
-              <p>{trUi('notifications.taggedPostHint')}</p>
+              <p><strong>{selected.subtitle}</strong></p>
+              <p>{selected.mention.conversationId ? trUi("notifications.openConversation") : trUi("notifications.taggedPostHint")}</p>
             </> : selected.kind === 'friend' && selected.friend ? <>
               <p><strong>@{selected.friend.username}</strong></p>
               <p>{typeof selected.friend.mutualGroups === 'number'
@@ -143,8 +180,8 @@ export default function NotificationsPage({
           </div>
           <div className="np-detail-actions">
             {selected.mention ? <>
-              <button type="button" className="np-primary" onClick={() => onOpenMention(selected.mention!)}>
-                <AtSign size={17}/>{trUi(selected.mention.kind === 'repost' || selected.mention.kind === 'quote' ? 'common.ui.openPost' : 'notifications.openTaggedPost')}</button>
+              <button type="button" className="np-primary" onClick={() => openNotification(selected.key)}>
+                <AtSign size={17}/>{trUi(selected.mention.conversationId ? 'notifications.openConversation' : !selected.mention.kind || selected.mention.kind === 'mention' ? 'notifications.openTaggedPost' : 'common.ui.openPost')}</button>
               {!selected.mention.readAt && <button type="button" className="np-secondary"
                 onClick={() => onReadMention(selected.mention!.id)}><Check size={17}/>{trUi('notifications.markSeen')}</button>}
               <button type="button" className="np-text-link"

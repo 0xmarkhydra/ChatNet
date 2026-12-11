@@ -70,19 +70,24 @@ export default function ConversationActionDialog({
                   <span aria-hidden="true">{activeConversationAction.unreadCount || activeConversationAction.manualUnread ? <MailOpen size={19}/> : <Mail size={19}/>}</span>
                   <b>{activeConversationAction.unreadCount || activeConversationAction.manualUnread ? trUi("chat.markRead") : trUi("chat.markUnread")}</b>
                 </button>}
-                <button type="button" disabled={notificationBusy} onClick={() => { close(); void onToggleNotifications(activeConversationAction); }}>
+                <button type="button" disabled={notificationBusy}
+                  aria-expanded={activeConversationAction.muted ? undefined : muting}
+                  onClick={() => {
+                    if (activeConversationAction.muted) { close(); void onToggleNotifications(activeConversationAction); }
+                    else { setMuting(value => !value); setClassifying(false); }
+                  }}>
                   <span aria-hidden="true">{activeConversationAction.muted ? <Bell size={19} /> : <BellOff size={19} />}</span>
                   <b>{activeConversationAction.muted ? trUi("common.enableNotice") : trUi("chat.mute")}</b>
                 </button>
-                {!activeConversationAction.muted && <>
-                  <button type="button" disabled={notificationBusy} aria-expanded={muting} onClick={() => setMuting(value => !value)}>
-                    <span aria-hidden="true"><BellOff size={19} /></span><b>Tắt theo thời hạn</b>
-                  </button>
-                  {muting && [[60, '1 giờ'], [240, '4 giờ'], [1440, '24 giờ'], [10080, '7 ngày']].map(([minutes, label]) => (
-                    <button type="button" key={minutes} disabled={notificationBusy} onClick={() => { close(); void onToggleNotifications(activeConversationAction, Number(minutes)); }}><span aria-hidden="true"><BellOff size={16}/></span><b>{label}</b></button>
+                {!activeConversationAction.muted && muting && <>
+                  {([ [60, "chat.mute1Hour"], [240, "chat.mute4Hours"], [1440, "chat.mute24Hours"], [10080, "chat.mute7Days"] ] as const).map(([minutes, label]) => (
+                    <button type="button" key={minutes} disabled={notificationBusy} onClick={() => { close(); void onToggleNotifications(activeConversationAction, minutes); }}><span aria-hidden="true"><BellOff size={16}/></span><b>{trUi(label)}</b></button>
                   ))}
+                  <button type="button" disabled={notificationBusy} onClick={() => { close(); void onToggleNotifications(activeConversationAction); }}>
+                    <span aria-hidden="true"><BellOff size={16}/></span><b>{trUi("chat.muteForever")}</b>
+                  </button>
                 </>}
-                <button type="button" aria-expanded={classifying} disabled={categoryBusy} onClick={() => setClassifying(value => !value)}>
+                <button type="button" aria-expanded={classifying} disabled={categoryBusy} onClick={() => { setClassifying(value => !value); setMuting(false); }}>
                   <span aria-hidden="true"><Folder size={19} /></span><b>{trUi("chat.categories")}</b>
                 </button>
                 {classifying && [{ id: 0, name: trUi("chat.uncategorized"), color: 'slate' }, ...categories].map(category => (

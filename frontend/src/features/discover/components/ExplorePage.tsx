@@ -1,12 +1,13 @@
 import { useUiTranslation, type UiCopyKey } from '@/shared/i18n/locale'
 import { lazy, Suspense, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, FileText, Lightbulb, MapPin, UserPlus, UserRoundMinus, UserRoundCheck, MessageCircle, UsersRound } from 'lucide-react'
+import { ArrowRight, FileText, Lightbulb, MapPin, UserPlus, UserRoundMinus, UserRoundCheck, MessageCircle, UsersRound, Languages } from 'lucide-react'
 import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary'
 import { AsyncSectionFallback } from '../../../shared/ui/AsyncSectionFallback'
 import type { DiscoverSectionProps } from '../types'
 import { useExploreCommunities } from '../hooks/useExploreCommunities'
 import CommunitySuggestions from './CommunitySuggestions'
+import TopicCommunities from './TopicCommunities'
 import ExplorePosts from './ExplorePosts'
 import { useExplorePeople } from '../hooks/useExplorePeople'
 import UserAvatar from '../../../shared/ui/UserAvatar'
@@ -15,17 +16,18 @@ import '../styles/explore-page.css'
 
 const NearbyExplorer = lazy(() => import('./NearbyExplorer'))
 
-type ExploreTab = 'all' | 'people' | 'posts' | 'communities' | 'recent'
+type ExploreTab = 'all' | 'people' | 'posts' | 'communities' | 'recent' | 'interpretation'
 const tabs: { id: ExploreTab; title: UiCopyKey }[] = [
   { id: 'all', title: 'common.all' },
   { id: 'people', title: 'discover.people' },
   { id: 'posts', title: 'discover.posts' },
   { id: 'communities', title: 'discover.communities' },
   { id: 'recent', title: 'discover.recent' },
+  { id: 'interpretation', title: 'calls.ambientTab' },
 ]
 
 function parseTab(value: string | null): ExploreTab {
-  return tabs.find(tab => tab.id === value)?.id ?? 'all'
+  return value === 'interpretation' ? 'all' : tabs.find(tab => tab.id === value)?.id ?? 'all'
 }
 
 function friendLabel(relationship: ReturnType<DiscoverSectionProps['friendRelationship']>, trUi: ReturnType<typeof useUiTranslation>) {
@@ -62,8 +64,9 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   const showCommunities = tab === 'communities' || (tab === 'all' && (communities.status !== 'ready' || filteredCommunities.length > 0))
 
   function setTab(value: ExploreTab) {
-    if (value === tab) return
     const next = new URLSearchParams(params)
+    if (value === 'interpretation') { next.set('interpretation', '1'); setParams(next); return }
+    if (value === tab) return
     if (value === 'all') next.delete('tab')
     else next.set('tab', value)
     setParams(next)
@@ -80,7 +83,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
 
   const people = <section aria-labelledby="explore-people-title" className="explore-people">
     <div className="explore-section-heading"><h2 id="explore-people-title">{trUi('discover.suggestedPeople')}</h2></div>
-    {suggestions.loading && peopleCount === 0 ? <p role="status">{trUi('common.ui.loadingSuggestions')}</p> : suggestions.error && peopleCount === 0 ? <div role="alert" className="explore-state border-destructive/30! bg-destructive/5!">{suggestions.error} <button type="button" onClick={suggestions.retry}>{trUi("common.retry")}</button></div> : peopleCount === 0 ? <div className="explore-state explore-people-empty">
+    {suggestions.loading && peopleCount === 0 ? <p role="status">{trUi('common.ui.loadingSuggestions')}</p> : suggestions.error && peopleCount === 0 ? <div role="alert" className="explore-state">{suggestions.error} <button type="button" onClick={suggestions.retry}>{trUi("common.retry")}</button></div> : peopleCount === 0 ? <div className="explore-state explore-people-empty">
       <span className="explore-empty-icon" aria-hidden="true"><UsersRound size={22} /></span>
       <div className="explore-empty-copy"><strong>{trUi('discover.noConnections')}</strong><p>{trUi('discover.scanHint')}</p></div>
       <button type="button" onClick={() => setTab('recent')}><MapPin size={17} aria-hidden="true" /> {trUi('discover.exploreNearby')}</button>
@@ -120,6 +123,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
     { title: 'discover.posts', desc: 'discover.publicNearby', icon: FileText, onClick: () => setTab('posts') },
     { title: 'discover.communities', desc: 'discover.similarGroups', icon: UsersRound, onClick: () => setTab('communities') },
     { title: 'discover.recent', desc: 'discover.peopleAround', icon: MapPin, onClick: () => setTab('recent') },
+    { title: 'calls.ambientTab', desc: 'calls.ambientTitle', icon: Languages, onClick: () => setTab('interpretation') },
   ]
 
   // Keep navigation outside the scrolling pane on Web and PWA.
@@ -151,8 +155,8 @@ function ExplorePageContent(props: DiscoverSectionProps) {
         <div className="explore-shortcut-grid">
           {shortcuts.map(({ title, desc, icon: Icon, onClick }) => <button key={title} type="button" onClick={onClick}>
             <span className="explore-shortcut-icon" aria-hidden="true"><Icon size={20} /></span>
-            <span className="explore-shortcut-copy"><strong>{trUi(title)}</strong><small>{trUi(desc)}</small></span>
-            <ArrowRight size={16} aria-hidden="true" />
+            <span className="explore-shortcut-copy"><strong className="wrap-anywhere">{trUi(title)}</strong><small className="wrap-anywhere">{trUi(desc)}</small></span>
+            <ArrowRight className="shrink-0" size={16} aria-hidden="true" />
           </button>)}
         </div>
       </section>
@@ -199,8 +203,9 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           </div>
           <p className="explore-empty-community">{trUi('discover.noPublicCommunities')}</p>
         </section>}
+        {(tab === 'communities' || (tab === 'all' && (communities.status !== 'ready' || filteredCommunities.length > 0))) && <TopicCommunities request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : ''} preview={tab === 'all'} />}
         {showCommunities && <CommunitySuggestions communities={communities} items={filteredCommunities}
-          title={trUi("common.ui.activeCommunities")}
+          title={trUi("feed.chatGroups")}
           onViewAll={tab === 'all' && communities.items.length > 0 ? () => setTab('communities') : undefined} />}
         {tab === 'people' && people}
         {(tab === 'all' || tab === 'posts') && <ExplorePosts request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : undefined} preview={tab === 'all'} onViewAll={() => setTab('posts')} />}

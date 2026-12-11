@@ -17,7 +17,7 @@ Dùng cùng cách gọi giữa Product, Dev và QA. Ba phân biệt quan trọng
 
 | Term | Meaning in ChatNet documentation |
 |---|---|
-| ChatNet / SocCO | Project and product codebase. Source packages may still use the soco identifier. |
+| ChatNet / Sovo | Project and product codebase. Source packages may still use the soco identifier. |
 | Web | React application served by the Web deployment. |
 | PWA | Web application with install/update/offline capabilities; not equivalent to a native mobile app. |
 | Desktop | Electron shell hosting the shared frontend and exposing a constrained native bridge. |

@@ -70,8 +70,8 @@ test('Windows taskbar badge caps the unread label and clears on zero or unavaila
     [true, '2 tin nhắn chưa đọc'],
     [false, ''],
   ])
-  assert.ok(lifecycle.tooltips.includes('SocCO — chưa đồng bộ số tin chưa đọc'))
-  assert.equal(lifecycle.tooltips.at(-1), 'SocCO')
+  assert.ok(lifecycle.tooltips.includes('Sovo — chưa đồng bộ số tin chưa đọc'))
+  assert.equal(lifecycle.tooltips.at(-1), 'Sovo')
 })
 
 test('Windows unread indication uses a dedicated 16×16 overlay without changing the tray logo', () => {
@@ -80,7 +80,7 @@ test('Windows unread indication uses a dedicated 16×16 overlay without changing
   const { icon, description } = lifecycle.overlayCalls.at(-1)
   assert.ok(icon, 'Unread messages should continue to have an indicator')
   assert.equal(description, '3 tin nhắn chưa đọc')
-  assert.notEqual(icon.source, trayLogo, 'The app icon already represents SocCO; the overlay must not reuse the tray logo')
+  assert.notEqual(icon.source, trayLogo, 'The app icon already represents Sovo; the overlay must not reuse the tray logo')
   assert.deepEqual(lifecycle.trayIcons.map(image => image.source), [trayLogo])
   assert.deepEqual([icon.size.width, icon.size.height], [16, 16])
   assert.equal(icon.source.length, 16 * 16 * 4)

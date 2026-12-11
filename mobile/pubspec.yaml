@@ -1,5 +1,5 @@
 name: soco
-description: "SocCO cross-platform chat client."
+description: "Sovo cross-platform chat client."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -50,6 +50,12 @@ dependencies:
   dio: ^5.11.1
   record: ^7.2.0
   audioplayers: ^6.8.1
+  speech_to_text: ^7.5.0
+  flutter_tts: ^4.2.5
+  web_socket_channel: ^3.0.3
+  lucide_icons_flutter: 3.1.25
+  shadcn_ui: 0.59.0
+
 
 dev_dependencies:
   flutter_test:

@@ -1,6 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useMemo, useState, type ReactNode } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Clock3, Search, UsersRound, X } from 'lucide-react'
 import type { Conversation } from '../../chat'
 import type { FriendConnection } from '../types'
@@ -8,7 +8,7 @@ import { CallCenter } from '../../calls'
 import ContactCallConversationSection from './ContactCallConversationSection'
 import '../styles/unified-contacts.css'
 
-type Section = 'directory' | 'groups' | 'invitations' | 'overview' | 'calls' | 'translation'
+type Section = 'directory' | 'groups' | 'invitations' | 'overview' | 'calls' | 'translation' | 'interpretation'
 
 type Props = {
   contactsContent: ReactNode
@@ -42,6 +42,7 @@ const paths: Record<Section, string> = {
   calls: '/contacts/calls',
   overview: '/contacts/overview',
   translation: '/contacts/translation',
+  interpretation: '/contacts/interpretation',
 }
 
 export function contactsSectionFromPath(pathname: string): Section {
@@ -50,6 +51,7 @@ export function contactsSectionFromPath(pathname: string): Section {
   if (pathname === '/contacts/overview') return 'overview'
   if (pathname === '/contacts/calls') return 'calls'
   if (pathname === '/contacts/translation') return 'translation'
+  if (pathname === '/contacts/interpretation') return 'interpretation'
   return 'directory'
 }
 
@@ -82,6 +84,7 @@ export default function UnifiedContactsPage({
       && !(conversation.otherUsername && usernames.has(conversation.otherUsername.toLocaleLowerCase('vi-VN')))
       && !(conversation.otherUserId && userIds.has(conversation.otherUserId)))
   }, [conversations, friends, normalizedGroupQuery])
+  if (section === 'interpretation') return <Navigate to="/discover?tab=interpretation" replace />
   const active = navItems.find(item => item.id === section)!
   const isCallSection = section === 'calls' || section === 'translation'
 

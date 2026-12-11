@@ -9,7 +9,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../src/sh
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../src/shared/ui/dropdown-menu";
 import HeaderSearch from "../src/app/header/HeaderSearch";
 
-describe("SocCO shared form controls", () => {
+describe("Sovo shared form controls", () => {
   it("keeps native form semantics, accessibility and caller classes", () => {
     const input = renderToStaticMarkup(<Input type="email" aria-label="Email" disabled className="custom-field" />);
     expect(input).toContain('type="email"');

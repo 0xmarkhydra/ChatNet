@@ -5,96 +5,91 @@ import type { Notice } from '../../shared/types/api'
 import { API } from '../../shared/lib/config'
 import { TAB_PATH } from '../router/routes'
 import { getOneSignalPushState } from '../../features/notifications/lib/onesignal'
-import { resetConversationMembershipOnLogout } from '../../features/chat/lib/conversationMembershipLifecycle'
-
-type MembershipReset = Parameters<typeof resetConversationMembershipOnLogout>[0]
+import { resetProfileVisitOnLogout, resetProfilePostsOnLogout } from '../../features/profile/utils/profileLogoutReset'
 
 export type AppLogoutDependencies = {
-  setNearbyUsers: (value: never[]) => void
-  setNearbyUntil: (value: number) => void
-  setNearbyBusy: (value: boolean) => void
-  setNearbyScanning: (value: boolean) => void
-  setChatOutbox: (value: never[]) => void
-  setConversations: (value: never[]) => void
-  setHasMoreConversations: (value: boolean) => void
-  setConversationLoadingMore: (value: boolean) => void
-  setActiveConversationId: (value: null) => void
-  setMessages: (value: never[]) => void
-  setHasMoreMessages: (value: boolean) => void
-  setMessagesLoadingMore: (value: boolean) => void
-  setOutgoingMessage: (value: null) => void
-  setPendingPost: (value: null) => void
-  setPendingComments: (value: Record<string, never>) => void
-  setLikePreviews: (value: Record<string, never>) => void
-  setReactionPreviews: (value: Record<string, never>) => void
-  setMessageSending: (value: boolean) => void
-  setGroupBusy: (value: boolean) => void
-  setProfileBusy: (value: null) => void
-  setProfileSaving: (value: boolean) => void
-  setStoryBusy: (value: boolean) => void
-  setMediaUploading: (value: null) => void
-  setMediaUploadProgress: (value: null) => void
-  setFriendBusyIds: (value: Set<number>) => void
-  setFriendActionBusy: (value: null) => void
-  setMessageDrafts: (value: Record<string, never>) => void
-  setFriends: (value: never[]) => void
-  setFriendRequests: (value: never[]) => void
-  setFriendMenuId: (value: null) => void
+  chatInbox: {
+    resetInboxOnLogout: () => void
+  }
+  chatRoom: {
+    resetHistoryOnLogout: () => void
+    setGroupBusy: (value: boolean) => void
+  }
+  chatPanel: {
+    setActiveConversationId: (value: null) => void
+  }
+  chatRuntime: {
+    setOutgoingMessage: (value: null) => void
+    setReactionPreviews: (value: Record<string, never>) => void
+    setMessageSending: (value: boolean) => void
+    pendingSend: { current: unknown }
+    messageReceipts: { current: { clear(): void } }
+    sendingRef: { current: boolean }
+  }
+  chatDrafts: {
+    setMessageDrafts: (value: Record<string, never>) => void
+  }
+  chatOutbox: {
+    closeOutboxForLogout: () => void
+  }
+  feedData: {
+    resetCollectionsOnLogout: () => void
+    resetPagingOnLogout: () => void
+    feedRevision: { current: number }
+  }
+  feedUi: {
+    setPendingPost: (value: null) => void
+    setPendingComments: (value: Record<string, never>) => void
+    setLikePreviews: (value: Record<string, never>) => void
+    setStoryBusy: (value: boolean) => void
+    setFeedComposerOpen: (value: boolean) => void
+    setActiveStoryId: (value: null) => void
+    setCommentEditors: (value: Record<string, never>) => void
+  }
+  feedMutations: {
+    resetDraftOnLogout: () => void
+    setPostSubmitError: (value: string) => void
+    setPostAttachments: (value: never[]) => void
+  }
+  profile: {
+    setProfileBusy: (value: null) => void
+    setProfileSaving: (value: boolean) => void
+    setProfileEditorOpen: (value: boolean) => void
+  } & Parameters<typeof resetProfileVisitOnLogout>[0] & Parameters<typeof resetProfilePostsOnLogout>[0]
+  nearby: {
+    setNearbyUsers: (value: never[]) => void
+    setNearbyUntil: (value: number) => void
+    setNearbyBusy: (value: boolean) => void
+    setNearbyScanning: (value: boolean) => void
+    nearbyRequest: { current: number }
+  }
+  contacts: {
+    setFriends: (value: never[]) => void
+    setFriendRequests: (value: never[]) => void
+  }
+  friendSearch: {
+    setFriendBusyIds: (value: Set<number>) => void
+    setFriendActionBusy: (value: null) => void
+    setFriendMenuId: (value: null) => void
+    friendActionRef: { current: { clear(): void } }
+  }
+  translation: {
+    setTranslations: (value: Record<string, never>) => void
+  }
+  locale: {
+    preferenceRevision: { current: number }
+  }
+  resetMediaUpload: () => void
   setFriendPreview: (value: null) => void
-  setPostText: (value: string) => void
-  setPostTaggedFriends: (value: never[]) => void
-  setPostFeelingId: (value: string) => void
-  setEditingPost: (value: null) => void
-  setPostEditBusy: (value: boolean) => void
-  setPosts: (value: never[]) => void
-  setProfileTimelineOpen: (value: boolean) => void
-  setProfileComposerOpen: (value: boolean) => void
-  setFeedComposerOpen: (value: boolean) => void
-  setProfileEditorOpen: (value: boolean) => void
-  setPostSubmitError: (value: string) => void
-  setProfilePosts: (value: never[]) => void
-  setProfileHasMore: (value: boolean) => void
-  setProfilePostsBusy: (value: boolean) => void
-  setProfilePostsError: (value: string) => void
-  setHasMorePosts: (value: boolean) => void
-  setPostsLoadingMore: (value: boolean) => void
-  setStories: (value: never[]) => void
-  setActiveStoryId: (value: null) => void
-  setCommentEditors: (value: Record<string, never>) => void
-  setPostAttachments: (value: never[]) => void
-  setTranslations: (value: Record<string, never>) => void
-  nearbyRequest: { current: number }
-  chatOutboxRef: { current: unknown }
-  chatOutboxSession: { current: string }
-  sendingClientIDs: { current: Set<string> }
-  pendingSend: { current: unknown }
-  conversationOffset: { current: number }
-  conversationPagingBusy: { current: boolean }
-  messagesPagingBusy: { current: boolean }
   actionLocks: { current: Set<string> }
   pendingRequests: { current: { clear(): void } }
   mutationRequests: { current: { clear(): void } }
-  messageReceipts: { current: { clear(): void } }
   messageSound: { current: { clearSeen(): void } | null }
-  preferenceRevision: { current: number }
-  sendingRef: { current: boolean }
-  mediaUploadAbort: { current: { abort(): void } | null }
-  friendActionRef: { current: { clear(): void } }
-  feedRevision: { current: number }
-  draftBeforeEdit: { current: unknown }
-  profileLoadSequence: { current: number }
-  profilePagingBusy: { current: boolean }
-  postsPagingBusy: { current: boolean }
   visitorUsername: string | null
   navigate: NavigateFunction
   sessionRef: RefObject<Session | null>
   endSession: (revoke?: boolean, clearStorage?: boolean, notify?: Notice) => void
   setNotice: Notice
-  resetSavedPosts: () => void
-  revokedConversationIds: MembershipReset['revokedConversationIds']
-  membershipSnapshot: MembershipReset['membershipSnapshot']
-  membershipSyncSequence: MembershipReset['membershipSyncSequence']
-  membershipEventSequence: MembershipReset['membershipEventSequence']
 }
 
 /**
@@ -103,7 +98,12 @@ export type AppLogoutDependencies = {
  * across identities. The remaining feature resets run in their original order.
  */
 export function createAppLogout(deps: AppLogoutDependencies) {
-  const { setNearbyUsers, setNearbyUntil, setNearbyBusy, setNearbyScanning, setChatOutbox, setConversations, setHasMoreConversations, setConversationLoadingMore, setActiveConversationId, setMessages, setHasMoreMessages, setMessagesLoadingMore, setOutgoingMessage, setPendingPost, setPendingComments, setLikePreviews, setReactionPreviews, setMessageSending, setGroupBusy, setProfileBusy, setProfileSaving, setStoryBusy, setMediaUploading, setMediaUploadProgress, setFriendBusyIds, setFriendActionBusy, setMessageDrafts, setFriends, setFriendRequests, setFriendMenuId, setFriendPreview, setPostText, setPostTaggedFriends, setPostFeelingId, setEditingPost, setPostEditBusy, setPosts, setProfileTimelineOpen, setProfileComposerOpen, setFeedComposerOpen, setProfileEditorOpen, setPostSubmitError, setProfilePosts, setProfileHasMore, setProfilePostsBusy, setProfilePostsError, setHasMorePosts, setPostsLoadingMore, setStories, setActiveStoryId, setCommentEditors, setPostAttachments, setTranslations, nearbyRequest, chatOutboxRef, chatOutboxSession, sendingClientIDs, pendingSend, conversationOffset, conversationPagingBusy, messagesPagingBusy, actionLocks, pendingRequests, mutationRequests, messageReceipts, messageSound, preferenceRevision, sendingRef, mediaUploadAbort, friendActionRef, feedRevision, draftBeforeEdit, profileLoadSequence, profilePagingBusy, postsPagingBusy, visitorUsername, navigate, sessionRef, endSession, setNotice, resetSavedPosts, revokedConversationIds, membershipSnapshot, membershipSyncSequence, membershipEventSequence } = deps
+  const {
+    chatInbox, chatRoom, chatPanel, chatRuntime, chatDrafts, chatOutbox,
+    feedData, feedUi, feedMutations, profile, nearby, contacts, friendSearch, translation, locale,
+    resetMediaUpload, setFriendPreview, actionLocks, pendingRequests, mutationRequests,
+    messageSound, visitorUsername, navigate, sessionRef, endSession, setNotice,
+  } = deps
 
   // Best-effort remote unsubscription must never block local logout.
   function unsubscribeRemotePresence(currentToken?: string) {
@@ -131,95 +131,63 @@ export function createAppLogout(deps: AppLogoutDependencies) {
 
   // Never end a session while its optimistic outbox still appears sendable.
   function clearOutgoingBeforeSessionEnd() {
-    chatOutboxRef.current = []
-    setChatOutbox([])
-    chatOutboxSession.current = ''
-    sendingClientIDs.current = new Set<string>()
-    pendingSend.current = null
+    chatOutbox.closeOutboxForLogout()
+    chatRuntime.pendingSend.current = null
   }
 
   function resetFeatureStateAfterSessionEnd() {
-    setConversations([])
-    resetConversationMembershipOnLogout({
-      revokedConversationIds, membershipSnapshot,
-      membershipSyncSequence, membershipEventSequence,
-    })
-    setHasMoreConversations(false)
-    setConversationLoadingMore(false)
-    conversationOffset.current = 0
-    conversationPagingBusy.current = false
-    setActiveConversationId(null)
-    setMessages([])
-    setHasMoreMessages(false)
-    setMessagesLoadingMore(false)
-    messagesPagingBusy.current = false
-    setOutgoingMessage(null)
-    setPendingPost(null)
-    setPendingComments({})
-    setLikePreviews({})
-    setReactionPreviews({})
+    chatInbox.resetInboxOnLogout()
+    chatPanel.setActiveConversationId(null)
+    chatRoom.resetHistoryOnLogout()
+    chatRuntime.setOutgoingMessage(null)
+    feedUi.setPendingPost(null)
+    feedUi.setPendingComments({})
+    feedUi.setLikePreviews({})
+    chatRuntime.setReactionPreviews({})
     actionLocks.current = new Set<string>()
     pendingRequests.current.clear()
     mutationRequests.current.clear()
-    messageReceipts.current.clear()
+    chatRuntime.messageReceipts.current.clear()
     messageSound.current?.clearSeen()
-    ++preferenceRevision.current
-    sendingRef.current = false
-    setMessageSending(false)
-    setGroupBusy(false)
-    setProfileBusy(null)
-    setProfileSaving(false)
-    setStoryBusy(false)
-    mediaUploadAbort.current?.abort()
-    mediaUploadAbort.current = null
-    setMediaUploading(null)
-    setMediaUploadProgress(null)
-    friendActionRef.current.clear()
-    setFriendBusyIds(new Set())
-    setFriendActionBusy(null)
-    ++feedRevision.current
-    setMessageDrafts({})
-    setFriends([])
-    setFriendRequests([])
-    setFriendMenuId(null)
+    ++locale.preferenceRevision.current
+    chatRuntime.sendingRef.current = false
+    chatRuntime.setMessageSending(false)
+    chatRoom.setGroupBusy(false)
+    profile.setProfileBusy(null)
+    profile.setProfileSaving(false)
+    feedUi.setStoryBusy(false)
+    resetMediaUpload()
+    friendSearch.friendActionRef.current.clear()
+    friendSearch.setFriendBusyIds(new Set())
+    friendSearch.setFriendActionBusy(null)
+    ++feedData.feedRevision.current
+    chatDrafts.setMessageDrafts({})
+    contacts.setFriends([])
+    contacts.setFriendRequests([])
+    friendSearch.setFriendMenuId(null)
     setFriendPreview(null)
-    setPostText('')
-    setPostTaggedFriends([])
-    setPostFeelingId('')
-    setEditingPost(null)
-    setPostEditBusy(false)
-    draftBeforeEdit.current = null
-    setPosts([])
-    resetSavedPosts()
-    ++profileLoadSequence.current
-    profilePagingBusy.current = false
-    setProfileTimelineOpen(false)
-    setProfileComposerOpen(false)
-    setFeedComposerOpen(false)
-    setProfileEditorOpen(false)
-    setPostSubmitError('')
-    setProfilePosts([])
-    setProfileHasMore(false)
-    setProfilePostsBusy(false)
-    setProfilePostsError('')
-    setHasMorePosts(false)
-    setPostsLoadingMore(false)
-    postsPagingBusy.current = false
-    setStories([])
-    setActiveStoryId(null)
-    setCommentEditors({})
-    setPostAttachments([])
-    setTranslations({})
+    feedMutations.resetDraftOnLogout()
+    feedData.resetCollectionsOnLogout()
+    resetProfileVisitOnLogout(profile)
+    feedUi.setFeedComposerOpen(false)
+    profile.setProfileEditorOpen(false)
+    feedMutations.setPostSubmitError('')
+    resetProfilePostsOnLogout(profile)
+    feedData.resetPagingOnLogout()
+    feedUi.setActiveStoryId(null)
+    feedUi.setCommentEditors({})
+    feedMutations.setPostAttachments([])
+    translation.setTranslations({})
   }
 
   function logout(revoke = true, clearStorage = true) {
     if (visitorUsername) navigate(TAB_PATH.chat, { replace: true })
     const currentToken = sessionRef.current?.token
-    ++nearbyRequest.current
-    setNearbyUsers([])
-    setNearbyUntil(0)
-    setNearbyBusy(false)
-    setNearbyScanning(false)
+    ++nearby.nearbyRequest.current
+    nearby.setNearbyUsers([])
+    nearby.setNearbyUntil(0)
+    nearby.setNearbyBusy(false)
+    nearby.setNearbyScanning(false)
     unsubscribeRemotePresence(currentToken)
     clearOutgoingBeforeSessionEnd()
     endSession(revoke, clearStorage, setNotice)

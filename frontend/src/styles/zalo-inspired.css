@@ -1,7 +1,7 @@
-/* iOS glass surfaces with SocCO blue-violet brand accents. */
+/* iOS glass surfaces with Sovo blue-violet brand accents. */
 
 :root {
-  --chatnet-accent: #2563eb;
+  --chatnet-accent: var(--soco-blue);
   --chatnet-accent-ink: #2859d8;
   --chatnet-accent-soft: #eff4ff;
   --chatnet-text: #15171a;
@@ -518,7 +518,7 @@
 }
 
 .nearby-radar-ring {
-  z-index: 1;
+  z-index: var(--soco-z-raised);
   border: 1px solid rgba(80, 126, 0, 0.32);
   border-radius: 50%;
 }
@@ -529,7 +529,7 @@
 .nearby-radar.is-large .nearby-radar-ring.ring-two { inset: 65px; }
 
 .nearby-radar-axis {
-  z-index: 1;
+  z-index: var(--soco-z-raised);
   background: rgba(80, 126, 0, 0.22);
 }
 
@@ -1132,7 +1132,7 @@
 
 .locale-picker-sheet {
   position: relative;
-  z-index: 1;
+  z-index: var(--soco-z-raised);
   width: min(480px, calc(100vw - 24px));
   max-width: 100%;
   height: min(82dvh, 680px);
@@ -1383,55 +1383,6 @@
 
 .profile-actions .danger-action {
   color: #e04451;
-}
-
-.bottom-navigation {
-  flex: 0 0 auto;
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  border-top: 1px solid #dfe2e5;
-  background: rgba(255, 255, 255, .98);
-}
-
-.bottom-navigation > button {
-  min-width: 0;
-  min-height: 64px;
-  display: grid;
-  place-items: center;
-  align-content: center;
-  gap: 4px;
-  border: 0;
-  padding: 5px 2px;
-  background: transparent;
-  color: #878b90;
-  font-size: 10px;
-}
-
-.bottom-navigation > button.active {
-  color: #2859d8;
-}
-
-.nav-icon {
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-}
-
-.nav-icon b {
-  position: absolute;
-  top: -8px;
-  right: -12px;
-  min-width: 19px;
-  height: 19px;
-  display: grid;
-  place-items: center;
-  padding: 0 5px;
-  border: 2px solid var(--soco-surface);
-  border-radius: 999px;
-  background: #ff4f55;
-  color: var(--soco-surface);
-  font-size: 9px;
-  font-weight: 900;
 }
 
 .hidden-media-input {
@@ -1758,7 +1709,7 @@
 
 .smart-avatar .avatar-initials {
   position: relative;
-  z-index: 1;
+  z-index: var(--soco-z-raised);
   margin: 0;
   color: inherit;
   font-size: inherit;
@@ -1780,7 +1731,7 @@
 
 .avatar-shine {
   position: absolute;
-  z-index: 1;
+  z-index: var(--soco-z-raised);
   top: 4%;
   left: 9%;
   width: 38%;
@@ -1815,7 +1766,6 @@
 
 .conversation-item,
 .appbar-icon-button,
-.bottom-navigation > button,
 .story-card,
 .composer-shortcuts button,
 .settings-row,
@@ -1827,7 +1777,6 @@
 .story-card,
 .discover-grid button,
 .composer-shortcuts button,
-.bottom-navigation > button,
 .appbar-icon-button {
   transition:
     transform .16s cubic-bezier(.32, .72, 0, 1),
@@ -2168,7 +2117,7 @@
 
 .profile-cover-art > img {
   position: absolute;
-  z-index: 1;
+  z-index: var(--soco-z-raised);
   inset: 0;
   width: 100%;
   height: 100%;
@@ -2447,18 +2396,6 @@
   line-height: 1.3;
 }
 
-.bottom-navigation {
-  box-shadow: 0 -3px 16px rgba(32, 46, 61, .035);
-}
-
-.bottom-navigation > button.active .nav-icon {
-  transform: translateY(-1px);
-}
-
-.bottom-navigation > button.active {
-  font-weight: 750;
-}
-
 @media (min-width: 761px) {
   .modern-shell {
     padding-top: 16px;
@@ -2472,12 +2409,6 @@
     min-height: 0;
     border: 1px solid rgba(255, 255, 255, .85);
     border-top: 0;
-  }
-
-  .bottom-navigation {
-    border: 1px solid rgba(255, 255, 255, .85);
-    border-top: 0;
-    border-radius: 0 0 24px 24px;
   }
 
   .simple-view,
@@ -2599,15 +2530,6 @@
     margin-inline: 12px;
   }
 
-  .bottom-navigation > button > span:last-child {
-    width: 100%;
-    min-width: 0;
-    overflow: hidden;
-    padding-inline: 2px;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
   .chatnet-appbar {
     flex: 0 0 auto;
     min-height: 70px;
@@ -2688,20 +2610,6 @@
     padding: 0 !important;
   }
 
-  .bottom-navigation {
-    min-height: calc(66px + env(safe-area-inset-bottom));
-    padding:
-      2px
-      max(2px, env(safe-area-inset-right))
-      max(3px, env(safe-area-inset-bottom))
-      max(2px, env(safe-area-inset-left));
-  }
-
-  .bottom-navigation > button {
-    min-height: 59px;
-    font-size: 10px;
-  }
-
 
 
   .conversation-open .chatnet-appbar,
@@ -2748,10 +2656,6 @@
 
   .composer-shortcuts button {
     padding-inline: 10px;
-  }
-
-  .bottom-navigation > button {
-    font-size: 9px;
   }
 }
 
@@ -2829,20 +2733,6 @@ body { background: #e9ecef; }
 .auth-submit:hover, .feed-submit:hover, .polished-send:hover:not(:disabled) { background: #86cc13; }
 .auth-card label, .settings-row small, .message-stamp,
 .conversation-time, .bottom-navigation > button { color: #62685e; }
-.bottom-navigation > button { border-radius: 18px; }
-.bottom-navigation > button.active {
-  color: var(--chatnet-accent-ink);
-  background: rgba(37, 99, 235, .12);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .9);
-}
-.bottom-navigation {
-  flex-shrink: 0;
-  gap: 4px;
-  padding: 6px max(8px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
-  border-top: 0;
-  background: linear-gradient(165deg, #ffffffc7, #ffffff33 48%, #ffffff8c), var(--chatnet-glass);
-  box-shadow: inset 0 1px 0 var(--soco-surface), 0 -4px 20px #191e2308;
-}
 .conversation-sidebar { position: relative; }
 .zalo-conversation-list { padding-inline: 8px; }
 .zalo-conversation-list .conversation-item { border-radius: 16px; border-bottom-color: transparent; }
@@ -3045,9 +2935,6 @@ select:focus-visible {
     font-size: 10px;
   }
 }
-@media (min-width: 761px) {
-  .bottom-navigation { grid-template-columns: repeat(5, minmax(0, 140px)); justify-content: center; gap: 16px; }
-}
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root { --chatnet-glass: #fafbfc; }
 }
@@ -3116,7 +3003,7 @@ select:focus-visible {
 }
 
 .message-content:has(.message-reactions > .reaction-chip) .message-reactions {
-  bottom: -22px;
+  bottom: -24px;
 }
 
 /* Existing reactions already sit below the bubble; keep the add icon aligned. */

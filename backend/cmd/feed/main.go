@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -28,23 +27,30 @@ import (
 )
 
 type comment struct {
-	Attachments []mediax.Attachment `json:"attachments,omitempty"`
-	ReplyCount        *int       `json:"replyCount,omitempty"`
-	ThreadReplyCount  *int       `json:"threadReplyCount,omitempty"`
-	Likes             int        `json:"likes"`
-	Liked             bool       `json:"liked"`
-	UpdatedAt         *time.Time `json:"updatedAt,omitempty"`
-	ID                int64      `json:"id"`
-	ParentID          *int64     `json:"parentId"`
-	Author            string     `json:"author"`
-	AuthorDisplayName string     `json:"authorDisplayName,omitempty"`
-	Content           string     `json:"content"`
-	CreatedAt         time.Time  `json:"createdAt"`
+	Attachments       []mediax.Attachment `json:"attachments,omitempty"`
+	ReplyCount        *int                `json:"replyCount,omitempty"`
+	ThreadReplyCount  *int                `json:"threadReplyCount,omitempty"`
+	Likes             int                 `json:"likes"`
+	Liked             bool                `json:"liked"`
+	UpdatedAt         *time.Time          `json:"updatedAt,omitempty"`
+	ID                int64               `json:"id"`
+	ParentID          *int64              `json:"parentId"`
+	Author            string              `json:"author"`
+	AuthorDisplayName string              `json:"authorDisplayName,omitempty"`
+	Content           string              `json:"content"`
+	CreatedAt         time.Time           `json:"createdAt"`
 }
 
 type post struct {
+	Topics            []string            `json:"topics,omitempty"`
+	Topic             string              `json:"topic,omitempty"`
+	TopicKey          string              `json:"topicKey,omitempty"`
+	CommunityID       *int64              `json:"communityId,omitempty"`
+	CommunityName     string              `json:"communityName,omitempty"`
 	CommentCount      *int                `json:"commentCount,omitempty"`
 	PublishLocation   *postLocation       `json:"publishLocation,omitempty"`
+	PhotoSource       string              `json:"photoSource,omitempty"`
+	CameraCapturedAt  *time.Time          `json:"cameraCapturedAt,omitempty"`
 	Visibility        string              `json:"visibility"`
 	Background        string              `json:"background"`
 	Saved             bool                `json:"saved"`
@@ -67,6 +73,7 @@ type post struct {
 }
 
 type story struct {
+	Music             *storyMusic        `json:"music,omitempty"`
 	ID                int64              `json:"id"`
 	Author            string             `json:"author"`
 	AuthorDisplayName string             `json:"authorDisplayName,omitempty"`
@@ -85,6 +92,7 @@ type server struct {
 	jwtSecret string
 	push      *onesignalx.Client
 	storage   *objectstore.Client
+	travelGeo *travelGeography
 }
 
 func main() {
@@ -110,11 +118,18 @@ func main() {
 		push:      onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 		storage:   objectstore.NewFromEnv(),
 	}
+	if geo, err := loadTravelGeography(config.Env("TRAVEL_BOUNDARIES_PATH", "")); err != nil {
+		log.Printf("travel geography unavailable: %v", err)
+	} else {
+		s.travelGeo = geo
+		log.Printf("travel geography loaded: %s", geo.Version)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
 	})
 	mux.Handle("POST /api/posts/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.nearbyPosts)))
+	mux.Handle("GET /api/feed/topics", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listTopics)))
 	mux.Handle("GET /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.list)))
 	mux.Handle("GET /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.detailPost)))
 	mux.Handle("PATCH /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.editPost)))
@@ -131,6 +146,10 @@ func main() {
 	mux.Handle("POST /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.create)))
 	mux.Handle("GET /api/feed/mentions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostMentions)))
 	mux.Handle("POST /api/feed/mentions/{id}/read", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.readPostMention)))
+	for _, action := range []string{"unread", "hide"} {
+		mux.Handle("POST /api/feed/mentions/{id}/"+action, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.updateNotificationState(w, r, action, false) })))
+	}
+	mux.Handle("POST /api/feed/mentions/read-all", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.updateNotificationState(w, r, "read", true) })))
 	mux.Handle("POST /api/posts/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.like)))
 	mux.Handle("POST /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.react)))
 	mux.Handle("GET /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostReactionUsers)))
@@ -140,6 +159,7 @@ func main() {
 	mux.Handle("PUT /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("DELETE /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("GET /api/stories", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStories)))
+	mux.Handle("GET /api/stories/references", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStoryReferences)))
 	mux.Handle("POST /api/stories", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createStory)))
 	mux.Handle("DELETE /api/stories/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteStory)))
 	mux.Handle("GET /api/stories/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getStoryLikes)))
@@ -151,6 +171,7 @@ func main() {
 	mux.Handle("PUT /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	mux.Handle("DELETE /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	s.mountMarketplace(mux)
+	s.mountTravelPassport(mux)
 
 	port := config.Env("PORT", "8083")
 	log.Printf("feed service listening on :%s", port)
@@ -190,6 +211,21 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	if scope == "" {
 		scope = "all"
 	}
+	rawTopic := r.URL.Query().Get("topic")
+	topicKey := normalizeTopic(rawTopic)
+	if (rawTopic != "" && topicKey == "") || !validTopic(topicKey) {
+		httpx.Error(w, 400, "invalid topic")
+		return
+	}
+	var communityID int64
+	if value := r.URL.Query().Get("communityId"); value != "" {
+		var err error
+		communityID, err = strconv.ParseInt(value, 10, 64)
+		if err != nil || communityID < 1 {
+			httpx.Error(w, 400, "invalid community id")
+			return
+		}
+	}
 	var before int64
 	if value := r.URL.Query().Get("before"); value != "" {
 		n, err := strconv.ParseInt(value, 10, 64)
@@ -202,9 +238,9 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
-		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2)
+		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at
 		FROM posts p JOIN users u ON u.id=p.user_id
-		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND `+feedAccessSQL+`
+		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[$8::text] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
 		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
 		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
 		       OR ($4='following' AND (p.user_id=$2 OR EXISTS (
@@ -214,7 +250,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		  AND ($6='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%')
-		ORDER BY p.id DESC LIMIT $3`, before, claims.UserID, limit, scope, author, query)
+		ORDER BY p.id DESC LIMIT $3`, before, claims.UserID, limit, scope, author, query, communityID, topicKey)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
@@ -229,7 +265,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var p post
 		var originalID int64
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved) != nil {
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt) != nil {
 			continue
 		}
 		entries = append(entries, feedRow{post: p, originalID: originalID})
@@ -285,7 +321,9 @@ func (s *server) comments(r *http.Request, postID, viewerID int64) []comment {
 	for rows.Next() {
 		var c comment
 		if rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes) == nil {
-			for i := range c.Attachments { mediax.SignAttachment(s.storage, &c.Attachments[i]) }
+			for i := range c.Attachments {
+				mediax.SignAttachment(s.storage, &c.Attachments[i])
+			}
 			items = append(items, c)
 		}
 	}
@@ -323,21 +361,71 @@ func (s *server) postAttachments(ctx context.Context, postID int64) []mediax.Att
 
 func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	if !s.allowFeedWrite(w, r, "post", 12, 10*time.Minute) {
+	var receiptActorID int64
+	if claims != nil {
+		receiptActorID = claims.UserID
+	}
+	// Reject malformed keys before expensive media checks, but preserve
+	// input validation behavior in tests that supply no auth claims.
+	if len(r.Header.Values("Idempotency-Key")) > 0 {
+		if claims == nil {
+			httpx.Error(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if _, err := parseFeedCreateReceipt(r, claims.UserID, "validate-header", nil); err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if len(r.Header.Values("Idempotency-Key")) == 0 && !s.allowFeedWrite(w, r, "post", 12, 10*time.Minute) {
 		return
 	}
 	var body struct {
-		Content         string                   `json:"content"`
-		Visibility      string                   `json:"visibility"`
-		Background      string                   `json:"background"`
-		Attachments     []mediax.AttachmentInput `json:"attachments"`
-		PublishLocation *postLocation            `json:"publishLocation"`
+		Topics           []string                 `json:"topics"`
+		Topic            string                   `json:"topic"`
+		CommunityID      *int64                   `json:"communityId"`
+		Content          string                   `json:"content"`
+		Visibility       string                   `json:"visibility"`
+		Background       string                   `json:"background"`
+		Attachments      []mediax.AttachmentInput `json:"attachments"`
+		PublishLocation  *postLocation            `json:"publishLocation"`
+		PhotoSource      string                   `json:"photoSource"`
+		CameraCapturedAt *time.Time               `json:"cameraCapturedAt"`
 	}
 	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	receipt, receiptErr := parseFeedCreateReceipt(r, receiptActorID, "post", body)
+	if receiptErr != nil {
+		httpx.Error(w, http.StatusBadRequest, receiptErr.Error())
+		return
+	}
+	if receipt != nil {
+		createdID, replay, err := findCommittedFeedCreateReceipt(r.Context(), s.db, receipt)
+		if err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		if replay {
+			s.respondPost(w, r, createdID, claims.UserID, http.StatusCreated)
+			return
+		}
+	}
+
 	body.Content = strings.TrimSpace(body.Content)
+	if body.Topics == nil && body.Topic != "" {
+		body.Topics = []string{body.Topic}
+	}
+	topicNames, topicKeys, ok := normalizeTopics(body.Topics)
+	if !ok || (len(topicNames) > 0 && body.CommunityID != nil) {
+		httpx.Error(w, 400, "invalid topics: maximum 5 topics, 80 characters each")
+		return
+	}
+	var topicName, topicKey string
+	if len(topicNames) > 0 {
+		topicName, topicKey = topicNames[0], topicKeys[0]
+	}
 	if body.Visibility == "" {
 		body.Visibility = "public"
 	}
@@ -345,12 +433,29 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid post visibility or background")
 		return
 	}
-	if body.Visibility == "public" {
-		if !validPostLocation(body.PublishLocation, time.Now()) {
+	if topicKey != "" && body.Visibility != "public" {
+		httpx.Error(w, 400, "topic posts must be public")
+		return
+	}
+	if body.CommunityID != nil {
+		if *body.CommunityID <= 0 {
+			httpx.Error(w, 400, "invalid community id")
+			return
+		}
+		body.Visibility = "private"
+	}
+	if body.PhotoSource != "" && body.PhotoSource != "camera" && body.PhotoSource != "library" {
+		httpx.Error(w, 400, "invalid photo source")
+		return
+	}
+	now := time.Now()
+	if body.Visibility == "public" || body.PhotoSource != "" {
+		if !validPostLocation(body.PublishLocation, now) {
 			httpx.Error(w, http.StatusBadRequest, publicLocationRequired)
 			return
 		}
-	} else {
+	}
+	if body.Visibility != "public" {
 		body.PublishLocation = nil
 	}
 	if utf8.RuneCountInString(body.Content) > 5000 {
@@ -370,6 +475,11 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	photoSource, capturedAt, validPhoto := normalizePhotoSource(body.PhotoSource, body.CameraCapturedAt, attachments, now)
+	if !validPhoto {
+		httpx.Error(w, 400, "photo source requires an image attachment")
+		return
+	}
 	if body.Content == "" && len(attachments) == 0 {
 		httpx.Error(w, http.StatusBadRequest, "post content or attachment is required")
 		return
@@ -381,21 +491,49 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	existingPostID, replay, err := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	if err != nil {
+		writeFeedReceiptError(w, err)
+		return
+	}
+	if replay {
+		// Fetch current authoritative data rather than retaining post content
+		// in an indefinite receipt after the user deletes or edits a post.
+		// Release the transaction before acquiring another pool connection.
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		s.respondPost(w, r, existingPostID, claims.UserID, http.StatusCreated)
+		return
+	}
+	if receipt != nil && !s.allowFeedWrite(w, r, "post", 12, 10*time.Minute) {
+		return
+	}
 
 	var p post
+	if body.CommunityID != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT COALESCE(c.name,'') FROM conversations c JOIN conversation_members m ON m.conversation_id=c.id WHERE c.id=$1 AND c.type='group' AND m.user_id=$2 FOR SHARE OF c,m`, *body.CommunityID, claims.UserID).Scan(&p.CommunityName); err != nil {
+			httpx.Error(w, 403, "community membership required")
+			return
+		}
+		p.CommunityID = body.CommunityID
+	}
 	if err := tx.QueryRow(r.Context(), "SELECT username,display_name FROM users WHERE id=$1", claims.UserID).Scan(&p.Author, &p.AuthorDisplayName); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load post author")
 		return
 	}
+	p.Topic, p.TopicKey, p.Topics = topicName, topicKey, topicNames
 	p.Visibility = body.Visibility
 	p.Background = body.Background
 	p.PublishLocation = body.PublishLocation
 	p.Attachments = attachments
+	p.PhotoSource, p.CameraCapturedAt = photoSource, capturedAt
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO posts(user_id,content,visibility,background,publish_location)
-		VALUES($1,$2,$3,$4,$5)
+		INSERT INTO posts(user_id,content,visibility,background,publish_location,community_id,topic_name,topic_key,topic_names,topic_keys,photo_source,camera_captured_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		RETURNING id,content,likes_count,created_at,updated_at`,
-		claims.UserID, body.Content, body.Visibility, body.Background, body.PublishLocation,
+		claims.UserID, body.Content, body.Visibility, body.Background, body.PublishLocation, body.CommunityID, topicName, topicKey, topicNames, topicKeys, photoSource, capturedAt,
 	).Scan(&p.ID, &p.Content, &p.Likes, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create post")
@@ -424,13 +562,17 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save post mentions")
 		return
 	}
+	p.Comments = []comment{}
+	if err := finalizeFeedCreateReceipt(r.Context(), tx, receipt, p.ID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot finalize post receipt")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save post")
 		return
 	}
 	s.pushPostMentions(p.ID, p.AuthorDisplayName, newMentions)
 
-	p.Comments = []comment{}
 	httpx.JSON(w, http.StatusCreated, p)
 }
 
@@ -441,7 +583,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT s.id,u.username,u.display_name,COALESCE(s.storage_ref,''),COALESCE(s.original_name,''),
 		       COALESCE(s.content_type,''),COALESCE(s.size_bytes,0),s.kind,
-		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at
+		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at,s.music
 		FROM stories s JOIN users u ON u.id=s.user_id
 		WHERE s.expires_at > NOW()
 		  AND ($2 OR s.kind <> 'text')
@@ -472,6 +614,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 			&item.Background,
 			&item.CreatedAt,
 			&item.ExpiresAt,
+			&item.Music,
 		); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot load stories")
 			return
@@ -491,6 +634,22 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
+	var receiptActorID int64
+	if claims != nil {
+		receiptActorID = claims.UserID
+	}
+	// Reject malformed keys before expensive media checks, but preserve
+	// input validation behavior in tests that supply no auth claims.
+	if len(r.Header.Values("Idempotency-Key")) > 0 {
+		if claims == nil {
+			httpx.Error(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if _, err := parseFeedCreateReceipt(r, claims.UserID, "validate-header", nil); err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	// Older PWA bundles may resend signed download URL and attachment ID received
 	// from the upload response. Accept only these known legacy response fields,
 	// but NEVER trust them: ownership and storage metadata are verified below.
@@ -500,8 +659,9 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 			URL string `json:"url"`
 			ID  int64  `json:"id"`
 		} `json:"attachment"`
-		Text       *string `json:"text"`
-		Background *string `json:"background"`
+		Text       *string     `json:"text"`
+		Background *string     `json:"background"`
+		Music      *storyMusic `json:"music"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024))
 	decoder.DisallowUnknownFields()
@@ -509,7 +669,34 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	// Legacy upload response metadata is ignored by creation and must not
+	// become part of the idempotency digest (signed URLs can change).
+	if body.Attachment != nil {
+		body.Attachment.URL = ""
+		body.Attachment.ID = 0
+	}
+	receipt, receiptErr := parseFeedCreateReceipt(r, receiptActorID, "story", body)
+	if receiptErr != nil {
+		httpx.Error(w, http.StatusBadRequest, receiptErr.Error())
+		return
+	}
+	if receipt != nil {
+		createdID, replay, err := findCommittedFeedCreateReceipt(r.Context(), s.db, receipt)
+		if err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		if replay {
+			s.respondExistingStory(w, r, claims.UserID, createdID)
+			return
+		}
+	}
 	var item story
+	if !validStoryMusic(body.Music) {
+		httpx.Error(w, http.StatusBadRequest, "invalid Story music")
+		return
+	}
+	item.Music = body.Music
 	if body.Text != nil && body.Attachment == nil {
 		item.Text = strings.TrimSpace(*body.Text)
 		if item.Text == "" || utf8.RuneCountInString(item.Text) > storyTextLimit || strings.ContainsRune(item.Text, 0) {
@@ -549,24 +736,55 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load story author")
 		return
 	}
+
+	// Keeping Story insertion and the receipt in the same transaction is
+	// required: otherwise a lost ACK could commit a Story without its receipt.
+	tx, txErr := s.db.Begin(r.Context())
+	if txErr != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot start Story transaction")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	existingStoryID, replay, receiptErr := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	if receiptErr != nil {
+		writeFeedReceiptError(w, receiptErr)
+		return
+	}
+	if replay {
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		s.respondExistingStory(w, r, claims.UserID, existingStoryID)
+		return
+	}
 	var err error
 	if a := item.Attachment; a != nil {
-		err = s.db.QueryRow(r.Context(), `
-			INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind)
-			VALUES($1,$2,$3,$4,$5,$6)
+		err = tx.QueryRow(r.Context(), `
+			INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind,music)
+			VALUES($1,$2,$3,$4,$5,$6,$7)
 			RETURNING id,created_at,expires_at`,
-			claims.UserID, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind,
+			claims.UserID, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind, item.Music,
 		).Scan(&item.ID, &item.CreatedAt, &item.ExpiresAt)
 	} else {
-		err = s.db.QueryRow(r.Context(), `
-			INSERT INTO stories(user_id,kind,text_content,text_background)
-			VALUES($1,'text',$2,$3)
+		err = tx.QueryRow(r.Context(), `
+			INSERT INTO stories(user_id,kind,text_content,text_background,music)
+			VALUES($1,'text',$2,$3,$4)
 			RETURNING id,created_at,expires_at`,
-			claims.UserID, item.Text, item.Background,
+			claims.UserID, item.Text, item.Background, item.Music,
 		).Scan(&item.ID, &item.CreatedAt, &item.ExpiresAt)
 	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create story")
+		return
+	}
+
+	if err := finalizeFeedCreateReceipt(r.Context(), tx, receipt, item.ID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot finalize Story receipt")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot save Story")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, item)
@@ -597,7 +815,23 @@ func (s *server) like(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	if !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
+	var receiptActorID int64
+	if claims != nil {
+		receiptActorID = claims.UserID
+	}
+	// Reject malformed keys before expensive media checks, but preserve
+	// input validation behavior in tests that supply no auth claims.
+	if len(r.Header.Values("Idempotency-Key")) > 0 {
+		if claims == nil {
+			httpx.Error(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if _, err := parseFeedCreateReceipt(r, claims.UserID, "validate-header", nil); err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if len(r.Header.Values("Idempotency-Key")) == 0 && !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
 		return
 	}
 	postID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -606,8 +840,8 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Content  string `json:"content"`
-		ParentID *int64 `json:"parentId"`
+		Content     string                   `json:"content"`
+		ParentID    *int64                   `json:"parentId"`
 		Attachments []mediax.AttachmentInput `json:"attachments"`
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))
@@ -626,7 +860,34 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "post not found")
 		return
 	}
-	attachments, err := mediax.ValidateAttachments(r.Context(), s.storage, "feed", claims.UserID, body.Attachments, 1)
+	receipt, receiptErr := parseFeedCreateReceipt(r, receiptActorID, "comment:"+strconv.FormatInt(postID, 10), body)
+	if receiptErr != nil {
+		httpx.Error(w, http.StatusBadRequest, receiptErr.Error())
+		return
+	}
+	if receipt != nil {
+		createdID, replay, err := findCommittedFeedCreateReceipt(r.Context(), s.db, receipt)
+		if err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		if replay {
+			// A deleted comment cannot be recreated with the same receipt.
+			var existing int64
+			err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", createdID, postID).Scan(&existing)
+			if errors.Is(err, pgx.ErrNoRows) {
+				httpx.Error(w, http.StatusGone, "original comment was deleted")
+				return
+			}
+			if err != nil {
+				httpx.Error(w, http.StatusServiceUnavailable, "cannot verify original comment")
+				return
+			}
+			s.respondPost(w, r, postID, claims.UserID, http.StatusCreated)
+			return
+		}
+	}
+	attachments, err := mediax.ValidateAttachments(r.Context(), s.storage, "feed", claims.UserID, body.Attachments, mediax.MaxFeedAttachments)
 	if err != nil {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
@@ -638,7 +899,42 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		}
 		attachments[i].URL = ""
 	}
-	tag, err := s.db.Exec(r.Context(), `
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 500, "cannot create comment")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	existingCommentID, replay, err := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	if err != nil {
+		writeFeedReceiptError(w, err)
+		return
+	}
+	if replay {
+		// GET-only authoritative representation; do not re-insert the
+		// comment or emit a second notification.
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		var existing int64
+		err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", existingCommentID, postID).Scan(&existing)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusGone, "original comment was deleted")
+			return
+		}
+		if err != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "cannot verify original comment")
+			return
+		}
+		s.respondPost(w, r, postID, claims.UserID, http.StatusCreated)
+		return
+	}
+	if receipt != nil && !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
+		return
+	}
+	var commentID int64
+	err = tx.QueryRow(r.Context(), `
 		INSERT INTO comments(post_id,user_id,content,parent_id,attachments)
 		SELECT p.id,$2,$3,$4::bigint,$5::jsonb
 		FROM posts p
@@ -648,54 +944,54 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		    SELECT 1 FROM comments c WHERE c.id=$4 AND c.post_id=p.id
 		    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
-		  ))`, postID, claims.UserID, body.Content, body.ParentID, attachments)
+		  )) RETURNING id`, postID, claims.UserID, body.Content, body.ParentID, attachments).Scan(&commentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "post or parent comment not found")
+		return
+	}
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot create comment")
+		httpx.Error(w, 500, "cannot create comment")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		httpx.Error(w, http.StatusNotFound, "post or parent comment not found")
+	var ownerID int64
+	if err = tx.QueryRow(r.Context(), `SELECT user_id FROM posts WHERE id=$1`, postID).Scan(&ownerID); err != nil {
+		httpx.Error(w, 500, "cannot load post owner")
 		return
 	}
-
-	var postOwnerID int64
-	_ = s.db.QueryRow(r.Context(), `SELECT user_id FROM posts WHERE id=$1`, postID).Scan(&postOwnerID)
-	if postOwnerID > 0 && postOwnerID != claims.UserID && s.push.Configured() {
-		go func(ownerID, id int64) {
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-			defer cancel()
-
-			rows, err := s.db.Query(ctx, `
-				SELECT subscription_id::text
-				FROM push_subscriptions
-				WHERE user_id=$1
-				ORDER BY updated_at DESC`, ownerID)
-			if err != nil {
-				log.Printf("load comment push subscriptions failed: %v", err)
-				return
-			}
-			defer rows.Close()
-
-			subscriptionIDs := []string{}
-			for rows.Next() {
-				var subscriptionID string
-				if rows.Scan(&subscriptionID) == nil && subscriptionID != "" {
-					subscriptionIDs = append(subscriptionIDs, subscriptionID)
-				}
-			}
-			if len(subscriptionIDs) == 0 {
-				return
-			}
-
-			if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, onesignalx.Notification{
-				Title: "ChatNet",
-				Body:  "Có người vừa bình luận bài viết của bạn.",
-				URL:   fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", id),
-				Data:  map[string]any{"type": "post.comment", "postId": id},
-			}); err != nil {
-				log.Printf("onesignal comment notification failed: %v", err)
-			}
-		}(postOwnerID, postID)
+	recipients := map[int64]string{ownerID: "comment"}
+	if body.ParentID != nil {
+		var parentOwner int64
+		if err = tx.QueryRow(r.Context(), `SELECT user_id FROM comments WHERE id=$1 AND post_id=$2`, *body.ParentID, postID).Scan(&parentOwner); err != nil {
+			httpx.Error(w, 500, "cannot load reply owner")
+			return
+		}
+		recipients[parentOwner] = "reply"
+	}
+	pending := map[int64]string{}
+	for recipient, kind := range recipients {
+		added, err := insertPostActivity(r.Context(), tx, postID, recipient, claims.UserID, kind, commentID, &commentID)
+		if err != nil {
+			httpx.Error(w, 500, "cannot create notification")
+			return
+		}
+		if added {
+			pending[recipient] = kind
+		}
+	}
+	if err = finalizeFeedCreateReceipt(r.Context(), tx, receipt, commentID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot finalize comment receipt")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 500, "cannot save comment")
+		return
+	}
+	for recipient, kind := range pending {
+		body := "Có người vừa bình luận bài viết của bạn."
+		if kind == "reply" {
+			body = "Có người vừa trả lời bình luận của bạn."
+		}
+		s.pushPostActivity(postID, body, "post."+kind, []int64{recipient})
 	}
 
 	var p post

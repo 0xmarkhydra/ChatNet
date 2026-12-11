@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../core/widgets/app_icon.dart';
 import '../localization.dart';
 import '../media_viewer.dart';
 import '../theme.dart';
@@ -8,6 +9,8 @@ import '../widgets.dart';
 import 'conversation_avatar.dart';
 
 enum ChatInfoAction {
+  search,
+  translation,
   shared,
   editPhoto,
   notifications,
@@ -69,6 +72,8 @@ Future<ChatInfoAction?> showChatInformationSheet(
           _infoText(sheetContext, key, fallback);
       final title = channel
           ? label('chat.channelInfo', 'Thông tin kênh')
+          : group
+          ? label('chat.groupInfo', 'Thông tin nhóm')
           : label('chat.conversationInfo', 'Thông tin hội thoại');
       final secondary = channel
           ? 'Kênh của nhóm ${conversation['name'] ?? ''}'
@@ -103,7 +108,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
               padding: const EdgeInsets.all(9),
               child: Row(
                 children: [
-                  Icon(icon, size: 18, color: color),
+                  AppIcon(icon, size: 18, color: color),
                   const SizedBox(width: 9),
                   Expanded(
                     child: Text(
@@ -296,6 +301,19 @@ Future<ChatInfoAction?> showChatInformationSheet(
                       ],
                     ),
                     const SizedBox(height: 24),
+                    section(label('chat.chatSettings', 'Cài đặt trò chuyện'), [
+                      option(
+                        ChatInfoAction.search,
+                        LucideIcons.search,
+                        'Tìm tin nhắn',
+                      ),
+                      option(
+                        ChatInfoAction.translation,
+                        LucideIcons.languages,
+                        'Dịch AI',
+                      ),
+                    ]),
+                    const SizedBox(height: 12),
                     _SharedMediaPreview(
                       api: api,
                       room: conversation,

@@ -2,9 +2,11 @@
 
 Read this project policy and the relevant local skills before editing code.
 
+**Mandatory engineering quality gates (all contributors):** Follow `docs/engineering/AGENT_QUALITY_GATES.md` for preflight, reuse-first, structure, UI/asset/icon standards, performance, optimistic/offline behavior, verification and handoff. Re-read the applicable policies when resuming another agent's task. Before every Mobile PR run `node --test scripts/mobile-policy-check.test.mjs` and `node scripts/mobile-policy-check.mjs origin/main` from the task worktree. Do not introduce new debt, weaken checks or bypass review. Record evidence in the PR template.
+
 **Parallel-agent requirement:** follow `docs/engineering/AGENT_FILE_OWNERSHIP.md`. Only one active writer may edit a given file; coordinate ownership and check other worktrees/PRs before editing. Isolated branches alone do not prevent conflicts.
 
-**Flutter mobile policy (`mobile/`):** Read `docs/engineering/FLUTTER_STRUCTURE.md` before any `mobile/` change. Place new code in the target structure described there; do not add new files to `mobile/lib/` root and do not move unrelated files.
+**Flutter mobile policy (`mobile/`):** Read `docs/engineering/FLUTTER_STRUCTURE.md` and `docs/engineering/FLUTTER_UI_STANDARDS.md` before any `mobile/` change. For Web/PWA-to-Flutter parity or conversion, also read `mobile/PROMPT_JS_TO_DART.md`; use the shared SocCO Design System, not a parallel UI/icon system. Place new code in the target structure described there; do not add new files to `mobile/lib/` root and do not move unrelated files.
 
 **Frontend mandatory policy (all AI agents and human contributors):** New UI uses Tailwind v4 and SocCO tokens; no handwritten CSS in new or existing stylesheets without explicit user approval. The PR CSS gate enforces this. Follow `docs/engineering/FRONTEND_STANDARDS.md`. Read it before any `frontend/` change; follow `docs/engineering/FRONTEND_STRUCTURE.md` for the directory map. New code must not copy legacy architecture or React Hooks violations. No unreviewed baseline increases or CI bypasses.
 

@@ -274,7 +274,7 @@ export default function CommunityGroupsPage({
   }
 
   if (mode==='list') return <div className="cg-page" aria-label={trUi("feed.community")}>
-    <div className="cg-card cg-list-head"><div><span className="cg-eyebrow"><Users size={16}/>CỘNG ĐỒNG SOCCO</span><h2>{trUi("feed.community")}</h2><p>Khám phá và kết nối với những cộng đồng bạn quan tâm.</p></div><button type="button" className="cg-primary" onClick={onCreate}><Plus size={18}/>{trUi("chat.communityCreate")}</button></div>
+    <div className="cg-card cg-list-head"><div><span className="cg-eyebrow"><Users size={16}/>CỘNG ĐỒNG Sovo</span><h2>{trUi("feed.community")}</h2><p>Khám phá và kết nối với những cộng đồng bạn quan tâm.</p></div><button type="button" className="cg-primary" onClick={onCreate}><Plus size={18}/>{trUi("chat.communityCreate")}</button></div>
     <div className="cg-list-grid"><section className="cg-card cg-list-card">
       <header className="cg-card-head"><h3>{trUi("feed.yourCommunities")}</h3><small>{shownGroups.length} nhóm đã tham gia</small></header>
       <label className="cg-search"><Search size={18}/><input type="search" value={query} onChange={e=>setQuery(e.target.value)} placeholder={trUi("chat.groupSearch")} aria-label={trUi("common.ui.findGroup")}/></label>
@@ -288,7 +288,7 @@ export default function CommunityGroupsPage({
       <div className="cg-public-list">
         {publicGroups.filter(g=>!groups.some(group=>group.id===g.id)).map(g=><article key={g.id} className="cg-public-entry">
           <strong>{g.name}</strong><small>{g.topic||trUi("feed.community")} · {g.memberCount} thành viên</small>
-          <p>{g.description||'Cộng đồng công khai trên SocCo.'}</p>
+          <p>{g.description||'Cộng đồng công khai trên Sovo.'}</p>
           <button type="button" className="cg-secondary" disabled={joiningId!==null} onClick={()=>void joinPublic(g.id)}><UserPlus size={15}/>Tham gia</button>
         </article>)}
         {!publicLoading&&!publicGroups.length&&<p className="cg-muted">Chưa tìm thấy nhóm công khai.</p>}

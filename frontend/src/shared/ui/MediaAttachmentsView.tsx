@@ -5,6 +5,7 @@ import StableAttachmentImage from './StableAttachmentImage'
 import type { MediaAttachment } from '../utils/media'
 import { formatBytes } from '../utils/format'
 import MediaViewer from './MediaViewer'
+import MediaVideo from './MediaVideo'
 
 const previewable = (item: MediaAttachment): item is MediaAttachment & { url: string } =>
   Boolean(item.url) && (item.kind === 'image' || item.kind === 'video')
@@ -29,7 +30,7 @@ function MediaAttachmentsView({
   const trUi = useUiTranslation()
 
   const [previewIndex, setPreviewIndex] = useState<number | null>(null)
-  const carousel = layout === 'carousel' && !pending
+  const carousel = layout === 'carousel'
   const multiple = (items?.length ?? 0) > 1
   const { dragging, handlers } = useMomentumScroll(carousel && multiple)
   if (!items?.length) return null
@@ -40,14 +41,14 @@ function MediaAttachmentsView({
     <>
       <div data-slot={carousel ? 'post-media-carousel' : undefined}
         {...handlers}
-        className={carousel ? (multiple ? `relative flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain snap-none select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${dragging ? 'cursor-grabbing [&_button]:cursor-grabbing!' : 'cursor-grab [&_button]:cursor-grab'}` : 'flex w-full min-w-0 max-w-full') : `media-attachments ${pending ? 'pending-media' : ''} ${items.length > 1 ? 'media-grid' : ''} media-count-${Math.min(items.length, 4)}`}>
+        className={carousel ? (multiple ? `media-carousel relative flex w-full min-w-0 max-w-full gap-2 overflow-x-auto overscroll-x-contain snap-none select-none [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${dragging ? 'media-carousel-dragging cursor-grabbing' : 'cursor-grab [&_button]:cursor-grab'}` : 'media-carousel flex w-full min-w-0 max-w-full') : `media-attachments ${pending ? 'pending-media' : ''} ${items.length > 1 ? 'media-grid' : ''} media-count-${Math.min(items.length, 4)}`}>
         {items.map((item, index) => (
-          <div className={carousel ? (multiple ? "flex h-56 max-w-[85%] shrink-0 overflow-hidden rounded-xl bg-muted app-desktop:h-72" : "min-w-0 max-w-full overflow-hidden rounded-xl") : `media-item media-${item.kind}`} data-attachment-index={index} key={`${item.storageRef}:${index}`}>
+          <div className={carousel ? (multiple ? "relative flex h-56 max-w-[85%] shrink-0 overflow-hidden rounded-xl bg-muted app-desktop:h-72" : "relative min-w-0 max-w-full overflow-hidden rounded-xl") : `media-item media-${item.kind}`} data-attachment-index={index} key={`${item.storageRef}:${index}`}>
             {item.kind === 'image' && item.url ? (
               <button
                 type="button"
                 className={carousel ? 'block h-full max-w-full border-0 bg-transparent p-0' : onImageClick ? 'media-image-button open-post' : 'media-image-button'}
-                aria-label={onImageClick ? trUi("common.ui.viewPostPhotoNamed", { v1: String(item.name) }) : trUi("common.ui.viewPhotoNamed", { v1: String(item.name) })}
+                aria-label={trUi(onImageClick ? 'common.ui.viewPostPhotoNamed' : 'common.ui.viewPhotoNamed', { v1: item.name })}
                 onClick={(event) => {
                   event.stopPropagation()
                   if (onImageClick) onImageClick(index)
@@ -71,7 +72,7 @@ function MediaAttachmentsView({
                 />
               </button>
             ) : item.kind === 'video' && item.url ? (
-              <video className={carousel ? (multiple ? "h-full w-auto max-w-full object-contain" : "max-h-110 max-w-full rounded-xl object-contain") : undefined} src={item.url} controls playsInline preload={deferVideo ? 'none' : 'metadata'} aria-label={`Video: ${item.name}`} />
+              <MediaVideo className={carousel ? (multiple ? "h-full w-auto max-w-full object-contain" : "h-auto w-auto max-h-110 max-w-full rounded-xl object-contain") : undefined} src={item.url} name={item.name} deferVideo={deferVideo && !carousel} onOpen={onImageClick ? () => onImageClick(index) : undefined} />
             ) : item.kind === 'audio' && item.url ? (
               <div className="media-file-card">
                 <span>🎙️</span>
@@ -89,8 +90,8 @@ function MediaAttachmentsView({
                 <div><strong>{item.name}</strong><small>{formatBytes(item.sizeBytes)}</small></div>
               </div>
             )}
-            {pending && onRemove && (
-              <button type="button" className="media-remove" onClick={() => onRemove(index)} aria-label={trUi("common.ui.removeNamed", { v1: String(item.name) })}>×</button>
+            {onRemove && (
+              <button type="button" className={carousel ? "media-carousel-remove right-2 top-2 z-10 grid size-8 place-items-center rounded-full border-0 bg-black/70 p-0 text-white hover:bg-black" : "media-remove"} onClick={() => onRemove(index)} aria-label={trUi("common.ui.removeNamed", { v1: String(item.name) })}>×</button>
             )}
           </div>
         ))}

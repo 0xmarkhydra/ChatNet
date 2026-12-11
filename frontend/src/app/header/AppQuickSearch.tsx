@@ -12,7 +12,8 @@ type Results = ComponentProps<typeof ChatQuickSearch>
 
 type Props = {
   tab: Tab
-  mobile?: { scope: string; query: string; onQuery: (value: string) => void; target?: "conversations" | "channels"; onOpen?: () => void; onClose?: () => void } | null
+  onMobileOpen?: () => void
+  mobile?: { scope: string; query: string; onQuery: (value: string) => void; target?: "conversations" | "channels"; onClose?: () => void } | null
   anchorRef: RefObject<HTMLDivElement | null>
   friendQuery: string
   globalSearch: string
@@ -33,7 +34,7 @@ type Props = {
 
 /** Shared header search behavior, including route-aware chat and profile interactions. */
 export default function AppQuickSearch({
-  tab, mobile, anchorRef, friendQuery, globalSearch, conversationSearching,
+  tab, mobile, onMobileOpen, anchorRef, friendQuery, globalSearch, conversationSearching,
   quickSearchOpen, setQuickSearchOpen, setFriendQuery, setGlobalSearch,
   setTab, navigate, results, loading, error, retry, onContact, onHit,
 }: Props) {
@@ -50,7 +51,7 @@ export default function AppQuickSearch({
       placeholder={mobile.target === "channels" ? trUi("common.ui.findChannelPlaceholder") : tab === "chat" ? trUi("chat.searchConversations") : searchText.placeholder}
       ariaLabel={mobile.target === "channels" ? trUi("common.ui.findChannel") : searchText.ariaLabel}
       onChange={mobile.onQuery}
-      onMobileOpen={mobile.onOpen}
+      onMobileOpen={onMobileOpen}
       onMobileClose={mobile.onClose ?? (() => mobile.onQuery(''))}
     />
   )

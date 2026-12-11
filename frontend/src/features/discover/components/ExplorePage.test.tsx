@@ -28,7 +28,7 @@ function mount(request: DiscoverSectionProps['request'], route = '/discover', lo
   document.body.append(host)
   const root = createRoot(host)
   const props: DiscoverSectionProps = {
-    request, sessionId: 'session-a', actOnFriend: vi.fn(async () => {}),
+    request, sessionId: 'session-a', interpretation: { accountId: 1, initialTarget: 'vi' }, actOnFriend: vi.fn(async () => {}),
     findNearby: vi.fn(async () => {}), friendActionBusy: null,
     friendRelationship: () => 'none', globalSearch: '',
     nearbyBusy: false, nearbyRadiusKm: 5, nearbyResultRadiusKm: 5,
@@ -123,9 +123,12 @@ it('shows nearby users and dispatches existing friend action', async () => {
 it('clears previous account communities and pending join feedback on session change', async () => {
   let resolveB!: (value: Response) => void
   const pendingB = new Promise<Response>(resolve => { resolveB = resolve })
-  const request = vi.fn().mockResolvedValueOnce(ok([
-    { id: 1, name: 'Nhóm của tài khoản A', visibility: 'public', memberCount: 4 },
-  ])).mockReturnValueOnce(pendingB)
+  let communityRequests = 0
+  const request = vi.fn((path: string) => path.startsWith('/api/groups/public')
+    ? ++communityRequests === 1
+      ? Promise.resolve(ok([{ id: 1, name: 'Nhóm của tài khoản A', visibility: 'public', memberCount: 4 }]))
+      : pendingB
+    : Promise.resolve(ok([])))
   const view = mount(request, '/discover?tab=communities')
   await view.render()
   expect(view.host.textContent).toContain('Nhóm của tài khoản A')
@@ -141,10 +144,14 @@ it('clears previous account communities and pending join feedback on session cha
 })
 
 it('resets join message and error state on account switch', async () => {
-  const request = vi.fn()
-    .mockResolvedValueOnce(ok([{ id: 3, name: 'Nhóm cũ', visibility: 'public' }]))
-    .mockResolvedValueOnce({ ok: true, json: async () => ({ status: 'requested' }) } as Response)
-    .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
+  let publicFetches = 0
+  const request = vi.fn((path: string) => path.endsWith('/join')
+    ? Promise.resolve({ ok: true, json: async () => ({ status: 'requested' }) } as Response)
+    : path.startsWith('/api/groups/public')
+      ? Promise.resolve(++publicFetches === 1
+        ? ok([{ id: 3, name: 'Nhóm cũ', visibility: 'public' }])
+        : { ok: false, status: 500 } as Response)
+      : Promise.resolve(ok([])))
   const view = mount(request, '/discover?tab=communities')
   await view.render()
   await act(async () => view.button('Tham gia')?.click())
@@ -171,9 +178,12 @@ it('does not repeat public-group fetch when switching all and communities withou
 })
 
 it('shows API error and retries safely', async () => {
-  const request = vi.fn()
-    .mockResolvedValueOnce({ ok: false, status: 500 } as Response)
-    .mockResolvedValueOnce(ok([{ id: 8, name: 'Nhóm thật', visibility: 'public', description: '', memberCount: 7 }]))
+  let publicFetches = 0
+  const request = vi.fn((path: string) => path.startsWith('/api/groups/public')
+    ? Promise.resolve(++publicFetches === 1
+      ? { ok: false, status: 500 } as Response
+      : ok([{ id: 8, name: 'Nhóm thật', visibility: 'public', description: '', memberCount: 7 }]))
+    : Promise.resolve(ok([])))
   const view = mount(request, '/discover?tab=communities')
   await view.render()
   expect(view.host.textContent).toContain('Không tải được cộng đồng công khai')
@@ -400,10 +410,11 @@ it('opens every quick shortcut and displays its dedicated content', async () => 
     [1, 'posts', '[aria-labelledby="explore-posts-title"]'],
     [2, 'communities', '.explore-main-column .explore-communities'],
     [3, 'recent', '[aria-label="Khám phá quanh đây"]'],
+    [4, 'interpretation', '.explore-feature'],
   ] as const) {
     await act(async () => view.button('Tất cả')?.click())
     await act(async () => view.host.querySelectorAll<HTMLButtonElement>('.explore-shortcut-grid button')[index]?.click())
-    expect(view.route()).toBe('/discover?tab=' + tab)
+    expect(view.route()).toBe(tab === 'interpretation' ? '/discover?interpretation=1' : '/discover?tab=' + tab)
     expect(view.host.querySelector('.explore-tabs [aria-current="page"]')).not.toBeNull()
     if (tab !== 'recent') expect(view.host.querySelector(selector)).not.toBeNull()
   }
@@ -501,4 +512,14 @@ it('keeps connection actions readable and preserves relationships across locale 
   await view.setLocale('ja')
   expect(cards[0].querySelector('button')?.textContent).not.toBe('Cancel request')
   expect(view.route()).toBe('/discover?tab=people')
+})
+
+it('requests the shared Live Interpretation modal without replacing Explore', async () => {
+  const view = mount(vi.fn(async () => ok([])))
+  await view.render()
+  await act(async () => view.button('Phiên dịch')?.click())
+  expect(view.route()).toBe('/discover?interpretation=1')
+  expect(view.host.querySelector('.explore-feature')).not.toBeNull()
+  expect(view.props.findNearby).not.toHaveBeenCalled()
+  expect(view.host.querySelector('#ambient-interpretation-title')).toBeNull()
 })

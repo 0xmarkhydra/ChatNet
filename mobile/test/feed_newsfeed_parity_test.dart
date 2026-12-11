@@ -228,7 +228,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-community-1')), findsNothing);
-    expect(find.text('SocCO Design Team'), findsWidgets);
+    expect(find.text('Sovo Design Team'), findsWidgets);
   });
 
   testWidgets('quick repost can be undone without deleting original', (

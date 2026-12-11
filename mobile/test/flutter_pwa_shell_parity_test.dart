@@ -149,32 +149,37 @@ void main() {
       await tester.pumpWidget(SocoApp(api: api));
       await tester.pumpAndSettle();
       final header = find.byKey(const ValueKey('mobile-header-slot'));
+      final filters = find.byKey(const ValueKey('mobile-filter-slot'));
       final rail = find.byKey(const ValueKey('mobile-avatar-rail'));
       final footer = find.byKey(const ValueKey('bottom-navigation'));
       expect(header, findsOneWidget);
       expect(rail, findsOneWidget);
       expect(footer, findsOneWidget);
-      expect(tester.getSize(header).height, 52);
+      expect(tester.getSize(header).height, 55);
+      expect(tester.getSize(filters).height, 46);
       final visibleFooterTop = tester.getTopLeft(footer).dy;
       final list = tester.widget<ListView>(rail);
       expect((list.padding as EdgeInsets).bottom, greaterThanOrEqualTo(88));
 
-      // Both shared bars leave the viewport together.
+      // Header and navigation hide, but the folder strip stays available.
       await tester.drag(rail, const Offset(0, -320));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
+      expect(tester.getSize(filters).height, 46);
       expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
 
-      // Reaching the bottom must not reveal either bar.
+      // Reaching the bottom must not reveal the main chrome.
       await tester.drag(rail, const Offset(0, -1200));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
+      expect(tester.getSize(filters).height, 46);
       expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
 
       // An actual reverse finger drag is the only way to reveal chrome.
       await tester.drag(rail, const Offset(0, 120));
       await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 52);
+      expect(tester.getSize(header).height, 55);
+      expect(tester.getSize(filters).height, 46);
       expect(
         (tester.getTopLeft(footer).dy - visibleFooterTop).abs(),
         lessThan(2),
@@ -184,7 +189,8 @@ void main() {
       // make the navigation vanish due to an unrelated nested scroll.
       await tester.drag(rail, const Offset(0, 1200));
       await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 52);
+      expect(tester.getSize(header).height, 55);
+      expect(tester.getSize(filters).height, 46);
     });
   }
   for (final size in [const Size(320, 568), const Size(375, 667)]) {
@@ -207,11 +213,13 @@ void main() {
       await tester.pumpAndSettle();
       final rail = find.byKey(const ValueKey('mobile-avatar-rail'));
       final header = find.byKey(const ValueKey('mobile-header-slot'));
+      final filters = find.byKey(const ValueKey('mobile-filter-slot'));
       final footer = find.byKey(const ValueKey('bottom-navigation'));
       final originalFooterTop = tester.getTopLeft(footer).dy;
       await tester.drag(rail, const Offset(0, -300));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
+      expect(tester.getSize(filters).height, 46);
       expect(tester.getTopLeft(footer).dy, greaterThan(originalFooterTop + 56));
 
       // Simulate scrolling UP with a laptop trackpad in Flutter Web.
@@ -224,7 +232,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 52);
+      expect(tester.getSize(header).height, 55);
+      expect(tester.getSize(filters).height, 46);
       expect(
         (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
         lessThan(2),
@@ -236,17 +245,20 @@ void main() {
       await tester.drag(rail, const Offset(0, -300));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
+      expect(tester.getSize(filters).height, 46);
       // Use a real downward swipe to hit the clamped bottom; jumping the
       // controller programmatically changes extents during header resize.
       await tester.drag(rail, const Offset(0, -3000));
       await tester.pumpAndSettle();
       expect(tester.getSize(header).height, 0);
+      expect(tester.getSize(filters).height, 46);
 
       final gesture = await tester.startGesture(tester.getCenter(rail));
       await gesture.moveBy(const Offset(0, 34));
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 52);
+      expect(tester.getSize(header).height, 55);
+      expect(tester.getSize(filters).height, 46);
       expect(
         (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
         lessThan(2),

@@ -787,7 +787,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           ),
                           const SizedBox(height: 8),
                           const Text(
-                            'SocCo',
+                            'Sovo',
                             style: TextStyle(
                               fontSize: 24,
                               fontWeight: FontWeight.w900,
@@ -921,7 +921,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                             ),
                             const SizedBox(height: 10),
                             const Text(
-                              'SocCo từ ChatNet Ecosystem',
+                              'Sovo từ ChatNet Ecosystem',
                               style: TextStyle(color: muted, fontSize: 11),
                             ),
                             TextButton(

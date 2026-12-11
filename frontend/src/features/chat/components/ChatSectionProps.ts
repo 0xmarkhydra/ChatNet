@@ -15,6 +15,7 @@ import type { GroupActivity, GroupActivityEvent, GroupActivityKind } from "./Gro
 import type { LanguageOption } from "../../i18n";
 
 export type ChatSectionProps = {
+  onOpenStoryReply?: (story: import('../../feed').Story) => void;
   notificationBusyId: number | null;
   toggleConversationNotifications: (conversation: Conversation, muteMinutes?: number) => Promise<void>;
   activeChatTranslationSettings: ChatTranslationSettings | undefined;
@@ -130,7 +131,11 @@ export type ChatSectionProps = {
   replyingTo: Message | null;
   retryQueuedChatMessages: () => Promise<void>;
   searchInConversationList: boolean;
-  mobileHeaderSearch?: { open: boolean; onSurfaceChange: (surface: "conversations" | "channels") => void; channelQuery: string; registerRailToggle: (handler: (() => void) | null) => void };
+  mobileHeaderSearch?: {
+    onSurfaceChange: (surface: "conversations" | "channels") => void;
+    channelQuery: string;
+    registerActions: (actions: MobileChatHeaderActions | null) => void;
+  };
   selectedChannelId: number;
   selectGroupChannel: (channelId: number) => void;
   sendMessage: (event: FormEvent | null, sticker?: string | File) => void;
@@ -192,4 +197,9 @@ export type ChatSectionProps = {
   visibleConversations: Conversation[];
   visibleLanguageOptions: LanguageOption[];
   visibleMessages: Message[];
+};
+
+export type MobileChatHeaderActions = {
+  prepareSearch: () => void;
+  toggleRail: () => void;
 };

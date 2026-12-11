@@ -1,17 +1,19 @@
 import { useCallback, useState, useRef, type Dispatch, type SetStateAction } from "react";
+import { useStoryViewerRoute } from "./useStoryViewerRoute";
 import { useLocation, useNavigate } from "react-router-dom";
 import { feedFilterFromSearch, feedFilterSearch, type FeedFilter } from "../utils/feedFilterRoute";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
-import { type DiscussionDraft } from "../components/FeedDiscussion";
+import type { DiscussionDraft, FeedComment } from "../components/FeedDiscussion";
 import type { Tab } from "../../../shared/types/navigation";
-import type { StoryDraft, CommentSortOrder } from "../types";
+import type { CommentSortOrder, Post, StoryDraft } from "../types";
 
 export type UseFeedUiStateDeps = {
   tab: Tab;
+  sessionId: string;
 };
 
 export function useFeedUiState({
-  tab,
+  tab, sessionId,
 }: UseFeedUiStateDeps) {
   const [feedCommunitiesOpen, setFeedCommunitiesOpen] = useState(false);
   const location = useLocation();
@@ -32,28 +34,41 @@ export function useFeedUiState({
   const [feedComposerOpen, setFeedComposerOpen] = useScopedState(tab, false);
   const [feedCheckInOpen, setFeedCheckInOpen] = useScopedState(tab, false);
   const [feedCheckInLocation, setFeedCheckInLocation] = useScopedState(tab, "");
-  const [storyDraft, setStoryDraft] = useScopedState<StoryDraft | null>(tab, null);
+  const [storyDraft, setStoryDraft] = useScopedState<StoryDraft | null>(sessionId, null);
+  const [communityPosts, setCommunityPosts] = useState<Post[]>([]);
+  const postComposerRef = useRef<HTMLTextAreaElement>(null);
+  const feedAlbumInputRef = useRef<HTMLInputElement>(null);
   const feedViewRef = useRef<HTMLDivElement>(null);
   const [searchHasScrolled, setSearchHasScrolled] = useState(false);
   const [activePostId, setActivePostId] = useState<number | null>(null);
   const [commentSortOrder, setCommentSortOrder] = useState<CommentSortOrder>('newest');
-  const [activeStoryId, setActiveStoryId] = useState<number | null>(null);
-  const [storyBusy, setStoryBusy] = useState(false);
-  const [commentEditors, setCommentEditors] = useState<
-    Record<number, DiscussionDraft>
-  >({});
+  const { activeStoryId, setActiveStoryId, isStoryReply, openStoryReply } = useStoryViewerRoute();
+  const [storyBusy, setStoryBusy] = useScopedState(sessionId, false);
+  const [commentEditors, setCommentEditors] = useScopedState<Record<number, DiscussionDraft>>(sessionId, {});
+  const [pendingPost, setPendingPost] = useScopedState<Post | null>(sessionId, null);
+  const [pendingComments, setPendingComments] = useScopedState<Record<number, FeedComment>>(sessionId, {});
+  const [likePreviews, setLikePreviews] = useScopedState<Record<number, boolean>>(sessionId, {});
 
   return {
     activePostId,
     activeStoryId,
+    isStoryReply,
+    openStoryReply,
     commentEditors,
     commentSortOrder,
+    communityPosts,
+    setCommunityPosts,
+    postComposerRef,
+    feedAlbumInputRef,
     feedCheckInLocation,
     feedCheckInOpen,
     feedCommunitiesOpen,
     feedComposerOpen,
     feedFilter,
     feedViewRef,
+    likePreviews,
+    pendingComments,
+    pendingPost,
     searchHasScrolled,
     setActivePostId,
     setActiveStoryId,
@@ -64,6 +79,9 @@ export function useFeedUiState({
     setFeedCommunitiesOpen,
     setFeedComposerOpen,
     setFeedFilter,
+    setLikePreviews,
+    setPendingComments,
+    setPendingPost,
     setSearchHasScrolled,
     setStoryBusy,
     setStoryDraft,

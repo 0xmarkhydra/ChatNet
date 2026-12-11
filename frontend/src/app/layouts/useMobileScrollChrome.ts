@@ -1,15 +1,17 @@
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { feedPostIdFromPath } from "../router/routes";
 
 /** Keep mobile chrome stable while independently scrolling Chat, Contacts, Feed and Profile. */
 export function useMobileScrollChrome(activeTab?: string) {
   const shellRef = useRef<HTMLElement>(null);
-  const { pathname } = useLocation();
+  const { pathname, key: historyKey } = useLocation();
+  const feedChrome = useRef(new Map<string, boolean>());
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const shell = shellRef.current;
     if (!shell) return;
+    const chromeCache = feedChrome.current;
 
     const media = window.matchMedia("(max-width: 760px)");
     const header = shell.querySelector<HTMLElement>(":scope > .chatnet-appbar");
@@ -23,24 +25,17 @@ export function useMobileScrollChrome(activeTab?: string) {
     let touchTravel = 0;
     let touchDirection: "down" | "up" | null = null;
 
-    // Keep both bars mounted; transition layout and position with one curve.
-    // Important utilities override legacy mobile shell styles without changing desktop.
-    const motion = ["transition-[translate,margin-bottom]!", "duration-[290ms]!", "ease-[cubic-bezier(0.215,0.61,0.355,1)]!", "motion-reduce:duration-0!"];
-    const headerHidden = ["-translate-y-full!", "mb-[calc(-1*var(--mobile-header-height))]!", "pointer-events-none!"];
-    const navHidden = ["translate-y-[calc(100%+var(--bottom-nav-offset,16px)+24px)]!", "pointer-events-none!"];
+    // Keep the shell state separate from presentation: both mounted bars follow
+    // the same feature-scoped CSS transition and retain their inert semantics.
     const setMotion = (enabled: boolean) => {
-      for (const bar of [header, navigation]) {
-        for (const token of motion) bar?.classList.toggle(token, enabled);
-      }
+      shell.classList.toggle("mobile-chrome-motion", enabled);
     };
     const setHidden = (next: boolean) => {
       if (hidden === next) return;
       hidden = next;
       shell.classList.toggle("mobile-chrome-hidden", hidden);
-      for (const [bar, tokens] of [[header, headerHidden], [navigation, navHidden]] as const) {
-        if (!bar) continue;
-        for (const token of tokens) bar.classList.toggle(token, hidden);
-        bar.inert = hidden;
+      for (const bar of [header, navigation]) {
+        if (bar) bar.inert = hidden;
       }
     };
     const resetMomentum = () => {
@@ -61,6 +56,16 @@ export function useMobileScrollChrome(activeTab?: string) {
     if (navigation) observer.observe(navigation);
     measure();
     const isPostDetail = feedPostIdFromPath(pathname) !== null;
+    const feedList = activeTab === "feed" && !isPostDetail && (pathname === "/" || pathname === "/feed");
+    const restoredChrome = feedList && media.matches ? chromeCache.get(historyKey) : undefined;
+    let skipRestoredScroll = restoredChrome !== undefined;
+    // Restore chrome before paint, without animating from the detail page geometry.
+    setMotion(false);
+    if (restoredChrome !== undefined) {
+      setHidden(restoredChrome);
+      // Commit the restored layout before re-enabling transitions.
+      void shell.offsetHeight;
+    }
     setMotion(media.matches && !isPostDetail);
 
     const canScrollChrome = () => !isPostDetail && media.matches && !shell.classList.contains("conversation-open");
@@ -78,6 +83,12 @@ export function useMobileScrollChrome(activeTab?: string) {
       const top = Math.max(0, Math.min(target.scrollTop, range));
       const old = previous.get(target);
       previous.set(target, { top, range });
+      if (skipRestoredScroll && target.matches(".feed-view")) {
+        skipRestoredScroll = false;
+        lastScroller = target;
+        resetMomentum();
+        return;
+      }
 
       // During the header transition, available scroll space changes each frame.
       // Ignore the browser's resulting scroll correction BEFORE edge detection,
@@ -139,6 +150,7 @@ export function useMobileScrollChrome(activeTab?: string) {
     const onTouchStart = (event: TouchEvent) => {
       const target = event.target;
       const point = event.touches[0];
+      skipRestoredScroll = false;
       touchDirection = null;
       touchTravel = 0;
       touchStart = canScrollChrome() && target instanceof HTMLElement && shell.contains(target)
@@ -167,6 +179,7 @@ export function useMobileScrollChrome(activeTab?: string) {
       const target = event.target;
       if (target instanceof HTMLElement && shell.contains(target)
         && !target.closest('[role="dialog"], [role="menu"], .app-notifications-overlay')) {
+        skipRestoredScroll = false;
         touchDirection = null;
         if (hidden && event.deltaY <= -12) reveal();
       }
@@ -207,6 +220,15 @@ export function useMobileScrollChrome(activeTab?: string) {
     }
 
     return () => {
+      if (feedList && media.matches) {
+        chromeCache.delete(historyKey);
+        chromeCache.set(historyKey, hidden);
+        while (chromeCache.size > 50) {
+          const oldest = chromeCache.keys().next().value;
+          if (oldest === undefined) break;
+          chromeCache.delete(oldest);
+        }
+      }
       shell.removeEventListener("scroll", onScroll, true);
       shell.removeEventListener("touchstart", onTouchStart, true);
       shell.removeEventListener("touchmove", onTouchMove, true);
@@ -224,7 +246,7 @@ export function useMobileScrollChrome(activeTab?: string) {
       shell.style.removeProperty("--mobile-header-height");
       shell.style.removeProperty("--mobile-nav-height");
     };
-  }, [pathname, activeTab]);
+  }, [pathname, historyKey, activeTab]);
 
   return shellRef;
 }

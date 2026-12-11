@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'localization.dart';
 import 'presentation/notification_presenter.dart';
 import 'presentation/notification_store.dart';
 import 'presentation/conversation_avatar.dart';
 import 'theme.dart';
+import 'presentation/mobile_header_search.dart';
 import 'widgets.dart';
 
 Future<void> showNotificationSheet(
@@ -51,7 +53,19 @@ class _NotificationSheet extends StatefulWidget {
 
 class _NotificationSheetState extends State<_NotificationSheet> {
   final searchController = TextEditingController();
-  List<MobileNotification> get notifications => widget.store.items;
+  final searchFocus = FocusNode();
+  bool searchOpen = false;
+
+  void _closeSearch() {
+    searchFocus.unfocus();
+    setState(() {
+      searchOpen = false;
+      searchController.clear();
+    });
+  }
+
+  List<MobileNotification> get notifications =>
+      widget.store.localizedItems((key) => tr(context, key));
   bool get loading => widget.store.loading;
   int? busyFriendId;
   int? busyMentionId;
@@ -74,6 +88,7 @@ class _NotificationSheetState extends State<_NotificationSheet> {
   @override
   void dispose() {
     widget.store.removeListener(_onStoreChanged);
+    searchFocus.dispose();
     searchController.dispose();
     super.dispose();
   }
@@ -114,19 +129,44 @@ class _NotificationSheetState extends State<_NotificationSheet> {
     }
   }
 
+  Future<void> _manage(int? id, String action) async {
+    if (busyMentionId != null) return;
+    setState(() {
+      busyMentionId = id ?? 0;
+      error = '';
+    });
+    try {
+      await widget.store.manageNotification(id, action);
+    } catch (_) {
+      if (mounted) {
+        setState(() => error = tr(context, 'notifications.updateFailed'));
+      }
+    } finally {
+      if (mounted) setState(() => busyMentionId = null);
+    }
+  }
+
   Future<void> _open(MobileNotification item) async {
     if (item.kind == 'mention') {
       if (busyMentionId != null) return;
       final id = (item.data['id'] as num).toInt();
       final postId = (item.data['postId'] as num).toInt();
+      final conversationId = (item.data['conversationId'] as num?)?.toInt();
       setState(() => busyMentionId = id);
       try {
-        if (!item.serverRead) {
-          await widget.api.request('POST', '/api/feed/mentions/$id/read');
+        final room = conversationId == null
+            ? null
+            : await widget.store.conversationForNotification(conversationId);
+        if (conversationId != null && room == null) {
+          throw const ApiError('Conversation unavailable');
         }
+        if (!item.serverRead) await widget.store.manageNotification(id, 'read');
         if (!mounted) return;
-        widget.store.readMention(id);
-        _navigate(() => widget.onOpenPost?.call(postId));
+        if (room != null) {
+          _navigate(() => widget.onOpenConversation?.call(room));
+        } else {
+          _navigate(() => widget.onOpenPost?.call(postId));
+        }
       } catch (cause) {
         if (mounted) {
           setState(() => error = 'Không đánh dấu được thông báo: $cause');
@@ -165,55 +205,80 @@ class _NotificationSheetState extends State<_NotificationSheet> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 4, 12, 8),
-            child: Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+            child: searchOpen
+                ? Row(
                     children: [
-                      Text(
-                        'Thông báo',
-                        style: Theme.of(context).textTheme.titleLarge,
+                      MobileSearchAction(back: true, onPressed: _closeSearch),
+                      Expanded(
+                        child: MobileHeaderSearchField(
+                          inputKey: const ValueKey(
+                            'notification-header-search',
+                          ),
+                          controller: searchController,
+                          focusNode: searchFocus,
+                          onChanged: (_) => setState(() {}),
+                        ),
                       ),
-                      Text(
-                        '$unread thông báo chưa đọc',
-                        style: const TextStyle(fontSize: 12, color: socoMuted),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Thông báo',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                            Text(
+                              '$unread thông báo chưa đọc',
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: socoMuted,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      MobileSearchAction(
+                        key: const ValueKey('notification-search-open'),
+                        onPressed: () {
+                          setState(() => searchOpen = true);
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            if (mounted && searchOpen) {
+                              searchFocus.requestFocus();
+                            }
+                          });
+                        },
+                      ),
+                      IconButton(
+                        key: const ValueKey('notification-read-all'),
+                        tooltip: tr(context, 'notifications.readAll'),
+                        onPressed:
+                            busyMentionId != null ||
+                                !notifications.any(
+                                  (item) =>
+                                      item.kind == 'mention' &&
+                                      !item.serverRead,
+                                )
+                            ? null
+                            : () => _manage(null, 'read'),
+                        icon: const Icon(Icons.done_all_rounded),
+                      ),
+                      IconButton(
+                        tooltip: 'Làm mới thông báo',
+                        key: const ValueKey('notification-refresh'),
+                        onPressed: loading ? null : _load,
+                        icon: const Icon(Icons.refresh_rounded),
+                      ),
+                      IconButton(
+                        tooltip: 'Đóng',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close_rounded),
                       ),
                     ],
                   ),
-                ),
-                IconButton(
-                  tooltip: 'Làm mới thông báo',
-                  key: const ValueKey('notification-refresh'),
-                  onPressed: loading ? null : _load,
-                  icon: const Icon(Icons.refresh_rounded),
-                ),
-                IconButton(
-                  tooltip: 'Đóng',
-                  onPressed: () => Navigator.of(context).pop(),
-                  icon: const Icon(Icons.close_rounded),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 9),
-            child: TextField(
-              controller: searchController,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Tìm thông báo...',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Xóa tìm kiếm',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => setState(searchController.clear),
-                      ),
-                isDense: true,
-              ),
-            ),
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -231,7 +296,11 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                         key: ValueKey('notification-filter-${entry.$1}'),
                         label: Center(child: Text(entry.$2)),
                         selected: filter == entry.$1,
-                        onSelected: (_) => setState(() => filter = entry.$1),
+                        onSelected: (_) {
+                          if (filter == entry.$1) return;
+                          _closeSearch();
+                          setState(() => filter = entry.$1);
+                        },
                       ),
                     ),
                   ),
@@ -264,100 +333,183 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                                   'Lời mời, tin nhắn chưa đọc và bài viết gắn thẻ sẽ xuất hiện ở đây.',
                             ),
                           ),
-                        for (final item in visible)
-                          Card(
-                            key: ValueKey('notification-${item.key}'),
-                            elevation: 0,
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: Column(
-                              children: [
-                                ListTile(
-                                  onTap: () => _open(item),
-                                  leading: item.kind == 'message'
-                                      ? ConversationAvatarView(
-                                          room: item.data,
-                                          size: 42,
-                                          fetchProfileImage: !widget.api.isDemo,
-                                        )
-                                      : UserAvatar(
-                                          name: item.title,
-                                          username:
-                                              (item.kind == 'friend'
-                                                      ? item.data['username']
-                                                      : item.data['author'])
-                                                  ?.toString(),
-                                          size: 42,
-                                          fetchProfileImage: !widget.api.isDemo,
-                                        ),
-                                  title: Text(
-                                    item.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                  subtitle: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(item.subtitle),
-                                      if (item.date.isNotEmpty)
-                                        Text(
-                                          displayTime(item.date),
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: socoMuted,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                  trailing: item.serverRead
-                                      ? null
-                                      : const Icon(
-                                          Icons.circle,
-                                          size: 8,
-                                          color: socoBlue,
-                                        ),
-                                ),
-                                if (item.kind == 'friend')
-                                  Padding(
-                                    padding: const EdgeInsets.only(
-                                      left: 65,
-                                      right: 8,
-                                      bottom: 8,
-                                    ),
-                                    child: Wrap(
-                                      spacing: 4,
-                                      runSpacing: 4,
-                                      children: [
-                                        TextButton(
-                                          key: ValueKey(
-                                            'notification-decline-${item.data['id']}',
-                                          ),
-                                          onPressed: busyFriendId == null
-                                              ? () => _friendAction(
-                                                  item,
-                                                  decline: true,
-                                                )
-                                              : null,
-                                          child: const Text('Từ chối'),
-                                        ),
-                                        FilledButton(
-                                          key: ValueKey(
-                                            'notification-accept-${item.data['id']}',
-                                          ),
-                                          onPressed: busyFriendId == null
-                                              ? () => _friendAction(item)
-                                              : null,
-                                          child: const Text('Chấp nhận'),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                              ],
+                        for (final section in groupMobileNotifications(
+                          visible,
+                        ).entries) ...[
+                          if (section.key.isNotEmpty)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                vertical: 8,
+                                horizontal: 4,
+                              ),
+                              child: Text(
+                                MaterialLocalizations.of(
+                                  context,
+                                ).formatMediumDate(DateTime.parse(section.key)),
+                                style: Theme.of(context).textTheme.labelMedium,
+                              ),
                             ),
-                          ),
+                          for (final group in groupRelatedMobileNotifications(
+                            section.value,
+                          )) ...[
+                            if (group.length > 1)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                  horizontal: 4,
+                                ),
+                                child: Text(
+                                  tr(
+                                    context,
+                                    'notifications.relatedCount',
+                                  ).replaceAll('{count}', '${group.length}'),
+                                  style: Theme.of(
+                                    context,
+                                  ).textTheme.labelMedium,
+                                ),
+                              ),
+                            for (final item in group)
+                              Card(
+                                key: ValueKey('notification-${item.key}'),
+                                elevation: 0,
+                                margin: const EdgeInsets.only(bottom: 8),
+                                child: Column(
+                                  children: [
+                                    ListTile(
+                                      onTap: () => _open(item),
+                                      leading: item.kind == 'message'
+                                          ? ConversationAvatarView(
+                                              room: item.data,
+                                              size: 42,
+                                              fetchProfileImage:
+                                                  !widget.api.isDemo,
+                                            )
+                                          : UserAvatar(
+                                              name: item.title,
+                                              username:
+                                                  (item.kind == 'friend'
+                                                          ? item.data['username']
+                                                          : item.data['author'])
+                                                      ?.toString(),
+                                              size: 42,
+                                              fetchProfileImage:
+                                                  !widget.api.isDemo,
+                                            ),
+                                      title: Text(
+                                        item.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      subtitle: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(item.subtitle),
+                                          if (item.date.isNotEmpty)
+                                            Text(
+                                              displayTime(item.date),
+                                              style: const TextStyle(
+                                                fontSize: 11,
+                                                color: socoMuted,
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      trailing: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          if (!item.serverRead)
+                                            const Icon(
+                                              Icons.circle,
+                                              size: 8,
+                                              color: socoBlue,
+                                            ),
+                                          if (item.kind == 'mention')
+                                            PopupMenuButton<String>(
+                                              key: ValueKey(
+                                                'notification-menu-${item.data['id']}',
+                                              ),
+                                              tooltip: tr(
+                                                context,
+                                                'notifications.manage',
+                                              ),
+                                              enabled: busyMentionId == null,
+                                              onSelected: (action) => _manage(
+                                                (item.data['id'] as num)
+                                                    .toInt(),
+                                                action,
+                                              ),
+                                              itemBuilder: (_) => [
+                                                PopupMenuItem(
+                                                  value: item.serverRead
+                                                      ? 'unread'
+                                                      : 'read',
+                                                  child: Text(
+                                                    tr(
+                                                      context,
+                                                      item.serverRead
+                                                          ? 'notifications.markUnread'
+                                                          : 'notifications.markSeen',
+                                                    ),
+                                                  ),
+                                                ),
+                                                PopupMenuItem(
+                                                  value: 'hide',
+                                                  child: Text(
+                                                    tr(
+                                                      context,
+                                                      'notifications.hideItem',
+                                                    ),
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                        ],
+                                      ),
+                                    ),
+                                    if (item.kind == 'friend')
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          left: 65,
+                                          right: 8,
+                                          bottom: 8,
+                                        ),
+                                        child: Wrap(
+                                          spacing: 4,
+                                          runSpacing: 4,
+                                          children: [
+                                            TextButton(
+                                              key: ValueKey(
+                                                'notification-decline-${item.data['id']}',
+                                              ),
+                                              onPressed: busyFriendId == null
+                                                  ? () => _friendAction(
+                                                      item,
+                                                      decline: true,
+                                                    )
+                                                  : null,
+                                              child: const Text('Từ chối'),
+                                            ),
+                                            FilledButton(
+                                              key: ValueKey(
+                                                'notification-accept-${item.data['id']}',
+                                              ),
+                                              onPressed: busyFriendId == null
+                                                  ? () => _friendAction(item)
+                                                  : null,
+                                              child: const Text('Chấp nhận'),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                              ),
+                          ],
+                        ],
                       ],
                     ),
                   ),

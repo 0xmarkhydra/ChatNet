@@ -2,6 +2,7 @@
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
 import { expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import StoryHighlights from './StoryHighlights'
 
 it('shows an expired highlight on the profile and lets only its author remove it', async () => {
@@ -28,14 +29,14 @@ it('shows an expired highlight on the profile and lets only its author remove it
     await act(async () => target.click())
   }
   try {
-    await act(async () => root.render(<StoryHighlights key="visitor" username="owner" request={request} />))
+    await act(async () => root.render(<MemoryRouter initialEntries={['/users/owner']}><StoryHighlights key="visitor" username="owner" request={request} /></MemoryRouter>))
     const tile = host.querySelector<HTMLButtonElement>('ul[role="list"] button[aria-label="Chuyến đi"]')
     expect(tile?.textContent).toContain('Tin đã hết hạn')
     await act(async () => tile?.click())
     const viewer = document.querySelector('[role="dialog"][data-slot="story-viewer"]')
     expect(viewer?.querySelector('[data-slot="story-media"]')?.textContent).toContain('Tin đã hết hạn')
     expect(viewer?.textContent).not.toContain('Khả dụng trong 24 giờ')
-    expect(document.querySelector('button[aria-label^="Quản lý Tin nổi bật"]')).toBeNull()
+    expect(host.textContent).not.toContain('Chỉnh sửa tin nổi bật')
     expect(request).toHaveBeenCalledTimes(1)
     const forward = viewer?.querySelector<HTMLButtonElement>('button[aria-label="Story tiếp theo"]')
     expect(forward).not.toBeNull()
@@ -44,16 +45,17 @@ it('shows an expired highlight on the profile and lets only its author remove it
     expect(viewer?.querySelector('[aria-label="Tin 2 trên 2"]')).not.toBeNull()
     await click('Đóng')
     expect(document.querySelector('[data-slot="story-viewer"]')).toBeNull()
-    await act(async () => root.render(<StoryHighlights key="owner" username="owner" request={request} owner mobileProfile />))
+    await act(async () => root.render(<MemoryRouter><StoryHighlights key="owner" username="owner" request={request} owner mobileProfile /></MemoryRouter>))
     const open = host.querySelector<HTMLButtonElement>('button[aria-label="Chuyến đi"]')
-    expect(open?.className).toContain('h-46')
-    expect(open?.className).toContain('w-28!')
-    expect(open?.className).toContain('rounded-ui-md!')
+    expect(open?.querySelector('[data-story-background]')?.className).toContain('aspect-[9/16]')
+    expect(open?.className).toContain('rounded-xl')
+    expect(host.querySelector('button[aria-label^="Quản lý Tin nổi bật"]')).toBeNull()
     await act(async () => open?.click())
     expect(document.querySelector('[data-slot="story-viewer"]')?.textContent).not.toContain('Đổi tên')
     await click('Đóng')
-    const manage = host.querySelector<HTMLButtonElement>('button[aria-label="Quản lý Tin nổi bật: Chuyến đi"]')
-    expect(manage).not.toBeNull()
+    await click('Chỉnh sửa tin nổi bật')
+    const manage = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find(button => button.textContent === 'Chuyến đi')
+    expect(manage).toBeDefined()
     await act(async () => manage?.click())
     expect(document.querySelector('[data-slot="story-viewer"]')).toBeNull()
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain('Đổi tên')

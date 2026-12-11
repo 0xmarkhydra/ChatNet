@@ -1,4 +1,4 @@
-/* SocCo communities: backend-backed creation, governance and independent channels. */
+/* Sovo communities: backend-backed creation, governance and independent channels. */
 
 /* Communities live under Feed, instead of occupying a primary navigation tab. */
 .feed-communities-workspace{display:flex;flex-direction:column;flex:1;min-width:0;min-height:0;height:100%;overflow:auto;background:#f7f8ff}

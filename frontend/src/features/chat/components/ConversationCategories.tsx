@@ -9,8 +9,9 @@ type Model = ReturnType<typeof useConversationCategories>
 export const categoryColors = [{value:'indigo',name:'Chàm'}, {value:'blue',name:'Xanh dương'}, {value:'green',name:'Xanh lá'}, {value:'orange',name:'Cam'}, {value:'pink',name:'Hồng'}, {value:'slate',name:'Xám'}]
 
 export function CategoryBadge({ category, iconOnly = false, plain = false }: { category?: ConversationCategory; iconOnly?: boolean; plain?: boolean }) {
+ const trUi = useUiTranslation()
  return category ? <small className={'conversation-category-badge category-' + category.color + (iconOnly ? ' category-icon-only' : '') + (plain ? ' category-plain' : '')}
-  title={category.name} aria-label={iconOnly ? 'Thư mục: '+category.name : undefined}>
+  title={category.name} aria-label={iconOnly ? trUi('chat.folderLabelNamed', { v1: category.name }) : undefined}>
   <Folder size={iconOnly ? 14 : 11} fill={iconOnly || plain ? 'currentColor' : 'none'} aria-hidden="true" />{!iconOnly && category.name}
  </small> : null
 }
@@ -18,7 +19,7 @@ export function CategoryAssignment({ model, conversationId, categoryId }: { mode
   const trUi = useUiTranslation()
 
  const category = model.categories.find(c => c.id === categoryId)
- const label = category ? 'Thư mục: '+category.name : 'Chuyển vào thư mục'
+ const label = category ? trUi('chat.folderLabelNamed', { v1: category.name }) : trUi('chat.folderMoveTo')
  const menuId = useId()
  const menu = useRef<HTMLDivElement>(null)
  const trigger = useRef<HTMLButtonElement>(null)
@@ -115,7 +116,7 @@ export default function ConversationCategories({ model, folderTabs = false, mana
    {model.selected !== null && <button className="category-clear" type="button" aria-label={trUi("chat.clearCategory")} onClick={() => model.select(null)}><X size={15} /></button>}
   </div>}
   <div ref={menu} id={menuId} popover="auto" className="category-popover" onToggle={event => setExpanded(event.newState === 'open')}>
-   <div className="category-popover-heading"><strong>{trUi("chat.filterTag")}</strong><span>Tìm nhanh những cuộc trò chuyện của bạn</span></div>
+   <div className="category-popover-heading"><strong>{trUi("chat.filterTag")}</strong><span>{trUi('chat.folderFindQuickly')}</span></div>
    <fieldset className="category-options">
     <legend className="sr-only">{trUi("chat.filterCategories")}</legend>
     {[{id:null,name:trUi("common.all"),color:'slate'},...model.categories].map(c =>
@@ -124,18 +125,18 @@ export default function ConversationCategories({ model, folderTabs = false, mana
       <span className="category-option-icon">{c.id === null ? <Layers size={18} /> : <Folder size={18} fill={c.id ? 'currentColor' : 'none'} />}</span>
       <span>{c.name}</span><Check className="category-option-check" size={17} aria-hidden="true" />
      </label>)}
-    {model.categories.length === 0 && <p className="category-no-tags">Tạo thư mục như Gia đình, Công việc để sắp xếp trò chuyện.</p>}
+    {model.categories.length === 0 && <p className="category-no-tags">{trUi('chat.folderExampleHint')}</p>}
    </fieldset>
    <button type="button" className="category-popover-manage" onClick={openManager}><SlidersHorizontal size={16} />{trUi("chat.manageCategories")}<ChevronDown size={15} /></button>
   </div>
   {typeof document !== 'undefined' && createPortal(<dialog ref={manager} className="category-manager" aria-labelledby={menuId+'-title'}
    onCancel={event => {if(model.busy)event.preventDefault()}}
    onClick={event => {if(event.target===manager.current && !model.busy)manager.current?.close()}}>
-   <div className="category-dialog-header"><div><span className="category-eyebrow">SẮP XẾP THEO CÁCH CỦA BẠN</span><h2 id={menuId+'-title'}>{trUi("chat.categoryTag")}</h2></div>
+   <div className="category-dialog-header"><div><span className="category-eyebrow">{trUi('chat.folderOrganize')}</span><h2 id={menuId+'-title'}>{trUi("chat.categoryTag")}</h2></div>
     <button type="button" aria-label={trUi("chat.closeTags")} disabled={model.busy} onClick={() => manager.current?.close()}><X size={20} /></button>
    </div>
    <div className="category-manager-content">
-    <p className="category-private-note"><LockKeyhole size={15} />Chỉ bạn nhìn thấy các thư mục này.</p>
+    <p className="category-private-note"><LockKeyhole size={15} />{trUi('chat.folderPrivateNote')}</p>
     <div className="category-managed-heading"><strong>{trUi("chat.folderOrder")}</strong><span>{model.categories.length}/50</span></div>
     <div className="category-managed-list category-folder-order-list">
     {orderedFolders.map((key, index) => {
@@ -146,11 +147,11 @@ export default function ConversationCategories({ model, folderTabs = false, mana
       <button type="button" aria-label={trUi("chat.folderMoveUp") + ': ' + label} title={trUi("chat.folderMoveUp")} disabled={index === 0 || model.busy} onClick={() => model.moveFolder(key, -1)}><ArrowUp size={16} /></button>
       <button type="button" aria-label={trUi("chat.folderMoveDown") + ': ' + label} title={trUi("chat.folderMoveDown")} disabled={index === orderedFolders.length - 1 || model.busy} onClick={() => model.moveFolder(key, 1)}><ArrowDown size={16} /></button>
       {c && <>
-       <button type="button" aria-label={'Sửa thư mục ' + c.name} title={trUi("chat.editTag")} disabled={model.busy}
+       <button type="button" aria-label={trUi('chat.folderEditNamed', { v1: c.name })} title={trUi("chat.editTag")} disabled={model.busy}
         onClick={() => { setEdit(c.id); setName(c.name); setColor(c.color); setConfirm(null); requestAnimationFrame(()=>manager.current?.querySelector<HTMLInputElement>('input')?.focus()) }}><Pencil size={15} /></button>
-       <button type="button" className="category-delete" aria-label={'Xóa thư mục ' + c.name} title={trUi("chat.deleteTag")} disabled={model.busy} onClick={() => setConfirm(c.id)}><Trash2 size={15} /></button>
+       <button type="button" className="category-delete" aria-label={trUi('chat.folderDeleteNamed', { v1: c.name })} title={trUi("chat.deleteTag")} disabled={model.busy} onClick={() => setConfirm(c.id)}><Trash2 size={15} /></button>
        {confirm === c.id && <div className="category-delete-confirm" role="alert">
-        <span>Xóa thư mục “{c.name}”? Hội thoại vẫn được giữ lại.</span>
+        <span>{trUi('chat.folderDeleteConfirm', { v1: c.name })}</span>
         <button type="button" disabled={model.busy} onClick={async () => { if (await model.remove(c.id)) reset() }}>{trUi("common.deleteConfirm")}</button>
         <button type="button" disabled={model.busy} onClick={() => setConfirm(null)}>{trUi("common.keep")}</button>
        </div>}
@@ -170,7 +171,7 @@ export default function ConversationCategories({ model, folderTabs = false, mana
      <div className="category-form-actions">
       <CategoryBadge category={{id:edit||0,name:name.trim()||'Tên thư mục',color}} />
       {edit && <button type="button" disabled={model.busy} onClick={reset}>{trUi("common.cancel")}</button>}
-      <button type="submit" disabled={model.busy || !name.trim() || (!edit && model.categories.length >= 50)}><Plus size={16} />{edit ? trUi("common.saveChanges") : 'Tạo thư mục'}</button>
+      <button type="submit" disabled={model.busy || !name.trim() || (!edit && model.categories.length >= 50)}><Plus size={16} />{edit ? trUi("common.saveChanges") : trUi('chat.folderCreate')}</button>
      </div>
     </form>
     {model.error && <div className="category-error" role="alert">{model.error}<button type="button" disabled={model.busy} onClick={() => void model.refreshCategories(true)}>{trUi("chat.reloadTags")}</button></div>}

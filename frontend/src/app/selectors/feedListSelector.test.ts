@@ -15,7 +15,7 @@ describe("feed list selection", () => {
 
   it("keeps default and saved feed arrays, and sorts latest without mutating sources", () => {
     expect(selectDisplayedFeedPosts(args)).toBe(visible);
-    expect(selectDisplayedFeedPosts({ ...args, filter: "saved" })).toBe(saved);
+    expect(selectDisplayedFeedPosts({ ...args, filter: "saved" })).toEqual(saved);
     expect(selectDisplayedFeedPosts({ ...args, filter: "latest" }).map(x => x.id)).toEqual([2, 1]);
     expect(visible.map(x => x.id)).toEqual([1, 2]);
   });
@@ -25,6 +25,14 @@ describe("feed list selection", () => {
     expect(selectDisplayedFeedPosts({ ...args, filter: "following" })[0]).toMatchObject({ id: 5, liked: false, likes: 0 });
     expect(search[0]?.liked).toBe(false);
     expect(following[0]?.liked).toBe(true);
+  });
+
+  it("previews saved posts with the same immutable count semantics as Feed and Search", () => {
+    const savedPost = post(4, "2026-11-04", false, 8);
+    const preview = selectDisplayedFeedPosts({ ...args, filter: "saved", savedPosts: [savedPost], likePreviews: { 4: true } });
+    expect(preview[0]).toMatchObject({ id: 4, liked: true, likes: 9 });
+    expect(savedPost).toMatchObject({ liked: false, likes: 8 });
+    expect(selectDisplayedFeedPosts({ ...args, filter: "saved", savedPosts: [savedPost], likePreviews: {} })[0]).toBe(savedPost);
   });
 
   it("does not double count an unchanged preview and clamps likes at zero", () => {

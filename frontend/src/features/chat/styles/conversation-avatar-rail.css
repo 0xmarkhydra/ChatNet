@@ -1,3 +1,5 @@
+@import './chat-rail-tokens.css';
+
 /* Mobile PWA: compact dock for ALL conversations, not group channels. */
 .conversation-avatar-rail { display: none; }
 
@@ -19,7 +21,7 @@
     min-height: 0;
     padding: 10px 4px max(8px, env(safe-area-inset-bottom));
     border-right: 1px solid #e4eaf5;
-    background: #f7f9fe;
+    background: var(--chat-rail-canvas);
     box-shadow: 1px 0 8px rgba(37, 74, 140, .025);
   }
   /* Chat list and group channel picker both sit beside the same fixed dock. */
@@ -91,10 +93,10 @@
     position: relative;
     display: grid;
     place-items: center;
-    flex: 0 0 46px;
+    flex: 0 0 var(--chat-rail-row-height, 46px);
     box-sizing: border-box;
     width: 46px;
-    height: 46px;
+    height: var(--chat-rail-row-height, 46px);
     margin: 0;
     padding: 0;
     border: 0;
@@ -124,10 +126,10 @@
     place-items: center;
     flex: none;
     box-sizing: border-box;
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
-    min-height: 38px;
+    width: var(--chat-rail-avatar-size, 38px);
+    height: var(--chat-rail-avatar-size, 38px);
+    min-width: var(--chat-rail-avatar-size, 38px);
+    min-height: var(--chat-rail-avatar-size, 38px);
     overflow: visible;
     border: 2px solid var(--soco-surface);
     border-radius: 50%;
@@ -146,7 +148,7 @@
   .modern-shell.app-layout .conversation-avatar-rail-photo .presence-dot {
     width: 9px;
     height: 9px;
-    border: 2px solid #f7f9fe;
+    border: 2px solid var(--chat-rail-canvas);
   }
   .conversation-avatar-rail-count {
     position: absolute;
@@ -159,9 +161,9 @@
     min-width: 17px;
     height: 17px;
     padding: 0 3px;
-    border: 1.5px solid #f7f9fe;
+    border: 1.5px solid var(--chat-rail-canvas);
     border-radius: 10px;
-    background: #3479eb;
+    background: var(--chat-unread-fill, #3479eb);
     color: var(--soco-surface);
     font-size: 9px;
     font-weight: 750;
@@ -254,7 +256,7 @@
     min-width: 0;
     font-size: 17px;
     font-weight: 750;
-    color: #243752;
+    color: var(--chat-rail-title);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -308,7 +310,7 @@
     border: 0;
     border-radius: 10px;
     outline: none;
-    background: #f3f6fc;
+    background: var(--chat-rail-search-fill);
     color: #233d5e;
     font: inherit;
     font-size: 13px;
@@ -326,22 +328,22 @@
     align-items: center;
     justify-content: flex-start;
     gap: 11px;
-    flex: 0 0 46px;
+    flex: 0 0 var(--chat-rail-row-height, 46px);
     box-sizing: border-box;
     width: calc(100% - 2px);
     min-width: 0;
-    height: 46px;
-    min-height: 46px;
+    height: var(--chat-rail-row-height, 46px);
+    min-height: var(--chat-rail-row-height, 46px);
     padding: 0 0 0 4px;
     text-align: left;
     overflow: hidden;
   }
   .modern-shell.app-layout .conversation-avatar-rail-item > .conversation-avatar-rail-photo {
-    flex: 0 0 38px;
-    width: 38px;
-    height: 38px;
-    min-width: 38px;
-    min-height: 38px;
+    flex: 0 0 var(--chat-rail-avatar-size, 38px);
+    width: var(--chat-rail-avatar-size, 38px);
+    height: var(--chat-rail-avatar-size, 38px);
+    min-width: var(--chat-rail-avatar-size, 38px);
+    min-height: var(--chat-rail-avatar-size, 38px);
   }
   .modern-shell.app-layout .conversation-avatar-rail-meta {
     display: flex;
@@ -366,9 +368,9 @@
   }
   .modern-shell.app-layout .conversation-avatar-rail-meta-top strong {
     flex: 1 1 0;
-    font-size: 13px;
+    font-size: var(--chat-rail-name-size, 13px);
     font-weight: 750;
-    color: #243752;
+    color: var(--chat-rail-title);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -380,7 +382,7 @@
     color: #8b9bb0;
   }
   .modern-shell.app-layout .conversation-avatar-rail-meta small {
-    font-size: 11px;
+    font-size: var(--chat-rail-preview-size, 11px);
     color: #8292a8;
     white-space: nowrap;
     overflow: hidden;
@@ -443,7 +445,7 @@
     height: 32px;
     border-radius: 10px;
     padding: 0 9px;
-    background: #f3f6fc;
+    background: var(--chat-rail-search-fill);
     color: #7287a8;
   }
   .modern-shell.app-layout .conversation-avatar-rail-search-field > svg {
@@ -581,7 +583,7 @@
 /* The rail itself centers its children and has generic button resets.
    Stretch the folder strip to its available width and scope the controls
    explicitly so desktop and mobile use the same spacing and active state. */
-.modern-shell.app-layout .chat-inbox-folder-tabs {
+:is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs {
   display: flex;
   align-items: center;
   align-self: stretch;
@@ -603,14 +605,14 @@
   background: var(--soco-surface);
   box-shadow: 0 1px 3px #00000014;
 }
-.modern-shell.app-layout .chat-inbox-folder-tabs::-webkit-scrollbar { display: none; }
+:is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs::-webkit-scrollbar { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .modern-shell.app-layout .chat-inbox-folder-tabs[data-dragging="true"],
-  .modern-shell.app-layout .chat-inbox-folder-tabs[data-dragging="true"] > button {
+  :is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs[data-dragging="true"],
+  :is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs[data-dragging="true"] > button {
     cursor: grabbing;
   }
 }
-.modern-shell.app-layout .chat-inbox-folder-tabs > button {
+:is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs > button {
   display: flex;
   flex: 1 0 auto;
   align-items: center;
@@ -627,33 +629,35 @@
   font-weight: 600;
   line-height: 20px;
   white-space: nowrap;
-  color: #74787d;
+  color: var(--chat-inbox-muted);
   background: transparent;
   cursor: pointer;
 }
-.modern-shell.app-layout .chat-inbox-folder-tabs > button:hover {
+:is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs > button:hover {
   background: #f2f5f8;
-  color: #397fb8;
+  color: var(--chat-inbox-accent);
 }
-.modern-shell.app-layout .chat-inbox-folder-tabs > button[aria-pressed="true"] {
+:is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs > button[aria-pressed="true"] {
   background: #e8f0f7;
-  color: #397fb8;
+  color: var(--chat-inbox-accent);
   font-weight: 700;
 }
-.modern-shell.app-layout .chat-inbox-folder-tabs > button:focus-visible {
-  outline: 2px solid #397fb8;
+:is(.conversation-avatar-rail, .desktop-conversation-rail) .chat-inbox-folder-tabs > button:focus-visible {
+  outline: 2px solid var(--chat-inbox-accent);
   outline-offset: -2px;
 }
 .chat-folder-unread { background:#73a5d9; color:white; padding:1px 6px; border-radius:20px; font-size:11px; line-height:16px; }
-.chat-inbox-topic-line { min-width:0; max-width:100%; font-size:14px; color:#74787d; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+.chat-inbox-topic-line { min-width:0; max-width:100%; font-size:14px; color:var(--chat-inbox-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
 .chat-inbox-sender { color:var(--soco-text); font-weight:600; }
-.conversation-avatar-rail-item.is-muted .conversation-rail-compact-unread,.conversation-avatar-rail-item.is-muted .conversation-avatar-rail-count,.desktop-conversation-rail-entry.is-muted .desktop-conversation-rail-unread { background:#bfc3c6 !important; }
 @media (max-width:760px) {
-  .modern-shell.app-layout .mobile-rail-list-view .conversation-avatar-rail-item { min-height:70px !important; height:70px !important; flex-basis:70px !important; }
-  .modern-shell.app-layout .mobile-rail-list-view .conversation-avatar-rail-item.has-topics { min-height:84px !important; height:84px !important; flex-basis:84px !important; }
-  .modern-shell.app-layout .mobile-rail-list-view .conversation-avatar-rail-meta-top strong { font-size:16px !important; }
-  .modern-shell.app-layout .mobile-rail-list-view .conversation-avatar-rail-meta small { font-size:15px !important; }
-  .modern-shell.app-layout .social-chat-layout .conversation-avatar-rail-photo { width:50px !important; height:50px !important; min-width:50px !important; min-height:50px !important; }
-  .modern-shell.app-layout .mobile-rail-picker-view[data-split-expanded=false] .chat-inbox-folder-tabs { display:none; }
+  :is(.mobile-rail-list-view,.mobile-rail-picker-view) > .conversation-avatar-rail {
+    --chat-rail-row-height: var(--chat-rail-row-standard);
+    --chat-rail-name-size: 16px;
+    --chat-rail-preview-size: 15px;
+  }
+  :is(.mobile-rail-list-view,.mobile-rail-picker-view) .conversation-avatar-rail-item.has-topics {
+    --chat-rail-row-height: var(--chat-rail-row-with-topics);
+  }
+  .mobile-rail-picker-view[data-split-expanded=false] .chat-inbox-folder-tabs { display:none; }
   .modern-shell.app-layout .mobile-rail-picker-view .conversation-rail-avatar-anchor .conversation-rail-compact-unread { bottom:0; top:auto; right:-4px; }
 }

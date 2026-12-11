@@ -72,8 +72,8 @@ Bảng này là danh sách các tài liệu có metadata quản lý phiên bản
 | BE-MEDIA-001 | [ChatNet Media Storage and Access](../04-backend/MEDIA_STORAGE.md) | 1.0.0 | Backend and Security Engineering | | | |
 | PRD-ECON-001 | [Point and Coin Product Specification](../04-backend/POINT_COIN_PRODUCT_SPEC.md) | 1.0.0 | Product and Finance | | | |
 | BE-FEED-001 | [Social Feed, Stories and Moderation](../04-backend/SOCIAL_FEED.md) | 1.0.0 | Social Platform Engineering | | | |
-| UX-STD-001 | [SocCO Design System and Accessibility](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md) | 1.0.0 | Product Design and Frontend Engineering | | | |
-| DESK-ARC-001 | [SocCO Desktop Electron Architecture](../05-clients/DESKTOP_ELECTRON.md) | 1.0.0 | Desktop Engineering | | | |
+| UX-STD-001 | [Sovo Design System and Accessibility](../05-clients/DESIGN_SYSTEM_AND_ACCESSIBILITY.md) | 1.0.0 | Product Design and Frontend Engineering | | | |
+| DESK-ARC-001 | [Sovo Desktop Electron Architecture](../05-clients/DESKTOP_ELECTRON.md) | 1.0.0 | Desktop Engineering | | | |
 | WEB-ARC-001 | [ChatNet Frontend Architecture](../05-clients/FRONTEND_ARCHITECTURE.md) | 1.0.0 | Web Engineering | | | |
 | MOB-ARC-001 | [ChatNet Flutter Client](../05-clients/MOBILE_FLUTTER.md) | 1.0.0 | Mobile Engineering | | | |
 | WEB-PWA-001 | [ChatNet Web and PWA](../05-clients/WEB_PWA.md) | 1.0.0 | Web Engineering | | | |

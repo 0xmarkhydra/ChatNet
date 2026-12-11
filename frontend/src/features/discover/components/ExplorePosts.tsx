@@ -55,13 +55,13 @@ export default function ExplorePosts({ request, preview, onViewAll, query = '' }
     }
   }
 
-  return <section className="mx-auto grid w-full max-w-[640px] min-w-0 gap-ui-3" aria-labelledby="explore-posts-title">
+  return <section className="mx-auto grid w-full max-w-160 min-w-0 gap-ui-3" aria-labelledby="explore-posts-title">
     <div className="grid gap-ui-3 rounded-ui-lg border border-border bg-card p-ui-4 shadow-ui-sm">
       <div className="flex flex-wrap items-center justify-between gap-ui-2">
         <div className="flex min-w-0 items-center gap-ui-3">
           <span className="grid size-10 shrink-0 place-items-center rounded-ui-md bg-secondary text-primary"><MapPin size={20} aria-hidden="true" /></span>
           <div className="grid min-w-0 gap-1">
-            <h2 id="explore-posts-title" className="text-ui-section!">{trUi('discover.postsAround')}</h2>
+            <h2 id="explore-posts-title" className="explore-posts-heading">{trUi('discover.postsAround')}</h2>
             <span className="text-ui-caption text-muted-foreground">{trUi('discover.publicNearest')}</span>
           </div>
         </div>
@@ -149,7 +149,7 @@ function NearbyPostCard({ post }: { post: ExplorePost }) {
   const profilePath = (username: string) => '/users/' + encodeURIComponent(username)
 
   return <article className="grid min-w-0 gap-ui-3 overflow-hidden rounded-ui-lg border border-border bg-card p-ui-4 shadow-ui-sm">
-    <header className="flex min-w-0 items-center gap-ui-3">
+    <header className="flex min-w-0 flex-wrap items-center gap-ui-3">
       <Link to={profilePath(post.author)} aria-label={trUi('common.ui.viewProfileNamed', { v1: post.authorDisplayName || post.author })} className="shrink-0 rounded-full focus-visible:ring-2 focus-visible:ring-ring">
         <UserAvatar name={post.authorDisplayName || post.author} username={post.author} className="avatar size-10 shrink-0" />
       </Link>
@@ -163,7 +163,7 @@ function NearbyPostCard({ post }: { post: ExplorePost }) {
       <PostExtrasView extras={extras} onAuthorOpen={username => navigate(profilePath(username))} />
       {extras.caption && <div className="line-clamp-5 whitespace-pre-wrap wrap-anywhere text-ui-body leading-relaxed text-foreground">{extras.caption}</div>}
     </div>
-    {!!post.attachments?.length && <div className="min-w-0 overflow-hidden rounded-ui-md bg-muted [&_.media-attachments]:m-0! [&_.media-attachments]:w-full! [&_.media-attachments]:max-w-none! [&_.media-count-1_.media-item_img]:max-h-[360px]! [&_.media-count-1_.media-item_img]:w-full! [&_.media-count-1_.media-item_img]:h-auto! [&_.media-count-1_.media-item_img]:object-contain! [&_.media-count-1_.media-item_video]:max-h-[360px]!">
+    {!!post.attachments?.length && <div className="explore-post-media explore-post-media-nearby min-w-0 overflow-hidden rounded-ui-md bg-muted">
       <MediaAttachmentsView items={post.attachments} onImageClick={() => navigate(postPath)} />
     </div>}
     <div className="border-t border-border-subtle pt-ui-2">

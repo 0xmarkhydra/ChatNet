@@ -1,18 +1,7 @@
 /*
- * SocCO screen-level refinements — the same design language for every feature surface.
+ * Sovo screen-level refinements — the same design language for every feature surface.
  * Visual only. Keep feature state, API contracts, security and navigation unchanged.
  */
-
-/* Navigation: visible active affordance without relying on color alone */
-.modern-shell .bottom-navigation > button {
-  position: relative;
-  font-weight: 680;
-  letter-spacing: -.1px;
-}
-/* Active state relies on color and icon weight; no oversized capsule or stripe. */
-.modern-shell .bottom-navigation > button.active::before { content: none; }
-.modern-shell .bottom-navigation .nav-icon svg { stroke-width: 2; }
-.modern-shell .bottom-navigation button.active .nav-icon svg { stroke-width: 2.45; }
 
 /* Conversation: panel states, attachments, long-press and message reactions */
 .modern-shell .conversation-empty {

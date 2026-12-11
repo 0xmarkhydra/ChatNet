@@ -30,7 +30,7 @@ function mount(path = '/contacts') {
   function Page() {
     const location = useLocation()
     return <>
-      <output data-testid="location">{location.pathname}</output>
+      <output data-testid="location">{location.pathname + location.search}</output>
       <UnifiedContactsPage
         contactsContent={<div data-testid="friends-content">Danh sách và lời mời</div>}
         conversations={[{
@@ -88,6 +88,16 @@ describe('Unified Contacts navigation', () => {
     act(() => app.button('Bạn bè').click())
     expect(app.route()).toBe('/contacts')
     expect(app.host.querySelector('[data-testid="friends-content"]')).not.toBeNull()
+  })
+
+  it('redirects old interpretation links to Explore and keeps AI call settings separate', () => {
+    const app = mount('/contacts/interpretation')
+    expect(app.route()).toBe('/discover?tab=interpretation')
+    expect(app.host.querySelector('#ambient-interpretation-title')).toBeNull()
+    expect(app.host.querySelector('.unified-contacts-nav')?.textContent).not.toContain('Phiên dịch')
+    act(() => app.button('Dịch AI').click())
+    expect(app.route()).toBe('/contacts/translation')
+    expect(app.host.querySelector('[data-testid="call-content"]')?.textContent).toBe('settings')
   })
 
   it('shows group conversations and invitation navigation without losing contacts', () => {

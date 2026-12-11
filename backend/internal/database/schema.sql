@@ -166,6 +166,8 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_message_id BIGINT;
+-- Keep the opaque Story reference after expiry/deletion; never retain private media.
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_story_id BIGINT;
 -- Persist the forwarded marker separately so the original message remains unchanged.
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS forwarded BOOLEAN NOT NULL DEFAULT FALSE;
 ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMPTZ;
@@ -232,8 +234,19 @@ CREATE INDEX IF NOT EXISTS idx_posts_created_at ON posts(created_at DESC);
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS visibility VARCHAR(12) NOT NULL DEFAULT 'public';
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS background VARCHAR(16) NOT NULL DEFAULT '';
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS publish_location JSONB;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS photo_source TEXT NOT NULL DEFAULT '';
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS camera_captured_at TIMESTAMPTZ;
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
 CREATE INDEX IF NOT EXISTS idx_posts_visibility_id ON posts(visibility,id DESC);
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS community_id BIGINT REFERENCES conversations(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS idx_posts_community_id ON posts(community_id,id DESC) WHERE community_id IS NOT NULL;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS topic_name VARCHAR(80) NOT NULL DEFAULT '';
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS topic_key VARCHAR(160) NOT NULL DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_posts_topic_key ON posts(topic_key,id DESC) WHERE topic_key <> '' AND visibility='public' AND community_id IS NULL;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS topic_names TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS topic_keys TEXT[] NOT NULL DEFAULT '{}';
+UPDATE posts SET topic_names=ARRAY[topic_name::text], topic_keys=ARRAY[topic_key::text] WHERE topic_key<>'' AND cardinality(topic_keys)=0;
+CREATE INDEX IF NOT EXISTS idx_posts_topic_keys ON posts USING GIN(topic_keys) WHERE visibility='public' AND community_id IS NULL;
 
 -- Durable per-user notification for an explicit friend tag on a post.
 -- Uniqueness prevents duplicate alerts when the post is edited repeatedly.
@@ -463,3 +476,17 @@ CREATE TABLE IF NOT EXISTS market_order_items (
     quantity INTEGER NOT NULL CHECK (quantity > 0),
     PRIMARY KEY (order_id, product_id)
 );
+-- See migrations/027_feed_create_receipts.sql for the Feed receipt contract.
+-- Durable Feed create receipts. A receipt is inserted and finalized in the
+-- SAME transaction as the Post/Comment/Story write. Never commit pending rows.
+CREATE TABLE IF NOT EXISTS feed_create_receipts (
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    operation VARCHAR(80) NOT NULL,
+    idempotency_key VARCHAR(100) NOT NULL,
+    request_hash BYTEA NOT NULL CHECK (octet_length(request_hash) = 32),
+    resource_id BIGINT NOT NULL DEFAULT 0 CHECK (resource_id >= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (user_id, operation, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS idx_feed_create_receipts_created_at
+    ON feed_create_receipts(created_at);

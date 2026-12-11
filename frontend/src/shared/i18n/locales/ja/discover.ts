@@ -77,5 +77,10 @@ export default {
   "discover.joining": "参加中…",
   "discover.joinFailed": "コミュニティに参加できませんでした。再試行してください。",
   "discover.invalidLocation": "座標が無効です。",
-  "discover.findPeopleNearby": "近くの人を探す"
+  "discover.findPeopleNearby": "近くの人を探す",
+  "discover.checkoutQueuedOffline": "オフライン中のリクエストを保存しました。再接続後に再度注文を選ぶと同じキーで再試行します。",
+  "discover.checkoutPendingCount": "{v1} 件の注文リクエストが確認待ちです。注文を確認するか、再接続後に同じカートで再試行してください。",
+  "discover.marketplaceCachedCatalog": "端末に保存された公開商品一覧を表示しています。価格・在庫は変わっている可能性があります。再接続して更新してください。",
+  "discover.reviewPendingOrders": "注文を確認",
+  "discover.checkoutUnconfirmed": "注文リクエストを確認できませんでした。サーバーが受信済みの可能性があります。注文を確認し、再試行する場合は同じカートを使用してください。"
 } as const
