@@ -4,7 +4,7 @@ import { createChatSurfacePresentation } from "../features/chat/components/creat
 import { UiLocaleContext } from "../shared/i18n/locale";
 import { SessionResponseCache } from "../shared/lib/sessionCache";
 import { useChatMessageRuntime } from "../features/chat/hooks/useChatMessageRuntime";
-import { useActiveChatPresentation } from "../features/chat/hooks/useActiveChatPresentation";
+import { useActiveChatRuntime } from "../features/chat/hooks/useActiveChatRuntime";
 import "../features/chat/styles/chat-pins.css";
 import { useSession } from "../shared/context/SessionContext";
 import { useApi } from "../shared/context/ApiContext";
@@ -20,7 +20,7 @@ import { useLatest } from "../shared/hooks/useLatest";
 import { useChatOutboxReconnect } from "./hooks/useChatOutboxReconnect";
 import { useDesktopShortcuts } from "./hooks/useDesktopShortcuts";
 import { useChatInboxRuntime } from "../features/chat/hooks/useChatInboxRuntime";
-import { revokeConversationMembership } from "../features/chat/lib/conversationMembershipLifecycle";
+import { createConversationRevoker } from "../features/chat/lib/conversationMembershipLifecycle";
 import { useChatRoomRuntime } from "../features/chat/hooks/useChatRoomRuntime";
 import { useContactData,useContactSurfaceLifecycle } from "../features/contacts/hooks/useContactData";
 import { createContactPresentation } from "../features/contacts/utils/contactPresentation";
@@ -43,7 +43,6 @@ import { useProfileQrSurface } from "../features/profile/hooks/useProfileQrSurfa
 import { createVisitorNavigation } from "./navigation/createVisitorNavigation";
 import { useMessageSoundPreference } from "./hooks/useMessageSoundPreference";
 import { useChatConversationRoute } from "./router/useChatConversationRoute";
-import { useChatRouteConversation } from "../features/chat/hooks/useChatRouteConversation";
 import type { InstallPromptEvent } from "../features/pwa/types";
 import {
 type ToastKind,
@@ -51,7 +50,6 @@ type ToastKind,
 import { createPostComposerPresenter as PostComposerPresenter } from "../features/feed/components/createPostComposerPresenter";
 import { createPostComposerBindings } from "../features/feed/components/createPostComposerBindings";
 import { useReactionParticipantsSurface } from "./layouts/useReactionParticipantsSurface";
-import { useGroupActivities } from "../features/chat/components/GroupActivities";
 import { createProfileSettingsPresentation } from "../features/profile/components/createProfileSettingsPresentation";
 import BottomNavigation from "./navigation/BottomNavigation";
 import AppSidebar from "./navigation/AppSidebar";
@@ -66,8 +64,7 @@ import {
 type Dispatch,
 type MutableRefObject,
 type SetStateAction,
-useCallback,
-useMemo
+useCallback
 } from "react";
 import { createFeedSurfacePresentation } from "../features/feed/components/createFeedSurfacePresentation";
 
@@ -84,7 +81,7 @@ import { useDocumentLocale } from "../features/i18n/hooks/useDocumentLocale";
 import { createShellHeaderPresentation } from "./header/createShellHeaderPresentation";
 import AppLayout from "./layouts/AppLayout";
 import AppShellOverlays from "./layouts/AppShellOverlays";
-import { withContactNicknames, selectConversationRail } from "../features/chat/lib/conversationRailSelectors";
+import { selectConversationRail } from "../features/chat/lib/conversationRailSelectors";
 import { createSecondaryPageSlots } from "./router/createSecondaryPageSlots";
 import AppShellNotices from "./layouts/AppShellNotices";
 import AppShellCallManager from "./layouts/AppShellCallManager";
@@ -108,7 +105,6 @@ import { useContactActions } from "../features/contacts/hooks/useContactActions"
 import { useTranslationActions } from "../features/chat/hooks/useTranslationActions";
 import { useChatMutationRuntime } from "../features/chat/hooks/useChatMutationRuntime";
 import { useConversationCommandRuntime } from "../features/chat/hooks/useConversationCommandRuntime";
-import { useGroupChannelLiveSync } from "../features/chat/hooks/useGroupChannelLiveSync";
 import { useChatCreation } from "../features/chat/hooks/useChatCreation";
 import { usePostMentions } from "../features/feed/hooks/usePostMentions";
 import { createOpenMentionPost } from "../features/feed/utils/createOpenMentionPost";
@@ -183,7 +179,7 @@ export default function AuthedApp({
 
   const friendSearch = useFriendSearch({});
   const {
-    friendActionBusy, friendBusyIds, friendQuery, friendResults, friendSearchError, friendSearchRetry,
+    friendActionBusy, friendQuery, friendResults, friendSearchError, friendSearchRetry,
     setFriendQuery, setFriendResults, setFriendSearchError,
     setFriendSearching,
   } = friendSearch;
@@ -192,7 +188,7 @@ export default function AuthedApp({
   const { setBlockedError, setBlockedOpen, setBlockedUsers } = blockedState;
 
   const nearbyState = useNearbyState({});
-  const { nearbyBusy, nearbyRadiusKm, nearbyRequest, nearbyResultRadiusKm, nearbyScanning, nearbyUntil, nearbyUsers, setNearbyBusy, setNearbyRadiusKm, setNearbyResultRadiusKm, setNearbyScanning, setNearbyUntil, setNearbyUsers } = nearbyState;
+  const { nearbyBusy, nearbyRadiusKm, nearbyRequest, setNearbyBusy, setNearbyRadiusKm, setNearbyResultRadiusKm, setNearbyScanning, setNearbyUntil, setNearbyUsers } = nearbyState;
 
   const sessionsState = useSessionsPanel({ session });
   const {
@@ -206,9 +202,9 @@ export default function AuthedApp({
   const { tab, setTab, contactsScreen, setContactsScreen, desktopProfileSettings, setDesktopProfileSettings, visitorUsername, openVisitorProfile, closeVisitor } = routes;
   const feedUi = useFeedUiState({ tab, sessionId: session.sessionId });
   const {
-    likePreviews, pendingComments, pendingPost, activePostId, activeStoryId, isStoryReply, openStoryReply,
-    commentEditors, commentSortOrder, feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef,
-    searchHasScrolled, setActivePostId, setActiveStoryId, setCommentEditors, setCommentSortOrder,
+    likePreviews, pendingPost, activePostId, activeStoryId, isStoryReply, openStoryReply,
+    feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef,
+    searchHasScrolled, setActivePostId, setActiveStoryId,
     setFeedCheckInOpen, setFeedCommunitiesOpen, setFeedComposerOpen, setFeedFilter, setSearchHasScrolled,
     setStoryBusy, setStoryDraft: setStoryDraftState, storyBusy, storyDraft: storedStoryDraft,
   } = feedUi;
@@ -228,16 +224,14 @@ export default function AuthedApp({
   const chatPanel = useChatPanelState({ sessionId: session.sessionId, chatVisible: tab === 'chat' });
   const {
     activeConversationId, setActiveConversationId, activeConversationIdRef, selectedChannelId, activeChannelIdRef,
-    openPostShare, openMessageForward, conversationActionId,
-    conversationMenuPosition, groupActivityCreateKind, groupActivityViewedId, historyActionBusy,
-    messageActionId, messageActionMode, replyingTo, setChannelSelection, setConversationActionId,
-    setGroupActivityCreateKind, setGroupActivityViewedId, setGroupChannelState, setGroupMemberViewOpen, setMessageActionId, setReplyingTo, setSharedContentOpen,
+    openPostShare, openMessageForward, replyingTo,
+    setGroupMemberViewOpen, setMessageActionId, setReplyingTo,
   } = chatPanel;
   const selectRoutedConversation = useChatConversationRoute(activeConversationId, setActiveConversationId);
   const chatRuntime = useChatMessageRuntime();
   const {
     messagesScrollRef, messageScrollAtBottom, ownSendScrollConversation, messageCopyTarget, messageSending,
-    sendingRef, reactionPreviews, setReactionPreviews, messageChanges, resetMessageChanges,
+    sendingRef, setReactionPreviews, messageChanges, resetMessageChanges,
     pendingSend,
   } = chatRuntime;
 
@@ -272,16 +266,16 @@ export default function AuthedApp({
   const { desktopSection, setDesktopSection } = useDesktopSectionState(routeLocation.pathname);
   const { translationSettingsConversationId, setTranslationSettingsConversationId, translationSettingsSearch, setTranslationSettingsSearch } = useChatTranslationSettingsUi(session.user.id, activeConversationId);
   const profileSurface = useProfileSurfaceUi({
-    state: profileState, tab, sessionId: session.sessionId, desktopProfileSettings,
+    state: profileState, ownProfileRoute: routes.ownProfileRoute, sessionId: session.sessionId,
   });
-  const { desktopProfileOverview, mobileSettingsScope, mobileSettingsView, setMobileSettingsView } = profileSurface;
+  const { desktopProfileOverview, profileTimelineVisible, mobileSettingsScope, mobileSettingsView, setMobileSettingsView } = profileSurface;
   const mobileSearch = useMobileHeaderSearch({
     sessionId: session.sessionId, routeLocation, tab, phoneSearchLayout, desktopSection,
     activeConversationId, selectedChannelId, feedFilter, feedCommunitiesOpen, chatListFilter, profileTimelineOpen,
     mobileSettingsView, translationSettingsConversationId, desktopChatListQuery, setDesktopChatListQuery, activePostId, globalSearch,
   });
   const { mobileQuery, setMobileQuery, mobileChannelQuery, registerMobileChatHeaderActions, chatListQuery, setChatListQuery, feedQuery, setMobileChatSurface } = mobileSearch;
-  useProfileSurfaceLifecycle(tab === "profile" && (profileTimelineOpen || desktopProfileOverview), setProfileComposerOpen, setProfileEditorOpen);
+  useProfileSurfaceLifecycle(profileTimelineVisible, setProfileComposerOpen, setProfileEditorOpen);
   const { mentions: postMentions, readPostMention, manageNotification, isCurrentVisit: isCurrentMentionVisit } = usePostMentions({
     sessionId: session.sessionId,
     notificationsTab: tab === "notifications",
@@ -335,8 +329,7 @@ export default function AuthedApp({
   });
   const {
     conversations, setConversations, revokedConversationIds, membershipSnapshot,
-    membershipEventSequence,
-    refreshConversations, setConversationUnread, conversationCategories,
+    refreshConversations, conversationCategories,
   } = chatInbox;
 
   const contactData = useContactData({
@@ -358,7 +351,7 @@ export default function AuthedApp({
   });
   const {
     posts, setPosts, savedPosts, stories, storyLoadState, setStories, refreshPosts, refreshStories, detailCommentId,
-    routedPost, followingFeed, feedSearchActive, postSearch,
+    routedPost, followingFeed, postSearch,
   } = feedData;
 
   const chatRoom = useChatRoomRuntime({
@@ -372,18 +365,10 @@ export default function AuthedApp({
   });
   const {
     messages, setMessages, setHasMoreMessages, setMessagesLoadingMore, messagesPagingBusy,
-    pendingMessageScrollRestore, setGroupSettingsOpen, setGroupMembers, pinnedMessages,
-    pinBusy, toggleMessagePin, toggleConversationPin,
+    pendingMessageScrollRestore, setGroupMembers,
     conversationListSearch, conversationSearching, chatQuickSearch,
   } = chatRoom;
   const name = session?.user.username || "";
-  const displayConversations = useMemo(
-    () => withContactNicknames(conversations, contactMetadata),
-    [conversations, contactMetadata],
-  );
-  const activeConversation =
-    displayConversations.find((item) => item.id === activeConversationId) ||
-    null;
   const routeConversationId = chatConversationIdFromPath(routeLocation.pathname);
   const onRouteConversationUnavailable = useCallback(() => {
     setNotice("Hội thoại không tồn tại hoặc bạn không có quyền truy cập.", "warning");
@@ -392,45 +377,18 @@ export default function AuthedApp({
   const onRouteConversationError = useCallback(() => {
     setNotice("Chưa tải được hội thoại từ liên kết. Kiểm tra kết nối và thử tải lại.", "warning");
   }, [setNotice]);
-  useChatRouteConversation({
-    conversationId: routeConversationId,
-    known: activeConversation?.id === routeConversationId,
-    sessionId: session.sessionId,
-    sessionRef,
-    request: apiFetch,
-    setConversations,
-    revokedIds: revokedConversationIds,
-    membershipIds: membershipSnapshot,
-    onUnavailable: onRouteConversationUnavailable,
-    onError: onRouteConversationError,
-  });
-  const activeConversationTypeRef = useLatest(activeConversation?.type ?? null);
-
-  const { groupChannelUnreadAvailable } = useGroupChannelLiveSync({
-    groupConversationId: activeConversation?.type === "group" ? activeConversation.id : null,
-    sessionToken: session?.token ?? null,
-    request: apiFetch,
-    setGroupChannelState,
-    setChannelSelection,
-    setConversations,
-    setNotice,
-  });
-  const groupActivities = useGroupActivities(activeConversation?.type === 'group' ? activeConversation.id : null, session?.sessionId, apiFetch);
-  const chatPresentation = useActiveChatPresentation({
-    activeConversation, activeConversationId, selectedChannelId, userId: session?.user.id,
-    pinnedMessages, activities: groupActivities.activities, events: groupActivities.events, groupActivityViewedId, messages, reactionPreviews,
+  const { displayConversations, activeConversation, activeConversationTypeRef, groupChannelUnreadAvailable, groupActivities, chatPresentation } = useActiveChatRuntime({
+    session, sessionRef, request: apiFetch, setNotice, routeConversationId,
+    inbox: chatInbox, room: chatRoom, panel: chatPanel, runtime: chatRuntime, contactMetadata,
+    onUnavailable: onRouteConversationUnavailable, onError: onRouteConversationError,
   });
   const {
-    conversationBlocked, viewedGroupActivity, chatFriend,
+    conversationBlocked, chatFriend,
   } = chatPresentation;
   const chatFriendRelationship = chatFriend
     ? friendRelationship(chatFriend.id)
     : "none";
 
-  const friendTaggedNames = useMemo(
-    () => Object.fromEntries(friends.map(friend => [friend.username, friend.displayName || friend.username])),
-    [friends],
-  );
   const feedPostSurface = useFeedPostSurface({
     posts, profilePosts, likePreviews, tab, pathname: routeLocation.pathname, search: routeLocation.search,
     activePostId, detailCommentId, routedPost, savedPosts, searchPosts: postSearch.posts, followingPosts: followingFeed.posts,
@@ -450,13 +408,11 @@ export default function AuthedApp({
 
   const feedMutations = useFeedMutationRuntime({
     data: feedData, ui: feedUi, profile: profileState, actionLocks, friends, mediaUploading, name,
-    tab, desktopProfileOverview, sessionId: session.sessionId, visiblePosts, visibleProfilePosts,
+    tab, profileTimelineVisible, sessionId: session.sessionId, visiblePosts, visibleProfilePosts,
   });
   const {
     removeFeedPost, syncFeedPost, loadProfilePosts, editingPost, openEditPost, postAttachments, postEditBusy,
-    postText, restoreDraftAfterEdit, setPostAttachments, like, addComment, manageFeedComment, reportFeedComment,
-    setCommentLike, replaceFeedPostDetails,
-    openFeedCommentDetail, openFeedCommentThread, openFeedPostDetails,
+    postText, restoreDraftAfterEdit, setPostAttachments, openFeedPostDetails,
   } = feedMutations;
 
   const chatCommands = useConversationCommandRuntime({
@@ -464,7 +420,6 @@ export default function AuthedApp({
     messageScrollAtBottomRef: messageScrollAtBottom, setChatSearchJump, apiFetch, setNotice,
     closeClearedRoute: id => { if (routeConversationId === id) navigate(TAB_PATH.chat, { replace: true }); },
   });
-  const { clearSelectedConversationHistory, notificationBusyId, toggleConversationNotifications } = chatCommands;
   const chatCreation = useChatCreation({
     inbox: chatInbox, workspace: groupWorkspace, actionLocks, setActiveConversationId: selectRoutedConversation,
     setDesktopSection, setFriendQuery, setFriendResults, setGlobalSearch, setTab, setTranslations,
@@ -550,26 +505,11 @@ export default function AuthedApp({
     setFriendSearchError,
   });
 
-  function purgeConversation(id: number) {
-    revokeConversationMembership(id, {
-      responseCache,
-      revokedConversationIds,
-      membershipSnapshot,
-      membershipEventSequence,
-      activeConversationIdRef,
-      setConversations,
-      setMessageDrafts,
-      setActiveConversationId,
-      setHasMoreMessages,
-      setGroupMembers,
-      setGroupSettingsOpen,
-      setSharedContentOpen,
-      setTranslations,
-      setReplyingTo,
-      setMessageActionId,
-      setNotice,
-    });
-  }
+  const revokeMembership = createConversationRevoker({
+    inbox: chatInbox, panel: chatPanel, room: chatRoom, drafts: chatDrafts,
+    translation: translationState, responseCache, setNotice,
+  });
+  function purgeConversation(id: number) { revokeMembership(id); }
 
   function logout(revoke = true, clearStorage = true) {
     createAppLogout({
@@ -603,9 +543,7 @@ export default function AuthedApp({
     channelDraftKey, draft, ownSendScrollConversationRef: ownSendScrollConversation, replyingTo, selectedChannelId,
     sendingRef, setChannelDrafts, setChatOnline, setMessageDrafts, setReplyingTo, actionLocks, setTranslations, setReactionPreviews,
   });
-  const {
-    retryQueuedChatMessages, editOwnMessage, recallOwnMessage, toggleReaction,
-  } = chatMutations;
+  const { retryQueuedChatMessages } = chatMutations;
   const storyActions = useStoryActions({ refreshStories, mediaUploading, name, retryQueuedChatMessages, setActiveStoryId, setChatOnline, setStories, setStoryBusy, setStoryDraft, storyBusy, updateChatOutbox, uploadMediaFiles });
   const { pendingStory } = storyActions;
   const pendingStoryView = selectPendingStoryView(pendingStory, mediaUploading, mediaUploadProgress);
@@ -616,7 +554,7 @@ export default function AuthedApp({
     apiFetch, conversations, friendRelationship, openDirectByUsername, refreshConversations, session, sessionRef,
     setActiveConversationId: selectRoutedConversation, setConversations, setDesktopSection, setFriendPreview, setNotice, setTab,
   });
-  const { actOnFriend, blockContact, declineFriendRequest, loadBlockedUsers, removeAcceptedFriend, unblockContact } = contactActions;
+  const { actOnFriend, blockContact, loadBlockedUsers, removeAcceptedFriend, unblockContact } = contactActions;
 
   useChatOutboxReconnect({
     sessionId: session.sessionId,
@@ -698,22 +636,12 @@ export default function AuthedApp({
   })} />;
 
   const feedPresentation = createFeedSurfacePresentation({
-    discussionOptions: {
-      sessionId: session.sessionId, sortOrder: commentSortOrder, pendingComments, commentEditors, setCommentEditors,
-      api: API, token: session.token, targetLanguage, translationPreferencesLoaded, currentUser: name,
-      addComment, openCommentDetail: openFeedCommentDetail, uploadCommentMedia: file => uploadMediaFiles([file], "feed"),
-      manageFeedComment, reportFeedComment, setCommentLike,
-    },
-    card: {
-      name, onAuthorOpen: openVisitor, ownDisplayName: profileMedia?.displayName || session.user.displayName || name,
-      apiFetch, syncFeedPost, removeFeedPost, setNotice, token: session.token, translationPreferencesLoaded, targetLanguage,
-      likePreviews, like, onEditPost: openEditPost, onShareToChat: openPostShare, taggedNames: friendTaggedNames,
-    },
-    friends, openVisitor, replaceFeedPostDetails, openFeedCommentThread,
-    onReactionUsers: reactionParticipants.openPost,
-    refreshPosts, refreshFollowing: followingFeed.refresh, retrySearch: postSearch.retry, loadProfilePosts, tab, feedFilter, feedSearchActive,
+    ui: feedUi, data: feedData, mutations: feedMutations, session, name,
+    ownDisplayName: profileMedia?.displayName, profileTimelineVisible, api: API, apiFetch, setNotice,
+    targetLanguage, translationPreferencesLoaded, uploadCommentMedia: file => uploadMediaFiles([file], "feed"),
+    friends, openVisitor, onShareToChat: openPostShare, onReactionUsers: reactionParticipants.openPost,
   });
-  const { refreshAfterRepost, renderPosts } = feedPresentation;
+  const { refreshAfterRepost, renderPosts, friendTaggedNames } = feedPresentation;
   const feedPage = createFeedPagePresentation({
     bindings: { ui: feedUi, data: feedData, mutations: feedMutations },
     surface: feedPostSurface, presentation: feedPresentation,
@@ -868,70 +796,14 @@ export default function AuthedApp({
       outletContext={{
         frameClassName: tab === "chat" && activeConversation ? "mobile-conversation-open" : "",
         ...createSecondaryPageSlots({
-          notifications: {
-            actOnFriend,
-            conversations: notificationConversations,
-            declineFriendRequest,
-            friendBusyIds,
-            friendRequests,
-            globalSearch: phoneSearchLayout ? (tab === 'notifications' ? mobileQuery : '') : globalSearch,
-            openMentionPost,
-            openVisitor,
-            postMentions,
-            readPostMention,
-            manageNotification,
-            setActiveConversationId: selectRoutedConversation,
-            setContactsScreen,
-            setDesktopProfileSettings,
-            setProfileTimelineOpen,
-            switchTab,
-          },
-          contacts: {
-            contactsContent,
-            conversations: displayConversations,
-            friends,
-            incomingRequests: friendRequests.filter(friend => friend.direction === "incoming").length,
-            request: apiFetch,
-            userId: session.user.id,
-            token: session.token,
-            targetLanguage,
-            friendQuery,
-            setFriendQuery,
-            mobileSearch: phoneSearchLayout && tab === 'contacts' ? { query: mobileQuery, onQuery: setMobileQuery } : undefined,
-            onOpenChat: (id) => { switchTab("chat"); selectRoutedConversation(id); },
-            onNavigate: switchTab,
-          },
-          search: {
-            request: apiFetch,
-            sessionId: session.sessionId,
-            onOpenProfile: username => openVisitorProfile(username),
-            onOpenPost: postId => openFeedPostDetails(postId),
-            renderPosts: (items, onOpen) => renderPosts(items, false, onOpen),
-          },
-          discover: {
-            request: apiFetch,
-            sessionId: session.sessionId,
-            actOnFriend,
-            findNearby,
-            friendActionBusy,
-            friendRelationship,
-            globalSearch: phoneSearchLayout ? (tab === 'discover' ? mobileQuery : '') : globalSearch,
-            scopedHeaderSearch: phoneSearchLayout,
-            nearbyBusy,
-            nearbyRadiusKm,
-            nearbyResultRadiusKm,
-            nearbyScanning,
-            nearbyUntil,
-            nearbyUsers,
-            setGlobalSearch: phoneSearchLayout ? setMobileQuery : setGlobalSearch,
-            setNearbyRadiusKm,
-            stopNearby,
-          },
-          market: {
-            searchQuery: globalSearch,
-            apiFetch,
-            session,
-            switchTab,
+          session, request: apiFetch, targetLanguage, tab,
+          searchState: { phoneSearchLayout, globalSearch, setGlobalSearch, mobileQuery, setMobileQuery },
+          contacts: contactData, contactActions, friendSearch, routes, nearby: nearbyState, nearbyActions: { findNearby, stopNearby },
+          notificationConversations, mentions: { postMentions, readPostMention, manageNotification, openMentionPost },
+          contactsContent, conversations: displayConversations, friendRelationship,
+          navigation: {
+            openVisitor, setActiveConversationId: selectRoutedConversation, setProfileTimelineOpen, switchTab,
+            onOpenProfile: openVisitorProfile, onOpenPost: openFeedPostDetails, renderPosts: (items, onOpen) => renderPosts(items, false, onOpen),
           },
         }),
         profile: profilePage,
@@ -962,33 +834,10 @@ export default function AuthedApp({
         afterFeed: <>
 
         <ChatActionDialogs
-          conversation={{
-            id: conversationActionId,
-            candidates: [displayConversations, conversationListSearch.items, conversationCategories.items],
-            conversationMenuPosition, pinBusy, setConversationActionId, toggleConversationPin,
-            onSetUnread: setConversationUnread,
-            notificationBusy: notificationBusyId !== null,
-            onToggleNotifications: toggleConversationNotifications,
-            historyActionBusy, clearSelectedConversationHistory,
-            categories: conversationCategories.categories,
-            categoryBusy: conversationCategories.busy,
-            onAssignCategory: conversationCategories.assign,
-          }}
-          group={{
-            groupId: activeConversation?.type === "group" ? activeConversation.id : null,
-            viewedId: groupActivityViewedId,
-            kind: groupActivityCreateKind,
-            activity: viewedGroupActivity,
-            onClose: () => { setGroupActivityCreateKind(null); setGroupActivityViewedId(null); },
-            onCreate: groupActivities.create,
-            onVote: groupActivities.vote,
-            onTogglePin: groupActivities.setPin,
-          }}
-          message={{
-            id: messageActionId, messages, onForwardMessage: openMessageForward, copyMessageContent,
-            editOwnMessage, messageActionMode, messageCopyTarget, pinnedMessages, recallOwnMessage,
-            session, setMessageActionId, setReplyingTo, toggleMessagePin, toggleReaction, translateMessage,
-          }}
+          panel={chatPanel} room={chatRoom} inbox={chatInbox} commands={chatCommands} mutations={chatMutations}
+          activities={groupActivities} presentation={chatPresentation} activeConversation={activeConversation} displayConversations={displayConversations}
+          revokedIds={revokedConversationIds.current} membershipIds={membershipSnapshot.current}
+          session={session} copyMessageContent={copyMessageContent} messageCopyTarget={messageCopyTarget} translateMessage={translateMessage}
         />
 
         {storyOverlays.viewer}
@@ -1002,8 +851,7 @@ export default function AuthedApp({
         tab={tab}
         feedComposerOpen={feedComposerOpen}
         profileComposerOpen={profileComposerOpen}
-        profileTimelineOpen={profileTimelineOpen}
-        desktopProfileOverview={desktopProfileOverview}
+        profileTimelineVisible={profileTimelineVisible}
         editingPost={editingPost}
         mediaUploading={mediaUploading}
         pendingPost={pendingPost}

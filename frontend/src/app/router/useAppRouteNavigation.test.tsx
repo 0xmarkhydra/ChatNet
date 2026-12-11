@@ -27,6 +27,7 @@ function mount(path: string, state?: unknown, ownUsername?: string) {
         <output data-testid="return">{location.state?.visitorReturnTo ?? ""}</output>
         <output data-testid="tab">{navigation.tab}</output>
         <output data-testid="visitor">{navigation.visitorUsername ?? ""}</output>
+        <output data-testid="owner">{String(navigation.ownProfileRoute)}</output>
         <output data-testid="contact">{navigation.contactsScreen}</output>
         <output data-testid="settings">{String(navigation.desktopProfileSettings)}</output>
         <button onClick={() => navigation.setTab("feed")}>Feed</button>
@@ -172,19 +173,32 @@ it("selects own versus visitor views and returns from settings to the canonical 
   const app = mount("/ALICE", undefined, "alice");
   expect(app.read("tab")).toBe("profile");
   expect(app.read("visitor")).toBe("");
+  expect(app.read("owner")).toBe("true");
   app.click("Settings");
+  expect(app.read("owner")).toBe("false");
   app.click("Profile");
   expect(app.read("path")).toBe("/alice");
   const visitor = mount("/alice", undefined, "bob");
   expect(visitor.read("visitor")).toBe("alice");
+  expect(visitor.read("owner")).toBe("false");
   visitor.click("Profile tab");
   expect(visitor.read("path")).toBe("/bob");
   expect(visitor.read("visitor")).toBe("");
+  expect(visitor.read("owner")).toBe("true");
   const reserved = mount("/users/chat", undefined, "chat");
   expect(reserved.read("visitor")).toBe("");
+  expect(reserved.read("owner")).toBe("true");
   reserved.click("Settings");
   reserved.click("Profile");
   expect(reserved.read("path")).toBe("/users/chat");
+});
+it("does not activate owner-only timeline on unsupported profile paths", () => {
+  for (const path of ["/profile/invalid", "/users", "/users/%2F", "/settings/privacy", "/alice/unknown"]) {
+    expect(mount(path, undefined, "alice").read("owner")).toBe("false");
+  }
+  for (const path of ["/profile", "/PROFILE/", "/alice", "/users/ALICE"]) {
+    expect(mount(path, undefined, "alice").read("owner")).toBe("true");
+  }
 });
 it("replaces the current own-profile URL after a confirmed rename, but does not hijack other pages", () => {
   const root = createRoot(document.createElement("div"));
