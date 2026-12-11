@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["optional-peer-dep:__vite-optional-peer-dep:@hpke/hybridkem-x-wing:ts-mls:false"],
+  "sourcesContent": ["module.exports = {};throw new Error(`Could not resolve \"@hpke/hybridkem-x-wing\" imported by \"ts-mls\". Is it installed?`)"],
+  "mappings": ";;;;;AAAA;AAAA;AAAA,WAAO,UAAU,CAAC;AAAE,UAAM,IAAI,MAAM,mFAAmF;AAAA;AAAA;",
+  "names": []
+}

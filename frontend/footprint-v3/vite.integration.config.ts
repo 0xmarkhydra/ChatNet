@@ -1,0 +1,24 @@
+import {defineConfig,transformWithEsbuild} from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwind from '@tailwindcss/vite'
+import {readFileSync} from 'node:fs'
+import {fileURLToPath} from 'node:url'
+const root=fileURLToPath(new URL('../../.footprint-integration-preview/frontend/',import.meta.url))
+const previewSource=fileURLToPath(new URL('.',import.meta.url)).replaceAll('\\','/')
+const mapCode=()=>readFileSync(new URL('./ProfileRegionMap.preview.tsx',import.meta.url),'utf8')
+const regionsCode=readFileSync(new URL('./ProfileTravelRegions.preview.tsx',import.meta.url),'utf8')
+
+// Mock only the preview owner's travel reads; do not change production API or other users.
+const getFixtureCode=()=>readFileSync(new URL('./FakeAPI.ts',import.meta.url),'utf8')
+function mockTravelApi(source:string){
+  const replace=(from:string,to:string)=>{if(!source.includes(from))throw new Error('FakeAPI overlay contract changed: '+from);source=source.replace(from,to)}
+  replace("  const response = await request('/api/feed/travel/passports/' + encodeURIComponent(username), { cache: 'no-store', signal })", "  if (owner) { mockOwner = username; return parseTravelPassport(fakePassport(true), true) }\n  const response = await request('/api/feed/travel/passports/' + encodeURIComponent(username), { cache: 'no-store', signal })")
+  replace("  const response = await request('/api/feed/travel/catalog', { signal })", "  if (mockOwner) return fakeCatalog()\n  const response = await request('/api/feed/travel/catalog', { signal })")
+  replace("  const query = new URLSearchParams({ limit: '20' })", "  if (username === mockOwner) return fakeTrips(after)\n  const query = new URLSearchParams({ limit: '20' })")
+  replace("export async function saveTravelTrip(request: ProfileRequest, value: TravelTrip, signal: AbortSignal) {", "export async function saveTravelTrip(request: ProfileRequest, value: TravelTrip, signal: AbortSignal) {\n  throw new TravelRequestError(409)")
+  replace("export async function deleteTravelTrip(request: ProfileRequest, id: string, signal: AbortSignal) {", "export async function deleteTravelTrip(request: ProfileRequest, id: string, signal: AbortSignal) {\n  throw new TravelRequestError(409)")
+  replace("export async function saveTravelVisibility(request: ProfileRequest, visibility: TravelVisibility, signal: AbortSignal) {", "export async function saveTravelVisibility(request: ProfileRequest, visibility: TravelVisibility, signal: AbortSignal) {\n  throw new TravelRequestError(409)")
+  return getFixtureCode()+'\nlet mockOwner: string | null = null;\n'+source
+}
+
+export default defineConfig({root,cacheDir:fileURLToPath(new URL('./.vite-integrated',import.meta.url)),resolve:{dedupe:['react','react-dom'],alias:{'@':root+'src'}},define:{'import.meta.env.VITE_API_PROXY':JSON.stringify('1'),'import.meta.env.VITE_API_URL':JSON.stringify('')},plugins:[{name:'footprint-v5-travel-content-carousel',enforce:'pre',resolveId(id){if(id==='virtual:travel-preview-fixtures'||id==='virtual:travel-preview-cover')return '\0'+id+(id.endsWith('cover')?'.tsx':'.ts')},async load(id){if(id==='\0virtual:travel-preview-fixtures.ts')return transformWithEsbuild(getFixtureCode(),'FakeAPI.ts',{loader:'ts'});if(id==='\0virtual:travel-preview-cover.tsx')return transformWithEsbuild(readFileSync(new URL('./TravelCover.preview.tsx',import.meta.url),'utf8'),'TravelCover.tsx',{loader:'tsx',jsx:'automatic'});const p=id.replaceAll('\\','/');if(p.endsWith('/src/styles/tailwind.css'))return readFileSync(id,'utf8')+'\n@source '+JSON.stringify(previewSource)+';\n';if(p.endsWith('/src/features/profile/api/travelPassport.ts'))return mockTravelApi(readFileSync(id,'utf8'));if(p.endsWith('/src/features/profile/components/ProfileRegionMap.tsx'))return mapCode();if(p.endsWith('/src/features/profile/components/ProfileTravelPlaces.tsx'))return readFileSync(new URL('./ProfileTravelPlaces.preview.tsx',import.meta.url),'utf8');if(p.endsWith('/src/features/profile/components/ProfileTravelCollection.tsx'))return readFileSync(new URL('./ProfileTravelCollection.preview.tsx',import.meta.url),'utf8');if(p.endsWith('/src/features/profile/components/ProfilePage.tsx')||p.endsWith('/src/features/profile/components/ProfileSection.tsx'))return readFileSync(id,'utf8').replace('<ProfileTravelPlaces showMap={false}','<ProfileTravelPlaces demo showMap={false}');if(p.endsWith('/src/features/profile/components/ProfileTravelRegions.tsx'))return regionsCode}},react(),tailwind()],server:{host:'127.0.0.1',port:5298,strictPort:true,proxy:{'/api':{target:'https://api-chat.codelocal.cloud',changeOrigin:true,secure:true,ws:true}}}})

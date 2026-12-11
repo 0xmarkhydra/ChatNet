@@ -1,0 +1,208 @@
+{
+  "hash": "65142ad3",
+  "configHash": "c8f40ac8",
+  "lockfileHash": "f9835f8f",
+  "browserHash": "90cad1c8",
+  "optimized": {
+    "react": {
+      "src": "../../../node_modules/react/index.js",
+      "file": "react.js",
+      "fileHash": "98388bb2",
+      "needsInterop": true
+    },
+    "react-dom": {
+      "src": "../../../node_modules/react-dom/index.js",
+      "file": "react-dom.js",
+      "fileHash": "4a75ee71",
+      "needsInterop": true
+    },
+    "react/jsx-dev-runtime": {
+      "src": "../../../node_modules/react/jsx-dev-runtime.js",
+      "file": "react_jsx-dev-runtime.js",
+      "fileHash": "f8891c0a",
+      "needsInterop": true
+    },
+    "react/jsx-runtime": {
+      "src": "../../../node_modules/react/jsx-runtime.js",
+      "file": "react_jsx-runtime.js",
+      "fileHash": "0c0e62e0",
+      "needsInterop": true
+    },
+    "@radix-ui/react-dialog": {
+      "src": "../../../node_modules/@radix-ui/react-dialog/dist/index.mjs",
+      "file": "@radix-ui_react-dialog.js",
+      "fileHash": "200a349e",
+      "needsInterop": false
+    },
+    "@radix-ui/react-dropdown-menu": {
+      "src": "../../../node_modules/@radix-ui/react-dropdown-menu/dist/index.mjs",
+      "file": "@radix-ui_react-dropdown-menu.js",
+      "fileHash": "8ac6e503",
+      "needsInterop": false
+    },
+    "@radix-ui/react-slot": {
+      "src": "../../../node_modules/@radix-ui/react-slot/dist/index.mjs",
+      "file": "@radix-ui_react-slot.js",
+      "fileHash": "dbc03f09",
+      "needsInterop": false
+    },
+    "class-variance-authority": {
+      "src": "../../../node_modules/class-variance-authority/dist/index.mjs",
+      "file": "class-variance-authority.js",
+      "fileHash": "a3ce396c",
+      "needsInterop": false
+    },
+    "clsx": {
+      "src": "../../../node_modules/clsx/dist/clsx.mjs",
+      "file": "clsx.js",
+      "fileHash": "de1e743c",
+      "needsInterop": false
+    },
+    "livekit-client": {
+      "src": "../../../node_modules/livekit-client/dist/livekit-client.esm.mjs",
+      "file": "livekit-client.js",
+      "fileHash": "2ffa456b",
+      "needsInterop": false
+    },
+    "lucide-react": {
+      "src": "../../../node_modules/lucide-react/dist/esm/lucide-react.mjs",
+      "file": "lucide-react.js",
+      "fileHash": "1140032c",
+      "needsInterop": false
+    },
+    "maplibre-gl": {
+      "src": "../../../node_modules/maplibre-gl/dist/maplibre-gl.mjs",
+      "file": "maplibre-gl.js",
+      "fileHash": "993a417a",
+      "needsInterop": false
+    },
+    "qr-scanner": {
+      "src": "../../../node_modules/qr-scanner/qr-scanner.min.js",
+      "file": "qr-scanner.js",
+      "fileHash": "78a870a5",
+      "needsInterop": false
+    },
+    "qrcode": {
+      "src": "../../../node_modules/qrcode/lib/browser.js",
+      "file": "qrcode.js",
+      "fileHash": "416eb786",
+      "needsInterop": true
+    },
+    "react-dom/client": {
+      "src": "../../../node_modules/react-dom/client.js",
+      "file": "react-dom_client.js",
+      "fileHash": "dfedb2fd",
+      "needsInterop": true
+    },
+    "react-router-dom": {
+      "src": "../../../node_modules/react-router-dom/dist/index.mjs",
+      "file": "react-router-dom.js",
+      "fileHash": "81047d8c",
+      "needsInterop": false
+    },
+    "tailwind-merge": {
+      "src": "../../../node_modules/tailwind-merge/dist/bundle-mjs.mjs",
+      "file": "tailwind-merge.js",
+      "fileHash": "8502b2d0",
+      "needsInterop": false
+    },
+    "ts-mls": {
+      "src": "../../../node_modules/ts-mls/dist/src/index.js",
+      "file": "ts-mls.js",
+      "fileHash": "17e5b283",
+      "needsInterop": false
+    },
+    "ts-mls/clientConfig.js": {
+      "src": "../../../node_modules/ts-mls/dist/src/clientConfig.js",
+      "file": "ts-mls_clientConfig__js.js",
+      "fileHash": "fcd8cb99",
+      "needsInterop": false
+    },
+    "ts-mls/clientState.js": {
+      "src": "../../../node_modules/ts-mls/dist/src/clientState.js",
+      "file": "ts-mls_clientState__js.js",
+      "fileHash": "21a60d0f",
+      "needsInterop": false
+    },
+    "ts-mls/keyPackage.js": {
+      "src": "../../../node_modules/ts-mls/dist/src/keyPackage.js",
+      "file": "ts-mls_keyPackage__js.js",
+      "fileHash": "20c3c118",
+      "needsInterop": false
+    }
+  },
+  "chunks": {
+    "chacha-WA24S6VL": {
+      "file": "chacha-WA24S6VL.js"
+    },
+    "dhkem-x448_ts-mls_false-DAOSZ5O6": {
+      "file": "dhkem-x448_ts-mls_false-DAOSZ5O6.js"
+    },
+    "ml-kem_ts-mls_false-CZONDZJS": {
+      "file": "ml-kem_ts-mls_false-CZONDZJS.js"
+    },
+    "hybridkem-x-wing_ts-mls_false-F6SCFNP4": {
+      "file": "hybridkem-x-wing_ts-mls_false-F6SCFNP4.js"
+    },
+    "ed25519-MD5SAD5E": {
+      "file": "ed25519-MD5SAD5E.js"
+    },
+    "ed448-JJYMVW4X": {
+      "file": "ed448-JJYMVW4X.js"
+    },
+    "nist-VW26AJDD": {
+      "file": "nist-VW26AJDD.js"
+    },
+    "ml-dsa-BJ5OMPSO": {
+      "file": "ml-dsa-BJ5OMPSO.js"
+    },
+    "qr-scanner-worker.min-4QJYJXHD": {
+      "file": "qr-scanner-worker__min-4QJYJXHD.js"
+    },
+    "crypto-ZOBGKPLQ": {
+      "file": "crypto-ZOBGKPLQ.js"
+    },
+    "chacha20poly1305_ts-mls_false-7Q4MF73F": {
+      "file": "chacha20poly1305_ts-mls_false-7Q4MF73F.js"
+    },
+    "chunk-3YMOG4KL": {
+      "file": "chunk-3YMOG4KL.js"
+    },
+    "chunk-5VSKB7AA": {
+      "file": "chunk-5VSKB7AA.js"
+    },
+    "chunk-LGJNCGYE": {
+      "file": "chunk-LGJNCGYE.js"
+    },
+    "chunk-2G2IPFDI": {
+      "file": "chunk-2G2IPFDI.js"
+    },
+    "chunk-OTAJKXUX": {
+      "file": "chunk-OTAJKXUX.js"
+    },
+    "chunk-VKYOPYYW": {
+      "file": "chunk-VKYOPYYW.js"
+    },
+    "chunk-AMG5SQAZ": {
+      "file": "chunk-AMG5SQAZ.js"
+    },
+    "chunk-SRW2VICA": {
+      "file": "chunk-SRW2VICA.js"
+    },
+    "chunk-GNG33JJJ": {
+      "file": "chunk-GNG33JJJ.js"
+    },
+    "chunk-CZBT3URQ": {
+      "file": "chunk-CZBT3URQ.js"
+    },
+    "chunk-7UVQUALI": {
+      "file": "chunk-7UVQUALI.js"
+    },
+    "chunk-3LNNJVWG": {
+      "file": "chunk-3LNNJVWG.js"
+    },
+    "chunk-NGNPUD5H": {
+      "file": "chunk-NGNPUD5H.js"
+    }
+  }
+}
