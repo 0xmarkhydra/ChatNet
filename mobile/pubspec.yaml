@@ -73,6 +73,17 @@ dev_dependencies:
 
 # The following section is specific to Flutter packages.
 flutter:
+  assets:
+    - assets/auth-hero.png
+    - assets/profile-cover.png
+    - assets/market-1.png
+    - assets/market-2.png
+    - assets/market-3.png
+    - assets/market-4.png
+    - assets/market-5.png
+    - assets/market-6.png
+    - assets/market-detail-hero.png
+
 
   # The following line ensures that the Material Icons font is
   # included with your application, so that you can use the icons in

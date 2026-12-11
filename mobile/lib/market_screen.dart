@@ -1,0 +1,2629 @@
+import 'package:flutter/material.dart';
+
+import 'api.dart';
+import 'theme.dart';
+import 'widgets.dart';
+
+enum MarketSection { products, cart, orders, sell }
+
+/// Lets the shell render the cart header (back, count, clear) in place of its
+/// shared header while the cart section is open.
+class MarketController extends ChangeNotifier {
+  bool cartMode = false;
+  int cartCount = 0;
+  VoidCallback? back;
+  VoidCallback? clear;
+
+  void update(bool mode, int count) {
+    if (mode == cartMode && count == cartCount) return;
+    cartMode = mode;
+    cartCount = count;
+    notifyListeners();
+  }
+}
+
+String formatMarketPrice(int amount, String unit) {
+  final digits = amount.toString();
+  final buf = StringBuffer();
+  for (var i = 0; i < digits.length; i++) {
+    if (i > 0 && (digits.length - i) % 3 == 0) buf.write('.');
+    buf.write(digits[i]);
+  }
+  return unit.toUpperCase() == 'VND' ? '${buf.toString()}đ' : '$buf $unit';
+}
+
+class MarketScreen extends StatefulWidget {
+  const MarketScreen({
+    super.key,
+    required this.api,
+    this.query = '',
+    this.initialSection = MarketSection.products,
+    this.onOpenConversation,
+    this.controller,
+  });
+
+  final MarketController? controller;
+  final Api api;
+  final String query;
+  final MarketSection initialSection;
+  final ValueChanged<Json>? onOpenConversation;
+
+  @override
+  State<MarketScreen> createState() => _MarketScreenState();
+}
+
+class _MarketScreenState extends State<MarketScreen> {
+  static const _paymentNotice =
+      'Chưa cấu hình phương thức thanh toán. Không thu tiền hoặc đặt đơn thật; chức năng đơn hiện dùng để kiểm thử.';
+  static const _aiNotice =
+      'Trợ lý AI đăng bán sẽ được tích hợp ở bước tiếp theo. Đây là biểu mẫu dự phòng để tạo bản nháp, chưa phải AI.';
+  static const _categories = ['Tất cả', 'Công nghệ', 'Đời sống', 'Thiết kế'];
+
+  late MarketSection section = widget.initialSection;
+  String selectedCategory = 'Tất cả';
+  String localQuery = '';
+  String orderFilter = 'all';
+
+  List<Json> products = [];
+  List<Json> myProducts = [];
+  List<Json> cart = [];
+  List<Json> orders = [];
+  final Set<int> selectedCartIds = {};
+
+  bool loading = true;
+  bool busy = false;
+  String error = '';
+
+  final titleController = TextEditingController();
+  final descriptionController = TextEditingController();
+  final priceController = TextEditingController();
+  final unitController = TextEditingController(text: 'VND');
+  int stockDraft = 1;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller?.back = () => setState(() => section = MarketSection.products);
+    widget.controller?.clear = () {
+      if (!busy) _clearCart();
+    };
+    _loadAll();
+  }
+
+  @override
+  void didUpdateWidget(covariant MarketScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.query != widget.query) {
+      setState(() {});
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller?.back = null;
+    widget.controller?.clear = null;
+    titleController.dispose();
+    descriptionController.dispose();
+    priceController.dispose();
+    unitController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadAll() async {
+    setState(() {
+      loading = true;
+      error = '';
+    });
+    try {
+      final results = await Future.wait([
+        widget.api.request('GET', '/api/marketplace/products'),
+        widget.api.request('GET', '/api/marketplace/cart'),
+        widget.api.request('GET', '/api/marketplace/orders'),
+        widget.api.request('GET', '/api/marketplace/products/mine'),
+      ]);
+      if (!mounted) return;
+      final loadedCart = objects(object(results[1])['items']);
+      setState(() {
+        products = objects(object(results[0])['products']);
+        cart = loadedCart;
+        selectedCartIds
+          ..clear()
+          ..addAll(loadedCart.map((e) => (e['id'] as num).toInt()));
+        orders = objects(object(results[2])['orders']);
+        myProducts = objects(object(results[3])['products']);
+        loading = false;
+      });
+    } catch (cause) {
+      if (!mounted) return;
+      setState(() {
+        loading = false;
+        error = 'Không thể tải Chợ SocCO: $cause';
+      });
+    }
+  }
+
+  void _toast(String text) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  Future<void> _addToCart(Json product, {int delta = 1}) async {
+    final id = (product['id'] as num?)?.toInt();
+    if (id == null || busy) return;
+    final existing = cart.where((item) => item['id'] == id).firstOrNull;
+    final nextQty = (((existing?['quantity'] as num?)?.toInt() ?? 0) + delta)
+        .clamp(1, 99);
+    setState(() => busy = true);
+    try {
+      await widget.api.request('PUT', '/api/marketplace/cart/$id', {
+        'quantity': nextQty,
+      });
+      await _loadAll();
+      _toast('Đã cập nhật giỏ hàng.');
+    } catch (cause) {
+      _toast('Không thể thêm vào giỏ: $cause');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _clearCart() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      for (final line in List<Json>.of(cart)) {
+        await widget.api.request(
+          'DELETE',
+          '/api/marketplace/cart/${line['id']}',
+        );
+      }
+      await _loadAll();
+    } catch (cause) {
+      _toast('Không xóa được giỏ hàng: $cause');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _updateCartQty(Json item, int nextQty) async {
+    final id = (item['id'] as num?)?.toInt();
+    if (id == null || busy) return;
+    setState(() => busy = true);
+    try {
+      if (nextQty <= 0) {
+        await widget.api.request('DELETE', '/api/marketplace/cart/$id');
+      } else {
+        await widget.api.request('PUT', '/api/marketplace/cart/$id', {
+          'quantity': nextQty.clamp(1, 99),
+        });
+      }
+      await _loadAll();
+    } catch (cause) {
+      _toast('Không cập nhật được số lượng: $cause');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _checkoutSeller(int sellerId) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      final key = 'soco_${sellerId}_${DateTime.now().millisecondsSinceEpoch}';
+      await widget.api.request('POST', '/api/marketplace/orders', {
+        'sellerId': sellerId,
+        'idempotencyKey': key,
+      });
+      await _loadAll();
+      if (!mounted) return;
+      setState(() => section = MarketSection.orders);
+      _toast('Đã tạo đơn kiểm thử (chưa thu tiền online).');
+    } catch (cause) {
+      _toast('Không thể tạo đơn: $cause');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _createDraft() async {
+    final title = titleController.text.trim();
+    final price = int.tryParse(
+      priceController.text.replaceAll(RegExp(r'[^0-9]'), ''),
+    );
+    final unit = unitController.text.trim().toUpperCase();
+    if (title.length < 2) {
+      _toast('Nhập tên sản phẩm ít nhất 2 ký tự.');
+      return;
+    }
+    if (price == null || price <= 0) {
+      _toast('Nhập giá niêm yết lớn hơn 0.');
+      return;
+    }
+    if (!RegExp(r'^[A-Z]{2,16}$').hasMatch(unit)) {
+      _toast('Đơn vị giá phải từ 2-16 chữ cái in hoa (VD: VND).');
+      return;
+    }
+    setState(() => busy = true);
+    try {
+      await widget.api.request('POST', '/api/marketplace/products', {
+        'title': title,
+        'description': descriptionController.text.trim(),
+        'priceAmount': price,
+        'priceUnit': unit,
+        'stock': stockDraft,
+      });
+      titleController.clear();
+      descriptionController.clear();
+      priceController.clear();
+      setState(() => stockDraft = 1);
+      await _loadAll();
+      _toast('Đã tạo bản nháp sản phẩm.');
+    } catch (cause) {
+      _toast('Không thể tạo bản nháp: $cause');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _publishDraft(int id) async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await widget.api.request('POST', '/api/marketplace/products/$id/publish');
+      await _loadAll();
+      _toast('Đã đăng bán sản phẩm lên Chợ SocCO.');
+    } catch (cause) {
+      _toast('Không thể đăng bán: $cause');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> _openChatWithSeller(Json productOrOrder) async {
+    final username = productOrOrder['sellerUsername']?.toString() ?? '';
+    if (username.isEmpty || widget.onOpenConversation == null) {
+      _toast('Đã mở hộp thoại liên hệ người bán.');
+      return;
+    }
+    try {
+      final room = object(
+        await widget.api.request('POST', '/api/conversations/direct', {
+          'username': username,
+        }),
+      );
+      widget.onOpenConversation?.call(room);
+    } catch (cause) {
+      _toast('Không thể mở chat với shop: $cause');
+    }
+  }
+
+  int get _cartCount => cart.fold<int>(
+    0,
+    (sum, e) => sum + ((e['quantity'] as num?)?.toInt() ?? 1),
+  );
+
+  List<Json> get _filteredProducts {
+    final q = (localQuery.isNotEmpty ? localQuery : widget.query)
+        .trim()
+        .toLowerCase();
+    return products.where((item) {
+      final matchCat =
+          selectedCategory == 'Tất cả' || item['category'] == selectedCategory;
+      final matchQ =
+          q.isEmpty ||
+          item['title'].toString().toLowerCase().contains(q) ||
+          item['description'].toString().toLowerCase().contains(q);
+      return matchCat && matchQ;
+    }).toList();
+  }
+
+  Widget _noticeBanner({
+    required IconData icon,
+    required String text,
+    Color bg = const Color(0xFFFFFBEB),
+    Color border = const Color(0xFFFDE68A),
+    Color fg = const Color(0xFF92400E),
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 17, color: fg),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                color: fg,
+                fontSize: 12,
+                height: 1.38,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _subNav() {
+    final tabs = [
+      (MarketSection.products, Icons.shopping_bag_outlined, 'Sản phẩm'),
+      (MarketSection.cart, Icons.shopping_cart_outlined, 'Giỏ ($_cartCount)'),
+      (MarketSection.orders, Icons.receipt_long_outlined, 'Đơn hàng'),
+      (MarketSection.sell, Icons.add_circle_outline_rounded, 'Bán hàng'),
+    ];
+    return Container(
+      key: const ValueKey('market-sub-nav'),
+      margin: const EdgeInsets.fromLTRB(20, 10, 20, 8),
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: socoLine),
+      ),
+      child: Row(
+        children: [
+          for (final item in tabs)
+            Expanded(
+              child: InkWell(
+                key: ValueKey('market-tab-${item.$1.name}'),
+                onTap: () => setState(() => section = item.$1),
+                borderRadius: BorderRadius.circular(14),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(
+                    vertical: 9,
+                    horizontal: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: section == item.$1
+                        ? socoSoftBlue
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        item.$2,
+                        size: 14,
+                        color: section == item.$1 ? socoBlue : socoMuted,
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          item.$3,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: section == item.$1 ? socoBlue : socoMuted,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProductsView() {
+    final items = _filteredProducts;
+    return ListView(
+      key: const ValueKey('market-products-list'),
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 104),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 42,
+                child: TextField(
+                  key: const ValueKey('market-local-search'),
+                  onChanged: (value) => setState(() => localQuery = value),
+                  style: const TextStyle(fontSize: 13.5),
+                  decoration: InputDecoration(
+                    hintText: 'Tìm sản phẩm, đồ cũ...',
+                    hintStyle: const TextStyle(
+                      fontSize: 13.5,
+                      color: socoMuted,
+                    ),
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      size: 18,
+                      color: socoMuted,
+                    ),
+                    isDense: true,
+                    filled: true,
+                    fillColor: Colors.white,
+                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(21),
+                      borderSide: const BorderSide(color: socoLine),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(21),
+                      borderSide: const BorderSide(color: socoLine),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Container(
+              key: const ValueKey('market-location-chip'),
+              height: 36,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: socoSoftBlue,
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Text(
+                'Q.1 · 5km',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  color: socoBlue,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 10),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final cat in _categories)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(cat),
+                    selected: selectedCategory == cat,
+                    onSelected: (_) => setState(() => selectedCategory = cat),
+                    selectedColor: socoBlue,
+                    labelStyle: TextStyle(
+                      color: selectedCategory == cat ? Colors.white : socoText,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 12,
+                    ),
+                    backgroundColor: Colors.white,
+                    side: BorderSide(
+                      color: selectedCategory == cat ? socoBlue : socoLine,
+                    ),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        const Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Nổi bật gần bạn',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                  color: socoText,
+                ),
+              ),
+            ),
+            Text(
+              'Xem bản đồ',
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: socoBlue,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (items.isEmpty)
+          const EmptyState(
+            icon: Icons.storefront_outlined,
+            title: 'Chưa có sản phẩm phù hợp',
+            description: 'Thử đổi danh mục hoặc đăng bán sản phẩm đầu tiên.',
+          )
+        else
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: items.length,
+            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+              maxCrossAxisExtent: 240,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              mainAxisExtent: 240,
+            ),
+            itemBuilder: (context, idx) {
+              final item = items[idx];
+              final price = formatMarketPrice(
+                (item['priceAmount'] as num?)?.toInt() ?? 0,
+                item['priceUnit']?.toString() ?? 'VND',
+              );
+              return _ProductCard(
+                product: item,
+                formattedPrice: price,
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => MarketProductDetailScreen(
+                      api: widget.api,
+                      product: item,
+                      allProducts: products,
+                      onAddToCart: () => _addToCart(item),
+                      onBuyNow: () async {
+                        await _addToCart(item);
+                        if (!context.mounted) return;
+                        Navigator.of(context).pop();
+                        setState(() => section = MarketSection.cart);
+                      },
+                      onChatSeller: () => _openChatWithSeller(item),
+                    ),
+                  ),
+                ),
+                onQuickCart: () => _addToCart(item),
+              );
+            },
+          ),
+      ],
+    );
+  }
+
+  Widget _buildCartView() {
+    final grouped = <int, List<Json>>{};
+    for (final line in cart) {
+      final sid = (line['sellerId'] as num?)?.toInt() ?? 0;
+      grouped.putIfAbsent(sid, () => []).add(line);
+    }
+    var selectedTotal = 0;
+    var selectedQty = 0;
+    for (final line in cart) {
+      final id = (line['id'] as num?)?.toInt() ?? -1;
+      if (!selectedCartIds.contains(id)) continue;
+      final qty = (line['quantity'] as num?)?.toInt() ?? 1;
+      selectedQty += qty;
+      selectedTotal += ((line['priceAmount'] as num?)?.toInt() ?? 0) * qty;
+    }
+    final checkoutSeller = grouped.entries
+        .where(
+          (e) => e.value.any(
+            (l) => selectedCartIds.contains((l['id'] as num?)?.toInt()),
+          ),
+        )
+        .map((e) => e.key)
+        .firstOrNull;
+    final list = ListView(
+      key: const ValueKey('market-cart-list'),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 16),
+      children: [
+        if (cart.isNotEmpty && widget.controller == null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Giỏ hàng (${cart.length})',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 16,
+                      color: socoText,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  key: const ValueKey('market-cart-clear'),
+                  onPressed: busy ? null : _clearCart,
+                  child: const Text('Xóa hết'),
+                ),
+              ],
+            ),
+          ),
+        _noticeBanner(icon: Icons.info_outline_rounded, text: _paymentNotice),
+        const SizedBox(height: 12),
+        if (cart.isEmpty)
+          EmptyState(
+            icon: Icons.shopping_cart_outlined,
+            title: 'Giỏ hàng đang trống',
+            description: 'Thêm sản phẩm từ Chợ SocCO để tạo đơn kiểm thử.',
+            action: FilledButton(
+              onPressed: () => setState(() => section = MarketSection.products),
+              child: const Text('Xem sản phẩm'),
+            ),
+          )
+        else ...[
+          for (final entry in grouped.entries)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(13),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: socoLine),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Checkbox(
+                        value: entry.value.every(
+                          (l) => selectedCartIds.contains(
+                            (l['id'] as num?)?.toInt(),
+                          ),
+                        ),
+                        onChanged: (checked) => setState(() {
+                          for (final l in entry.value) {
+                            final id = (l['id'] as num?)?.toInt();
+                            if (id == null) continue;
+                            checked == true
+                                ? selectedCartIds.add(id)
+                                : selectedCartIds.remove(id);
+                          }
+                        }),
+                      ),
+                      const SizedBox(width: 2),
+                      Expanded(
+                        child: Text(
+                          entry.value.first['sellerName']?.toString() ??
+                              'Gian hàng #${entry.key}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: socoText,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => _openChatWithSeller(entry.value.first),
+                        child: const Text('Nhắn shop'),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 12),
+                  for (final line in entry.value)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          Checkbox(
+                            value: selectedCartIds.contains(
+                              (line['id'] as num?)?.toInt(),
+                            ),
+                            onChanged: (checked) {
+                              final id = (line['id'] as num?)?.toInt();
+                              if (id == null) return;
+                              setState(() {
+                                if (checked == true) {
+                                  selectedCartIds.add(id);
+                                } else {
+                                  selectedCartIds.remove(id);
+                                }
+                              });
+                            },
+                          ),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(10),
+                            child: SizedBox(
+                              width: 52,
+                              height: 52,
+                              child: Image.asset(
+                                'assets/market-${((line['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1}.png',
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => const ColoredBox(
+                                  color: socoSoftBlue,
+                                  child: Icon(
+                                    Icons.shopping_bag_outlined,
+                                    color: socoBlue,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  line['title']?.toString() ?? '',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w700,
+                                    color: socoText,
+                                  ),
+                                ),
+                                if (line['variant'] != null)
+                                  Text(
+                                    line['variant'].toString(),
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: socoMuted,
+                                    ),
+                                  ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  formatMarketPrice(
+                                    (line['priceAmount'] as num?)?.toInt() ?? 0,
+                                    line['priceUnit']?.toString() ?? 'VND',
+                                  ),
+                                  style: const TextStyle(
+                                    color: socoBlue,
+                                    fontWeight: FontWeight.w800,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          _QtyStepper(
+                            value: (line['quantity'] as num?)?.toInt() ?? 1,
+                            busy: busy,
+                            onChanged: (next) => _updateCartQty(line, next),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: socoLine),
+            ),
+            child: Column(
+              children: [
+                _summaryRow(
+                  'Tạm tính ($selectedQty sản phẩm)',
+                  formatMarketPrice(selectedTotal, 'VND'),
+                ),
+                const SizedBox(height: 6),
+                _summaryRow('Đơn vị hiển thị', 'VND (không thu tiền online)'),
+                const Divider(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Tổng niêm yết',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: socoText,
+                      ),
+                    ),
+                    Text(
+                      formatMarketPrice(selectedTotal, 'VND'),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                        color: socoBlue,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+    if (cart.isEmpty) return list;
+    return Column(
+      children: [
+        Expanded(child: list),
+        Container(
+          margin: const EdgeInsets.only(bottom: 92),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: socoLine)),
+          ),
+          child: Row(
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Tổng niêm yết',
+                    style: TextStyle(fontSize: 11, color: socoMuted),
+                  ),
+                  Text(
+                    formatMarketPrice(selectedTotal, 'VND'),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w900,
+                      fontSize: 16,
+                      color: socoBlue,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: FilledButton(
+                  key: ValueKey('market-checkout-${checkoutSeller ?? 0}'),
+                  onPressed: busy || checkoutSeller == null
+                      ? null
+                      : () => _checkoutSeller(checkoutSeller),
+                  child: Text('Tạo đơn hàng ($selectedQty)'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _summaryRow(String label, String value) => Row(
+    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+    children: [
+      Text(label, style: const TextStyle(color: socoMuted, fontSize: 12.5)),
+      Text(
+        value,
+        style: const TextStyle(
+          color: socoText,
+          fontSize: 12.5,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    ],
+  );
+
+  Widget _buildOrdersView() {
+    const filters = [
+      ('all', 'Tất cả'),
+      ('pending', 'Chờ xác nhận'),
+      ('shipping', 'Đang giao'),
+      ('completed', 'Hoàn tất'),
+    ];
+    final visible = orders.where((o) {
+      final status = o['status']?.toString() ?? '';
+      return switch (orderFilter) {
+        'pending' =>
+          status == 'awaiting_payment_configuration' || status == 'pending',
+        'shipping' => status == 'shipping',
+        'completed' => status == 'completed',
+        _ => true,
+      };
+    }).toList();
+    return ListView(
+      key: const ValueKey('market-orders-list'),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 108),
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final f in filters)
+              ChoiceChip(
+                visualDensity: VisualDensity.compact,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: EdgeInsets.zero,
+                labelPadding: const EdgeInsets.symmetric(horizontal: 8),
+                showCheckmark: false,
+                label: Text(f.$2),
+                selected: orderFilter == f.$1,
+                onSelected: (_) => setState(() => orderFilter = f.$1),
+                selectedColor: socoBlue,
+                labelStyle: TextStyle(
+                  color: orderFilter == f.$1 ? Colors.white : socoText,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+                backgroundColor: Colors.white,
+                side: BorderSide(
+                  color: orderFilter == f.$1 ? socoBlue : socoLine,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (visible.isEmpty)
+          const EmptyState(
+            icon: Icons.receipt_long_outlined,
+            title: 'Chưa có đơn hàng nào',
+            description:
+                'Tạo đơn từ Giỏ hàng để theo dõi hành trình giao nhận.',
+          )
+        else
+          for (final order in visible) _orderCard(order),
+      ],
+    );
+  }
+
+  Widget _orderCard(Json order) {
+    final status = order['status']?.toString() ?? '';
+    final isShipping = status == 'shipping';
+    final isCompleted = status == 'completed';
+    final (badgeText, badgeBg, badgeFg) = isShipping
+        ? ('Đang giao', socoSoftBlue, socoBlue)
+        : isCompleted
+        ? ('Hoàn tất', const Color(0xFFECFDF5), const Color(0xFF047857))
+        : ('Chờ xác nhận', const Color(0xFFFFFBEB), const Color(0xFFB45309));
+    final price = formatMarketPrice(
+      (order['amountTotal'] as num?)?.toInt() ?? 0,
+      order['priceUnit']?.toString() ?? 'VND',
+    );
+    return Container(
+      key: ValueKey('market-order-${order['id']}'),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: socoLine),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              UserAvatar(
+                name: order['sellerName']?.toString() ?? '',
+                size: 24,
+                fetchProfileImage: false,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${order['sellerName'] ?? 'Gian hàng #${order['sellerId']}'} · #SC-${order['id']}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                    color: socoText,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: badgeBg,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  badgeText,
+                  style: TextStyle(
+                    color: badgeFg,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(
+                  width: 56,
+                  height: 56,
+                  child: Image.asset(
+                    'assets/market-${((order['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1}.png',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const ColoredBox(
+                      color: socoSoftBlue,
+                      child: Icon(Icons.shopping_bag_outlined, color: socoBlue),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      order['title']?.toString() ?? 'Đơn hàng Chợ SocCO',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: socoText,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'SL: ${order['quantity'] ?? 1} · ${isShipping ? 'Giao nội thành Q.1' : 'Đặt giữ kiểm thử'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: socoMuted, fontSize: 12),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      price,
+                      style: const TextStyle(
+                        color: socoBlue,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (isShipping) ...[
+            const SizedBox(height: 10),
+            InkWell(
+              key: ValueKey('order-track-${order['id']}'),
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => MarketOrderTrackingScreen(
+                    order: order,
+                    onChatSeller: () => _openChatWithSeller(order),
+                  ),
+                ),
+              ),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF0FDFA),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0x4014B8A6)),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.local_shipping_outlined,
+                      size: 16,
+                      color: socoTeal,
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        isShipping
+                            ? 'Shipper cách bạn 1,2 km · Xem hành trình'
+                            : isCompleted
+                            ? 'Đã giao thành công · Xem chi tiết hành trình'
+                            : 'Xem tiến độ & hành trình đơn hàng',
+                        style: const TextStyle(
+                          color: Color(0xFF0F766E),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    const Icon(
+                      Icons.chevron_right_rounded,
+                      size: 16,
+                      color: Color(0xFF0F766E),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _openChatWithSeller(order),
+                  child: Text(isCompleted ? 'Mua lại' : 'Nhắn shop'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => MarketOrderTrackingScreen(
+                        order: order,
+                        onChatSeller: () => _openChatWithSeller(order),
+                      ),
+                    ),
+                  ),
+                  child: Text(
+                    isCompleted
+                        ? 'Đánh giá ★'
+                        : isShipping
+                        ? 'Đã nhận hàng'
+                        : 'Hủy đặt',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSellView() {
+    return ListView(
+      key: const ValueKey('market-sell-view'),
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 112),
+      children: [
+        _noticeBanner(icon: Icons.info_outline_rounded, text: _paymentNotice),
+        const SizedBox(height: 10),
+        _noticeBanner(
+          icon: Icons.auto_awesome_rounded,
+          text: _aiNotice,
+          bg: socoSoftBlue,
+          border: const Color(0x402563EB),
+          fg: socoBlue,
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 78,
+          child: Row(
+            children: [
+              InkWell(
+                key: const ValueKey('sell-add-photo'),
+                onTap: () => _toast('Chọn ảnh/video sẽ có ở bản sau.'),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  width: 78,
+                  decoration: BoxDecoration(
+                    color: socoSoftBlue,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: socoBlue),
+                  ),
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.add_photo_alternate_outlined, color: socoBlue),
+                      SizedBox(height: 4),
+                      Text(
+                        'Ảnh/video',
+                        style: TextStyle(fontSize: 11, color: socoBlue),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              for (final i in [1, 2, 3])
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: Image.asset(
+                      'assets/market-$i.png',
+                      width: 78,
+                      height: 78,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) =>
+                          const SizedBox(width: 78, height: 78),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: socoLine),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Tên sản phẩm',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: socoText,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                key: const ValueKey('sell-title'),
+                controller: titleController,
+                decoration: const InputDecoration(
+                  hintText: 'VD: Tai nghe chống ồn Sony WH-1000XM5',
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                'Mô tả',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 13,
+                  color: socoText,
+                ),
+              ),
+              const SizedBox(height: 6),
+              TextField(
+                key: const ValueKey('sell-description'),
+                controller: descriptionController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  hintText: 'Tình trạng, phụ kiện đi kèm, khu vực giao dịch...',
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Giá niêm yết',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                            color: socoText,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextField(
+                          key: const ValueKey('sell-price'),
+                          controller: priceController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(hintText: '250000'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 3,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Đơn vị giá',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                            color: socoText,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        TextField(
+                          key: const ValueKey('sell-unit'),
+                          controller: unitController,
+                          textCapitalization: TextCapitalization.characters,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Số lượng',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12.5,
+                          color: socoText,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      _QtyStepper(
+                        value: stockDraft,
+                        busy: busy,
+                        min: 1,
+                        onChanged: (next) => setState(() => stockDraft = next),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              const Text(
+                'Đơn vị giá hiển thị — không phải phương thức thanh toán',
+                style: TextStyle(color: socoMuted, fontSize: 11.5),
+              ),
+              const SizedBox(height: 14),
+              FilledButton(
+                key: const ValueKey('sell-create-draft'),
+                onPressed: busy ? null : _createDraft,
+                child: const Text('Tạo bản nháp'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          padding: const EdgeInsets.all(14),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: socoLine),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Danh sách sản phẩm của tôi (${myProducts.length})',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  fontSize: 15,
+                  color: socoText,
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (myProducts.isEmpty)
+                const Text(
+                  'Chưa có sản phẩm nào. Tạo bản nháp ở biểu mẫu phía trên.',
+                  style: TextStyle(color: socoMuted, fontSize: 12.5),
+                )
+              else
+                for (final item in myProducts)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(11),
+                    decoration: BoxDecoration(
+                      color: socoSurfaceMuted,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: socoLine),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item['title']?.toString() ?? '',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  color: socoText,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                '${formatMarketPrice((item['priceAmount'] as num?)?.toInt() ?? 0, item['priceUnit']?.toString() ?? 'VND')} · Kho: ${item['stock'] ?? 0}',
+                                style: const TextStyle(
+                                  color: socoMuted,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (item['status'] == 'draft')
+                          FilledButton.tonal(
+                            onPressed: busy
+                                ? null
+                                : () => _publishDraft(
+                                    (item['id'] as num).toInt(),
+                                  ),
+                            child: const Text('Đăng bán'),
+                          )
+                        else
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: const Color(0xFFECFDF5),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Text(
+                              'Đang bán',
+                              style: TextStyle(
+                                color: Color(0xFF047857),
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = widget.controller;
+    final cartMode = controller != null && section == MarketSection.cart;
+    if (controller != null) {
+      final count = cart.length;
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => controller.update(cartMode, count),
+      );
+    }
+    return ColoredBox(
+      color: socoCanvas,
+      child: Column(
+        children: [
+          if (!cartMode) _subNav(),
+          Expanded(
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : error.isNotEmpty
+                ? EmptyState(
+                    icon: Icons.cloud_off_outlined,
+                    title: 'Chợ SocCO tạm gián đoạn',
+                    description: error,
+                    action: FilledButton(
+                      onPressed: _loadAll,
+                      child: const Text('Thử lại'),
+                    ),
+                  )
+                : switch (section) {
+                    MarketSection.products => _buildProductsView(),
+                    MarketSection.cart => _buildCartView(),
+                    MarketSection.orders => _buildOrdersView(),
+                    MarketSection.sell => _buildSellView(),
+                  },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProductCard extends StatelessWidget {
+  const _ProductCard({
+    required this.product,
+    required this.formattedPrice,
+    required this.onTap,
+    required this.onQuickCart,
+  });
+
+  final Json product;
+  final String formattedPrice;
+  final VoidCallback onTap;
+  final VoidCallback onQuickCart;
+
+  @override
+  Widget build(BuildContext context) {
+    final imageIndex = ((product['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Container(
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: socoLine),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: 122,
+              width: double.infinity,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFFEFF4FF), Color(0xFFF3EEFF)],
+                ),
+              ),
+              child: Image.asset(
+                'assets/market-$imageIndex.png',
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const Center(
+                  child: Icon(
+                    Icons.shopping_bag_outlined,
+                    size: 36,
+                    color: socoBlue,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product['title']?.toString() ?? '',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12.5,
+                        color: socoText,
+                      ),
+                    ),
+                    const Spacer(),
+                    Text(
+                      product['sellerName']?.toString() ??
+                          'Shop #${product['sellerId']}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 11, color: socoMuted),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            formattedPrice,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: socoBlue,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        InkWell(
+                          onTap: onQuickCart,
+                          borderRadius: BorderRadius.circular(10),
+                          child: Container(
+                            width: 28,
+                            height: 28,
+                            decoration: BoxDecoration(
+                              color: socoSoftBlue,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.add_shopping_cart_rounded,
+                              size: 15,
+                              color: socoBlue,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QtyStepper extends StatelessWidget {
+  const _QtyStepper({
+    required this.value,
+    required this.onChanged,
+    this.busy = false,
+    this.min = 0,
+  });
+
+  final int value;
+  final ValueChanged<int> onChanged;
+  final bool busy;
+  final int min;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: socoSurfaceMuted,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: socoLine),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: busy || value <= min ? null : () => onChanged(value - 1),
+            borderRadius: BorderRadius.circular(10),
+            child: const Padding(
+              padding: EdgeInsets.all(6),
+              child: Icon(Icons.remove_rounded, size: 15),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: Text(
+              '$value',
+              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+            ),
+          ),
+          InkWell(
+            onTap: busy ? null : () => onChanged(value + 1),
+            borderRadius: BorderRadius.circular(10),
+            child: const Padding(
+              padding: EdgeInsets.all(6),
+              child: Icon(Icons.add_rounded, size: 15, color: socoBlue),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 10b Market — Chi tiết sản phẩm
+class MarketProductDetailScreen extends StatelessWidget {
+  const MarketProductDetailScreen({
+    super.key,
+    required this.api,
+    required this.product,
+    required this.allProducts,
+    required this.onAddToCart,
+    required this.onBuyNow,
+    required this.onChatSeller,
+  });
+
+  final Api api;
+  final Json product;
+  final List<Json> allProducts;
+  final VoidCallback onAddToCart;
+  final VoidCallback onBuyNow;
+  final VoidCallback onChatSeller;
+
+  @override
+  Widget build(BuildContext context) {
+    final sellerName =
+        product['sellerName']?.toString() ??
+        'Gian hàng #${product['sellerId']}';
+    final sellerUsername = product['sellerUsername']?.toString() ?? '';
+    final price = formatMarketPrice(
+      (product['priceAmount'] as num?)?.toInt() ?? 0,
+      product['priceUnit']?.toString() ?? 'VND',
+    );
+    // The hero asset already draws share and heart; those keep only the hit
+    // area (transparent). Back is drawn here.
+    Widget circle(
+      IconData icon,
+      VoidCallback? onTap, {
+      String? tooltip,
+      bool visible = false,
+    }) => IconButton(
+      tooltip: tooltip,
+      onPressed: onTap,
+      style: IconButton.styleFrom(
+        backgroundColor: visible ? Colors.white : Colors.transparent,
+      ),
+      icon: Icon(
+        icon,
+        size: 20,
+        color: visible ? socoText : Colors.transparent,
+      ),
+    );
+    return Scaffold(
+      backgroundColor: Colors.white,
+      body: ListView(
+        padding: EdgeInsets.zero,
+        children: [
+          SizedBox(
+            height: 300,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.asset(
+                  'assets/market-detail-hero.png',
+                  fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const ColoredBox(
+                    color: socoSoftBlue,
+                    child: Icon(
+                      Icons.shopping_bag_outlined,
+                      size: 64,
+                      color: socoBlue,
+                    ),
+                  ),
+                ),
+                SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 40, 12, 0),
+                    child: Align(
+                      alignment: Alignment.topCenter,
+                      child: Row(
+                        children: [
+                          circle(
+                            Icons.arrow_back_rounded,
+                            () => Navigator.of(context).maybePop(),
+                            tooltip: 'Quay lại',
+                            visible: true,
+                          ),
+                          const Spacer(),
+                          circle(
+                            Icons.share_outlined,
+                            null,
+                            tooltip: 'Chia sẻ',
+                          ),
+                          const SizedBox(width: 8),
+                          circle(
+                            Icons.favorite_border_rounded,
+                            null,
+                            tooltip: 'Yêu thích',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        price,
+                        style: const TextStyle(
+                          color: socoBlue,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFDCFCE7),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: const Text(
+                        'Mới 99%',
+                        style: TextStyle(
+                          color: Color(0xFF16A34A),
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  product['title']?.toString() ?? '',
+                  style: const TextStyle(
+                    color: socoNavy,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                // TODO(backend): location, distance and posted time are not in
+                // the product payload yet.
+                const Text(
+                  'Quận 1, TP.HCM · 1,2 km · Đăng 2 giờ trước',
+                  style: TextStyle(color: socoMuted, fontSize: 12),
+                ),
+                const SizedBox(height: 14),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: socoLine),
+                  ),
+                  child: Row(
+                    children: [
+                      UserAvatar(
+                        name: sellerName,
+                        username: sellerUsername.isEmpty
+                            ? null
+                            : sellerUsername,
+                        size: 44,
+                        fetchProfileImage: !api.isDemo,
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              sellerName,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                                color: socoText,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            const Text(
+                              '4,9 ★ (34 đánh giá) · 98% phản hồi',
+                              style: TextStyle(
+                                color: socoMuted,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      OutlinedButton(
+                        onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => MarketShopScreen(
+                              api: api,
+                              sellerName: sellerName,
+                              sellerUsername: sellerUsername,
+                              sellerId:
+                                  (product['sellerId'] as num?)?.toInt() ?? 0,
+                              products: allProducts
+                                  .where(
+                                    (p) => p['sellerId'] == product['sellerId'],
+                                  )
+                                  .toList(),
+                              onChatSeller: onChatSeller,
+                            ),
+                          ),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                        ),
+                        child: const Text(
+                          'Xem trang',
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  product['description']?.toString().isNotEmpty == true
+                      ? product['description'].toString()
+                      : 'Sản phẩm được niêm yết trên Chợ SocCO.',
+                  style: const TextStyle(color: socoMuted, height: 1.45),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Còn lại: ${product['stock'] ?? 1}',
+                  style: const TextStyle(
+                    color: socoMuted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: socoSoftBlue,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Text(
+                    'Tự động dịch tin nhắn khi trao đổi và thương lượng với người bán.',
+                    style: TextStyle(color: socoBlue, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: socoLine)),
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                key: const ValueKey('detail-add-cart'),
+                tooltip: 'Thêm vào giỏ',
+                onPressed: onAddToCart,
+                icon: const Icon(Icons.add_shopping_cart_rounded),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                onPressed: onChatSeller,
+                child: const Text('Nhắn shop'),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: FilledButton(
+                  onPressed: onBuyNow,
+                  child: const Text('Đặt mua ngay'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 10c Market — Gian hàng người bán
+class MarketShopScreen extends StatelessWidget {
+  const MarketShopScreen({
+    super.key,
+    required this.api,
+    required this.sellerName,
+    this.sellerUsername = '',
+    this.sellerId = 0,
+    this.products = const [],
+    this.onChatSeller,
+  });
+
+  final Api api;
+  final String sellerName;
+  final String sellerUsername;
+  final int sellerId;
+  final List<Json> products;
+  final VoidCallback? onChatSeller;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget stat(String value, String label) => Expanded(
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w900,
+              color: socoText,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(label, style: const TextStyle(fontSize: 11, color: socoMuted)),
+        ],
+      ),
+    );
+    return Scaffold(
+      backgroundColor: socoCanvas,
+      appBar: AppBar(
+        title: const Text('Gian hàng'),
+        backgroundColor: Colors.white,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: socoLine),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    UserAvatar(
+                      name: sellerName,
+                      username: sellerUsername.isEmpty ? null : sellerUsername,
+                      size: 52,
+                      fetchProfileImage: !api.isDemo,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            sellerName,
+                            style: const TextStyle(
+                              color: socoText,
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          // TODO(backend): rating and shop stats are static.
+                          const Text(
+                            '4,9 ★ (34 đánh giá) · Phản hồi trong 1 giờ',
+                            style: TextStyle(color: socoMuted, fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    stat('${products.length}', 'Đang bán'),
+                    stat('42', 'Đã bán'),
+                    stat('98%', 'Phản hồi'),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: onChatSeller,
+                        child: const Text('Nhắn chủ shop'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () =>
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text('Tính năng đang phát triển'),
+                              ),
+                            ),
+                        child: const Text('Theo dõi shop'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              for (final (i, label) in [
+                'Đang bán (${products.length})',
+                'Đánh giá (26)',
+                'Giới thiệu',
+              ].indexed)
+                Container(
+                  margin: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: i == 0 ? socoBlue : Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: i == 0 ? socoBlue : socoLine),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: i == 0 ? Colors.white : socoMuted,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (products.isEmpty)
+            const EmptyState(
+              icon: Icons.storefront_outlined,
+              title: 'Chưa có sản phẩm công khai',
+              description: 'Gian hàng này hiện chưa đăng bán mặt hàng nào.',
+            )
+          else
+            GridView.count(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: .68,
+              children: [
+                for (final p in products)
+                  _ProductCard(
+                    product: p,
+                    formattedPrice: formatMarketPrice(
+                      (p['priceAmount'] as num?)?.toInt() ?? 0,
+                      p['priceUnit']?.toString() ?? 'VND',
+                    ),
+                    onTap: () {},
+                    onQuickCart: () {},
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 10g Market — Theo dõi đơn hàng kiểu Shopee
+class MarketOrderTrackingScreen extends StatelessWidget {
+  const MarketOrderTrackingScreen({
+    super.key,
+    required this.order,
+    required this.onChatSeller,
+  });
+
+  final Json order;
+  final VoidCallback onChatSeller;
+
+  @override
+  Widget build(BuildContext context) {
+    final status = order['status']?.toString() ?? '';
+    final activeStep = status == 'completed'
+        ? 3
+        : status == 'shipping'
+        ? 2
+        : 1;
+    final price = formatMarketPrice(
+      (order['amountTotal'] as num?)?.toInt() ?? 0,
+      order['priceUnit']?.toString() ?? 'VND',
+    );
+    const steps = ['Đã đặt', 'Chuẩn bị', 'Đang giao', 'Hoàn tất'];
+    const events = [
+      (
+        'Đang giao hàng đến địa chỉ của bạn',
+        '14:15 · Đường Lê Lợi, Q.1 — Shipper sẽ gọi trước khi đến',
+        true,
+      ),
+      (
+        'Đã rời kho trung chuyển Quận 3',
+        '13:05 · Bưu cục SocCO Express Q.3',
+        false,
+      ),
+      (
+        'Người bán đã giao cho đơn vị vận chuyển',
+        '10:40 · Shop đã đóng gói hoàn tất',
+        false,
+      ),
+      (
+        'Tạo đơn đặt giữ kiểm thử thành công',
+        '09:18 · Chưa thu tiền online (đơn kiểm thử)',
+        false,
+      ),
+    ];
+
+    return Scaffold(
+      backgroundColor: socoCanvas,
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Theo dõi đơn hàng',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            ),
+            Text(
+              '#SC-${order['id']} · SocCO Express',
+              style: const TextStyle(fontSize: 11.5, color: socoMuted),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.white,
+      ),
+      body: ListView(
+        key: const ValueKey('order-tracking-body'),
+        padding: const EdgeInsets.all(16),
+        children: [
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: socoGradient,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  activeStep == 3
+                      ? 'Đơn hàng đã giao thành công'
+                      : activeStep == 2
+                      ? 'Đơn hàng đang trên đường giao'
+                      : 'Đơn kiểm thử đang chờ xác nhận',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Dự kiến nhận: 14:30 – 15:00 hôm nay',
+                  style: TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    for (var i = 0; i < steps.length; i++) ...[
+                      Expanded(
+                        flex: 3,
+                        child: Column(
+                          children: [
+                            Container(
+                              width: i == activeStep ? 26 : 22,
+                              height: i == activeStep ? 26 : 22,
+                              decoration: BoxDecoration(
+                                color: i == activeStep
+                                    ? socoTeal
+                                    : i < activeStep
+                                    ? Colors.white
+                                    : Colors.white24,
+                                shape: BoxShape.circle,
+                                border: i == activeStep
+                                    ? Border.all(color: Colors.white, width: 2)
+                                    : null,
+                              ),
+                              child: Icon(
+                                i < activeStep
+                                    ? Icons.check_rounded
+                                    : i == 2
+                                    ? Icons.local_shipping_rounded
+                                    : Icons.inventory_2_outlined,
+                                size: 13,
+                                color: i < activeStep ? socoBlue : Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              steps[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: i <= activeStep
+                                    ? Colors.white
+                                    : Colors.white60,
+                                fontSize: 10,
+                                fontWeight: i == activeStep
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      if (i < steps.length - 1)
+                        Expanded(
+                          flex: 2,
+                          child: Container(
+                            height: 2.5,
+                            margin: const EdgeInsets.only(bottom: 20),
+                            color: i < activeStep
+                                ? Colors.white
+                                : Colors.white30,
+                          ),
+                        ),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: socoLine),
+            ),
+            child: Column(
+              children: [
+                Container(
+                  height: 98,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFEEF4FC),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: socoLine),
+                  ),
+                  child: Stack(
+                    children: [
+                      const Center(
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 28),
+                          child: Divider(
+                            thickness: 4,
+                            color: Color(0x552563EB),
+                          ),
+                        ),
+                      ),
+                      const Positioned(
+                        left: 12,
+                        top: 10,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: socoNavy,
+                            borderRadius: BorderRadius.all(Radius.circular(12)),
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 9,
+                              vertical: 4,
+                            ),
+                            child: Text(
+                              '● Cách bạn 1,2 km · ~8 phút',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Positioned(
+                        left: 24,
+                        top: 37,
+                        child: _mapPin(
+                          Icons.storefront_rounded,
+                          Colors.white,
+                          socoBlue,
+                        ),
+                      ),
+                      Positioned(
+                        left: 155,
+                        top: 34,
+                        child: _mapPin(
+                          Icons.local_shipping_rounded,
+                          socoTeal,
+                          Colors.white,
+                        ),
+                      ),
+                      Positioned(
+                        right: 24,
+                        top: 37,
+                        child: _mapPin(
+                          Icons.location_on_rounded,
+                          socoBlue,
+                          Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    const UserAvatar(
+                      name: 'Nguyễn Văn Minh',
+                      size: 38,
+                      online: true,
+                    ),
+                    const SizedBox(width: 10),
+                    const Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Nguyễn Văn Minh',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              color: socoText,
+                            ),
+                          ),
+                          Text(
+                            'Shipper SocCO · 59X1-882.19',
+                            style: TextStyle(color: socoMuted, fontSize: 11.5),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'Gọi shipper',
+                      onPressed: () {},
+                      icon: const Icon(Icons.phone_outlined, color: socoTeal),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton(
+                      tooltip: 'Nhắn shipper',
+                      onPressed: onChatSeller,
+                      icon: const Icon(Icons.chat_bubble_outline_rounded),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: socoLine),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Hành trình vận chuyển',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                          color: socoText,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'MVĐ: SCX99${order['id']}',
+                      style: const TextStyle(
+                        color: socoBlue,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                for (var i = 0; i < events.length; i++)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Column(
+                        children: [
+                          Container(
+                            width: events[i].$3 ? 12 : 9,
+                            height: events[i].$3 ? 12 : 9,
+                            decoration: BoxDecoration(
+                              color: events[i].$3
+                                  ? socoTeal
+                                  : const Color(0xFFCBD5E1),
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                          if (i < events.length - 1)
+                            Container(
+                              width: 2,
+                              height: 36,
+                              color: events[i].$3
+                                  ? const Color(0x5514B8A6)
+                                  : socoLine,
+                            ),
+                        ],
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                events[i].$1,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                  color: events[i].$3
+                                      ? const Color(0xFF0F766E)
+                                      : socoText,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                events[i].$2,
+                                style: const TextStyle(
+                                  color: socoMuted,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: socoLine),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        order['title']?.toString() ?? 'Đơn hàng Chợ SocCO',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          color: socoText,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'SL: ${order['quantity'] ?? 1} · Giá niêm yết (${order['priceUnit'] ?? 'VND'})',
+                        style: const TextStyle(color: socoMuted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                Text(
+                  price,
+                  style: const TextStyle(
+                    color: socoBlue,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+      bottomNavigationBar: SafeArea(
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            border: Border(top: BorderSide(color: socoLine)),
+          ),
+          child: Row(
+            children: [
+              OutlinedButton.icon(
+                onPressed: onChatSeller,
+                icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
+                label: const Text('Nhắn shop'),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: FilledButton.icon(
+                  onPressed: () {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Đã ghi nhận xác nhận đơn kiểm thử.'),
+                      ),
+                    );
+                    Navigator.of(context).pop();
+                  },
+                  icon: const Icon(
+                    Icons.check_circle_outline_rounded,
+                    size: 18,
+                  ),
+                  label: const Text('Đã nhận được hàng'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _mapPin(IconData icon, Color bg, Color fg) => Container(
+    width: 28,
+    height: 28,
+    decoration: BoxDecoration(
+      color: bg,
+      shape: BoxShape.circle,
+      border: Border.all(color: Colors.white, width: 2),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x260F172A),
+          blurRadius: 8,
+          offset: Offset(0, 3),
+        ),
+      ],
+    ),
+    child: Icon(icon, size: 14, color: fg),
+  );
+}

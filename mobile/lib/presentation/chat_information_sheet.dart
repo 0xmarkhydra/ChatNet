@@ -6,6 +6,7 @@ import '../localization.dart';
 import '../media_viewer.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../features/chat/presentation/conversation_details_screen.dart';
 import 'conversation_avatar.dart';
 
 enum ChatInfoAction {
@@ -322,6 +323,41 @@ Future<ChatInfoAction?> showChatInformationSheet(
                     ),
                     const SizedBox(height: 24),
                     section(label('chat.chatSettings', 'Cài đặt trò chuyện'), [
+                      Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(9),
+                        child: ListTile(
+                          key: const ValueKey('chat-info-details'),
+                          dense: true,
+                          leading: const Icon(Icons.tune, size: 18),
+                          title: const Text('Chi tiết & tiện ích'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => Navigator.of(sheetContext).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ConversationDetailsScreen(
+                                conversation: conversation,
+                                content: const [
+                                  DetailsEntry('Tin nhắn đã ghim', '', icon: Icons.push_pin_outlined),
+                                  DetailsEntry('Ảnh, Video, File & Link', '', icon: Icons.perm_media_outlined),
+                                  DetailsEntry('Tin nhắn đang hẹn giờ', '', icon: Icons.schedule_send_outlined),
+                                  DetailsEntry('Trả lời nhanh (/)', '', icon: Icons.bolt_outlined),
+                                ],
+                                personal: const [
+                                  DetailsEntry('Hình nền cuộc trò chuyện', 'Mặc định', icon: Icons.palette_outlined),
+                                  DetailsEntry('Tự động dịch', 'Anh → Việt', icon: Icons.translate),
+                                  DetailsEntry('Mã hóa đầu cuối E2EE (MLS)', 'Pilot', icon: Icons.lock_outline),
+                                ],
+                                admin: group
+                                    ? const [
+                                        DetailsEntry('Chủ đề nhóm (Topics)', '', icon: Icons.tag),
+                                        DetailsEntry('Thành viên & Link mời', '', icon: Icons.group_outlined),
+                                      ]
+                                    : const [],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       option(
                         ChatInfoAction.wallpaper,
                         Icons.palette_outlined,

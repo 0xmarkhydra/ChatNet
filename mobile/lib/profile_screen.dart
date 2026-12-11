@@ -17,6 +17,7 @@ import 'profile_qr.dart';
 import 'profile_extras.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
+import 'features/settings/presentation/security_sessions_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -1223,6 +1224,25 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               title: const Text('Quyền hiển thị'),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => _changeSection('privacy'),
+                            ),
+                          if (widget.query.trim().isEmpty) const Divider(),
+                          if (_matchesSetting('Bảo mật & phiên đăng nhập'))
+                            ListTile(
+                              key: const ValueKey('profile-settings-security'),
+                              leading: const Icon(Icons.lock_outline),
+                              title: const Text('Bảo mật & phiên đăng nhập'),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => Navigator.of(context).push(
+                                MaterialPageRoute<void>(
+                                  builder: (_) => SecuritySessionsScreen(
+                                    api: widget.api,
+                                    onOpenBlocked: () {
+                                      _changeSection('blocked');
+                                      unawaited(_loadBlocked());
+                                    },
+                                  ),
+                                ),
+                              ),
                             ),
                           if (widget.query.trim().isEmpty) const Divider(),
                           if (_matchesSetting('Người dùng đã chặn'))
