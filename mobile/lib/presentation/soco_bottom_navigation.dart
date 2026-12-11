@@ -4,6 +4,7 @@ import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_shell_state.dart';
+import 'soco_nav_icons.dart';
 
 /// Native five-tab PWA navigation. A single animated indicator glides between
 /// destinations; unchanged children retain their element identity and state.
@@ -237,14 +238,6 @@ class SocoBottomNavigationBar extends StatelessWidget {
   /// Solid-water stretch: grows while the bubble is far from its slot.
   static const double _navInset = 32.75;
 
-  static IconData _compactIcon(SocoTab tab) => switch (tab) {
-    SocoTab.chat => Icons.chat_bubble_outline_rounded,
-    SocoTab.contacts => Icons.group_outlined,
-    SocoTab.feed => Icons.article_outlined,
-    SocoTab.market => Icons.shopping_bag_outlined,
-    _ => Icons.person_outline_rounded,
-  };
-
   static double _stretch(double distance) =>
       (distance.abs() * .45).clamp(0.0, 28.0).toDouble();
 
@@ -384,12 +377,21 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                               ? 46
                                               : 36,
                                           child: Center(
-                                            child: Icon(
-                                              _compactIcon(item.tab),
-                                              size: 24,
-                                              color: selected == item.tab
-                                                  ? Colors.white
-                                                  : const Color(0xFFCBD5E1),
+                                            child: AnimatedScale(
+                                              scale: selected == item.tab
+                                                  ? 1.04
+                                                  : 1,
+                                              duration: const Duration(
+                                                milliseconds: 260,
+                                              ),
+                                              curve: Curves.easeOutBack,
+                                              child: SocoNavIcon(
+                                                tab: item.tab,
+                                                size: 24,
+                                                color: selected == item.tab
+                                                    ? Colors.white
+                                                    : const Color(0xFFB6C2D9),
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -565,7 +567,22 @@ class _NavCapsulePainter extends CustomPainter {
       ..close();
     final shape = Path.combine(PathOperation.difference, capsule, scoop);
     canvas.drawShadow(shape, const Color(0x660F172A), 12, true);
-    canvas.drawPath(shape, Paint()..color = const Color(0xFF0F172A));
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF1A2540), Color(0xFF0D1426)],
+        ).createShader(Offset.zero & size),
+    );
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = const Color(0x1AFFFFFF),
+    );
   }
 
   @override
