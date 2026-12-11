@@ -236,7 +236,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
   }
 
   /// Solid-water stretch: grows while the bubble is far from its slot.
-  static const double _navInset = 32.75;
+  static const double _navInset = 28;
 
   static double _stretch(double distance) =>
       (distance.abs() * .32).clamp(0.0, 22.0).toDouble();
@@ -564,13 +564,24 @@ class _NavCapsulePainter extends CustomPainter {
         ),
       );
     final cx = notchX + toward * stretch / 2;
-    final l = 56 + stretch / 2;
+    final l = 46 + stretch / 2;
+    // Keep both scoop shoulders on the flat top edge, clear of the end caps.
+    final cap = size.height / 2;
+    final left = (cx - l).clamp(cap * .7, size.width - cap).toDouble();
+    final right = (cx + l).clamp(cap, size.width - cap * .7).toDouble();
     final scoop = Path()
-      ..moveTo(cx - l, -8)
-      ..lineTo(cx - l, 0)
-      ..cubicTo(cx - l + 36, 0, cx - 34 - stretch / 2, 46, cx, 46)
-      ..cubicTo(cx + 34 + stretch / 2, 46, cx + l - 36, 0, cx + l, 0)
-      ..lineTo(cx + l, -8)
+      ..moveTo(left, -8)
+      ..lineTo(left, 0)
+      ..cubicTo(left + (cx - left) * .55, 0, cx - 26 - stretch / 2, 46, cx, 46)
+      ..cubicTo(
+        cx + 26 + stretch / 2,
+        46,
+        right - (right - cx) * .55,
+        0,
+        right,
+        0,
+      )
+      ..lineTo(right, -8)
       ..close();
     final shape = Path.combine(PathOperation.difference, capsule, scoop);
     canvas.drawShadow(shape, const Color(0x400F172A), 10, true);
