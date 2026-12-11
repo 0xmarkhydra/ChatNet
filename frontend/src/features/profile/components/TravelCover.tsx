@@ -1,4 +1,8 @@
 import {useId} from 'react'
+import bayArtwork from './travel-art-bay.webp'
+import seoulArtwork from './travel-art-seoul.webp'
+import japanArtwork from './travel-art-japan.webp'
+const referenceArtwork: Record<string,string> = {bay:bayArtwork,seoul:seoulArtwork,japan:japanArtwork}
 const palette:Record<string,string[]>={bay:['#9edcd7','#d5ede3','#387d74','#1f5e60','#5db4b5'],seoul:['#f0c6a4','#fae6c5','#b86c42','#7b4e57','#d9a25f'],japan:['#e5bfc8','#f9e9da','#b1809b','#6c7299','#e7b2b5'],river:['#c3e5d8','#fff1be','#739f70','#497e68','#7ecac2'],forest:['#a6cfce','#e3e9d5','#659c83','#306b62','#9ac7b1'],coast:['#94c9ed','#fce3c4','#72b5b2','#347ca2','#56a9d2'],generic:['#c3dbea','#e8efef','#86a9b0','#527b91','#a2c4d4']}
 function sceneFor(destination:string) {
  const value=destination.normalize('NFD').replace(/\p{Diacritic}/gu,'').toLowerCase().replace(/đ/g,'d')
@@ -13,6 +17,8 @@ function sceneFor(destination:string) {
 export default function TravelCover({destination='',className=''}:{destination?:string;className?:string}){
  const scene=sceneFor(destination)
  const id=useId(),[sky,horizon,land,deep,water]=palette[scene]??palette.generic
+ const image=referenceArtwork[scene]
+ if(image)return <img src={image} alt="" aria-hidden="true" className={className+' object-cover'} loading="lazy" decoding="async"/>
  const hills=scene==='bay'||scene==='forest'||scene==='japan'||scene==='generic'
  return <svg aria-hidden="true" viewBox="0 0 420 200" preserveAspectRatio="xMidYMid slice" className={className}>
  <defs><linearGradient id={id+'s'} x2="0" y2="1"><stop stopColor={sky}/><stop offset="1" stopColor={horizon}/></linearGradient><linearGradient id={id+'w'} x2="0" y2="1"><stop stopColor={water}/><stop offset="1" stopColor={deep}/></linearGradient></defs>

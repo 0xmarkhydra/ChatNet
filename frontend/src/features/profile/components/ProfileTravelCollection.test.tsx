@@ -33,10 +33,17 @@ describe('travel collection presentation', () => {
     expect(markup(locale, 'trips', { ...state, data: null, error: true })).toContain(t('common.retry'))
     expect(markup(locale, 'trips', { ...state, data: null, busy: true })).toContain('aria-busy="true"')
   })
-  it('does not fabricate images, badges or duration for an invalid date', () => {
+  it('uses only decorative local artwork and does not fabricate badges or duration for an invalid date', () => {
     const trips = data.trips!.map(trip => ({ ...trip, endDate: 'invalid' }))
     const html = markup('en', 'trips', { ...state, data: { ...data, trips } })
-    expect(html).not.toContain('<img')
+    const images = html.match(/<img\b[^>]*>/g) ?? []
+    expect(images).toHaveLength(1)
+    expect(images[0]).toMatch(/src="[^"\s]*travel-art-japan\.webp"/)
+    expect(images[0]).toContain('alt=""')
+    expect(images[0]).toContain('aria-hidden="true"')
+    expect(html).not.toMatch(/\b\d+\s+days?\b/)
+    const unknown = markup('en', 'trips', { ...state, data: { ...data, trips: trips.map(trip => ({ ...trip, destination: 'Unknown destination' })) } })
+    expect(unknown).not.toContain('<img')
     expect(html).not.toContain('NaN')
     expect(markup('en', 'badges', { ...state, data: { ...data, badges: ['unknown_badge'] } })).toContain(createUiTranslator('en')('profile.badgesEmpty'))
   })

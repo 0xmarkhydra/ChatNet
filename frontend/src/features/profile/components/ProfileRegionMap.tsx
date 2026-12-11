@@ -183,7 +183,7 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
       mapRef.current = instance
       observer = new ResizeObserver(() => instance?.resize())
       observer.observe(node.current)
-      instance.on('load', () => { if (!disposed) { window.clearTimeout(timer); if (compact && mode === 'vietnam') instance?.fitBounds([[102,8],[110,24]],{padding:{top:62,bottom:24,left:22,right:22},duration:0}); setReady(true); setFailed(false) } })
+      instance.on('load', () => { if (!disposed) { window.clearTimeout(timer); for (const [layer,color] of [['water','#60bce5'],['background','#edf2da'],['landcover_wood','#91c471'],['landcover_grass','#b5d695']] as const) { if(instance?.getLayer(layer)) instance.setPaintProperty(layer,layer==='background'?'background-color':'fill-color',color) }; if (compact && mode === 'vietnam') instance?.fitBounds([[102,8],[110,24]],{padding:{top:62,bottom:24,left:22,right:22},duration:0}); setReady(true); setFailed(false) } })
       instance.on('error', () => { /* Transient tile errors do not immediately discard the map. */ })
     }).catch(() => { if (!disposed) setFailed(true) })
     return () => { disposed = true; window.clearTimeout(timer); observer?.disconnect(); markers.current.forEach(m => m.remove()); markers.current = []; instance?.remove(); mapRef.current = null }
@@ -217,7 +217,7 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
     if (point?.center) mapRef.current?.easeTo({center:point.center, zoom: compact ? (mode === 'vietnam' ? 5.5 : 2.5) : (mode === 'vietnam' ? 7 : 4), duration:400})
   }, [ready, selected, pointKey, mode, compact])
   return <div className="grid min-w-0 content-start gap-1"><div className="relative min-w-0 overflow-hidden rounded-ui-lg border border-solid border-border-subtle bg-muted">
-    <div ref={node} className={cn("w-full",!ready||failed?"invisible":"",compact ? (tall ? "h-[420px] lg:h-[540px]" : "h-[330px] sm:h-[400px]") : "h-[min(57dvh,540px)] min-h-[300px]")} />
+    <div ref={node} className={cn("w-full",!ready||failed?"invisible":"",compact ? (tall ? "h-[420px] lg:h-[540px]" : "h-[320px] sm:h-[390px]") : "h-[min(57dvh,540px)] min-h-[300px]")} />
 
     {(!ready||failed)&&<div className="absolute inset-0 overflow-hidden">{fallback}</div>}{failed&&<div className="absolute bottom-11 start-3 z-10"><Button size="sm" variant="secondary" onClick={()=>setAttempt(v=>v+1)}>{t('common.retry')}</Button></div>}
     {toolbar}
@@ -248,8 +248,8 @@ export default function ProfileRegionMap({ data, catalog, layout }: { data: Trav
   const date = selectedDate && !Number.isNaN(selectedDate.getTime()) ? formatUiDate(selectedDate, locale, { dateStyle: 'medium', timeZone: 'UTC' }) : null
   if (visits == null) return <p className="m-0 rounded-ui-lg bg-muted p-ui-4 text-ui-body text-muted-foreground">{t('profile.travelMapUnavailable')}</p>
 
-  const modes = <div className="inline-grid box-border grid-cols-2 items-stretch gap-0.5 rounded-[9px] border border-solid border-border-subtle bg-card p-[3px] shadow-ui-sm" role="group" aria-label={t('profile.footprint')}>
-    {(['vietnam', 'world'] as const).map(item => <button type="button" key={item} className={cn('box-border inline-flex h-7 min-w-0 items-center justify-center whitespace-nowrap rounded-[6px] border-0 px-2.5 py-0 text-[12px] font-medium leading-none transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',active === item ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground')} aria-pressed={active === item} disabled={(item === 'vietnam' ? data.provinces : data.countries) == null} onClick={() => { setMode(item); setSelected(null); setZoom(1) }}>{t(item === 'vietnam' ? 'profile.travelMapVietnam' : 'profile.travelMapWorld')}</button>)}
+  const modes = <div className="inline-grid box-border grid-cols-2 items-stretch gap-0.5 rounded-full border border-solid border-border-subtle bg-card p-[3px] shadow-ui-sm" role="group" aria-label={t('profile.footprint')}>
+    {(['vietnam', 'world'] as const).map(item => <button type="button" key={item} className={cn('box-border inline-flex h-7 min-w-0 items-center justify-center whitespace-nowrap rounded-full border-0 px-3 py-0 text-[12px] font-medium leading-none transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',active === item ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground')} aria-pressed={active === item} disabled={(item === 'vietnam' ? data.provinces : data.countries) == null} onClick={() => { setMode(item); setSelected(null); setZoom(1) }}>{t(item === 'vietnam' ? 'profile.travelMapVietnam' : 'profile.travelMapWorld')}</button>)}
   </div>
   const box = (active === 'vietnam' ? boundaries.vietnamViewBox : '0 0 360 180').split(' ').map(Number)
   const [x, y, w, h] = box

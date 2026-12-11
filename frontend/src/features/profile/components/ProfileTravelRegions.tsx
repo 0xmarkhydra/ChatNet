@@ -13,9 +13,9 @@ export default function ProfileTravelRegions({ passport, layout }: { passport: T
   const provinces = data?.provinces
   const countries = data?.countries
   const mapFallback = <div role="status" aria-busy="true" aria-label={t('common.loading')}><div aria-hidden="true" className="h-[390px] sm:h-[440px] rounded-ui-lg bg-muted motion-safe:animate-pulse" /></div>
-  return <section className="grid min-w-0 gap-ui-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-ui-4 sm:p-ui-4">
+  return <section className="grid min-w-0 gap-ui-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-ui-4 shadow-ui-sm">
     <header className="flex min-w-0 flex-wrap items-center justify-between gap-ui-3">
-      <h2 className="m-0 flex items-center gap-2 text-ui-section font-bold leading-tight text-foreground"><MapPinned size={22} className="text-success"/>{t('profile.footprint')}</h2>
+      <h2 className="m-0 flex items-center gap-2 text-ui-section font-bold leading-tight text-foreground"><span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"><MapPinned size={24}/></span>{t('profile.footprint')}</h2>
       {(provinces != null || countries != null) && <div className="flex flex-wrap gap-x-ui-4 gap-y-ui-2 text-ui-caption text-muted-foreground">
         {provinces != null && <span><strong className="block text-ui-display leading-tight font-bold tabular-nums text-foreground">{formatUiNumber(provinces.length, locale)}</strong>{t('profile.visitedProvinces')}</span>}
         {countries != null && <span><strong className="block text-ui-display leading-tight font-bold tabular-nums text-foreground">{formatUiNumber(countries.length, locale)}</strong>{t('profile.visitedCountries')}</span>}
