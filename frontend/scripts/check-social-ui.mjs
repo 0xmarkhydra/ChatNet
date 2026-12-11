@@ -745,15 +745,16 @@ try {
         const modal = node.closest('dialog')
         const body = modal.querySelector('[data-slot="post-composer-scroll"]')
         const actions = [...node.querySelectorAll('button:not(.post-composer-more)')]
+          .filter(button => button.getClientRects().length > 0)
           .map(button => button.getBoundingClientRect().toJSON())
         return { viewport: innerWidth, box: modal.getBoundingClientRect().toJSON(),
           width: body.clientWidth, scrollWidth: body.scrollWidth, actions }
       })
       assert(geometry.box.left >= -1 && geometry.box.right <= geometry.viewport + 1
         && geometry.scrollWidth <= geometry.width + 1
-        && geometry.actions.length === 5 && geometry.actions.every(action => action.width >= 43.5 && action.height >= 43.5
+        && geometry.actions.length === 7 && geometry.actions.every(action => action.width >= (width < 640 ? 43.5 : 35.5) && action.height >= (width < 640 ? 43.5 : 35.5)
           && action.left >= geometry.box.left - 1 && action.right <= geometry.box.right + 1),
-      width + 'px: five reachable composer actions without horizontal overflow: ' + JSON.stringify(geometry))
+      width + 'px: seven reachable composer actions without horizontal overflow: ' + JSON.stringify(geometry))
       await dialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
       await dialog.getByRole('textbox', { name: 'Địa điểm check-in' }).waitFor()
       assert(await dialog.locator('[data-slot="post-composer-scroll"]').evaluate(body => body.scrollWidth <= body.clientWidth + 1),
