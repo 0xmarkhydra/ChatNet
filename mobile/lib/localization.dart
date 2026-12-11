@@ -90,6 +90,7 @@ const uiSourceMessages = <String, String>{
   'nav.contacts': 'Bạn bè',
   'nav.discover': 'Quanh đây',
   'nav.feed': 'Bảng tin',
+  'nav.market': 'Chợ',
   'feed.communities': 'Cộng đồng',
   'feed.recovery.commentPendingHint':
       'Bình luận trước đang chờ xử lý. Gửi lại dùng đúng nội dung đã lưu, không phải nội dung đang soạn.',
@@ -124,7 +125,7 @@ const uiSourceMessages = <String, String>{
   'feed.recovery.storageUnavailable': 'Không đọc được hàng đợi. Thử làm mới.',
   'feed.recovery.sessionChanged':
       'Phiên đăng nhập đã thay đổi. Đóng cửa sổ này.',
-  'feed.createStory': 'Tạo tin',
+  'feed.createStory': 'Đăng tin',
   'feed.yourStory': 'Tin của bạn',
   'chat.storyReplyOutgoing': 'Bạn đã trả lời tin',
   'chat.storyReplyIncoming': 'Đã trả lời tin của bạn',
@@ -352,6 +353,7 @@ const demoEnglishBundle = <String, String>{
   'nav.contacts': 'Friends',
   'nav.discover': 'Nearby',
   'nav.feed': 'Feed',
+  'nav.market': 'Market',
   'feed.communities': 'Communities',
   'feed.recovery.commentPendingHint':
       'A previous comment is pending. Retry uses the saved submission, not the current editor text.',

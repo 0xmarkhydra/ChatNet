@@ -15,6 +15,7 @@ import 'localization.dart';
 import 'contacts_screen.dart';
 import 'explore_screen.dart';
 import 'feed_screen.dart';
+import 'market_screen.dart';
 import 'features/search/presentation/global_search_screen.dart';
 import 'features/feed/presentation/widgets/feed_recovery_sheet.dart';
 import 'notification_sheet.dart';
@@ -311,6 +312,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     SocoTab.chat => '',
     SocoTab.contacts => 'Tên, @username hoặc email',
     SocoTab.feed => 'Tìm tác giả hoặc nội dung bài viết',
+    SocoTab.market => 'Tìm sản phẩm',
     SocoTab.discover => 'Tìm địa điểm quanh đây',
     SocoTab.profile => '',
   };
@@ -394,6 +396,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             newFriendRequest: newFriendRequest,
             connectionSearchRequest: connectionSearchRequest,
             onSearchScopeChanged: _resetSearchScope,
+            onSearchRequested: compact ? _openMobileSearch : null,
             onScanQr: () => _showQr(initialScan: true),
             onShowQr: () => _showQr(),
             onOpenSettings: () {
@@ -401,29 +404,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               _resetSearchScope();
               setState(() => profileSettingsRequest++);
             },
-          )
-        else
-          const SizedBox.shrink(),
-        if (_visitedTabs.contains(SocoTab.discover))
-          ExploreScreen(
-            key: const ValueKey('discover'),
-            api: widget.api,
-            query: tab == SocoTab.discover ? search : '',
-            visible: tab == SocoTab.discover,
-            interpretationRequest: _interpretationRequest,
-            interpretationBottomInset: compact ? 86 : 0,
-            onCategoryChanged: (category) {
-              if (mounted) {
-                setState(
-                  () => _exploreInterpretationSelected =
-                      category == ExploreCategory.interpretation,
-                );
-              }
-            },
-            onOpenConversation: _openChat,
-            onViewPosts: () => _select(SocoTab.feed.index),
-            onSearchScopeChanged: _resetSearchScope,
-            onOpenPost: _openFeedPost,
           )
         else
           const SizedBox.shrink(),
@@ -438,6 +418,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             openPostId: requestedPostId,
             openPostRequest: openPostRequest,
             onOpenOwnProfile: () => _select(SocoTab.profile.index),
+            onOpenConversation: _openChat,
+          )
+        else
+          const SizedBox.shrink(),
+        if (_visitedTabs.contains(SocoTab.market))
+          MarketScreen(
+            key: const ValueKey('market'),
+            api: widget.api,
+            query: tab == SocoTab.market ? search : '',
             onOpenConversation: _openChat,
           )
         else
@@ -472,6 +461,29 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           )
         else
           const SizedBox.shrink(),
+        if (_visitedTabs.contains(SocoTab.discover))
+          ExploreScreen(
+            key: const ValueKey('discover'),
+            api: widget.api,
+            query: tab == SocoTab.discover ? search : '',
+            visible: tab == SocoTab.discover,
+            interpretationRequest: _interpretationRequest,
+            interpretationBottomInset: compact ? 86 : 0,
+            onCategoryChanged: (category) {
+              if (mounted) {
+                setState(
+                  () => _exploreInterpretationSelected =
+                      category == ExploreCategory.interpretation,
+                );
+              }
+            },
+            onOpenConversation: _openChat,
+            onViewPosts: () => _select(SocoTab.feed.index),
+            onSearchScopeChanged: _resetSearchScope,
+            onOpenPost: _openFeedPost,
+          )
+        else
+          const SizedBox.shrink(),
       ],
     );
   }
@@ -481,28 +493,37 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   Widget _header(bool compact) {
     if (compact && tab == SocoTab.chat) return _inboxHeader();
+    if (compact && tab == SocoTab.contacts && !_mobileSearchOpen) {
+      return const SizedBox.shrink(key: ValueKey('web-appbar'));
+    }
     return Container(
       key: const ValueKey('web-appbar'),
       height: compact ? 68 : 76,
       padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: Color(0xFFE9EDF5))),
+      decoration: BoxDecoration(
+        color: compact ? const Color(0xFFF5F8FF) : Colors.white,
+        border: compact ? null : const Border(bottom: BorderSide(color: Color(0xFFE9EDF5))),
       ),
       child: compact && _mobileSearchOpen
           ? _expandedHeaderSearch()
           : Row(
               children: [
-                SocoLogo(size: compact ? (tab == SocoTab.chat ? 27 : 32) : 40),
-                SizedBox(width: compact ? 6 : 10),
+                SocoLogo(size: compact ? 32 : 40),
+                SizedBox(width: compact ? 10 : 10),
                 if (compact)
                   Text(
-                    'Sovo',
-                    style: TextStyle(
-                      fontSize: tab == SocoTab.chat ? 16 : 18,
+                    switch (tab) {
+                      SocoTab.feed => 'Bảng tin',
+                      SocoTab.market => 'Chợ',
+                      SocoTab.profile => 'Cá nhân',
+                      SocoTab.discover => 'Quanh đây',
+                      _ => 'Sovo',
+                    },
+                    style: const TextStyle(
+                      fontSize: 24,
                       fontWeight: FontWeight.w800,
-                      letterSpacing: -.3,
-                      color: Color(0xFF2358BD),
+                      letterSpacing: -.4,
+                      color: Color(0xFF0F172A),
                     ),
                   )
                 else

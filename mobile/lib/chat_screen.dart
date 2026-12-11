@@ -5508,17 +5508,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                             imageUrl:
                                                 selectedChannel?['avatarUrl']
                                                     ?.toString(),
-                                            size: compact ? 36 : 42,
+                                            size: compact ? 40 : 42,
                                             group: true,
                                             fetchProfileImage: false,
                                           )
                                         : ConversationAvatarView(
                                             room: room,
-                                            size: compact ? 36 : 42,
+                                            size: compact ? 40 : 42,
                                             fetchProfileImage:
                                                 !widget.api.isDemo,
                                           ),
-                                    SizedBox(width: compact ? 4 : 11),
+                                    SizedBox(width: compact ? 10 : 11),
                                     Expanded(
                                       child: Column(
                                         mainAxisSize: MainAxisSize.min,
@@ -5534,16 +5534,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               color: socoNavy,
-                                              fontSize: compact ? 13 : 16,
-                                              height: compact ? 20 / 13 : null,
-                                              fontWeight: FontWeight.w700,
+                                              fontSize: compact ? 17 : 16,
+                                              height: compact ? 1.2 : null,
+                                              fontWeight: FontWeight.w800,
                                             ),
                                           ),
                                           Text(
                                             room['type'] == 'group'
                                                 ? groupSubtitle
                                                 : room['online'] == true
-                                                ? '● Đang hoạt động'
+                                                ? (compact ? 'Đang hoạt động' : '● Đang hoạt động')
                                                 : 'Chat riêng',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
@@ -5551,8 +5551,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                 .textTheme
                                                 .bodySmall
                                                 ?.copyWith(
-                                                  fontSize: compact ? 10 : null,
-                                                  height: compact ? 1.6 : null,
+                                                  fontSize: compact ? 12 : null,
+                                                  height: compact ? 1.4 : null,
+                                                  fontWeight: compact ? FontWeight.w600 : null,
+                                                  color: compact && room['type'] != 'group' && room['online'] == true
+                                                      ? const Color(0xFF16A34A)
+                                                      : null,
                                                 ),
                                           ),
                                         ],
@@ -6279,8 +6283,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
             decoration: BoxDecoration(
-              gradient: mine && !deleted ? socoGradient : null,
-              color: mine && !deleted ? null : Colors.white,
+              color: mine && !deleted ? const Color(0xFF2563EB) : Colors.white,
               border: mine ? null : Border.all(color: const Color(0xFFE3E9F5)),
               borderRadius: BorderRadius.only(
                 topLeft: Radius.circular(!mine && joinsPrevious ? 6 : 18),
@@ -6960,6 +6963,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         pendingAttachments.isNotEmpty;
     return Container(
       key: const ValueKey('conversation-composer'),
+      decoration: compact
+          ? BoxDecoration(
+              color: Colors.white,
+              border: const Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+              boxShadow: const [
+                BoxShadow(color: Color(0x0F0F172A), blurRadius: 12, offset: Offset(0, -3)),
+              ],
+            )
+          : null,
       padding: EdgeInsets.fromLTRB(
         compact ? 8 : 11,
         compact ? 6 : (replyingTo == null ? 9 : 6),
@@ -7070,7 +7082,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   IconButton(
                     key: const ValueKey('composer-plus-action'),
                     tooltip: 'Thêm ảnh, file, emoji',
-                    style: actionStyle,
+                    style: actionStyle.copyWith(
+                      backgroundColor: compact
+                          ? const WidgetStatePropertyAll(socoSoftBlue)
+                          : null,
+                    ),
                     onPressed: disabled ? null : () => _showComposerMenu(),
                     icon: uploading
                         ? const SizedBox.square(

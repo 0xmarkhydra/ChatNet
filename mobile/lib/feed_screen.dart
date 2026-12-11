@@ -919,11 +919,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: SizedBox(
-        height: 208,
+        height: 98,
         child: ListView(
           key: const PageStorageKey('feed-story-tray'),
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
           children: [
             _StoryCard(
               key: const ValueKey('story-create-card'),
@@ -2217,7 +2217,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   Widget _compactComposer() {
     final enabled = !posting && !uploading;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: const BoxDecoration(
         color: Colors.white,
         border: Border(bottom: BorderSide(color: socoLine)),
@@ -2260,9 +2260,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
           ),
           const SizedBox(width: 12),
-          AppOutlineButton(
+          FilledButton(
             key: const ValueKey('feed-composer-publish'),
             onPressed: enabled ? _openComposer : null,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF0F172A),
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+            ),
             child: Text(tr(context, 'feed.publishShort')),
           ),
         ],
@@ -2936,205 +2944,59 @@ class _StoryCard extends StatelessWidget {
   final Json? attachment;
   final String? text, background;
 
-  Widget _avatarFallback() => DecoratedBox(
-    decoration: const BoxDecoration(gradient: socoGradient),
-    child: Center(
-      child: UserAvatar(
-        name: displayName,
-        size: 64,
-        fetchProfileImage: false,
-        showShadow: false,
-      ),
-    ),
-  );
-
-  Widget _cover() {
-    if (attachment?['kind'] == 'image') {
-      return FeedAttachmentImage(
-        attachment: attachment!,
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => _avatarFallback(),
-      );
-    }
-    if (text?.isNotEmpty == true) {
-      return Container(
-        alignment: Alignment.center,
-        padding: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors:
-                storyBackgrounds[background ?? 'berry'] ??
-                storyBackgrounds['berry']!,
-          ),
-        ),
-        child: Text(
-          text!,
-          maxLines: 5,
-          overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.w700,
-            fontSize: 13,
-          ),
-        ),
-      );
-    }
-    return const ColoredBox(
-      color: socoNavy,
-      child: Center(
-        child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 32),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
-      child: SizedBox(
-        width: 112,
-        child: Material(
-          color: Theme.of(context).colorScheme.surface,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
-            side: BorderSide(color: Theme.of(context).dividerColor),
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: create
-                ? Column(
-                    children: [
-                      Expanded(
-                        child: SizedBox.expand(
-                          child: demo
-                              ? _avatarFallback()
-                              : Image.network(
-                                  profileAssetUrl(author, 'avatar'),
-                                  fit: BoxFit.cover,
-                                  frameBuilder:
-                                      (_, child, frame, synchronous) =>
-                                          frame != null || synchronous
-                                          ? child
-                                          : _avatarFallback(),
-                                  errorBuilder: (_, _, _) => _avatarFallback(),
-                                ),
-                        ),
-                      ),
-                      SizedBox(
-                        height: 56,
-                        child: Stack(
-                          clipBehavior: Clip.none,
-                          children: [
-                            Center(
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 18),
-                                child: Text(
-                                  label,
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                            Positioned(
-                              top: -16,
-                              left: 0,
-                              right: 0,
-                              child: Center(
-                                child: Container(
-                                  width: 32,
-                                  height: 32,
-                                  decoration: BoxDecoration(
-                                    color: socoBlue,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: Colors.white,
-                                      width: 3,
-                                    ),
-                                  ),
-                                  child: busy
-                                      ? const Padding(
-                                          padding: EdgeInsets.all(5),
-                                          child: CircularProgressIndicator(
-                                            color: Colors.white,
-                                            strokeWidth: 2,
-                                          ),
-                                        )
-                                      : const AppIcon(
-                                          LucideIcons.plus,
-                                          color: Colors.white,
-                                          size: SocoTokens.iconMd,
-                                        ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  )
-                : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _cover(),
-                      const Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        height: 80,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Colors.transparent, Color(0xB3000000)],
-                            ),
-                          ),
-                        ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        left: 8,
-                        child: UserAvatar(
-                          name: displayName,
-                          username: author,
-                          size: 34,
-                          circular: true,
-                          showShadow: false,
-                          fetchProfileImage: !demo,
-                          storyStatus: unseen
-                              ? AvatarStoryStatus.unseen
-                              : AvatarStoryStatus.seen,
-                        ),
-                      ),
-                      Positioned(
-                        left: 8,
-                        right: 8,
-                        bottom: 8,
-                        child: Text(
-                          label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
-                            shadows: [
-                              Shadow(
-                                color: Colors.black54,
-                                blurRadius: 3,
-                                offset: Offset(0, 1),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
+      padding: const EdgeInsets.only(right: 12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: 60,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (create)
+                Container(
+                  width: 56,
+                  height: 56,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: socoSoftBlue,
+                    border: Border.all(color: socoBlue.withValues(alpha: .45)),
                   ),
+                  child: busy
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.add, color: socoBlue, size: 24),
+                )
+              else
+                UserAvatar(
+                  name: displayName,
+                  username: author,
+                  size: 56,
+                  circular: true,
+                  storyStatus: unseen
+                      ? AvatarStoryStatus.unseen
+                      : AvatarStoryStatus.seen,
+                  fetchProfileImage: !demo,
+                ),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: create || unseen ? FontWeight.w700 : FontWeight.w500,
+                  color: create ? socoBlue : const Color(0xFF334155),
+                ),
+              ),
+            ],
           ),
         ),
       ),

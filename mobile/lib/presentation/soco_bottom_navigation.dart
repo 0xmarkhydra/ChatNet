@@ -35,12 +35,8 @@ class SocoBottomNavigationBar extends StatelessWidget {
           label: 'nav.contacts',
           icon: SocoIconType.contacts,
         ),
-        (
-          tab: SocoTab.discover,
-          label: 'nav.discover',
-          icon: SocoIconType.discover,
-        ),
         (tab: SocoTab.feed, label: 'nav.feed', icon: SocoIconType.feed),
+        (tab: SocoTab.market, label: 'nav.market', icon: SocoIconType.discover),
         (
           tab: SocoTab.profile,
           label: 'nav.profile',
@@ -240,7 +236,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
 
   Widget _buildFloatingBar(BuildContext context) {
     final reducedMotion = MediaQuery.disableAnimationsOf(context);
-    final index = selected.index;
+    final index = _destinations.indexWhere((item) => item.tab == selected);
     return SizedBox(
       key: const ValueKey('bottom-navigation'),
       height: 72,
@@ -266,11 +262,13 @@ class SocoBottomNavigationBar extends StatelessWidget {
             AnimatedPositioned(
               duration: reducedMotion ? Duration.zero : const Duration(milliseconds: 320),
               curve: Curves.easeOutBack,
-              left: buttonWidth * index + (buttonWidth - 50) / 2,
+              left: buttonWidth * (index < 0 ? 0 : index) + (buttonWidth - 50) / 2,
               top: 0,
               width: 50,
               height: 50,
-              child: Container(
+              child: Opacity(
+                opacity: index < 0 ? 0 : 1,
+                child: Container(
                 key: const ValueKey('nav-selection-indicator'),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
@@ -284,6 +282,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                     BoxShadow(color: Color(0x663B5BFF), blurRadius: 14, offset: Offset(0, 4)),
                   ],
                 ),
+              ),
               ),
             ),
             Row(children: [
@@ -304,6 +303,8 @@ class SocoBottomNavigationBar extends StatelessWidget {
                         height: selected == item.tab ? 50 : 36,
                         child: Center(child: item.tab == SocoTab.profile
                             ? _profileAvatar(selected: selected == item.tab)
+                            : item.tab == SocoTab.market
+                            ? Icon(Icons.shopping_bag_outlined, size: 23, color: selected == item.tab ? Colors.white : const Color(0xFFCBD5E1))
                             : IconTheme(
                                 data: IconThemeData(
                                   color: selected == item.tab ? Colors.white : const Color(0xFFCBD5E1),
