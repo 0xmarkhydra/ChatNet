@@ -150,7 +150,7 @@ export default function PostComposer({
           <div className="flex flex-wrap items-center gap-2">{destination}{postAudience}</div>
         </div>}
         <textarea ref={postComposerRef}
-          className={`col-span-full box-border w-full min-w-0 resize-none border-0 bg-transparent px-0 py-2 text-foreground shadow-none outline-none ${!postBackground ? 'placeholder:text-muted-foreground' : postBackground === 'violet' || postBackground === 'night' ? 'placeholder:text-white! placeholder:opacity-100' : 'placeholder:text-black! placeholder:opacity-100'} ${popup ? 'post-composer-text h-38 overflow-y-auto overscroll-y-contain text-base leading-normal focus-visible:outline-none! focus-visible:ring-0! focus-visible:shadow-none!' : 'min-h-16 overflow-y-auto text-base'} ${postBackground ? 'feed-composer-bg rounded-xl p-5 bg-' + postBackground : ''}`}
+          className={`col-span-full box-border w-full min-w-0 resize-none border-0 bg-transparent px-0 py-2 text-foreground shadow-none outline-none ${!postBackground ? 'placeholder:text-muted-foreground' : postBackground === 'violet' || postBackground === 'night' ? 'placeholder:text-white placeholder:opacity-100' : 'placeholder:text-black placeholder:opacity-100'} ${popup ? 'post-composer-text h-38 overflow-y-auto overscroll-y-contain text-base leading-normal focus-visible:ring-0 focus-visible:shadow-none' : 'min-h-16 overflow-y-auto text-base'} ${postBackground ? 'feed-composer-bg rounded-xl p-5 bg-' + postBackground : ''}`}
           disabled={isPosting}
           aria-label={trUi("feed.postContent")}
           placeholder={trUi("feed.whatThinking")}
@@ -224,7 +224,7 @@ export default function PostComposer({
         {!popup && <>{destination}{postAudience}</>}
         {showPostBackgrounds && <div className="feed-background-palette flex max-w-full flex-wrap items-center gap-2 p-1" aria-label={trUi("common.ui.choosePostBackground")}>
           {(['', 'violet', 'blue', 'sunset', 'mint', 'night'] as const).map(bg => (
-            <button key={bg || 'none'} type="button" className={'feed-palette-dot grid size-9 shrink-0 box-border place-items-center rounded-full border-2 border-card p-0 ring-1 ring-border aria-pressed:ring-primary focus-visible:outline-2! focus-visible:outline-ring! focus-visible:outline-offset-0! disabled:opacity-50 max-sm:size-11 bg-' + (bg || 'none')}
+            <button key={bg || 'none'} type="button" className={'feed-palette-dot grid size-9 shrink-0 box-border place-items-center rounded-full border-2 border-card p-0 ring-1 ring-border aria-pressed:ring-primary focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-0 disabled:opacity-50 max-sm:size-11 bg-' + (bg || 'none')}
               disabled={isPosting} aria-pressed={postBackground === bg} aria-label={bg ? trUi(`feed.background.${bg}`) : trUi("common.ui.noBackground")} onClick={() => setPostBackground(bg)}>
               {postBackground === bg && <Check size={16} strokeWidth={2.5} aria-hidden="true" />}
             </button>
