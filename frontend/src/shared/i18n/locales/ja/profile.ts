@@ -157,4 +157,13 @@ export default {
   "profile.travelNextPlaces": "次の目的地",
   "profile.travelMapSources": "地図の出典",
   "profile.travelOngoingTrip": "進行中",
+  "profile.travelViewAll": "すべて見る",
+  "profile.travelFilterAll": "すべて",
+  "profile.travelFilterPhotos": "写真",
+  "profile.travelFilterVideos": "動画",
+  "profile.travelNoMedia": "読み込まれたチェックイン写真や動画はありません。",
+  "profile.travelFinished": "終了",
+  "profile.travelPlanned": "予定",
+  "profile.travelTripStart": "旅行開始",
+  "profile.travelTripEnd": "旅行終了",
 } as const

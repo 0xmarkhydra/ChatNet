@@ -157,4 +157,13 @@ export default {
   "profile.travelNextPlaces": "다음 목적지",
   "profile.travelMapSources": "지도 출처",
   "profile.travelOngoingTrip": "진행 중",
+  "profile.travelViewAll": "모두 보기",
+  "profile.travelFilterAll": "전체",
+  "profile.travelFilterPhotos": "사진",
+  "profile.travelFilterVideos": "동영상",
+  "profile.travelNoMedia": "불러온 체크인 사진이나 동영상이 없습니다.",
+  "profile.travelFinished": "종료",
+  "profile.travelPlanned": "예정",
+  "profile.travelTripStart": "여행 시작",
+  "profile.travelTripEnd": "여행 종료",
 } as const

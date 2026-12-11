@@ -1,5 +1,7 @@
-import { Award, Compass, Globe, MapPin, Mountain, Route, CalendarDays } from 'lucide-react'
+import { Award, Compass, Globe, MapPin, Mountain, Route, CalendarDays, Luggage } from 'lucide-react'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation, type UiCopyKey } from '@/shared/i18n/locale'
+import type { ReactNode } from 'react'
+import type { TravelTrip } from '../api/travelPassport'
 import { Button } from '@/shared/ui/button'
 import TravelCover from './TravelCover'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
@@ -15,7 +17,7 @@ const badgeStyles = new Map<string, { label: UiCopyKey; Icon: typeof Award; surf
 const tripGrid = 'grid grid-cols-1 @sm:grid-cols-2 gap-3'
 
 
-export default function ProfileTravelCollection({ kind, passport }: { kind: 'badges' | 'trips'; passport?: TravelPassportState }) {
+export default function ProfileTravelCollection({ kind, passport, compact=false, action, tripsOverride, list=false, onTrip }: { kind: 'badges' | 'trips'; passport?: TravelPassportState; compact?:boolean; action?:ReactNode; tripsOverride?:TravelTrip[]; list?:boolean; onTrip?:(trip:TravelTrip)=>void }) {
   const t = useUiTranslation()
   const locale = useUiLocale()
   const badges = kind === 'badges'
@@ -24,7 +26,8 @@ export default function ProfileTravelCollection({ kind, passport }: { kind: 'bad
     const badge = badgeStyles.get(code)
     return badge ? [{ code, ...badge }] : []
   })
-  const trips = data?.trips
+  const trips = tripsOverride ?? data?.trips
+  const gridClass=list?'grid grid-cols-1 gap-3':compact?'grid grid-cols-1 @sm:grid-cols-2 @lg:grid-cols-3 gap-3':tripGrid
   const available = badges ? data?.badges != null : trips != null
   const formatDate = (day: string) => {
     const date = new Date(day + 'T00:00:00Z')
@@ -44,35 +47,35 @@ export default function ProfileTravelCollection({ kind, passport }: { kind: 'bad
     return Number.isSafeInteger(days) && days > 0 ? formatUiNumber(days, locale, { style: 'unit', unit: 'day', unitDisplay: 'short' }) : null
   }
 
-  return <section className={badges ? 'grid min-w-0 gap-ui-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-ui-4 sm:p-ui-6' : '@container grid min-w-0 gap-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-4'}>
-    <div className="flex items-center justify-between gap-2"><h2 className="m-0 text-ui-section font-bold leading-tight text-foreground">{t(badges ? 'profile.travelBadges' : 'profile.featuredTrips')}</h2>{!badges&&trips&&<span className="text-ui-caption text-muted-foreground">{formatUiNumber(trips.length,locale)}</span>}</div>
+  return <section className={badges ? 'grid min-w-0 gap-ui-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-ui-4 sm:p-ui-4' : '@container grid min-w-0 gap-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-4'}>
+    <div className="flex items-center justify-between gap-2"><h2 className="m-0 flex items-center gap-2 text-ui-section font-bold leading-tight text-foreground">{badges?<Award size={21} className="text-info"/>:<Luggage size={21} className="text-success"/>}{t(badges ? 'profile.travelBadges' : list?'profile.travelTrips':'profile.featuredTrips')}</h2>{!badges&&trips&&<span className="text-ui-caption text-muted-foreground">{formatUiNumber(trips.length,locale)}</span>}{action}</div>
     {passport?.busy && !data ? <div role="status" aria-busy="true" aria-label={t('common.loading')} className={badges ? 'grid grid-cols-2 gap-ui-3' : tripGrid}>
       {Array.from({ length: badges ? 4 : 3 }, (_, index) => <div key={index} aria-hidden="true" className={badges ? "h-32 rounded-ui-lg bg-accent motion-safe:animate-pulse" : "overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card"}>{!badges && <><div className="aspect-[8/5] bg-accent motion-safe:animate-pulse" /><div className="grid gap-ui-2 p-ui-4"><div className="h-4 w-3/4 rounded bg-muted motion-safe:animate-pulse" /><div className="h-3 w-1/2 rounded bg-muted motion-safe:animate-pulse" /><div className="h-3 w-2/3 rounded bg-muted motion-safe:animate-pulse" /></div></>}</div>)}
     </div> : passport?.error && !data ? <div role="status" className="grid justify-items-start gap-ui-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-ui-4">
       <p className="m-0 text-ui-body text-muted-foreground">{t('profile.travelUnavailable')}</p><Button variant="outline" onClick={passport.retry}>{t('common.retry')}</Button>
-    </div> : badges && badgeItems?.length ? <ul className="m-0 grid list-none grid-cols-2 gap-ui-3 p-0">
-      {badgeItems.map(({ code, label, Icon, surface, icon }) => <li key={code} className={`flex min-w-0 flex-col items-start gap-ui-3 rounded-ui-lg p-ui-3 ${surface}`}>
+    </div> : badges && badgeItems?.length ? <ul className={compact?'m-0 grid list-none gap-2 p-0':'m-0 grid list-none grid-cols-2 gap-ui-3 p-0'}>
+      {badgeItems.map(({ code, label, Icon, surface, icon }) => <li key={code} className={`flex min-w-0 ${compact?'items-center gap-3':'flex-col items-start gap-ui-3'} rounded-ui-lg p-ui-3 ${surface}`}>
         <span className={`grid size-control-md shrink-0 place-items-center rounded-ui-md ${icon}`}><Icon aria-hidden="true" className="size-icon-md" /></span>
         <span className="wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{t(label)}</span>
       </li>)}
-    </ul> : !badges && trips?.length ? <ul className={`${tripGrid} m-0 list-none p-0`}>
+    </ul> : !badges && trips?.length ? <ul className={`${gridClass} m-0 list-none p-0`}>
       {trips.map(trip => {
         const days=duration(trip.startDate,trip.endDate)
-        return <li key={trip.id} className="group min-w-0 overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card transition-colors hover:border-primary/30">
-          <div className="relative aspect-[16/8.5] overflow-hidden bg-muted">
+        return <li key={trip.id} className={`group min-w-0 overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card transition-colors hover:border-primary/30 ${list?'grid grid-cols-[minmax(0,130px)_minmax(0,1fr)] sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]':''}`}>
+          <div className={`relative overflow-hidden bg-muted ${list?'min-h-28':'aspect-[16/8.5]'}`}>
             <TravelCover destination={trip.destination} className="block size-full transition-transform duration-300 group-hover:scale-[1.025] motion-reduce:transform-none"/>
             {days&&<span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold leading-tight text-slate-800">{days}</span>}
             {trip.current&&<span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-500"/>{t('profile.travelOngoingTrip')}</span>}
           </div>
           <div className="grid min-w-0 content-start gap-1.5 px-3 py-3">
-            <h3 className="m-0 wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{trip.title}</h3>
+            <h3 className="m-0 wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{onTrip?<button type="button" className="border-0 bg-transparent p-0 text-start font-inherit text-foreground cursor-pointer hover:text-primary" onClick={()=>onTrip(trip)}>{trip.title}</button>:trip.title}</h3>
             <p className="m-0 truncate text-ui-caption text-muted-foreground" title={trip.destination}>{trip.destination}</p>
             <p className="m-0 flex min-w-0 items-center gap-1.5 text-ui-caption text-muted-foreground"><CalendarDays size={13} className="shrink-0"/><span className="wrap-anywhere">{compactRange(trip.startDate,trip.endDate)}</span></p>
           </div>
         </li>
       })}
     </ul> : <div className="flex min-h-24 items-center gap-ui-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-ui-4">
-      <Compass aria-hidden="true" className="size-icon-lg shrink-0 text-primary" />
+      <div className="relative grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-ui-md"><TravelCover className="absolute inset-0 size-full"/><span className="relative grid size-9 place-items-center rounded-full bg-white/90 text-slate-700">{badges?<Award size={20}/>:<Compass size={20}/>}</span></div>
       <p className="m-0 text-ui-body text-muted-foreground">{t(available ? (badges ? 'profile.badgesEmpty' : 'profile.tripsEmpty') : (badges ? 'profile.badgesUnavailable' : 'profile.tripsUnavailable'))}</p>
     </div>}
   </section>

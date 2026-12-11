@@ -157,4 +157,13 @@ export default {
   "profile.travelNextPlaces": "Next destinations",
   "profile.travelMapSources": "Map sources",
   "profile.travelOngoingTrip": "Ongoing",
+  "profile.travelViewAll": "View all",
+  "profile.travelFilterAll": "All",
+  "profile.travelFilterPhotos": "Photos",
+  "profile.travelFilterVideos": "Videos",
+  "profile.travelNoMedia": "No loaded check-in photos or videos.",
+  "profile.travelFinished": "Finished",
+  "profile.travelPlanned": "Planned",
+  "profile.travelTripStart": "Trip started",
+  "profile.travelTripEnd": "Trip ended",
 } as const

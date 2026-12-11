@@ -157,4 +157,13 @@ export default {
   "profile.travelNextPlaces": "下一个地点",
   "profile.travelMapSources": "地图来源",
   "profile.travelOngoingTrip": "进行中",
+  "profile.travelViewAll": "查看全部",
+  "profile.travelFilterAll": "全部",
+  "profile.travelFilterPhotos": "照片",
+  "profile.travelFilterVideos": "视频",
+  "profile.travelNoMedia": "暂无已加载的签到照片或视频。",
+  "profile.travelFinished": "已结束",
+  "profile.travelPlanned": "计划中",
+  "profile.travelTripStart": "旅行开始",
+  "profile.travelTripEnd": "旅行结束",
 } as const

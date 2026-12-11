@@ -157,4 +157,13 @@ export default {
   "profile.travelNextPlaces": "Địa điểm tiếp theo",
   "profile.travelMapSources": "Nguồn bản đồ",
   "profile.travelOngoingTrip": "Đang diễn ra",
+  "profile.travelViewAll": "Xem tất cả",
+  "profile.travelFilterAll": "Tất cả",
+  "profile.travelFilterPhotos": "Ảnh",
+  "profile.travelFilterVideos": "Video",
+  "profile.travelNoMedia": "Chưa có ảnh hoặc video check-in đã tải.",
+  "profile.travelFinished": "Đã kết thúc",
+  "profile.travelPlanned": "Dự kiến",
+  "profile.travelTripStart": "Bắt đầu chuyến đi",
+  "profile.travelTripEnd": "Kết thúc chuyến đi",
 } as const

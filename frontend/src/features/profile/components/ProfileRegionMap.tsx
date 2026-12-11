@@ -159,7 +159,7 @@ function MapSources({external}:{external:boolean}) {
   </div>
 }
 
-function ExploreMap({mode, points, selected, onSelect, fallback, compact = false, toolbar}: {mode: Mode; points: ExplorePoint[]; selected: string | null; onSelect: (code: string) => void; fallback: ReactNode; compact?: boolean; toolbar?: ReactNode}) {
+function ExploreMap({mode, points, selected, onSelect, fallback, compact = false, toolbar, tall=false}: {mode: Mode; points: ExplorePoint[]; selected: string | null; onSelect: (code: string) => void; fallback: ReactNode; compact?: boolean; toolbar?: ReactNode; tall?:boolean}) {
   const t = useUiTranslation()
   const node = useRef<HTMLDivElement>(null)
   const mapRef = useRef<LibreMap | null>(null)
@@ -217,7 +217,7 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
     if (point?.center) mapRef.current?.easeTo({center:point.center, zoom: compact ? (mode === 'vietnam' ? 5.5 : 2.5) : (mode === 'vietnam' ? 7 : 4), duration:400})
   }, [ready, selected, pointKey, mode, compact])
   return <div className="grid min-w-0 content-start gap-1"><div className="relative min-w-0 overflow-hidden rounded-ui-lg border border-solid border-border-subtle bg-muted">
-    <div ref={node} className={cn("w-full",!ready||failed?"invisible":"",compact ? (mode === "vietnam" ? "h-[390px] sm:h-[440px]" : "h-[270px] sm:h-[360px]") : "h-[min(57dvh,540px)] min-h-[300px]")} />
+    <div ref={node} className={cn("w-full",!ready||failed?"invisible":"",compact ? (tall ? "h-[420px] lg:h-[540px]" : "h-[330px] sm:h-[400px]") : "h-[min(57dvh,540px)] min-h-[300px]")} />
 
     {(!ready||failed)&&<div className="absolute inset-0 overflow-hidden">{fallback}</div>}{failed&&<div className="absolute bottom-11 start-3 z-10"><Button size="sm" variant="secondary" onClick={()=>setAttempt(v=>v+1)}>{t('common.retry')}</Button></div>}
     {toolbar}
@@ -229,7 +229,7 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
   </div><MapSources external={ready&&!failed}/></div>
 }
 
-export default function ProfileRegionMap({ data, catalog }: { data: TravelPassport; catalog: TravelCatalog | null }) {
+export default function ProfileRegionMap({ data, catalog, layout }: { data: TravelPassport; catalog: TravelCatalog | null; layout?: 'overview'|'places' }) {
   const t = useUiTranslation()
   const locale = useUiLocale()
   const [mode, setMode] = useState<Mode>(() => data.provinces != null ? 'vietnam' : 'world')
@@ -274,7 +274,7 @@ export default function ProfileRegionMap({ data, catalog }: { data: TravelPasspo
     <span className="inline-flex items-center gap-ui-2"><span className="size-2.5 rounded-full bg-[#c7dfbe]" aria-hidden="true" />{t('profile.travelMapNotRecorded')}</span>
   </div>
   const visitDetails = <>
-    {visits.length > 0 && <DestinationTray mode={active} title={t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')} count={formatUiNumber(visits.length,locale)}>
+    {layout==='places'&&visits.length>0?<div className="grid content-start gap-3"><h3 className="m-0 text-ui-subtitle font-semibold">{t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')} · {formatUiNumber(visits.length,locale)}</h3><div className="grid content-start gap-2 lg:max-h-[480px] lg:overflow-y-auto">{visits.map(item=>{const d=new Date(item.firstVisitedAt);return <DestinationCard key={item.code} mode={active} code={item.code} label={label(item.code)} date={Number.isNaN(d.getTime())?null:formatUiDate(d,locale,{dateStyle:'medium',timeZone:'UTC'})} selected={selected===item.code} onSelect={()=>setSelected(item.code)}/>})}</div></div>:visits.length > 0 && <DestinationTray mode={active} title={t(active==='vietnam'?'profile.visitedProvinces':'profile.visitedCountries')} count={formatUiNumber(visits.length,locale)}>
       {visits.map(item => {const d=new Date(item.firstVisitedAt); const month=Number.isNaN(d.getTime())?null:new Intl.DateTimeFormat(locale,{month:'2-digit',year:'numeric',timeZone:'UTC'}).format(d);return <DestinationCard key={item.code} mode={active} code={item.code} label={label(item.code)} date={month} selected={selected===item.code} onSelect={()=>setSelected(item.code)}/>})}
     </DestinationTray>}
     {selectedVisit && <p role="status" className="m-0 rounded-ui-md bg-accent p-ui-3 text-ui-body"><strong>{label(selectedVisit.code)}</strong>{date && <> · {t('profile.travelFirstRecorded', { date })}</>}</p>}
@@ -285,9 +285,9 @@ export default function ProfileRegionMap({ data, catalog }: { data: TravelPasspo
   const points: ExplorePoint[] = visits.map(v => ({code:v.code, label:label(v.code), date:v.firstVisitedAt, center:regionCenter(boundaries[active].find(b=>b.code===v.code)?.path ?? '')}))
   const sorted = [...points].sort((a,b)=>b.date.localeCompare(a.date))
   const formattedDate = (value:string) => { const d=new Date(value); return Number.isNaN(d.getTime()) ? value : formatUiDate(d, locale, {dateStyle:'medium',timeZone:'UTC'}) }
-  return <figure className="m-0 grid min-w-0 gap-ui-4">
+  return <figure className={cn("m-0 grid min-w-0 gap-ui-4",layout==="places"&&"lg:grid-cols-[minmax(0,1.2fr)_minmax(280px,1fr)]")}>
     <Dialog>
-      <ExploreMap compact mode={active} points={points} selected={selected} onSelect={setSelected} fallback={map(false, undefined, true)} toolbar={<><div className="absolute top-3 left-3">{modes}</div><div className="absolute top-3 right-3"><DialogTrigger asChild><Button variant="ghost" size="icon" className="size-control-touch border border-solid border-border-subtle bg-card shadow-ui-sm" aria-label={t('common.ui.previewNamed', { v1: t('profile.footprint') })}><Maximize2 aria-hidden="true" className="size-icon-md" /></Button></DialogTrigger></div></>}/>
+      <ExploreMap compact tall={layout==='places'} mode={active} points={points} selected={selected} onSelect={setSelected} fallback={map(false, undefined, true)} toolbar={<><div className="absolute top-3 left-3">{modes}</div><div className="absolute top-3 right-3"><DialogTrigger asChild><Button variant="ghost" size="icon" className="size-control-touch border border-solid border-border-subtle bg-card shadow-ui-sm" aria-label={t('common.ui.previewNamed', { v1: t('profile.footprint') })}><Maximize2 aria-hidden="true" className="size-icon-md" /></Button></DialogTrigger></div></>}/>
         <DialogContent className="w-[min(96vw,1120px)] max-w-none max-h-[94dvh] overflow-y-auto" aria-describedby={undefined}>
           <DialogTitle className="m-0 pe-10">{t('profile.footprint')}</DialogTitle>
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -312,7 +312,6 @@ export default function ProfileRegionMap({ data, catalog }: { data: TravelPasspo
           {exploreTab==='trips'&&<div className="grid gap-3 min-h-40">{data.trips?.map(trip=><div key={trip.id} className="flex items-center gap-3 rounded-ui-md border border-solid border-border-subtle p-3"><span className="grid size-10 place-items-center rounded-ui-md bg-accent text-primary"><Route size={18}/></span><div className="grid gap-1 min-w-0"><strong className="wrap-anywhere">{trip.title}</strong><span className="text-ui-label text-muted-foreground">{trip.destination}</span><span className="text-ui-caption text-muted-foreground">{formattedDate(trip.startDate)} – {formattedDate(trip.endDate)}</span></div></div>)}{!data.trips?.length&&<p className="m-0 text-ui-body text-muted-foreground">{t(data.trips===null?'profile.tripsUnavailable':'profile.noTrips')}</p>}</div>}
         </DialogContent>
     </Dialog>
-    {progress}
-    {visitDetails}
+    <div className={cn('grid content-start gap-3',layout==='places'&&'lg:col-start-2 lg:row-start-1')}>{progress}{visitDetails}</div>
   </figure>
 }

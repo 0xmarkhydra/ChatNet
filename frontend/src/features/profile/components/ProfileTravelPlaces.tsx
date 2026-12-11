@@ -1,4 +1,5 @@
-import { MapPinned, ArrowUpRight } from 'lucide-react'
+import { MapPinned, ArrowUpRight, Images, Film } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { parseMapCheckIn, parsePostExtras, type Post } from '../../feed'
 import ProfileFootprintMap from './ProfileFootprintMap'
@@ -7,6 +8,9 @@ import TravelCover from './TravelCover'
 
 type Props = {
   showMap?: boolean
+  gallery?:boolean
+  compact?:boolean
+  action?:ReactNode
   posts: Post[]
   busy: boolean
   error: string
@@ -16,36 +20,40 @@ type Props = {
   onOpen: (post: Post) => void
 }
 
-export default function ProfileTravelPlaces({ posts, busy, error, more, onRetry, onMore, onOpen, showMap = true }: Props) {
+export default function ProfileTravelPlaces({ posts, busy, error, more, onRetry, onMore, onOpen, showMap = true, gallery=false, compact=false, action }: Props) {
   const t = useUiTranslation()
   const locale = useUiLocale()
+  const [filter,setFilter]=useState<'all'|'image'|'video'>('all')
   // Only intentional check-ins, never the publishing device's GPS location.
   const entries = posts.flatMap(post => {
     const location = post.content ? parsePostExtras(post.content).location : ''
-    if (!location) return []
+    if (!location || (gallery&&(post.repostKind||post.communityId))) return []
     const pin = parseMapCheckIn(location)
     return [{ post, label: pin?.name ?? location, pin }]
   })
   const pins = Array.from(new Map(entries.flatMap(({ pin }) =>
     pin ? [[`${pin.latitude},${pin.longitude}`, pin] as const] : [],
   )).values())
+  const media=entries.flatMap(({post,label})=>(post.attachments??[]).filter(a=>(a.kind==='image'||a.kind==='video')&&Boolean(a.url?.trim())).map((a,index)=>({post,label,a,index})))
+  const visibleMedia=media.filter(({a})=>filter==='all'||a.kind===filter)
   return <section className="grid min-w-0 gap-4 rounded-ui-lg border border-border-subtle bg-card p-5">
-    <header className="flex items-center gap-3">
-      <MapPinned className="size-10 shrink-0 rounded-ui-md bg-accent p-2 text-primary" aria-hidden="true" />
-      <h2 className="text-xl font-bold">{t(showMap ? 'profile.footprint' : 'profile.travelLoadedCheckins')}</h2>
-    </header>
+    <header className="flex min-w-0 items-center justify-between gap-2"><div className="flex min-w-0 items-center gap-2">
+      {gallery?<Images size={22} className="shrink-0 text-primary"/>:<MapPinned size={22} className="shrink-0 text-primary"/>}
+      <h2 className="m-0 text-ui-section font-bold">{t(gallery?'profile.travelMemories':showMap ? 'profile.footprint' : 'profile.travelLoadedCheckins')}</h2></div>{action}</header>
     {showMap && (pins.length > 0 || (!busy && !error) ? <ProfileFootprintMap pins={pins} /> : (
       <div role={busy ? 'status' : undefined} aria-busy={busy} aria-label={busy ? t('profile.travelPlaces') : undefined}>
         <div aria-hidden="true" className={`aspect-[2.2] w-full rounded-ui-lg bg-accent ${busy ? 'motion-safe:animate-pulse' : ''}`} />
       </div>
     ))}
-    {entries.length>0&&<ul className="m-0 grid min-w-0 list-none grid-flow-col auto-cols-[min(72%,190px)] gap-3 overflow-x-auto snap-x snap-proximity overscroll-x-contain p-0 pb-1 [scrollbar-width:none]">{entries.map(({post,label})=>{
+    {gallery&&!compact&&<div className="flex flex-wrap gap-2">{(['all','image','video'] as const).map(kind=><Button key={kind} size="sm" variant={filter===kind?'secondary':'outline'} aria-pressed={filter===kind} onClick={()=>setFilter(kind)}>{t(kind==='all'?'profile.travelFilterAll':kind==='image'?'profile.travelFilterPhotos':'profile.travelFilterVideos')}</Button>)}</div>}
+    {gallery&&visibleMedia.length>0&&<div className={compact?'grid grid-cols-3 gap-2':'grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4'}>{(compact?visibleMedia.slice(0,3):visibleMedia).map(({post,label,a,index})=><button type="button" key={post.id+':'+index} aria-label={label} onClick={()=>onOpen(post)} className="group relative aspect-square min-w-0 overflow-hidden rounded-ui-md border-0 bg-muted p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary">{a.kind==='image'?<img src={a.url} alt={label} loading="lazy" className="size-full object-cover transition-transform group-hover:scale-105 motion-reduce:transform-none"/>:<><video src={a.url} preload="metadata" muted className="size-full object-cover"/><span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-900/70 text-white"><Film size={16}/></span></>}</button>)}</div>}
+    {!gallery&&entries.length>0&&<ul className="m-0 grid min-w-0 list-none grid-flow-col auto-cols-[min(72%,190px)] gap-3 overflow-x-auto snap-x snap-proximity overscroll-x-contain p-0 pb-1 [scrollbar-width:none]">{entries.map(({post,label})=>{
       const image=post.attachments?.find(item=>item.kind==='image'&&Boolean(item.url?.trim()))
       return <li key={post.id} className="min-w-0 snap-start"><button type="button" onClick={()=>onOpen(post)} className="group block w-full overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card p-0 text-start text-foreground cursor-pointer"><div className="relative aspect-[4/3] overflow-hidden">{image?<img src={image.url} alt="" loading="lazy" className="size-full object-cover"/>:<TravelCover destination={label} className="size-full"/>}<span className="absolute bottom-2 right-2 grid size-7 place-items-center rounded-full bg-white/90 text-slate-700"><ArrowUpRight size={14}/></span></div><div className="grid gap-1.5 p-3"><strong className="wrap-anywhere text-ui-body">{label}</strong><time dateTime={post.createdAt} className="text-ui-caption text-muted-foreground">{formatUiDate(post.createdAt,locale,{dateStyle:'medium'})}</time></div></button></li>
     })}</ul>}
-    {busy && pins.length > 0 && <div role="status" aria-busy="true" aria-label={t('profile.travelPlaces')}><div aria-hidden="true" className="h-12 rounded-ui-md bg-accent motion-safe:animate-pulse" /></div>}
+    {busy && (gallery || pins.length > 0) && <div role="status" aria-busy="true" aria-label={t('profile.travelPlaces')}><div aria-hidden="true" className="h-12 rounded-ui-md bg-accent motion-safe:animate-pulse" /></div>}
     {error && <div role="status"><p>{error}</p><Button onClick={onRetry}>{t('common.retry')}</Button></div>}
-    {!error && !busy && entries.length === 0 && <p className="text-muted-foreground">{t('profile.travelEmpty')}</p>}
-    {more && !error && <Button disabled={busy} onClick={onMore}>{t('profile.loadOlderPosts')}</Button>}
+    {!error && !busy && (gallery?visibleMedia.length===0:entries.length === 0) && <div className="flex items-center gap-3 rounded-ui-lg bg-muted/30 p-3"><div className="relative grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-ui-md"><TravelCover className="absolute inset-0 size-full"/><span className="relative grid size-9 place-items-center rounded-full bg-white/90 text-slate-700"><Images size={19}/></span></div><p className="m-0 text-ui-label text-muted-foreground">{t(gallery?'profile.travelNoMedia':'profile.travelEmpty')}</p></div>}
+    {more && !error && !compact && <Button disabled={busy} onClick={onMore}>{t('profile.loadOlderPosts')}</Button>}
   </section>
 }
