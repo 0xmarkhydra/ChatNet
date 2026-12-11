@@ -46,7 +46,7 @@ export function PostCardHeader({
   </small>
 
   return (
-    <header className={layout === 'thread' ? "col-start-2 flex min-w-0 items-start gap-2" : "feed-post-header post-card-header flex w-full min-w-0 items-start gap-[9px]"}>
+    <header className={`${layout === 'thread' ? 'col-start-2 flex min-w-0 items-start gap-2' : 'feed-post-header post-card-header flex w-full min-w-0 items-start gap-[9px]'}${layout === 'thread' || hasLocation ? ' [&_.feed-actions-root]:flex [&_.post-more]:min-h-7!' : ''}`}>
       {layout !== 'thread' && <UserAvatar username={post.author} name={authorLabel} className="avatar post-author-avatar" />}
       <div className={layout === 'thread' ? "grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1" : "feed-post-author grid min-h-10 min-w-0 flex-1 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-2 gap-y-1"}>
         <div className="grid min-w-0 flex-1 grid-cols-[minmax(0,1fr)] gap-[3px]">
@@ -73,7 +73,7 @@ export function PostCardHeader({
           onDeleted={(id) => { actions.removeFeedPost(id); if (post.repostKind) actions.onRepostChanged?.() }}
           onFeedback={(text, kind) => actions.setNotice(text, kind || 'success')}
         />
-        <PostLocationTag post={post} className="col-span-2" />
+        <PostLocationTag post={post} className={layout === 'thread' && post.attachments?.length && !parsePostExtras(post.content ?? '').caption ? 'col-span-2 pb-2' : 'col-span-2'} />
       </div>
     </header>
   )
