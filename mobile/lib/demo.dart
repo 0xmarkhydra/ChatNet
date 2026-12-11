@@ -323,6 +323,8 @@ class DemoApi extends Api {
   };
 
   @override
+  final Map<int, int> _cart = {};
+
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (path == '/api/conversations/unread') {
       return {
@@ -350,6 +352,152 @@ class DemoApi extends Api {
     final parts = uri.path.split('/').where((s) => s.isNotEmpty).toList();
     final data = body ?? {};
     if (path == '/api/auth/me') return user;
+    if (path == '/api/users/suggestions') {
+      return [
+        for (final (i, p) in const [
+          ('mai.anh', 'Mai Anh'),
+          ('linh.nguyen', 'Linh Nguyễn'),
+          ('saigon.design', 'Saigon Design'),
+          ('thanh.nguyen', 'Thảo Nguyên'),
+        ].indexed)
+          {
+            'id': 20 + i,
+            'username': p.$1,
+            'displayName': p.$2,
+            'online': i.isEven,
+          },
+      ];
+    }
+    if (path.startsWith('/api/chat/search')) {
+      final q = (uri.queryParameters['q'] ?? '').toLowerCase();
+      return {
+        'contacts': [
+          for (final room in rooms)
+            if ('${room['name']}'.toLowerCase().contains(q))
+              {'id': room['id'], 'name': room['name'], 'conversation': room},
+        ],
+        'messages': <Json>[],
+        'files': <Json>[],
+      };
+    }
+    if (path.startsWith('/api/users/search')) {
+      final q = (uri.queryParameters['q'] ?? '').toLowerCase();
+      return [
+        for (final person in people)
+          if (person['id'] != user['id'] &&
+              '${person['displayName']}${person['username']}'
+                  .toLowerCase()
+                  .contains(q))
+            person,
+      ];
+    }
+    if (path == '/api/marketplace/products' && method == 'GET') {
+      return {
+        'products': [
+          for (final (i, item) in const [
+            ('MacBook Air M2 16GB Fullbox', 18500000, 'Alex Trần'),
+            ('Máy pha cà phê Espresso Mini', 2450000, 'Maya Chen'),
+            ('Sổ tay Planner thiết kế UI/UX', 320000, 'Linh Nguyễn'),
+            ('Ly gốm Latte thủ công Sài Gòn', 190000, 'Minh Anh'),
+            ('Bộ ảnh khung gỗ Decor góc làm việc', 480000, 'Saigon Design'),
+            ('Đèn bàn ánh vàng cổ điển', 650000, 'Tuấn Khải'),
+          ].indexed)
+            {
+              'id': i + 1,
+              'title': item.$1,
+              'description': 'Hàng demo',
+              'priceAmount': item.$2,
+              'priceUnit': 'VND',
+              'sellerName': item.$3,
+              'sellerId': 10 + i,
+              'stock': 3,
+              'category': 'Công nghệ',
+              'variant': i == 0 ? 'Màu: Xám · 16GB' : null,
+            },
+        ],
+      };
+    }
+    if (path.startsWith('/api/marketplace/cart/')) {
+      final id = int.tryParse(path.split('/').last);
+      if (id != null) {
+        if (method == 'DELETE') {
+          _cart.remove(id);
+        } else {
+          _cart[id] = (body?['quantity'] as num?)?.toInt() ?? 1;
+        }
+      }
+      return <String, dynamic>{};
+    }
+    if (path == '/api/marketplace/cart') {
+      final all = object(await request('GET', '/api/marketplace/products'));
+      return {
+        'items': [
+          for (final p in objects(all['products']))
+            if (_cart.containsKey((p['id'] as num).toInt()))
+              {...p, 'quantity': _cart[(p['id'] as num).toInt()]},
+        ],
+      };
+    }
+    if (path == '/api/marketplace/orders') {
+      return {
+        'orders': [
+          {
+            'id': 2045,
+            'title': 'MacBook Air M2 16GB Fullbox',
+            'quantity': 1,
+            'amountTotal': 18500000,
+            'priceUnit': 'VND',
+            'status': 'pending',
+            'sellerName': 'Alex Trần',
+            'sellerId': 10,
+          },
+          {
+            'id': 2041,
+            'title': 'Máy pha cà phê Espresso Mini',
+            'quantity': 1,
+            'amountTotal': 2450000,
+            'priceUnit': 'VND',
+            'status': 'shipping',
+            'sellerName': 'Mayo Chen',
+            'sellerId': 11,
+          },
+          {
+            'id': 2022,
+            'title': 'Sổ tay Planner thiết kế UI/UX',
+            'quantity': 2,
+            'amountTotal': 640000,
+            'priceUnit': 'VND',
+            'status': 'completed',
+            'sellerName': 'Linh Nguyễn',
+            'sellerId': 2,
+          },
+        ],
+      };
+    }
+    if (path == '/api/marketplace/products/mine') return {'products': <Json>[]};
+    if (path == '/api/auth/sessions/list') {
+      return [
+        {
+          'id': 'a',
+          'userAgent': 'iPhone 16 Pro · Mobile App',
+          'lastSeenAt': DateTime.now().toIso8601String(),
+          'current': true,
+        },
+        {
+          'id': 'b',
+          'userAgent': 'MacBook Pro · Electron Desktop',
+          'lastSeenAt': DateTime.now().toIso8601String(),
+          'current': false,
+        },
+        {
+          'id': 'c',
+          'userAgent': 'Chrome PWA · Windows',
+          'lastSeenAt': DateTime.now().toIso8601String(),
+          'current': false,
+        },
+      ];
+    }
+    if (path.startsWith('/api/auth/sessions/')) return <String, dynamic>{};
     if (path == '/api/conversation-categories' && method == 'GET') {
       return [
         {'id': 1, 'name': 'Công việc', 'color': 'indigo'},
@@ -1125,6 +1273,31 @@ class DemoApi extends Api {
         }
         if (uri.queryParameters['scope'] == 'saved') {
           return posts.where((p) => p['saved'] == true).toList();
+        }
+        if (uri.queryParameters['scope'] == 'following') {
+          final authors = <Object?>{user['username'], user['displayName']};
+          for (final friend in friends.where(
+            (f) => f['status'] == 'accepted',
+          )) {
+            authors.add(friend['username']);
+            authors.add(friend['displayName']);
+          }
+          authors.remove(null);
+          final before = int.tryParse(uri.queryParameters['before'] ?? '');
+          final limit = int.tryParse(uri.queryParameters['limit'] ?? '') ?? 15;
+          final query = uri.queryParameters['q']?.toLowerCase() ?? '';
+          return posts
+              .where(
+                (p) =>
+                    authors.contains(p['author']) &&
+                    (before == null || (p['id'] as int) < before) &&
+                    (query.isEmpty ||
+                        '${p['content']} ${p['author']}'.toLowerCase().contains(
+                          query,
+                        )),
+              )
+              .take(limit.clamp(1, 100))
+              .toList();
         }
         if (uri.queryParameters['scope'] == 'mine') {
           return posts

@@ -4,6 +4,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'feed_post_links.dart';
+import 'theme.dart';
 
 /// Native counterpart to the PWA share/repost dialog. Only server-confirmed
 /// writes update the feed; failed writes preserve the quote draft.
@@ -192,13 +193,32 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
       String key,
       IconData icon,
       String title,
-      VoidCallback onTap,
-    ) => ListTile(
-      key: ValueKey(key),
-      enabled: !busy,
-      leading: Icon(icon),
-      title: Text(title),
-      onTap: busy ? null : onTap,
+      VoidCallback onTap, {
+      String? subtitle,
+    }) => Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: ListTile(
+        tileColor: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: socoLine),
+        ),
+        key: ValueKey(key),
+        enabled: !busy,
+        leading: CircleAvatar(
+          backgroundColor: socoSoftBlue,
+          child: Icon(icon, color: socoBlue),
+        ),
+        title: Text(
+          title,
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+        ),
+        subtitle: subtitle == null
+            ? null
+            : Text(subtitle, style: const TextStyle(fontSize: 12)),
+        trailing: const Icon(Icons.chevron_right_rounded, color: socoMuted),
+        onTap: busy ? null : onTap,
+      ),
     );
     return SafeArea(
       child: Padding(
@@ -227,7 +247,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                     switch (view) {
                       'quote' => 'Đăng lại kèm lời',
                       'chat' => 'Gửi qua chat',
-                      _ => 'Chia sẻ bài viết',
+                      _ => 'Đăng lại (Repost)',
                     },
                     style: const TextStyle(
                       fontSize: 19,
@@ -249,12 +269,14 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
                   Icons.repeat_rounded,
                   myRepostId == null ? 'Đăng lại ngay' : 'Bỏ đăng lại',
                   () => _repost(myRepostId == null ? 'quick' : 'undo'),
+                  subtitle: 'Chia sẻ lên bảng tin của bạn (có thể ẩn đi)',
                 ),
                 choice(
                   'feed-repost-quote',
                   Icons.format_quote_rounded,
                   'Đăng lại kèm lời',
                   () => setState(() => view = 'quote'),
+                  subtitle: 'Thêm vài lời hoặc ý kiến của bạn khi đăng lại',
                 ),
               ],
               if (widget.post['visibility'] != 'private')

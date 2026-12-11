@@ -136,47 +136,63 @@ class _CallSurfaceState extends State<_CallSurface> {
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                  child: Wrap(
-                    spacing: 14,
-                    runSpacing: 10,
-                    alignment: WrapAlignment.center,
-                    children: [
-                      _CallButton(
-                        label: micOn ? 'Tắt mic' : 'Bật mic',
-                        icon: micOn ? Icons.mic_rounded : Icons.mic_off_rounded,
-                        active: micOn,
-                        onPressed: () => setState(() => micOn = !micOn),
-                      ),
-                      if (widget.video)
+                  child: Container(
+                    key: const ValueKey('call-control-dock'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xD90F172A),
+                      borderRadius: BorderRadius.circular(37),
+                      border: Border.all(color: Colors.white12),
+                    ),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
                         _CallButton(
-                          label: cameraOn ? 'Tắt camera' : 'Bật camera',
-                          icon: cameraOn
-                              ? Icons.videocam_rounded
-                              : Icons.videocam_off_rounded,
-                          active: cameraOn,
-                          onPressed: () => setState(() => cameraOn = !cameraOn),
+                          label: micOn ? 'Tắt mic' : 'Bật mic',
+                          icon: micOn
+                              ? Icons.mic_rounded
+                              : Icons.mic_off_rounded,
+                          active: micOn,
+                          onPressed: () => setState(() => micOn = !micOn),
                         ),
-                      _CallButton(
-                        label: speakerOn ? 'Loa' : 'Im lặng',
-                        icon: speakerOn
-                            ? Icons.volume_up_rounded
-                            : Icons.volume_off_rounded,
-                        active: speakerOn,
-                        onPressed: () => setState(() => speakerOn = !speakerOn),
-                      ),
-                      if (widget.video)
+                        if (widget.video)
+                          _CallButton(
+                            label: cameraOn ? 'Tắt camera' : 'Bật camera',
+                            icon: cameraOn
+                                ? Icons.videocam_rounded
+                                : Icons.videocam_off_rounded,
+                            active: cameraOn,
+                            onPressed: () =>
+                                setState(() => cameraOn = !cameraOn),
+                          ),
                         _CallButton(
-                          label: 'Đổi camera (không hỗ trợ trong demo)',
-                          icon: Icons.cameraswitch_rounded,
-                          onPressed: null,
+                          label: speakerOn ? 'Loa' : 'Im lặng',
+                          icon: speakerOn
+                              ? Icons.volume_up_rounded
+                              : Icons.volume_off_rounded,
+                          active: speakerOn,
+                          onPressed: () =>
+                              setState(() => speakerOn = !speakerOn),
                         ),
-                      _CallButton(
-                        label: 'Kết thúc',
-                        icon: Icons.call_end_rounded,
-                        danger: true,
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ],
+                        if (widget.video)
+                          _CallButton(
+                            label: 'Đổi camera (không hỗ trợ trong demo)',
+                            icon: Icons.cameraswitch_rounded,
+                            onPressed: null,
+                          ),
+                        _CallButton(
+                          label: 'Kết thúc',
+                          icon: Icons.call_end_rounded,
+                          danger: true,
+                          onPressed: () => Navigator.pop(context),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ],
@@ -259,8 +275,8 @@ class _VideoStage extends StatelessWidget {
               top: 14,
               right: 14,
               child: Container(
-                width: 112,
-                height: 150,
+                width: 92,
+                height: 128,
                 decoration: BoxDecoration(
                   color: const Color(0xFF26364D),
                   border: Border.all(color: Colors.white24),
@@ -312,10 +328,10 @@ class _CallButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = danger
-        ? const Color(0xFFE11D48)
+        ? socoRed
         : active
-        ? Colors.white
-        : Colors.white24;
+        ? socoBlue
+        : Colors.white12;
     return Semantics(
       button: true,
       enabled: onPressed != null,
@@ -328,8 +344,8 @@ class _CallButton extends StatelessWidget {
             onPressed: onPressed,
             icon: Icon(icon),
             style: IconButton.styleFrom(
-              minimumSize: const Size.square(56),
-              foregroundColor: danger ? Colors.white : const Color(0xFF101827),
+              minimumSize: const Size.square(48),
+              foregroundColor: Colors.white,
               backgroundColor: color,
               shape: const CircleBorder(),
             ),

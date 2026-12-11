@@ -8,12 +8,16 @@ class FriendPreview {
     required this.username,
     required this.online,
     required this.favorite,
+    required this.blockedByMe,
+    required this.blockedByOther,
   });
 
   final String name;
   final String username;
   final bool online;
   final bool favorite;
+  final bool blockedByMe;
+  final bool blockedByOther;
 
   factory FriendPreview.fromJson(JsonMap person) => FriendPreview(
     name:
@@ -24,6 +28,8 @@ class FriendPreview {
     username: person['username']?.toString() ?? '',
     online: person['online'] == true,
     favorite: person['favorite'] == true || person['isFavorite'] == true,
+    blockedByMe: person['blockedByMe'] == true,
+    blockedByOther: person['blockedByOther'] == true,
   );
 }
 

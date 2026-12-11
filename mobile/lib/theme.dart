@@ -4,11 +4,13 @@ const socoBlue = Color(0xFF2563EB);
 const socoViolet = Color(0xFF8B5CF6);
 const socoOrange = Color(0xFFFF9F0E);
 const socoTeal = Color(0xFF14B8A6);
+const socoRed = Color(0xFFEE416A);
 const socoNavy = Color(0xFF0F172A);
 const socoText = Color(0xFF17233D);
 const socoMuted = Color(0xFF697894);
 const socoLine = Color(0xFFE8ECF7);
 const socoCanvas = Color(0xFFF5F7FD);
+const socoSurfaceMuted = Color(0xFFF8FAFE);
 const socoSoftBlue = Color(0xFFEFF4FF);
 
 const socoGradient = LinearGradient(
@@ -16,6 +18,18 @@ const socoGradient = LinearGradient(
   end: Alignment.centerRight,
   colors: [Color(0xFF1769F8), Color(0xFF4267FD), Color(0xFF8955F6)],
   stops: [0, .49, 1],
+);
+
+const socoStoryRingGradient = SweepGradient(
+  colors: [
+    Color(0xFF126DF7),
+    Color(0xFF0988F5),
+    Color(0xFF8B5CF6),
+    Color(0xFFEF4DBB),
+    Color(0xFFFF9F0E),
+    Color(0xFF14B8A6),
+    Color(0xFF126DF7),
+  ],
 );
 
 ThemeData buildSocoTheme() {
@@ -33,8 +47,8 @@ ThemeData buildSocoTheme() {
       surface: Colors.white,
       outline: socoLine,
     ),
-    scaffoldBackgroundColor: const Color(0xFFF0F4FB),
-    fontFamily: 'SF Pro Text',
+    scaffoldBackgroundColor: socoCanvas,
+    fontFamily: 'Be Vietnam Pro',
     textTheme: const TextTheme(
       headlineLarge: TextStyle(
         color: socoNavy,

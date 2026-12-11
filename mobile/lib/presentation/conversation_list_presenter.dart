@@ -128,6 +128,18 @@ class ConversationPreview {
   );
 }
 
+/// Returns the compact fallback shown when a room has no recent message.
+String conversationListPreview(JsonMap room) {
+  final lastMessage = room['lastMessage'];
+  if (lastMessage is String && lastMessage.isNotEmpty) return lastMessage;
+  if (room['type'] == 'group') {
+    final memberCount = room['memberCount'];
+    if (memberCount is num) return '${memberCount.toInt()} thành viên';
+    return 'Nhóm hội thoại';
+  }
+  return 'Bắt đầu trò chuyện';
+}
+
 /// The same name-only search is applied on web and mobile. Sender and
 /// message-content search belong to the active conversation, not this list.
 List<JsonMap> filterConversations(

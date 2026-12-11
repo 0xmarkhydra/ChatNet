@@ -1,3 +1,4 @@
+import 'features/chat/presentation/inbox_stories_strip.dart';
 import 'dart:async';
 
 import 'package:file_picker/file_picker.dart';
@@ -65,6 +66,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.onSearchRequested,
     this.onSearchScopeChanged,
     this.onTopicPickerChanged,
+    this.onOpenStories,
   });
 
   final Api api;
@@ -82,6 +84,7 @@ class ChatScreen extends ConsumerStatefulWidget {
   final VoidCallback? onSearchRequested;
   final VoidCallback? onSearchScopeChanged;
   final ValueChanged<bool>? onTopicPickerChanged;
+  final VoidCallback? onOpenStories;
   final ValueChanged<int>? onUnreadChanged;
 
   /// Forward only the visible inbox/channel scrollers to the shared chrome.
@@ -4308,8 +4311,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               children: [
                 if (topicPicker)
                   _topicGroupHeader(pickerGroup!)
-                else if (widget.mobileInboxHeaderBuilder != null)
+                else if (widget.mobileInboxHeaderBuilder != null) ...[
                   _mobileInboxHeaderSlot(),
+                  if (widget.onOpenStories != null && !widget.mobileChromeHidden)
+                    InboxStoriesStrip(onOpen: widget.onOpenStories!),
+                ],
                 Expanded(
                   child: MobileAvatarChannelSplit(
                     animation: railSplitController,
@@ -4352,7 +4358,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Widget _mobileInboxHeaderSlot() {
-    const height = 55.0;
+    const height = 112.0;
     final hidden = widget.mobileChromeHidden;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero

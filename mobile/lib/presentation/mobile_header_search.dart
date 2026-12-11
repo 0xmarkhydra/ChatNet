@@ -61,7 +61,7 @@ class MobileHeaderSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    height: hintText == null ? 44 : 40,
+    height: hintText == null ? 44 : 42,
     child: ValueListenableBuilder<TextEditingValue>(
       valueListenable: controller,
       builder: (context, value, _) => TextField(
@@ -75,7 +75,7 @@ class MobileHeaderSearchField extends StatelessWidget {
         style: TextStyle(fontSize: hintText == null ? 14 : 16, color: const Color(0xFF273C60)),
         decoration: InputDecoration(
           hintText: hintText ?? tr(context, 'common.search'),
-          hintStyle: TextStyle(fontSize: hintText == null ? 14 : 15, color: const Color(0xFF8393B0)),
+          hintStyle: TextStyle(fontSize: hintText == null ? 14 : 13.5, color: const Color(0xFF8393B0)),
           prefixIcon: IconTheme(
             data: const IconThemeData(color: Color(0xFF7991B5)),
             child: Center(
@@ -97,7 +97,7 @@ class MobileHeaderSearchField extends StatelessWidget {
                   padding: EdgeInsets.zero,
                   constraints: BoxConstraints.tightFor(
                     width: 40,
-                    height: hintText == null ? 44 : 40,
+                    height: hintText == null ? 44 : 42,
                   ),
                   icon: const Icon(
                     Icons.close_rounded,
