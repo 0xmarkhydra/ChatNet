@@ -78,6 +78,23 @@ it("preserves lifecycle order, membership validation and feed refresh policy acr
     o.feedViewRef.current!.scrollTop = 100;
     await refresh.refreshPosts();
     expect(o.feed.refreshPosts).toHaveBeenLastCalledWith({ preserveOrder: true });
+    // Both legacy and canonical post deep links must preserve the feed order.
+    o.feedViewRef.current!.scrollTop = 0;
+    for (const pathname of ["/feed/posts/42", "/me/post/42"]) {
+      await render({ ...o, pathname });
+      await vi.mocked(useFeedRefreshInterval).mock.lastCall![0].refreshPosts();
+      expect(o.feed.refreshPosts).toHaveBeenLastCalledWith({ preserveOrder: true });
+    }
+    await render({ ...o, feedViewRef: { current: null } });
+    await vi.mocked(useFeedRefreshInterval).mock.lastCall![0].refreshPosts();
+    expect(o.feed.refreshPosts).toHaveBeenLastCalledWith({ preserveOrder: true });
+
+    // Navigation away from Feed must stop polling without stopping the authenticated runtime.
+    await render({ ...o, tab: "chat" });
+    expect(useSessionKeepalive).toHaveBeenLastCalledWith("A", o.sessionRef, o.sessionClient, o.setStatus);
+    expect(useFeedRefreshInterval).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false, sessionId: "A", sessionToken: "token" }));
+    expect(useAppRealtime).toHaveBeenLastCalledWith(expect.objectContaining({ session: o.session }));
+
     await render({ ...o, tab: "chat", session: null });
     expect(useSessionKeepalive).toHaveBeenLastCalledWith(null, o.sessionRef, o.sessionClient, o.setStatus);
     expect(useFeedRefreshInterval).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false, sessionId: null, sessionToken: null }));

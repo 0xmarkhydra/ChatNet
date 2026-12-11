@@ -168,6 +168,48 @@ describe('chat pin view reset', () => {
     await view.close()
   })
 
+  it('loads pins on route entry before the shell passive ref reset', async () => {
+    const session = { sessionId: 'account-a', token: 'token-a' }
+    const sessionRef = { current: session }
+    const activeConversationIdRef = { current: null as number | null }
+    const root = createRoot(document.createElement('div'))
+    let pins!: ReturnType<typeof useChatPins>
+    mocked.listPins.mockResolvedValueOnce({ ok: true, json: async () => [{ message: { id: 1, conversationId: 12 } }] })
+    function Harness() {
+      pins = useChatPins({
+        session, sessionRef, activeConversationId: 12, activeConversationIdRef,
+        apiFetch: vi.fn(), setConversations: vi.fn(), refreshConversations: vi.fn(), setNotice: vi.fn(),
+      } as unknown as Parameters<typeof useChatPins>[0])
+      // AuthedApp performs its conversation view reset after Chat room hooks.
+      useEffect(() => { activeConversationIdRef.current = 12 }, [])
+      return null
+    }
+    try {
+      await act(async () => root.render(createElement(Harness)))
+      expect(mocked.listPins).toHaveBeenCalledTimes(1)
+      expect(pins.pinnedMessages).toMatchObject([{ message: { id: 1 } }])
+    } finally { await act(async () => root.unmount()) }
+  })
+
+  it('keeps the active room pin refresh valid when an old room write finishes', async () => {
+    let finishWrite!: (response: unknown) => void
+    let finishRead!: (response: unknown) => void
+    mocked.setMessagePinned.mockImplementation(() => new Promise(resolve => { finishWrite = resolve }))
+    const view = await mount()
+    try {
+      let task!: Promise<void>
+      await act(async () => { task = view.pins.toggleMessagePin({ id: 1, conversationId: 12 } as Message) })
+      mocked.listPins.mockImplementationOnce(() => new Promise(resolve => { finishRead = resolve }))
+      await view.render(13)
+      await act(async () => { finishWrite({ ok: true }); await task })
+      await act(async () => { finishRead({ ok: true, json: async () => [{ message: { id: 2, conversationId: 13 } }] }) })
+      expect(mocked.listPins).toHaveBeenCalledTimes(2)
+      expect(view.pins.pinnedMessages).toMatchObject([{ message: { id: 2, conversationId: 13 } }])
+    } finally {
+      await view.close()
+    }
+  })
+
   it.each([
     ['message', 'succeeds', true], ['message', 'fails', false],
     ['conversation', 'succeeds', true], ['conversation', 'fails', false],

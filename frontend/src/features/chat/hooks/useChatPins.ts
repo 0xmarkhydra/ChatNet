@@ -36,9 +36,13 @@ export function useChatPins({
     setPinScope(null)
   }
 
+  // The committed view is available before the shell's passive conversation reset.
+  const viewConversationId = useLatest(activeConversationId)
+
   async function refreshPinnedMessages(conversationId: number) {
     const sessionId = sessionRef.current?.sessionId
-    if (!sessionId) return
+    // A refresh for an inactive room must not invalidate the active room's read.
+    if (!sessionId || viewConversationId.current !== conversationId) return
     const sequence = ++refreshSequence.current
     try {
       const response = await listPins(apiFetch, conversationId)
