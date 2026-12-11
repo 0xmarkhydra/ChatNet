@@ -243,7 +243,7 @@ void main() {
       final feed = tester.getRect(find.byKey(const ValueKey('nav-feed')));
       final pill = tester.getRect(indicator);
       expect(pill.center.dx, closeTo(feed.center.dx, .5));
-      expect(pill.width, closeTo(46, .5));
+      expect(pill.width, closeTo(48, .5));
       expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     },
   );

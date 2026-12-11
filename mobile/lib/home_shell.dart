@@ -1202,7 +1202,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         Positioned(
                           right: 16,
                           bottom: compact
-                              ? (hideBottomNav ? 144 : navBottom + 77)
+                              ? (hideBottomNav ? 144 : navBottom + 90)
                               : 88,
                           child: FloatingActionButton.small(
                             key: const ValueKey(
@@ -1222,14 +1222,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                           bottom: navBottom,
                           left: navLeft,
                           right: navRight,
-                          height: 61,
+                          height: 74,
                           child: IgnorePointer(
                             ignoring: _chromeHidden,
                             child: AnimatedSlide(
                               duration: chromeDuration,
                               curve: chromeCurve,
                               offset: _chromeHidden
-                                  ? Offset(0, 1 + (navBottom + 24) / 61)
+                                  ? Offset(0, 1 + (navBottom + 24) / 74)
                                   : Offset.zero,
                               child: AnimatedOpacity(
                                 duration: chromeDuration,
