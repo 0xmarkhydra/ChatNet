@@ -5,10 +5,17 @@ import type { ProfilePublicDetails, ProfileMediaState } from "../types";
 
 export type UseProfileStateDeps = {
   sessionId: string | null;
+  ownProfileRoute?: boolean;
 };
 
-export function useProfileState({ sessionId }: UseProfileStateDeps) {
-  const [profileTimelineOpen, setProfileTimelineOpen] = useState(false);
+export function useProfileState({ sessionId, ownProfileRoute = false }: UseProfileStateDeps) {
+  const [profileTimelineOpen, setProfileTimelineOpen] = useState(ownProfileRoute);
+  const [previousOwnProfileRoute, setPreviousOwnProfileRoute] = useState(ownProfileRoute);
+  // A fresh URL visit opens the timeline on mobile; local account-menu toggles remain intact.
+  if (previousOwnProfileRoute !== ownProfileRoute) {
+    setPreviousOwnProfileRoute(ownProfileRoute);
+    setProfileTimelineOpen(ownProfileRoute);
+  }
   const [isProfileDesktop, setIsProfileDesktop] = useState(
     () => window.matchMedia("(min-width: 761px)").matches,
   );

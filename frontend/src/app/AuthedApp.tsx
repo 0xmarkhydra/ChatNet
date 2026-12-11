@@ -167,7 +167,8 @@ export default function AuthedApp({
   const groupWorkspace = useGroupWorkspaceState({});
   const { chatCreateError, newChatMode, setChatCreateError, setNewChatMode, setQuickCreateOpen } = groupWorkspace;
 
-  const profileState = useProfileState({ sessionId: session?.sessionId ?? null });
+  const routes = useAppRouteNavigation(saveSession);
+  const profileState = useProfileState({ sessionId: session.sessionId, ownProfileRoute: routes.ownProfileRoute });
   const {
     isProfileDesktop, profileComposerOpen, profileEditorOpen, profileMedia, profilePosts,
     profileTimelineOpen, setProfileComposerOpen, setProfileEditorOpen,
@@ -202,7 +203,6 @@ export default function AuthedApp({
   const isSearchResultsRoute = routeLocation.pathname === "/search";
   const navigate = useNavigate();
   useGlobalSearchShortcut();
-  const routes = useAppRouteNavigation();
   const { tab, setTab, contactsScreen, setContactsScreen, desktopProfileSettings, setDesktopProfileSettings, visitorUsername, openVisitorProfile, closeVisitor } = routes;
   const feedUi = useFeedUiState({ tab, sessionId: session.sessionId });
   const {
@@ -272,18 +272,18 @@ export default function AuthedApp({
   const { desktopSection, setDesktopSection } = useDesktopSectionState(routeLocation.pathname);
   const { translationSettingsConversationId, setTranslationSettingsConversationId, translationSettingsSearch, setTranslationSettingsSearch } = useChatTranslationSettingsUi(session.user.id, activeConversationId);
   const profileSurface = useProfileSurfaceUi({
-    state: profileState, tab, sessionId: session?.sessionId ?? null, desktopProfileSettings,
+    state: profileState, tab, sessionId: session.sessionId, desktopProfileSettings,
   });
   const { desktopProfileOverview, mobileSettingsScope, mobileSettingsView, setMobileSettingsView } = profileSurface;
   const mobileSearch = useMobileHeaderSearch({
-    sessionId: session?.sessionId ?? null, routeLocation, tab, phoneSearchLayout, desktopSection,
+    sessionId: session.sessionId, routeLocation, tab, phoneSearchLayout, desktopSection,
     activeConversationId, selectedChannelId, feedFilter, feedCommunitiesOpen, chatListFilter, profileTimelineOpen,
     mobileSettingsView, translationSettingsConversationId, desktopChatListQuery, setDesktopChatListQuery, activePostId, globalSearch,
   });
   const { mobileQuery, setMobileQuery, mobileChannelQuery, registerMobileChatHeaderActions, chatListQuery, setChatListQuery, feedQuery, setMobileChatSurface } = mobileSearch;
   useProfileSurfaceLifecycle(tab === "profile" && (profileTimelineOpen || desktopProfileOverview), setProfileComposerOpen, setProfileEditorOpen);
   const { mentions: postMentions, readPostMention, manageNotification, isCurrentVisit: isCurrentMentionVisit } = usePostMentions({
-    sessionId: session?.sessionId ?? null,
+    sessionId: session.sessionId,
     notificationsTab: tab === "notifications",
     apiFetch,
     onReadError: message => setNotice(message, "error"),
@@ -395,7 +395,7 @@ export default function AuthedApp({
   useChatRouteConversation({
     conversationId: routeConversationId,
     known: activeConversation?.id === routeConversationId,
-    sessionId: session?.sessionId ?? null,
+    sessionId: session.sessionId,
     sessionRef,
     request: apiFetch,
     setConversations,
@@ -502,7 +502,7 @@ export default function AuthedApp({
   });
 
   const { saveProfileIdentity, updateProfileImage } = useProfileIdentityActions({
-    ...profileState, session, sessionRef, apiFetch, saveSession, setNotice, uploadMediaFiles,
+    ...profileState, session, sessionRef, apiFetch, saveSession: routes.saveProfileSession, setNotice, uploadMediaFiles,
     onLoadError: () => setStatus("Đang kết nối lại..."),
   });
 
@@ -619,14 +619,14 @@ export default function AuthedApp({
   const { actOnFriend, blockContact, declineFriendRequest, loadBlockedUsers, removeAcceptedFriend, unblockContact } = contactActions;
 
   useChatOutboxReconnect({
-    sessionId: session?.sessionId ?? null,
+    sessionId: session.sessionId,
     retryQueuedMessages: retryQueuedChatMessages,
     setChatOnline,
   });
 
   useChatOutboxReceiptReconciliation({
     messages,
-    sessionId: session?.sessionId ?? null,
+    sessionId: session.sessionId,
     userId: session?.user.id ?? null,
     chatOutboxRef,
     updateChatOutbox,
@@ -634,7 +634,7 @@ export default function AuthedApp({
 
   const unreadTotal = nativeNotifications.unreadCount ?? 0;
   const { notificationConversations, notificationItemCount, notificationBadgeText } = useNotificationPresentation({
-    sessionId: session?.sessionId ?? null, request: apiFetch, conversations, active: tab === "notifications", friendRequests, postMentions,
+    sessionId: session.sessionId, request: apiFetch, conversations, active: tab === "notifications", friendRequests, postMentions,
   });
   const conversationRail = selectConversationRail({
     displayConversations, category: conversationCategories, revokedIds: revokedConversationIds.current,

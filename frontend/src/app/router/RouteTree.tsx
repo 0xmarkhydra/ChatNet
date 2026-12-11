@@ -5,16 +5,16 @@ import LegacyHomeRedirect from "./LegacyHomeRedirect";
 import NotFoundPage from "./NotFoundPage";
 import type { ReactNode } from "react";
 import PageRoute from "./PageRoute";
-import { ChatConversationPage, FeatureRouteLayout, SettingsSectionPage, VisitorProfilePage } from "./FeatureRoutePages";
+import { ChatConversationPage, FeatureRouteLayout, SettingsSectionPage, VisitorProfilePage, OwnProfilePage } from "./FeatureRoutePages";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import { ROUTE, TAB_PATH } from "./routes";
+import { ROUTE, TAB_PATH, visitorProfilePath } from "./routes";
 
 export function AppRouteTree({ children }: { children: ReactNode }) {
   const { background } = usePostMediaRoute();
   const location = useLocation();
   const navigate = useNavigate();
   const highlight = highlightFromPath(location.pathname);
-  const highlightProfile = highlight ? { ...location, pathname: `/users/${encodeURIComponent(highlight.username)}`, search: '', hash: '', state: null } : undefined;
+  const highlightProfile = highlight ? { ...location, pathname: visitorProfilePath(highlight.username), search: '', hash: '', state: null } : undefined;
   // Always supply a location: React Router otherwise adds/removes its location
   // context provider when an overlay opens/closes, remounting the route tree.
   return (
@@ -51,7 +51,7 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
         <Route path="stories/create/text" element={<PageRoute page="feed" />} />
         <Route path="feed/*" element={<NotFoundPage />} />
         <Route path={TAB_PATH.profile.slice(1)} element={<FeatureRouteLayout />}>
-          <Route index element={<PageRoute page="profile" />} />
+          <Route index element={<OwnProfilePage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
         <Route path={ROUTE.settings.slice(1)} element={<FeatureRouteLayout />}>
@@ -75,6 +75,7 @@ export function AppRouteTree({ children }: { children: ReactNode }) {
         <Route path={TAB_PATH.discover.slice(1)} element={<PageRoute page="discover" />} />
         <Route path={TAB_PATH.market.slice(1)} element={<PageRoute page="market" />} />
         <Route path={TAB_PATH.notifications.slice(1)} element={<PageRoute page="notifications" />} />
+        <Route path=":username" element={<VisitorProfilePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
