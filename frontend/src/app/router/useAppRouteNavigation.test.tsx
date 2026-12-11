@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { SessionContext } from "../../shared/context/SessionContext";
+import type { Session } from "../../shared/types/session";
 import { MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { useAppRouteNavigation, visitorReturnPath } from "./useAppRouteNavigation";
 
@@ -9,7 +11,7 @@ vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
 const cleanups: Array<() => void> = [];
 afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
 
-function mount(path: string, state?: unknown) {
+function mount(path: string, state?: unknown, ownUsername?: string) {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -24,6 +26,7 @@ function mount(path: string, state?: unknown) {
         <output data-testid="hash">{location.hash}</output>
         <output data-testid="return">{location.state?.visitorReturnTo ?? ""}</output>
         <output data-testid="tab">{navigation.tab}</output>
+        <output data-testid="visitor">{navigation.visitorUsername ?? ""}</output>
         <output data-testid="contact">{navigation.contactsScreen}</output>
         <output data-testid="settings">{String(navigation.desktopProfileSettings)}</output>
         <button onClick={() => navigation.setTab("feed")}>Feed</button>
@@ -42,9 +45,10 @@ function mount(path: string, state?: unknown) {
       </>
     );
   }
+  const session: Session | null = ownUsername ? { token: "", sessionId: "test", user: { id: 1, username: ownUsername, email: "", displayName: ownUsername } } : null;
   act(() => root.render(
     <MemoryRouter initialEntries={[{ pathname: path, state }]}>
-      <Probe />
+      <SessionContext.Provider value={session ? { session, sessionRef: { current: session } } : null}><Probe /></SessionContext.Provider>
     </MemoryRouter>,
   ));
   cleanups.push(() => { act(() => root.unmount()); host.remove(); });
@@ -127,10 +131,10 @@ describe("URL-owned app navigation", () => {
   it("preserves the full return location including query and fragment", () => {
     const app = mount("/feed/posts/42?sort=new#comments");
     app.click("Open Alice");
-    expect(app.read("path")).toBe("/users/alice");
+    expect(app.read("path")).toBe("/alice");
     expect(app.read("return")).toBe("/feed/posts/42?sort=new#comments");
     app.click("Open Alice");
-    expect(app.read("path")).toBe("/users/alice");
+    expect(app.read("path")).toBe("/alice");
     app.click("Close visitor");
     expect(app.read("path")).toBe("/feed/posts/42?sort=new");
     expect(app.read("hash")).toBe("#comments");
@@ -139,7 +143,7 @@ describe("URL-owned app navigation", () => {
   it("preserves an explicit invite return location instead of the current legacy URL", () => {
     const app = mount("/contacts?invite=alice");
     app.click("Open invite visitor");
-    expect(app.read("path")).toBe("/users/alice");
+    expect(app.read("path")).toBe("/alice");
     expect(app.read("return")).toBe("/contacts/requests?invite=alice");
     app.click("Close visitor");
     expect(app.read("path")).toBe("/contacts/requests?invite=alice");
@@ -162,4 +166,60 @@ describe("visitor return target validation", () => {
       expect(visitorReturnPath(value)).toBe("/profile");
     }
   });
+});
+
+it("selects own versus visitor views and returns from settings to the canonical own profile", () => {
+  const app = mount("/ALICE", undefined, "alice");
+  expect(app.read("tab")).toBe("profile");
+  expect(app.read("visitor")).toBe("");
+  app.click("Settings");
+  app.click("Profile");
+  expect(app.read("path")).toBe("/alice");
+  const visitor = mount("/alice", undefined, "bob");
+  expect(visitor.read("visitor")).toBe("alice");
+  visitor.click("Profile tab");
+  expect(visitor.read("path")).toBe("/bob");
+  expect(visitor.read("visitor")).toBe("");
+  const reserved = mount("/users/chat", undefined, "chat");
+  expect(reserved.read("visitor")).toBe("");
+  reserved.click("Settings");
+  reserved.click("Profile");
+  expect(reserved.read("path")).toBe("/users/chat");
+});
+it("replaces the current own-profile URL after a confirmed rename, but does not hijack other pages", () => {
+  const root = createRoot(document.createElement("div"));
+  const first: Session = { token: "before", sessionId: "A", user: { id: 1, username: "alice", displayName: "Alice", email: "" } };
+  let nav!: ReturnType<typeof useAppRouteNavigation>;
+  let currentPath = "";
+  let currentHash = "";
+  let currentState: unknown;
+  function Probe({ save }: { save: (next: Session) => void }) {
+    nav = useAppRouteNavigation(save);
+    const location = useLocation();
+    currentPath = location.pathname + location.search;
+    currentHash = location.hash;
+    currentState = location.state;
+    return null;
+  }
+  function SessionHarness() {
+    const [session, setSession] = useState(first);
+    return <SessionContext.Provider value={{ session, sessionRef: { current: session } }}>
+      <Probe save={setSession} />
+    </SessionContext.Provider>;
+  }
+  try {
+    act(() => root.render(<MemoryRouter initialEntries={[{ pathname: "/alice", search: "?from=profile", hash: "#photos", state: { visitorReturnTo: "/chat" } }]}><SessionHarness /></MemoryRouter>));
+    const renamed = { ...first, token: "after", user: { ...first.user, username: "alice.new" } };
+    act(() => nav.saveProfileSession(renamed));
+    expect(currentPath).toBe("/alice.new?from=profile");
+    expect(currentHash).toBe("#photos");
+    expect(currentState).toEqual({ visitorReturnTo: "/chat" });
+    expect(nav.visitorUsername).toBeNull();
+    act(() => nav.openVisitorProfile("bob"));
+    act(() => nav.saveProfileSession({ ...renamed, user: { ...renamed.user, username: "alice.next" } }));
+    expect(currentPath).toBe("/bob");
+    expect(nav.visitorUsername).toBe("bob");
+    act(() => nav.setTab("profile"));
+    expect(currentPath).toBe("/alice.next");
+  } finally { act(() => root.unmount()); }
 });
