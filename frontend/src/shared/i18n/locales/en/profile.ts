@@ -147,5 +147,14 @@ export default {
   "profile.olderPostsLoadFailed": "Could not load older posts.",
   "profile.reactionFailed": "Could not update reaction.",
   "profile.friendActionFailed": "Could not update friendship.",
-  "profile.unfriendFailed": "Could not remove friend."
+  "profile.unfriendFailed": "Could not remove friend.",
+  "profile.travelOverview": "Overview",
+  "profile.travelTrips": "Trips",
+  "profile.travelMemories": "Memories",
+  "profile.travelJournal": "Journal",
+  "profile.travelViewJourney": "View journey",
+  "profile.travelPreviousPlaces": "Previous destinations",
+  "profile.travelNextPlaces": "Next destinations",
+  "profile.travelMapSources": "Map sources",
+  "profile.travelOngoingTrip": "Ongoing",
 } as const

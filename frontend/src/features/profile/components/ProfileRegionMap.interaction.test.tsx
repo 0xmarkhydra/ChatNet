@@ -19,7 +19,7 @@ const catalog: TravelCatalog = {
   version: boundaries.catalogVersion, provincesTotal: 34, provinces: [{ code: '01', name: 'Hà Nội' }],
 }
 const findButton = (container: ParentNode, label: string) =>
-  Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === label)
+  Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.textContent === label || button.getAttribute('aria-label') === label)
 const buttonByLabel = (container: ParentNode, label: string) =>
   Array.from(container.querySelectorAll<HTMLButtonElement>('button')).find(button => button.getAttribute('aria-label') === label)
 

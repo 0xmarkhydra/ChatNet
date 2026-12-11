@@ -11,6 +11,7 @@ process.env.VITE_API_PROXY = '1'
 process.env.VITE_API_URL = ''
 const server = await createServer({
   root,
+  resolve: { preserveSymlinks: true },
   server: { host: '127.0.0.1', port, strictPort: true },
 })
 await server.listen()

@@ -15,8 +15,8 @@ export default function PageRoute({ page }: { page: RoutePageKey }) {
     ? <>{context.chat}{beforeFeed}{context.afterFeed}</>
     : page === "feed"
       ? <>{beforeFeed}{context.feed}{context.afterFeed}</>
-      : page === "profile"
-        ? <>{beforeFeed}{context.afterFeed}{context.profile}</>
+      : page === "profile" || page === "travel"
+        ? <>{beforeFeed}{context.afterFeed}{context[page]}</>
         : context[page];
   return (
     <section className={`phone-frame modern-frame ${frameClassName}`.trim()} data-route-page={page}>

@@ -1,3 +1,4 @@
+import { Link, useInRouterContext } from 'react-router-dom'
 import ProfileTravelManager from './ProfileTravelManager'
 import ProfileTravelRegions from './ProfileTravelRegions'
 import ProfileCurrentTrip from './ProfileCurrentTrip'
@@ -76,6 +77,7 @@ export default function ProfilePage({
 }: Props) {
   const trUi = useUiTranslation()
 
+  const inRouter = useInRouterContext()
   const passport = useTravelPassport({ request, username, sessionKey, owner: true, enabled: true, revision: JSON.stringify(posts.map(post => [post.id, post.visibility, post.content, post.publishLocation])) })
   const [section, setSection] = useState<Section>('posts')
   const acceptedFriends = useMemo(() => friends.filter(friend => friend.status === 'accepted'), [friends])
@@ -130,6 +132,7 @@ export default function ProfilePage({
             {section === 'travel' && <div className="grid min-w-0 gap-ui-4">
               <div className="flex justify-end"><ProfileTravelManager key={sessionKey + ":" + username} request={request} username={username} passport={passport} /></div>
               <ProfileCurrentTrip trip={passport.data?.currentTrip} />
+              {inRouter&&<Link to="/travel" className="justify-self-end text-ui-label font-semibold text-primary hover:underline">{trUi('profile.travelViewJourney')}</Link>}
               <ProfileTravelRegions passport={passport} />
               <ProfileTravelPlaces showMap={false} posts={posts} busy={postsBusy} error={postsError} more={hasMorePosts} onRetry={onReloadPosts} onMore={onLoadMorePosts} onOpen={post => onOpenPost(post.id)} />
               <ProfileTravelCollection passport={passport} kind="trips" />

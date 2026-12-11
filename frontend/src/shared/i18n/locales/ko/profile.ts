@@ -147,5 +147,14 @@ export default {
   "profile.olderPostsLoadFailed": "이전 게시물을 불러오지 못했습니다.",
   "profile.reactionFailed": "반응을 업데이트하지 못했습니다.",
   "profile.friendActionFailed": "친구 관계를 업데이트하지 못했습니다.",
-  "profile.unfriendFailed": "친구를 삭제하지 못했습니다."
+  "profile.unfriendFailed": "친구를 삭제하지 못했습니다.",
+  "profile.travelOverview": "개요",
+  "profile.travelTrips": "여행",
+  "profile.travelMemories": "추억",
+  "profile.travelJournal": "일지",
+  "profile.travelViewJourney": "여정 보기",
+  "profile.travelPreviousPlaces": "이전 목적지",
+  "profile.travelNextPlaces": "다음 목적지",
+  "profile.travelMapSources": "지도 출처",
+  "profile.travelOngoingTrip": "진행 중",
 } as const

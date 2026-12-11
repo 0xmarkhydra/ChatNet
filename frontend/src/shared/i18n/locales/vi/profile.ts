@@ -147,5 +147,14 @@ export default {
   "profile.olderPostsLoadFailed": "Không tải được bài viết cũ.",
   "profile.reactionFailed": "Không cập nhật được lượt thích.",
   "profile.friendActionFailed": "Không cập nhật được kết bạn.",
-  "profile.unfriendFailed": "Không thể hủy kết bạn."
+  "profile.unfriendFailed": "Không thể hủy kết bạn.",
+  "profile.travelOverview": "Tổng quan",
+  "profile.travelTrips": "Chuyến đi",
+  "profile.travelMemories": "Kỷ niệm",
+  "profile.travelJournal": "Nhật ký",
+  "profile.travelViewJourney": "Xem hành trình",
+  "profile.travelPreviousPlaces": "Địa điểm trước",
+  "profile.travelNextPlaces": "Địa điểm tiếp theo",
+  "profile.travelMapSources": "Nguồn bản đồ",
+  "profile.travelOngoingTrip": "Đang diễn ra",
 } as const

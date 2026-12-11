@@ -147,5 +147,14 @@ export default {
   "profile.olderPostsLoadFailed": "无法加载更早的帖子。",
   "profile.reactionFailed": "无法更新表态。",
   "profile.friendActionFailed": "无法更新好友关系。",
-  "profile.unfriendFailed": "无法解除好友关系。"
+  "profile.unfriendFailed": "无法解除好友关系。",
+  "profile.travelOverview": "概览",
+  "profile.travelTrips": "旅行",
+  "profile.travelMemories": "回忆",
+  "profile.travelJournal": "日志",
+  "profile.travelViewJourney": "查看旅程",
+  "profile.travelPreviousPlaces": "上一个地点",
+  "profile.travelNextPlaces": "下一个地点",
+  "profile.travelMapSources": "地图来源",
+  "profile.travelOngoingTrip": "进行中",
 } as const

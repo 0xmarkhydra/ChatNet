@@ -1,6 +1,7 @@
-import { Award, Compass, Globe, MapPin, Mountain, Route } from 'lucide-react'
+import { Award, Compass, Globe, MapPin, Mountain, Route, CalendarDays } from 'lucide-react'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation, type UiCopyKey } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
+import TravelCover from './TravelCover'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 
 const badgeStyles = new Map<string, { label: UiCopyKey; Icon: typeof Award; surface: string; icon: string }>([
@@ -11,8 +12,8 @@ const badgeStyles = new Map<string, { label: UiCopyKey; Icon: typeof Award; surf
   ['five_shared_trips', { label: 'profile.badgeFiveTrips', Icon: Route, surface: 'bg-accent', icon: 'bg-primary text-primary-foreground' }],
 ])
 
-const tripGrid = 'grid grid-cols-1 @sm:grid-cols-2 @xl:grid-cols-3 gap-ui-4'
-const tripSurfaces = ['bg-accent text-primary', 'bg-success/10 text-success', 'bg-info/10 text-info']
+const tripGrid = 'grid grid-cols-1 @sm:grid-cols-2 gap-3'
+
 
 export default function ProfileTravelCollection({ kind, passport }: { kind: 'badges' | 'trips'; passport?: TravelPassportState }) {
   const t = useUiTranslation()
@@ -29,13 +30,22 @@ export default function ProfileTravelCollection({ kind, passport }: { kind: 'bad
     const date = new Date(day + 'T00:00:00Z')
     return Number.isNaN(date.getTime()) ? day : formatUiDate(date, locale, { dateStyle: 'medium', timeZone: 'UTC' })
   }
+  const compactRange=(start:string,end:string)=>{
+    const a=new Date(start+'T00:00:00Z'), b=new Date(end+'T00:00:00Z')
+    if(!Number.isFinite(a.getTime())||!Number.isFinite(b.getTime()))return formatDate(start)+' – '+formatDate(end)
+    if(a.getUTCFullYear()===b.getUTCFullYear()&&a.getUTCMonth()===b.getUTCMonth()){
+      const month=new Intl.DateTimeFormat(locale,{month:'short',year:'numeric',timeZone:'UTC'}).format(b)
+      return a.getUTCDate()+'–'+b.getUTCDate()+' '+month
+    }
+    return formatDate(start)+' – '+formatDate(end)
+  }
   const duration = (start: string, end: string) => {
     const days = (Date.parse(end + 'T00:00:00Z') - Date.parse(start + 'T00:00:00Z')) / 86400000 + 1
     return Number.isSafeInteger(days) && days > 0 ? formatUiNumber(days, locale, { style: 'unit', unit: 'day', unitDisplay: 'short' }) : null
   }
 
-  return <section className={badges ? 'grid min-w-0 gap-ui-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-ui-4 sm:p-ui-6' : '@container grid min-w-0 gap-ui-4'}>
-    <h2 className="m-0 text-ui-page font-bold leading-tight text-foreground">{t(badges ? 'profile.travelBadges' : 'profile.featuredTrips')}</h2>
+  return <section className={badges ? 'grid min-w-0 gap-ui-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-ui-4 sm:p-ui-6' : '@container grid min-w-0 gap-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-4'}>
+    <div className="flex items-center justify-between gap-2"><h2 className="m-0 text-ui-section font-bold leading-tight text-foreground">{t(badges ? 'profile.travelBadges' : 'profile.featuredTrips')}</h2>{!badges&&trips&&<span className="text-ui-caption text-muted-foreground">{formatUiNumber(trips.length,locale)}</span>}</div>
     {passport?.busy && !data ? <div role="status" aria-busy="true" aria-label={t('common.loading')} className={badges ? 'grid grid-cols-2 gap-ui-3' : tripGrid}>
       {Array.from({ length: badges ? 4 : 3 }, (_, index) => <div key={index} aria-hidden="true" className={badges ? "h-32 rounded-ui-lg bg-accent motion-safe:animate-pulse" : "overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card"}>{!badges && <><div className="aspect-[8/5] bg-accent motion-safe:animate-pulse" /><div className="grid gap-ui-2 p-ui-4"><div className="h-4 w-3/4 rounded bg-muted motion-safe:animate-pulse" /><div className="h-3 w-1/2 rounded bg-muted motion-safe:animate-pulse" /><div className="h-3 w-2/3 rounded bg-muted motion-safe:animate-pulse" /></div></>}</div>)}
     </div> : passport?.error && !data ? <div role="status" className="grid justify-items-start gap-ui-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-ui-4">
@@ -46,17 +56,18 @@ export default function ProfileTravelCollection({ kind, passport }: { kind: 'bad
         <span className="wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{t(label)}</span>
       </li>)}
     </ul> : !badges && trips?.length ? <ul className={`${tripGrid} m-0 list-none p-0`}>
-      {trips.map((trip, index) => {
-        const days = duration(trip.startDate, trip.endDate)
-        return <li key={trip.id} className="min-w-0 overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card">
-          <div className={`relative grid aspect-[8/5] place-items-center overflow-hidden ${tripSurfaces[index % tripSurfaces.length]}`}>
-            <Mountain aria-hidden="true" className="size-16 opacity-70" strokeWidth={1.25} />
-            {days && <span className="absolute start-ui-3 top-ui-3 rounded-full bg-card px-ui-3 py-ui-1 text-ui-caption font-semibold text-foreground">{days}</span>}
+      {trips.map(trip => {
+        const days=duration(trip.startDate,trip.endDate)
+        return <li key={trip.id} className="group min-w-0 overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card transition-colors hover:border-primary/30">
+          <div className="relative aspect-[16/8.5] overflow-hidden bg-muted">
+            <TravelCover destination={trip.destination} className="block size-full transition-transform duration-300 group-hover:scale-[1.025] motion-reduce:transform-none"/>
+            {days&&<span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold leading-tight text-slate-800">{days}</span>}
+            {trip.current&&<span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-500"/>{t('profile.travelOngoingTrip')}</span>}
           </div>
-          <div className="grid min-w-0 gap-ui-2 p-ui-4">
-            <h3 className="m-0 wrap-anywhere text-ui-body font-bold leading-tight text-foreground">{trip.title}</h3>
-            <p className="m-0 flex min-w-0 items-start gap-ui-1 text-ui-label text-muted-foreground"><MapPin aria-hidden="true" className="mt-0.5 size-icon-sm shrink-0" /><span className="wrap-anywhere">{trip.destination}</span></p>
-            <p className="m-0 wrap-anywhere text-ui-caption text-muted-foreground"><time dateTime={trip.startDate}>{formatDate(trip.startDate)}</time> – <time dateTime={trip.endDate}>{formatDate(trip.endDate)}</time></p>
+          <div className="grid min-w-0 content-start gap-1.5 px-3 py-3">
+            <h3 className="m-0 wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{trip.title}</h3>
+            <p className="m-0 truncate text-ui-caption text-muted-foreground" title={trip.destination}>{trip.destination}</p>
+            <p className="m-0 flex min-w-0 items-center gap-1.5 text-ui-caption text-muted-foreground"><CalendarDays size={13} className="shrink-0"/><span className="wrap-anywhere">{compactRange(trip.startDate,trip.endDate)}</span></p>
           </div>
         </li>
       })}

@@ -23,7 +23,7 @@ describe('profile travel footprint', () => {
     const posts = [7, 8].map(id => ({ id, visibility: 'public', content: '📍 Hội An [map:15.88,108.33]\nA visit' } as Post))
     const html = renderToStaticMarkup(<ProfileTravelPlaces {...props} posts={posts} />)
     expect(html.match(/<title>Hội An<\/title>/g)).toHaveLength(1)
-    expect(html.match(/<li>/g)).toHaveLength(2)
+    expect(html.match(/<li(?: | >|>)/g)).toHaveLength(2)
   })
 
   it('reserves the map space during loading and does not show an empty message', () => {

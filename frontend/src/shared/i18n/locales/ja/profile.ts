@@ -147,5 +147,14 @@ export default {
   "profile.olderPostsLoadFailed": "過去の投稿を読み込めませんでした。",
   "profile.reactionFailed": "リアクションを更新できませんでした。",
   "profile.friendActionFailed": "友達関係を更新できませんでした。",
-  "profile.unfriendFailed": "友達を解除できませんでした。"
+  "profile.unfriendFailed": "友達を解除できませんでした。",
+  "profile.travelOverview": "概要",
+  "profile.travelTrips": "旅行",
+  "profile.travelMemories": "思い出",
+  "profile.travelJournal": "日記",
+  "profile.travelViewJourney": "旅の記録を見る",
+  "profile.travelPreviousPlaces": "前の目的地",
+  "profile.travelNextPlaces": "次の目的地",
+  "profile.travelMapSources": "地図の出典",
+  "profile.travelOngoingTrip": "進行中",
 } as const

@@ -1,5 +1,6 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { useId, useLayoutEffect, useRef } from 'react'
-import { Bell, Bookmark, BookUser, Compass, MessageCircle, Newspaper, Scan, Search, Settings, ShoppingBag } from 'lucide-react'
+import { Bell, Bookmark, BookUser, Compass, MessageCircle, MapPinned, Newspaper, Scan, Search, Settings, ShoppingBag } from 'lucide-react'
 import { formatUnreadMessageDescription, UI_MESSAGES, type UIMessageKey } from '../../features/i18n/lib/i18n'
 import type { Tab } from '../../shared/types/navigation'
 import UserAvatar from '../../shared/ui/UserAvatar'
@@ -29,6 +30,7 @@ export default function AppSidebar({
   t = key => UI_MESSAGES[key], tab, section, username, displayName, unreadTotal, notificationCount, feedSaved, settingsActive,
   onNavigate, onSaved, onSettings, onScreenshot, screenshotBusy, searchActive = false, onSearch,
 }: Props) {
+  const trUi = useUiTranslation()
   const activeKey = `${tab}:${section ?? ''}:${feedSaved}:${settingsActive}:${searchActive}`
   const unreadDescriptionId = useId()
   const navRef = useRef<HTMLElement>(null)
@@ -99,6 +101,7 @@ export default function AppSidebar({
     { label: t('nav.feed'), key: 'nav.feed', Icon: Newspaper, active: tab === 'feed' && !feedSaved, action: () => onNavigate('feed') },
     { label: t('nav.chat'), key: 'nav.chat', Icon: MessageCircle, active: tab === 'chat' && section === null, action: () => onNavigate('chat'), count: unreadTotal },
     { label: t('nav.desktopDiscover'), key: 'nav.desktopDiscover', Icon: Compass, active: tab === 'discover' && !searchActive, action: () => onNavigate('discover') },
+    { label: trUi('profile.travelJourney'), key: 'profile.travelJourney', Icon: MapPinned, active: tab === 'travel', action: () => onNavigate('travel') },
     { label: t('nav.desktopContacts'), key: 'nav.desktopContacts', Icon: BookUser, active: tab === 'contacts', action: () => onNavigate('contacts') },
     { label: t('nav.market'), key: 'nav.market', Icon: ShoppingBag, active: tab === 'market', action: () => onNavigate('market') },
   ]

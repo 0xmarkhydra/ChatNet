@@ -43,6 +43,7 @@ it("renders header and sidebar around the outlet without extra DOM wrappers", ()
           market: null,
           notifications: null,
           profile: null,
+          travel: <div>travel page</div>,
           afterFeed: null,
           feed: <p data-testid="page">Stable page content</p>,
           chat: null,
