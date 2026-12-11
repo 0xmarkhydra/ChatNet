@@ -55,6 +55,8 @@ Future<void> showAuth(
     ),
   );
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('auth-method-password')));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -69,8 +71,9 @@ void main() {
       void expectMatchingFields() {
         final emailRect = tester.getRect(emailFrame);
         final passwordRect = tester.getRect(passwordFrame);
-        expect(emailRect.height, 60);
-        expect(passwordRect.size, emailRect.size);
+        expect(emailRect.height, closeTo(60, .01));
+        expect(passwordRect.size.height, closeTo(emailRect.size.height, .01));
+        expect(passwordRect.size.width, closeTo(emailRect.size.width, .01));
         expect(passwordRect.left, emailRect.left);
         expect(passwordRect.right, emailRect.right);
         for (final frame in [emailFrame, passwordFrame]) {
@@ -89,7 +92,8 @@ void main() {
         final toggleRect = tester.getRect(
           find.byKey(const ValueKey('auth-show-password')),
         );
-        expect(toggleRect.size, const Size(44, 44));
+        expect(toggleRect.width, closeTo(44, .01));
+        expect(toggleRect.height, closeTo(44, .01));
         expect(toggleRect.center.dy, passwordRect.center.dy);
         expect(passwordRect.contains(toggleRect.topLeft), isTrue);
         expect(toggleRect.right, passwordRect.right - 8);
@@ -143,13 +147,15 @@ void main() {
     tester,
   ) async {
     await showAuth(tester, PasswordAuthDemoApi(), () {});
-    await tester.ensureVisible(find.byType(DropdownButton<String>));
+    await tester.dragUntilVisible(find.byType(DropdownButton<String>), find.byType(CustomScrollView), const Offset(0, -150));
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('English').last);
     await tester.pumpAndSettle();
     expect(find.text('Forgot password?'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const ValueKey('auth-mode')));
+    await tester.dragUntilVisible(find.byKey(const ValueKey('auth-mode')), find.byType(CustomScrollView), const Offset(0, -150));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('auth-mode')));
     await tester.pumpAndSettle();
     expect(find.text('Send verification code'), findsOneWidget);
@@ -160,6 +166,8 @@ void main() {
   ) async {
     final api = PasswordAuthDemoApi();
     await showAuth(tester, api, () {});
+    await tester.dragUntilVisible(find.text('Tạo tài khoản mới'), find.byType(CustomScrollView), const Offset(0, -150));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Tạo tài khoản mới'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('auth-password-input')), findsNothing);

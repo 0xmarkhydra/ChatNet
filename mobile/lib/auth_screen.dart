@@ -33,6 +33,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final passwordFocus = FocusNode();
   final otpFocus = FocusNode();
   bool registering = false;
+  bool chooser = true;
   bool passwordLogin = true;
   bool showPassword = false;
   String? verificationToken;
@@ -422,7 +423,178 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     error = '';
   });
 
+  String t2(String vi, String en) => locale == 'vi' ? vi : en;
+
+  void _unavailable() => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(tr('googleUnavailable'))));
+
+  Widget _methodRow(
+    Key key,
+    IconData icon,
+    Color color,
+    String title,
+    String subtitle,
+    VoidCallback onTap, {
+    bool primary = false,
+  }) => Material(
+    color: primary ? blue : Colors.white,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      key: key,
+      borderRadius: BorderRadius.circular(18),
+      onTap: busy ? null : onTap,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: primary ? blue : line),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: primary ? Colors.white : color.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(icon, color: primary ? const Color(0xffea4335) : color),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: primary ? Colors.white : const Color(0xff0f172a),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: primary ? const Color(0xffdbeafe) : muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: primary ? Colors.white : muted,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _chooser() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 10,
+    children: [
+      Text(
+        t2('Chào mừng đến Sovo', 'Welcome to Sovo'),
+        style: const TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w800,
+          color: Color(0xff0f172a),
+        ),
+      ),
+      Text(
+        t2(
+          'Chọn cách đăng nhập nhanh nhất cho bạn.',
+          'Pick the fastest way to sign in.',
+        ),
+        style: const TextStyle(fontSize: 14, color: muted),
+      ),
+      const SizedBox(height: 4),
+      _methodRow(
+        const ValueKey('auth-method-gmail'),
+        Icons.mail_outline,
+        blue,
+        t2('Tiếp tục với Gmail', 'Continue with Gmail'),
+        t2('Dùng tài khoản Google của bạn', 'Use your Google account'),
+        _unavailable,
+        primary: true,
+      ),
+      _methodRow(
+        const ValueKey('auth-method-password'),
+        Icons.lock_outline,
+        const Color(0xff8b5cf6),
+        t2('Đăng nhập bằng mật khẩu', 'Sign in with password'),
+        t2('Dùng email hoặc tên người dùng', 'Use email or username'),
+        () => setState(() {
+          chooser = false;
+          passwordLogin = true;
+          error = '';
+        }),
+      ),
+      _methodRow(
+        const ValueKey('auth-method-otp'),
+        Icons.mark_email_read_outlined,
+        blue,
+        t2('Nhận mã OTP qua Gmail', 'Get an OTP by email'),
+        t2('Mã 6 số gửi tới hộp thư', '6-digit code sent to your inbox'),
+        () => setState(() {
+          chooser = false;
+          passwordLogin = false;
+          error = '';
+        }),
+      ),
+      _methodRow(
+        const ValueKey('auth-method-phone'),
+        Icons.smartphone_outlined,
+        const Color(0xff059669),
+        t2('Đăng nhập bằng số điện thoại', 'Sign in with phone'),
+        t2('Xác thực qua tin nhắn SMS', 'Verify by SMS'),
+        _unavailable,
+      ),
+      Center(
+        child: TextButton(
+          key: const ValueKey('auth-mode'),
+          onPressed: busy
+              ? null
+              : () => setState(() {
+                  registering = true;
+                  passwordLogin = true;
+                  error = '';
+                }),
+          child: Text.rich(
+            TextSpan(
+              text: t2('Chưa có tài khoản? ', 'No account yet? '),
+              style: const TextStyle(color: muted, fontSize: 14),
+              children: [
+                TextSpan(
+                  text: t2('Tạo tài khoản', 'Create account'),
+                  style: const TextStyle(
+                    color: blue,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      Text(
+        t2(
+          'Bằng việc tiếp tục, bạn đồng ý với Điều khoản và Chính sách quyền riêng tư.',
+          'By continuing you agree to the Terms and Privacy Policy.',
+        ),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 11, color: muted),
+      ),
+    ],
+  );
+
   Widget form() {
+    if (chooser && !registering) return _chooser();
     final password = passwordLogin && !registering;
     final tablet = MediaQuery.sizeOf(context).width >= 768;
     return AutofillGroup(
@@ -430,6 +602,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
+          if (!registering)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('auth-back-methods'),
+                onPressed: busy ? null : () => setState(() => chooser = true),
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: Text(t2('Chọn cách khác', 'Other methods')),
+                style: TextButton.styleFrom(
+                  foregroundColor: muted,
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 32),
+                ),
+              ),
+            ),
           if (tablet)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -633,6 +820,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ? null
                 : () => setState(() {
                     registering = !registering;
+                    chooser = true;
                     passwordLogin = true;
                     showPassword = false;
                     error = '';
