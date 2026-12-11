@@ -1132,7 +1132,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                           if (_showsHeader &&
                               !(compact &&
                                   (tab == SocoTab.chat ||
-                                      tab == SocoTab.profile)))
+                                      tab == SocoTab.profile ||
+                                      (tab == SocoTab.contacts &&
+                                          !_mobileSearchOpen))))
                             AnimatedContainer(
                               key: const ValueKey('mobile-header-slot'),
                               duration: chromeDuration,
