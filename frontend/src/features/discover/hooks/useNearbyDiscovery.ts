@@ -1,4 +1,5 @@
 import { getCurrentPositionSmart, geolocationErrorMessage } from "../lib/geolocation";
+import { stopNearbyPresence } from "../api/explore";
 import type { FriendSearchResult } from "../../contacts";
 import { type Session } from "../../../shared/types/session";
 import { useRef, type SetStateAction } from "react";
@@ -129,9 +130,7 @@ export function useNearbyDiscovery({
       request === nearbyRequestRef.current && sessionRef.current?.sessionId === sessionId;
     setNearbyBusy(true);
     try {
-      const response = await apiFetch("/api/users/nearby", {
-        method: "DELETE",
-      });
+      const response = await stopNearbyPresence(apiFetch);
       if (!isCurrentRequest()) return;
       if (!response.ok)
         throw new Error("Chưa tắt được Quanh đây. Thử lại sau.");

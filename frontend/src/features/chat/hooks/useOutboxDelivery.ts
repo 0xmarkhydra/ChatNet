@@ -144,6 +144,7 @@ export function useOutboxDelivery({
     if (!navigator.onLine || retryOutboxBusyRef.current || !sessionRef.current)
       return;
     const retryIdentity = sessionRef.current;
+    const retryLocks = sendingClientIDs.current;
     retryOutboxBusyRef.current = true;
     try {
       while (navigator.onLine && sessionRef.current === retryIdentity &&
@@ -159,7 +160,8 @@ export function useOutboxDelivery({
         if (remaining && remaining.status !== "failed") break;
       }
     } finally {
-      if (sessionRef.current === retryIdentity) retryOutboxBusyRef.current = false;
+      // Token refresh can replace the session object without replacing the visit's locks.
+      if (sendingClientIDs.current === retryLocks) retryOutboxBusyRef.current = false;
     }
   }
 

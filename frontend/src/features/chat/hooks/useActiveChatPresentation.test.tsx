@@ -1,10 +1,44 @@
 // @vitest-environment jsdom
-import { act } from "react";
+import { act, Profiler } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { useActiveChatPresentation } from "./useActiveChatPresentation";
 import type { Conversation, Message, MessageReaction } from "../types";
 import type { GroupActivity } from "../types/groupActivities";
+
+it("does not rebuild pinned projections during unrelated render updates", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.createElement("div"));
+  const conversation = { id: 5, type: "group" } as Conversation;
+  const messages = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, conversationId: 5 } as Message));
+  const pinnedMessages = messages.map((message, i) => ({ message, pinnedAt: new Date(Date.UTC(2026, 11, 1, 0, i)).toISOString() }));
+  const options: Parameters<typeof useActiveChatPresentation>[0] = {
+    activeConversation: conversation, activeConversationId: 5, selectedChannelId: 0, userId: 1,
+    pinnedMessages, activities: [], events: [], groupActivityViewedId: null, messages, reactionPreviews: {},
+  };
+  let result!: ReturnType<typeof useActiveChatPresentation>;
+  const commits = vi.fn();
+  function Probe({ tick, channel }: { tick: number; channel: number }) {
+    result = useActiveChatPresentation({ ...options, selectedChannelId: channel });
+    return <span>{tick}</span>;
+  }
+  const render = (tick: number, channel = 0) => act(() => root.render(
+    <Profiler id="active-chat" onRender={commits}><Probe tick={tick} channel={channel} /></Profiler>
+  ));
+  try {
+    render(0);
+    const first = result.pinnedItems;
+    expect(first).toHaveLength(200);
+    expect(first[0]).toMatchObject({ message: { id: 200 } });
+    for (let i = 1; i <= 20; i++) {
+      render(i);
+      expect(result.pinnedItems).toBe(first);
+    }
+    expect(commits).toHaveBeenCalledTimes(21);
+    render(21, 9);
+    expect(result.pinnedItems).toEqual([]);
+  } finally { act(() => root.unmount()); vi.unstubAllGlobals(); }
+});
 
 it("isolates channel messages and pins, suppresses deleted reactions and derives direct peer", () => {
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);

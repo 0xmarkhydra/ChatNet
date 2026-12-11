@@ -110,10 +110,11 @@ export function useProfilePosts({
     return () => {
       ++sequence.current;
       pagingBusy.current = false;
+      setProfilePostsBusy(false);
     };
   }, [
     timelineVisible, sessionId, profileUsername,
-    loadProfilePostsRef, headingRef, profileLoadSequenceRef, profilePagingBusyRef,
+    loadProfilePostsRef, headingRef, profileLoadSequenceRef, profilePagingBusyRef, setProfilePostsBusy,
   ]);
 
   return {
