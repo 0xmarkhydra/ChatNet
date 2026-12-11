@@ -17,14 +17,16 @@ describe('post audience picker lifecycle', () => {
     try {
       await render(false)
       const trigger = host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement
-      await act(async () => trigger.click())
+      await act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
       expect(host.querySelector('[role="menu"]')).not.toBeNull()
       await render(true)
       expect(host.querySelector('[role="menu"]')).toBeNull()
       expect((host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).disabled).toBe(true)
+      await act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
+      expect(host.querySelector('[role="menu"]')).toBeNull()
       await render(false)
       expect(host.querySelector('[role="menu"]')).toBeNull()
-      await act(async () => trigger.click())
+      await act(async () => trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })))
       expect(host.querySelector('[role="menu"]')).not.toBeNull()
     } finally {
       await act(async () => root.unmount())

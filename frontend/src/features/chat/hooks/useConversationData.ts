@@ -2,6 +2,7 @@ import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } 
 import { sourceCopyBundle } from '../../../shared/i18n/locale'
 import type { AppDataContext } from '../../../shared/types/api'
 import { listConversations, listGroupConversations, listMembershipIds, updateConversationReadState } from '../api/conversations'
+import { hasConversationMembership } from "../lib/conversationMembershipLifecycle"
 import { loadVerifiedMembershipSnapshot } from '../lib/membershipSnapshot'
 import { appendConversationPage, loadVerifiedConversationPage } from '../lib/conversationPages'
 import { mergeOlderGroups, scanOlderGroupPages } from '../lib/olderGroupPages'
@@ -68,8 +69,7 @@ export function useConversationData({
           setConversations(current => {
             if (!isCurrent()) return current
             return mergeOlderGroups(current, groups, item =>
-              !revokedConversationIds.current.has(item.id) &&
-              (!membershipSnapshot.current || membershipSnapshot.current.has(item.id)))
+              hasConversationMembership(item.id, revokedConversationIds.current, membershipSnapshot.current))
           })
         },
       })
@@ -130,13 +130,13 @@ export function useConversationData({
       setStatus('Đang kết nối lại...')
       return
     }
-    const data = page.filter(item => !revokedConversationIds.current.has(item.id) &&
-      (!membershipSnapshot.current || membershipSnapshot.current.has(item.id)))
     setConversationListError('')
     setConversations(current => {
       if (!isCurrent()) return current
+      const allowed = (item: Conversation) => hasConversationMembership(item.id, revokedConversationIds.current, membershipSnapshot.current)
+      const data = page.filter(allowed)
       const freshIds = new Set(data.map(item => item.id))
-      return [...data, ...current.filter(item => !freshIds.has(item.id))]
+      return [...data, ...current.filter(item => allowed(item) && !freshIds.has(item.id))]
     })
     conversationOffset.current = Math.max(conversationOffset.current, page.length)
     if (conversationOffset.current === page.length) setHasMoreConversations(page.length === CHAT_LIST_PAGE_SIZE)
@@ -199,8 +199,7 @@ export function useConversationData({
       setConversations(current => {
         if (!isCurrent()) return current
         return appendConversationPage(current, data, item =>
-          !revokedConversationIds.current.has(item.id) &&
-          (!membershipSnapshot.current || membershipSnapshot.current.has(item.id)))
+          hasConversationMembership(item.id, revokedConversationIds.current, membershipSnapshot.current))
       })
     } finally {
       // An earlier session's request must never release a newer page request.

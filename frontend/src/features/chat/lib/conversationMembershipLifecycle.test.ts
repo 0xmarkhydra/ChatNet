@@ -4,6 +4,7 @@ import type { SetStateAction } from "react";
 import type { Conversation, Message, MessageDraft, GroupMember } from "../types";
 import {
   revokeConversationMembership,
+  createConversationRevoker,
   restoreConversationFromNotification,
   resetConversationMembershipOnLogout,
   type ConversationRevocationDeps,
@@ -103,6 +104,17 @@ describe("conversation membership lifecycle", () => {
     expect(f.reply.current).toBeNull();
     expect(f.action.current).toBeNull();
     expect(f.notice).toHaveBeenCalledOnce();
+  });
+
+  it("binds the revocation to the current inbox and room owners", () => {
+    const f = fixture(2);
+    const revoke = createConversationRevoker({ inbox: f.deps, panel: f.deps, room: f.deps, drafts: f.deps, translation: f.deps, responseCache: f.deps.responseCache, setNotice: f.notice });
+    revoke(2);
+    expect(f.conversations.current.map(c => c.id)).toEqual([3]);
+    expect(Object.keys(f.drafts.current)).toEqual(["3"]);
+    expect(f.activeId.current).toBeNull();
+    expect(f.groupOpen.current).toBe(false);
+    expect(f.refs.membershipEventSequence.current).toBe(11);
   });
 
   it("notification admission restores membership without duplicate conversations", () => {

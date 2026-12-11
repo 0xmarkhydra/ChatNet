@@ -14,7 +14,6 @@ type ProfilePosts = Pick<UseProfilePostsDeps, "profilePosts" | "setProfilePosts"
   profileHeadingRef: UseProfilePostsDeps["headingRef"];
   profileLoadSequence: UseProfilePostsDeps["profileLoadSequenceRef"];
   profilePagingBusy: UseProfilePostsDeps["profilePagingBusyRef"];
-  profileTimelineOpen: boolean;
   setProfileComposerOpen: UsePostComposerDeps["setProfileComposerOpen"];
 };
 
@@ -23,21 +22,21 @@ type Options = Pick<UsePostComposerDeps, "actionLocks" | "friends" | "mediaUploa
   ui: Pick<ReturnType<typeof useFeedUiState>, "setCommunityPosts" | "feedCheckInLocation" | "feedCheckInOpen" | "pendingPost" | "setFeedCheckInLocation" | "setFeedCheckInOpen" | "setFeedComposerOpen" | "setPendingPost" | "setLikePreviews" | "setPendingComments" | "setActivePostId">;
   profile: ProfilePosts;
   tab: Tab;
-  desktopProfileOverview: boolean;
+  profileTimelineVisible: boolean;
   sessionId: string;
   visiblePosts: Post[];
   visibleProfilePosts: Post[];
 };
 
 /** Feed writes share cache owners, mutation locks, profile paging and detail navigation. */
-export function useFeedMutationRuntime({ data, ui, profile, tab, desktopProfileOverview, sessionId, visiblePosts, visibleProfilePosts, ...context }: Options) {
+export function useFeedMutationRuntime({ data, ui, profile, tab, profileTimelineVisible, sessionId, visiblePosts, visibleProfilePosts, ...context }: Options) {
   const { feedRevision, followingFeed, postSearch, removeFeedPost: removeFeedDataPost, syncFeedPost: syncFeedDataPost, setPosts, setSavedPosts, patchRoutedPost, refreshPosts, savedPosts, routedPost } = data;
   const { profilePosts, setProfilePosts, setProfileHasMore, setProfilePostsBusy, setProfilePostsError } = profile;
   const { removeFeedPost, syncFeedPost } = usePostSync({
     setCommunityPosts: ui.setCommunityPosts, feedRevisionRef: feedRevision, followingFeed, postSearch, removeFeedDataPost, setProfilePosts, syncFeedDataPost,
   });
   const { loadProfilePosts } = useProfilePosts({
-    timelineVisible: tab === "profile" && (profile.profileTimelineOpen || desktopProfileOverview),
+    timelineVisible: profileTimelineVisible,
     headingRef: profile.profileHeadingRef, feedRevisionRef: feedRevision,
     profileLoadSequenceRef: profile.profileLoadSequence, profilePagingBusyRef: profile.profilePagingBusy,
     profilePosts, setProfileHasMore, setProfilePosts, setProfilePostsBusy, setProfilePostsError,
