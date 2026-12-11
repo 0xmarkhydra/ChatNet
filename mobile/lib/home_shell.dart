@@ -599,16 +599,19 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     children: [
                       const SocoLogo(size: 32),
                       const SizedBox(width: 10),
-                      const Text(
-                        'Tin nhắn',
-                        style: TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          color: navy,
-                          letterSpacing: -.4,
+                      const Expanded(
+                        child: Text(
+                          'Tin nhắn',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: navy,
+                            letterSpacing: -.4,
+                          ),
                         ),
                       ),
-                      const Spacer(),
                       circleButton(
                         key: const ValueKey('header-explore'),
                         tooltip: tr(context, 'nav.discover'),

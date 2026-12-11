@@ -1194,80 +1194,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ],
                       ),
                     ),
-                  if (section == 'settings') _label('TÀI KHOẢN & TRẢI NGHIỆM'),
-                  if (section == 'settings')
-                    _card(
-                      Column(
-                        children: [
-                          if (_matchesSetting('Chỉnh sửa trang cá nhân'))
-                            ListTile(
-                              key: const ValueKey('profile-settings-edit'),
-                              leading: _settingIcon(Icons.edit_outlined, const Color(0xFF2563EB)),
-                              title: const Text('Chỉnh sửa trang cá nhân'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: _openEditor,
-                            ),
-                          if (widget.query.trim().isEmpty) const Divider(),
-                          if (_matchesSetting('Mã QR trang cá nhân'))
-                            ListTile(
-                              key: const ValueKey('profile-settings-qr'),
-                              leading: _settingIcon(Icons.qr_code_2, const Color(0xFF7C3AED)),
-                              title: const Text('Mã QR trang cá nhân'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: _showQr,
-                            ),
-                          if (widget.query.trim().isEmpty) const Divider(),
-                          if (_matchesSetting('Quyền hiển thị'))
-                            ListTile(
-                              key: const ValueKey('profile-settings-privacy'),
-                              leading: _settingIcon(Icons.shield_outlined, const Color(0xFF059669)),
-                              title: const Text('Quyền hiển thị'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _changeSection('privacy'),
-                            ),
-                          if (widget.query.trim().isEmpty) const Divider(),
-                          if (_matchesSetting('Bảo mật & phiên đăng nhập'))
-                            ListTile(
-                              key: const ValueKey('profile-settings-security'),
-                              leading: _settingIcon(Icons.lock_outline, const Color(0xFFD97706)),
-                              title: const Text('Bảo mật & phiên đăng nhập'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                  builder: (_) => SecuritySessionsScreen(
-                                    api: widget.api,
-                                    onOpenBlocked: () {
-                                      _changeSection('blocked');
-                                      unawaited(_loadBlocked());
-                                    },
-                                  ),
-                                ),
-                              ),
-                            ),
-                          if (widget.query.trim().isEmpty) const Divider(),
-                          if (_matchesSetting('Người dùng đã chặn'))
-                            ListTile(
-                              key: const ValueKey('profile-settings-blocked'),
-                              leading: _settingIcon(Icons.person_off_outlined, const Color(0xFFDC2626)),
-                              title: const Text('Người dùng đã chặn'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () {
-                                _changeSection('blocked');
-                                unawaited(_loadBlocked());
-                              },
-                            ),
-                          if (widget.query.trim().isEmpty) const Divider(),
-                          if (_matchesSetting('Bài viết đã lưu'))
-                            ListTile(
-                              key: const ValueKey('profile-settings-saved'),
-                              leading: _settingIcon(Icons.bookmark_outline, const Color(0xFF0891B2)),
-                              title: const Text('Bài viết đã lưu'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => _changeSection('saved'),
-                            ),
-                        ],
-                      ),
-                    ),
+                  if (section == 'settings') ..._settingsGroups(),
                   if (section == 'blocked')
                     _card(
                       Column(
@@ -1414,117 +1341,36 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ],
                       ),
                     ),
-                  if (section == 'settings')
-                    _card(
-                      Column(
-                        children: [
-                          if (_matchesSetting(
-                            tr(context, 'profile.autoTranslate'),
-                          ))
-                            SwitchListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(tr(context, 'profile.autoTranslate')),
-                              subtitle: Text(
-                                tr(context, 'profile.autoTranslateHint'),
-                              ),
-                              value: preferences['autoTranslate'] == true,
-                              onChanged: preferencesBusy
-                                  ? null
-                                  : (value) =>
-                                        _savePreferences(autoTranslate: value),
-                            ),
-                          if (widget.query.trim().isEmpty) const Divider(),
-                          if (_matchesSetting(
-                            tr(context, 'profile.translationLanguage'),
-                          ))
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.translate_rounded),
-                              title: Text(
-                                tr(context, 'profile.translationLanguage'),
-                              ),
-                              subtitle: Text(
-                                languageName(
-                                  preferences['targetLanguage']?.toString(),
-                                ),
-                              ),
-                              trailing: const Icon(Icons.chevron_right_rounded),
-                              onTap: () async {
-                                final target = await showLanguagePicker(
-                                  context,
-                                  selected:
-                                      preferences['targetLanguage']
-                                          ?.toString() ??
-                                      'vi',
-                                  title: tr(
-                                    context,
-                                    'profile.translationLanguage',
-                                  ),
-                                );
-                                if (target != null) {
-                                  _savePreferences(target: target);
-                                }
-                              },
-                            ),
-                          if (widget.query.trim().isEmpty) const Divider(),
-                          if (_matchesSetting(
-                            tr(context, 'profile.appLanguage'),
-                          ))
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(Icons.language_rounded),
-                              title: Text(tr(context, 'profile.appLanguage')),
-                              subtitle: Text(
-                                languageName(
-                                  preferences['appLocale']?.toString(),
-                                ),
-                              ),
-                              trailing: const Icon(Icons.chevron_right_rounded),
-                              onTap: () async {
-                                final locale = await showLanguagePicker(
-                                  context,
-                                  selected:
-                                      preferences['appLocale']?.toString() ??
-                                      'auto',
-                                  title: tr(context, 'locale.title'),
-                                  allowAuto: true,
-                                );
-                                if (locale != null) {
-                                  _savePreferences(appLocale: locale);
-                                }
-                              },
-                            ),
-                          if (widget.query.trim().isEmpty) const Divider(),
-                          if (_matchesSetting(
-                            tr(context, 'profile.notifications'),
-                          ))
-                            ListTile(
-                              key: const ValueKey('profile-notifications'),
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(
-                                Icons.notifications_none_rounded,
-                              ),
-                              title: Text(tr(context, 'profile.notifications')),
-                              subtitle: const Text(
-                                'Xem lời mời, tin nhắn và bài viết nhắc đến bạn',
-                              ),
-                              trailing: const Icon(Icons.chevron_right_rounded),
-                              onTap: widget.onNotifications,
-                            ),
-                        ],
-                      ),
-                    ),
                   if (section == 'settings' &&
                       _matchesSetting(tr(context, 'profile.logout')))
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+                      padding: const EdgeInsets.fromLTRB(14, 4, 14, 0),
                       child: OutlinedButton.icon(
+                        key: const ValueKey('profile-logout'),
                         onPressed: saving ? null : widget.onLogout,
-                        icon: const Icon(Icons.logout_rounded),
-                        label: Text(tr(context, 'profile.logout')),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: const Color(0xFFBE123C),
+                        icon: const Icon(Icons.logout_rounded, size: 18),
+                        label: Text(
+                          tr(context, 'profile.logout'),
+                          style: const TextStyle(fontWeight: FontWeight.w800),
                         ),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFFE11D48),
+                          backgroundColor: Colors.white,
+                          minimumSize: const Size.fromHeight(52),
+                          side: const BorderSide(color: Color(0xFFFECDD3)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (section == 'settings')
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(14, 14, 14, 24),
+                      child: Text(
+                        'Sovo v2.4 · Understand. Connect. Together.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 11, color: socoMuted),
                       ),
                     ),
                 ],
@@ -1538,6 +1384,376 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
   bool _matchesSetting(String label) =>
       label.toLowerCase().contains(widget.query.trim().toLowerCase());
+
+  Widget _settingRow({
+    Key? key,
+    required IconData icon,
+    required Color color,
+    required String title,
+    String? subtitle,
+    Widget? trailing,
+    VoidCallback? onTap,
+  }) => InkWell(
+    key: key,
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+      child: Row(
+        children: [
+          _settingIcon(icon, color),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: socoNavy,
+                  ),
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle,
+                    style: const TextStyle(fontSize: 12, color: socoMuted),
+                  ),
+              ],
+            ),
+          ),
+          trailing ?? const Icon(Icons.chevron_right_rounded, color: socoMuted),
+        ],
+      ),
+    ),
+  );
+
+  Widget _valueTrailing(String value) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(
+        value,
+        style: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: socoBlue,
+        ),
+      ),
+      const Icon(Icons.chevron_right_rounded, color: socoMuted),
+    ],
+  );
+
+  Widget _group(String title, List<Widget> rows) {
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _label(title),
+        Container(
+          margin: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: const Color(0xFFEDF1F7)),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(
+              children: [
+                for (var i = 0; i < rows.length; i++) ...[
+                  if (i > 0)
+                    const Divider(
+                      height: 1,
+                      indent: 62,
+                      color: Color(0xFFEDF1F7),
+                    ),
+                  rows[i],
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _settingsGroups() {
+    if (privacy == null && !privacyLoading && privacyError.isEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && privacy == null && !privacyLoading) _loadPrivacy();
+      });
+    }
+    bool match(String label) => _matchesSetting(label);
+    final user = widget.api.user;
+    final name = user['displayName']?.toString() ?? '';
+    final handle = user['username']?.toString() ?? '';
+    final email = user['email']?.toString() ?? '';
+    void soon() => _show('Tính năng đang phát triển.');
+    final online = privacy?['showOnlineStatus'] == true;
+    final account = <Widget>[
+      if (match('Định danh KYC'))
+        _settingRow(
+          key: const ValueKey('profile-settings-kyc'),
+          icon: Icons.verified_user_outlined,
+          color: const Color(0xFF2563EB),
+          title: 'Định danh (KYC)',
+          subtitle: 'CCCD · Bảo vệ giao dịch',
+          onTap: soon,
+        ),
+      if (match('Quản lý Cửa hàng'))
+        _settingRow(
+          key: const ValueKey('profile-settings-shop'),
+          icon: Icons.storefront_outlined,
+          color: const Color(0xFF7C3AED),
+          title: 'Quản lý Cửa hàng SocCO',
+          subtitle: 'Sản phẩm, đơn hàng, đánh giá',
+          onTap: soon,
+        ),
+      if (match('Bảo mật & phiên đăng nhập') || match('Bảo mật & Đăng nhập'))
+        _settingRow(
+          key: const ValueKey('profile-settings-security'),
+          icon: Icons.lock_outline,
+          color: const Color(0xFFD97706),
+          title: 'Bảo mật & Đăng nhập',
+          subtitle: 'Phiên đăng nhập, quyền riêng tư, dịch thuật',
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => SecuritySessionsScreen(
+                api: widget.api,
+                onOpenBlocked: () {
+                  _changeSection('blocked');
+                  unawaited(_loadBlocked());
+                },
+              ),
+            ),
+          ),
+        ),
+      if (match('Mã QR trang cá nhân'))
+        _settingRow(
+          key: const ValueKey('profile-settings-qr'),
+          icon: Icons.qr_code_2,
+          color: const Color(0xFF0891B2),
+          title: 'Mã QR trang cá nhân',
+          onTap: _showQr,
+        ),
+      if (match('Người dùng đã chặn'))
+        _settingRow(
+          key: const ValueKey('profile-settings-blocked'),
+          icon: Icons.person_off_outlined,
+          color: const Color(0xFFDC2626),
+          title: 'Người dùng đã chặn',
+          onTap: () {
+            _changeSection('blocked');
+            unawaited(_loadBlocked());
+          },
+        ),
+      if (match('Bài viết đã lưu'))
+        _settingRow(
+          key: const ValueKey('profile-settings-saved'),
+          icon: Icons.bookmark_outline,
+          color: const Color(0xFF4F46E5),
+          title: 'Bài viết đã lưu',
+          onTap: () => _changeSection('saved'),
+        ),
+    ];
+    final experience = <Widget>[
+      if (match(tr(context, 'profile.autoTranslate')))
+        _settingRow(
+          icon: Icons.translate_rounded,
+          color: const Color(0xFF2563EB),
+          title: tr(context, 'profile.autoTranslate'),
+          subtitle:
+              '${tr(context, 'profile.translationLanguage')}: ${languageName(preferences['targetLanguage']?.toString())}',
+          trailing: Switch.adaptive(
+            value: preferences['autoTranslate'] == true,
+            onChanged: preferencesBusy
+                ? null
+                : (value) => _savePreferences(autoTranslate: value),
+          ),
+          onTap: preferencesBusy
+              ? null
+              : () => _savePreferences(
+                  autoTranslate: preferences['autoTranslate'] != true,
+                ),
+        ),
+      if (match(tr(context, 'profile.translationLanguage')))
+        _settingRow(
+          icon: Icons.language_rounded,
+          color: const Color(0xFF0891B2),
+          title: tr(context, 'profile.translationLanguage'),
+          trailing: _valueTrailing(
+            languageName(preferences['targetLanguage']?.toString()),
+          ),
+          onTap: () async {
+            final target = await showLanguagePicker(
+              context,
+              selected: preferences['targetLanguage']?.toString() ?? 'vi',
+              title: tr(context, 'profile.translationLanguage'),
+            );
+            if (target != null) _savePreferences(target: target);
+          },
+        ),
+      if (match(tr(context, 'profile.appLanguage')))
+        _settingRow(
+          icon: Icons.language_rounded,
+          color: const Color(0xFF4F46E5),
+          title: tr(context, 'profile.appLanguage'),
+          trailing: _valueTrailing(
+            languageName(preferences['appLocale']?.toString()),
+          ),
+          onTap: () async {
+            final locale = await showLanguagePicker(
+              context,
+              selected: preferences['appLocale']?.toString() ?? 'auto',
+              title: tr(context, 'locale.title'),
+              allowAuto: true,
+            );
+            if (locale != null) _savePreferences(appLocale: locale);
+          },
+        ),
+      if (match('Chia sẻ vị trí Bản đồ'))
+        _settingRow(
+          key: const ValueKey('profile-settings-location'),
+          icon: Icons.location_on_outlined,
+          color: const Color(0xFF059669),
+          title: 'Chia sẻ vị trí Bản đồ SocCO',
+          subtitle: 'Hiển thị với bạn bè & kết nối quanh đây',
+          trailing: Switch.adaptive(value: false, onChanged: (_) => soon()),
+          onTap: soon,
+        ),
+      if (match('Trạng thái hoạt động'))
+        _settingRow(
+          key: const ValueKey('profile-settings-online'),
+          icon: Icons.visibility_outlined,
+          color: const Color(0xFFD97706),
+          title: 'Trạng thái hoạt động (Online)',
+          subtitle: 'Hiện chấm xanh với bạn bè',
+          trailing: Switch.adaptive(
+            value: online,
+            onChanged: privacy == null || privacyBusy
+                ? null
+                : (_) => _changePrivacy('showOnlineStatus'),
+          ),
+          onTap: privacy == null || privacyBusy
+              ? null
+              : () => _changePrivacy('showOnlineStatus'),
+        ),
+      if (match('Quyền hiển thị'))
+        _settingRow(
+          key: const ValueKey('profile-settings-privacy'),
+          icon: Icons.shield_outlined,
+          color: const Color(0xFF059669),
+          title: 'Quyền hiển thị',
+          subtitle: 'Ai có thể tìm và nhắn tin cho bạn',
+          onTap: () => _changeSection('privacy'),
+        ),
+      if (match('Quyền xem Tin 24h'))
+        _settingRow(
+          key: const ValueKey('profile-settings-story-audience'),
+          icon: Icons.auto_awesome_outlined,
+          color: const Color(0xFF7C3AED),
+          title: 'Quyền xem Tin 24h',
+          subtitle: 'Kiểm soát ai thấy vòng tin mới',
+          trailing: _valueTrailing('Bạn bè'),
+          onTap: soon,
+        ),
+    ];
+    final app = <Widget>[
+      if (match(tr(context, 'profile.notifications')))
+        _settingRow(
+          key: const ValueKey('profile-notifications'),
+          icon: Icons.notifications_none_rounded,
+          color: const Color(0xFFE11D48),
+          title: 'Thông báo đẩy',
+          subtitle: 'Tin nhắn, đơn hàng, tin 24h',
+          onTap: widget.onNotifications,
+        ),
+      if (match('Giao diện hiển thị'))
+        _settingRow(
+          key: const ValueKey('profile-settings-theme'),
+          icon: Icons.wb_sunny_outlined,
+          color: const Color(0xFFD97706),
+          title: 'Giao diện hiển thị',
+          trailing: _valueTrailing('Sáng'),
+          onTap: soon,
+        ),
+      if (match('Trợ giúp & Điều khoản'))
+        _settingRow(
+          key: const ValueKey('profile-settings-help'),
+          icon: Icons.info_outline_rounded,
+          color: const Color(0xFF64748B),
+          title: 'Trợ giúp & Điều khoản SocCO',
+          onTap: soon,
+        ),
+    ];
+    return [
+      if (widget.query.trim().isEmpty)
+        Container(
+          margin: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            border: Border.all(color: const Color(0xFFEDF1F7)),
+            borderRadius: BorderRadius.circular(20),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: const ValueKey('profile-settings-edit'),
+              onTap: _openEditor,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    UserAvatar(
+                      name: name,
+                      username: handle,
+                      size: 52,
+                      fetchProfileImage: !widget.api.isDemo,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 17,
+                              fontWeight: FontWeight.w800,
+                              color: socoNavy,
+                            ),
+                          ),
+                          Text(
+                            [
+                              if (handle.isNotEmpty) '@$handle',
+                              if (email.isNotEmpty) email,
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: socoMuted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, color: socoMuted),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      _group('TÀI KHOẢN & CỬA HÀNG', account),
+      _group('TRẢI NGHIỆM & QUYỀN RIÊNG TƯ', experience),
+      _group('ỨNG DỤNG', app),
+    ];
+  }
 
   Widget _settingIcon(IconData icon, Color color) => Container(
     width: 36,
