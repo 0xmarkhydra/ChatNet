@@ -40,9 +40,13 @@ class MarketScreen extends StatefulWidget {
     this.initialSection = MarketSection.products,
     this.onOpenConversation,
     this.controller,
+    this.sectionRequest,
+    this.sectionRequestId = 0,
   });
 
   final MarketController? controller;
+  final MarketSection? sectionRequest;
+  final int sectionRequestId;
   final Api api;
   final String query;
   final MarketSection initialSection;
@@ -83,7 +87,8 @@ class _MarketScreenState extends State<MarketScreen> {
   @override
   void initState() {
     super.initState();
-    widget.controller?.back = () => setState(() => section = MarketSection.products);
+    widget.controller?.back = () =>
+        setState(() => section = MarketSection.products);
     widget.controller?.clear = () {
       if (!busy) _clearCart();
     };
@@ -95,6 +100,10 @@ class _MarketScreenState extends State<MarketScreen> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.query != widget.query) {
       setState(() {});
+    }
+    if (oldWidget.sectionRequestId != widget.sectionRequestId &&
+        widget.sectionRequest != null) {
+      setState(() => section = widget.sectionRequest!);
     }
   }
 
@@ -362,11 +371,11 @@ class _MarketScreenState extends State<MarketScreen> {
     return Container(
       key: const ValueKey('market-sub-nav'),
       margin: const EdgeInsets.fromLTRB(20, 10, 20, 8),
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: socoLine),
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: const Color(0xFFEDF1F7)),
       ),
       child: Row(
         children: [
@@ -375,25 +384,25 @@ class _MarketScreenState extends State<MarketScreen> {
               child: InkWell(
                 key: ValueKey('market-tab-${item.$1.name}'),
                 onTap: () => setState(() => section = item.$1),
-                borderRadius: BorderRadius.circular(14),
+                borderRadius: BorderRadius.circular(20),
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
                   padding: const EdgeInsets.symmetric(
-                    vertical: 9,
+                    vertical: 11,
                     horizontal: 4,
                   ),
                   decoration: BoxDecoration(
                     color: section == item.$1
                         ? socoSoftBlue
                         : Colors.transparent,
-                    borderRadius: BorderRadius.circular(14),
+                    borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(
                         item.$2,
-                        size: 14,
+                        size: 16,
                         color: section == item.$1 ? socoBlue : socoMuted,
                       ),
                       const SizedBox(width: 4),
@@ -403,8 +412,8 @@ class _MarketScreenState extends State<MarketScreen> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
                             color: section == item.$1 ? socoBlue : socoMuted,
                           ),
                         ),
@@ -429,7 +438,7 @@ class _MarketScreenState extends State<MarketScreen> {
           children: [
             Expanded(
               child: SizedBox(
-                height: 42,
+                height: 48,
                 child: TextField(
                   key: const ValueKey('market-local-search'),
                   onChanged: (value) => setState(() => localQuery = value),
@@ -450,11 +459,11 @@ class _MarketScreenState extends State<MarketScreen> {
                     fillColor: Colors.white,
                     contentPadding: const EdgeInsets.symmetric(vertical: 8),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(21),
+                      borderRadius: BorderRadius.circular(24),
                       borderSide: const BorderSide(color: socoLine),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(21),
+                      borderRadius: BorderRadius.circular(24),
                       borderSide: const BorderSide(color: socoLine),
                     ),
                   ),
@@ -492,6 +501,7 @@ class _MarketScreenState extends State<MarketScreen> {
                   padding: const EdgeInsets.only(right: 8),
                   child: ChoiceChip(
                     label: Text(cat),
+                    showCheckmark: false,
                     selected: selectedCategory == cat,
                     onSelected: (_) => setState(() => selectedCategory = cat),
                     selectedColor: socoBlue,
@@ -551,7 +561,7 @@ class _MarketScreenState extends State<MarketScreen> {
               maxCrossAxisExtent: 240,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              mainAxisExtent: 240,
+              mainAxisExtent: 248,
             ),
             itemBuilder: (context, idx) {
               final item = items[idx];
@@ -1520,34 +1530,71 @@ class _ProductCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
-              height: 122,
-              width: double.infinity,
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [Color(0xFFEFF4FF), Color(0xFFF3EEFF)],
-                ),
-              ),
-              child: Image.asset(
-                'assets/market-$imageIndex.png',
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const Center(
-                  child: Icon(
-                    Icons.shopping_bag_outlined,
-                    size: 36,
-                    color: socoBlue,
+            Stack(
+              children: [
+                Container(
+                  height: 132,
+                  width: double.infinity,
+                  decoration: const BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFFEFF4FF), Color(0xFFF3EEFF)],
+                    ),
+                  ),
+                  child: Image.asset(
+                    'assets/market-$imageIndex.png',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const Center(
+                      child: Icon(
+                        Icons.shopping_bag_outlined,
+                        size: 36,
+                        color: socoBlue,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: InkWell(
+                    key: ValueKey('market-card-cart-${product['id']}'),
+                    onTap: onQuickCart,
+                    customBorder: const CircleBorder(),
+                    child: Container(
+                      width: 30,
+                      height: 30,
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.add_shopping_cart_rounded,
+                        size: 16,
+                        color: socoBlue,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Text(
+                      formattedPrice,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: socoBlue,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
                     Text(
                       product['title']?.toString() ?? '',
                       maxLines: 2,
@@ -1559,42 +1606,23 @@ class _ProductCard extends StatelessWidget {
                       ),
                     ),
                     const Spacer(),
-                    Text(
-                      product['sellerName']?.toString() ??
-                          'Shop #${product['sellerId']}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11, color: socoMuted),
-                    ),
-                    const SizedBox(height: 4),
                     Row(
                       children: [
+                        UserAvatar(
+                          name: product['sellerName']?.toString() ?? 'Shop',
+                          size: 18,
+                          fetchProfileImage: false,
+                        ),
+                        const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            formattedPrice,
+                            product['sellerName']?.toString() ??
+                                'Shop #${product['sellerId']}',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(
-                              color: socoBlue,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                        InkWell(
-                          onTap: onQuickCart,
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: socoSoftBlue,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: const Icon(
-                              Icons.add_shopping_cart_rounded,
-                              size: 15,
-                              color: socoBlue,
+                              fontSize: 11,
+                              color: socoMuted,
                             ),
                           ),
                         ),

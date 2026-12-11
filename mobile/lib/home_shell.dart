@@ -132,20 +132,22 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     _headerSearchFocus.unfocus();
     final query = value.trim();
     if (query.isEmpty) return;
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (routeContext) => GlobalSearchScreen(
-        api: widget.api,
-        initialQuery: query,
-        onOpenConversation: (room) {
-          Navigator.of(routeContext).pop();
-          _openChat(room);
-        },
-        onOpenFeedPost: (postId) {
-          Navigator.of(routeContext).pop();
-          _openFeedPost(postId);
-        },
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => GlobalSearchScreen(
+          api: widget.api,
+          initialQuery: query,
+          onOpenConversation: (room) {
+            Navigator.of(routeContext).pop();
+            _openChat(room);
+          },
+          onOpenFeedPost: (postId) {
+            Navigator.of(routeContext).pop();
+            _openFeedPost(postId);
+          },
+        ),
       ),
-    ));
+    );
   }
 
   void _resetSearchScope() {
@@ -428,6 +430,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.market ? search : '',
             onOpenConversation: _openChat,
+            sectionRequest: _marketSection,
+            sectionRequestId: _marketRequest,
           )
         else
           const SizedBox.shrink(),
@@ -488,6 +492,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     );
   }
 
+  MarketSection _marketSection = MarketSection.products;
+  int _marketRequest = 0;
+
+  void _openMarketSection(MarketSection value) => setState(() {
+    _marketSection = value;
+    _marketRequest++;
+  });
+
   // PWA: one shared toolbar on all five primary tabs.
   bool get _showsHeader => true;
 
@@ -502,7 +514,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
       decoration: BoxDecoration(
         color: compact ? const Color(0xFFF5F8FF) : Colors.white,
-        border: compact ? null : const Border(bottom: BorderSide(color: Color(0xFFE9EDF5))),
+        border: compact
+            ? null
+            : const Border(bottom: BorderSide(color: Color(0xFFE9EDF5))),
       ),
       child: compact && _mobileSearchOpen
           ? _expandedHeaderSearch()
@@ -514,7 +528,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   Text(
                     switch (tab) {
                       SocoTab.feed => 'Bảng tin',
-                      SocoTab.market => 'Chợ',
+                      SocoTab.market => 'Chợ SocCO',
                       SocoTab.profile => 'Cá nhân',
                       SocoTab.discover => 'Quanh đây',
                       _ => 'Sovo',
@@ -536,8 +550,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   Expanded(child: _searchField()),
                 ],
                 const Spacer(),
-                ..._headerActions(compact: compact),
-                if (compact)
+                if (compact && tab == SocoTab.market)
+                  ..._marketHeaderActions()
+                else
+                  ..._headerActions(compact: compact),
+                if (compact && tab != SocoTab.market)
                   MobileSearchAction(
                     key: const ValueKey('header-search-open'),
                     onPressed: _openMobileSearch,
@@ -596,7 +613,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         key: const ValueKey('header-explore'),
                         tooltip: tr(context, 'nav.discover'),
                         onPressed: () => _select(SocoTab.discover.index),
-                        icon: const Icon(Icons.explore_outlined, size: 20, color: socoBlue),
+                        icon: const Icon(
+                          Icons.explore_outlined,
+                          size: 20,
+                          color: socoBlue,
+                        ),
                       ),
                       const SizedBox(width: 8),
                       circleButton(
@@ -630,7 +651,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             color: socoBlue,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(Icons.edit_square, size: 19, color: Colors.white),
+                          child: const Icon(
+                            Icons.edit_square,
+                            size: 19,
+                            color: Colors.white,
+                          ),
                         ),
                         onSelected: (action) {
                           switch (action) {
@@ -652,45 +677,45 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                               setState(() => profileSettingsRequest++);
                           }
                         },
-                    items: [
-                      const MobileHeaderMenuItem(
-                        'create',
-                        'Tạo mới',
-                        Icons.add_comment_outlined,
-                        key: ValueKey('quick-create'),
-                      ),
-                      const MobileHeaderMenuItem(
-                        'folder-create',
-                        'Tạo thư mục',
-                        Icons.create_new_folder_outlined,
-                      ),
-                      const MobileHeaderMenuItem(
-                        'folders',
-                        'Quản lý thư mục',
-                        Icons.folder_outlined,
-                      ),
-                      if (onRestorePicker != null)
-                        const MobileHeaderMenuItem(
-                          'restore-picker',
-                          'Thu gọn cột avatar',
-                          Icons.swap_horiz_rounded,
-                        ),
-                      const MobileHeaderMenuItem(
-                        'qr',
-                        'Quét QR',
-                        Icons.qr_code_scanner_rounded,
-                      ),
-                      const MobileHeaderMenuItem(
-                        'notifications',
-                        'Thông báo',
-                        Icons.notifications_none_rounded,
-                      ),
-                      MobileHeaderMenuItem(
-                        'settings',
-                        tr(context, 'profile.settings'),
-                        Icons.settings_outlined,
-                      ),
-                    ],
+                        items: [
+                          const MobileHeaderMenuItem(
+                            'create',
+                            'Tạo mới',
+                            Icons.add_comment_outlined,
+                            key: ValueKey('quick-create'),
+                          ),
+                          const MobileHeaderMenuItem(
+                            'folder-create',
+                            'Tạo thư mục',
+                            Icons.create_new_folder_outlined,
+                          ),
+                          const MobileHeaderMenuItem(
+                            'folders',
+                            'Quản lý thư mục',
+                            Icons.folder_outlined,
+                          ),
+                          if (onRestorePicker != null)
+                            const MobileHeaderMenuItem(
+                              'restore-picker',
+                              'Thu gọn cột avatar',
+                              Icons.swap_horiz_rounded,
+                            ),
+                          const MobileHeaderMenuItem(
+                            'qr',
+                            'Quét QR',
+                            Icons.qr_code_scanner_rounded,
+                          ),
+                          const MobileHeaderMenuItem(
+                            'notifications',
+                            'Thông báo',
+                            Icons.notifications_none_rounded,
+                          ),
+                          MobileHeaderMenuItem(
+                            'settings',
+                            tr(context, 'profile.settings'),
+                            Icons.settings_outlined,
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -717,7 +742,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             'Tìm kiếm người quen, hội thoại...',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 14, color: Color(0xFF64748B)),
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: Color(0xFF64748B),
+                            ),
                           ),
                         ),
                       ],
@@ -762,6 +790,63 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       ],
     ),
   );
+
+  List<Widget> _marketHeaderActions() {
+    Widget circle(
+      Key key,
+      String tip,
+      IconData icon,
+      VoidCallback onTap, {
+      bool filled = false,
+    }) => Padding(
+      padding: const EdgeInsets.only(left: 8),
+      child: Tooltip(
+        message: tip,
+        child: Material(
+          color: filled ? socoBlue : Colors.white,
+          shape: CircleBorder(
+            side: BorderSide(
+              color: filled ? socoBlue : const Color(0xFFE2E8F0),
+            ),
+          ),
+          child: InkWell(
+            key: key,
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox.square(
+              dimension: 40,
+              child: Icon(
+                icon,
+                size: 20,
+                color: filled ? Colors.white : socoBlue,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return [
+      circle(
+        const ValueKey('market-header-explore'),
+        tr(context, 'nav.discover'),
+        Icons.explore_outlined,
+        () => _select(SocoTab.discover.index),
+      ),
+      circle(
+        const ValueKey('market-header-cart'),
+        'Giỏ hàng',
+        Icons.shopping_cart_outlined,
+        () => _openMarketSection(MarketSection.cart),
+      ),
+      circle(
+        const ValueKey('market-header-sell'),
+        'Bán hàng',
+        Icons.add_rounded,
+        () => _openMarketSection(MarketSection.sell),
+        filled: true,
+      ),
+    ];
+  }
 
   List<Widget> _headerActions({bool compact = false}) {
     final style = IconButton.styleFrom(
