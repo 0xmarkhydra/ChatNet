@@ -564,43 +564,24 @@ class _NavCapsulePainter extends CustomPainter {
         ),
       );
     final cx = notchX + toward * stretch / 2;
-    // Round hole: a circle around the bubble (flat-bottom pill while it
-    // stretches), with rounded shoulders where it meets the top edge.
-    const r = 31.0;
-    const cy = 10.0;
+    // Broad bowl: horizontal tangents at both shoulders and at the bottom,
+    // so the surface flows into the groove with no corners.
+    const w = 66.0;
+    const depth = 44.0;
     final half = stretch / 2;
-    final xl = cx - half;
-    final xr = cx + half;
-    final shoulder = (xl - r - size.height / 2 + 10)
-        .clamp(4.0, 20.0)
+    final xl = (cx - half - w).clamp(size.height * .45, size.width).toDouble();
+    final xr = (cx + half + w)
+        .clamp(0.0, size.width - size.height * .45)
         .toDouble();
-    final shoulderR = (size.width - xr - r - size.height / 2 + 10)
-        .clamp(4.0, 20.0)
-        .toDouble();
+    final bl = cx - half;
+    final br = cx + half;
     final scoop = Path()
-      ..moveTo(xl - r - shoulder, -8)
-      ..lineTo(xl - r - shoulder, 0)
-      ..cubicTo(xl - r - shoulder * .45, 0, xl - r, cy * .45, xl - r, cy)
-      ..arcToPoint(
-        Offset(xl, cy + r),
-        radius: const Radius.circular(r),
-        clockwise: false,
-      )
-      ..lineTo(xr, cy + r)
-      ..arcToPoint(
-        Offset(xr + r, cy),
-        radius: const Radius.circular(r),
-        clockwise: false,
-      )
-      ..cubicTo(
-        xr + r,
-        cy * .45,
-        xr + r + shoulderR * .45,
-        0,
-        xr + r + shoulderR,
-        0,
-      )
-      ..lineTo(xr + r + shoulderR, -8)
+      ..moveTo(xl, -8)
+      ..lineTo(xl, 0)
+      ..cubicTo(xl + (bl - xl) * .62, 0, bl - (bl - xl) * .4, depth, bl, depth)
+      ..lineTo(br, depth)
+      ..cubicTo(br + (xr - br) * .4, depth, xr - (xr - br) * .62, 0, xr, 0)
+      ..lineTo(xr, -8)
       ..close();
     final shape = Path.combine(PathOperation.difference, capsule, scoop);
     canvas.drawShadow(shape, const Color(0x400F172A), 10, true);
