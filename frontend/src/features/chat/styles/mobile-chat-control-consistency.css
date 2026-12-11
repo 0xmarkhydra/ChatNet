@@ -307,14 +307,14 @@
   }
 }
 /* Like and Send share one fixed-size, transparent action slot. */
-.social-chat-layout .media-composer > .send-button.chat-composer-primary {
+.social-chat-layout .media-composer.compact-chat-composer > button.send-button.chat-composer-primary {
   display: grid;
   place-items: center;
-  flex: 0 0 44px;
-  width: 44px;
-  min-width: 44px;
-  height: 44px;
-  min-height: 44px;
+  flex: 0 0 var(--soco-control-touch);
+  width: var(--soco-control-touch);
+  min-width: var(--soco-control-touch);
+  height: var(--soco-control-touch);
+  min-height: var(--soco-control-touch);
   margin: 0;
   padding: 0;
   border: 0;
@@ -323,14 +323,21 @@
   color: var(--soco-blue);
   box-shadow: none;
 }
-.social-chat-layout .media-composer > .send-button.chat-composer-primary svg {
+.social-chat-layout .media-composer.compact-chat-composer > button.send-button.chat-composer-primary svg {
   width: 21px;
   height: 21px;
 }
-.social-chat-layout .media-composer > .send-button.chat-composer-primary:is(:hover, :focus-visible):not(:disabled) {
+.social-chat-layout .media-composer.compact-chat-composer > button.send-button.chat-composer-primary[data-action="like"] svg {
+  width: 24px;
+  height: 24px;
+}
+.social-chat-layout .media-composer.compact-chat-composer > button.send-button.chat-composer-primary:is(:hover, :focus-visible):not(:disabled) {
   background: var(--soco-soft-blue);
 }
-.social-chat-layout .media-composer > .send-button.chat-composer-primary:disabled {
+.social-chat-layout .media-composer.compact-chat-composer > button.send-button.chat-composer-primary[data-action="like"]:hover:not(:disabled) {
+  background: var(--soco-surface-input);
+}
+.social-chat-layout .media-composer.compact-chat-composer > button.send-button.chat-composer-primary:disabled {
   opacity: .45;
   cursor: not-allowed;
 }
