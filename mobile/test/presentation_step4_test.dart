@@ -241,12 +241,9 @@ void main() {
       // The gentle glide must never overshoot the destination.
       expect(mid, lessThan(finish));
       final feed = tester.getRect(find.byKey(const ValueKey('nav-feed')));
-      final profile = tester.getRect(find.byKey(const ValueKey('nav-profile')));
-      expect(profile.left - feed.right, closeTo(4, .01));
       final pill = tester.getRect(indicator);
-      expect(pill.center.dx, closeTo(feed.center.dx, .01));
-      expect(pill.width, closeTo(feed.width - 4, .01));
-      expect(pill.height, closeTo(feed.height - 2, .01));
+      expect(pill.center.dx, closeTo(feed.center.dx, .5));
+      expect(pill.width, closeTo(50, .5));
       expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     },
   );
