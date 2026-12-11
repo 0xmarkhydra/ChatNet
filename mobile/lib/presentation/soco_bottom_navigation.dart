@@ -564,24 +564,43 @@ class _NavCapsulePainter extends CustomPainter {
         ),
       );
     final cx = notchX + toward * stretch / 2;
-    final l = 46 + stretch / 2;
-    // Keep both scoop shoulders on the flat top edge, clear of the end caps.
-    final cap = size.height / 2;
-    final left = (cx - l).clamp(cap * .7, size.width - cap).toDouble();
-    final right = (cx + l).clamp(cap, size.width - cap * .7).toDouble();
+    // Round hole: a circle around the bubble (flat-bottom pill while it
+    // stretches), with rounded shoulders where it meets the top edge.
+    const r = 31.0;
+    const cy = 10.0;
+    final half = stretch / 2;
+    final xl = cx - half;
+    final xr = cx + half;
+    final shoulder = (xl - r - size.height / 2 + 10)
+        .clamp(4.0, 20.0)
+        .toDouble();
+    final shoulderR = (size.width - xr - r - size.height / 2 + 10)
+        .clamp(4.0, 20.0)
+        .toDouble();
     final scoop = Path()
-      ..moveTo(left, -8)
-      ..lineTo(left, 0)
-      ..cubicTo(left + (cx - left) * .55, 0, cx - 26 - stretch / 2, 46, cx, 46)
+      ..moveTo(xl - r - shoulder, -8)
+      ..lineTo(xl - r - shoulder, 0)
+      ..cubicTo(xl - r - shoulder * .45, 0, xl - r, cy * .45, xl - r, cy)
+      ..arcToPoint(
+        Offset(xl, cy + r),
+        radius: const Radius.circular(r),
+        clockwise: false,
+      )
+      ..lineTo(xr, cy + r)
+      ..arcToPoint(
+        Offset(xr + r, cy),
+        radius: const Radius.circular(r),
+        clockwise: false,
+      )
       ..cubicTo(
-        cx + 26 + stretch / 2,
-        46,
-        right - (right - cx) * .55,
+        xr + r,
+        cy * .45,
+        xr + r + shoulderR * .45,
         0,
-        right,
+        xr + r + shoulderR,
         0,
       )
-      ..lineTo(right, -8)
+      ..lineTo(xr + r + shoulderR, -8)
       ..close();
     final shape = Path.combine(PathOperation.difference, capsule, scoop);
     canvas.drawShadow(shape, const Color(0x400F172A), 10, true);
