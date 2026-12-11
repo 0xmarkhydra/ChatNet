@@ -1,8 +1,9 @@
-import { Award, Compass, Globe, MapPin, Mountain, Route, CalendarDays, Luggage, Plane } from 'lucide-react'
+import { Award, Compass, Globe, MapPin, Mountain, Route, CalendarDays, Luggage, Plane, ChevronRight, Shield } from 'lucide-react'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation, type UiCopyKey } from '@/shared/i18n/locale'
 import type { ReactNode } from 'react'
 import type { TravelTrip } from '../api/travelPassport'
 import { Button } from '@/shared/ui/button'
+import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import TravelCover from './TravelCover'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 
@@ -47,8 +48,33 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
     return Number.isSafeInteger(days) && days > 0 ? formatUiNumber(days, locale, { style: 'unit', unit: 'day', unitDisplay: 'short' }) : null
   }
 
+  if (badges && compact && badgeItems?.length) {
+    const first = badgeItems[0]
+    return <section className="min-w-0 rounded-ui-lg border border-solid border-border-subtle bg-card p-1.5 shadow-ui-sm">
+      <Dialog>
+        <DialogTrigger asChild>
+          <button type="button" className="relative isolate flex w-full min-h-[68px] items-center gap-3 overflow-hidden rounded-ui-md border-0 bg-linear-to-r from-sky-50 to-blue-100 p-2.5 text-start text-foreground cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-primary dark:from-sky-950 dark:to-blue-950">
+            <span aria-hidden="true" className="relative grid size-12 shrink-0 place-items-center text-sky-700 dark:text-sky-300">
+              <Shield size={48} strokeWidth={1.25} className="absolute inset-0 fill-sky-600 text-sky-800"/>
+              {first.code==='first_checkin'?<Plane size={23} className="relative text-white"/>:<first.Icon size={23} className="relative text-white"/>}
+            </span>
+            <span className="grid min-w-0 flex-1 gap-1"><strong className="wrap-anywhere text-ui-body font-bold">{t('profile.travelBadges')}</strong><span className="wrap-anywhere text-ui-caption">{t(first.label)}</span></span>
+            {badgeItems.length>1&&<span className="text-ui-caption text-muted-foreground">+{formatUiNumber(badgeItems.length-1,locale)}</span>}
+            <ChevronRight size={17} className="shrink-0 text-primary"/>
+          </button>
+        </DialogTrigger>
+        <DialogContent aria-describedby={undefined}>
+          <DialogTitle>{t('profile.travelBadges')}</DialogTitle>
+          <ul className="m-0 grid max-h-[65dvh] list-none gap-2 overflow-y-auto p-0">
+            {badgeItems.map(({code,label,Icon,surface,icon})=><li key={code} className={`flex items-center gap-3 rounded-ui-md p-3 ${surface}`}><span className={`grid size-10 shrink-0 place-items-center rounded-ui-md ${icon}`}><Icon size={20}/></span><strong className="wrap-anywhere text-ui-label">{t(label)}</strong></li>)}
+          </ul>
+        </DialogContent>
+      </Dialog>
+    </section>
+  }
+
   return <section className={badges ? 'grid min-w-0 gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-3.5 shadow-ui-sm' : '@container grid min-w-0 gap-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-3.5 shadow-ui-sm'}>
-    <div className="flex items-center justify-between gap-2"><h2 className="m-0 flex items-center gap-2 text-ui-section font-bold leading-tight text-foreground">{badges?<Award size={21} className="text-info"/>:<Luggage size={21} className="text-success"/>}{t(badges ? 'profile.travelBadges' : list?'profile.travelTrips':'profile.featuredTrips')}</h2>{!badges&&trips&&<span className="text-ui-caption text-muted-foreground">{formatUiNumber(trips.length,locale)}</span>}{action}</div>
+    <div className="flex items-center justify-between gap-2"><h2 className="m-0 flex items-center gap-2 text-ui-section font-bold leading-tight text-foreground">{badges?<Award size={21} className="text-info"/>:<Luggage size={21} className="text-success"/>}{t(badges ? 'profile.travelBadges' : list?'profile.travelTrips':'profile.featuredTrips')}</h2>{!badges&&trips&&!compact&&<span className="text-ui-caption text-muted-foreground">{formatUiNumber(trips.length,locale)}</span>}{action}</div>
     {passport?.busy && !data ? <div role="status" aria-busy="true" aria-label={t('common.loading')} className={badges ? 'grid grid-cols-2 gap-ui-3' : tripGrid}>
       {Array.from({ length: badges ? 4 : 3 }, (_, index) => <div key={index} aria-hidden="true" className={badges ? "h-32 rounded-ui-lg bg-accent motion-safe:animate-pulse" : "overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card"}>{!badges && <><div className="aspect-[8/5] bg-accent motion-safe:animate-pulse" /><div className="grid gap-ui-2 p-ui-4"><div className="h-4 w-3/4 rounded bg-muted motion-safe:animate-pulse" /><div className="h-3 w-1/2 rounded bg-muted motion-safe:animate-pulse" /><div className="h-3 w-2/3 rounded bg-muted motion-safe:animate-pulse" /></div></>}</div>)}
     </div> : passport?.error && !data ? <div role="status" className="grid justify-items-start gap-ui-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-ui-4">
@@ -61,14 +87,14 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
     </ul> : !badges && trips?.length ? <ul className={`${gridClass} m-0 list-none p-0`}>
       {trips.map((trip,index) => {
         const days=duration(trip.startDate,trip.endDate)
-        return <li key={trip.id} className={`group min-w-0 overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card transition-colors hover:border-primary/30 ${list?'grid grid-cols-[minmax(0,130px)_minmax(0,1fr)] sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]':''}`}>
+        return <li key={trip.id} className={`group relative min-w-0 overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card transition-colors hover:border-primary/30 ${list?'grid grid-cols-[minmax(0,130px)_minmax(0,1fr)] sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]':''}`}>
           <div className={`relative overflow-hidden bg-muted ${list?'min-h-28':'aspect-[16/8.5]'}`}>
             <TravelCover destination={trip.destination} className="block size-full transition-transform duration-300 group-hover:scale-[1.025] motion-reduce:transform-none"/>
             {days&&<span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold leading-tight text-slate-800">{days}</span>}
             {trip.current&&<span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-500"/>{t('profile.travelOngoingTrip')}</span>}
           </div>
           <div className={`grid min-w-0 content-start gap-1.5 px-3 py-3 ${compact?["bg-emerald-50 dark:bg-emerald-950/30","bg-orange-50 dark:bg-orange-950/30","bg-pink-50 dark:bg-pink-950/30"][index%3]:""}`}>
-            <h3 className="m-0 wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{onTrip?<button type="button" className="border-0 bg-transparent p-0 text-start font-inherit text-foreground cursor-pointer hover:text-primary" onClick={()=>onTrip(trip)}>{trip.title}</button>:trip.title}</h3>
+            <h3 className="m-0 wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{onTrip?<button type="button" className="rounded-sm border-0 bg-transparent p-0 text-start font-inherit text-foreground cursor-pointer hover:text-primary focus-visible:outline-2 focus-visible:outline-primary after:absolute after:inset-0 after:rounded-ui-md after:content-[\'\']" onClick={()=>onTrip(trip)}>{trip.title}</button>:trip.title}</h3>
             <p className="m-0 flex min-w-0 items-center gap-1.5 text-ui-caption text-muted-foreground" title={trip.destination}><MapPin size={13} className="shrink-0"/><span className="truncate">{trip.destination}</span></p>
             <p className="m-0 flex min-w-0 items-center gap-1.5 text-ui-caption text-muted-foreground"><CalendarDays size={13} className="shrink-0"/><span className="wrap-anywhere">{compactRange(trip.startDate,trip.endDate)}</span></p>
           </div>

@@ -144,7 +144,7 @@ export default function ProfileTravelManager({ request, username, passport }: { 
     if (next && passport.data) setInitialVisibility(passport.data.visibility)
     setOpen(next)
   }}>
-    <DialogTrigger asChild><Button variant="outline" disabled={!passport.data?.isOwner}><Settings2 size={18} aria-hidden="true" />{t('profile.managePassport')}</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="outline" className="min-h-control-touch rounded-full border-primary/25 bg-card px-4 text-primary hover:bg-accent cursor-pointer disabled:cursor-default" disabled={!passport.data?.isOwner}><Settings2 size={18} aria-hidden="true" />{t('profile.managePassport')}</Button></DialogTrigger>
     <DialogContent showCloseButton={!busy}>
       <DialogTitle>{t('profile.managePassport')}</DialogTitle>
       <DialogDescription>{t('profile.managePassportHint')}</DialogDescription>

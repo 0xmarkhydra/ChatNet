@@ -1,4 +1,4 @@
-import {useId} from 'react'
+import {useId, useState} from 'react'
 import bayArtwork from './travel-art-bay.webp'
 import seoulArtwork from './travel-art-seoul.webp'
 import japanArtwork from './travel-art-japan.webp'
@@ -18,7 +18,8 @@ export default function TravelCover({destination='',className=''}:{destination?:
  const scene=sceneFor(destination)
  const id=useId(),[sky,horizon,land,deep,water]=palette[scene]??palette.generic
  const image=referenceArtwork[scene]
- if(image)return <img src={image} alt="" aria-hidden="true" className={className+' object-cover'} loading="lazy" decoding="async"/>
+ const [failedImage,setFailedImage]=useState<string|null>(null)
+ if(image&&image!==failedImage)return <img src={image} alt="" aria-hidden="true" className={className+' object-cover'} loading="lazy" decoding="async" onError={()=>setFailedImage(image)}/>
  const hills=scene==='bay'||scene==='forest'||scene==='japan'||scene==='generic'
  return <svg aria-hidden="true" viewBox="0 0 420 200" preserveAspectRatio="xMidYMid slice" className={className}>
  <defs><linearGradient id={id+'s'} x2="0" y2="1"><stop stopColor={sky}/><stop offset="1" stopColor={horizon}/></linearGradient><linearGradient id={id+'w'} x2="0" y2="1"><stop stopColor={water}/><stop offset="1" stopColor={deep}/></linearGradient></defs>

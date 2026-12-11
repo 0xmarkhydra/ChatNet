@@ -33,6 +33,14 @@ describe('passport geography display', () => {
       expect(renderToStaticMarkup(<ProfileRegionMap data={value} catalog={catalog} />)).not.toContain('data-geography-code')
     }
   })
+  it('keeps the overview map compact while preserving the full destination list in Places', () => {
+    const overview = renderToStaticMarkup(<ProfileRegionMap data={data} catalog={catalog} layout="overview" />)
+    const places = renderToStaticMarkup(<ProfileRegionMap data={data} catalog={catalog} layout="places" />)
+    expect(overview).toContain('data-geography-code="01" data-visited="true"')
+    expect(overview).not.toContain('<progress')
+    expect(places).toContain('<progress')
+    expect(places).toContain('aria-label="01"')
+  })
   it('uses the server denominator for progress and hides it when absent', () => {
     const state = { data, catalog, busy: false, error: false, retry: () => {} }
     expect(renderToStaticMarkup(<ProfilePassportSummary passport={state} />)).toContain('<progress')

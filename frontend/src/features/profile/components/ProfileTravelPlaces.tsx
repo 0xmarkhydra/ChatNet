@@ -1,10 +1,18 @@
-import { MapPinned, ArrowUpRight, Images, Film } from 'lucide-react'
+import { MapPinned, ArrowUpRight, Images, Film, ImageOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { parseMapCheckIn, parsePostExtras, type Post } from '../../feed'
 import ProfileFootprintMap from './ProfileFootprintMap'
 import { Button } from '@/shared/ui/button'
 import TravelCover from './TravelCover'
+
+function MemoryThumbnail({url,kind,label}:{url:string;kind:'image'|'video';label:string}) {
+  const [failedUrl,setFailedUrl]=useState<string|null>(null)
+  if(failedUrl===url)return <span className="grid size-full place-items-center bg-muted text-muted-foreground"><ImageOff size={24} aria-hidden="true"/></span>
+  return kind==='image'
+    ? <img src={url} alt={label} loading="lazy" decoding="async" onError={()=>setFailedUrl(url)} className="size-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transform-none"/>
+    : <><video src={url} preload="metadata" muted onError={()=>setFailedUrl(url)} className="size-full object-cover"/><span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-900/70 text-white"><Film size={16} aria-hidden="true"/></span></>
+}
 
 type Props = {
   showMap?: boolean
@@ -45,8 +53,8 @@ export default function ProfileTravelPlaces({ posts, busy, error, more, onRetry,
         <div aria-hidden="true" className={`aspect-[2.2] w-full rounded-ui-lg bg-accent ${busy ? 'motion-safe:animate-pulse' : ''}`} />
       </div>
     ))}
-    {gallery&&!compact&&<div className="flex flex-wrap gap-2">{(['all','image','video'] as const).map(kind=><Button key={kind} size="sm" variant={filter===kind?'secondary':'outline'} aria-pressed={filter===kind} onClick={()=>setFilter(kind)}>{t(kind==='all'?'profile.travelFilterAll':kind==='image'?'profile.travelFilterPhotos':'profile.travelFilterVideos')}</Button>)}</div>}
-    {gallery&&visibleMedia.length>0&&<div className={compact?'grid grid-cols-3 gap-2.5':'grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4'}>{(compact?visibleMedia.slice(0,3):visibleMedia).map(({post,label,a,index})=><button type="button" key={post.id+':'+index} aria-label={label} onClick={()=>onOpen(post)} className="group relative aspect-[4/5] min-w-0 overflow-hidden rounded-ui-md border-0 bg-muted p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary">{a.kind==='image'?<img src={a.url} alt={label} loading="lazy" className="size-full object-cover transition-transform group-hover:scale-105 motion-reduce:transform-none"/>:<><video src={a.url} preload="metadata" muted className="size-full object-cover"/><span className="absolute bottom-2 right-2 grid size-8 place-items-center rounded-full bg-slate-900/70 text-white"><Film size={16}/></span></>}</button>)}</div>}
+    {gallery&&!compact&&<div className="flex flex-wrap gap-2">{(['all','image','video'] as const).map(kind=><Button key={kind} size="sm" variant={filter===kind?'secondary':'outline'} aria-pressed={filter===kind} className={filter===kind?'bg-accent text-primary cursor-pointer':'text-muted-foreground hover:text-foreground cursor-pointer'} onClick={()=>setFilter(kind)}>{t(kind==='all'?'profile.travelFilterAll':kind==='image'?'profile.travelFilterPhotos':'profile.travelFilterVideos')}</Button>)}</div>}
+    {gallery&&visibleMedia.length>0&&<div className={compact?'grid grid-cols-3 gap-2.5':'grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4'}>{(compact?visibleMedia.slice(0,3):visibleMedia).map(({post,label,a,index})=><button type="button" key={post.id+':'+index} aria-label={label} onClick={()=>onOpen(post)} className="group relative aspect-[4/5] min-w-0 overflow-hidden rounded-ui-md border-0 bg-muted p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"><MemoryThumbnail url={a.url??''} kind={a.kind==='video'?'video':'image'} label={label}/></button>)}</div>}
     {!gallery&&entries.length>0&&<ul className="m-0 grid min-w-0 list-none grid-flow-col auto-cols-[min(72%,190px)] gap-3 overflow-x-auto snap-x snap-proximity overscroll-x-contain p-0 pb-1 [scrollbar-width:none]">{entries.map(({post,label})=>{
       const image=post.attachments?.find(item=>item.kind==='image'&&Boolean(item.url?.trim()))
       return <li key={post.id} className="min-w-0 snap-start"><button type="button" onClick={()=>onOpen(post)} className="group block w-full overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card p-0 text-start text-foreground cursor-pointer"><div className="relative aspect-[4/3] overflow-hidden">{image?<img src={image.url} alt="" loading="lazy" className="size-full object-cover"/>:<TravelCover destination={label} className="size-full"/>}<span className="absolute bottom-2 right-2 grid size-7 place-items-center rounded-full bg-white/90 text-slate-700"><ArrowUpRight size={14}/></span></div><div className="grid gap-1.5 p-3"><strong className="wrap-anywhere text-ui-body">{label}</strong><time dateTime={post.createdAt} className="text-ui-caption text-muted-foreground">{formatUiDate(post.createdAt,locale,{dateStyle:'medium'})}</time></div></button></li>
