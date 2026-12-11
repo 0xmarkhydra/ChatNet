@@ -735,128 +735,108 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
     final tablet = size.width >= 768;
+    final heroHeight = tablet ? 260.0 : (size.height * .36).clamp(240.0, 330.0).toDouble();
     return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xfffbfdff), Color(0xfffdfcff), Color(0xfff7f9ff)],
-            stops: [0, .55, 1],
-          ),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(-.84, -.92),
-                  radius: .76,
-                  colors: [Color(0x94dbeafe), Color(0x00dbeafe)],
+      backgroundColor: const Color(0xFF0F172A),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: heroHeight + 40,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.asset(
+                  'assets/auth-hero.png',
+                  fit: BoxFit.cover,
+                  alignment: Alignment.topCenter,
+                  errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFF1E1B4B)),
                 ),
-              ),
-            ),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(.88, -.56),
-                  radius: .84,
-                  colors: [Color(0x7aede9fe), Color(0x00ede9fe)],
-                ),
-              ),
-            ),
-            SafeArea(
-              child: CustomScrollView(
-                slivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      tablet ? 20 : 16,
-                      tablet
-                          ? (size.height * .05).clamp(32.0, 56.0).toDouble()
-                          : 20,
-                      tablet ? 20 : 16,
-                      0,
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Color(0x330F172A), Color(0xCC0F172A)],
                     ),
-                    sliver: SliverToBoxAdapter(
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: heroHeight - MediaQuery.paddingOf(context).top,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 16, 24, 28),
                       child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const SizedBox.square(
-                            dimension: 58,
-                            child: CustomPaint(painter: _AuthBrandIcon()),
+                          Row(
+                            children: [
+                              const SizedBox.square(
+                                dimension: 44,
+                                child: CustomPaint(painter: _AuthBrandIcon()),
+                              ),
+                              const SizedBox(width: 10),
+                              const Text(
+                                'Sovo',
+                                style: TextStyle(
+                                  fontSize: 24,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: -.5,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Sovo',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -.5,
-                              height: 1.2,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
+                          const Spacer(),
                           Text(
                             tr('brandSubtitle'),
-                            textAlign: TextAlign.center,
                             style: const TextStyle(
-                              fontSize: 10.5,
-                              height: 1.35,
-                              fontWeight: FontWeight.w600,
-                              color: muted,
+                              fontSize: 28,
+                              height: 1.2,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -.4,
+                              color: Colors.white,
                             ),
-                          ),
-                          SizedBox(
-                            height: tablet
-                                ? (size.height * .04)
-                                      .clamp(24.0, 40.0)
-                                      .toDouble()
-                                : 18,
-                          ),
-                          Container(
-                            width: double.infinity,
-                            constraints: BoxConstraints(
-                              maxWidth: tablet ? 560 : 440,
-                            ),
-                            padding: EdgeInsets.symmetric(
-                              horizontal: tablet ? 36 : 18,
-                              vertical: tablet ? 28 : 20,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xf5ffffff),
-                              border: Border.all(
-                                color: const Color(0xfff1f5f9),
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                tablet ? 22 : 20,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x14126df7),
-                                  blurRadius: 48,
-                                  spreadRadius: -12,
-                                  offset: Offset(0, 16),
-                                ),
-                                BoxShadow(
-                                  color: Color(0x0a000000),
-                                  blurRadius: 3,
-                                  offset: Offset(0, 1),
-                                ),
-                              ],
-                            ),
-                            child: verificationToken == null
-                                ? form()
-                                : verification(),
                           ),
                         ],
                       ),
                     ),
                   ),
+                ),
+                SliverToBoxAdapter(
+                  child: Center(
+                    child: Container(
+                      width: double.infinity,
+                      constraints: BoxConstraints(maxWidth: tablet ? 560 : 520),
+                      padding: EdgeInsets.fromLTRB(
+                        tablet ? 36 : 20,
+                        tablet ? 28 : 24,
+                        tablet ? 36 : 20,
+                        20,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+                      ),
+                      child: verificationToken == null ? form() : verification(),
+                    ),
+                  ),
+                ),
                   SliverFillRemaining(
                     hasScrollBody: false,
                     child: Align(
                       alignment: Alignment.bottomCenter,
-                      child: Padding(
+                      child: ColoredBox(color: Colors.white, child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -935,12 +915,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                         ),
                       ),
                     ),
+                    ),
                   ),
-                ],
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

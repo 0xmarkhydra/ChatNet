@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 const socoBlue = Color(0xFF2563EB);
@@ -118,6 +119,18 @@ ThemeData buildSocoTheme() {
         minimumSize: const Size.square(42),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       ),
+    ),
+    // Edge swipe back: finger-following pop with a parallax underlay on every
+    // pushed route (post detail, profile, search, product, settings, details).
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.fuchsia: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.linux: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.windows: CupertinoPageTransitionsBuilder(),
+      },
     ),
     dividerTheme: const DividerThemeData(color: socoLine, thickness: 1),
     snackBarTheme: SnackBarThemeData(

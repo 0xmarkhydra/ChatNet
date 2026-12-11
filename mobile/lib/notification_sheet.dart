@@ -21,7 +21,8 @@ Future<void> showNotificationSheet(
     context: context,
     useSafeArea: true,
     isScrollControlled: true,
-    showDragHandle: true,
+    showDragHandle: false,
+    backgroundColor: const Color(0xFFF5F8FF),
     builder: (context) => _NotificationSheet(
       api: api,
       store: store,
@@ -183,6 +184,26 @@ class _NotificationSheetState extends State<_NotificationSheet> {
     _navigate(() => widget.onOpenConversation?.call(item.data));
   }
 
+  String _sectionLabel(String isoDay) {
+    final day = DateTime.tryParse(isoDay);
+    final now = DateTime.now();
+    final today = day != null &&
+        day.year == now.year &&
+        day.month == now.month &&
+        day.day == now.day;
+    return today ? 'HÔM NAY' : 'TRƯỚC ĐÓ';
+  }
+
+  /// Show a label only on the first section that carries it.
+  String _lastLabel(String isoDay, List<MobileNotification> visible) {
+    final keys = groupMobileNotifications(visible).keys.toList();
+    final first = keys.firstWhere(
+      (key) => _sectionLabel(key) == _sectionLabel(isoDay),
+      orElse: () => isoDay,
+    );
+    return first == isoDay ? _sectionLabel(isoDay) : '';
+  }
+
   void _navigate(VoidCallback? next) {
     Navigator.of(context).pop();
     WidgetsBinding.instance.addPostFrameCallback((_) => next?.call());
@@ -200,7 +221,7 @@ class _NotificationSheetState extends State<_NotificationSheet> {
       filter: 'unread',
     ).length;
     return SizedBox(
-      height: MediaQuery.sizeOf(context).height * .84,
+      height: MediaQuery.sizeOf(context).height * .96,
       child: Column(
         children: [
           Padding(
@@ -223,22 +244,20 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                   )
                 : Row(
                     children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Thông báo',
-                              style: Theme.of(context).textTheme.titleLarge,
-                            ),
-                            Text(
-                              '$unread thông báo chưa đọc',
-                              style: const TextStyle(
-                                fontSize: 12,
-                                color: socoMuted,
-                              ),
-                            ),
-                          ],
+                      IconButton(
+                        tooltip: 'Đóng',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+                      ),
+                      const Expanded(
+                        child: Text(
+                          'Thông báo',
+                          style: TextStyle(
+                            fontSize: 24,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF0F172A),
+                            letterSpacing: -.4,
+                          ),
                         ),
                       ),
                       MobileSearchAction(
@@ -252,9 +271,8 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                           });
                         },
                       ),
-                      IconButton(
+                      TextButton.icon(
                         key: const ValueKey('notification-read-all'),
-                        tooltip: tr(context, 'notifications.readAll'),
                         onPressed:
                             busyMentionId != null ||
                                 !notifications.any(
@@ -264,44 +282,56 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                                 )
                             ? null
                             : () => _manage(null, 'read'),
-                        icon: const Icon(Icons.done_all_rounded),
-                      ),
-                      IconButton(
-                        tooltip: 'Làm mới thông báo',
-                        key: const ValueKey('notification-refresh'),
-                        onPressed: loading ? null : _load,
-                        icon: const Icon(Icons.refresh_rounded),
-                      ),
-                      IconButton(
-                        tooltip: 'Đóng',
-                        onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.close_rounded),
+                        style: TextButton.styleFrom(
+                          backgroundColor: Colors.white,
+                          foregroundColor: socoBlue,
+                          side: const BorderSide(color: Color(0xFFE2E8F0)),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          minimumSize: const Size(0, 36),
+                          shape: const StadiumBorder(),
+                        ),
+                        icon: const Icon(Icons.done_all_rounded, size: 16),
+                        label: const Text(
+                          'Đã đọc hết',
+                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                        ),
                       ),
                     ],
                   ),
           ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
               children: [
                 for (final entry in [
                   ('all', 'Tất cả'),
-                  ('unread', 'Chưa đọc'),
+                  ('unread', unread > 0 ? 'Chưa đọc $unread' : 'Chưa đọc'),
+                  ('friends', 'Kết bạn'),
+                  ('messages', 'Tin mới'),
                   ('mentions', 'Nhắc đến'),
                 ])
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 2),
-                      child: ChoiceChip(
-                        key: ValueKey('notification-filter-${entry.$1}'),
-                        label: Center(child: Text(entry.$2)),
-                        selected: filter == entry.$1,
-                        onSelected: (_) {
-                          if (filter == entry.$1) return;
-                          _closeSearch();
-                          setState(() => filter = entry.$1);
-                        },
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      key: ValueKey('notification-filter-${entry.$1}'),
+                      label: Text(entry.$2),
+                      selected: filter == entry.$1,
+                      showCheckmark: false,
+                      shape: const StadiumBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
+                      selectedColor: socoBlue,
+                      backgroundColor: Colors.white,
+                      labelStyle: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: filter == entry.$1 ? Colors.white : const Color(0xFF334155),
                       ),
+                      onSelected: (_) {
+                        if (filter == entry.$1) return;
+                        _closeSearch();
+                        setState(() => filter = entry.$1);
+                      },
                     ),
                   ),
               ],
@@ -336,17 +366,19 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                         for (final section in groupMobileNotifications(
                           visible,
                         ).entries) ...[
-                          if (section.key.isNotEmpty)
+                          if (section.key.isNotEmpty && _sectionLabel(section.key) != _lastLabel(section.key, visible))
+                            const SizedBox.shrink()
+                          else if (section.key.isNotEmpty)
                             Padding(
-                              padding: const EdgeInsets.symmetric(
-                                vertical: 8,
-                                horizontal: 4,
-                              ),
+                              padding: const EdgeInsets.fromLTRB(4, 12, 4, 8),
                               child: Text(
-                                MaterialLocalizations.of(
-                                  context,
-                                ).formatMediumDate(DateTime.parse(section.key)),
-                                style: Theme.of(context).textTheme.labelMedium,
+                                _sectionLabel(section.key),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  letterSpacing: 1.2,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF64748B),
+                                ),
                               ),
                             ),
                           for (final group in groupRelatedMobileNotifications(
@@ -372,6 +404,11 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                               Card(
                                 key: ValueKey('notification-${item.key}'),
                                 elevation: 0,
+                                color: Colors.white,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(20),
+                                  side: const BorderSide(color: Color(0xFFEDF1F7)),
+                                ),
                                 margin: const EdgeInsets.only(bottom: 8),
                                 child: Column(
                                   children: [

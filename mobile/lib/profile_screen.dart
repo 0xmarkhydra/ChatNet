@@ -1194,7 +1194,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         ],
                       ),
                     ),
-                  if (section == 'settings') _label('TÙY CHỌN & CÀI ĐẶT'),
+                  if (section == 'settings') _label('TÀI KHOẢN & TRẢI NGHIỆM'),
                   if (section == 'settings')
                     _card(
                       Column(
@@ -1202,7 +1202,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           if (_matchesSetting('Chỉnh sửa trang cá nhân'))
                             ListTile(
                               key: const ValueKey('profile-settings-edit'),
-                              leading: const Icon(Icons.edit_outlined),
+                              leading: _settingIcon(Icons.edit_outlined, const Color(0xFF2563EB)),
                               title: const Text('Chỉnh sửa trang cá nhân'),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: _openEditor,
@@ -1211,7 +1211,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           if (_matchesSetting('Mã QR trang cá nhân'))
                             ListTile(
                               key: const ValueKey('profile-settings-qr'),
-                              leading: const Icon(Icons.qr_code_2),
+                              leading: _settingIcon(Icons.qr_code_2, const Color(0xFF7C3AED)),
                               title: const Text('Mã QR trang cá nhân'),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: _showQr,
@@ -1220,7 +1220,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           if (_matchesSetting('Quyền hiển thị'))
                             ListTile(
                               key: const ValueKey('profile-settings-privacy'),
-                              leading: const Icon(Icons.shield_outlined),
+                              leading: _settingIcon(Icons.shield_outlined, const Color(0xFF059669)),
                               title: const Text('Quyền hiển thị'),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => _changeSection('privacy'),
@@ -1229,7 +1229,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           if (_matchesSetting('Bảo mật & phiên đăng nhập'))
                             ListTile(
                               key: const ValueKey('profile-settings-security'),
-                              leading: const Icon(Icons.lock_outline),
+                              leading: _settingIcon(Icons.lock_outline, const Color(0xFFD97706)),
                               title: const Text('Bảo mật & phiên đăng nhập'),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => Navigator.of(context).push(
@@ -1248,7 +1248,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           if (_matchesSetting('Người dùng đã chặn'))
                             ListTile(
                               key: const ValueKey('profile-settings-blocked'),
-                              leading: const Icon(Icons.person_off_outlined),
+                              leading: _settingIcon(Icons.person_off_outlined, const Color(0xFFDC2626)),
                               title: const Text('Người dùng đã chặn'),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () {
@@ -1260,7 +1260,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           if (_matchesSetting('Bài viết đã lưu'))
                             ListTile(
                               key: const ValueKey('profile-settings-saved'),
-                              leading: const Icon(Icons.bookmark_outline),
+                              leading: _settingIcon(Icons.bookmark_outline, const Color(0xFF0891B2)),
                               title: const Text('Bài viết đã lưu'),
                               trailing: const Icon(Icons.chevron_right),
                               onTap: () => _changeSection('saved'),
@@ -1539,6 +1539,16 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   bool _matchesSetting(String label) =>
       label.toLowerCase().contains(widget.query.trim().toLowerCase());
 
+  Widget _settingIcon(IconData icon, Color color) => Container(
+    width: 36,
+    height: 36,
+    decoration: BoxDecoration(
+      color: color.withValues(alpha: .12),
+      borderRadius: BorderRadius.circular(11),
+    ),
+    child: Icon(icon, size: 19, color: color),
+  );
+
   Widget _label(String text) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
@@ -1547,6 +1557,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         style: const TextStyle(
           color: socoMuted,
           fontSize: 11,
+          letterSpacing: 1.1,
           fontWeight: FontWeight.w800,
         ),
       ),
@@ -1559,8 +1570,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: socoLine),
-        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFEDF1F7)),
+        borderRadius: BorderRadius.circular(20),
       ),
       child: Material(type: MaterialType.transparency, child: child),
     );
