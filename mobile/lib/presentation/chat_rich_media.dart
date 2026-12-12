@@ -419,9 +419,27 @@ class _GiphyPickerState extends State<_GiphyPicker> {
           children: [
             const ComposerPanelTabs(current: 'gif'),
             if (giphyApiKey.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(20),
-                child: Text('Chưa cấu hình API key GIPHY.'),
+              const Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.gif_box_outlined,
+                          size: 56,
+                          color: socoMuted,
+                        ),
+                        SizedBox(height: 12),
+                        Text(
+                          'Chưa cấu hình API key GIPHY.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               )
             else ...[
               Wrap(
