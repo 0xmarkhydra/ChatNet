@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -280,6 +281,19 @@ class SocoBottomNavigationBar extends StatelessWidget {
                     clipBehavior: Clip.none,
                     children: [
                       Positioned.fill(
+                        child: ClipPath(
+                          clipper: _NavClipper(
+                            lead: lead,
+                            tail: tail,
+                            show: index >= 0,
+                          ),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+                            child: const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
+                      Positioned.fill(
                         child: CustomPaint(
                           key: const ValueKey('nav-capsule'),
                           painter: _LiquidNavPainter(
@@ -311,6 +325,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                     _destinations[i].tab,
                                     active: false,
                                     badge: i != index,
+                                    keyed: i != index,
                                   ),
                                 ),
                               ),
@@ -331,6 +346,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                   _destinations[index].tab,
                                   active: true,
                                   badge: true,
+                                  keyed: true,
                                 ),
                               ),
                             ),
@@ -347,7 +363,13 @@ class SocoBottomNavigationBar extends StatelessWidget {
     );
   }
 
-  Widget _navGlyph(SocoTab tab, {required bool active, required bool badge}) {
+  Widget _navGlyph(
+    SocoTab tab, {
+    required bool active,
+    required bool badge,
+    required bool keyed,
+  }) {
+    if (tab == SocoTab.profile) return _navAvatar(active: active, keyed: keyed);
     final icon = SocoNavIcon(
       tab: tab,
       size: 23,
@@ -384,6 +406,30 @@ class SocoBottomNavigationBar extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+
+  /// The account tab shows the user's own avatar, like other social apps.
+  Widget _navAvatar({required bool active, required bool keyed}) {
+    final name = displayName.trim().isNotEmpty ? displayName : username;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        border: Border.all(
+          color: active ? Colors.white : const Color(0x66B6C2D9),
+          width: active ? 2 : 1.5,
+        ),
+      ),
+      child: UserAvatar(
+        key: keyed ? const ValueKey('nav-profile-avatar') : null,
+        name: name.isEmpty ? '?' : name,
+        username: username.isNotEmpty ? username : name,
+        imageUrl: avatarUrl,
+        size: active ? 30 : 26,
+        circular: true,
+        showShadow: false,
+        fetchProfileImage: username.isNotEmpty,
+      ),
     );
   }
 
@@ -514,8 +560,7 @@ class _LiquidNavPainter extends CustomPainter {
         (t3 - 2 * t2 + t) * _arcEndSlope * span;
   }
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  Path path(Size size) {
     final w = size.width;
     const r = _height / 2;
     double cap(double x) {
@@ -552,15 +597,42 @@ class _LiquidNavPainter extends CustomPainter {
       path.lineTo(xAt(i), _top + _height - cap(xAt(i)));
     }
     path.close();
+    return path;
+  }
 
-    canvas.drawShadow(path, const Color(0x400F172A), 10, true);
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final path = this.path(size);
+    // Soft shadow only outside the glass so the pane stays see-through.
+    canvas.save();
+    canvas.clipPath(
+      Path.combine(
+        PathOperation.difference,
+        Path()..addRect(Rect.fromLTWH(-40, -40, w + 80, size.height + 80)),
+        path,
+      ),
+    );
+    canvas.drawShadow(path, const Color(0x660F172A), 12, true);
+    canvas.restore();
     canvas.drawPath(
       path,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xFF172139), Color(0xFF0F1629)],
+          colors: [Color(0xD1212D4F), Color(0xC213193A)],
+        ).createShader(Rect.fromLTWH(0, _top, w, _height)),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x40FFFFFF), Color(0x0FFFFFFF)],
         ).createShader(Rect.fromLTWH(0, _top, w, _height)),
     );
     if (!show) return;
@@ -621,5 +693,25 @@ class _LiquidNavPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LiquidNavPainter old) =>
+      old.lead != lead || old.tail != tail || old.show != show;
+}
+
+class _NavClipper extends CustomClipper<Path> {
+  const _NavClipper({
+    required this.lead,
+    required this.tail,
+    required this.show,
+  });
+
+  final double lead;
+  final double tail;
+  final bool show;
+
+  @override
+  Path getClip(Size size) =>
+      _LiquidNavPainter(lead: lead, tail: tail, show: show).path(size);
+
+  @override
+  bool shouldReclip(covariant _NavClipper old) =>
       old.lead != lead || old.tail != tail || old.show != show;
 }
