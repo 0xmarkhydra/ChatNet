@@ -109,8 +109,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
     if (widget.refreshRequest != oldWidget.refreshRequest &&
         section == 'overview') {
-      ref.invalidate(profileProvider);
-      unawaited(_load());
+      // Wait for the tab animation so the refresh does not compete with it.
+      unawaited(
+        Future<void>.delayed(const Duration(milliseconds: 700), () {
+          if (!mounted) return;
+          ref.invalidate(profileProvider);
+          unawaited(_load());
+        }),
+      );
     }
   }
 

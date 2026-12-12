@@ -329,9 +329,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget _cachedScreen(SocoTab screen, bool compact, Widget Function() build) {
     if (!_visitedTabs.contains(screen)) return const SizedBox.shrink();
     final cached = _screenCache[screen];
-    if (cached != null && screen != tab && screen != _settlingTab) {
-      return cached;
-    }
+    // The screen just left only needs one more build when it reads `visible`
+    // or a search query that must reset; Feed, Market and Profile do not.
+    final settles =
+        screen == _settlingTab &&
+        (search.isNotEmpty ||
+            screen == SocoTab.chat ||
+            screen == SocoTab.contacts ||
+            screen == SocoTab.discover);
+    if (cached != null && screen != tab && !settles) return cached;
     return _screenCache[screen] = build();
   }
 
