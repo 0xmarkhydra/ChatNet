@@ -1293,9 +1293,39 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                           top: Radius.circular(28),
                         ),
                       ),
-                      child: verificationToken == null
-                          ? form()
-                          : verification(),
+                      child: AnimatedSize(
+                        duration: const Duration(milliseconds: 280),
+                        curve: Curves.easeOutCubic,
+                        alignment: Alignment.topCenter,
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 320),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          layoutBuilder: (current, previous) => Stack(
+                            alignment: Alignment.topCenter,
+                            children: [...previous, ?current],
+                          ),
+                          transitionBuilder: (child, animation) =>
+                              FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween(
+                                    begin: const Offset(0, .18),
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              ),
+                          child: KeyedSubtree(
+                            key: ValueKey(
+                              '${verificationToken != null}-$registering-$chooser-$passwordLogin',
+                            ),
+                            child: verificationToken == null
+                                ? form()
+                                : verification(),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -1303,7 +1333,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   hasScrollBody: false,
                   child: Align(
                     alignment: Alignment.bottomCenter,
-                    child: ColoredBox(
+                    child: Container(
+                      width: double.infinity,
                       color: Colors.white,
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
@@ -1400,29 +1431,20 @@ class _AuthBrandIcon extends CustomPainter {
   const _AuthBrandIcon();
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = RRect.fromRectAndRadius(
+    final tile = RRect.fromRectAndRadius(
       Offset.zero & size,
-      const Radius.circular(18),
+      Radius.circular(size.width * .28),
     );
     canvas.drawShadow(
-      Path()..addRRect(rect),
-      const Color(0x18000000),
-      4,
+      Path()..addRRect(tile),
+      const Color(0x33000000),
+      6,
       false,
     );
-    canvas.drawRRect(rect, Paint()..color = Colors.white);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        (Offset.zero & size).deflate(.5),
-        const Radius.circular(18),
-      ),
-      Paint()
-        ..color = const Color(0xfff1f5f9)
-        ..style = PaintingStyle.stroke,
-    );
+    canvas.drawRRect(tile, Paint()..color = Colors.white);
     canvas.save();
-    canvas.translate(5, 5);
-    canvas.scale(48 / 96);
+    canvas.scale(size.width / 96 * .76, size.height / 96 * .76);
+    canvas.translate(96 * .12 / .76, 96 * .12 / .76);
     final path = Path()
       ..moveTo(71, 24)
       ..cubicTo(62, 17, 48, 15, 34, 19)
@@ -1434,7 +1456,7 @@ class _AuthBrandIcon extends CustomPainter {
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 15
+        ..strokeWidth = 17
         ..strokeCap = StrokeCap.round
         ..strokeJoin = StrokeJoin.round
         ..shader = const LinearGradient(
