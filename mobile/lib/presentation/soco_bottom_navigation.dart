@@ -670,15 +670,6 @@ class _LiquidNavPainter extends CustomPainter {
         ..color = const Color(0x66FFFFFF)
         ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
     );
-    // Cool shade on the lower edge, like light bending through thick glass.
-    canvas.drawPath(
-      path.shift(const Offset(0, -5)),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6
-        ..color = const Color(0x2438507F)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
-    );
     // Specular sheen over the upper half.
     canvas.drawRect(
       Rect.fromLTWH(0, _top, w, _height * .5),
