@@ -1,10 +1,15 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:geolocator/geolocator.dart';
+import 'package:latlong2/latlong.dart';
 
 import 'api.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// 04b Bản đồ SocCO (Quanh đây). Stylised map with sample pins until a real
+/// 04b Bản đồ Sovo (Quanh đây). Stylised map with sample pins until a real
 /// map and nearby-people feed are plugged in (see MOBILE_DESIGN_GAPS.md).
 class SocoMapView extends StatefulWidget {
   const SocoMapView({
@@ -26,6 +31,14 @@ class SocoMapView extends StatefulWidget {
 
 class _Pin {
   const _Pin(this.name, this.label, this.dx, this.dy, this.kind);
+
+  /// Sample pins sit on a grid around the user: dx/dy are screen fractions
+  /// converted to a small latitude/longitude offset.
+  LatLng at(LatLng centre) => LatLng(
+    centre.latitude + (.5 - dy) * .012,
+    centre.longitude + (dx - .5) * .009,
+  );
+
   final String name;
   final String label;
   final double dx;
@@ -43,8 +56,82 @@ const _pins = [
 ];
 
 class _SocoMapViewState extends State<SocoMapView> {
+  static const _fallback = LatLng(10.7769, 106.7009);
+  final _map = MapController();
+  LatLng centre = _fallback;
+  double zoom = 15;
+
+  double _px(double metres) =>
+      metres /
+      (156543.03392 *
+          math.cos(centre.latitude * math.pi / 180) /
+          math.pow(2, zoom));
   String filter = 'all';
   _Pin selected = _pins[1];
+
+  @override
+  void initState() {
+    super.initState();
+    _locate(move: false);
+  }
+
+  @override
+  void dispose() {
+    _map.dispose();
+    super.dispose();
+  }
+
+  Future<void> _locate({bool move = true}) async {
+    var next = _fallback;
+    if (!widget.api.isDemo) {
+      try {
+        var permission = await Geolocator.checkPermission();
+        if (permission == LocationPermission.denied) {
+          permission = await Geolocator.requestPermission();
+        }
+        if (permission != LocationPermission.denied &&
+            permission != LocationPermission.deniedForever) {
+          final value = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              timeLimit: Duration(seconds: 10),
+            ),
+          );
+          if (value.latitude.isFinite && value.longitude.isFinite) {
+            next = LatLng(value.latitude, value.longitude);
+          }
+        }
+      } catch (_) {
+        // Keep the default city centre when location is unavailable.
+      }
+    }
+    if (!mounted) return;
+    setState(() => centre = next);
+    if (move) _map.move(next, 15);
+  }
+
+  /// OSM tiles pulled toward the ChatNet palette: softer, cooler, lighter.
+  static const _tint = ColorFilter.matrix(<double>[
+    .78,
+    .16,
+    .06,
+    0,
+    6,
+    .12,
+    .80,
+    .08,
+    0,
+    8,
+    .10,
+    .16,
+    .80,
+    0,
+    18,
+    0,
+    0,
+    0,
+    1,
+    0,
+  ]);
 
   @override
   Widget build(BuildContext context) {
@@ -59,37 +146,96 @@ class _SocoMapViewState extends State<SocoMapView> {
     return Stack(
       children: [
         Positioned.fill(
-          child: LayoutBuilder(
-            builder: (context, box) => Stack(
-              children: [
-                const Positioned.fill(
-                  child: CustomPaint(painter: _MapPainter()),
-                ),
-                for (final p in visible)
-                  Positioned(
-                    left: p.dx * box.maxWidth - 28,
-                    top: p.dy * box.maxHeight - 28,
-                    child: GestureDetector(
-                      key: ValueKey('map-pin-${p.name}'),
-                      onTap: () => setState(() => selected = p),
-                      child: _PinView(pin: p, active: p == selected),
-                    ),
-                  ),
-                Positioned(
-                  left: box.maxWidth * .5 - 9,
-                  top: box.maxHeight * .5 - 9,
-                  child: Container(
-                    width: 18,
-                    height: 18,
-                    decoration: BoxDecoration(
-                      color: socoBlue,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 3),
-                    ),
-                  ),
-                ),
-              ],
+          child: FlutterMap(
+            mapController: _map,
+            options: MapOptions(
+              initialCenter: centre,
+              initialZoom: 15,
+              onPositionChanged: (camera, _) {
+                if ((camera.zoom - zoom).abs() > .01) {
+                  setState(() => zoom = camera.zoom);
+                }
+              },
+              minZoom: 11,
+              maxZoom: 19,
+              backgroundColor: const Color(0xFFEAF0F8),
+              interactionOptions: const InteractionOptions(
+                flags: InteractiveFlag.all & ~InteractiveFlag.rotate,
+              ),
             ),
+            children: [
+              TileLayer(
+                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                userAgentPackageName: 'vn.soco.mobile',
+                tileBuilder: (context, tile, _) =>
+                    ColorFiltered(colorFilter: _tint, child: tile),
+              ),
+              MarkerLayer(
+                markers: [
+                  for (final metres in const [1200.0, 600.0])
+                    Marker(
+                      point: centre,
+                      width: _px(metres) * 2,
+                      height: _px(metres) * 2,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: socoBlue.withValues(
+                              alpha: metres > 1000 ? .06 : .08,
+                            ),
+                            border: Border.all(
+                              color: socoBlue.withValues(alpha: .25),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  for (final p in visible)
+                    Marker(
+                      point: p.at(centre),
+                      width: 110,
+                      height: 96,
+                      child: GestureDetector(
+                        key: ValueKey('map-pin-${p.name}'),
+                        behavior: HitTestBehavior.opaque,
+                        onTap: () {
+                          setState(() => selected = p);
+                          _map.move(p.at(centre), _map.camera.zoom);
+                        },
+                        child: Center(
+                          child: _PinView(pin: p, active: p == selected),
+                        ),
+                      ),
+                    ),
+                  Marker(
+                    point: centre,
+                    width: 24,
+                    height: 24,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: socoBlue,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: Colors.white, width: 3),
+                        boxShadow: const [
+                          BoxShadow(color: Color(0x552563EB), blurRadius: 8),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const Align(
+                alignment: Alignment.bottomLeft,
+                child: Padding(
+                  padding: EdgeInsets.only(left: 6, bottom: 4),
+                  child: Text(
+                    '© OpenStreetMap',
+                    style: TextStyle(fontSize: 9, color: Color(0xFF64748B)),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
         SafeArea(
@@ -124,7 +270,7 @@ class _SocoMapViewState extends State<SocoMapView> {
                             ),
                             SizedBox(width: 6),
                             Text(
-                              'Bản đồ SocCO · Q.1',
+                              'Bản đồ Sovo · Q.1',
                               style: TextStyle(
                                 fontWeight: FontWeight.w800,
                                 color: socoText,
@@ -222,7 +368,7 @@ class _SocoMapViewState extends State<SocoMapView> {
                         key: const ValueKey('map-locate'),
                         icon: Icons.my_location_rounded,
                         tooltip: 'Vị trí của tôi',
-                        onTap: () => setState(() => selected = _pins[1]),
+                        onTap: _locate,
                       ),
                       const SizedBox(height: 8),
                       _RoundButton(
@@ -535,67 +681,4 @@ class _PinView extends StatelessWidget {
       ],
     );
   }
-}
-
-class _MapPainter extends CustomPainter {
-  const _MapPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(
-      Offset.zero & size,
-      Paint()..color = const Color(0xFFEAF0F8),
-    );
-    final block = Paint()..color = const Color(0xFFDDE7F3);
-    final park = Paint()..color = const Color(0xFFD5EBDD);
-    final road = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 10
-      ..style = PaintingStyle.stroke;
-    canvas.drawRect(
-      Rect.fromLTWH(
-        size.width * .05,
-        size.height * .2,
-        size.width * .28,
-        size.height * .2,
-      ),
-      park,
-    );
-    canvas.drawRect(
-      Rect.fromLTWH(
-        size.width * .66,
-        size.height * .55,
-        size.width * .3,
-        size.height * .14,
-      ),
-      block,
-    );
-    for (final y in [.18, .5, .8]) {
-      canvas.drawLine(
-        Offset(0, size.height * y),
-        Offset(size.width, size.height * (y + .05)),
-        road,
-      );
-    }
-    for (final x in [.15, .5, .78]) {
-      canvas.drawLine(
-        Offset(size.width * x, 0),
-        Offset(size.width * (x - .05), size.height),
-        road,
-      );
-    }
-    final center = Offset(size.width * .5, size.height * .5);
-    final ring = Paint()
-      ..color = socoBlue.withValues(alpha: .08)
-      ..style = PaintingStyle.fill;
-    final edge = Paint()
-      ..color = socoBlue.withValues(alpha: .25)
-      ..style = PaintingStyle.stroke;
-    canvas.drawCircle(center, size.width * .42, ring);
-    canvas.drawCircle(center, size.width * .42, edge);
-    canvas.drawCircle(center, size.width * .22, edge);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
