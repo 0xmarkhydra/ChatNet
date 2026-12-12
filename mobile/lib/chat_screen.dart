@@ -5466,27 +5466,26 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       )
                     : Row(
                         children: [
-                          if (compact)
+                          if (compact) ...[
                             IconButton(
                               tooltip: 'Quay lại',
                               style: IconButton.styleFrom(
-                                backgroundColor: Colors.transparent,
-                                minimumSize: const Size(
-                                  SocoTokens.space8,
-                                  SocoTokens.touch,
-                                ),
-                                maximumSize: const Size(
-                                  SocoTokens.space8,
-                                  SocoTokens.touch,
-                                ),
+                                backgroundColor: socoSoftBlue,
+                                foregroundColor: socoBlue,
+                                fixedSize: const Size.square(38),
+                                minimumSize: const Size.square(38),
                                 padding: EdgeInsets.zero,
-                                alignment: Alignment.centerLeft,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                visualDensity: VisualDensity.standard,
+                                shape: const CircleBorder(),
                               ),
                               onPressed: _closeConversation,
-                              icon: const AppIcon(LucideIcons.chevronLeft),
+                              icon: const AppIcon(
+                                LucideIcons.chevronLeft,
+                                size: 24,
+                              ),
                             ),
+                            const SizedBox(width: 8),
+                          ],
                           Expanded(
                             child: Tooltip(
                               message: room['type'] == 'group'
@@ -5600,6 +5599,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               video: true,
                             ),
                             icon: LucideIcons.video,
+                          ),
+                          SizedBox(width: actionGap),
+                          _chatAction(
+                            tooltip: room['type'] == 'group'
+                                ? 'Cài đặt nhóm'
+                                : 'Thông tin hội thoại',
+                            compact: compact,
+                            veryNarrow: veryNarrow,
+                            onPressed: () => _showConversationInformation(room),
+                            icon: LucideIcons.ellipsis,
                           ),
                           SizedBox(width: actionGap),
                           if (!compact) ...[
@@ -6738,6 +6747,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
+  bool _composerActionsOpen = false;
+
+  Future<void> _openComposerPanel(String tab, bool Function() current) async {
+    if (tab == 'emoji') return _showComposerMenu(emojiOnly: true);
+    final choice = tab == 'sticker'
+        ? await showStickerPicker(context)
+        : await showGiphyPicker(context);
+    if (!mounted || choice == null || !current()) return;
+    if (choice.startsWith('@tab:')) {
+      return _openComposerPanel(choice.substring(5), current);
+    }
+    if (tab == 'sticker') {
+      await _addGeneratedMedia(
+        'sticker.png',
+        'image/png',
+        () => createStickerPng(choice),
+      );
+    } else if (isGiphyMedia(choice)) {
+      final old = messageController.text;
+      messageController.text = old.isEmpty ? choice : '$old\n$choice';
+      messageController.selection = TextSelection.collapsed(
+        offset: messageController.text.length,
+      );
+      setState(() {});
+      _saveDraftSoon();
+    }
+  }
+
   Future<void> _showComposerMenu({bool emojiOnly = false}) async {
     final room = active;
     if (room == null || conversationBlocked) return;
@@ -6826,29 +6863,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ),
                   ],
                 ),
-              if (emojiOnly)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      for (final tab in const [
-                        ('emoji', 'Emoji'),
-                        ('sticker', 'Sticker'),
-                        ('gif', 'GIF'),
-                      ])
-                        Padding(
-                          padding: const EdgeInsets.only(right: 8),
-                          child: ChoiceChip(
-                            label: Text(tab.$2),
-                            selected: tab.$1 == 'emoji',
-                            onSelected: tab.$1 == 'emoji'
-                                ? null
-                                : (_) => Navigator.pop(ctx, tab.$1),
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
+              if (emojiOnly) const ComposerPanelTabs(current: 'emoji'),
               if (emojiOnly)
                 GridView.count(
                   shrinkWrap: true,
@@ -6875,6 +6890,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ),
     );
     if (!mounted || action == null || !current()) return;
+    if (action.startsWith('@tab:')) {
+      await _openComposerPanel(action.substring(5), current);
+      return;
+    }
     if (action.startsWith('emoji:')) {
       _insertEmoji(action.substring(6));
       return;
@@ -6892,24 +6911,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (!mounted) return;
         await _recordVoice();
       case 'sticker':
-        if (!mounted) return;
-        await _addGeneratedMedia('sticker.png', 'image/png', () async {
-          if (!mounted) return null;
-          final choice = await showStickerPicker(context);
-          return choice == null ? null : await createStickerPng(choice);
-        });
       case 'gif':
         if (!mounted) return;
-        final url = await showGiphyPicker(context);
-        if (url != null && current() && isGiphyMedia(url)) {
-          final old = messageController.text;
-          messageController.text = old.isEmpty ? url : '$old\n$url';
-          messageController.selection = TextSelection.collapsed(
-            offset: messageController.text.length,
-          );
-          setState(() {});
-          _saveDraftSoon();
-        }
+        await _openComposerPanel(action, current);
       case 'schedule':
         if (!mounted) return;
         await showScheduledChat(
@@ -7084,9 +7088,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             builder: (context, _) {
               final typing =
                   compact &&
-                  messageFocus.hasFocus &&
-                  (MediaQuery.viewInsetsOf(context).bottom > 0 ||
-                      _keyboardVisible);
+                  (messageController.text.isNotEmpty ||
+                      (messageFocus.hasFocus &&
+                          (MediaQuery.viewInsetsOf(context).bottom > 0 ||
+                              _keyboardVisible)));
+              final actionsShown = !typing || _composerActionsOpen;
               final disabled = uploading || conversationBlocked || !localReady;
               final duration = MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
@@ -7113,19 +7119,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           ? const WidgetStatePropertyAll(socoSoftBlue)
                           : null,
                     ),
-                    onPressed: disabled ? null : () => _showComposerMenu(),
+                    onPressed: disabled
+                        ? null
+                        : typing
+                        ? () => setState(
+                            () => _composerActionsOpen = !_composerActionsOpen,
+                          )
+                        : () => _showComposerMenu(),
                     icon: uploading
                         ? const SizedBox.square(
                             dimension: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const AppIcon(LucideIcons.plus, size: 24),
+                        : AnimatedRotation(
+                            turns: typing && _composerActionsOpen ? .125 : 0,
+                            duration: duration,
+                            curve: Curves.easeOutCubic,
+                            child: const AppIcon(LucideIcons.plus, size: 24),
+                          ),
                   ),
                   AnimatedSize(
                     duration: duration,
                     curve: Curves.easeInOutCubic,
                     alignment: Alignment.centerLeft,
-                    child: typing
+                    child: !actionsShown
                         ? const SizedBox.shrink()
                         : Row(
                             mainAxisSize: MainAxisSize.min,
@@ -7173,7 +7190,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       maxLines: 5,
                       maxLength: 4000,
                       style: const TextStyle(fontSize: 15, height: 22 / 15),
-                      onChanged: (_) => setState(() {}),
+                      onChanged: (_) => setState(() {
+                        if (messageController.text.isEmpty) {
+                          _composerActionsOpen = false;
+                        }
+                      }),
                       decoration: InputDecoration(
                         hintText: compact
                             ? _compactComposerHint()
