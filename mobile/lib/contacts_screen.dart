@@ -1103,7 +1103,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   : 'Những lời mời đang chờ người nhận phản hồi',
               emptyIcon: invitationTab == 'incoming'
                   ? Icons.mark_email_unread_outlined
-                  : Icons.send_outlined,
+                  : Icons.hourglass_top_rounded,
               emptyText: invitationTab == 'incoming'
                   ? 'Chưa có lời mời kết bạn đến.'
                   : 'Bạn chưa có lời mời đang chờ.',
