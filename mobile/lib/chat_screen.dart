@@ -16,6 +16,7 @@ import 'features/chat/presentation/widgets/story_reply_card.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
 import 'feed_story_create_sheet.dart' show storyBackgrounds;
 import 'feed_story_viewer.dart';
+import 'feed_visitor_profile.dart';
 import 'presentation/mobile_avatar_channel_split.dart';
 import 'presentation/mobile_channel_picker.dart';
 import 'presentation/mobile_header_search.dart';
@@ -4169,6 +4170,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       return;
     }
     switch (action) {
+      case ChatInfoAction.viewProfile:
+        final username = room['otherUsername']?.toString() ?? '';
+        if (username.isNotEmpty) {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (routeContext) => FeedVisitorProfile(
+                api: widget.api,
+                username: username,
+                onOpenConversation: (_) => Navigator.of(routeContext).pop(),
+              ),
+            ),
+          );
+        }
       case ChatInfoAction.search:
         _openConversationSearch();
       case ChatInfoAction.translation:
@@ -4641,6 +4655,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                           children: [
                                             ConversationAvatarView(
                                               room: room,
+                                              api: widget.api,
                                               size: 50,
                                               fetchProfileImage:
                                                   !widget.api.isDemo,
@@ -4992,6 +5007,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   children: [
                                     ConversationAvatarView(
                                       room: room,
+                                      api: widget.api,
                                       size: 52,
                                       fetchProfileImage: !widget.api.isDemo,
                                     ),
@@ -5479,9 +5495,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 shape: const CircleBorder(),
                               ),
                               onPressed: _closeConversation,
-                              icon: const AppIcon(
-                                LucideIcons.chevronLeft,
-                                size: 24,
+                              // The chevron's tip sits left of its box; nudge it
+                              // so the glyph looks centred in the circle.
+                              icon: Transform.translate(
+                                offset: const Offset(1, 0),
+                                child: const AppIcon(
+                                  LucideIcons.chevronLeft,
+                                  size: 24,
+                                ),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -5514,6 +5535,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                           )
                                         : ConversationAvatarView(
                                             room: room,
+                                            api: widget.api,
                                             size: compact ? 40 : 42,
                                             fetchProfileImage:
                                                 !widget.api.isDemo,
@@ -6747,8 +6769,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  bool _composerActionsOpen = false;
-
   Future<void> _openComposerPanel(String tab, bool Function() current) async {
     if (tab == 'emoji') return _showComposerMenu(emojiOnly: true);
     final choice = tab == 'sticker'
@@ -6792,7 +6812,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
         child: FractionallySizedBox(
-          heightFactor: emojiOnly ? .46 : .5,
+          heightFactor: emojiOnly ? .46 : .72,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
             children: [
@@ -6816,6 +6836,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   crossAxisSpacing: SocoTokens.space2,
                   children: [
                     for (final item in <(String, String, IconData)>[
+                      ('media', 'Ảnh / video', LucideIcons.images),
+                      ('file', 'Tệp', LucideIcons.paperclip),
+                      ('voice', 'Ghi âm', LucideIcons.mic),
+                      ('@tab:emoji', 'Emoji', LucideIcons.smile),
+                      ('sticker', 'Sticker', LucideIcons.sticker),
+                      ('gif', 'GIF', LucideIcons.imagePlay),
                       ('quick', 'Tin nhắn nhanh', LucideIcons.zap),
                       ('schedule', 'Hẹn giờ gửi', LucideIcons.clock),
                       if (room['type'] == 'group') ...[
@@ -7092,7 +7118,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       (messageFocus.hasFocus &&
                           (MediaQuery.viewInsetsOf(context).bottom > 0 ||
                               _keyboardVisible)));
-              final actionsShown = !typing || _composerActionsOpen;
+              final actionsShown = !typing;
               final disabled = uploading || conversationBlocked || !localReady;
               final duration = MediaQuery.disableAnimationsOf(context)
                   ? Duration.zero
@@ -7119,20 +7145,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           ? const WidgetStatePropertyAll(socoSoftBlue)
                           : null,
                     ),
-                    onPressed: disabled
-                        ? null
-                        : typing
-                        ? () => setState(
-                            () => _composerActionsOpen = !_composerActionsOpen,
-                          )
-                        : () => _showComposerMenu(),
+                    onPressed: disabled ? null : () => _showComposerMenu(),
                     icon: uploading
                         ? const SizedBox.square(
                             dimension: 18,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
                         : AnimatedRotation(
-                            turns: typing && _composerActionsOpen ? .125 : 0,
+                            turns: 0,
                             duration: duration,
                             curve: Curves.easeOutCubic,
                             child: const AppIcon(LucideIcons.plus, size: 24),
@@ -7190,11 +7210,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       maxLines: 5,
                       maxLength: 4000,
                       style: const TextStyle(fontSize: 15, height: 22 / 15),
-                      onChanged: (_) => setState(() {
-                        if (messageController.text.isEmpty) {
-                          _composerActionsOpen = false;
-                        }
-                      }),
+                      onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: compact
                             ? _compactComposerHint()

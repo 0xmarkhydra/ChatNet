@@ -35,9 +35,9 @@ class SocoProfileAvatarFrame extends StatelessWidget {
             Center(child: photo),
           if (online != null)
             Positioned(
-              // Sits on the photo's rim (45 degrees) so it hugs the circle.
-              left: size / 2 + ProfileHeroGeometry.photoSize / 2 * .7071 - 17,
-              top: size / 2 + ProfileHeroGeometry.photoSize / 2 * .7071 - 17,
+              // Dot centre lies exactly on the photo's rim (45 degrees).
+              left: size / 2 + ProfileHeroGeometry.photoSize / 2 * .7071 - 12,
+              top: size / 2 + ProfileHeroGeometry.photoSize / 2 * .7071 - 12,
               child: IgnorePointer(
                 child: Container(
                   key: const ValueKey('profile-presence-dot'),
