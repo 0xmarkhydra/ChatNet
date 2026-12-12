@@ -578,15 +578,15 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   ),
                 ),
                 if (alert && count > 0) ...[
-                  const SizedBox(width: 6),
+                  const SizedBox(width: 5),
                   Container(
                     key: const ValueKey('contacts-invitation-count'),
                     constraints: const BoxConstraints(
-                      minWidth: 18,
-                      minHeight: 18,
+                      minWidth: 16,
+                      minHeight: 16,
                     ),
                     alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
                     decoration: BoxDecoration(
                       color: const Color(0xFFEF4466),
                       borderRadius: BorderRadius.circular(12),
@@ -595,8 +595,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       count > 99 ? '99+' : '$count',
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
+                        fontSize: 10,
+                        height: 1.1,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),

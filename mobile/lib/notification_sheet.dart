@@ -187,7 +187,8 @@ class _NotificationSheetState extends State<_NotificationSheet> {
   String _sectionLabel(String isoDay) {
     final day = DateTime.tryParse(isoDay);
     final now = DateTime.now();
-    final today = day != null &&
+    final today =
+        day != null &&
         day.year == now.year &&
         day.month == now.month &&
         day.day == now.day;
@@ -225,7 +226,7 @@ class _NotificationSheetState extends State<_NotificationSheet> {
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 4, 12, 8),
+            padding: const EdgeInsets.fromLTRB(18, 18, 12, 10),
             child: searchOpen
                 ? Row(
                     children: [
@@ -247,8 +248,12 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                       IconButton(
                         tooltip: 'Đóng',
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFF0F172A)),
+                        icon: const Icon(
+                          Icons.arrow_back_rounded,
+                          color: Color(0xFF0F172A),
+                        ),
                       ),
+                      const SizedBox(width: 12),
                       const Expanded(
                         child: Text(
                           'Thông báo',
@@ -293,7 +298,10 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                         icon: const Icon(Icons.done_all_rounded, size: 16),
                         label: const Text(
                           'Đã đọc hết',
-                          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w800),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ],
@@ -319,13 +327,17 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                       label: Text(entry.$2),
                       selected: filter == entry.$1,
                       showCheckmark: false,
-                      shape: const StadiumBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
+                      shape: const StadiumBorder(
+                        side: BorderSide(color: Color(0xFFE2E8F0)),
+                      ),
                       selectedColor: socoBlue,
                       backgroundColor: Colors.white,
                       labelStyle: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
-                        color: filter == entry.$1 ? Colors.white : const Color(0xFF334155),
+                        color: filter == entry.$1
+                            ? Colors.white
+                            : const Color(0xFF334155),
                       ),
                       onSelected: (_) {
                         if (filter == entry.$1) return;
@@ -366,7 +378,9 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                         for (final section in groupMobileNotifications(
                           visible,
                         ).entries) ...[
-                          if (section.key.isNotEmpty && _sectionLabel(section.key) != _lastLabel(section.key, visible))
+                          if (section.key.isNotEmpty &&
+                              _sectionLabel(section.key) !=
+                                  _lastLabel(section.key, visible))
                             const SizedBox.shrink()
                           else if (section.key.isNotEmpty)
                             Padding(
@@ -407,7 +421,9 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                                 color: Colors.white,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(20),
-                                  side: const BorderSide(color: Color(0xFFEDF1F7)),
+                                  side: const BorderSide(
+                                    color: Color(0xFFEDF1F7),
+                                  ),
                                 ),
                                 margin: const EdgeInsets.only(bottom: 8),
                                 child: Column(
