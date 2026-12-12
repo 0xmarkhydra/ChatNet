@@ -72,16 +72,26 @@ class MobileHeaderSearchField extends StatelessWidget {
         onSubmitted: onSubmitted,
         textInputAction: TextInputAction.search,
         textAlignVertical: TextAlignVertical.center,
-        style: TextStyle(fontSize: hintText == null ? 14 : 16, color: const Color(0xFF273C60)),
+        style: TextStyle(
+          fontSize: hintText == null ? 14 : 16,
+          color: const Color(0xFF273C60),
+        ),
         decoration: InputDecoration(
           hintText: hintText ?? tr(context, 'common.search'),
-          hintStyle: TextStyle(fontSize: hintText == null ? 14 : 13.5, color: const Color(0xFF8393B0)),
+          hintStyle: TextStyle(
+            fontSize: hintText == null ? 14 : 13.5,
+            color: const Color(0xFF8393B0),
+          ),
           prefixIcon: IconTheme(
             data: const IconThemeData(color: Color(0xFF7991B5)),
             child: Center(
               widthFactor: 1,
               heightFactor: 1,
-              child: SocoIcon(SocoIconType.search, size: hintText == null ? 22 : 20, strokeWidth: 2),
+              child: SocoIcon(
+                SocoIconType.search,
+                size: hintText == null ? 22 : 20,
+                strokeWidth: 2,
+              ),
             ),
           ),
           prefixIconConstraints: BoxConstraints(
