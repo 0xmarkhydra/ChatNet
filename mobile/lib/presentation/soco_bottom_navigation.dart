@@ -246,13 +246,13 @@ class SocoBottomNavigationBar extends StatelessWidget {
       -.15, -.25, 1.4, 0, 0,
       0, 0, 0, 1, 0,
     ]),
-    inner: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+    inner: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
   );
 
   static const double _capsuleTop = 14;
   static const double _capsuleHeight = 60;
   static const double _bubble = 48;
-  static const Color _inactiveIcon = Color(0xFFB6C2D9);
+  static const Color _inactiveIcon = Color(0xFF3F4E6E);
 
   /// Icon centres follow the Liquid Nav spec: 62px margins on a 358px capsule.
   static List<double> _centres(double width) {
@@ -407,7 +407,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
               borderRadius: BorderRadius.circular(8),
               border: active
                   ? null
-                  : Border.all(color: const Color(0xFF131C33), width: 1.5),
+                  : Border.all(color: Colors.white, width: 1.5),
             ),
             child: Text(
               unreadTotal > 99 ? '99+' : '$unreadTotal',
@@ -431,7 +431,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(
-          color: active ? Colors.white : const Color(0x66B6C2D9),
+          color: active ? Colors.white : const Color(0x663F4E6E),
           width: active ? 2 : 1.5,
         ),
       ),
@@ -628,7 +628,7 @@ class _LiquidNavPainter extends CustomPainter {
         path,
       ),
     );
-    canvas.drawShadow(path, const Color(0x660F172A), 12, true);
+    canvas.drawShadow(path, const Color(0x330F172A), 14, true);
     canvas.restore();
     canvas.drawPath(
       path,
@@ -636,8 +636,15 @@ class _LiquidNavPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x8C2A3860), Color(0x6E141B38)],
+          colors: [Color(0x38FFFFFF), Color(0x14FFFFFF)],
         ).createShader(Rect.fromLTWH(0, _top, w, _height)),
+    );
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.4
+        ..color = const Color(0x1F334155),
     );
     canvas.drawPath(
       path,
@@ -647,7 +654,7 @@ class _LiquidNavPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x73FFFFFF), Color(0x14FFFFFF)],
+          colors: [Color(0xCCFFFFFF), Color(0x2EFFFFFF)],
         ).createShader(Rect.fromLTWH(0, _top, w, _height)),
     );
     if (!show) return;
