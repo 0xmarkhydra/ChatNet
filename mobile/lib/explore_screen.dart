@@ -5,6 +5,7 @@ import 'api.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
+import 'soco_map_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
@@ -926,6 +927,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ? '${(value / 1000).toStringAsFixed(value >= 10000 ? 0 : 1)}K'
       : '$value';
 
+  void _openMap() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => Scaffold(
+          body: SocoMapView(
+            api: widget.api,
+            onBack: () => Navigator.of(routeContext).pop(),
+            onOpenList: () {
+              Navigator.of(routeContext).pop();
+              _select(ExploreCategory.recent);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _compactHeader() => Padding(
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
     child: Row(
@@ -950,7 +968,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         _roundButton(
           Icons.place_outlined,
           'Gần đây',
-          () => _select(ExploreCategory.recent),
+          _openMap,
           key: const ValueKey('explore-map'),
         ),
       ],
