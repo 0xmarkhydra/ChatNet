@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../localization.dart';
@@ -566,13 +568,17 @@ class _NavCapsulePainter extends CustomPainter {
     final cx = notchX + toward * stretch / 2;
     // Broad bowl: horizontal tangents at both shoulders and at the bottom,
     // so the surface flows into the groove with no corners.
-    const w = 56.0;
+    const maxW = 60.0;
     const depth = 42.0;
-    final half = stretch / 2;
-    final xl = (cx - half - w).clamp(size.height * .5, size.width).toDouble();
-    final xr = (cx + half + w)
-        .clamp(0.0, size.width - size.height * .5)
-        .toDouble();
+    final half = math.max(stretch / 2, 14.0);
+    // Same shoulder width on both sides so edge tabs stay symmetric.
+    final room = math.min(
+      cx - half - size.height * .5,
+      size.width - size.height * .5 - cx - half,
+    );
+    final w = room.clamp(34.0, maxW).toDouble();
+    final xl = cx - half - w;
+    final xr = cx + half + w;
     final bl = cx - half;
     final br = cx + half;
     final scoop = Path()
