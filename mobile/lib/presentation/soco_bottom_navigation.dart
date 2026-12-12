@@ -651,12 +651,12 @@ class _LiquidNavPainter extends CustomPainter {
     // wedge-shaped streaks around the concave groove.
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, _top + 6, w, _height),
+        Rect.fromLTWH(2, _top + 12, w - 4, _height),
         const Radius.circular(_height / 2),
       ),
       Paint()
-        ..color = const Color(0x1F0F172A)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+        ..color = const Color(0x520F172A)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 13),
     );
     canvas.restore();
     final bounds = Rect.fromLTWH(0, _top, w, _height);
