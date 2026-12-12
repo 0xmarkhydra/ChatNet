@@ -1265,6 +1265,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                       // Keep the dock clear of physical display insets.
                       if (compact && !hideBottomNav)
                         Positioned(
+                          // Keyed so toggling the shortcut button above never
+                          // re-pairs this slot and resets the nav animation.
+                          key: const ValueKey('floating-navigation'),
                           bottom: navBottom,
                           left: navLeft,
                           right: navRight,
