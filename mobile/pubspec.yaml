@@ -76,6 +76,7 @@ dev_dependencies:
 flutter:
   assets:
     - assets/auth-hero.png
+    - assets/soco-mark.svg
     - assets/profile-cover.png
     - assets/market-1.png
     - assets/market-2.png
