@@ -632,30 +632,19 @@ class _LiquidNavPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final path = this.path(size);
-    // Dark glow hugging the rim, erased inside the plain pill (groove
-    // included) so the glass stays clear and no streak lands in the groove.
-    final pill = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, _top, w, _height),
-      const Radius.circular(_height / 2),
-    );
+    // Dark glow hugging the frame, groove included, erased inside the glass
+    // so the pane stays clear and the dent reads as pressed into the frame.
     canvas.saveLayer(
       Rect.fromLTWH(-40, -40, w + 80, size.height + 80),
       Paint(),
     );
-    canvas.drawRRect(
-      pill.inflate(1),
+    canvas.drawPath(
+      path.shift(const Offset(0, 1)),
       Paint()
-        ..color = const Color(0x520F172A)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+        ..color = const Color(0x700F172A)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
     );
-    canvas.drawRRect(
-      pill.inflate(.8),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color = const Color(0x330F172A),
-    );
-    canvas.drawRRect(pill, Paint()..blendMode = BlendMode.clear);
+    canvas.drawPath(path, Paint()..blendMode = BlendMode.clear);
     canvas.restore();
     final bounds = Rect.fromLTWH(0, _top, w, _height);
     canvas.drawPath(
@@ -666,14 +655,6 @@ class _LiquidNavPainter extends CustomPainter {
           end: Alignment.bottomCenter,
           colors: [Color(0x80FFFFFF), Color(0x59FFFFFF)],
         ).createShader(bounds),
-    );
-    // Hairline dark edge that also follows the groove.
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..color = const Color(0x3D0F172A),
     );
     canvas.save();
     canvas.clipPath(path);
