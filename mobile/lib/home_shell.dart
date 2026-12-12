@@ -319,13 +319,41 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     SocoTab.profile => '',
   };
 
+  // Screens that are neither shown nor just hidden keep their last built
+  // widget, so switching tabs rebuilds two screens instead of every visited one.
+  final Map<SocoTab, Widget> _screenCache = {};
+  bool? _cacheCompact;
+  SocoTab? _shownTab;
+  SocoTab? _settlingTab;
+
+  Widget _cachedScreen(SocoTab screen, bool compact, Widget Function() build) {
+    if (!_visitedTabs.contains(screen)) return const SizedBox.shrink();
+    final cached = _screenCache[screen];
+    if (cached != null && screen != tab && screen != _settlingTab) {
+      return cached;
+    }
+    return _screenCache[screen] = build();
+  }
+
   Widget _screens(bool compact) {
     _visitedTabs.add(tab);
+    if (_cacheCompact != compact) {
+      _screenCache.clear();
+      _cacheCompact = compact;
+    }
+    if (_shownTab != tab) {
+      _settlingTab = _shownTab;
+      _shownTab = tab;
+    } else {
+      _settlingTab = null;
+    }
     return IndexedStack(
       index: tab.index,
       children: [
-        if (_visitedTabs.contains(SocoTab.chat))
-          ChatScreen(
+        _cachedScreen(
+          SocoTab.chat,
+          compact,
+          () => ChatScreen(
             key: const ValueKey('chat'),
             api: widget.api,
             query: tab == SocoTab.chat ? search : '',
@@ -383,11 +411,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onMobileReverseScroll: _revealMobileChatChrome,
             onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
-          )
-        else
-          const SizedBox.shrink(),
-        if (_visitedTabs.contains(SocoTab.contacts))
-          ContactsScreen(
+          ),
+        ),
+        _cachedScreen(
+          SocoTab.contacts,
+          compact,
+          () => ContactsScreen(
             key: const ValueKey('contacts'),
             api: widget.api,
             query: tab == SocoTab.contacts ? search : '',
@@ -406,11 +435,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               _resetSearchScope();
               setState(() => profileSettingsRequest++);
             },
-          )
-        else
-          const SizedBox.shrink(),
-        if (_visitedTabs.contains(SocoTab.feed))
-          FeedScreen(
+          ),
+        ),
+        _cachedScreen(
+          SocoTab.feed,
+          compact,
+          () => FeedScreen(
             key: const ValueKey('feed'),
             api: widget.api,
             query: tab == SocoTab.feed ? search : '',
@@ -421,22 +451,24 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             openPostRequest: openPostRequest,
             onOpenOwnProfile: () => _select(SocoTab.profile.index),
             onOpenConversation: _openChat,
-          )
-        else
-          const SizedBox.shrink(),
-        if (_visitedTabs.contains(SocoTab.market))
-          MarketScreen(
+          ),
+        ),
+        _cachedScreen(
+          SocoTab.market,
+          compact,
+          () => MarketScreen(
             key: const ValueKey('market'),
             api: widget.api,
             query: tab == SocoTab.market ? search : '',
             onOpenConversation: _openChat,
             sectionRequest: _marketSection,
             sectionRequestId: _marketRequest,
-          )
-        else
-          const SizedBox.shrink(),
-        if (_visitedTabs.contains(SocoTab.profile))
-          ProfileScreen(
+          ),
+        ),
+        _cachedScreen(
+          SocoTab.profile,
+          compact,
+          () => ProfileScreen(
             key: const ValueKey('profile'),
             api: widget.api,
             refreshRequest: profileVisitRequest,
@@ -462,11 +494,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 createPostRequest++;
               });
             },
-          )
-        else
-          const SizedBox.shrink(),
-        if (_visitedTabs.contains(SocoTab.discover))
-          ExploreScreen(
+          ),
+        ),
+        _cachedScreen(
+          SocoTab.discover,
+          compact,
+          () => ExploreScreen(
             key: const ValueKey('discover'),
             api: widget.api,
             query: tab == SocoTab.discover ? search : '',
@@ -485,9 +518,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onViewPosts: () => _select(SocoTab.feed.index),
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: _openFeedPost,
-          )
-        else
-          const SizedBox.shrink(),
+          ),
+        ),
       ],
     );
   }
