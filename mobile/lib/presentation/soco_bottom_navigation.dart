@@ -238,16 +238,29 @@ class SocoBottomNavigationBar extends StatelessWidget {
     );
   }
 
-  // Frosted glass: heavy blur plus a saturation lift, as in current iOS.
-  static final ImageFilter _glassFilter = ImageFilter.compose(
-    outer: const ColorFilter.matrix(<double>[
-      1.45, -.25, -.2, 0, 0, //
-      -.15, 1.35, -.2, 0, 0,
-      -.15, -.25, 1.4, 0, 0,
-      0, 0, 0, 1, 0,
-    ]),
-    inner: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
-  );
+  /// Liquid glass: light blur keeps the page readable through the pane, a
+  /// colour lift adds depth, and a slight magnification about the pane centre
+  /// gives the lens-like refraction of the content under it.
+  static ImageFilter _glassFilter(double width) {
+    final cx = width / 2;
+    final cy = _capsuleTop + _capsuleHeight / 2;
+    final lens = Matrix4.identity()
+      ..translateByDouble(cx, cy, 0, 1)
+      ..scaleByDouble(1.1, 1.22, 1, 1)
+      ..translateByDouble(-cx, -cy, 0, 1);
+    return ImageFilter.compose(
+      outer: ImageFilter.matrix(lens.storage),
+      inner: ImageFilter.compose(
+        outer: const ColorFilter.matrix(<double>[
+          1.3, -.15, -.15, 0, 0, //
+          -.1, 1.25, -.15, 0, 0,
+          -.1, -.15, 1.3, 0, 0,
+          0, 0, 0, 1, 0,
+        ]),
+        inner: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+      ),
+    );
+  }
 
   static const double _capsuleTop = 14;
   static const double _capsuleHeight = 60;
@@ -300,7 +313,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                               show: index >= 0,
                             ),
                             child: BackdropFilter(
-                              filter: _glassFilter,
+                              filter: _glassFilter(constraints.maxWidth),
                               child: const SizedBox.expand(),
                             ),
                           ),
@@ -634,34 +647,59 @@ class _LiquidNavPainter extends CustomPainter {
         ),
       ),
     );
-    canvas.drawShadow(path, const Color(0x330F172A), 14, true);
+    canvas.drawShadow(path, const Color(0x240F172A), 16, true);
     canvas.restore();
+    final bounds = Rect.fromLTWH(0, _top, w, _height);
     canvas.drawPath(
       path,
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x38FFFFFF), Color(0x14FFFFFF)],
-        ).createShader(Rect.fromLTWH(0, _top, w, _height)),
+          colors: [Color(0x1FFFFFFF), Color(0x0AFFFFFF)],
+        ).createShader(bounds),
     );
+    canvas.save();
+    canvas.clipPath(path);
+    // Refraction band: light gathers just inside the edge.
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 9
+        ..color = const Color(0x66FFFFFF)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    // Cool shade on the lower edge, like light bending through thick glass.
+    canvas.drawPath(
+      path.shift(const Offset(0, -5)),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6
+        ..color = const Color(0x2438507F)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
+    );
+    // Specular sheen over the upper half.
+    canvas.drawRect(
+      Rect.fromLTWH(0, _top, w, _height * .5),
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x59FFFFFF), Color(0x00FFFFFF)],
+        ).createShader(Rect.fromLTWH(0, _top, w, _height * .5)),
+    );
+    canvas.restore();
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
-        ..color = const Color(0x1A475569),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1
         ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xCCFFFFFF), Color(0x2EFFFFFF)],
-        ).createShader(Rect.fromLTWH(0, _top, w, _height)),
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xE6FFFFFF), Color(0x40FFFFFF), Color(0xB3FFFFFF)],
+        ).createShader(bounds),
     );
     if (!show) return;
 
