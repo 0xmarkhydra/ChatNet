@@ -568,7 +568,7 @@ class _NavCapsulePainter extends CustomPainter {
     final cx = notchX + toward * stretch / 2;
     // Broad bowl: horizontal tangents at both shoulders and at the bottom,
     // so the surface flows into the groove with no corners.
-    const maxW = 60.0;
+    const maxW = 68.0;
     const depth = 42.0;
     final half = math.max(stretch / 2, 14.0);
     // Same shoulder width on both sides so edge tabs stay symmetric.
@@ -581,12 +581,23 @@ class _NavCapsulePainter extends CustomPainter {
     final xr = cx + half + w;
     final bl = cx - half;
     final br = cx + half;
+    // Quintic smootherstep: zero slope and curvature at the rims and the
+    // floor, so the bowl blends into the capsule with no visible edge.
+    double ease(double t) => t * t * t * (t * (t * 6 - 15) + 10);
+    const steps = 28;
     final scoop = Path()
       ..moveTo(xl, -8)
-      ..lineTo(xl, 0)
-      ..cubicTo(xl + (bl - xl) * .62, 0, bl - (bl - xl) * .5, depth, bl, depth)
-      ..lineTo(br, depth)
-      ..cubicTo(br + (xr - br) * .5, depth, xr - (xr - br) * .62, 0, xr, 0)
+      ..lineTo(xl, 0);
+    for (var k = 1; k <= steps; k++) {
+      final t = k / steps;
+      scoop.lineTo(xl + (bl - xl) * t, depth * ease(t));
+    }
+    scoop.lineTo(br, depth);
+    for (var k = 1; k <= steps; k++) {
+      final t = k / steps;
+      scoop.lineTo(br + (xr - br) * t, depth * (1 - ease(t)));
+    }
+    scoop
       ..lineTo(xr, -8)
       ..close();
     final shape = Path.combine(PathOperation.difference, capsule, scoop);
