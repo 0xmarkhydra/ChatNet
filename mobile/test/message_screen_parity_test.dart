@@ -232,6 +232,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mobile-channel-5')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Đổi ảnh kênh'));
     await tester.pumpAndSettle();
@@ -239,6 +240,7 @@ void main() {
     await tester.tap(find.text('Gỡ ảnh'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lưu ảnh'));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(api.channels[1]!.last['avatarUrl'], '');
     expect(api.rooms.first['avatarUrl'], 'https://example.invalid/group.png');
@@ -477,6 +479,8 @@ void main() {
     (tester) async {
       await openChatParityDemo(tester, DemoApi());
       await tester.tap(find.byKey(const ValueKey('rail-room-1')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
       expect(find.byKey(const ValueKey('topic-group-menu')), findsOneWidget);
@@ -501,6 +505,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('Thông tin hội thoại'), findsOneWidget);
     expect(find.text('File phương tiện'), findsOneWidget);
@@ -541,6 +546,7 @@ void main() {
       findsNothing,
     );
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('Thông tin nhóm'), findsOneWidget);
     final scrollable = find
@@ -728,6 +734,7 @@ void main() {
         findsNothing,
       );
       await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       expect(find.text('Thông tin kênh'), findsOneWidget);
       expect(find.text('Quản lý kênh'), findsOneWidget);

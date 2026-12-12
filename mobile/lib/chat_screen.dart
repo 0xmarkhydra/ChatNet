@@ -4655,7 +4655,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                           children: [
                                             ConversationAvatarView(
                                               room: room,
-                                              api: widget.api,
                                               size: 50,
                                               fetchProfileImage:
                                                   !widget.api.isDemo,
