@@ -6795,7 +6795,80 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
+  Widget _composerMenuPanel(Json room) {
+    void onPick(String action) {
+      setState(() => _composerMenuOpen = false);
+      unawaited(_runComposerAction(action));
+    }
+
+    return Container(
+      key: const ValueKey('composer-menu-panel'),
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: GridView.count(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        crossAxisCount: 3,
+        childAspectRatio: 1.35,
+        mainAxisSpacing: SocoTokens.space2,
+        crossAxisSpacing: SocoTokens.space2,
+        children: [
+          for (final item in <(String, String, IconData)>[
+            ('media', 'Ảnh / video', LucideIcons.images),
+            ('file', 'Tệp', LucideIcons.paperclip),
+            ('voice', 'Ghi âm', LucideIcons.mic),
+            ('@tab:emoji', 'Emoji', LucideIcons.smile),
+            ('sticker', 'Sticker', LucideIcons.sticker),
+            ('gif', 'GIF', LucideIcons.imagePlay),
+            ('quick', 'Tin nhắn nhanh', LucideIcons.zap),
+            ('schedule', 'Hẹn giờ gửi', LucideIcons.clock),
+            if (room['type'] == 'group') ...[
+              ('poll', 'Bình chọn', LucideIcons.chartNoAxesColumn),
+              ('note', 'Ghi chú nhóm', LucideIcons.fileText),
+              ('reminder', 'Nhắc hẹn nhóm', LucideIcons.calendar),
+            ],
+          ])
+            Material(
+              color: socoCanvas,
+              borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
+                onTap: () => onPick(item.$1),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    AppIcon(item.$3, color: socoBlue, size: SocoTokens.iconLg),
+                    const SizedBox(height: SocoTokens.space1),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: Text(
+                        item.$2,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: SocoTokens.caption),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  bool _composerMenuOpen = false;
+
+  /// The full menu sits under the composer so the input stays visible;
+  /// only the emoji list still opens as a sheet.
   Future<void> _showComposerMenu({bool emojiOnly = false}) async {
+    if (!emojiOnly) {
+      if (active == null || conversationBlocked) return;
+      FocusManager.instance.primaryFocus?.unfocus();
+      setState(() => _composerMenuOpen = !_composerMenuOpen);
+      return;
+    }
     final room = active;
     if (room == null || conversationBlocked) return;
     final roomId = (room['id'] as num).toInt();
@@ -6816,79 +6889,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
             children: [
-              if (!emojiOnly)
-                const Text(
-                  'Tùy chọn soạn tin',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w800,
-                    fontSize: 18,
-                    color: socoNavy,
-                  ),
-                ),
-              if (!emojiOnly) const SizedBox(height: SocoTokens.space3),
-              if (!emojiOnly)
-                GridView.count(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  crossAxisCount: 3,
-                  childAspectRatio: 1.35,
-                  mainAxisSpacing: SocoTokens.space2,
-                  crossAxisSpacing: SocoTokens.space2,
-                  children: [
-                    for (final item in <(String, String, IconData)>[
-                      ('media', 'Ảnh / video', LucideIcons.images),
-                      ('file', 'Tệp', LucideIcons.paperclip),
-                      ('voice', 'Ghi âm', LucideIcons.mic),
-                      ('@tab:emoji', 'Emoji', LucideIcons.smile),
-                      ('sticker', 'Sticker', LucideIcons.sticker),
-                      ('gif', 'GIF', LucideIcons.imagePlay),
-                      ('quick', 'Tin nhắn nhanh', LucideIcons.zap),
-                      ('schedule', 'Hẹn giờ gửi', LucideIcons.clock),
-                      if (room['type'] == 'group') ...[
-                        ('poll', 'Bình chọn', LucideIcons.chartNoAxesColumn),
-                        ('note', 'Ghi chú nhóm', LucideIcons.fileText),
-                        ('reminder', 'Nhắc hẹn nhóm', LucideIcons.calendar),
-                      ],
-                    ])
-                      Material(
-                        color: socoCanvas,
-                        borderRadius: BorderRadius.circular(
-                          SocoTokens.radiusMd,
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(
-                            SocoTokens.radiusMd,
-                          ),
-                          onTap: () => Navigator.pop(ctx, item.$1),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              AppIcon(
-                                item.$3,
-                                color: socoBlue,
-                                size: SocoTokens.iconLg,
-                              ),
-                              const SizedBox(height: SocoTokens.space1),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 4,
-                                ),
-                                child: Text(
-                                  item.$2,
-                                  textAlign: TextAlign.center,
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: SocoTokens.caption,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
               if (emojiOnly) const ComposerPanelTabs(current: 'emoji'),
               if (emojiOnly)
                 GridView.count(
@@ -6916,6 +6916,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ),
     );
     if (!mounted || action == null || !current()) return;
+    await _runComposerAction(action);
+  }
+
+  Future<void> _runComposerAction(String action) async {
+    final room = active;
+    if (room == null || conversationBlocked) return;
+    final roomId = (room['id'] as num).toInt();
+    final channel = selectedChannelId;
+    final epoch = widget.api.generation;
+    bool current() =>
+        mounted &&
+        active?['id'] == roomId &&
+        selectedChannelId == channel &&
+        epoch == widget.api.generation;
+    if (!mounted || !current()) return;
     if (action.startsWith('@tab:')) {
       await _openComposerPanel(action.substring(5), current);
       return;
@@ -7210,6 +7225,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       maxLines: 5,
                       maxLength: 4000,
                       style: const TextStyle(fontSize: 15, height: 22 / 15),
+                      onTap: () {
+                        if (_composerMenuOpen) {
+                          setState(() => _composerMenuOpen = false);
+                        }
+                      },
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: compact
@@ -7275,6 +7295,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               );
             },
           ),
+          if (_composerMenuOpen && active != null) _composerMenuPanel(active!),
         ],
       ),
     );
