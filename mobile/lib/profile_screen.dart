@@ -562,15 +562,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               ),
             ),
           ),
-          IconButton(
-            tooltip: tr(context, 'profile.settings'),
-            onPressed: () => _changeSection('settings'),
-            icon: const Icon(
-              Icons.settings_outlined,
-              size: 20,
-              color: socoMuted,
-            ),
-          ),
         ],
       ),
     ),
@@ -670,33 +661,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   (profile!['friendCount'] as num) > 0
                               ? "${profile!['friendCount']} ${tr(context, 'nav.contacts')}"
                               : null,
-                          coverAction: IconButton.filledTonal(
-                            key: const ValueKey('profile-cover-edit'),
-                            tooltip: tr(
-                              context,
-                              profile?['coverSet'] == true
-                                  ? 'profile.changeCover'
-                                  : 'profile.addCover',
-                            ),
-                            onPressed: saving
-                                ? null
-                                : () => _updateImage('cover'),
-                            icon: const Icon(
-                              Icons.camera_alt_outlined,
-                              size: 20,
-                            ),
-                          ),
-                          avatarAction: IconButton.filledTonal(
-                            key: const ValueKey('profile-avatar-edit'),
-                            tooltip: tr(context, 'profile.changeAvatar'),
-                            onPressed: saving
-                                ? null
-                                : () => _updateImage('avatar'),
-                            icon: const Icon(
-                              Icons.camera_alt_outlined,
-                              size: 20,
-                            ),
-                          ),
                           actions: LayoutBuilder(
                             builder: (context, constraints) {
                               final story = FilledButton.icon(
@@ -818,17 +782,6 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           )
                         : Row(
                             children: [
-                              IconButton(
-                                tooltip: tr(context, 'profile.editProfile'),
-                                onPressed: _openEditor,
-                                color: _coverHeaderSolid
-                                    ? socoNavy
-                                    : Colors.white,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.transparent,
-                                ),
-                                icon: const Icon(Icons.edit_outlined, size: 24),
-                              ),
                               Expanded(
                                 child: _coverHeaderSolid
                                     ? Text(
@@ -982,223 +935,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           : null,
                     ),
                   if (section == 'editor')
-                    _card(
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            'Thông tin cơ bản',
-                            style: const TextStyle(
-                              color: socoNavy,
-                              fontSize: 18,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          const Text(
-                            'Chỉ thay đổi những thông tin bạn muốn người khác nhìn thấy.',
-                            style: TextStyle(color: socoMuted, fontSize: 12),
-                          ),
-                          const SizedBox(height: 14),
-                          Container(
-                            height: 112,
-                            clipBehavior: Clip.antiAlias,
-                            decoration: BoxDecoration(
-                              color: socoSoftBlue,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (coverUrl != null)
-                                  FeedAttachmentImage(
-                                    attachment: {'url': coverUrl},
-                                    fit: BoxFit.cover,
-                                    errorBuilder: (_, _, _) =>
-                                        const SizedBox.shrink(),
-                                  ),
-                                Positioned(
-                                  bottom: 8,
-                                  right: 8,
-                                  child: FilledButton.tonalIcon(
-                                    onPressed: saving
-                                        ? null
-                                        : () => _updateImage('cover'),
-                                    icon: const Icon(
-                                      Icons.camera_alt_outlined,
-                                      size: 18,
-                                    ),
-                                    label: Text(
-                                      tr(context, 'profile.changeCover'),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 10,
-                            runSpacing: 8,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              UserAvatar(
-                                name: displayName,
-                                username: username,
-                                size: 64,
-                                imageUrl: avatarUrl,
-                                fetchProfileImage: !widget.api.isDemo,
-                              ),
-                              OutlinedButton.icon(
-                                onPressed: saving
-                                    ? null
-                                    : () => _updateImage('avatar'),
-                                icon: const Icon(
-                                  Icons.camera_alt_outlined,
-                                  size: 17,
-                                ),
-                                label: const Text('Đổi ảnh đại diện'),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 18),
-                          const Text(
-                            'Tên hiển thị',
-                            style: TextStyle(
-                              color: Color(0xFF465676),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          TextField(
-                            controller: displayNameController,
-                            enabled: !saving,
-                            maxLength: 100,
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: 'Nhập tên hiển thị',
-                              counterText: '',
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Tên người dùng',
-                            style: TextStyle(
-                              color: Color(0xFF465676),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          TextField(
-                            controller: usernameController,
-                            enabled: !saving,
-                            maxLength: 32,
-                            autocorrect: false,
-                            onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(
-                              hintText: 'Tên người dùng duy nhất',
-                              prefixText: '@',
-                              counterText: '',
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          const Text(
-                            '3–32 ký tự: chữ thường, số, dấu chấm, _, hoặc -',
-                            style: TextStyle(color: socoMuted, fontSize: 11),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Tiểu sử',
-                            style: TextStyle(
-                              color: Color(0xFF465676),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          TextField(
-                            key: const ValueKey('profile-bio'),
-                            controller: bioController,
-                            enabled: !saving,
-                            maxLength: 160,
-                            onChanged: (_) => setState(() {}),
-                            decoration: const InputDecoration(
-                              hintText: 'Một chút giới thiệu về bạn',
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Thành phố',
-                            style: TextStyle(
-                              color: Color(0xFF465676),
-                              fontSize: 13,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 5),
-                          TextField(
-                            key: const ValueKey('profile-city'),
-                            controller: cityController,
-                            enabled: !saving,
-                            maxLength: 100,
-                            onChanged: (_) => setState(() {}),
-                            decoration: const InputDecoration(
-                              hintText: 'Thành phố bạn muốn chia sẻ',
-                            ),
-                          ),
-                          for (final field in [
-                            ('workplace', 'Nơi làm việc', workplaceController),
-                            ('school', 'Trường học', schoolController),
-                          ]) ...[
-                            const SizedBox(height: 12),
-                            Text(
-                              field.$2,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            TextField(
-                              key: ValueKey('profile-${field.$1}'),
-                              controller: field.$3,
-                              enabled: !saving,
-                              maxLength: 100,
-                              onChanged: (_) => setState(() {}),
-                              decoration: InputDecoration(hintText: field.$2),
-                            ),
-                          ],
-                          const SizedBox(height: 14),
-                          OutlinedButton.icon(
-                            onPressed: saving ? null : _back,
-                            icon: const Icon(Icons.undo_rounded),
-                            label: const Text('Hủy thay đổi'),
-                          ),
-                          const SizedBox(height: 8),
-                          FilledButton(
-                            onPressed:
-                                saving ||
-                                    !profileChanged ||
-                                    displayNameController.text.trim().isEmpty ||
-                                    !RegExp(
-                                      r'^[a-z0-9][a-z0-9_.-]{1,30}[a-z0-9]$',
-                                    ).hasMatch(
-                                      usernameController.text
-                                          .trim()
-                                          .toLowerCase(),
-                                    )
-                                ? null
-                                : _saveProfile,
-                            child: Text(
-                              saving
-                                  ? tr(context, 'common.saving')
-                                  : 'Lưu hồ sơ',
-                            ),
-                          ),
-                        ],
-                      ),
+                    _editorBody(
+                      coverUrl: coverUrl,
+                      avatarUrl: avatarUrl,
+                      displayName: displayName,
+                      username: username,
+                      changed: profileChanged,
                     ),
                   if (section == 'settings') ..._settingsGroups(),
                   if (section == 'blocked')
@@ -1783,6 +1525,273 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           fontWeight: FontWeight.w800,
         ),
       ),
+    );
+  }
+
+  Widget _editorField({
+    required String label,
+    required TextEditingController controller,
+    required String hint,
+    required IconData icon,
+    Key? fieldKey,
+    int maxLength = 100,
+    String? prefix,
+    String? helper,
+    bool counter = false,
+    bool autocorrect = true,
+  }) => Padding(
+    padding: const EdgeInsets.only(bottom: 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(
+            color: Color(0xFF465676),
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        const SizedBox(height: 6),
+        TextField(
+          key: fieldKey,
+          controller: controller,
+          enabled: !saving,
+          maxLength: maxLength,
+          autocorrect: autocorrect,
+          onChanged: (_) => setState(() {}),
+          decoration: InputDecoration(
+            hintText: hint,
+            prefixText: prefix,
+            counterText: counter ? null : '',
+            prefixIcon: Icon(icon, size: 20, color: socoMuted),
+            helperText: helper,
+            helperStyle: const TextStyle(color: socoMuted, fontSize: 11),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _editorGroup(String title, List<Widget> children) => Container(
+    margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 2),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: const Color(0xFFEDF1F7)),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    child: Material(
+      type: MaterialType.transparency,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            title,
+            style: const TextStyle(
+              color: socoNavy,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...children,
+        ],
+      ),
+    ),
+  );
+
+  Widget _editorBody({
+    required String? coverUrl,
+    required String? avatarUrl,
+    required String displayName,
+    required String username,
+    required bool changed,
+  }) {
+    final valid =
+        !saving &&
+        changed &&
+        displayNameController.text.trim().isNotEmpty &&
+        RegExp(
+          r'^[a-z0-9][a-z0-9_.-]{1,30}[a-z0-9]$',
+        ).hasMatch(usernameController.text.trim().toLowerCase());
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Cover and avatar live here only; the profile page itself stays clean.
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          child: SizedBox(
+            height: 190,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  bottom: 38,
+                  child: Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(20),
+                      gradient: const LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF2563EB), Color(0xFF7C4DEB)],
+                      ),
+                    ),
+                    child: coverUrl == null
+                        ? null
+                        : FeedAttachmentImage(
+                            attachment: {'url': coverUrl},
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
+                          ),
+                  ),
+                ),
+                Positioned(
+                  right: 10,
+                  top: 10,
+                  child: FilledButton.tonalIcon(
+                    key: const ValueKey('profile-cover-edit'),
+                    onPressed: saving ? null : () => _updateImage('cover'),
+                    icon: const Icon(Icons.camera_alt_outlined, size: 17),
+                    label: Text(tr(context, 'profile.changeCover')),
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, 38),
+                      backgroundColor: Colors.white.withValues(alpha: .92),
+                      foregroundColor: socoNavy,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 16,
+                  bottom: 0,
+                  child: GestureDetector(
+                    key: const ValueKey('profile-avatar-edit'),
+                    onTap: saving ? null : () => _updateImage('avatar'),
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: const BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                          ),
+                          child: UserAvatar(
+                            name: displayName,
+                            username: username,
+                            size: 84,
+                            imageUrl: avatarUrl,
+                            fetchProfileImage: !widget.api.isDemo,
+                          ),
+                        ),
+                        Positioned(
+                          right: -2,
+                          bottom: 2,
+                          child: Container(
+                            width: 30,
+                            height: 30,
+                            decoration: BoxDecoration(
+                              color: socoBlue,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 2),
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt_rounded,
+                              size: 15,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        _editorGroup('Thông tin chung', [
+          _editorField(
+            label: 'Tên hiển thị',
+            controller: displayNameController,
+            hint: 'Nhập tên hiển thị',
+            icon: Icons.badge_outlined,
+          ),
+          _editorField(
+            label: 'Tên người dùng',
+            controller: usernameController,
+            hint: 'Tên người dùng duy nhất',
+            icon: Icons.alternate_email_rounded,
+            maxLength: 32,
+            autocorrect: false,
+            helper: '3–32 ký tự: chữ thường, số, dấu chấm, _, hoặc -',
+          ),
+          _editorField(
+            label: 'Tiểu sử',
+            controller: bioController,
+            hint: 'Một chút giới thiệu về bạn',
+            icon: Icons.notes_rounded,
+            fieldKey: const ValueKey('profile-bio'),
+            maxLength: 160,
+            counter: true,
+          ),
+        ]),
+        _editorGroup('Nơi chốn và công việc', [
+          _editorField(
+            label: 'Thành phố',
+            controller: cityController,
+            hint: 'Thành phố bạn muốn chia sẻ',
+            icon: Icons.location_on_outlined,
+            fieldKey: const ValueKey('profile-city'),
+          ),
+          _editorField(
+            label: 'Nơi làm việc',
+            controller: workplaceController,
+            hint: 'Nơi làm việc',
+            icon: Icons.work_outline_rounded,
+            fieldKey: const ValueKey('profile-workplace'),
+          ),
+          _editorField(
+            label: 'Trường học',
+            controller: schoolController,
+            hint: 'Trường học',
+            icon: Icons.school_outlined,
+            fieldKey: const ValueKey('profile-school'),
+          ),
+        ]),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: saving ? null : _back,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: const Text('Hủy thay đổi'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                flex: 2,
+                child: FilledButton(
+                  onPressed: valid ? _saveProfile : null,
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Text(
+                    saving ? tr(context, 'common.saving') : 'Lưu hồ sơ',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
