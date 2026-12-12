@@ -10,6 +10,7 @@ import '../features/chat/presentation/conversation_details_screen.dart';
 import 'conversation_avatar.dart';
 
 enum ChatInfoAction {
+  viewProfile,
   search,
   translation,
   shared,
@@ -233,6 +234,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                               else
                                 ConversationAvatarView(
                                   room: conversation,
+                                  showStoryRing: false,
                                   size: 92,
                                   fetchProfileImage: !isDemo,
                                 ),
@@ -303,6 +305,16 @@ Future<ChatInfoAction?> showChatInformationSheet(
                     ),
                     const SizedBox(height: 24),
                     section(label('chat.chatSettings', 'Cài đặt trò chuyện'), [
+                      if (!group &&
+                          conversation['otherUsername']
+                                  ?.toString()
+                                  .isNotEmpty ==
+                              true)
+                        option(
+                          ChatInfoAction.viewProfile,
+                          LucideIcons.user,
+                          'Xem trang cá nhân',
+                        ),
                       option(
                         ChatInfoAction.search,
                         LucideIcons.search,
@@ -337,20 +349,56 @@ Future<ChatInfoAction?> showChatInformationSheet(
                               builder: (_) => ConversationDetailsScreen(
                                 conversation: conversation,
                                 content: const [
-                                  DetailsEntry('Tin nhắn đã ghim', '', icon: Icons.push_pin_outlined),
-                                  DetailsEntry('Ảnh, Video, File & Link', '', icon: Icons.perm_media_outlined),
-                                  DetailsEntry('Tin nhắn đang hẹn giờ', '', icon: Icons.schedule_send_outlined),
-                                  DetailsEntry('Trả lời nhanh (/)', '', icon: Icons.bolt_outlined),
+                                  DetailsEntry(
+                                    'Tin nhắn đã ghim',
+                                    '',
+                                    icon: Icons.push_pin_outlined,
+                                  ),
+                                  DetailsEntry(
+                                    'Ảnh, Video, File & Link',
+                                    '',
+                                    icon: Icons.perm_media_outlined,
+                                  ),
+                                  DetailsEntry(
+                                    'Tin nhắn đang hẹn giờ',
+                                    '',
+                                    icon: Icons.schedule_send_outlined,
+                                  ),
+                                  DetailsEntry(
+                                    'Trả lời nhanh (/)',
+                                    '',
+                                    icon: Icons.bolt_outlined,
+                                  ),
                                 ],
                                 personal: const [
-                                  DetailsEntry('Hình nền cuộc trò chuyện', 'Mặc định', icon: Icons.palette_outlined),
-                                  DetailsEntry('Tự động dịch', 'Anh → Việt', icon: Icons.translate),
-                                  DetailsEntry('Mã hóa đầu cuối E2EE (MLS)', 'Pilot', icon: Icons.lock_outline),
+                                  DetailsEntry(
+                                    'Hình nền cuộc trò chuyện',
+                                    'Mặc định',
+                                    icon: Icons.palette_outlined,
+                                  ),
+                                  DetailsEntry(
+                                    'Tự động dịch',
+                                    'Anh → Việt',
+                                    icon: Icons.translate,
+                                  ),
+                                  DetailsEntry(
+                                    'Mã hóa đầu cuối E2EE (MLS)',
+                                    'Pilot',
+                                    icon: Icons.lock_outline,
+                                  ),
                                 ],
                                 admin: group
                                     ? const [
-                                        DetailsEntry('Chủ đề nhóm (Topics)', '', icon: Icons.tag),
-                                        DetailsEntry('Thành viên & Link mời', '', icon: Icons.group_outlined),
+                                        DetailsEntry(
+                                          'Chủ đề nhóm (Topics)',
+                                          '',
+                                          icon: Icons.tag,
+                                        ),
+                                        DetailsEntry(
+                                          'Thành viên & Link mời',
+                                          '',
+                                          icon: Icons.group_outlined,
+                                        ),
                                       ]
                                     : const [],
                               ),
