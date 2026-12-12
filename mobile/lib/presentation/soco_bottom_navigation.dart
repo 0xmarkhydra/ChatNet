@@ -257,7 +257,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
           -.1, -.15, 1.3, 0, 0,
           0, 0, 0, 1, 0,
         ]),
-        inner: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+        inner: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
       ),
     );
   }
@@ -632,43 +632,30 @@ class _LiquidNavPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final path = this.path(size);
-    // Soft shadow only outside the glass so the pane stays see-through.
-    canvas.save();
-    canvas.clipPath(
-      Path.combine(
-        PathOperation.difference,
-        Path()..addRect(Rect.fromLTWH(-40, -40, w + 80, size.height + 80)),
-        // The whole pill, groove included, so no shadow lands inside the groove.
-        Path()..addRRect(
-          RRect.fromRectAndRadius(
-            Rect.fromLTWH(0, _top, w, _height),
-            const Radius.circular(_height / 2),
-          ),
-        ),
-      ),
+    // Dark glow hugging the rim, erased inside the plain pill (groove
+    // included) so the glass stays clear and no streak lands in the groove.
+    final pill = RRect.fromRectAndRadius(
+      Rect.fromLTWH(0, _top, w, _height),
+      const Radius.circular(_height / 2),
     );
-    // A blurred copy of the plain pill: unlike drawShadow it cannot leave
-    // wedge-shaped streaks around the concave groove.
+    canvas.saveLayer(
+      Rect.fromLTWH(-40, -40, w + 80, size.height + 80),
+      Paint(),
+    );
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(-1, _top + 4, w + 2, _height + 2),
-        const Radius.circular(_height / 2 + 1),
-      ),
+      pill.inflate(1),
       Paint()
-        ..color = const Color(0x8C0F172A)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        ..color = const Color(0x520F172A)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
     );
-    // Thin dark rim just outside the edge so the pill reads against any page.
     canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(0, _top, w, _height).inflate(.8),
-        const Radius.circular(_height / 2 + .8),
-      ),
+      pill.inflate(.8),
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..color = const Color(0x660F172A),
+        ..strokeWidth = 1.6
+        ..color = const Color(0x330F172A),
     );
+    canvas.drawRRect(pill, Paint()..blendMode = BlendMode.clear);
     canvas.restore();
     final bounds = Rect.fromLTWH(0, _top, w, _height);
     canvas.drawPath(
@@ -677,8 +664,16 @@ class _LiquidNavPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x1FFFFFFF), Color(0x0AFFFFFF)],
+          colors: [Color(0x80FFFFFF), Color(0x59FFFFFF)],
         ).createShader(bounds),
+    );
+    // Hairline dark edge that also follows the groove.
+    canvas.drawPath(
+      path,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2
+        ..color = const Color(0x3D0F172A),
     );
     canvas.save();
     canvas.clipPath(path);
