@@ -238,6 +238,17 @@ class SocoBottomNavigationBar extends StatelessWidget {
     );
   }
 
+  // Frosted glass: heavy blur plus a saturation lift, as in current iOS.
+  static final ImageFilter _glassFilter = ImageFilter.compose(
+    outer: const ColorFilter.matrix(<double>[
+      1.45, -.25, -.2, 0, 0, //
+      -.15, 1.35, -.2, 0, 0,
+      -.15, -.25, 1.4, 0, 0,
+      0, 0, 0, 1, 0,
+    ]),
+    inner: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+  );
+
   static const double _capsuleTop = 14;
   static const double _capsuleHeight = 60;
   static const double _bubble = 48;
@@ -262,101 +273,105 @@ class SocoBottomNavigationBar extends StatelessWidget {
         child: SizedBox(
           key: const ValueKey('bottom-navigation'),
           height: 74,
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final centres = _centres(constraints.maxWidth);
-              final step = centres[1] - centres[0];
-              final target = index < 0 ? -200.0 : centres[index];
-              return TweenAnimationBuilder<double>(
-                tween: Tween(end: target),
-                duration: ms(620),
-                // Leading drop: quick start, small spring overshoot.
-                curve: const Cubic(.3, 1.3, .6, 1),
-                builder: (context, lead, _) => TweenAnimationBuilder<double>(
+          child: RepaintBoundary(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final centres = _centres(constraints.maxWidth);
+                final step = centres[1] - centres[0];
+                final target = index < 0 ? -200.0 : centres[index];
+                return TweenAnimationBuilder<double>(
                   tween: Tween(end: target),
                   duration: ms(620),
-                  // Trailing drop lags, stretching the water between them.
-                  curve: const Interval(.12, 1, curve: Curves.easeInOutCubic),
-                  builder: (context, tail, _) => Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Positioned.fill(
-                        child: ClipPath(
-                          clipper: _NavClipper(
-                            lead: lead,
-                            tail: tail,
-                            show: index >= 0,
-                          ),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-                            child: const SizedBox.expand(),
-                          ),
-                        ),
-                      ),
-                      Positioned.fill(
-                        child: CustomPaint(
-                          key: const ValueKey('nav-capsule'),
-                          painter: _LiquidNavPainter(
-                            lead: lead,
-                            tail: tail,
-                            show: index >= 0,
+                  // Leading drop: quick start, small spring overshoot.
+                  curve: const Cubic(.3, 1.3, .6, 1),
+                  builder: (context, lead, _) => TweenAnimationBuilder<double>(
+                    tween: Tween(end: target),
+                    duration: ms(620),
+                    // Trailing drop lags, stretching the water between them.
+                    curve: const Interval(.12, 1, curve: Curves.easeInOutCubic),
+                    builder: (context, tail, _) => Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Positioned.fill(
+                          child: ClipPath(
+                            clipper: _NavClipper(
+                              lead: lead,
+                              tail: tail,
+                              show: index >= 0,
+                            ),
+                            child: BackdropFilter(
+                              filter: _glassFilter,
+                              child: const SizedBox.expand(),
+                            ),
                           ),
                         ),
-                      ),
-                      for (var i = 0; i < _destinations.length; i++)
-                        Positioned(
-                          left: centres[i] - step / 2,
-                          width: step,
-                          top: _capsuleTop,
-                          height: _capsuleHeight,
-                          child: Semantics(
-                            button: true,
-                            selected: i == index,
-                            label: tr(context, _destinations[i].label),
-                            child: _DockButton(
-                              key: ValueKey('nav-${_destinations[i].tab.name}'),
-                              onTap: () => onSelected(_destinations[i].tab),
-                              reducedMotion: reducedMotion,
-                              child: Center(
-                                child: AnimatedOpacity(
-                                  opacity: i == index ? 0 : 1,
-                                  duration: ms(220),
-                                  child: _navGlyph(
-                                    _destinations[i].tab,
-                                    active: false,
-                                    badge: i != index,
-                                    keyed: i != index,
+                        Positioned.fill(
+                          child: CustomPaint(
+                            key: const ValueKey('nav-capsule'),
+                            painter: _LiquidNavPainter(
+                              lead: lead,
+                              tail: tail,
+                              show: index >= 0,
+                            ),
+                          ),
+                        ),
+                        for (var i = 0; i < _destinations.length; i++)
+                          Positioned(
+                            left: centres[i] - step / 2,
+                            width: step,
+                            top: _capsuleTop,
+                            height: _capsuleHeight,
+                            child: Semantics(
+                              button: true,
+                              selected: i == index,
+                              label: tr(context, _destinations[i].label),
+                              child: _DockButton(
+                                key: ValueKey(
+                                  'nav-${_destinations[i].tab.name}',
+                                ),
+                                onTap: () => onSelected(_destinations[i].tab),
+                                reducedMotion: reducedMotion,
+                                child: Center(
+                                  child: AnimatedOpacity(
+                                    opacity: i == index ? 0 : 1,
+                                    duration: ms(220),
+                                    child: _navGlyph(
+                                      _destinations[i].tab,
+                                      active: false,
+                                      badge: i != index,
+                                      keyed: i != index,
+                                    ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      if (index >= 0)
-                        Positioned(
-                          left: lead - _bubble / 2,
-                          top: _capsuleTop - 10,
-                          width: _bubble,
-                          height: _bubble,
-                          child: IgnorePointer(
-                            child: SizedBox(
-                              key: const ValueKey('nav-selection-indicator'),
-                              child: Center(
-                                child: _navGlyph(
-                                  _destinations[index].tab,
-                                  active: true,
-                                  badge: true,
-                                  keyed: true,
+                        if (index >= 0)
+                          Positioned(
+                            left: lead - _bubble / 2,
+                            top: _capsuleTop - 10,
+                            width: _bubble,
+                            height: _bubble,
+                            child: IgnorePointer(
+                              child: SizedBox(
+                                key: const ValueKey('nav-selection-indicator'),
+                                child: Center(
+                                  child: _navGlyph(
+                                    _destinations[index].tab,
+                                    active: true,
+                                    badge: true,
+                                    keyed: true,
+                                  ),
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -537,9 +552,9 @@ class _LiquidNavPainter extends CustomPainter {
   static final _arcEndY =
       _arcCentre + _arcRadius * math.cos(50 * math.pi / 180);
   static final _arcEndSlope = -math.tan(50 * math.pi / 180);
-  static const _step = .5;
+  static const _step = 1.0;
   static final _kernel = [
-    for (var j = -12; j <= 12; j++) math.exp(-(j * j) / 72),
+    for (var j = -6; j <= 6; j++) math.exp(-(j * j) / 18),
   ];
 
   double _groove(double x) {
@@ -584,7 +599,7 @@ class _LiquidNavPainter extends CustomPainter {
         var sum = 0.0;
         var weight = 0.0;
         for (var j = 0; j < _kernel.length; j++) {
-          final k = i + j - 12;
+          final k = i + j - 6;
           if (k < 0 || k > n) continue;
           sum += raw[k] * _kernel[j];
           weight += _kernel[j];
@@ -621,7 +636,7 @@ class _LiquidNavPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xD1212D4F), Color(0xC213193A)],
+          colors: [Color(0x8C2A3860), Color(0x6E141B38)],
         ).createShader(Rect.fromLTWH(0, _top, w, _height)),
     );
     canvas.drawPath(
@@ -632,7 +647,7 @@ class _LiquidNavPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x40FFFFFF), Color(0x0FFFFFFF)],
+          colors: [Color(0x73FFFFFF), Color(0x14FFFFFF)],
         ).createShader(Rect.fromLTWH(0, _top, w, _height)),
     );
     if (!show) return;
