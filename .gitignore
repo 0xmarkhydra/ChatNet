@@ -13,3 +13,5 @@ desktop/node_modules/
 desktop/dist/
 desktop/release/
 desktop/.vite/
+
+.tmp/
