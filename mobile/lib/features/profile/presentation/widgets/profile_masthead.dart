@@ -66,7 +66,8 @@ class ProfileMasthead extends StatelessWidget {
                           : FeedAttachmentImage(
                               attachment: {'url': coverUrl!},
                               fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => const SizedBox.expand(),
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.expand(),
                             ),
                     ),
                   ),
@@ -93,7 +94,11 @@ class ProfileMasthead extends StatelessWidget {
                           ),
                         ),
                         if (avatarAction != null)
-                          Positioned(right: -4, bottom: -4, child: avatarAction!),
+                          Positioned(
+                            right: -4,
+                            bottom: -4,
+                            child: avatarAction!,
+                          ),
                       ],
                     ),
                   ),
@@ -131,7 +136,13 @@ class ProfileMasthead extends StatelessWidget {
                 ],
                 if (bio.trim().isNotEmpty) ...[
                   const SizedBox(height: 10),
-                  Text(bio, style: const TextStyle(color: Color(0xFF475569), height: 1.4)),
+                  Text(
+                    bio,
+                    style: const TextStyle(
+                      color: Color(0xFF475569),
+                      height: 1.4,
+                    ),
+                  ),
                 ],
                 if (city.trim().isNotEmpty) ...[
                   const SizedBox(height: 4),

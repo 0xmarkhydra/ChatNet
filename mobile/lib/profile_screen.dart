@@ -21,6 +21,7 @@ import 'feed_story_create_sheet.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import './core/widgets/app_icon.dart';
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({
@@ -1103,10 +1104,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                   if (section == 'settings')
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.fromLTRB(14, 14, 14, 24),
                       child: Text(
-                        'Sovo v2.4 · Understand. Connect. Together.',
+                        tr(context, 'brand.tagline'),
                         textAlign: TextAlign.center,
                         style: TextStyle(fontSize: 11, color: socoMuted),
                       ),
@@ -1233,7 +1234,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match('Định danh KYC'))
         _settingRow(
           key: const ValueKey('profile-settings-kyc'),
-          icon: Icons.verified_user_outlined,
+          icon: LucideIcons.shieldCheck,
           color: const Color(0xFF2563EB),
           title: 'Định danh (KYC)',
           subtitle: 'CCCD · Bảo vệ giao dịch',
@@ -1242,7 +1243,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match('Quản lý Cửa hàng'))
         _settingRow(
           key: const ValueKey('profile-settings-shop'),
-          icon: Icons.storefront_outlined,
+          icon: LucideIcons.store,
           color: const Color(0xFF7C3AED),
           title: 'Quản lý Cửa hàng Sovo',
           subtitle: 'Sản phẩm, đơn hàng, đánh giá',
@@ -1251,7 +1252,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match('Bảo mật & phiên đăng nhập') || match('Bảo mật & Đăng nhập'))
         _settingRow(
           key: const ValueKey('profile-settings-security'),
-          icon: Icons.lock_outline,
+          icon: LucideIcons.lock,
           color: const Color(0xFFD97706),
           title: 'Bảo mật & Đăng nhập',
           subtitle: 'Phiên đăng nhập, quyền riêng tư, dịch thuật',
@@ -1334,7 +1335,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         ),
       if (match(tr(context, 'profile.appLanguage')))
         _settingRow(
-          icon: Icons.language_rounded,
+          icon: LucideIcons.globe,
           color: const Color(0xFF4F46E5),
           title: tr(context, 'profile.appLanguage'),
           trailing: _valueTrailing(
@@ -1353,7 +1354,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match('Chia sẻ vị trí Bản đồ'))
         _settingRow(
           key: const ValueKey('profile-settings-location'),
-          icon: Icons.location_on_outlined,
+          icon: LucideIcons.mapPin,
           color: const Color(0xFF059669),
           title: 'Chia sẻ vị trí Bản đồ Sovo',
           subtitle: 'Hiển thị với bạn bè & kết nối quanh đây',
@@ -1363,7 +1364,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match('Trạng thái hoạt động'))
         _settingRow(
           key: const ValueKey('profile-settings-online'),
-          icon: Icons.visibility_outlined,
+          icon: LucideIcons.eye,
           color: const Color(0xFFD97706),
           title: 'Trạng thái hoạt động (Online)',
           subtitle: 'Hiện chấm xanh với bạn bè',
@@ -1389,7 +1390,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match('Quyền xem Tin 24h'))
         _settingRow(
           key: const ValueKey('profile-settings-story-audience'),
-          icon: Icons.auto_awesome_outlined,
+          icon: LucideIcons.sparkles,
           color: const Color(0xFF7C3AED),
           title: 'Quyền xem Tin 24h',
           subtitle: 'Kiểm soát ai thấy vòng tin mới',
@@ -1410,7 +1411,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match('Giao diện hiển thị'))
         _settingRow(
           key: const ValueKey('profile-settings-theme'),
-          icon: Icons.wb_sunny_outlined,
+          icon: LucideIcons.sun,
           color: const Color(0xFFD97706),
           title: 'Giao diện tối',
           trailing: ValueListenableBuilder<bool>(
@@ -1425,7 +1426,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       if (match('Trợ giúp & Điều khoản'))
         _settingRow(
           key: const ValueKey('profile-settings-help'),
-          icon: Icons.info_outline_rounded,
+          icon: LucideIcons.info,
           color: const Color(0xFF64748B),
           title: 'Trợ giúp & Điều khoản Sovo',
           onTap: soon,
@@ -1506,7 +1507,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       color: color.withValues(alpha: .12),
       borderRadius: BorderRadius.circular(11),
     ),
-    child: Icon(icon, size: 19, color: color),
+    child: AppIcon(icon, size: 19, color: color),
   );
 
   Widget _label(String text) {
@@ -1560,7 +1561,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             hintText: hint,
             prefixText: prefix,
             counterText: counter ? null : '',
-            prefixIcon: Icon(icon, size: 20, color: socoMuted),
+            prefixIcon: AppIcon(icon, size: 20, color: socoMuted),
             helperText: helper,
             helperStyle: const TextStyle(color: socoMuted, fontSize: 11),
           ),
@@ -1649,7 +1650,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   child: FilledButton.tonalIcon(
                     key: const ValueKey('profile-cover-edit'),
                     onPressed: saving ? null : () => _updateImage('cover'),
-                    icon: const Icon(Icons.camera_alt_outlined, size: 17),
+                    icon: const AppIcon(Icons.camera_alt_outlined, size: 17),
                     label: Text(tr(context, 'profile.changeCover')),
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(0, 38),
@@ -1692,8 +1693,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               shape: BoxShape.circle,
                               border: Border.all(color: Colors.white, width: 2),
                             ),
-                            child: const Icon(
-                              Icons.camera_alt_rounded,
+                            child: const AppIcon(
+                              LucideIcons.camera,
                               size: 15,
                               color: Colors.white,
                             ),
@@ -1712,13 +1713,13 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             label: 'Tên hiển thị',
             controller: displayNameController,
             hint: 'Nhập tên hiển thị',
-            icon: Icons.badge_outlined,
+            icon: LucideIcons.badge,
           ),
           _editorField(
             label: 'Tên người dùng',
             controller: usernameController,
             hint: 'Tên người dùng duy nhất',
-            icon: Icons.alternate_email_rounded,
+            icon: LucideIcons.atSign,
             maxLength: 32,
             autocorrect: false,
             helper: '3–32 ký tự: chữ thường, số, dấu chấm, _, hoặc -',
@@ -1727,7 +1728,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             label: 'Tiểu sử',
             controller: bioController,
             hint: 'Một chút giới thiệu về bạn',
-            icon: Icons.notes_rounded,
+            icon: LucideIcons.notebookText,
             fieldKey: const ValueKey('profile-bio'),
             maxLength: 160,
             counter: true,
@@ -1738,21 +1739,21 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             label: 'Thành phố',
             controller: cityController,
             hint: 'Thành phố bạn muốn chia sẻ',
-            icon: Icons.location_on_outlined,
+            icon: LucideIcons.mapPin,
             fieldKey: const ValueKey('profile-city'),
           ),
           _editorField(
             label: 'Nơi làm việc',
             controller: workplaceController,
             hint: 'Nơi làm việc',
-            icon: Icons.work_outline_rounded,
+            icon: LucideIcons.briefcase,
             fieldKey: const ValueKey('profile-workplace'),
           ),
           _editorField(
             label: 'Trường học',
             controller: schoolController,
             hint: 'Trường học',
-            icon: Icons.school_outlined,
+            icon: LucideIcons.graduationCap,
             fieldKey: const ValueKey('profile-school'),
           ),
         ]),

@@ -8,6 +8,7 @@ import 'presentation/conversation_avatar.dart';
 import 'theme.dart';
 import 'presentation/mobile_header_search.dart';
 import 'widgets.dart';
+import './core/widgets/app_icon.dart';
 
 Future<void> showNotificationSheet(
   BuildContext context,
@@ -248,8 +249,8 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                       IconButton(
                         tooltip: 'Đóng',
                         onPressed: () => Navigator.of(context).pop(),
-                        icon: const Icon(
-                          Icons.arrow_back_rounded,
+                        icon: const AppIcon(
+                          LucideIcons.arrowLeft,
                           color: Color(0xFF0F172A),
                         ),
                       ),
@@ -296,8 +297,8 @@ class _NotificationSheetState extends State<_NotificationSheet> {
                           shape: const StadiumBorder(),
                         ),
                         icon: const Icon(Icons.done_all_rounded, size: 16),
-                        label: const Text(
-                          'Đã đọc hết',
+                        label: Text(
+                          tr(context, 'home.readAll'),
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w800,

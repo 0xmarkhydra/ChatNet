@@ -7,7 +7,7 @@ import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_shell_state.dart';
-import 'soco_nav_icons.dart';
+import '../core/widgets/soco_nav_icons.dart';
 
 /// Native five-tab PWA navigation. A single animated indicator glides between
 /// destinations; unchanged children retain their element identity and state.

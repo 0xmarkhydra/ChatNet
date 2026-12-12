@@ -5,6 +5,7 @@ import '../localization.dart';
 import '../models/json_readers.dart';
 import 'channel_list_presenter.dart';
 import 'chat_rich_media.dart';
+import '../core/widgets/app_icon.dart';
 
 /// Topic list beneath the shared group header. The parent owns search,
 /// permission checks and conversation navigation.
@@ -90,7 +91,7 @@ class MobileChannelPicker extends StatelessWidget {
                                 child: Column(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(
+                                    const AppIcon(
                                       Icons.forum_outlined,
                                       size: 84,
                                       color: _accent,
@@ -145,7 +146,7 @@ class MobileChannelPicker extends StatelessWidget {
       children: [
         Expanded(
           child: Text(
-            'KÊNH CHỮ',
+            tr(context, 'chat.textChannels'),
             style: const TextStyle(
               fontSize: 12,
               letterSpacing: .6,
@@ -160,7 +161,7 @@ class MobileChannelPicker extends StatelessWidget {
             tooltip: tr(context, 'inbox.topicCreate'),
             visualDensity: VisualDensity.compact,
             onPressed: onCreate,
-            icon: const Icon(Icons.add_rounded, size: 22, color: _muted),
+            icon: const AppIcon(LucideIcons.plus, size: 22, color: _muted),
           ),
       ],
     ),
@@ -207,7 +208,7 @@ class MobileChannelPicker extends StatelessWidget {
                         ),
                       )
                     else
-                      Icon(
+                      AppIcon(
                         Icons.tag_rounded,
                         size: 20,
                         color: channel.id == 0
@@ -234,7 +235,7 @@ class MobileChannelPicker extends StatelessWidget {
                     if (channel.muted)
                       const Padding(
                         padding: EdgeInsets.only(right: 4),
-                        child: Icon(
+                        child: AppIcon(
                           Icons.notifications_off_outlined,
                           size: 13,
                           color: _muted,

@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
 import '../theme.dart';
+import '../core/widgets/app_icon.dart';
+import '../localization.dart';
 
 const giphyApiKey = String.fromEnvironment('GIPHY_API_KEY');
 bool isGiphyMedia(String value) {
@@ -419,21 +421,21 @@ class _GiphyPickerState extends State<_GiphyPicker> {
           children: [
             const ComposerPanelTabs(current: 'gif'),
             if (giphyApiKey.isEmpty)
-              const Expanded(
+              Expanded(
                 child: Center(
                   child: Padding(
                     padding: EdgeInsets.symmetric(horizontal: 32),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          Icons.gif_box_outlined,
+                        AppIcon(
+                          LucideIcons.imagePlay,
                           size: 56,
                           color: socoMuted,
                         ),
                         SizedBox(height: 12),
                         Text(
-                          'Chưa cấu hình API key GIPHY.',
+                          tr(context, 'chat.giphyMissing'),
                           textAlign: TextAlign.center,
                         ),
                       ],

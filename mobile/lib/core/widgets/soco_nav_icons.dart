@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 
-import 'mobile_shell_state.dart';
+import '../../presentation/mobile_shell_state.dart';
 
 /// Lucide outline glyphs used by the floating liquid navigation.
 class SocoNavIcon extends StatelessWidget {

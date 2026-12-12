@@ -341,9 +341,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                         child: ListTile(
                           key: const ValueKey('chat-info-details'),
                           dense: true,
-                          leading: const Icon(Icons.tune, size: 18),
-                          title: const Text('Chi tiết & tiện ích'),
-                          trailing: const Icon(Icons.chevron_right),
+                          leading: const AppIcon(
+                            LucideIcons.slidersHorizontal,
+                            size: 18,
+                          ),
+                          title: Text(tr(context, 'chat.detailsTools')),
+                          trailing: const AppIcon(LucideIcons.chevronRight),
                           onTap: () => Navigator.of(sheetContext).push(
                             MaterialPageRoute<void>(
                               builder: (_) => ConversationDetailsScreen(
@@ -352,22 +355,22 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                   DetailsEntry(
                                     'Tin nhắn đã ghim',
                                     '',
-                                    icon: Icons.push_pin_outlined,
+                                    icon: LucideIcons.pin,
                                   ),
                                   DetailsEntry(
                                     'Ảnh, Video, File & Link',
                                     '',
-                                    icon: Icons.perm_media_outlined,
+                                    icon: LucideIcons.image,
                                   ),
                                   DetailsEntry(
                                     'Tin nhắn đang hẹn giờ',
                                     '',
-                                    icon: Icons.schedule_send_outlined,
+                                    icon: LucideIcons.calendarClock,
                                   ),
                                   DetailsEntry(
                                     'Trả lời nhanh (/)',
                                     '',
-                                    icon: Icons.bolt_outlined,
+                                    icon: LucideIcons.zap,
                                   ),
                                 ],
                                 personal: const [
@@ -379,12 +382,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                   DetailsEntry(
                                     'Tự động dịch',
                                     'Anh → Việt',
-                                    icon: Icons.translate,
+                                    icon: LucideIcons.languages,
                                   ),
                                   DetailsEntry(
                                     'Mã hóa đầu cuối E2EE (MLS)',
                                     'Pilot',
-                                    icon: Icons.lock_outline,
+                                    icon: LucideIcons.lock,
                                   ),
                                 ],
                                 admin: group
@@ -392,12 +395,12 @@ Future<ChatInfoAction?> showChatInformationSheet(
                                         DetailsEntry(
                                           'Chủ đề nhóm (Topics)',
                                           '',
-                                          icon: Icons.tag,
+                                          icon: LucideIcons.hash,
                                         ),
                                         DetailsEntry(
                                           'Thành viên & Link mời',
                                           '',
-                                          icon: Icons.group_outlined,
+                                          icon: LucideIcons.users,
                                         ),
                                       ]
                                     : const [],
@@ -408,7 +411,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                       ),
                       option(
                         ChatInfoAction.wallpaper,
-                        Icons.palette_outlined,
+                        LucideIcons.palette,
                         'Đổi hình nền hội thoại',
                       ),
                     ]),

@@ -233,7 +233,7 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                             onPressed: () => widget.onMessage!(
                               user['username']?.toString() ?? '',
                             ),
-                            child: const Text('Nhắn tin'),
+                            child: Text(tr(context, 'chat.message')),
                           ),
                         Text(
                           user['emoji']?.toString() ?? '',

@@ -5,9 +5,11 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'api.dart';
-import 'theme.dart';
-import 'widgets.dart';
+import '../../../api.dart';
+import '../../../theme.dart';
+import '../../../widgets.dart';
+import '../../../core/widgets/app_icon.dart';
+import '../../../localization.dart';
 
 /// 04b Bản đồ Sovo (Quanh đây). Stylised map with sample pins until a real
 /// map and nearby-people feed are plugged in (see MOBILE_DESIGN_GAPS.md).
@@ -246,8 +248,8 @@ class _SocoMapViewState extends State<SocoMapView> {
                 child: Row(
                   children: [
                     _RoundButton(
-                      icon: Icons.arrow_back_rounded,
-                      tooltip: 'Quay lại',
+                      icon: LucideIcons.arrowLeft,
+                      tooltip: tr(context, 'ui.back'),
                       onTap: widget.onBack,
                     ),
                     const SizedBox(width: 8),
@@ -261,16 +263,16 @@ class _SocoMapViewState extends State<SocoMapView> {
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(color: socoLine),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
-                            Icon(
-                              Icons.place_outlined,
+                            AppIcon(
+                              LucideIcons.mapPin,
                               size: 16,
                               color: socoBlue,
                             ),
                             SizedBox(width: 6),
                             Text(
-                              'Bản đồ Sovo · Q.1',
+                              tr(context, 'map.title'),
                               style: TextStyle(
                                 fontWeight: FontWeight.w800,
                                 color: socoText,
@@ -291,13 +293,17 @@ class _SocoMapViewState extends State<SocoMapView> {
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(color: socoLine),
                       ),
-                      child: const Row(
+                      child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.circle, size: 8, color: Color(0xFF16A34A)),
+                          AppIcon(
+                            LucideIcons.circle,
+                            size: 8,
+                            color: Color(0xFF16A34A),
+                          ),
                           SizedBox(width: 5),
                           Text(
-                            'Đang bật',
+                            tr(context, 'map.sharingOn'),
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w700,
@@ -316,23 +322,23 @@ class _SocoMapViewState extends State<SocoMapView> {
                 child: Row(
                   children: [
                     for (final f in [
-                      ('all', 'Tất cả', Icons.explore_outlined),
+                      ('all', 'Tất cả', LucideIcons.compass),
                       (
                         'friends',
                         'Kết bạn (${_pins.where((p) => p.kind == 'friend').length})',
-                        Icons.person_add_alt_1_outlined,
+                        LucideIcons.userPlus,
                       ),
                       (
                         'trade',
                         'Mua bán (${_pins.where((p) => p.kind == 'trade').length})',
-                        Icons.storefront_outlined,
+                        LucideIcons.store,
                       ),
                     ])
                       Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: ChoiceChip(
                           key: ValueKey('map-filter-${f.$1}'),
-                          avatar: Icon(
+                          avatar: AppIcon(
                             f.$3,
                             size: 16,
                             color: filter == f.$1 ? Colors.white : socoBlue,
@@ -366,15 +372,15 @@ class _SocoMapViewState extends State<SocoMapView> {
                     children: [
                       _RoundButton(
                         key: const ValueKey('map-locate'),
-                        icon: Icons.my_location_rounded,
-                        tooltip: 'Vị trí của tôi',
+                        icon: LucideIcons.locateFixed,
+                        tooltip: tr(context, 'map.myLocation'),
                         onTap: _locate,
                       ),
                       const SizedBox(height: 8),
                       _RoundButton(
                         key: const ValueKey('map-open-list'),
-                        icon: Icons.tune_rounded,
-                        tooltip: 'Danh sách & bộ lọc',
+                        icon: LucideIcons.slidersHorizontal,
+                        tooltip: tr(context, 'map.listFilters'),
                         onTap: widget.onOpenList,
                       ),
                     ],
@@ -448,8 +454,8 @@ class _SocoMapViewState extends State<SocoMapView> {
                         ),
                         if (!trade) ...[
                           const SizedBox(width: 4),
-                          const Icon(
-                            Icons.verified_rounded,
+                          const AppIcon(
+                            LucideIcons.badgeCheck,
                             size: 15,
                             color: socoBlue,
                           ),
@@ -495,7 +501,7 @@ class _SocoMapViewState extends State<SocoMapView> {
               Expanded(
                 child: OutlinedButton.icon(
                   key: const ValueKey('map-chat'),
-                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 17),
+                  icon: const AppIcon(LucideIcons.messageCircle, size: 17),
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size.fromHeight(44),
                     shape: const StadiumBorder(),
@@ -504,21 +510,17 @@ class _SocoMapViewState extends State<SocoMapView> {
                   onPressed:
                       widget.onChat ??
                       () => ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Nhắn làm quen qua bản đồ sắp có.'),
-                        ),
+                        SnackBar(content: Text(tr(context, 'map.chatSoon'))),
                       ),
-                  label: const Text('Nhắn làm quen'),
+                  label: Text(tr(context, 'map.chatIntro')),
                 ),
               ),
               const SizedBox(width: 8),
               Expanded(
                 child: FilledButton.icon(
                   key: const ValueKey('map-friend'),
-                  icon: Icon(
-                    trade
-                        ? Icons.shopping_bag_outlined
-                        : Icons.person_add_alt_1_rounded,
+                  icon: AppIcon(
+                    trade ? LucideIcons.shoppingBag : LucideIcons.userPlus,
                     size: 17,
                   ),
                   style: FilledButton.styleFrom(
@@ -526,9 +528,7 @@ class _SocoMapViewState extends State<SocoMapView> {
                     shape: const StadiumBorder(),
                   ),
                   onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Tính năng kết bạn qua bản đồ sắp có.'),
-                    ),
+                    SnackBar(content: Text(tr(context, 'map.friendSoon'))),
                   ),
                   label: Text(trade ? 'Xem sản phẩm' : 'Kết bạn ngay'),
                 ),
@@ -562,7 +562,7 @@ class _RoundButton extends StatelessWidget {
       side: const BorderSide(color: socoLine),
       minimumSize: const Size.square(40),
     ),
-    icon: Icon(icon, color: socoText, size: 20),
+    icon: AppIcon(icon, color: socoText, size: 20),
   );
 }
 
@@ -621,8 +621,8 @@ class _PinView extends StatelessWidget {
                     : const Color(0xFFF59E0B),
                 shape: BoxShape.circle,
               ),
-              child: const Icon(
-                Icons.shopping_bag_outlined,
+              child: const AppIcon(
+                LucideIcons.shoppingBag,
                 size: 13,
                 color: Colors.white,
               ),

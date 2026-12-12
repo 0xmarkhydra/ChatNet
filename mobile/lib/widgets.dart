@@ -8,6 +8,7 @@ import 'theme.dart';
 import 'core/theme/dark_mode.dart';
 import 'core/widgets/soco_story_ring.dart';
 import 'state/app_providers.dart' show AvatarStoryStatus;
+import './core/widgets/app_icon.dart';
 
 enum SocoIconType {
   search,
@@ -419,8 +420,8 @@ class UserAvatar extends StatelessWidget {
               child: resolvedImageUrl == null
                   ? group
                         ? Center(
-                            child: Icon(
-                              Icons.groups_rounded,
+                            child: AppIcon(
+                              LucideIcons.users,
                               color: Colors.white,
                               size: size * .52,
                             ),

@@ -7153,7 +7153,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 children: [
                   IconButton(
                     key: const ValueKey('composer-plus-action'),
-                    tooltip: 'Tùy chọn khác',
+                    tooltip: tr(context, 'ui.moreOptions'),
                     style: actionStyle.copyWith(
                       backgroundColor: compact
                           ? const WidgetStatePropertyAll(socoSoftBlue)
@@ -7195,7 +7195,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               ),
                               IconButton(
                                 key: const ValueKey('composer-file-action'),
-                                tooltip: 'Đính kèm tệp',
+                                tooltip: tr(context, 'ui.attachFile'),
                                 style: actionStyle,
                                 onPressed: disabled ? null : _pickAttachment,
                                 icon: const AppIcon(

@@ -9,6 +9,7 @@ import 'api.dart';
 import 'auth_copy.dart';
 import 'widgets.dart' show SocoLogo;
 import 'package:flutter/services.dart';
+import './core/widgets/app_icon.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
   const AuthScreen({
@@ -531,7 +532,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 color: primary ? Colors.white : color.withValues(alpha: .12),
                 borderRadius: BorderRadius.circular(14),
               ),
-              child: Icon(
+              child: AppIcon(
                 icon,
                 color: primary ? const Color(0xffea4335) : color,
               ),
@@ -559,8 +560,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ],
               ),
             ),
-            Icon(
-              Icons.chevron_right_rounded,
+            AppIcon(
+              LucideIcons.chevronRight,
               color: primary ? Colors.white : muted,
             ),
           ],
@@ -600,7 +601,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ),
       _methodRow(
         const ValueKey('auth-method-password'),
-        Icons.lock_outline,
+        LucideIcons.lock,
         const Color(0xff8b5cf6),
         t2('Đăng nhập bằng mật khẩu', 'Sign in with password'),
         t2('Dùng email hoặc tên người dùng', 'Use email or username'),
@@ -612,7 +613,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ),
       _methodRow(
         const ValueKey('auth-method-otp'),
-        Icons.mark_email_read_outlined,
+        LucideIcons.mailOpen,
         blue,
         t2('Nhận mã OTP qua Gmail', 'Get an OTP by email'),
         t2('Mã 6 số gửi tới hộp thư', '6-digit code sent to your inbox'),
@@ -624,7 +625,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       ),
       _methodRow(
         const ValueKey('auth-method-phone'),
-        Icons.smartphone_outlined,
+        LucideIcons.smartphone,
         const Color(0xff059669),
         t2('Đăng nhập bằng số điện thoại', 'Sign in with phone'),
         t2('Xác thực qua tin nhắn SMS', 'Verify by SMS'),
@@ -881,7 +882,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               child: TextButton.icon(
                 key: const ValueKey('auth-back-methods'),
                 onPressed: busy ? null : () => setState(() => chooser = true),
-                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                icon: const AppIcon(LucideIcons.arrowLeft, size: 18),
                 label: Text(t2('Chọn cách khác', 'Other methods')),
                 style: TextButton.styleFrom(
                   foregroundColor: muted,
@@ -973,10 +974,8 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   minimumSize: const Size.square(passwordToggleSize),
                   tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                icon: Icon(
-                  showPassword
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+                icon: AppIcon(
+                  showPassword ? LucideIcons.eyeOff : LucideIcons.eye,
                   size: 21,
                 ),
               ),
@@ -1071,7 +1070,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                   busy ? null : toggleMethod,
                   key: const ValueKey('auth-toggle-method'),
                   icon: password
-                      ? const Icon(Icons.mail_outline, size: 16)
+                      ? const AppIcon(LucideIcons.mail, size: 16)
                       : null,
                 ),
               Tooltip(
@@ -1113,7 +1112,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        const Icon(Icons.mail_outline, color: blue, size: 26),
+        const AppIcon(LucideIcons.mail, color: blue, size: 26),
         Text(
           tr('verifyEmail'),
           textAlign: TextAlign.center,

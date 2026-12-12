@@ -17,6 +17,8 @@ import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import './core/widgets/app_icon.dart';
+import 'localization.dart';
 
 class ContactsScreen extends ConsumerStatefulWidget {
   const ContactsScreen({
@@ -627,7 +629,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 children: [
                   if (!primary)
                     IconButton(
-                      tooltip: 'Quay lại',
+                      tooltip: tr(context, 'ui.back'),
                       onPressed: () => _selectContactTab(0),
                       icon: const Icon(Icons.arrow_back_rounded, color: navy),
                     )
@@ -649,7 +651,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     ),
                   ),
                   PopupMenuButton<int>(
-                    tooltip: 'Thêm',
+                    tooltip: tr(context, 'ui.add'),
                     offset: const Offset(0, 46),
                     color: Colors.white,
                     surfaceTintColor: Colors.transparent,
@@ -672,7 +674,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         shape: BoxShape.circle,
                         border: Border.all(color: const Color(0xFFE2E8F0)),
                       ),
-                      child: const Icon(
+                      child: const AppIcon(
                         Icons.explore_outlined,
                         size: 20,
                         color: socoBlue,
@@ -689,7 +691,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       onTap: widget.onAddFriend,
                       child: const SizedBox.square(
                         dimension: 40,
-                        child: Icon(
+                        child: AppIcon(
                           Icons.person_add_alt_1_rounded,
                           size: 19,
                           color: Colors.white,
@@ -714,12 +716,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     borderRadius: BorderRadius.circular(22),
                     border: Border.all(color: const Color(0xFFE2E8F0)),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       SocoIcon(SocoIconType.search, size: 19),
                       SizedBox(width: 10),
                       Text(
-                        'Tìm kiếm bạn bè, người quen...',
+                        tr(context, 'contacts.searchFriends'),
                         style: TextStyle(
                           fontSize: 14,
                           color: Color(0xFF64748B),
@@ -748,8 +750,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       onTap: () => setState(
                         () => friendFilter = FriendListFilter.online,
                       ),
-                      child: const Text(
-                        'Xem tất cả',
+                      child: Text(
+                        tr(context, 'ui.viewAll'),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
@@ -781,14 +783,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                     width: 1.4,
                                   ),
                                 ),
-                                child: const Icon(
-                                  Icons.add_rounded,
+                                child: const AppIcon(
+                                  LucideIcons.plus,
                                   color: socoBlue,
                                 ),
                               ),
                               const SizedBox(height: 3),
-                              const Text(
-                                'Thêm tin',
+                              Text(
+                                tr(context, 'contacts.addStory'),
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w700,
@@ -1102,8 +1104,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   ? 'Lời mời sẽ không tự động được chấp nhận'
                   : 'Những lời mời đang chờ người nhận phản hồi',
               emptyIcon: invitationTab == 'incoming'
-                  ? Icons.mark_email_unread_outlined
-                  : Icons.hourglass_top_rounded,
+                  ? LucideIcons.mail
+                  : LucideIcons.hourglass,
               emptyText: invitationTab == 'incoming'
                   ? 'Chưa có lời mời kết bạn đến.'
                   : 'Bạn chưa có lời mời đang chờ.',
@@ -1161,7 +1163,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             child: Center(
               child: Column(
                 children: [
-                  Icon(emptyIcon, size: 44, color: const Color(0xFFB8C2D6)),
+                  AppIcon(emptyIcon, size: 44, color: const Color(0xFFB8C2D6)),
                   const SizedBox(height: 10),
                   Text(emptyText, style: const TextStyle(color: socoMuted)),
                 ],
@@ -1244,7 +1246,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 key: const ValueKey('invitations-scan-qr'),
                 onPressed: widget.onScanQr,
                 icon: const Icon(Icons.qr_code_scanner_rounded, size: 17),
-                label: const Text('Quét mã QR', style: TextStyle(fontSize: 11)),
+                label: Text(
+                  tr(context, 'contacts.scanQr'),
+                  style: TextStyle(fontSize: 11),
+                ),
               ),
             ),
           ],
@@ -1446,7 +1451,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           _section('Kết nối thêm bạn bè', [
             ListTile(
               dense: true,
-              leading: const Icon(Icons.explore_outlined, color: socoBlue),
+              leading: const AppIcon(LucideIcons.compass, color: socoBlue),
               title: const Text('Khám phá'),
               subtitle: const Text('Tìm bạn bè trong danh bạ'),
               trailing: const Icon(Icons.arrow_forward_rounded, size: 17),
@@ -1525,7 +1530,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     borderRadius: BorderRadius.circular(10),
                   ),
                 ),
-                icon: const Icon(Icons.person_add_alt_1_rounded, size: 14),
+                icon: const AppIcon(LucideIcons.userPlus, size: 14),
                 label: const Text(
                   'Kết bạn mới',
                   style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700),
@@ -1800,7 +1805,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             onTap: onTap,
             child: SizedBox.square(
               dimension: 38,
-              child: Icon(
+              child: AppIcon(
                 icon,
                 size: 18,
                 color: soft ? socoBlue : const Color(0xFF334155),
@@ -1842,7 +1847,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: ActionChip(
-                  label: const Text('Đang online ✕'),
+                  label: Text(tr(context, 'contacts.onlineFilterOn')),
                   onPressed: () =>
                       setState(() => friendFilter = FriendListFilter.all),
                 ),
@@ -1927,7 +1932,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       ),
                       action(
                         ValueKey('friend-chat-${person['id']}'),
-                        Icons.chat_bubble_outline_rounded,
+                        LucideIcons.messageCircle,
                         true,
                         () => _message(person),
                       ),
@@ -2013,7 +2018,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         video: video,
                       ),
                 icon: Icon(
-                  video ? Icons.videocam_outlined : Icons.call_outlined,
+                  video ? LucideIcons.video : LucideIcons.phone,
                   size: 19,
                 ),
               ),
@@ -2040,7 +2045,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             TextButton.icon(
               onPressed: _loadGroups,
               icon: const Icon(Icons.refresh_rounded),
-              label: const Text('Thử lại'),
+              label: Text(tr(context, 'ui.retry')),
             ),
           ],
           const SizedBox(height: 12),
@@ -2210,7 +2215,7 @@ class _PersonRow extends StatelessWidget {
                               Text(label, style: const TextStyle(fontSize: 12)),
                               if (label == 'Nhắn tin') ...[
                                 const SizedBox(width: 3),
-                                const Icon(
+                                const AppIcon(
                                   Icons.chevron_right_rounded,
                                   size: 19,
                                 ),

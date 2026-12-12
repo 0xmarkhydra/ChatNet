@@ -5,6 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'api.dart';
 import 'feed_post_links.dart';
 import 'theme.dart';
+import './core/widgets/app_icon.dart';
 
 /// Native counterpart to the PWA share/repost dialog. Only server-confirmed
 /// writes update the feed; failed writes preserve the quote draft.
@@ -216,7 +217,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
         subtitle: subtitle == null
             ? null
             : Text(subtitle, style: const TextStyle(fontSize: 12)),
-        trailing: const Icon(Icons.chevron_right_rounded, color: socoMuted),
+        trailing: const AppIcon(LucideIcons.chevronRight, color: socoMuted),
         onTap: busy ? null : onTap,
       ),
     );

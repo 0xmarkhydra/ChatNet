@@ -4,11 +4,12 @@ import 'package:flutter/material.dart';
 
 import '../../../api.dart';
 import '../../../localization.dart';
-import '../../../market_screen.dart' show formatMarketPrice;
+import '../../market/market.dart';
 import '../../../models/feed_models.dart';
 import '../../../presentation/mobile_header_search.dart';
 import '../../../theme.dart';
 import '../../../widgets.dart';
+import '../../../core/widgets/app_icon.dart';
 
 enum _Tab { all, messages, people, posts, market }
 
@@ -418,7 +419,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
 
   Widget _postRow(FeedPost p) => _row(
     key: ValueKey('search-post-${p.id}'),
-    leading: const Icon(Icons.article_outlined, color: socoBlue),
+    leading: const AppIcon(LucideIcons.newspaper, color: socoBlue),
     title: p.content.replaceAll('\n', ' '),
     subtitle: '${p.authorDisplayName ?? p.author} · ${p.likes}',
     onTap: () {
@@ -434,7 +435,7 @@ class _GlobalSearchScreenState extends State<GlobalSearchScreen> {
         : '';
     return _row(
       key: ValueKey('search-product-${p['id']}'),
-      leading: const Icon(Icons.storefront_outlined, color: socoViolet),
+      leading: const AppIcon(LucideIcons.store, color: socoViolet),
       title: '${p['title']}',
       subtitle: [
         price,

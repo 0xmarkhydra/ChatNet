@@ -3030,7 +3030,11 @@ class _StoryCard extends StatelessWidget {
                           dimension: 20,
                           child: CircularProgressIndicator(strokeWidth: 2),
                         )
-                      : const Icon(Icons.add, color: socoBlue, size: 24),
+                      : const AppIcon(
+                          LucideIcons.plus,
+                          color: socoBlue,
+                          size: 24,
+                        ),
                 )
               else
                 UserAvatar(

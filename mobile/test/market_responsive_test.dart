@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
-import 'package:soco/market_screen.dart';
+import 'package:soco/features/market/presentation/market_screen.dart';
 
 class _MarketApi extends Api {
   @override
@@ -36,7 +36,9 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: MarketScreen(api: _MarketApi()))),
+      MaterialApp(
+        home: Scaffold(body: MarketScreen(api: _MarketApi())),
+      ),
     );
     await tester.pumpAndSettle();
 

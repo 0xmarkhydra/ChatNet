@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../localization.dart';
 import '../../theme.dart';
+import './app_icon.dart';
 
 /// Pen's trust/shop pills. Unknown identity status is not a verification claim.
 class ProfileTrustShopStrip extends StatelessWidget {
@@ -64,8 +65,8 @@ class ProfileTrustShopStrip extends StatelessWidget {
                           child: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              const Icon(
-                                Icons.storefront_outlined,
+                              const AppIcon(
+                                LucideIcons.store,
                                 size: 13,
                                 color: socoBlue,
                               ),
@@ -88,8 +89,8 @@ class ProfileTrustShopStrip extends StatelessWidget {
                                   ),
                                 ),
                                 const SizedBox(width: 5),
-                                const Icon(
-                                  Icons.star_rounded,
+                                const AppIcon(
+                                  LucideIcons.star,
                                   size: 12,
                                   color: Color(0xffff9f0e),
                                 ),
@@ -114,8 +115,8 @@ class ProfileTrustShopStrip extends StatelessWidget {
                                 ],
                               ],
                               const SizedBox(width: 3),
-                              const Icon(
-                                Icons.chevron_right_rounded,
+                              const AppIcon(
+                                LucideIcons.chevronRight,
                                 size: 12,
                                 color: socoMuted,
                               ),
@@ -151,10 +152,8 @@ class ProfileTrustShopStrip extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        Icon(
-                          status
-                              ? Icons.verified_user_outlined
-                              : Icons.shield_outlined,
+                        AppIcon(
+                          status ? LucideIcons.shieldCheck : LucideIcons.shield,
                           size: 15,
                           color: status ? socoBlue : socoMuted,
                         ),

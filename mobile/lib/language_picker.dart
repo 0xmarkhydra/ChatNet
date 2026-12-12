@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'localization.dart';
 import 'theme.dart';
+import './core/widgets/app_icon.dart';
 
 const languageCatalog = <String, (String, String)>{
   'vi': ('Tiếng Việt', 'Việt Nam'),
@@ -233,7 +234,7 @@ class _LanguageTile extends StatelessWidget {
           ),
         ),
         child: code == 'auto'
-            ? const Icon(Icons.language_rounded, size: 22, color: socoBlue)
+            ? const AppIcon(LucideIcons.globe, size: 22, color: socoBlue)
             : Text(
                 languageFlag(code) ?? code.toUpperCase(),
                 style: TextStyle(

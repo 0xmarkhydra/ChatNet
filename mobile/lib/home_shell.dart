@@ -15,7 +15,7 @@ import 'localization.dart';
 import 'contacts_screen.dart';
 import 'explore_screen.dart';
 import 'feed_screen.dart';
-import 'market_screen.dart';
+import 'features/market/presentation/market_screen.dart';
 import 'features/search/presentation/global_search_screen.dart';
 import 'features/feed/presentation/widgets/feed_recovery_sheet.dart';
 import 'notification_sheet.dart';
@@ -25,6 +25,7 @@ import 'profile_qr.dart';
 import 'profile_screen.dart';
 import 'theme.dart';
 import 'widgets.dart';
+import './core/widgets/app_icon.dart';
 
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({
@@ -645,9 +646,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     children: [
                       const SocoLogo(size: 32),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Tin nhắn',
+                          tr(context, 'home.messages'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -662,8 +663,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         key: const ValueKey('header-explore'),
                         tooltip: tr(context, 'nav.discover'),
                         onPressed: () => _select(SocoTab.discover.index),
-                        icon: const Icon(
-                          Icons.explore_outlined,
+                        icon: const AppIcon(
+                          LucideIcons.compass,
                           size: 20,
                           color: socoBlue,
                         ),
@@ -700,8 +701,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             color: socoBlue,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: const Icon(
-                            Icons.edit_square,
+                          child: const AppIcon(
+                            LucideIcons.squarePen,
                             size: 19,
                             color: Colors.white,
                           ),
@@ -767,13 +768,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                       borderRadius: BorderRadius.circular(22),
                       border: Border.all(color: const Color(0xFFE2E8F0)),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
                         SocoIcon(SocoIconType.search, size: 19),
                         SizedBox(width: 10),
                         Expanded(
                           child: Text(
-                            'Tìm kiếm người quen, hội thoại...',
+                            tr(context, 'home.searchChats'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
@@ -849,7 +850,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onTap: onTap,
             child: SizedBox.square(
               dimension: 40,
-              child: Icon(
+              child: AppIcon(
                 icon,
                 size: 20,
                 color: filled ? Colors.white : socoBlue,
@@ -863,19 +864,19 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       circle(
         const ValueKey('market-header-explore'),
         tr(context, 'nav.discover'),
-        Icons.explore_outlined,
+        LucideIcons.compass,
         () => _select(SocoTab.discover.index),
       ),
       circle(
         const ValueKey('market-header-cart'),
         'Giỏ hàng',
-        Icons.shopping_cart_outlined,
+        LucideIcons.shoppingCart,
         () => _openMarketSection(MarketSection.cart),
       ),
       circle(
         const ValueKey('market-header-sell'),
         'Bán hàng',
-        Icons.add_rounded,
+        LucideIcons.plus,
         () => _openMarketSection(MarketSection.sell),
         filled: true,
       ),
@@ -893,7 +894,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
     );
     final bell = IconButton(
-      tooltip: 'Thông báo',
+      tooltip: tr(context, 'home.notifications'),
       style: style,
       onPressed: _showNotifications,
       icon: ListenableBuilder(

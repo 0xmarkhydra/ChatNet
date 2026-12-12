@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../state/app_providers.dart';
 import '../../../theme.dart';
 import '../../../widgets.dart';
+import '../../../core/widgets/app_icon.dart';
 
 /// 01 Inbox stories strip: "Đăng tin" plus one avatar per author with a story.
 class InboxStoriesStrip extends ConsumerWidget {
@@ -41,7 +42,7 @@ class InboxStoriesStrip extends ConsumerWidget {
                 color: socoSoftBlue,
                 border: Border.all(color: socoBlue.withValues(alpha: .4)),
               ),
-              child: const Icon(Icons.add, color: socoBlue, size: 22),
+              child: const AppIcon(LucideIcons.plus, color: socoBlue, size: 22),
             ),
           ),
           for (final entry in authors.entries)
@@ -62,30 +63,33 @@ class InboxStoriesStrip extends ConsumerWidget {
     );
   }
 
-  Widget _tile({required Key key, required String label, required Widget child}) =>
-      InkWell(
-        key: key,
-        onTap: onOpen,
-        borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          width: 74,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              child,
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: socoText,
-                ),
-              ),
-            ],
+  Widget _tile({
+    required Key key,
+    required String label,
+    required Widget child,
+  }) => InkWell(
+    key: key,
+    onTap: onOpen,
+    borderRadius: BorderRadius.circular(12),
+    child: SizedBox(
+      width: 74,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          child,
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: socoText,
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }

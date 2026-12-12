@@ -5,11 +5,12 @@ import 'api.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
-import 'soco_map_view.dart';
+import 'features/map/presentation/soco_map_view.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
 import 'presentation/explore_topic_communities.dart';
+import './core/widgets/app_icon.dart';
 
 /// Mirrors the PWA Explore shell. The category strip is a sibling of the
 /// vertically scrollable content, never a sticky child that can be covered by
@@ -477,8 +478,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        const Text(
-          'Tìm người mới, kết nối cộng đồng và khám phá các bài viết công khai trên Sovo.',
+        Text(
+          tr(context, 'explore.intro'),
           style: TextStyle(color: Color(0xFFEAE9FF), fontSize: 14),
         ),
         const SizedBox(height: 20),
@@ -949,15 +950,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
     child: Row(
       children: [
         _roundButton(
-          Icons.arrow_back_rounded,
+          LucideIcons.arrowLeft,
           'Quay lại',
           widget.onBack ?? () {},
           key: const ValueKey('explore-back'),
         ),
         const SizedBox(width: 12),
-        const Expanded(
+        Expanded(
           child: Text(
-            'Khám phá',
+            tr(context, 'explore.title'),
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
@@ -966,7 +967,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
         ),
         _roundButton(
-          Icons.place_outlined,
+          LucideIcons.mapPin,
           'Gần đây',
           _openMap,
           key: const ValueKey('explore-map'),
@@ -989,7 +990,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
       onTap: onTap,
       child: SizedBox.square(
         dimension: 40,
-        child: Icon(icon, size: 21, color: socoBlue, semanticLabel: label),
+        child: Semantics(
+          label: label,
+          child: AppIcon(icon, size: 21, color: socoBlue),
+        ),
       ),
     ),
   );
@@ -1168,7 +1172,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   colors: [Color(0xFFDDE7FF), Color(0xFFEADFFF)],
                 ),
               ),
-              child: const Icon(Icons.tag_rounded, color: socoBlue),
+              child: const AppIcon(LucideIcons.hash, color: socoBlue),
             ),
           ],
         ),
@@ -1205,10 +1209,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
           onChanged: (_) => setState(() {}),
           style: const TextStyle(fontSize: 15),
           decoration: InputDecoration(
-            hintText: 'Tìm kiếm người quen, bạn chung...',
+            hintText: tr(context, 'explore.searchHint'),
             hintStyle: const TextStyle(color: socoMuted, fontSize: 14.5),
-            prefixIcon: const Icon(Icons.search, color: socoMuted),
-            suffixIcon: const Icon(Icons.tune_rounded, color: socoMuted),
+            prefixIcon: const AppIcon(LucideIcons.search, color: socoMuted),
+            suffixIcon: const AppIcon(
+              LucideIcons.slidersHorizontal,
+              color: socoMuted,
+            ),
             filled: true,
             fillColor: Colors.white,
             contentPadding: const EdgeInsets.symmetric(vertical: 14),
@@ -1236,8 +1243,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
           Container(
             padding: const EdgeInsets.all(18),
             decoration: _card,
-            child: const Text(
-              'Chưa có gợi ý kết nối. Hãy thử quét ở mục Gần đây.',
+            child: Text(
+              tr(context, 'explore.noSuggestions'),
               style: TextStyle(color: socoMuted),
             ),
           )

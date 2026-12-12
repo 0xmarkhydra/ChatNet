@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'core/i18n/screen_messages.dart';
+
 const uiBundleVersion = '2026-12-09.story-reply';
 
 const uiSourceMessages = <String, String>{
@@ -611,7 +613,9 @@ class UiTranslations extends InheritedWidget {
   static String text(BuildContext context, String key) {
     final translations = context
         .dependOnInheritedWidgetOfExactType<UiTranslations>();
-    return _mediaControlMessages[translations?.locale ?? 'vi']?[key] ??
+    return screenMessages[translations?.locale ?? 'vi']?[key] ??
+        screenMessages['vi']?[key] ??
+        _mediaControlMessages[translations?.locale ?? 'vi']?[key] ??
         _mediaControlMessages['vi']?[key] ??
         translations?.messages[key] ??
         uiSourceMessages[key] ??
