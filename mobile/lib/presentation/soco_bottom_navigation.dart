@@ -651,12 +651,23 @@ class _LiquidNavPainter extends CustomPainter {
     // wedge-shaped streaks around the concave groove.
     canvas.drawRRect(
       RRect.fromRectAndRadius(
-        Rect.fromLTWH(2, _top + 12, w - 4, _height),
-        const Radius.circular(_height / 2),
+        Rect.fromLTWH(-1, _top + 4, w + 2, _height + 2),
+        const Radius.circular(_height / 2 + 1),
       ),
       Paint()
-        ..color = const Color(0x520F172A)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 13),
+        ..color = const Color(0x8C0F172A)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+    );
+    // Thin dark rim just outside the edge so the pill reads against any page.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, _top, w, _height).inflate(.8),
+        const Radius.circular(_height / 2 + .8),
+      ),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.2
+        ..color = const Color(0x660F172A),
     );
     canvas.restore();
     final bounds = Rect.fromLTWH(0, _top, w, _height);
