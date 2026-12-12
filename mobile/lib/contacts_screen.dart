@@ -33,6 +33,7 @@ class ContactsScreen extends ConsumerStatefulWidget {
     this.visible = true,
     this.connectionSearchRequest = 0,
     this.onSearchScopeChanged,
+    this.onSearchRequested,
   });
 
   final Api api;
@@ -47,6 +48,7 @@ class ContactsScreen extends ConsumerStatefulWidget {
   final bool visible;
   final int connectionSearchRequest;
   final VoidCallback? onSearchScopeChanged;
+  final VoidCallback? onSearchRequested;
 
   @override
   ConsumerState<ContactsScreen> createState() => _ContactsScreenState();
@@ -525,6 +527,338 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     super.dispose();
   }
 
+  Widget _compactContactsHeader(List<String> tabs, int incomingCount) {
+    const navy = Color(0xFF0F172A);
+    final onlineFriends = friends.where((f) => f['online'] == true).toList();
+    final primary = contactTab == 0 || contactTab == 2;
+    Widget circle({
+      required Widget child,
+      required String tooltip,
+      VoidCallback? onTap,
+    }) => Tooltip(
+      message: tooltip,
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox.square(dimension: 40, child: Center(child: child)),
+        ),
+      ),
+    );
+    Widget segment(
+      String label,
+      int index, {
+      int count = 0,
+      bool alert = false,
+    }) {
+      final selected = contactTab == index;
+      return Expanded(
+        child: InkWell(
+          key: ValueKey('contacts-tab-$index'),
+          borderRadius: BorderRadius.circular(18),
+          onTap: () => _selectContactTab(index),
+          child: Container(
+            height: 36,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: selected ? const Color(0xFFE8EFFF) : Colors.transparent,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
+              children: [
+                Text(
+                  !alert && count > 0 ? '$label ($count)' : label,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
+                    color: selected ? socoBlue : const Color(0xFF64748B),
+                  ),
+                ),
+                if (alert && count > 0)
+                  Positioned(
+                    // Small notification bubble on the label's top-right corner.
+                    top: -8,
+                    right: -14,
+                    child: Container(
+                      key: const ValueKey('contacts-invitation-count'),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4466),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : '$count',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          height: 1.1,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return ColoredBox(
+      color: const Color(0xFFF5F8FF),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 44,
+              child: Row(
+                children: [
+                  if (!primary)
+                    IconButton(
+                      tooltip: 'Quay lại',
+                      onPressed: () => _selectContactTab(0),
+                      icon: const Icon(Icons.arrow_back_rounded, color: navy),
+                    )
+                  else ...[
+                    const SocoLogo(size: 32),
+                    const SizedBox(width: 10),
+                  ],
+                  Expanded(
+                    child: Text(
+                      primary ? 'Bạn bè' : tabs[contactTab],
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        color: navy,
+                        letterSpacing: -.4,
+                      ),
+                    ),
+                  ),
+                  PopupMenuButton<int>(
+                    tooltip: 'Thêm',
+                    offset: const Offset(0, 46),
+                    color: Colors.white,
+                    surfaceTintColor: Colors.transparent,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    onSelected: _selectContactTab,
+                    itemBuilder: (_) => [
+                      for (final index in const [1, 3, 4, 5])
+                        PopupMenuItem<int>(
+                          value: index,
+                          child: Text(tabs[index]),
+                        ),
+                    ],
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                      ),
+                      child: const Icon(
+                        Icons.explore_outlined,
+                        size: 20,
+                        color: socoBlue,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Material(
+                    color: socoBlue,
+                    shape: const CircleBorder(),
+                    child: InkWell(
+                      key: const ValueKey('contacts-add-friend'),
+                      customBorder: const CircleBorder(),
+                      onTap: widget.onAddFriend,
+                      child: const SizedBox.square(
+                        dimension: 40,
+                        child: Icon(
+                          Icons.person_add_alt_1_rounded,
+                          size: 19,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (primary) ...[
+              const SizedBox(height: 8),
+              InkWell(
+                key: const ValueKey('contacts-search-open'),
+                borderRadius: BorderRadius.circular(22),
+                onTap: widget.onSearchRequested,
+                child: Container(
+                  height: 44,
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                  ),
+                  child: const Row(
+                    children: [
+                      SocoIcon(SocoIconType.search, size: 19),
+                      SizedBox(width: 10),
+                      Text(
+                        'Tìm kiếm bạn bè, người quen...',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF64748B),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (contactTab == 0 && onlineFriends.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Đang hoạt động (${onlineFriends.length})',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: navy,
+                        ),
+                      ),
+                    ),
+                    InkWell(
+                      key: const ValueKey('contacts-online-all'),
+                      onTap: () => setState(
+                        () => friendFilter = FriendListFilter.online,
+                      ),
+                      child: const Text(
+                        'Xem tất cả',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: socoBlue,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                SizedBox(
+                  height: 70,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.only(right: 14),
+                        child: SizedBox(
+                          width: 52,
+                          child: Column(
+                            children: [
+                              Container(
+                                width: 46,
+                                height: 46,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: socoBlue,
+                                    width: 1.4,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.add_rounded,
+                                  color: socoBlue,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              const Text(
+                                'Thêm tin',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: socoBlue,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      for (final f in onlineFriends)
+                        Padding(
+                          padding: const EdgeInsets.only(right: 14),
+                          child: InkWell(
+                            onTap: () => _message(f),
+                            child: SizedBox(
+                              width: 52,
+                              child: Column(
+                                children: [
+                                  UserAvatar(
+                                    name: f['displayName']?.toString() ?? '',
+                                    username: f['username']?.toString(),
+                                    imageUrl: f['avatarUrl']?.toString(),
+                                    circular: true,
+                                    size: 46,
+                                    fetchProfileImage: false,
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    (f['displayName']?.toString() ?? '')
+                                        .split(' ')
+                                        .last,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: Color(0xFF475569),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  children: [
+                    segment('Bạn bè', 0, count: friends.length),
+                    segment('Lời mời', 2, count: incomingCount, alert: true),
+                  ],
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final tabs = [
@@ -546,43 +880,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       child: Column(
         children: [
           if (compact)
-            ColoredBox(
-              color: Colors.white,
-              child: MobileSubtabBar(
-                key: const ValueKey('contacts-fixed-tabs'),
-                scrollKey: const ValueKey('contacts-horizontal-tabs'),
-                labels: tabs,
-                tabKeys: [
-                  for (var index = 0; index < tabs.length; index++)
-                    ValueKey('contacts-tab-$index'),
-                ],
-                selectedIndex: contactTab,
-                onSelected: _selectContactTab,
-                badges: {
-                  if (incomingCount > 0)
-                    2: Container(
-                      key: const ValueKey('contacts-invitation-count'),
-                      constraints: const BoxConstraints(
-                        minWidth: 18,
-                        minHeight: 18,
-                      ),
-                      alignment: Alignment.center,
-                      padding: const EdgeInsets.symmetric(horizontal: 5),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFE94164),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        incomingCount > 99 ? '99+' : '$incomingCount',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                },
-              ),
-            )
+            _compactContactsHeader(tabs, incomingCount)
           else
             Container(
               width: double.infinity,
@@ -729,11 +1027,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         children: [
           Row(
             children: [
-              IconButton(
-                tooltip: 'Quay lại Danh bạ',
-                onPressed: () => _selectContactTab(0),
-                icon: const Icon(Icons.arrow_back_rounded),
-              ),
               Expanded(
                 child: Container(
                   padding: const EdgeInsets.all(3),
@@ -743,10 +1036,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   ),
                   child: Row(
                     children: [
-                      for (final entry in const [
-                        ('incoming', 'Lời mời đến'),
-                        ('sent', 'Đã gửi'),
-                        ('qr', 'Quét QR'),
+                      for (final entry in [
+                        ('incoming', 'Đến', incoming.length),
+                        ('sent', 'Đã gửi', outgoing.length),
+                        ('qr', 'Mã QR', 0),
                       ])
                         Expanded(
                           child: InkWell(
@@ -776,12 +1069,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                     : null,
                               ),
                               child: Text(
-                                entry.$2,
+                                entry.$3 > 0
+                                    ? '${entry.$2} (${entry.$3})'
+                                    : entry.$2,
                                 maxLines: 1,
                                 textAlign: TextAlign.center,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: 12,
                                   fontWeight: invitationTab == entry.$1
                                       ? FontWeight.w800
                                       : FontWeight.w600,
@@ -799,119 +1094,92 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               ),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 6, right: 6),
-            child: Text(
-              '${incoming.length} đến · ${outgoing.length} đã gửi',
-              textAlign: TextAlign.end,
-              style: const TextStyle(color: socoMuted, fontSize: 11),
-            ),
-          ),
           if (invitationTab == 'qr')
-            _section('Kết nối bằng mã QR', [
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 18, vertical: 14),
-                child: Column(
-                  children: [
-                    Icon(
-                      Icons.qr_code_scanner_rounded,
-                      size: 65,
-                      color: socoBlue,
-                    ),
-                    SizedBox(height: 10),
-                    Text(
-                      'Quét mã kết bạn hoặc chia sẻ mã QR của bạn.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: socoMuted),
-                    ),
-                  ],
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(18, 0, 18, 16),
-                child: FilledButton.icon(
-                  key: const ValueKey('invitations-scan-qr'),
-                  onPressed: widget.onScanQr,
-                  icon: const Icon(Icons.qr_code_scanner_rounded),
-                  label: const Text('Mở trình quét QR'),
-                ),
-              ),
-            ]),
-          if (invitationTab == 'incoming') ...[
-            _section('Lời mời đến', [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: Text(
-                  'Lời mời sẽ không tự động được chấp nhận',
-                  style: TextStyle(color: socoMuted, fontSize: 12),
-                ),
-              ),
-              if (incoming.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text('Chưa có lời mời kết bạn đến.'),
-                ),
-              for (final person in incoming)
-                _PersonRow(
-                  person: person,
-                  fetchProfileImage: !widget.api.isDemo,
-                  busy: busyId == person['id'],
-                  label: 'Chấp nhận',
-                  onTap: () => _act(person),
-                  secondaryLabel: 'Từ chối',
-                  onSecondary: () => _act(person, decline: true),
-                ),
-              ListTile(
-                title: Text(
-                  'Đã gửi ${outgoing.length} lời mời',
-                  style: const TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: const Text('Có thể hủy khi chưa được chấp nhận'),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                onTap: () => _selectInvitationTab('sent'),
-              ),
-            ]),
-          ] else if (invitationTab == 'sent')
-            _section('Đã gửi', [
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 10),
-                child: Text(
-                  'Những lời mời đang chờ người nhận phản hồi',
-                  style: TextStyle(color: socoMuted, fontSize: 12),
-                ),
-              ),
-              if (outgoing.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(20),
-                  child: Text('Bạn chưa có lời mời đang chờ.'),
-                ),
-              for (final person in outgoing)
-                _PersonRow(
-                  person: person,
-                  fetchProfileImage: !widget.api.isDemo,
-                  busy: busyId == person['id'],
-                  label: 'Hủy lời mời',
-                  onTap: () => _act(person),
-                ),
-              ListTile(
-                title: const Text('Tìm bạn bè mới'),
-                trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 16),
-                subtitle: const Text('Quay lại danh sách bạn bè để tìm kiếm'),
-                onTap: () => _selectContactTab(0),
-              ),
-            ]),
-          _connectionQrPanel(),
+            _connectionQrPanel()
+          else
+            _inviteList(
+              hint: invitationTab == 'incoming'
+                  ? 'Lời mời sẽ không tự động được chấp nhận'
+                  : 'Những lời mời đang chờ người nhận phản hồi',
+              emptyIcon: invitationTab == 'incoming'
+                  ? Icons.mark_email_unread_outlined
+                  : Icons.hourglass_top_rounded,
+              emptyText: invitationTab == 'incoming'
+                  ? 'Chưa có lời mời kết bạn đến.'
+                  : 'Bạn chưa có lời mời đang chờ.',
+              rows: [
+                for (final person
+                    in invitationTab == 'incoming' ? incoming : outgoing)
+                  _PersonRow(
+                    person: person,
+                    fetchProfileImage: !widget.api.isDemo,
+                    busy: busyId == person['id'],
+                    label: invitationTab == 'incoming'
+                        ? 'Chấp nhận'
+                        : 'Hủy lời mời',
+                    onTap: () => _act(person),
+                    secondaryLabel: invitationTab == 'incoming'
+                        ? 'Từ chối'
+                        : null,
+                    onSecondary: invitationTab == 'incoming'
+                        ? () => _act(person, decline: true)
+                        : null,
+                  ),
+              ],
+            ),
         ],
       ),
     );
   }
+
+  Widget _inviteList({
+    required String hint,
+    required IconData emptyIcon,
+    required String emptyText,
+    required List<Widget> rows,
+  }) => Container(
+    margin: const EdgeInsets.fromLTRB(2, 6, 2, 0),
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      border: Border.all(color: socoLine),
+      borderRadius: BorderRadius.circular(19),
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+          child: Text(
+            hint,
+            style: const TextStyle(color: socoMuted, fontSize: 12),
+          ),
+        ),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 36),
+            child: Center(
+              child: Column(
+                children: [
+                  Icon(emptyIcon, size: 44, color: const Color(0xFFB8C2D6)),
+                  const SizedBox(height: 10),
+                  Text(emptyText, style: const TextStyle(color: socoMuted)),
+                ],
+              ),
+            ),
+          )
+        else
+          ...rows,
+      ],
+    ),
+  );
 
   Widget _connectionQrPanel() {
     final username = widget.api.user['username']?.toString() ?? '';
     final url = username.isEmpty
         ? ''
         : '${Api.siteUrl}/?connect=${Uri.encodeQueryComponent(username)}';
-    return _section('Kết bạn bằng QR', [
+    return _section('Mã QR của tôi', [
       const Padding(
         padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
         child: Text(
@@ -973,9 +1241,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             const SizedBox(width: 8),
             Expanded(
               child: FilledButton.icon(
+                key: const ValueKey('invitations-scan-qr'),
                 onPressed: widget.onScanQr,
                 icon: const Icon(Icons.qr_code_scanner_rounded, size: 17),
-                label: const Text('Quét QR', style: TextStyle(fontSize: 11)),
+                label: const Text('Quét mã QR', style: TextStyle(fontSize: 11)),
               ),
             ),
           ],
@@ -1084,6 +1353,41 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.only(top: 6, bottom: 32),
         children: [
+          _section(
+            widget.query.trim().isEmpty
+                ? 'Người quen có thể bạn biết'
+                : 'Kết quả tìm kiếm',
+            filtered.isEmpty
+                ? [
+                    const Padding(
+                      padding: EdgeInsets.all(20),
+                      child: Text(
+                        'Chưa có gợi ý mới phù hợp.',
+                        style: TextStyle(color: socoMuted),
+                      ),
+                    ),
+                  ]
+                : filtered.take(4).map((person) {
+                    final relation = _relationship(
+                      (person['id'] as num).toInt(),
+                    );
+                    return _PersonRow(
+                      person: person,
+                      fetchProfileImage: !widget.api.isDemo,
+                      onProfile: () => _openPersonProfile(person),
+                      busy: busyId == person['id'],
+                      label: switch (relation) {
+                        'accepted' => 'Nhắn tin',
+                        'incoming' => 'Chấp nhận',
+                        'outgoing' => 'Đã gửi',
+                        _ => 'Kết bạn',
+                      },
+                      onTap: () => relation == 'accepted'
+                          ? _message(person)
+                          : _act(person),
+                    );
+                  }).toList(),
+          ),
           Padding(
             key: const ValueKey('contacts-discovery-stats'),
             padding: const EdgeInsets.fromLTRB(10, 0, 10, 14),
@@ -1139,41 +1443,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               onTap: () => _selectContactTab(2),
             ),
           ]),
-          _section(
-            widget.query.trim().isEmpty
-                ? 'Khám phá bạn bè'
-                : 'Kết quả tìm kiếm',
-            filtered.isEmpty
-                ? [
-                    const Padding(
-                      padding: EdgeInsets.all(20),
-                      child: Text(
-                        'Chưa có gợi ý mới phù hợp.',
-                        style: TextStyle(color: socoMuted),
-                      ),
-                    ),
-                  ]
-                : filtered.take(4).map((person) {
-                    final relation = _relationship(
-                      (person['id'] as num).toInt(),
-                    );
-                    return _PersonRow(
-                      person: person,
-                      fetchProfileImage: !widget.api.isDemo,
-                      onProfile: () => _openPersonProfile(person),
-                      busy: busyId == person['id'],
-                      label: switch (relation) {
-                        'accepted' => 'Nhắn tin',
-                        'incoming' => 'Chấp nhận',
-                        'outgoing' => 'Đã gửi',
-                        _ => 'Kết bạn',
-                      },
-                      onTap: () => relation == 'accepted'
-                          ? _message(person)
-                          : _act(person),
-                    );
-                  }).toList(),
-          ),
           _section('Kết nối thêm bạn bè', [
             ListTile(
               dense: true,
@@ -1225,6 +1494,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       filter: friendFilter,
     );
 
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return _buildCompactFriends(filtered);
+    }
     return ColoredBox(
       color: socoCanvas,
       child: RefreshIndicator(
@@ -1513,6 +1785,169 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     );
   }
 
+  Widget _buildCompactFriends(List<Json> filtered) {
+    Widget action(Key key, IconData icon, bool soft, VoidCallback onTap) =>
+        Material(
+          color: soft ? const Color(0xFFEFF4FF) : Colors.white,
+          shape: CircleBorder(
+            side: BorderSide(
+              color: soft ? Colors.transparent : const Color(0xFFE2E8F0),
+            ),
+          ),
+          child: InkWell(
+            key: key,
+            customBorder: const CircleBorder(),
+            onTap: onTap,
+            child: SizedBox.square(
+              dimension: 38,
+              child: Icon(
+                icon,
+                size: 18,
+                color: soft ? socoBlue : const Color(0xFF334155),
+              ),
+            ),
+          ),
+        );
+    return ColoredBox(
+      color: socoCanvas,
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          key: const ValueKey('contacts-friends-scroll'),
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+          children: [
+            if (error.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        error,
+                        style: const TextStyle(
+                          color: Color(0xFFA23535),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: loading ? null : _load,
+                      child: const Text('Thử lại'),
+                    ),
+                  ],
+                ),
+              ),
+            if (friendFilter != FriendListFilter.all)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: ActionChip(
+                  label: const Text('Đang online ✕'),
+                  onPressed: () =>
+                      setState(() => friendFilter = FriendListFilter.all),
+                ),
+              ),
+            if (filtered.isEmpty && error.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 32),
+                child: Center(
+                  child: Text(
+                    loading
+                        ? 'Đang tải danh sách bạn bè...'
+                        : friends.isEmpty
+                        ? 'Bạn chưa có bạn bè. Nhấn nút thêm bạn để kết nối.'
+                        : 'Không có bạn bè phù hợp.',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Color(0xFF8795AD),
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ),
+            for (final person in filtered)
+              InkWell(
+                key: ValueKey('friend-row-${person['id']}'),
+                onTap: () => _showFriendProfile(person),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      UserAvatar(
+                        name:
+                            person['displayName']?.toString() ??
+                            person['username']?.toString() ??
+                            '',
+                        username: person['username']?.toString(),
+                        size: 48,
+                        online: person['online'] == true,
+                        fetchProfileImage: !widget.api.isDemo,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              (person['nickname']?.toString().isNotEmpty == true
+                                      ? person['nickname'].toString()
+                                      : person['displayName']?.toString()) ??
+                                  person['username']?.toString() ??
+                                  '',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                color: Color(0xFF0F172A),
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            Text(
+                              person['blockedByOther'] == true
+                                  ? 'Bạn đã bị chặn'
+                                  : person['blockedByMe'] == true
+                                  ? 'Đã chặn'
+                                  : person['online'] == true
+                                  ? 'Đang hoạt động'
+                                  : 'Ngoại tuyến',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: person['online'] == true
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: person['online'] == true
+                                    ? const Color(0xFF16A34A)
+                                    : const Color(0xFF94A3B8),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      action(
+                        ValueKey('friend-chat-${person['id']}'),
+                        Icons.chat_bubble_outline_rounded,
+                        true,
+                        () => _message(person),
+                      ),
+                      const SizedBox(width: 8),
+                      action(
+                        ValueKey('friend-call-${person['id']}'),
+                        Icons.call_outlined,
+                        false,
+                        () => _show('Tính năng đang phát triển.'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildGroups() {
     final query = widget.query.trim().toLowerCase();
     bool matches(Json room) =>
@@ -1710,77 +2145,111 @@ class _PersonRow extends StatelessWidget {
         decoration: const BoxDecoration(
           border: Border(bottom: BorderSide(color: Color(0xFFEDF0F2))),
         ),
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            UserAvatar(
-              name:
-                  person['displayName']?.toString() ??
-                  person['username']?.toString() ??
-                  '',
-              username: person['username']?.toString(),
-              size: 40,
-              online: person['online'] == true,
-              fetchProfileImage: fetchProfileImage,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    person['displayName']?.toString().isNotEmpty == true
-                        ? person['displayName'].toString()
-                        : '@${person['username']}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: socoNavy,
-                      fontWeight: FontWeight.w700,
+            Row(
+              children: [
+                UserAvatar(
+                  name:
+                      person['displayName']?.toString() ??
+                      person['username']?.toString() ??
+                      '',
+                  username: person['username']?.toString(),
+                  size: 40,
+                  online: person['online'] == true,
+                  fetchProfileImage: fetchProfileImage,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        person['displayName']?.toString().isNotEmpty == true
+                            ? person['displayName'].toString()
+                            : '@${person['username']}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: socoNavy,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        '@${person['username']} · ${busy
+                            ? 'Đang xử lý...'
+                            : label == 'Chấp nhận'
+                            ? 'Muốn kết bạn với bạn'
+                            : label == 'Hủy lời mời'
+                            ? 'Đang chờ chấp nhận'
+                            : person['online'] == true
+                            ? 'Đang hoạt động'
+                            : 'Ngoại tuyến'}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+                if (secondaryLabel == null)
+                  TextButton(
+                    style: _contactActionStyle(
+                      secondary: label == 'Hủy lời mời',
                     ),
+                    onPressed: busy ? null : onTap,
+                    child: busy
+                        ? const SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(label, style: const TextStyle(fontSize: 12)),
+                              if (label == 'Nhắn tin') ...[
+                                const SizedBox(width: 3),
+                                const Icon(
+                                  Icons.chevron_right_rounded,
+                                  size: 19,
+                                ),
+                              ],
+                            ],
+                          ),
                   ),
-                  Text(
-                    '@${person['username']} · ${busy
-                        ? 'Đang xử lý...'
-                        : label == 'Chấp nhận'
-                        ? 'Đang chờ phản hồi'
-                        : label == 'Hủy lời mời'
-                        ? 'Đang chờ chấp nhận'
-                        : person['online'] == true
-                        ? 'Đang hoạt động'
-                        : 'Ngoại tuyến'}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
+              ],
             ),
             if (secondaryLabel != null)
-              TextButton(
-                style: _contactActionStyle(secondary: true),
-                onPressed: busy ? null : onSecondary,
-                child: Text(secondaryLabel!),
-              ),
-            if (secondaryLabel != null) const SizedBox(width: 5),
-            TextButton(
-              style: _contactActionStyle(secondary: label == 'Hủy lời mời'),
-              onPressed: busy ? null : onTap,
-              child: busy
-                  ? const SizedBox.square(
-                      dimension: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(label, style: const TextStyle(fontSize: 12)),
-                        if (label == 'Nhắn tin') ...[
-                          const SizedBox(width: 3),
-                          const Icon(Icons.chevron_right_rounded, size: 19),
-                        ],
-                      ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(52, 4, 0, 6),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: TextButton(
+                        style: _contactActionStyle(secondary: true),
+                        onPressed: busy ? null : onSecondary,
+                        child: Text(secondaryLabel!),
+                      ),
                     ),
-            ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: TextButton(
+                        style: _contactActionStyle(),
+                        onPressed: busy ? null : onTap,
+                        child: busy
+                            ? const SizedBox.square(
+                                dimension: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              )
+                            : Text(label, style: const TextStyle(fontSize: 12)),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

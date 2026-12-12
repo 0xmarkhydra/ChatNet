@@ -199,6 +199,36 @@ Future<Uint8List> createStickerPng(String emoji) async {
   }
 }
 
+/// Emoji / Sticker / GIF switcher shared by the composer panels. Picking
+/// another tab pops the sheet with `@tab:<name>` so the caller can reopen it.
+class ComposerPanelTabs extends StatelessWidget {
+  const ComposerPanelTabs({super.key, required this.current});
+  final String current;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+    child: Row(
+      children: [
+        for (final tab in const [
+          ('emoji', 'Emoji'),
+          ('sticker', 'Sticker'),
+          ('gif', 'GIF'),
+        ])
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(tab.$2),
+              selected: tab.$1 == current,
+              onSelected: tab.$1 == current
+                  ? null
+                  : (_) => Navigator.pop(context, '@tab:${tab.$1}'),
+            ),
+          ),
+      ],
+    ),
+  );
+}
+
 Future<String?> showStickerPicker(BuildContext context) =>
     showModalBottomSheet<String>(
       context: context,
@@ -234,10 +264,7 @@ class _StickerPickerState extends State<_StickerPicker> {
           heightFactor: .72,
           child: Column(
             children: [
-              const Text(
-                'Chọn sticker',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-              ),
+              const ComposerPanelTabs(current: 'sticker'),
               Padding(
                 padding: const EdgeInsets.all(12),
                 child: TextField(
@@ -390,14 +417,29 @@ class _GiphyPickerState extends State<_GiphyPicker> {
         heightFactor: .78,
         child: Column(
           children: [
-            const Text(
-              'GIF / Sticker động',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
+            const ComposerPanelTabs(current: 'gif'),
             if (giphyApiKey.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(20),
-                child: Text('Chưa cấu hình API key GIPHY.'),
+              const Expanded(
+                child: Center(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 32),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.gif_box_outlined,
+                          size: 56,
+                          color: socoMuted,
+                        ),
+                        SizedBox(height: 12),
+                        Text(
+                          'Chưa cấu hình API key GIPHY.',
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               )
             else ...[
               Wrap(

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../../../theme.dart';
 import '../../../feed/presentation/widgets/feed_attachment_image.dart';
 import '../../../../widgets.dart';
+import '../../../../core/widgets/profile_cover_wave_clipper.dart';
+import '../../../../core/widgets/soco_profile_avatar_frame.dart';
 
 /// Shared native masthead for own and visitor profiles.
 class ProfileMasthead extends StatelessWidget {
@@ -38,100 +40,87 @@ class ProfileMasthead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    const geometry = ProfileHeroGeometry.own;
     return ColoredBox(
       color: colors.surface,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            height: 322,
+            height: geometry.height,
             child: Stack(
-              alignment: Alignment.topCenter,
+              clipBehavior: Clip.none,
               children: [
                 Positioned(
                   top: 0,
                   left: 0,
                   right: 0,
-                  height: 250,
-                  child: DecoratedBox(
-                    key: const ValueKey('profile-cover'),
-                    decoration: const BoxDecoration(gradient: socoGradient),
-                    child: coverUrl == null || coverUrl!.isEmpty
-                        ? null
-                        : FeedAttachmentImage(
-                            attachment: {'url': coverUrl!},
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const SizedBox.expand(),
-                          ),
-                  ),
-                ),
-                Positioned(
-                  top: 222,
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(28),
-                      ),
+                  height: geometry.imageHeight,
+                  child: ClipPath(
+                    clipper: const ProfileCoverWaveClipper(geometry: geometry),
+                    child: DecoratedBox(
+                      key: const ValueKey('profile-cover'),
+                      decoration: const BoxDecoration(gradient: socoGradient),
+                      child: coverUrl == null || coverUrl!.isEmpty
+                          ? null
+                          : FeedAttachmentImage(
+                              attachment: {'url': coverUrl!},
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => const SizedBox.expand(),
+                            ),
                     ),
                   ),
                 ),
                 Positioned(
-                  top: 134,
-                  child: Container(
+                  left: ProfileHeroGeometry.avatarLeft,
+                  top: geometry.avatarTop,
+                  child: KeyedSubtree(
                     key: const ValueKey('profile-avatar-wrap'),
-                    width: 180,
-                    height: 180,
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      color: colors.surface,
-                      shape: BoxShape.circle,
-                    ),
                     child: Stack(
+                      clipBehavior: Clip.none,
                       children: [
-                        UserAvatar(
-                          name: displayName,
-                          username: username,
-                          size: 170,
-                          circular: true,
+                        SocoProfileAvatarFrame(
+                          hasStory: false,
                           online: online,
-                          imageUrl: avatarUrl,
-                          fetchProfileImage: fetchProfileImage,
+                          child: UserAvatar(
+                            name: displayName,
+                            username: username,
+                            size: ProfileHeroGeometry.photoSize,
+                            circular: true,
+                            showShadow: false,
+                            imageUrl: avatarUrl,
+                            fetchProfileImage: fetchProfileImage,
+                          ),
                         ),
                         if (avatarAction != null)
-                          Positioned(right: 0, bottom: 0, child: avatarAction!),
+                          Positioned(right: -4, bottom: -4, child: avatarAction!),
                       ],
                     ),
                   ),
                 ),
                 if (coverAction != null)
-                  Positioned(top: 170, right: 16, child: coverAction!),
+                  Positioned(top: 64, right: 16, child: coverAction!),
               ],
             ),
           ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   displayName,
-                  textAlign: TextAlign.center,
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontSize: 26,
-                    fontWeight: FontWeight.w700,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
                     height: 1.25,
+                    color: Color(0xFF0F172A),
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(
                   '@$username',
-                  textAlign: TextAlign.center,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.bodyMedium?.copyWith(color: socoMuted),
+                  style: const TextStyle(color: socoMuted, fontSize: 13),
                 ),
                 if (friendCount != null) ...[
                   const SizedBox(height: 4),
@@ -141,18 +130,14 @@ class ProfileMasthead extends StatelessWidget {
                   ),
                 ],
                 if (bio.trim().isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text(bio, textAlign: TextAlign.center),
+                  const SizedBox(height: 10),
+                  Text(bio, style: const TextStyle(color: Color(0xFF475569), height: 1.4)),
                 ],
                 if (city.trim().isNotEmpty) ...[
                   const SizedBox(height: 4),
-                  Text(
-                    city,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: socoMuted),
-                  ),
+                  Text(city, style: const TextStyle(color: socoMuted)),
                 ],
-                if (actions != null) ...[const SizedBox(height: 8), actions!],
+                if (actions != null) ...[const SizedBox(height: 12), actions!],
               ],
             ),
           ),

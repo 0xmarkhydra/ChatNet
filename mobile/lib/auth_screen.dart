@@ -7,6 +7,7 @@ import 'state/app_providers.dart';
 
 import 'api.dart';
 import 'auth_copy.dart';
+import 'widgets.dart' show SocoLogo;
 import 'package:flutter/services.dart';
 
 class AuthScreen extends ConsumerStatefulWidget {
@@ -32,7 +33,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
   final emailFocus = FocusNode();
   final passwordFocus = FocusNode();
   final otpFocus = FocusNode();
+  final nameController = TextEditingController();
+  final usernameController = TextEditingController();
+  final regPasswordController = TextEditingController();
+  final nameFocus = FocusNode();
+  final usernameFocus = FocusNode();
+  final regPasswordFocus = FocusNode();
   bool registering = false;
+  bool chooser = true;
   bool passwordLogin = true;
   bool showPassword = false;
   String? verificationToken;
@@ -103,6 +111,12 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     emailFocus.dispose();
     passwordFocus.dispose();
     otpFocus.dispose();
+    nameController.dispose();
+    usernameController.dispose();
+    regPasswordController.dispose();
+    nameFocus.dispose();
+    usernameFocus.dispose();
+    regPasswordFocus.dispose();
     super.dispose();
   }
 
@@ -155,6 +169,65 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     } finally {
       if (mounted) setState(() => busy = false);
     }
+  }
+
+  static final _usernamePattern = RegExp(
+    r'^[a-z0-9][a-z0-9_.-]{1,30}[a-z0-9]$',
+  );
+
+  Future<void> _register() async {
+    if (busy) return;
+    final email = emailController.text.trim();
+    final username = usernameController.text.trim().toLowerCase();
+    if (nameController.text.trim().isEmpty ||
+        !_usernamePattern.hasMatch(username) ||
+        !email.contains('@') ||
+        regPasswordController.text.length < 8) {
+      setState(
+        () => error = t2(
+          'Nhập đủ họ tên, tên người dùng (3-32 ký tự a-z, 0-9, . _ -), email hợp lệ và mật khẩu từ 8 ký tự.',
+          'Enter your name, a username (3-32 chars a-z, 0-9, . _ -), a valid email and a password of 8+ characters.',
+        ),
+      );
+      return;
+    }
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      final challenge = await ref
+          .read(emailAuthProvider.notifier)
+          .startRegistration(
+            email: email,
+            username: username,
+            displayName: nameController.text,
+            password: regPasswordController.text,
+          );
+      if (!mounted) return;
+      verificationToken = challenge.verificationToken;
+      maskedEmail = challenge.emailMasked;
+      _startTimer(challenge.expiresInSeconds);
+    } catch (value) {
+      error = value.toString();
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  int get _passwordScore {
+    final value = regPasswordController.text;
+    var score = 0;
+    if (value.length >= 8) score++;
+    if (value.length >= 12) score++;
+    if (RegExp(r'[A-Z]').hasMatch(value) && RegExp(r'[a-z]').hasMatch(value)) {
+      score++;
+    }
+    if (RegExp(r'\d').hasMatch(value) &&
+        RegExp(r'[^A-Za-z0-9]').hasMatch(value)) {
+      score++;
+    }
+    return score;
   }
 
   Future<void> _start() async {
@@ -422,7 +495,379 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     error = '';
   });
 
+  String t2(String vi, String en) => locale == 'vi' ? vi : en;
+
+  void _unavailable() => ScaffoldMessenger.of(
+    context,
+  ).showSnackBar(SnackBar(content: Text(tr('googleUnavailable'))));
+
+  Widget _methodRow(
+    Key key,
+    IconData icon,
+    Color color,
+    String title,
+    String subtitle,
+    VoidCallback onTap, {
+    bool primary = false,
+  }) => Material(
+    color: primary ? blue : Colors.white,
+    borderRadius: BorderRadius.circular(18),
+    child: InkWell(
+      key: key,
+      borderRadius: BorderRadius.circular(18),
+      onTap: busy ? null : onTap,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: primary ? blue : line),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: primary ? Colors.white : color.withValues(alpha: .12),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                icon,
+                color: primary ? const Color(0xffea4335) : color,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: primary ? Colors.white : const Color(0xff0f172a),
+                    ),
+                  ),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: primary ? const Color(0xffdbeafe) : muted,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.chevron_right_rounded,
+              color: primary ? Colors.white : muted,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _chooser() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    spacing: 10,
+    children: [
+      Text(
+        t2('Chào mừng đến Sovo', 'Welcome to Sovo'),
+        style: const TextStyle(
+          fontSize: 24,
+          fontWeight: FontWeight.w800,
+          color: Color(0xff0f172a),
+        ),
+      ),
+      Text(
+        t2(
+          'Chọn cách đăng nhập nhanh nhất cho bạn.',
+          'Pick the fastest way to sign in.',
+        ),
+        style: const TextStyle(fontSize: 14, color: muted),
+      ),
+      const SizedBox(height: 4),
+      _methodRow(
+        const ValueKey('auth-method-gmail'),
+        Icons.mail_outline,
+        blue,
+        t2('Tiếp tục với Gmail', 'Continue with Gmail'),
+        t2('Dùng tài khoản Google của bạn', 'Use your Google account'),
+        _unavailable,
+        primary: true,
+      ),
+      _methodRow(
+        const ValueKey('auth-method-password'),
+        Icons.lock_outline,
+        const Color(0xff8b5cf6),
+        t2('Đăng nhập bằng mật khẩu', 'Sign in with password'),
+        t2('Dùng email hoặc tên người dùng', 'Use email or username'),
+        () => setState(() {
+          chooser = false;
+          passwordLogin = true;
+          error = '';
+        }),
+      ),
+      _methodRow(
+        const ValueKey('auth-method-otp'),
+        Icons.mark_email_read_outlined,
+        blue,
+        t2('Nhận mã OTP qua Gmail', 'Get an OTP by email'),
+        t2('Mã 6 số gửi tới hộp thư', '6-digit code sent to your inbox'),
+        () => setState(() {
+          chooser = false;
+          passwordLogin = false;
+          error = '';
+        }),
+      ),
+      _methodRow(
+        const ValueKey('auth-method-phone'),
+        Icons.smartphone_outlined,
+        const Color(0xff059669),
+        t2('Đăng nhập bằng số điện thoại', 'Sign in with phone'),
+        t2('Xác thực qua tin nhắn SMS', 'Verify by SMS'),
+        _unavailable,
+      ),
+      Center(
+        child: TextButton(
+          key: const ValueKey('auth-mode'),
+          onPressed: busy
+              ? null
+              : () => setState(() {
+                  registering = true;
+                  passwordLogin = true;
+                  error = '';
+                }),
+          child: Text.rich(
+            TextSpan(
+              text: t2('Chưa có tài khoản? ', 'No account yet? '),
+              style: const TextStyle(color: muted, fontSize: 14),
+              children: [
+                TextSpan(
+                  text: t2('Tạo tài khoản', 'Create account'),
+                  style: const TextStyle(
+                    color: blue,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+      Text(
+        t2(
+          'Bằng việc tiếp tục, bạn đồng ý với Điều khoản và Chính sách quyền riêng tư.',
+          'By continuing you agree to the Terms and Privacy Policy.',
+        ),
+        textAlign: TextAlign.center,
+        style: const TextStyle(fontSize: 11, color: muted),
+      ),
+    ],
+  );
+
+  Widget _registerForm() {
+    TextField input(
+      String key,
+      TextEditingController c,
+      FocusNode f,
+      String hint, {
+      bool secret = false,
+      TextInputType? type,
+      List<String>? hints,
+    }) => TextField(
+      key: ValueKey(key),
+      controller: c,
+      focusNode: f,
+      enabled: !busy,
+      obscureText: secret && !showPassword,
+      keyboardType: type,
+      autofillHints: hints,
+      textAlignVertical: TextAlignVertical.center,
+      onChanged: (_) => setState(() {}),
+      style: const TextStyle(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        color: Color(0xff0f172a),
+      ),
+      decoration: decoration(hint),
+    );
+    final score = _passwordScore;
+    final strengthColor = score >= 3
+        ? const Color(0xff16a34a)
+        : score == 2
+        ? const Color(0xfff59e0b)
+        : const Color(0xffef4444);
+    return AutofillGroup(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: [
+          Text(
+            t2('Tạo tài khoản mới', 'Create a new account'),
+            style: const TextStyle(
+              fontSize: 24,
+              fontWeight: FontWeight.w800,
+              color: Color(0xff0f172a),
+            ),
+          ),
+          field(
+            title: t2('Họ và tên', 'Full name'),
+            focus: nameFocus,
+            frameKey: 'auth-name-frame',
+            input: input(
+              'auth-name-input',
+              nameController,
+              nameFocus,
+              'Nguyễn Minh Anh',
+              type: TextInputType.name,
+              hints: const [AutofillHints.name],
+            ),
+          ),
+          field(
+            title: t2('Tên người dùng', 'Username'),
+            focus: usernameFocus,
+            frameKey: 'auth-username-frame',
+            input: input(
+              'auth-username-input',
+              usernameController,
+              usernameFocus,
+              'minhanh.design',
+              hints: const [AutofillHints.newUsername],
+            ),
+          ),
+          field(
+            title: 'Email',
+            focus: emailFocus,
+            frameKey: 'auth-email-frame',
+            input: input(
+              'auth-email-input',
+              emailController,
+              emailFocus,
+              'name@example.com',
+              type: TextInputType.emailAddress,
+              hints: const [AutofillHints.email],
+            ),
+          ),
+          field(
+            title: tr('password'),
+            focus: regPasswordFocus,
+            frameKey: 'auth-register-password-frame',
+            input: input(
+              'auth-register-password-input',
+              regPasswordController,
+              regPasswordFocus,
+              tr('passwordPlaceholder'),
+              secret: true,
+              hints: const [AutofillHints.newPassword],
+            ),
+            trailing: IconButton(
+              tooltip: tr(showPassword ? 'hidePassword' : 'showPassword'),
+              onPressed: busy
+                  ? null
+                  : () => setState(() => showPassword = !showPassword),
+              icon: Icon(
+                showPassword
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 21,
+                color: muted,
+              ),
+            ),
+          ),
+          Row(
+            spacing: 6,
+            children: [
+              for (var i = 0; i < 4; i++)
+                Expanded(
+                  child: Container(
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: regPasswordController.text.isNotEmpty && i < score
+                          ? strengthColor
+                          : line,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              if (regPasswordController.text.isNotEmpty)
+                Text(
+                  score >= 3
+                      ? t2('Mạnh', 'Strong')
+                      : score == 2
+                      ? t2('Khá', 'Fair')
+                      : t2('Yếu', 'Weak'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: strengthColor,
+                  ),
+                ),
+            ],
+          ),
+          if (error.isNotEmpty) message(error, alert: true),
+          submit(
+            busy
+                ? tr('sending')
+                : t2('Tạo tài khoản Sovo', 'Create Sovo account'),
+            busy ? null : _register,
+          ),
+          Row(
+            spacing: 10,
+            children: [
+              const Expanded(child: Divider(color: line)),
+              Text(
+                t2('hoặc đăng ký nhanh', 'or sign up quickly'),
+                style: const TextStyle(fontSize: 12, color: muted),
+              ),
+              const Expanded(child: Divider(color: line)),
+            ],
+          ),
+          Tooltip(
+            message: tr('googleUnavailable'),
+            child: outline(
+              t2('Tiếp tục với Gmail', 'Continue with Gmail'),
+              null,
+              icon: const Icon(Icons.mail_outline, size: 18),
+            ),
+          ),
+          Center(
+            child: TextButton(
+              key: const ValueKey('auth-mode'),
+              onPressed: busy
+                  ? null
+                  : () => setState(() {
+                      registering = false;
+                      chooser = true;
+                      error = '';
+                    }),
+              child: Text.rich(
+                TextSpan(
+                  text: t2('Đã có tài khoản? ', 'Already have an account? '),
+                  style: const TextStyle(color: muted, fontSize: 14),
+                  children: [
+                    TextSpan(
+                      text: t2('Đăng nhập', 'Sign in'),
+                      style: const TextStyle(
+                        color: blue,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget form() {
+    if (registering) return _registerForm();
+    if (chooser) return _chooser();
     final password = passwordLogin && !registering;
     final tablet = MediaQuery.sizeOf(context).width >= 768;
     return AutofillGroup(
@@ -430,6 +875,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 14,
         children: [
+          if (!registering)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const ValueKey('auth-back-methods'),
+                onPressed: busy ? null : () => setState(() => chooser = true),
+                icon: const Icon(Icons.arrow_back_rounded, size: 18),
+                label: Text(t2('Chọn cách khác', 'Other methods')),
+                style: TextButton.styleFrom(
+                  foregroundColor: muted,
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 32),
+                ),
+              ),
+            ),
           if (tablet)
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -633,6 +1093,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                 ? null
                 : () => setState(() {
                     registering = !registering;
+                    chooser = true;
                     passwordLogin = true;
                     showPassword = false;
                     error = '';
@@ -731,281 +1192,299 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final tablet = size.width >= 768;
-    return Scaffold(
-      body: DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xfffbfdff), Color(0xfffdfcff), Color(0xfff7f9ff)],
-            stops: [0, .55, 1],
-          ),
-        ),
-        child: Stack(
-          fit: StackFit.expand,
+  bool expanded = false;
+
+  DateTime _toggledAt = DateTime(2000);
+
+  void _setExpanded(bool value) {
+    // Ignore scroll echoes while the sheet is still animating.
+    if (expanded == value ||
+        DateTime.now().difference(_toggledAt).inMilliseconds < 700) {
+      return;
+    }
+    _toggledAt = DateTime.now();
+    setState(() => expanded = value);
+  }
+
+  bool _onCardScroll(ScrollNotification n) {
+    if (n.depth != 0) return false;
+    if (n is OverscrollNotification) {
+      _setExpanded(n.overscroll > 0);
+    } else if (n is ScrollUpdateNotification) {
+      final delta = n.scrollDelta ?? 0;
+      if (delta > 0) {
+        _setExpanded(true);
+      } else if (delta < 0 && n.metrics.pixels <= 0) {
+        _setExpanded(false);
+      }
+    }
+    return false;
+  }
+
+  Widget _footer() => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Wrap(
+          spacing: 8,
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(-.84, -.92),
-                  radius: .76,
-                  colors: [Color(0x94dbeafe), Color(0x00dbeafe)],
-                ),
+            Text(
+              tr('language'),
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: muted,
               ),
             ),
-            const DecoratedBox(
+            Container(
+              width: 144,
+              height: 44,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
               decoration: BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(.88, -.56),
-                  radius: .84,
-                  colors: [Color(0x7aede9fe), Color(0x00ede9fe)],
-                ),
+                color: Colors.white,
+                border: Border.all(color: line),
+                borderRadius: BorderRadius.circular(12),
               ),
-            ),
-            SafeArea(
-              child: CustomScrollView(
-                slivers: [
-                  SliverPadding(
-                    padding: EdgeInsets.fromLTRB(
-                      tablet ? 20 : 16,
-                      tablet
-                          ? (size.height * .05).clamp(32.0, 56.0).toDouble()
-                          : 20,
-                      tablet ? 20 : 16,
-                      0,
-                    ),
-                    sliver: SliverToBoxAdapter(
-                      child: Column(
-                        children: [
-                          const SizedBox.square(
-                            dimension: 58,
-                            child: CustomPaint(painter: _AuthBrandIcon()),
-                          ),
-                          const SizedBox(height: 8),
-                          const Text(
-                            'Sovo',
-                            style: TextStyle(
-                              fontSize: 24,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -.5,
-                              height: 1.2,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            tr('brandSubtitle'),
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(
-                              fontSize: 10.5,
-                              height: 1.35,
-                              fontWeight: FontWeight.w600,
-                              color: muted,
-                            ),
-                          ),
-                          SizedBox(
-                            height: tablet
-                                ? (size.height * .04)
-                                      .clamp(24.0, 40.0)
-                                      .toDouble()
-                                : 18,
-                          ),
-                          Container(
-                            width: double.infinity,
-                            constraints: BoxConstraints(
-                              maxWidth: tablet ? 560 : 440,
-                            ),
-                            padding: EdgeInsets.symmetric(
-                              horizontal: tablet ? 36 : 18,
-                              vertical: tablet ? 28 : 20,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xf5ffffff),
-                              border: Border.all(
-                                color: const Color(0xfff1f5f9),
-                              ),
-                              borderRadius: BorderRadius.circular(
-                                tablet ? 22 : 20,
-                              ),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x14126df7),
-                                  blurRadius: 48,
-                                  spreadRadius: -12,
-                                  offset: Offset(0, 16),
-                                ),
-                                BoxShadow(
-                                  color: Color(0x0a000000),
-                                  blurRadius: 3,
-                                  offset: Offset(0, 1),
-                                ),
-                              ],
-                            ),
-                            child: verificationToken == null
-                                ? form()
-                                : verification(),
-                          ),
-                        ],
-                      ),
-                    ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  itemHeight: 48,
+                  isDense: true,
+                  value: locale,
+                  isExpanded: true,
+                  style: const TextStyle(
+                    color: muted,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
                   ),
-                  SliverFillRemaining(
-                    hasScrollBody: false,
-                    child: Align(
-                      alignment: Alignment.bottomCenter,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Wrap(
-                              spacing: 8,
-                              alignment: WrapAlignment.center,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                Text(
-                                  tr('language'),
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: muted,
-                                  ),
-                                ),
-                                Container(
-                                  width: 144,
-                                  height: 44,
-                                  alignment: Alignment.center,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    border: Border.all(color: line),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: DropdownButtonHideUnderline(
-                                    child: DropdownButton<String>(
-                                      itemHeight: 48,
-                                      isDense: true,
-                                      value: locale,
-                                      isExpanded: true,
-                                      style: const TextStyle(
-                                        color: muted,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                      items: authLanguages.entries
-                                          .map(
-                                            (e) => DropdownMenuItem(
-                                              value: e.key,
-                                              child: Text(e.value),
-                                            ),
-                                          )
-                                          .toList(),
-                                      onChanged: (value) {
-                                        if (value != null) {
-                                          setState(() {
-                                            localeTouched = true;
-                                            locale = value;
-                                          });
-                                          _save('auth.locale', value);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              'Sovo từ ChatNet Ecosystem',
-                              style: TextStyle(color: muted, fontSize: 11),
-                            ),
-                            TextButton(
-                              onPressed: widget.onDemo,
-                              child: Text(
-                                tr('demo'),
-                                style: const TextStyle(fontSize: 11),
-                              ),
-                            ),
-                          ],
+                  items: authLanguages.entries
+                      .map(
+                        (e) => DropdownMenuItem(
+                          value: e.key,
+                          child: Text(e.value),
                         ),
-                      ),
-                    ),
-                  ),
-                ],
+                      )
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() {
+                        localeTouched = true;
+                        locale = value;
+                      });
+                      _save('auth.locale', value);
+                    }
+                  },
+                ),
               ),
             ),
           ],
         ),
+        TextButton(
+          onPressed: widget.onDemo,
+          child: Text(tr('demo'), style: const TextStyle(fontSize: 11)),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final tablet = media.size.width >= 768;
+    final keyboard = media.viewInsets.bottom > 0;
+    final open = expanded || keyboard;
+    return Scaffold(
+      backgroundColor: const Color(0xFF0F172A),
+      body: LayoutBuilder(
+        builder: (context, box) {
+          final h = box.maxHeight;
+          final compactTop = media.padding.top + 76;
+          final restTop = (tablet ? 260.0 : h * .3)
+              .clamp(compactTop + 96, h * .5)
+              .toDouble();
+          return TweenAnimationBuilder<double>(
+            tween: Tween(end: open ? compactTop : restTop),
+            duration: const Duration(milliseconds: 360),
+            curve: Curves.easeOutCubic,
+            builder: (context, cardTop, _) => Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: cardTop + 40,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        'assets/auth-hero.png',
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        errorBuilder: (_, _, _) =>
+                            const ColoredBox(color: Color(0xFF1E1B4B)),
+                      ),
+                      const DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0x330F172A), Color(0xCC0F172A)],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  top: media.padding.top + 14,
+                  left: 24,
+                  right: 24,
+                  child: Row(
+                    children: [
+                      const SizedBox.square(
+                        dimension: 46,
+                        child: _AuthBrandIcon(),
+                      ),
+                      const SizedBox(width: 12),
+                      const Text(
+                        'Sovo',
+                        style: TextStyle(
+                          fontSize: 26,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -.5,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Positioned(
+                  left: 24,
+                  right: 24,
+                  top: media.padding.top + 76,
+                  bottom: h - cardTop + 24,
+                  child: Opacity(
+                    opacity:
+                        ((cardTop - compactTop) /
+                                (restTop - compactTop).clamp(1, 9999))
+                            .clamp(0.0, 1.0),
+                    child: Align(
+                      alignment: Alignment.bottomLeft,
+                      child: Text(
+                        tr('brandSubtitle'),
+                        maxLines: 3,
+                        overflow: TextOverflow.clip,
+                        style: const TextStyle(
+                          fontSize: 26,
+                          height: 1.2,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -.4,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: cardTop,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: tablet ? 560 : 520),
+                      child: DecoratedBox(
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.vertical(
+                            top: Radius.circular(28),
+                          ),
+                        ),
+                        child: NotificationListener<ScrollNotification>(
+                          onNotification: _onCardScroll,
+                          child: CustomScrollView(
+                            physics: const AlwaysScrollableScrollPhysics(
+                              parent: ClampingScrollPhysics(),
+                            ),
+                            slivers: [
+                              SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: EdgeInsets.fromLTRB(
+                                    tablet ? 36 : 20,
+                                    tablet ? 28 : 22,
+                                    tablet ? 36 : 20,
+                                    0,
+                                  ),
+                                  child: AnimatedSize(
+                                    duration: const Duration(milliseconds: 280),
+                                    curve: Curves.easeOutCubic,
+                                    alignment: Alignment.topCenter,
+                                    child: AnimatedSwitcher(
+                                      duration: const Duration(
+                                        milliseconds: 320,
+                                      ),
+                                      switchInCurve: Curves.easeOutCubic,
+                                      switchOutCurve: Curves.easeInCubic,
+                                      layoutBuilder: (current, previous) =>
+                                          Stack(
+                                            alignment: Alignment.topCenter,
+                                            children: [...previous, ?current],
+                                          ),
+                                      transitionBuilder: (child, animation) =>
+                                          FadeTransition(
+                                            opacity: animation,
+                                            child: SlideTransition(
+                                              position: Tween(
+                                                begin: const Offset(0, .18),
+                                                end: Offset.zero,
+                                              ).animate(animation),
+                                              child: child,
+                                            ),
+                                          ),
+                                      child: KeyedSubtree(
+                                        key: ValueKey(
+                                          '${verificationToken != null}-$registering-$chooser-$passwordLogin',
+                                        ),
+                                        child: verificationToken == null
+                                            ? form()
+                                            : verification(),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              SliverFillRemaining(
+                                hasScrollBody: false,
+                                child: Align(
+                                  alignment: Alignment.bottomCenter,
+                                  child: _footer(),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
 }
 
-// Paths mirror the inline SVGs in PWA AuthScreen.tsx.
-class _AuthBrandIcon extends CustomPainter {
+// Brand mark: the same SVG the web app ships (assets/soco-mark.svg).
+class _AuthBrandIcon extends StatelessWidget {
   const _AuthBrandIcon();
   @override
-  void paint(Canvas canvas, Size size) {
-    final rect = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(18),
-    );
-    canvas.drawShadow(
-      Path()..addRRect(rect),
-      const Color(0x18000000),
-      4,
-      false,
-    );
-    canvas.drawRRect(rect, Paint()..color = Colors.white);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        (Offset.zero & size).deflate(.5),
-        const Radius.circular(18),
-      ),
-      Paint()
-        ..color = const Color(0xfff1f5f9)
-        ..style = PaintingStyle.stroke,
-    );
-    canvas.save();
-    canvas.translate(5, 5);
-    canvas.scale(48 / 96);
-    final path = Path()
-      ..moveTo(71, 24)
-      ..cubicTo(62, 17, 48, 15, 34, 19)
-      ..cubicTo(19, 23, 15, 40, 27, 47)
-      ..cubicTo(39, 54, 61, 50, 66, 63)
-      ..cubicTo(71, 75, 51, 83, 34, 77)
-      ..cubicTo(26, 74, 21, 71, 17, 67);
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 15
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round
-        ..shader = const LinearGradient(
-          begin: Alignment(-.88, -.6),
-          end: Alignment(.96, .8),
-          colors: [
-            Color(0xff126df7),
-            Color(0xff0988f5),
-            Color(0xff8b5cf6),
-            Color(0xffef4dbb),
-            Color(0xffff9f0e),
-          ],
-          stops: [0, .34, .67, .84, 1],
-        ).createShader(const Rect.fromLTWH(0, 0, 96, 96)),
-    );
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _AuthBrandIcon oldDelegate) => false;
+  Widget build(BuildContext context) => const SocoLogo(size: 46);
 }
 
 class _GoogleAuthIcon extends CustomPainter {
