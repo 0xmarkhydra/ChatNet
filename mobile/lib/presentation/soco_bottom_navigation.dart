@@ -241,12 +241,14 @@ class SocoBottomNavigationBar extends StatelessWidget {
   /// Liquid glass: light blur keeps the page readable through the pane, a
   /// colour lift adds depth, and a slight magnification about the pane centre
   /// gives the lens-like refraction of the content under it.
-  static ImageFilter _glassFilter(double width) {
-    final cx = width / 2;
+  /// Lens follows the moving drop and swells while it travels, so the glass
+  /// looks like liquid that bends around the indicator when the tab changes.
+  static ImageFilter _glassFilter(double focus, double stretch) {
+    final cx = focus;
     final cy = _capsuleTop + _capsuleHeight / 2;
     final lens = Matrix4.identity()
       ..translateByDouble(cx, cy, 0, 1)
-      ..scaleByDouble(1.1, 1.22, 1, 1)
+      ..scaleByDouble(1.06 + .14 * stretch, 1.14 + .12 * stretch, 1, 1)
       ..translateByDouble(-cx, -cy, 0, 1);
     return ImageFilter.compose(
       outer: ImageFilter.matrix(lens.storage),
@@ -257,7 +259,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
           -.1, -.15, 1.3, 0, 0,
           0, 0, 0, 1, 0,
         ]),
-        inner: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
+        inner: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
       ),
     );
   }
@@ -313,7 +315,10 @@ class SocoBottomNavigationBar extends StatelessWidget {
                               show: index >= 0,
                             ),
                             child: BackdropFilter(
-                              filter: _glassFilter(constraints.maxWidth),
+                              filter: _glassFilter(
+                                lead,
+                                ((lead - tail).abs() / 60).clamp(0.0, 1.0),
+                              ),
                               child: const SizedBox.expand(),
                             ),
                           ),
@@ -653,7 +658,7 @@ class _LiquidNavPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x80FFFFFF), Color(0x59FFFFFF)],
+          colors: [Color(0x26FFFFFF), Color(0x12FFFFFF)],
         ).createShader(bounds),
     );
     canvas.save();
@@ -674,9 +679,28 @@ class _LiquidNavPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x59FFFFFF), Color(0x00FFFFFF)],
+          colors: [Color(0x4DFFFFFF), Color(0x00FFFFFF)],
         ).createShader(Rect.fromLTWH(0, _top, w, _height * .5)),
     );
+    if (show) {
+      // Liquid highlight riding with the drop; brightens as the glass stretches.
+      final pull = ((lead - tail).abs() / 60).clamp(0.0, 1.0);
+      final centre = Offset(lead, _top + _height * .35);
+      canvas.drawCircle(
+        centre,
+        52 + 18 * pull,
+        Paint()
+          ..shader =
+              RadialGradient(
+                colors: [
+                  Color.fromRGBO(255, 255, 255, .26 + .26 * pull),
+                  const Color(0x00FFFFFF),
+                ],
+              ).createShader(
+                Rect.fromCircle(center: centre, radius: 52 + 18 * pull),
+              ),
+      );
+    }
     canvas.restore();
     canvas.drawPath(
       path,
