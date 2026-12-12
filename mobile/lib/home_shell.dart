@@ -749,21 +749,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                               'Thu gọn cột avatar',
                               Icons.swap_horiz_rounded,
                             ),
-                          const MobileHeaderMenuItem(
-                            'qr',
-                            'Quét QR',
-                            Icons.qr_code_scanner_rounded,
-                          ),
-                          const MobileHeaderMenuItem(
-                            'notifications',
-                            'Thông báo',
-                            Icons.notifications_none_rounded,
-                          ),
-                          MobileHeaderMenuItem(
-                            'settings',
-                            tr(context, 'profile.settings'),
-                            Icons.settings_outlined,
-                          ),
                         ],
                       ),
                     ],

@@ -566,8 +566,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               color: selected ? const Color(0xFFE8EFFF) : Colors.transparent,
               borderRadius: BorderRadius.circular(18),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
+            child: Stack(
+              clipBehavior: Clip.none,
+              alignment: Alignment.center,
               children: [
                 Text(
                   !alert && count > 0 ? '$label ($count)' : label,
@@ -577,31 +578,35 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     color: selected ? socoBlue : const Color(0xFF64748B),
                   ),
                 ),
-                if (alert && count > 0) ...[
-                  const SizedBox(width: 5),
-                  Container(
-                    key: const ValueKey('contacts-invitation-count'),
-                    constraints: const BoxConstraints(
-                      minWidth: 16,
-                      minHeight: 16,
-                    ),
-                    alignment: Alignment.center,
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFEF4466),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      count > 99 ? '99+' : '$count',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 10,
-                        height: 1.1,
-                        fontWeight: FontWeight.w800,
+                if (alert && count > 0)
+                  Positioned(
+                    // Small notification bubble on the label's top-right corner.
+                    top: -8,
+                    right: -14,
+                    child: Container(
+                      key: const ValueKey('contacts-invitation-count'),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFEF4466),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.white, width: 1.5),
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : '$count',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 9.5,
+                          height: 1.1,
+                          fontWeight: FontWeight.w800,
+                        ),
                       ),
                     ),
                   ),
-                ],
               ],
             ),
           ),

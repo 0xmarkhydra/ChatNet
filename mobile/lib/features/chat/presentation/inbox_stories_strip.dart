@@ -24,10 +24,10 @@ class InboxStoriesStrip extends ConsumerWidget {
     }
     return SizedBox(
       key: const ValueKey('inbox-stories-strip'),
-      height: 84,
+      height: 92,
       child: ListView(
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         children: [
           _tile(
             key: const ValueKey('inbox-story-add'),
@@ -68,7 +68,7 @@ class InboxStoriesStrip extends ConsumerWidget {
         onTap: onOpen,
         borderRadius: BorderRadius.circular(12),
         child: SizedBox(
-          width: 58,
+          width: 74,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [

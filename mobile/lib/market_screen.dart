@@ -361,13 +361,24 @@ class _MarketScreenState extends State<MarketScreen> {
     );
   }
 
+  /// Cart and orders live on their own page (opened from the header cart
+  /// button), so the market tab bar only carries browsing and selling.
   Widget _subNav() {
-    final tabs = [
-      (MarketSection.products, Icons.shopping_bag_outlined, 'Sản phẩm'),
-      (MarketSection.cart, Icons.shopping_cart_outlined, 'Giỏ ($_cartCount)'),
-      (MarketSection.orders, Icons.receipt_long_outlined, 'Đơn hàng'),
-      (MarketSection.sell, Icons.add_circle_outline_rounded, 'Bán hàng'),
-    ];
+    final inCart =
+        section == MarketSection.cart || section == MarketSection.orders;
+    final tabs = inCart
+        ? [
+            (
+              MarketSection.cart,
+              Icons.shopping_cart_outlined,
+              'Giỏ ($_cartCount)',
+            ),
+            (MarketSection.orders, Icons.receipt_long_outlined, 'Đơn hàng'),
+          ]
+        : [
+            (MarketSection.products, Icons.shopping_bag_outlined, 'Sản phẩm'),
+            (MarketSection.sell, Icons.add_circle_outline_rounded, 'Bán hàng'),
+          ];
     return Container(
       key: const ValueKey('market-sub-nav'),
       margin: const EdgeInsets.fromLTRB(20, 10, 20, 8),
@@ -1521,7 +1532,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 ],
               ),
             ),
-          if (!cartMode) _subNav(),
+          _subNav(),
           Expanded(
             child: loading
                 ? const Center(child: CircularProgressIndicator())

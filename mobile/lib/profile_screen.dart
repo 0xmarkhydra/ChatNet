@@ -4,6 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'core/theme/dark_mode.dart';
 import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
@@ -782,18 +783,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           )
                         : Row(
                             children: [
-                              Expanded(
-                                child: _coverHeaderSolid
-                                    ? Text(
-                                        displayName,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(
-                                          context,
-                                        ).textTheme.titleMedium,
-                                      )
-                                    : const SizedBox.shrink(),
-                              ),
+                              const Spacer(),
                               IconButton(
                                 tooltip: tr(context, 'profile.qr'),
                                 onPressed: _showQr,
@@ -1422,9 +1412,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           key: const ValueKey('profile-settings-theme'),
           icon: Icons.wb_sunny_outlined,
           color: const Color(0xFFD97706),
-          title: 'Giao diện hiển thị',
-          trailing: _valueTrailing('Sáng'),
-          onTap: soon,
+          title: 'Giao diện tối',
+          trailing: ValueListenableBuilder<bool>(
+            valueListenable: darkModeNotifier,
+            builder: (context, dark, _) => Switch.adaptive(
+              value: dark,
+              onChanged: (value) => setDarkMode(widget.api, value),
+            ),
+          ),
+          onTap: () => setDarkMode(widget.api, !darkModeNotifier.value),
         ),
       if (match('Trợ giúp & Điều khoản'))
         _settingRow(

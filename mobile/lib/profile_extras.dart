@@ -217,24 +217,55 @@ class _ProfileExtrasState extends State<ProfileExtras> {
     );
   }
 
-  Widget _noteButton() => TextButton.icon(
-    key: const ValueKey('profile-note'),
-    style: TextButton.styleFrom(
-      backgroundColor: Colors.white,
-      foregroundColor: socoNavy,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      shape: const StadiumBorder(),
-    ),
-    onPressed: loading || noteBusy ? null : _editNote,
-    icon: const Icon(Icons.chat_bubble_outline, size: 16),
-    label: Text(
-      noteError.isNotEmpty
-          ? 'Tải lại ghi chú'
-          : note?['content']?.toString() ?? 'Chia sẻ suy nghĩ...',
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-    ),
-  );
+  /// Messenger-style thought bubble: soft rounded bubble with two trailing dots.
+  Widget _noteButton() {
+    final text = noteError.isNotEmpty
+        ? 'Tải lại ghi chú'
+        : note?['content']?.toString() ?? 'Chia sẻ suy nghĩ...';
+    final empty = note == null || noteError.isNotEmpty;
+    Widget dot(double d) => Container(
+      width: d,
+      height: d,
+      decoration: const BoxDecoration(
+        color: Color(0xFFEAF0FB),
+        shape: BoxShape.circle,
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Material(
+          key: const ValueKey('profile-note'),
+          color: const Color(0xFFEAF0FB),
+          elevation: 0,
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: loading || noteBusy ? null : _editNote,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 13.5,
+                  height: 1.3,
+                  fontWeight: empty ? FontWeight.w500 : FontWeight.w600,
+                  color: empty ? socoMuted : socoNavy,
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(left: 18, top: 2),
+          child: Row(children: [dot(9), const SizedBox(width: 3), dot(5)]),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {

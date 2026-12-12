@@ -16,16 +16,17 @@ List<JsonMap> filterFeedPosts(Iterable<JsonMap> posts, {String query = ''}) {
   ];
 }
 
-/// A quick repost occupies the same feed slot as its original, as in the PWA.
-/// Quotes remain separate posts.
+/// Repeated quick reposts of one post share a single feed slot, but the
+/// original post stays in the feed so readers can still find it. Quotes remain
+/// separate posts.
 List<JsonMap> collapseQuickReposts(Iterable<JsonMap> items) {
-  final seen = <int>{};
+  final seen = <String>{};
   return [
     for (final post in items)
       if (seen.add(
         post['repostKind'] == 'quick' && post['originalPost'] is Map
-            ? ((post['originalPost'] as Map)['id'] as num).toInt()
-            : (post['id'] as num).toInt(),
+            ? 'repost:${((post['originalPost'] as Map)['id'] as num).toInt()}'
+            : 'post:${(post['id'] as num).toInt()}',
       ))
         post,
   ];

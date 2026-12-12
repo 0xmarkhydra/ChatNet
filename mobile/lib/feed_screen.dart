@@ -1818,22 +1818,41 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               bool active = false,
             }) => Padding(
               padding: const EdgeInsets.only(right: 8),
-              child: Tooltip(
-                message: label,
-                child: OutlinedButton(
-                  onPressed: enabled ? callback : null,
-                  style: OutlinedButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: const Size.square(44),
-                    maximumSize: const Size.square(44),
-                    shape: const CircleBorder(),
-                    side: BorderSide(
-                      color: active ? colors.primary : colors.outlineVariant,
-                    ),
-                    foregroundColor: active ? colors.primary : colors.onSurface,
-                    backgroundColor: active ? colors.primaryContainer : null,
+              child: Material(
+                color: active ? colors.primaryContainer : Colors.white,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: active ? colors.primary : colors.outlineVariant,
                   ),
-                  child: AppIcon(icon, size: 22),
+                ),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: enabled ? callback : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppIcon(
+                          icon,
+                          size: 18,
+                          color: active ? colors.primary : colors.onSurface,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: active ? colors.primary : colors.onSurface,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             );
@@ -1841,6 +1860,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             return PopScope(
               canPop: enabled,
               child: Scaffold(
+                backgroundColor: socoCanvas,
                 appBar: AppBar(
                   automaticallyImplyLeading: false,
                   centerTitle: true,
@@ -2021,19 +2041,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               () => _chooseFeeling(refreshSheet),
                               active: feelingLine.isNotEmpty,
                             ),
-                            option(
-                              LucideIcons.palette,
-                              'Nền chữ',
-                              () {
-                                setState(
-                                  () => postBackground = postBackground.isEmpty
-                                      ? 'violet'
-                                      : '',
-                                );
-                                refreshSheet(() {});
-                              },
-                              active: postBackground.isNotEmpty,
-                            ),
+                            option(LucideIcons.palette, 'Nền chữ', () {
+                              setState(
+                                () => postBackground = postBackground.isEmpty
+                                    ? 'violet'
+                                    : '',
+                              );
+                              refreshSheet(() {});
+                            }, active: postBackground.isNotEmpty),
                           ],
                         ),
                       ),
@@ -2089,26 +2104,36 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   },
                                 ),
                               const SizedBox(height: 12),
-                              TextField(
-                                controller: postController,
-                                focusNode: postFocusNode,
-                                enabled: enabled,
-                                maxLines: null,
-                                minLines: 5,
-                                maxLength: 5000,
-                                onChanged: (_) => refreshSheet(() {}),
-                                style: TextStyle(
-                                  fontSize: 18,
-                                  color: colors.onSurface,
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: socoLine),
                                 ),
-                                decoration: const InputDecoration(
-                                  hintText: 'Bạn đang nghĩ gì?',
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  filled: false,
-                                  contentPadding: EdgeInsets.zero,
-                                  counterText: '',
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: TextField(
+                                    controller: postController,
+                                    focusNode: postFocusNode,
+                                    enabled: enabled,
+                                    maxLines: null,
+                                    minLines: 5,
+                                    maxLength: 5000,
+                                    onChanged: (_) => refreshSheet(() {}),
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      color: colors.onSurface,
+                                    ),
+                                    decoration: const InputDecoration(
+                                      hintText: 'Bạn đang nghĩ gì?',
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      filled: false,
+                                      contentPadding: EdgeInsets.zero,
+                                      counterText: '',
+                                    ),
+                                  ),
                                 ),
                               ),
                               if (attachments.isNotEmpty)
@@ -2174,33 +2199,62 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         ),
                       ),
                       const Divider(height: 1),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 8,
-                        ),
-                        child: Row(
-                          children: [
-                            IconButton(
-                              tooltip: 'Ảnh / video',
-                              onPressed: enabled ? pickMedia : null,
-                              icon: const AppIcon(LucideIcons.images, size: 24),
-                            ),
-                            if (uploading)
-                              const SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
+                      ColoredBox(
+                        color: Colors.white,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: 'Ảnh / video',
+                                onPressed: enabled ? pickMedia : null,
+                                icon: const AppIcon(
+                                  LucideIcons.images,
+                                  size: 24,
                                 ),
                               ),
-                            const Spacer(),
-                            FilledButton(
-                              onPressed: enabled && hasContent && topicsValid
-                                  ? publish
-                                  : null,
-                              child: Text(posting ? 'Đang đăng...' : 'Tiếp'),
-                            ),
-                          ],
+                              if (uploading)
+                                const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              const Spacer(),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: enabled && hasContent && topicsValid
+                                      ? socoGradient
+                                      : null,
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                                child: FilledButton(
+                                  onPressed:
+                                      enabled && hasContent && topicsValid
+                                      ? publish
+                                      : null,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.transparent,
+                                    disabledBackgroundColor: const Color(
+                                      0xFFE2E8F0,
+                                    ),
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size(96, 44),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: Text(
+                                    posting ? 'Đang đăng...' : 'Tiếp',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
@@ -2268,8 +2322,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               foregroundColor: Colors.white,
               minimumSize: const Size(0, 36),
               padding: const EdgeInsets.symmetric(horizontal: 18),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-              textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
             ),
             child: Text(tr(context, 'feed.publishShort')),
           ),
@@ -2992,7 +3051,9 @@ class _StoryCard extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11,
-                  fontWeight: create || unseen ? FontWeight.w700 : FontWeight.w500,
+                  fontWeight: create || unseen
+                      ? FontWeight.w700
+                      : FontWeight.w500,
                   color: create ? socoBlue : const Color(0xFF334155),
                 ),
               ),

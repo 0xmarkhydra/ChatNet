@@ -57,7 +57,7 @@ void main() {
       {...item.toJson(), 'id': 3, 'repostKind': null, 'originalPost': null},
       {...item.toJson(), 'id': 99, 'repostKind': 'quote'},
     ]);
-    expect(collapsed.length, 2);
+    expect(collapsed.length, 3);
   });
 
   test('story transport supports image and text story variants', () {
