@@ -39,6 +39,51 @@ const languageCatalog = <String, (String, String)>{
   'el': ('Ελληνικά', 'Ελλάδα'),
 };
 
+const _languageCountry = <String, String>{
+  'vi': 'VN',
+  'en': 'US',
+  'zh': 'CN',
+  'ja': 'JP',
+  'ko': 'KR',
+  'th': 'TH',
+  'id': 'ID',
+  'ms': 'MY',
+  'fil': 'PH',
+  'fr': 'FR',
+  'de': 'DE',
+  'es': 'ES',
+  'pt': 'BR',
+  'it': 'IT',
+  'nl': 'NL',
+  'pl': 'PL',
+  'ru': 'RU',
+  'uk': 'UA',
+  'tr': 'TR',
+  'ar': 'SA',
+  'hi': 'IN',
+  'bn': 'BD',
+  'ur': 'PK',
+  'fa': 'IR',
+  'he': 'IL',
+  'sv': 'SE',
+  'da': 'DK',
+  'no': 'NO',
+  'fi': 'FI',
+  'cs': 'CZ',
+  'hu': 'HU',
+  'ro': 'RO',
+  'el': 'GR',
+};
+
+/// Flag emoji for a language's main country, or null when unknown.
+String? languageFlag(String code) {
+  final country = _languageCountry[code];
+  if (country == null) return null;
+  return String.fromCharCodes([
+    for (final unit in country.codeUnits) 0x1F1E6 + unit - 0x41,
+  ]);
+}
+
 String languageName(String? code) {
   if (code == 'auto') return 'Theo thiết bị';
   return languageCatalog[code]?.$1 ?? (code?.toUpperCase() ?? 'Tiếng Việt');
@@ -175,13 +220,28 @@ class _LanguageTile extends StatelessWidget {
       selected: selected,
       selectedTileColor: socoSoftBlue,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      leading: CircleAvatar(
-        backgroundColor: selected ? socoBlue : const Color(0xFFF2F5FA),
-        foregroundColor: selected ? Colors.white : socoMuted,
-        child: Text(
-          code == 'auto' ? 'A' : code.toUpperCase(),
-          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+      leading: Container(
+        width: 40,
+        height: 40,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: const Color(0xFFF2F5FA),
+          border: Border.all(
+            color: selected ? socoBlue : Colors.transparent,
+            width: 2,
+          ),
         ),
+        child: code == 'auto'
+            ? const Icon(Icons.language_rounded, size: 22, color: socoBlue)
+            : Text(
+                languageFlag(code) ?? code.toUpperCase(),
+                style: TextStyle(
+                  fontSize: languageFlag(code) == null ? 11 : 22,
+                  fontWeight: FontWeight.w800,
+                  color: socoMuted,
+                ),
+              ),
       ),
       title: Text(name, style: const TextStyle(fontWeight: FontWeight.w700)),
       subtitle: Text(region),
