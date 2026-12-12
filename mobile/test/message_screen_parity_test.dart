@@ -634,7 +634,8 @@ void main() {
     expect(find.descendant(of: input, matching: emoji), findsOneWidget);
     await tester.tap(emoji);
     await tester.pumpAndSettle();
-    expect(find.text('Emoji'), findsOneWidget);
+    expect(find.text('Sticker'), findsOneWidget);
+    expect(find.text('GIF'), findsOneWidget);
     expect(find.text('Tệp tin'), findsNothing);
     await tester.tap(find.text('😀').last);
     await tester.pumpAndSettle();
@@ -650,11 +651,13 @@ void main() {
     await tester.tap(find.text('Linh Nguyễn').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('composer-quick-media')), findsOneWidget);
-    await tester.tap(find.byTooltip('Thêm ảnh, file, emoji'));
+    expect(find.byKey(const ValueKey('composer-file-action')), findsOneWidget);
+    await tester.tap(find.byTooltip('Tùy chọn khác'));
     await tester.pumpAndSettle();
-    expect(find.text('Tệp tin'), findsOneWidget);
-    expect(find.text('Ảnh / Video'), findsOneWidget);
-    expect(find.text('Emoji'), findsOneWidget);
+    expect(find.text('Tin nhắn nhanh'), findsOneWidget);
+    expect(find.text('Tệp tin'), findsNothing);
+    expect(find.text('Ảnh / Video'), findsNothing);
+    expect(find.text('Emoji'), findsNothing);
   });
 
   testWidgets(

@@ -50,7 +50,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('mobile-channel-5')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Thêm ảnh, file, emoji'));
+      await tester.tap(find.byTooltip('Tùy chọn khác'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Hẹn giờ gửi'));
       await tester.tap(find.text('Hẹn giờ gửi'));

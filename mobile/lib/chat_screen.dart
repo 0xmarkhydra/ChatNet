@@ -4313,7 +4313,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   _topicGroupHeader(pickerGroup!)
                 else if (widget.mobileInboxHeaderBuilder != null) ...[
                   _mobileInboxHeaderSlot(),
-                  if (widget.onOpenStories != null && !widget.mobileChromeHidden)
+                  if (widget.onOpenStories != null &&
+                      !widget.mobileChromeHidden)
                     InboxStoriesStrip(onOpen: widget.onOpenStories!),
                 ],
                 Expanded(
@@ -5543,7 +5544,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                             room['type'] == 'group'
                                                 ? groupSubtitle
                                                 : room['online'] == true
-                                                ? (compact ? 'Đang hoạt động' : '● Đang hoạt động')
+                                                ? (compact
+                                                      ? 'Đang hoạt động'
+                                                      : '● Đang hoạt động')
                                                 : 'Chat riêng',
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
@@ -5553,8 +5556,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                 ?.copyWith(
                                                   fontSize: compact ? 12 : null,
                                                   height: compact ? 1.4 : null,
-                                                  fontWeight: compact ? FontWeight.w600 : null,
-                                                  color: compact && room['type'] != 'group' && room['online'] == true
+                                                  fontWeight: compact
+                                                      ? FontWeight.w600
+                                                      : null,
+                                                  color:
+                                                      compact &&
+                                                          room['type'] !=
+                                                              'group' &&
+                                                          room['online'] == true
                                                       ? const Color(0xFF16A34A)
                                                       : null,
                                                 ),
@@ -6746,7 +6755,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       isScrollControlled: true,
       builder: (ctx) => SafeArea(
         child: FractionallySizedBox(
-          heightFactor: emojiOnly ? .42 : .8,
+          heightFactor: emojiOnly ? .46 : .5,
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 18),
             children: [
@@ -6770,12 +6779,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   crossAxisSpacing: SocoTokens.space2,
                   children: [
                     for (final item in <(String, String, IconData)>[
-                      ('like', 'Gửi Like', LucideIcons.thumbsUp),
-                      ('file', 'Tệp tin', LucideIcons.paperclip),
-                      ('media', 'Ảnh / Video', LucideIcons.images),
-                      ('voice', 'Tin nhắn thoại', LucideIcons.mic),
-                      ('sticker', 'Sticker', LucideIcons.sticker),
-                      ('gif', 'GIF / Sticker động', LucideIcons.image),
                       ('quick', 'Tin nhắn nhanh', LucideIcons.zap),
                       ('schedule', 'Hẹn giờ gửi', LucideIcons.clock),
                       if (room['type'] == 'group') ...[
@@ -6823,30 +6826,49 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ),
                   ],
                 ),
-              if (!emojiOnly) const Divider(),
-              const Text(
-                'Emoji',
-                style: TextStyle(fontWeight: FontWeight.w800, color: socoNavy),
-              ),
-              GridView.count(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                crossAxisCount: 8,
-                mainAxisSpacing: 4,
-                crossAxisSpacing: 4,
-                children: [
-                  for (final emoji in chatStickers)
-                    InkWell(
-                      onTap: () => Navigator.pop(ctx, 'emoji:$emoji'),
-                      child: Center(
-                        child: Text(
-                          emoji,
-                          style: const TextStyle(fontSize: 26),
+              if (emojiOnly)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      for (final tab in const [
+                        ('emoji', 'Emoji'),
+                        ('sticker', 'Sticker'),
+                        ('gif', 'GIF'),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: ChoiceChip(
+                            label: Text(tab.$2),
+                            selected: tab.$1 == 'emoji',
+                            onSelected: tab.$1 == 'emoji'
+                                ? null
+                                : (_) => Navigator.pop(ctx, tab.$1),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              if (emojiOnly)
+                GridView.count(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisCount: 8,
+                  mainAxisSpacing: 4,
+                  crossAxisSpacing: 4,
+                  children: [
+                    for (final emoji in chatStickers)
+                      InkWell(
+                        onTap: () => Navigator.pop(ctx, 'emoji:$emoji'),
+                        child: Center(
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 26),
+                          ),
                         ),
                       ),
-                    ),
-                ],
-              ),
+                  ],
+                ),
             ],
           ),
         ),
@@ -6968,7 +6990,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               color: Colors.white,
               border: const Border(top: BorderSide(color: Color(0xFFE2E8F0))),
               boxShadow: const [
-                BoxShadow(color: Color(0x0F0F172A), blurRadius: 12, offset: Offset(0, -3)),
+                BoxShadow(
+                  color: Color(0x0F0F172A),
+                  blurRadius: 12,
+                  offset: Offset(0, -3),
+                ),
               ],
             )
           : null,
@@ -7081,7 +7107,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 children: [
                   IconButton(
                     key: const ValueKey('composer-plus-action'),
-                    tooltip: 'Thêm ảnh, file, emoji',
+                    tooltip: 'Tùy chọn khác',
                     style: actionStyle.copyWith(
                       backgroundColor: compact
                           ? const WidgetStatePropertyAll(socoSoftBlue)
@@ -7113,6 +7139,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                     : () => _pickAttachment(mediaOnly: true),
                                 icon: const AppIcon(
                                   LucideIcons.images,
+                                  size: 21,
+                                ),
+                              ),
+                              IconButton(
+                                key: const ValueKey('composer-file-action'),
+                                tooltip: 'Đính kèm tệp',
+                                style: actionStyle,
+                                onPressed: disabled ? null : _pickAttachment,
+                                icon: const AppIcon(
+                                  LucideIcons.paperclip,
                                   size: 21,
                                 ),
                               ),
