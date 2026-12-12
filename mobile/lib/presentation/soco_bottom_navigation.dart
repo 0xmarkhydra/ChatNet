@@ -625,7 +625,13 @@ class _LiquidNavPainter extends CustomPainter {
       Path.combine(
         PathOperation.difference,
         Path()..addRect(Rect.fromLTWH(-40, -40, w + 80, size.height + 80)),
-        path,
+        // The whole pill, groove included, so no shadow lands inside the groove.
+        Path()..addRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromLTWH(0, _top, w, _height),
+            const Radius.circular(_height / 2),
+          ),
+        ),
       ),
     );
     canvas.drawShadow(path, const Color(0x330F172A), 14, true);
@@ -643,8 +649,8 @@ class _LiquidNavPainter extends CustomPainter {
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.4
-        ..color = const Color(0x1F334155),
+        ..strokeWidth = 1.2
+        ..color = const Color(0x1A475569),
     );
     canvas.drawPath(
       path,
