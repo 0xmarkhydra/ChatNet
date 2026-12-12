@@ -6865,7 +6865,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _showComposerMenu({bool emojiOnly = false}) async {
     if (!emojiOnly) {
       if (active == null || conversationBlocked) return;
-      FocusManager.instance.primaryFocus?.unfocus();
       setState(() => _composerMenuOpen = !_composerMenuOpen);
       return;
     }
@@ -7124,6 +7123,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ),
           if (_mentionCandidates.isNotEmpty)
             _mentionSuggestions(_mentionCandidates),
+          if (_composerMenuOpen && active != null) _composerMenuPanel(active!),
           ListenableBuilder(
             listenable: messageFocus,
             builder: (context, _) {
@@ -7225,11 +7225,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       maxLines: 5,
                       maxLength: 4000,
                       style: const TextStyle(fontSize: 15, height: 22 / 15),
-                      onTap: () {
-                        if (_composerMenuOpen) {
-                          setState(() => _composerMenuOpen = false);
-                        }
-                      },
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: compact
@@ -7295,7 +7290,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               );
             },
           ),
-          if (_composerMenuOpen && active != null) _composerMenuPanel(active!),
         ],
       ),
     );
