@@ -3,7 +3,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 
 import '../theme/soco_tokens.dart';
 
-/// Source-owned SocCO outline action using the Shadcn primitive.
+/// Source-owned Sovo outline action using the Shadcn primitive.
 class AppOutlineButton extends StatelessWidget {
   const AppOutlineButton({
     super.key,

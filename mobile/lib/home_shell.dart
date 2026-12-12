@@ -574,7 +574,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   Text(
                     switch (tab) {
                       SocoTab.feed => 'Bảng tin',
-                      SocoTab.market => 'Chợ SocCO',
+                      SocoTab.market => 'Chợ Sovo',
                       SocoTab.profile => 'Cá nhân',
                       SocoTab.discover => 'Quanh đây',
                       _ => 'Sovo',

@@ -13,7 +13,7 @@ const uiSourceMessages = <String, String>{
   'calls.ambientAutoError':
       'Không kết nối được phiên dịch tự động. Thử lại hoặc chuyển sang Thủ công.',
   'calls.ambientAutoPrivacy':
-      'Âm thanh micro được truyền trực tiếp đến dịch vụ AI qua máy chủ. Không lưu bản ghi âm trong ChatNet; nhà cung cấp có thể xử lý dữ liệu theo chính sách riêng.',
+      'Âm thanh micro được truyền trực tiếp đến dịch vụ AI qua máy chủ. Không lưu bản ghi âm trong Sovo; nhà cung cấp có thể xử lý dữ liệu theo chính sách riêng.',
   'calls.ambientAutoConsent':
       'Chỉ bắt đầu khi mọi người đồng ý cho AI nghe và dịch hội thoại.',
   'calls.ambientVoiceToggle': 'Phân biệt giọng hai người',
@@ -30,7 +30,7 @@ const uiSourceMessages = <String, String>{
   'calls.ambientVoiceConsent':
       'Chỉ bắt đầu khi cả hai đồng ý cho AI nghe, đối chiếu mẫu giọng và dịch. Lần lượt nói một câu dài khoảng 3–6 giây; đợi hướng dẫn tiếp theo.',
   'calls.ambientVoicePrivacy':
-      'Mẫu giọng được giữ trong bộ nhớ phiên và gửi lại cùng từng đoạn nói để AI đối chiếu. ChatNet không lưu bản ghi âm; nhà cung cấp xử lý theo chính sách riêng.',
+      'Mẫu giọng được giữ trong bộ nhớ phiên và gửi lại cùng từng đoạn nói để AI đối chiếu. Sovo không lưu bản ghi âm; nhà cung cấp xử lý theo chính sách riêng.',
   'calls.ambientVoiceCalibrationError':
       'Chưa thu đủ mẫu giọng. Mỗi người hãy nói một câu trong 3–6 giây, rồi đợi hướng dẫn. Có thể tắt phân biệt giọng để dịch nhanh.',
   'calls.ambientVoiceProviderError':
@@ -275,7 +275,7 @@ const demoEnglishBundle = <String, String>{
   'calls.ambientAutoError':
       'Automatic interpretation unavailable. Try again or switch to Manual.',
   'calls.ambientAutoPrivacy':
-      'Microphone audio is streamed to the AI provider through the server. ChatNet does not store recordings; the provider may process data under its own policies.',
+      'Microphone audio is streamed to the AI provider through the server. Sovo does not store recordings; the provider may process data under its own policies.',
   'calls.ambientAutoConsent':
       'Start only when everyone agrees to AI listening and translation.',
   'calls.ambientVoiceToggle': 'Distinguish two voices',
@@ -293,7 +293,7 @@ const demoEnglishBundle = <String, String>{
   'calls.ambientVoiceConsent':
       'Start only if both people consent to AI listening, voice comparison and translation. Take turns speaking for 3–6 seconds and wait for the next prompt.',
   'calls.ambientVoicePrivacy':
-      'Voice samples stay in session memory and are sent with each speech segment for comparison. ChatNet does not store recordings; the provider processes data under its own policies.',
+      'Voice samples stay in session memory and are sent with each speech segment for comparison. Sovo does not store recordings; the provider processes data under its own policies.',
   'calls.ambientVoiceCalibrationError':
       'Not enough voice audio. Each person should speak for 3–6 seconds and wait for the next prompt. Turn off voice attribution for fast translation.',
   'calls.ambientVoiceProviderError':

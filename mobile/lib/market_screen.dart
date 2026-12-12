@@ -146,7 +146,7 @@ class _MarketScreenState extends State<MarketScreen> {
       if (!mounted) return;
       setState(() {
         loading = false;
-        error = 'Không thể tải Chợ SocCO: $cause';
+        error = 'Không thể tải Chợ Sovo: $cause';
       });
     }
   }
@@ -280,7 +280,7 @@ class _MarketScreenState extends State<MarketScreen> {
     try {
       await widget.api.request('POST', '/api/marketplace/products/$id/publish');
       await _loadAll();
-      _toast('Đã đăng bán sản phẩm lên Chợ SocCO.');
+      _toast('Đã đăng bán sản phẩm lên Chợ Sovo.');
     } catch (cause) {
       _toast('Không thể đăng bán: $cause');
     } finally {
@@ -630,7 +630,7 @@ class _MarketScreenState extends State<MarketScreen> {
           EmptyState(
             icon: Icons.shopping_cart_outlined,
             title: 'Giỏ hàng đang trống',
-            description: 'Thêm sản phẩm từ Chợ SocCO để tạo đơn kiểm thử.',
+            description: 'Thêm sản phẩm từ Chợ Sovo để tạo đơn kiểm thử.',
             action: FilledButton(
               onPressed: () => setState(() => section = MarketSection.products),
               child: const Text('Xem sản phẩm'),
@@ -1031,7 +1031,7 @@ class _MarketScreenState extends State<MarketScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      order['title']?.toString() ?? 'Đơn hàng Chợ SocCO',
+                      order['title']?.toString() ?? 'Đơn hàng Chợ Sovo',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -1528,7 +1528,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 : error.isNotEmpty
                 ? EmptyState(
                     icon: Icons.cloud_off_outlined,
-                    title: 'Chợ SocCO tạm gián đoạn',
+                    title: 'Chợ Sovo tạm gián đoạn',
                     description: error,
                     action: FilledButton(
                       onPressed: _loadAll,
@@ -1969,7 +1969,7 @@ class MarketProductDetailScreen extends StatelessWidget {
                 Text(
                   product['description']?.toString().isNotEmpty == true
                       ? product['description'].toString()
-                      : 'Sản phẩm được niêm yết trên Chợ SocCO.',
+                      : 'Sản phẩm được niêm yết trên Chợ Sovo.',
                   style: const TextStyle(color: socoMuted, height: 1.45),
                 ),
                 const SizedBox(height: 4),
@@ -2250,7 +2250,7 @@ class MarketOrderTrackingScreen extends StatelessWidget {
       ),
       (
         'Đã rời kho trung chuyển Quận 3',
-        '13:05 · Bưu cục SocCO Express Q.3',
+        '13:05 · Bưu cục Sovo Express Q.3',
         false,
       ),
       (
@@ -2276,7 +2276,7 @@ class MarketOrderTrackingScreen extends StatelessWidget {
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
             ),
             Text(
-              '#SC-${order['id']} · SocCO Express',
+              '#SC-${order['id']} · Sovo Express',
               style: const TextStyle(fontSize: 11.5, color: socoMuted),
             ),
           ],
@@ -2484,7 +2484,7 @@ class MarketOrderTrackingScreen extends StatelessWidget {
                             ),
                           ),
                           Text(
-                            'Shipper SocCO · 59X1-882.19',
+                            'Shipper Sovo · 59X1-882.19',
                             style: TextStyle(color: socoMuted, fontSize: 11.5),
                           ),
                         ],
@@ -2619,7 +2619,7 @@ class MarketOrderTrackingScreen extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        order['title']?.toString() ?? 'Đơn hàng Chợ SocCO',
+                        order['title']?.toString() ?? 'Đơn hàng Chợ Sovo',
                         style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           color: socoText,

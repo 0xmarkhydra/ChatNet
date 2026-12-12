@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-/// SocCO design scale, aligned with frontend/src/styles/soco-theme.css.
+/// Sovo design scale, aligned with frontend/src/styles/soco-theme.css.
 abstract final class SocoTokens {
   static const double caption = 12,
       label = 13,

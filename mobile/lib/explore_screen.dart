@@ -478,7 +478,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
         const SizedBox(height: 12),
         const Text(
-          'Tìm người mới, kết nối cộng đồng và khám phá các bài viết công khai trên ChatNet.',
+          'Tìm người mới, kết nối cộng đồng và khám phá các bài viết công khai trên Sovo.',
           style: TextStyle(color: Color(0xFFEAE9FF), fontSize: 14),
         ),
         const SizedBox(height: 20),
@@ -822,7 +822,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   !suggestionsLoading &&
                   suggestionsError.isEmpty)
                 _section(
-                  heading: 'Bắt đầu khám phá ChatNet',
+                  heading: 'Bắt đầu khám phá Sovo',
                   child: Column(
                     children: [
                       _link('Quét người gần đây', _scanNearby),

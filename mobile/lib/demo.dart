@@ -159,7 +159,7 @@ class DemoApi extends Api {
         ..['attachments'] = [
           {
             'kind': 'file',
-            'name': 'SocCO-demo-checklist.pdf',
+            'name': 'Sovo-demo-checklist.pdf',
             'contentType': 'application/pdf',
             'sizeBytes': 284000,
             'url': 'https://chat.codelocal.cloud',

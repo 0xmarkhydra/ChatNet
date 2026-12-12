@@ -4,7 +4,7 @@ import 'package:shadcn_ui/shadcn_ui.dart';
 import '../../theme.dart';
 import 'soco_tokens.dart';
 
-/// Shadcn shares the existing SocCO palette without replacing Material routes.
+/// Shadcn shares the existing Sovo palette without replacing Material routes.
 final socoShadTheme = ShadThemeData(
   brightness: Brightness.light,
   colorScheme: const ShadBlueColorScheme.light(
