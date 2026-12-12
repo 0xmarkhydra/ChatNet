@@ -243,8 +243,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     if (_scrollChrome.reveal()) setState(() {});
   }
 
+  SocoTab _discoverFrom = SocoTab.chat;
+
   void _select(int index) {
     final destination = SocoTab.values[index];
+    if (destination == SocoTab.discover && tab != SocoTab.discover) {
+      _discoverFrom = tab;
+    }
     ref.read(mobileShellProvider.notifier).select(destination);
     setState(() {
       _mobileSearchOpen = false;
@@ -522,6 +527,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             },
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
+            onBack: () => _select(_discoverFrom.index),
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: _openFeedPost,
           ),
@@ -543,7 +549,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   Widget _header(bool compact) {
     if (compact && tab == SocoTab.chat) return _inboxHeader();
-    if (compact && tab == SocoTab.contacts && !_mobileSearchOpen) {
+    if (compact &&
+        (tab == SocoTab.contacts || tab == SocoTab.discover) &&
+        !_mobileSearchOpen) {
       return const SizedBox.shrink(key: ValueKey('web-appbar'));
     }
     return Container(

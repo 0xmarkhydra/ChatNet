@@ -368,6 +368,24 @@ class DemoApi extends Api {
           },
       ];
     }
+    if (path.startsWith('/api/feed/topics')) {
+      return {
+        'items': [
+          for (final (name, posts) in const [
+            ('ThiếtKếSảnPhẩm', 3400),
+            ('QuánCàPhêYênTĩnh', 1800),
+            ('WorkshopSàiGòn', 920),
+          ])
+            {
+              'key': name.toLowerCase(),
+              'name': name,
+              'postCount': posts,
+              'authorCount': posts ~/ 9,
+            },
+        ],
+        'hasMore': false,
+      };
+    }
     if (path.startsWith('/api/chat/search')) {
       final q = (uri.queryParameters['q'] ?? '').toLowerCase();
       return {
