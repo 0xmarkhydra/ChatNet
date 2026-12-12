@@ -236,7 +236,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
   }
 
   /// Solid-water stretch: grows while the bubble is far from its slot.
-  static const double _navInset = 28;
+  static const double _navInset = 42;
 
   static double _stretch(double distance) =>
       (distance.abs() * .32).clamp(0.0, 22.0).toDouble();
@@ -247,7 +247,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
     return Center(
       heightFactor: 1,
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 358),
+        constraints: const BoxConstraints(maxWidth: 380),
         child: SizedBox(
           key: const ValueKey('bottom-navigation'),
           height: 74,
@@ -566,21 +566,21 @@ class _NavCapsulePainter extends CustomPainter {
     final cx = notchX + toward * stretch / 2;
     // Broad bowl: horizontal tangents at both shoulders and at the bottom,
     // so the surface flows into the groove with no corners.
-    const w = 66.0;
-    const depth = 44.0;
+    const w = 56.0;
+    const depth = 42.0;
     final half = stretch / 2;
-    final xl = (cx - half - w).clamp(size.height * .45, size.width).toDouble();
+    final xl = (cx - half - w).clamp(size.height * .5, size.width).toDouble();
     final xr = (cx + half + w)
-        .clamp(0.0, size.width - size.height * .45)
+        .clamp(0.0, size.width - size.height * .5)
         .toDouble();
     final bl = cx - half;
     final br = cx + half;
     final scoop = Path()
       ..moveTo(xl, -8)
       ..lineTo(xl, 0)
-      ..cubicTo(xl + (bl - xl) * .62, 0, bl - (bl - xl) * .4, depth, bl, depth)
+      ..cubicTo(xl + (bl - xl) * .62, 0, bl - (bl - xl) * .5, depth, bl, depth)
       ..lineTo(br, depth)
-      ..cubicTo(br + (xr - br) * .4, depth, xr - (xr - br) * .62, 0, xr, 0)
+      ..cubicTo(br + (xr - br) * .5, depth, xr - (xr - br) * .62, 0, xr, 0)
       ..lineTo(xr, -8)
       ..close();
     final shape = Path.combine(PathOperation.difference, capsule, scoop);
