@@ -647,7 +647,17 @@ class _LiquidNavPainter extends CustomPainter {
         ),
       ),
     );
-    canvas.drawShadow(path, const Color(0x240F172A), 16, true);
+    // A blurred copy of the plain pill: unlike drawShadow it cannot leave
+    // wedge-shaped streaks around the concave groove.
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromLTWH(0, _top + 6, w, _height),
+        const Radius.circular(_height / 2),
+      ),
+      Paint()
+        ..color = const Color(0x1F0F172A)
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
+    );
     canvas.restore();
     final bounds = Rect.fromLTWH(0, _top, w, _height);
     canvas.drawPath(
