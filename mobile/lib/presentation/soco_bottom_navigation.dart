@@ -482,23 +482,36 @@ class _LiquidNavPainter extends CustomPainter {
   static const _top = SocoBottomNavigationBar._capsuleTop;
   static const _height = SocoBottomNavigationBar._capsuleHeight;
   static const _radius = SocoBottomNavigationBar._bubble / 2;
-  static const _depth = 44.0;
-  static const _floor = 6.0;
-  static const _rim = 48.0;
+  // The groove bottom is an arc concentric with the drop (centre 14px below
+  // the capsule top), so the gap around the drop stays even and round.
+  static const _arcCentre = 14.0;
+  static const _arcRadius = _radius + 7;
+  static const _rim = 50.0;
+  static final _arcEnd = _arcRadius * math.sin(50 * math.pi / 180);
+  static final _arcEndY =
+      _arcCentre + _arcRadius * math.cos(50 * math.pi / 180);
+  static final _arcEndSlope = -math.tan(50 * math.pi / 180);
   static const _step = .5;
   static final _kernel = [
     for (var j = -12; j <= 12; j++) math.exp(-(j * j) / 72),
   ];
-
-  static double _ease(double t) => t * t * t * (t * (t * 6 - 15) + 10);
 
   double _groove(double x) {
     if (!show) return 0;
     final lo = math.min(lead, tail);
     final hi = math.max(lead, tail);
     final d = x < lo ? lo - x : (x > hi ? x - hi : 0.0);
-    final t = ((d - _floor) / (_rim - _floor)).clamp(0.0, 1.0);
-    return _depth * (1 - _ease(t));
+    if (d <= _arcEnd) {
+      return _arcCentre + math.sqrt(_arcRadius * _arcRadius - d * d);
+    }
+    if (d >= _rim) return 0;
+    // Hermite shoulder: leaves the arc with its slope, lands flat on the rim.
+    final span = _rim - _arcEnd;
+    final t = (d - _arcEnd) / span;
+    final t2 = t * t;
+    final t3 = t2 * t;
+    return (2 * t3 - 3 * t2 + 1) * _arcEndY +
+        (t3 - 2 * t2 + t) * _arcEndSlope * span;
   }
 
   @override
