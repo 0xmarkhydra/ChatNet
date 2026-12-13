@@ -246,23 +246,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('invitation-incoming')), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('contacts-own-qr')),
-      150,
-      scrollable: find.descendant(
-        of: find.byKey(const ValueKey('friend-invitation-screen')),
-        matching: find.byType(Scrollable),
-      ),
-    );
-    expect(find.byKey(const ValueKey('contacts-own-qr')), findsOneWidget);
-    await tester.scrollUntilVisible(
-      find.byKey(const ValueKey('invitation-sent')),
-      -150,
-      scrollable: find.descendant(
-        of: find.byKey(const ValueKey('friend-invitation-screen')),
-        matching: find.byType(Scrollable),
-      ),
-    );
+    expect(find.byKey(const ValueKey('contacts-own-qr')), findsNothing);
     expect(find.byKey(const ValueKey('invitation-sent')), findsOneWidget);
     expect(find.byKey(const ValueKey('invitation-qr')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('invitation-sent')));

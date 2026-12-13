@@ -128,7 +128,9 @@ List<MobileNotification> filterMobileNotifications(
   final term = query.trim().toLowerCase();
   return [
     for (final item in items)
-      if ((filter != 'mentions' ||
+      if ((filter != 'friends' || item.kind == 'friend') &&
+          (filter != 'messages' || item.kind == 'message') &&
+          (filter != 'mentions' ||
               (item.kind == 'mention' &&
                   (item.data['kind'] == null ||
                       [

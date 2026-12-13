@@ -1,10 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'api.dart';
 import 'theme.dart';
+import 'core/theme/dark_mode.dart';
+import 'core/widgets/soco_story_ring.dart';
 import 'state/app_providers.dart' show AvatarStoryStatus;
+import './core/widgets/app_icon.dart';
 
 enum SocoIconType {
   search,
@@ -304,73 +308,17 @@ class SocoLogo extends StatelessWidget {
             ),
           ],
         ),
-        child: SizedBox.square(
-          dimension: size,
-          child: CustomPaint(painter: _LogoPainter()),
+        child: Padding(
+          padding: EdgeInsets.all(size * .1),
+          child: SvgPicture.asset(
+            'assets/soco-mark.svg',
+            width: size * .8,
+            height: size * .8,
+          ),
         ),
       ),
     );
   }
-}
-
-class _LogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * .18
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0xFF126DF7),
-          Color(0xFF0988F5),
-          Color(0xFF8B5CF6),
-          Color(0xFFEF4DBB),
-          Color(0xFFFF9F0E),
-        ],
-      ).createShader(Offset.zero & size);
-    final path = Path()
-      ..moveTo(size.width * .74, size.height * .25)
-      ..cubicTo(
-        size.width * .63,
-        size.height * .16,
-        size.width * .39,
-        size.height * .15,
-        size.width * .29,
-        size.height * .25,
-      )
-      ..cubicTo(
-        size.width * .16,
-        size.height * .40,
-        size.width * .31,
-        size.height * .53,
-        size.width * .51,
-        size.height * .52,
-      )
-      ..cubicTo(
-        size.width * .78,
-        size.height * .52,
-        size.width * .79,
-        size.height * .73,
-        size.width * .59,
-        size.height * .79,
-      )
-      ..cubicTo(
-        size.width * .42,
-        size.height * .84,
-        size.width * .27,
-        size.height * .75,
-        size.width * .18,
-        size.height * .67,
-      );
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class GradientText extends StatelessWidget {
@@ -430,7 +378,7 @@ class UserAvatar extends StatelessWidget {
         .where((part) => part.isNotEmpty)
         .toList();
     final initials = group
-        ? '👥'
+        ? ''
         : words.isEmpty
         ? '?'
         : words.length == 1
@@ -447,7 +395,9 @@ class UserAvatar extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: group
                     ? const LinearGradient(
-                        colors: [Color(0xFFEDE8FF), Color(0xFFD9E8FF)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF2563EB), Color(0xFF7C4DEB)],
                       )
                     : const LinearGradient(
                         colors: [Color(0xFFE5F6FF), Color(0xFFEADFFF)],
@@ -468,49 +418,59 @@ class UserAvatar extends StatelessWidget {
                     : const [],
               ),
               child: resolvedImageUrl == null
-                  ? Center(
-                      child: Text(
-                        initials.isEmpty ? '?' : initials,
-                        style: TextStyle(
-                          color: group
-                              ? const Color(0xFF7650DC)
-                              : const Color(0xFF3556E8),
-                          fontSize: size * .32,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    )
-                  : ClipRRect(
-                      borderRadius: circular
-                          ? BorderRadius.circular(size)
-                          : BorderRadius.circular(size * .32),
-                      child: Image.network(
-                        resolvedImageUrl,
-                        fit: BoxFit.cover,
-                        // Profile assets redirect to signed object-storage URLs.
-                        // Use the browser image element first, just like React.
-                        webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
-                        gaplessPlayback: false,
-                        frameBuilder: (_, child, frame, synchronous) =>
-                            frame != null || synchronous
-                            ? child
-                            : Center(
-                                child: Text(
-                                  initials,
-                                  style: TextStyle(
-                                    color: socoBlue,
-                                    fontSize: size * .32,
-                                    fontWeight: FontWeight.w800,
+                  ? group
+                        ? Center(
+                            child: AppIcon(
+                              LucideIcons.users,
+                              color: Colors.white,
+                              size: size * .52,
+                            ),
+                          )
+                        : Center(
+                            child: Text(
+                              initials.isEmpty ? '?' : initials,
+                              style: TextStyle(
+                                color: group
+                                    ? const Color(0xFF7650DC)
+                                    : const Color(0xFF3556E8),
+                                fontSize: size * .32,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          )
+                  : DarkImageGuard(
+                      child: ClipRRect(
+                        borderRadius: circular
+                            ? BorderRadius.circular(size)
+                            : BorderRadius.circular(size * .32),
+                        child: Image.network(
+                          resolvedImageUrl,
+                          fit: BoxFit.cover,
+                          // Profile assets redirect to signed object-storage URLs.
+                          // Use the browser image element first, just like React.
+                          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+                          gaplessPlayback: false,
+                          frameBuilder: (_, child, frame, synchronous) =>
+                              frame != null || synchronous
+                              ? child
+                              : Center(
+                                  child: Text(
+                                    initials,
+                                    style: TextStyle(
+                                      color: socoBlue,
+                                      fontSize: size * .32,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ),
+                          errorBuilder: (_, _, _) => Center(
+                            child: Text(
+                              initials,
+                              style: TextStyle(
+                                color: socoBlue,
+                                fontSize: size * .32,
+                                fontWeight: FontWeight.w800,
                               ),
-                        errorBuilder: (_, _, _) => Center(
-                          child: Text(
-                            initials,
-                            style: TextStyle(
-                              color: socoBlue,
-                              fontSize: size * .32,
-                              fontWeight: FontWeight.w800,
                             ),
                           ),
                         ),
@@ -518,7 +478,22 @@ class UserAvatar extends StatelessWidget {
                     ),
             ),
           ),
-          if (!group && storyStatus != AvatarStoryStatus.none)
+          if (!group && storyStatus == AvatarStoryStatus.unseen)
+            Positioned(
+              top: -5,
+              bottom: -5,
+              left: -5,
+              right: -5,
+              child: IgnorePointer(
+                child: SocoStoryRing(
+                  key: const ValueKey('avatar-story-unseen'),
+                  size: size + 10,
+                  thickness: .062,
+                  child: const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          if (!group && storyStatus == AvatarStoryStatus.seen)
             Positioned(
               top: -3,
               bottom: -3,
@@ -533,9 +508,7 @@ class UserAvatar extends StatelessWidget {
                     ),
                     border: Border.all(
                       width: 2,
-                      color: storyStatus == AvatarStoryStatus.unseen
-                          ? Theme.of(context).colorScheme.primary
-                          : const Color(0x8091A0B4),
+                      color: const Color(0x8091A0B4),
                     ),
                   ),
                 ),
