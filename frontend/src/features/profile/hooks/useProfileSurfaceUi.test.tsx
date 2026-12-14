@@ -10,10 +10,12 @@ it("isolates mobile settings by visit and restores focus on timeline close", () 
   const button = document.createElement("button");
   const focus = vi.spyOn(button, "focus");
   const setProfileTimelineOpen = vi.fn();
+  const setProfileComposerOpen = vi.fn();
+  const setProfileEditorOpen = vi.fn();
   const frame = vi.fn((callback: FrameRequestCallback) => { callback(0); return 1; });
   vi.stubGlobal("requestAnimationFrame", frame);
   const base: Parameters<typeof useProfileSurfaceUi>[0] = {
-    state: { isProfileDesktop: false, profileTimelineOpen: true, setProfileTimelineOpen, profileIdentityRef: { current: button } },
+    state: { isProfileDesktop: false, profileTimelineOpen: true, setProfileTimelineOpen, profileIdentityRef: { current: button }, setProfileComposerOpen, setProfileEditorOpen },
     ownProfileRoute: true, sessionId: "A",
   };
   let result!: ReturnType<typeof useProfileSurfaceUi>;
@@ -25,7 +27,11 @@ it("isolates mobile settings by visit and restores focus on timeline close", () 
     act(() => stale("edit"));
     expect(result.mobileSettingsScope).toBe("A");
     expect(result.mobileSettingsView).toBe("edit");
+    expect(setProfileComposerOpen).not.toHaveBeenCalled();
+    expect(setProfileEditorOpen).not.toHaveBeenCalled();
     render({ ownProfileRoute: false });
+    expect(setProfileComposerOpen).toHaveBeenCalledExactlyOnceWith(false);
+    expect(setProfileEditorOpen).toHaveBeenCalledExactlyOnceWith(false);
     expect(result.profileTimelineVisible).toBe(false);
     expect(result.mobileSettingsView).toBeNull();
     render();
