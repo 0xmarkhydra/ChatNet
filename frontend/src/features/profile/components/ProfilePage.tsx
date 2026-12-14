@@ -1,3 +1,11 @@
+import { Link, useInRouterContext } from 'react-router-dom'
+import ProfileTravelManager from './ProfileTravelManager'
+import ProfileTravelRegions from './ProfileTravelRegions'
+import ProfileCurrentTrip from './ProfileCurrentTrip'
+import { useTravelPassport } from '../hooks/useTravelPassport'
+import type { ProfileRequest } from '../api/profile'
+import ProfileTravelCollection from './ProfileTravelCollection'
+import ProfileTravelPlaces from './ProfileTravelPlaces'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useMemo, useState, type ReactNode } from 'react'
 import { ArrowRight, MapPin, Camera, ChevronDown, Image as ImageIcon, Mail, PencilLine, Plus, RefreshCw, Users, UserRound, Ellipsis } from 'lucide-react'
@@ -19,6 +27,8 @@ import { Button } from '@/shared/ui/button'
 type Section = ProfileContentTab
 
 type Props = {
+  request?: ProfileRequest
+  sessionKey?: string
   highlights?: ReactNode
   username: string
   displayName: string
@@ -59,7 +69,7 @@ type Props = {
 }
 
 export default function ProfilePage({
-  highlights, username, displayName, email, bio, city, workplace, school, coverUrl, coverSet, avatarSet, avatarVersion, editBusy, friends,
+  request, sessionKey, highlights, username, displayName, email, bio, city, workplace, school, coverUrl, coverSet, avatarSet, avatarVersion, editBusy, friends,
   posts, pendingPost, postsBusy, postsError, hasMorePosts, postCards, profileNote,
   onEditProfile, onChangeAvatar, onChangeCover, onCreatePost, onCreateMediaPost, onCreateStory, onViewStory, onCheckIn,
   composerPending = false, storyBusy = false, postDraft = '',
@@ -67,10 +77,12 @@ export default function ProfilePage({
 }: Props) {
   const trUi = useUiTranslation()
 
+  const inRouter = useInRouterContext()
+  const passport = useTravelPassport({ request, username, sessionKey, owner: true, enabled: true, revision: JSON.stringify(posts.map(post => [post.id, post.visibility, post.content, post.publishLocation])) })
   const [section, setSection] = useState<Section>('posts')
   const acceptedFriends = useMemo(() => friends.filter(friend => friend.status === 'accepted'), [friends])
   const media = useMemo(() => selectProfileMedia(posts), [posts])
-  const tabs = useProfileContentTabs({ about: true, friends: true })
+  const tabs = useProfileContentTabs({ about: true, friends: true, travel: 'owner' })
 
 
   return (
@@ -112,11 +124,19 @@ export default function ProfilePage({
 
       <div className="profile-page-columns app-desktop:box-border app-desktop:w-[calc(100%_-_2*var(--soco-space-4))] app-desktop:px-0 app-desktop:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] app-desktop:gap-ui-3">
         <ProfileSidebar username={username} email={email} bio={bio} city={city} workplace={workplace} school={school} friends={acceptedFriends} media={media.filter(item => item.attachment.kind === "image")}
-          highlights={highlights}
+          highlights={<>{highlights}{(section === 'posts' || section === 'travel') && <ProfileTravelCollection passport={passport} kind="badges" />}</>}
           onEditProfile={onEditProfile} onShowMedia={() => setSection('image')} onShowFriends={() => setSection('friends')}
           onViewFriend={onViewFriend} onOpenPost={onOpenPost} />
         <section className="profile-page-main" aria-label={trUi("profile.profileContent")}>
           <div id="profile-page-tab-content" role="tabpanel" aria-labelledby={`profile-page-tab-${section}`} className="profile-page-panel app-desktop:flex app-desktop:min-w-0 app-desktop:flex-col app-desktop:gap-4">
+            {section === 'travel' && <div className="grid min-w-0 gap-ui-4">
+              <div className="flex justify-end"><ProfileTravelManager key={sessionKey + ":" + username} request={request} username={username} passport={passport} /></div>
+              <ProfileCurrentTrip trip={passport.data?.currentTrip} />
+              {inRouter&&<Link to="/travel" className="justify-self-end text-ui-label font-semibold text-primary hover:underline">{trUi('profile.travelViewJourney')}</Link>}
+              <ProfileTravelRegions passport={passport} />
+              <ProfileTravelPlaces showMap={false} posts={posts} busy={postsBusy} error={postsError} more={hasMorePosts} onRetry={onReloadPosts} onMore={onLoadMorePosts} onOpen={post => onOpenPost(post.id)} />
+              <ProfileTravelCollection passport={passport} kind="trips" />
+            </div>}
             {section === 'posts' && (
               <div className="flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-border-subtle bg-card" data-slot="profile-timeline">
                 <div className="profile-timeline-composer min-w-0">

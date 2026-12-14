@@ -57,7 +57,7 @@ export function useVisitorProfileController({ username, request, currentUser, to
  const relation=profile?relationship(profile.id):'none'
  const accepted=relation==='accepted'
  const canShowTimeline=timelinePermission===accepted
- const tabs=useProfileContentTabs({ about: Boolean(profile?.bio || profile?.city || profile?.workplace || profile?.school) })
+ const tabs=useProfileContentTabs({ travel: 'visitor', about: Boolean(profile?.bio || profile?.city || profile?.workplace || profile?.school) })
  const visibleTab=tabs.some(tab=>tab.id===activeTab)?activeTab:'posts'
  const {revisiting,restorePlan}=useVisitorViewHistory({username,scroller,activeTab,visibleTab,setActiveTab,ready:Boolean(profile)&&canShowTimeline&&!loading&&!error,pages,accepted})
  const visit=useMemo(()=>({scope,accepted,retry,timelinePermission}),[scope,accepted,retry,timelinePermission])

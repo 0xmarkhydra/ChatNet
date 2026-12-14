@@ -1,3 +1,9 @@
+import ProfileTravelManager from './ProfileTravelManager'
+import ProfileTravelRegions from './ProfileTravelRegions'
+import ProfileCurrentTrip from './ProfileCurrentTrip'
+import { useTravelPassport } from '../hooks/useTravelPassport'
+import ProfileTravelCollection from './ProfileTravelCollection'
+import ProfileTravelPlaces from './ProfileTravelPlaces'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Link } from "react-router-dom";
 import { StoryHighlights } from '../../feed'
@@ -242,11 +248,12 @@ export default function ProfileSection({
   const [avatarPicker, setAvatarPicker] = useState<{ opener: HTMLButtonElement | null } | null>(null);
   const openAvatarPicker = (opener: HTMLButtonElement | null) => setAvatarPicker({ opener });
   const displayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
-  const [timelineView, setTimelineView] = useState<"posts" | "image" | "video">("posts");
-  const mobileTabs = useProfileContentTabs();
+  const [timelineView, setTimelineView] = useState<"posts" | "image" | "video" | "travel" | "about" | "friends">("posts");
+  const mobileTabs = useProfileContentTabs({ travel: 'owner', about: true, friends: true });
   const mobileTimeline = profileTimelineOpen && !isProfileDesktop;
+  const passport = useTravelPassport({ request: apiFetch, username: name, sessionKey: session.sessionId, owner: true, enabled: mobileTimeline, revision: JSON.stringify((profilePosts ?? []).map(post => [post.id, post.visibility, post.content, post.publishLocation])) });
   const profileFriends = useProfileFriends({ apiFetch, enabled: !isProfileDesktop, initialFriends: friends, sessionId: session.sessionId });
-  const mediaSelected = mobileTimeline && timelineView !== "posts";
+  const mediaSelected = mobileTimeline && (timelineView === "image" || timelineView === "video");
   const activeSettings = mobileTimeline ? settingsView : null;
   const editingProfile = isMobileProfileEdit(activeSettings);
   const openEdit = (fromMenu: boolean) => setSettingsView(fromMenu ? "edit-from-menu" : "edit");
@@ -535,13 +542,25 @@ export default function ProfileSection({
             {mobileTimeline && (
               <div className="sticky top-[var(--cover-header-offset)] z-20 w-full shrink-0" style={{ "--cover-header-offset": COVER_HEADER_OFFSET } as CSSProperties}>
                 <ProfileMobileTabs tabs={mobileTabs} active={timelineView} onChange={tab => {
-                  if (tab === "posts" || tab === "image" || tab === "video") setTimelineView(tab);
+                  if (tab !== "places") setTimelineView(tab);
                 }} className="relative top-auto z-auto"
                   action={<Button variant="ghost" size="icon" className="profile-mobile-settings size-control-touch shrink-0" aria-label={trUi("common.settings")} onClick={closeProfileTimeline}><Settings size={20} aria-hidden="true" /></Button>} />
               </div>
             )}
 
-            {mediaSelected ? (
+            {mobileTimeline && timelineView === "about" ? (
+              <section className="grid min-w-0 gap-ui-4 px-ui-4 py-ui-3" aria-label={trUi("common.about")}>
+                <ProfileDetailsCard username={name} bio={profileMedia?.bio} city={profileMedia?.city}
+                  workplace={profileMedia?.workplace} school={profileMedia?.school} grouped
+                  hasPrivateEmail={Boolean(session.user.email)} onEdit={() => openEdit(false)} />
+              </section>
+            ) : mobileTimeline && timelineView === "friends" ? (
+              <div className="grid min-w-0 gap-ui-4 px-ui-4 py-ui-3">
+                <ProfileFriendsPreview friends={profileFriends.friends} loading={profileFriends.loading} error={profileFriends.error}
+                  onRetry={() => void profileFriends.reload()} onViewFriend={onViewFriend} onViewAll={() => switchTab("contacts")} />
+                <Button variant="outline" onClick={() => switchTab("contacts")}>{trUi("profile.allFriends")}</Button>
+              </div>
+            ) : mediaSelected ? (
               <section className="personal-timeline-content profile-mobile-media" aria-label={trUi(timelineView === "image" ? "common.photos" : "common.ui.video")}>
                 {profilePostsError && <p role="alert">{profilePostsError}{" "}
                   <Button variant="outline" onClick={() => void loadProfilePosts(false, true)}>{trUi("common.retry")}</Button></p>}
@@ -599,6 +618,16 @@ export default function ProfileSection({
                     <Images size={23} />
                   </button>
                 </div>
+                )}
+                {mobileTimeline && timelineView === "travel" && (
+                  <div className="grid min-w-0 gap-4 py-ui-4">
+                    <div className="flex justify-end"><ProfileTravelManager key={session.sessionId + ":" + name} request={apiFetch} username={name} passport={passport} /></div>
+                    <ProfileCurrentTrip trip={passport.data?.currentTrip} />
+                    <ProfileTravelRegions passport={passport} />
+                    <ProfileTravelPlaces showMap={false} posts={profilePosts} busy={profilePostsBusy} error={profilePostsError} more={profileHasMore} onRetry={() => void loadProfilePosts(false, true)} onMore={() => void loadProfilePosts(true)} onOpen={post => onOpenPost(post.id)} />
+                    <ProfileTravelCollection passport={passport} kind="trips" />
+                    <ProfileTravelCollection passport={passport} kind="badges" />
+                  </div>
                 )}
                 {!mobileTimeline && (
                 <div className="personal-timeline-label">

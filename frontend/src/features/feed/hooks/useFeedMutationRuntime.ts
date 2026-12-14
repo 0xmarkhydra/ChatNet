@@ -36,7 +36,7 @@ export function useFeedMutationRuntime({ data, ui, profile, tab, profileTimeline
     setCommunityPosts: ui.setCommunityPosts, feedRevisionRef: feedRevision, followingFeed, postSearch, removeFeedDataPost, setProfilePosts, syncFeedDataPost,
   });
   const { loadProfilePosts } = useProfilePosts({
-    timelineVisible: profileTimelineVisible,
+    timelineVisible: profileTimelineVisible || tab === "travel",
     headingRef: profile.profileHeadingRef, feedRevisionRef: feedRevision,
     profileLoadSequenceRef: profile.profileLoadSequence, profilePagingBusyRef: profile.profilePagingBusy,
     profilePosts, setProfileHasMore, setProfilePosts, setProfilePostsBusy, setProfilePostsError,

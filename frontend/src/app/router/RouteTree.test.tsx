@@ -38,7 +38,7 @@ function renderAt(path: string, initialState?: unknown, ownUsername?: string) {
         <button type="button" onClick={() => navigate(-1)}>History Back</button>
         <button type="button" onClick={() => navigate(1)}>History Forward</button>
         <Outlet context={{
-          beforeFeed: (visitorUsernameFromPath(location.pathname) !== null || location.pathname === "/" || /^\/[^/]+\/post\//.test(location.pathname) || ["/profile", "/settings", "/users", "/feed", "/chat"].some(prefix =>
+          beforeFeed: (visitorUsernameFromPath(location.pathname) !== null || location.pathname === "/" || /^\/[^/]+\/post\//.test(location.pathname) || ["/profile", "/settings", "/users", "/feed", "/chat", "/travel"].some(prefix =>
             location.pathname === prefix || location.pathname.startsWith(prefix + "/")
           )) ? <span data-testid="shared-page-overlay">Overlay retained</span>
             : <p data-testid="page" data-page="legacy">Current screen</p>,
@@ -148,6 +148,14 @@ describe("app route tree", () => {
       expect(app.container.querySelector(".modern-frame")?.getAttribute("data-route-page")).toBe(expected);
       expect(app.onMount).toHaveBeenCalledTimes(1);
     }
+  });
+
+  it("renders Travel through the profile-owned surface and retains overlays", () => {
+    const app = renderAt("/travel?tab=places");
+    expect(app.page()?.getAttribute("data-page")).toBe("profile");
+    expect(app.container.querySelector(".modern-frame")?.getAttribute("data-route-page")).toBe("travel");
+    expect(app.container.querySelector('[data-testid="shared-page-overlay"]')).not.toBeNull();
+    expect(app.onMount).toHaveBeenCalledTimes(1);
   });
 
   it("keeps Chat and its shared overlays in original DOM order", () => {
