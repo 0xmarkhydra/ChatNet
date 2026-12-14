@@ -50,14 +50,15 @@ async function setup() {
     reconcileConversationMemberships: vi.fn(async () => {}),
     setStatus: vi.fn(),
     checkSession: vi.fn(async () => true),
-    membershipSyncSequence: { current: 0 },
+    membershipSyncSequence: { current: 0 }, membershipEventSequence: { current: 0 },
+    refreshCategoryConversations: vi.fn(),
   } as unknown as Parameters<typeof useAppRealtime>[0]
   function Probe() { useAppRealtime(opts); return null }
   await act(async () => { root.render(createElement(Probe)) })
   const transport = TestEventSource.instances[0]
   if (!transport) throw new Error('EventSource not constructed')
   return {
-    events, transport,
+    events, transport, opts,
     async close() {
       await act(async () => { root.unmount() })
       window.removeEventListener('chatnet:sse-reconnected', listener)
@@ -98,4 +99,39 @@ describe('SSE reconnect backfill signal', () => {
       if (!app.transport.closed) await app.close()
     }
   })
+})
+
+it('coalesces passive membership refreshes in flight but starts a fresh scan after membership changes or SSE reconnect', async () => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible')
+  const app = await setup()
+  const reconcile = vi.mocked(app.opts.reconcileConversationMemberships)
+  const pending: Array<() => void> = []
+  reconcile.mockImplementation(() => {
+    app.opts.membershipSyncSequence.current++
+    return new Promise<void>(resolve => { pending.push(resolve) })
+  })
+  try {
+    await act(async () => app.transport.onopen?.())
+    await act(async () => {
+      for (let i = 0; i < 10; i++) {
+        window.dispatchEvent(new Event('online'))
+        document.dispatchEvent(new Event('visibilitychange'))
+      }
+    })
+    expect(reconcile).toHaveBeenCalledTimes(1)
+    app.opts.membershipEventSequence.current++
+    await act(async () => window.dispatchEvent(new Event('online')))
+    expect(reconcile).toHaveBeenCalledTimes(2)
+    await act(async () => pending[0]())
+    await act(async () => window.dispatchEvent(new Event('online')))
+    expect(reconcile).toHaveBeenCalledTimes(2)
+    await act(async () => app.transport.onopen?.())
+    expect(reconcile).toHaveBeenCalledTimes(3)
+    await act(async () => { pending[1](); pending[2]() })
+    await act(async () => window.dispatchEvent(new Event('online')))
+    expect(reconcile).toHaveBeenCalledTimes(4)
+  } finally {
+    await app.close()
+    await act(async () => pending.forEach(resolve => resolve()))
+  }
 })
