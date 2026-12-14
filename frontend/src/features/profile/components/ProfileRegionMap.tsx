@@ -165,17 +165,19 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
   const mapRef = useRef<LibreMap | null>(null)
   const markers = useRef<LibreMarker[]>([])
   const selectRef = useRef(onSelect)
-  const [ready, setReady] = useState(false)
-  const [failed, setFailed] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  const mapKey = `${mode}:${attempt}:${compact}:${overview}`
+  const [load, setLoad] = useState<{ key: string; status: 'loading' | 'ready' | 'failed' }>({ key: mapKey, status: 'loading' })
+  if (load.key !== mapKey) setLoad({ key: mapKey, status: 'loading' })
+  const ready = load.key === mapKey && load.status === 'ready'
+  const failed = load.key === mapKey && load.status === 'failed'
   useEffect(() => { selectRef.current = onSelect }, [onSelect])
   useEffect(() => {
     if(typeof WebGLRenderingContext==='undefined'||typeof ResizeObserver==='undefined')return
     let disposed = false
     let instance: LibreMap | undefined
     let observer: ResizeObserver | undefined
-    setReady(false); setFailed(false)
-    const timer = window.setTimeout(() => { if (!disposed) setFailed(true) }, 18000)
+    const timer = window.setTimeout(() => { if (!disposed) setLoad({ key: mapKey, status: 'failed' }) }, 18000)
     void Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url')]).then(([lib,worker]) => {
       if (disposed || !node.current) return
       lib.setWorkerUrl(worker.default)
@@ -200,12 +202,12 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
           }
         }
         if (compact && mode==='vietnam') instance.fitBounds([[102,8],[110,24]],{padding:{top:overview?32:62,bottom:overview?15:24,left:22,right:22},duration:0})
-        setReady(true); setFailed(false)
+        setLoad({ key: mapKey, status: 'ready' })
       })
       instance.on('error', () => { /* Transient tile errors do not immediately discard the map. */ })
-    }).catch(() => { if (!disposed) setFailed(true) })
+    }).catch(() => { if (!disposed) setLoad({ key: mapKey, status: 'failed' }) })
     return () => { disposed = true; window.clearTimeout(timer); observer?.disconnect(); markers.current.forEach(m => m.remove()); markers.current = []; instance?.remove(); mapRef.current = null }
-  }, [mode, attempt, compact, overview])
+  }, [mapKey, mode, compact, overview])
   const pointKey = JSON.stringify(points)
   useEffect(() => {
     if (!ready || !mapRef.current) return
