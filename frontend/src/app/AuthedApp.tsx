@@ -558,7 +558,7 @@ export default function AuthedApp({
     surface: profileSurface, editor: profileEditor, settings: profileSettings,
     identity: { saveProfileIdentity, updateProfileImage },
     common: { apiFetch, friends, loadProfilePosts, mediaUploading, name, openVisitor, pendingPost, renderPosts, session, setActivePostId, visibleProfilePosts },
-    feed: { postText, storyBusy, setStoryDraft, setFeedCheckInOpen, setFeedComposerOpen, setFeedFilter, setPosts }, media: mediaActions,
+    feed: { postText, storyBusy, setStoryDraft, setFeedCheckInOpen, setFeedFilter, setPosts }, media: mediaActions,
     onViewStory: storyViewer.openOwnStory, onProfileQr: () => setQrOpen("mine"),
     mobile: { desktopProfileSettings, fetchAccountSessions, isStandalone, loadBlockedUsers, logout, messageSoundEnabled, nativeNotifications, revokeAccountSessions, setDesktopProfileSettings, setGlobalSearch, setTranslationSettingsSearch, translationSettingsSearch, unblockContact },
     translationActions, language: languagePresentation,

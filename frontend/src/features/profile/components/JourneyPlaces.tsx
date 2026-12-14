@@ -138,7 +138,7 @@ export default function JourneyPlaces({
         </div>
       </div>
       {error && <p role="alert">{t('profile.travelSaveError')}</p>}
-      {filter === 1 && <small className="text-muted-foreground">{t('profile.travelLocal')}</small>}
+      <small className="text-muted-foreground">{t('profile.travelWish')} � {t('profile.travelLocal')}</small>
       <div
         key={region + ':' + filter + ':' + search}
         ref={rail}

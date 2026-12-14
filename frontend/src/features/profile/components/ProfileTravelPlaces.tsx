@@ -5,6 +5,7 @@ import { parseMapCheckIn, parsePostExtras, type Post } from '../../feed'
 import ProfileFootprintMap from './ProfileFootprintMap'
 import { Button } from '@/shared/ui/button'
 import TravelCover from './TravelCover'
+import { checkInEntries } from '../utils/travelEntries'
 
 function MemoryThumbnail({url,kind,label}:{url:string;kind:'image'|'video';label:string}) {
   const [failedUrl,setFailedUrl]=useState<string|null>(null)
@@ -33,7 +34,7 @@ export default function ProfileTravelPlaces({ posts, busy, error, more, onRetry,
   const locale = useUiLocale()
   const [filter,setFilter]=useState<'all'|'image'|'video'>('all')
   // Only intentional check-ins, never the publishing device's GPS location.
-  const entries = posts.flatMap(post => {
+  const entries = gallery ? checkInEntries(posts) : posts.flatMap(post => {
     const location = post.content ? parsePostExtras(post.content).location : ''
     if (!location || (gallery&&(post.repostKind||post.communityId))) return []
     const pin = parseMapCheckIn(location)

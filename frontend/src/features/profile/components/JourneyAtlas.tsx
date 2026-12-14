@@ -82,7 +82,7 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
     list = useRef<HTMLDivElement>(null)
   const live = useRef<StreetMap | null>(null),
     drag = useRef<{ x: number; y: number; view: View } | null>(null)
-  const [, redraw] = useState(0)
+  const [projected, setProjected] = useState<Record<string, { x: number; y: number }>>({})
   const points = useMemo(
     () => destinations.filter((p) => !zone || (zone === 1) === (p.country === 'VN')),
     [destinations, zone],
@@ -90,7 +90,7 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
   const selected = points.find((p) => p.id === id) ?? points[0]
   const { w, h } = size,
     view = custom ?? fit(points, w, h, zone)
-  const land = useMemo(shapes, [])
+  const land = useMemo(() => shapes(), [])
   const names = useMemo(() => new Intl.DisplayNames([locale], { type: 'region' }), [locale])
   const online = mode === 'connecting' || mode === 'street'
   useEffect(() => {
@@ -160,9 +160,6 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
             setMode('street')
           }
         })
-        map.on('move', () => {
-          if (!cancelled) redraw((n) => n + 1)
-        })
       })
       .catch(() => {
         if (!cancelled) setMode('failed')
@@ -174,12 +171,10 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
       live.current = null
     }
   }, [online])
-  function reset() {
-    setCustom(null)
-    const map = live.current
-    if (!map || !points.length) return
-    const xs = points.map((p) => p.point[0]),
-      ys = points.map((p) => p.point[1])
+  function fitStreet(map: StreetMap, destinations: Destination[]) {
+    if (!destinations.length) { map.jumpTo({ center: [0, 0], zoom: 1 }); return }
+    const xs = destinations.map((p) => p.point[0]),
+      ys = destinations.map((p) => p.point[1])
     map.fitBounds(
       [
         [Math.min(...xs), Math.min(...ys)],
@@ -189,8 +184,18 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
     )
   }
   useEffect(() => {
-    if (mode === 'street') reset()
+    const map = live.current
+    if (mode !== 'street' || !map) return
+    const project = () => setProjected(Object.fromEntries(points.map(p => [p.id, map.project(p.point)])))
+    map.on('move', project)
+    map.on('resize', project)
+    fitStreet(map, points)
+    return () => { map.off('move', project); map.off('resize', project) }
   }, [mode, points])
+  function reset() {
+    setCustom(null)
+    if (live.current) fitStreet(live.current, points)
+  }
   function focus(p: Destination) {
     setId(p.id)
     if (mode === 'street') live.current?.flyTo({ center: p.point, zoom: 10, duration: 650 })
@@ -276,7 +281,7 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
           />
           {points.map((p) => {
             const [lon, lat] = p.point
-            const pos = mode === 'street' ? live.current?.project(p.point) : null
+            const pos = mode === 'street' ? projected[p.id] : null
             const left = pos?.x ?? w / 2 + (lon - view.x) * view.scale,
               top = pos?.y ?? h / 2 + (view.y - merc(lat)) * view.scale
             const active = p === selected

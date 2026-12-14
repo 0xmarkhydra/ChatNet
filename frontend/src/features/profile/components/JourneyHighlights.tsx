@@ -2,22 +2,12 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight, Globe2, Images, MapPin, Pause, Play, Route } from 'lucide-react'
 import { useUiTranslation, useUiLocale, formatUiNumber, formatUiDate } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
-import { parseMapCheckIn, parsePostExtras, type Post } from '../../feed'
+import type { Post } from '../../feed'
+import { checkInEntries } from '../utils/travelEntries'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 import TravelCover from './TravelCover'
+import type { useTravelTripPages } from '../hooks/useTravelTripPages'
 
-export function checkInEntries(posts: Post[]) {
-  return posts.flatMap((post) => {
-    if (post.repostKind || post.communityId || !post.content) return []
-    const location = parsePostExtras(post.content).location
-    if (!location) return []
-    const label = parseMapCheckIn(location)?.name || location
-    const media = (post.attachments ?? []).filter(
-      (a) => (a.kind === 'image' || a.kind === 'video') && a.url?.trim(),
-    )
-    return [{ post, label, media, date: post.createdAt }]
-  })
-}
 export function journeyEvents(passport: TravelPassportState, locale: string) {
   const names = new Map(passport.catalog?.provinces.map((p) => [p.code, p.name]))
   const regions = new Intl.DisplayNames([locale], { type: 'region' })
@@ -142,6 +132,7 @@ type Props = {
   posts: Post[]
   onOpen: (post: Post) => void
   annual?: boolean
+  tripPages?: ReturnType<typeof useTravelTripPages>
   more: boolean
   busy: boolean
   error: string
@@ -155,6 +146,7 @@ export default function JourneyHighlights({
   posts,
   onOpen,
   annual = false,
+  tripPages,
   more,
   busy,
   error,
@@ -168,7 +160,7 @@ export default function JourneyHighlights({
   const [selected, setSelected] = useState('')
   const entries = checkInEntries(posts)
   const events = journeyEvents(passport, locale)
-  const trips = data?.trips ?? []
+  const trips = annual ? tripPages?.trips ?? [] : data?.trips ?? []
   const years = [
     ...new Set(
       [...entries.map((e) => e.date), ...events.map((v) => v.firstVisitedAt), ...trips.map((v) => v.startDate)]
@@ -212,7 +204,7 @@ export default function JourneyHighlights({
     [
       Route,
       'profile.travelTrips',
-      annual && data?.trips ? routes.length : data?.tripsCount,
+      annual ? (tripPages?.trips.length || (!tripPages?.busy && !tripPages?.error) ? routes.length : null) : data?.tripsCount,
       'trips',
       'text-warning bg-warning/10',
     ],
@@ -273,7 +265,7 @@ export default function JourneyHighlights({
                     / {formatUiNumber(data.provincesTotal, locale)}
                   </span>
                 )}
-                {tab === 'memories' && more && value != null ? ' +' : ''}
+                {((tab === 'memories' && more) || (annual && tab === 'trips' && tripPages?.cursor)) && value != null ? ' +' : ''}
               </strong>
               <span className="block wrap-anywhere text-ui-caption text-muted-foreground">{t(label)}</span>
             </span>
@@ -296,6 +288,11 @@ export default function JourneyHighlights({
             </Button>
           ))}
         </div>
+      )}
+      {annual && tripPages && (tripPages.busy || tripPages.error || tripPages.cursor) && (
+        <Button disabled={tripPages.busy} variant="outline" onClick={tripPages.error && !tripPages.cursor ? tripPages.retry : () => void tripPages.more()}>
+          {t(tripPages.busy ? 'common.loading' : tripPages.error ? 'common.retry' : 'profile.loadMoreTrips')}
+        </Button>
       )}
       {annual && (error || more) && (
         <Button disabled={busy} variant="outline" onClick={error ? onRetry : onMore}>

@@ -24,7 +24,7 @@ type Options = {
   settings: ReturnType<typeof createProfileSettingsPresentation>;
   identity: Pick<Overview, "saveProfileIdentity" | "updateProfileImage">;
   common: Pick<Overview, "apiFetch" | "friends" | "loadProfilePosts" | "mediaUploading" | "name" | "openVisitor" | "pendingPost" | "renderPosts" | "session" | "setActivePostId" | "visibleProfilePosts">;
-  feed: { postText: string; storyBusy: boolean; setStoryDraft: (draft: { kind: "choose" }) => void; setFeedCheckInOpen: (open: boolean) => void; setFeedComposerOpen: (open: boolean) => void; setFeedFilter: (filter: "saved") => void; setPosts: Dispatch<SetStateAction<Post[]>> };
+  feed: { postText: string; storyBusy: boolean; setStoryDraft: (draft: { kind: "choose" }) => void; setFeedCheckInOpen: (open: boolean) => void; setFeedFilter: (filter: "saved") => void; setPosts: Dispatch<SetStateAction<Post[]>> };
   media: { addFeedFiles: (files: File[]) => Promise<void> };
   onViewStory: Overview["onViewStory"];
   onProfileQr: () => void;
@@ -120,7 +120,7 @@ export function ProfilePageSurface(options: Options) {
       onRetry={() => void loadProfilePosts(false, true)}
       onMore={() => void loadProfilePosts(true)}
       onOpen={post => setActivePostId(post.id)}
-      onCheckIn={() => { options.feed.setFeedCheckInOpen(true); options.feed.setFeedComposerOpen(true); }} />;
+      onCheckIn={() => { options.feed.setFeedCheckInOpen(true); owners.state.setProfileComposerOpen(true); }} />;
   }
   return createProfilePagePresentation(options);
 }

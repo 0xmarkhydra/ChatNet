@@ -125,7 +125,9 @@ export default function Preview() {
       (filter === 0 ? visits[i] : filter === 1 ? wishlist.includes(i) : true) &&
       matches(locs[i] + ' ' + (landmark[i] ?? ''), search),
   )
-  useEffect(() => {
+  const [previousPage, setPreviousPage] = useState(page)
+  if (previousPage !== page) {
+    setPreviousPage(page)
     setFilter(0)
     setZone(0)
     setSearch('')
@@ -134,8 +136,8 @@ export default function Preview() {
     setStart(0)
     setArea(-1)
     setSlide(0)
-    pane.current?.scrollTo(0, 0)
-  }, [page])
+  }
+  useEffect(() => { pane.current?.scrollTo(0, 0) }, [page])
   const go = (i: number) => {
     setOverlay(null)
     setEditor(null)

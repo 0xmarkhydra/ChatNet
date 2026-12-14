@@ -37,7 +37,7 @@ function fixture(): Options {
     settings: { profileIdentityForm: <div />, profilePrivacyControls: <div /> },
     identity: { saveProfileIdentity: noop, updateProfileImage: noop },
     common: { apiFetch: noop, friends, loadProfilePosts: noop, mediaUploading: null, name: "me", openVisitor: noop, pendingPost: null, renderPosts: () => [], session: { sessionId: "A", token: "", user: { id: 1, username: "me", displayName: "Me", email: "" } }, setActivePostId: vi.fn(), visibleProfilePosts: [post] },
-    feed: { postText: "draft", storyBusy: false, setStoryDraft: vi.fn(), setFeedCheckInOpen: vi.fn(), setFeedComposerOpen: vi.fn(), setFeedFilter: vi.fn(), setPosts: vi.fn() },
+    feed: { postText: "draft", storyBusy: false, setStoryDraft: vi.fn(), setFeedCheckInOpen: vi.fn(), setFeedFilter: vi.fn(), setPosts: vi.fn() },
     media: { addFeedFiles: vi.fn(async () => {}) },
     onViewStory: undefined, onProfileQr: noop,
     mobile: {} as Options["mobile"], translationActions: {} as Options["translationActions"], language: {} as Options["language"],

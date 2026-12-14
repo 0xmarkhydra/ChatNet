@@ -16,7 +16,8 @@ import {
   Globe2,
 } from 'lucide-react'
 import JourneyBadges from './JourneyBadges'
-import JourneyHighlights, { checkInEntries } from './JourneyHighlights'
+import JourneyHighlights from './JourneyHighlights'
+import { checkInEntries } from '../utils/travelEntries'
 import JourneyPlaces, { matches } from './JourneyPlaces'
 import JourneyNotes from './JourneyNotes'
 import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/dialog'
@@ -26,6 +27,7 @@ import { Button } from '@/shared/ui/button'
 import ExpandableSidebar from '@/shared/ui/ExpandableSidebar'
 import { cn } from '@/shared/lib/utils'
 import { useTravelPassport } from '../hooks/useTravelPassport'
+import { useTravelTripPages } from '../hooks/useTravelTripPages'
 import type { ProfileRequest } from '../api/profile'
 import type { Post } from '../../feed'
 import ProfileTravelManager from './ProfileTravelManager'
@@ -89,6 +91,7 @@ export default function TravelPassportPage({
   const featured = current ?? data?.trips?.[0]
   const date = (value: string) => formatUiDate(value, locale, { dateStyle: 'medium', timeZone: 'UTC' })
   const [query, setQuery] = useState('')
+  const tripPages = useTravelTripPages(request, username, sessionKey, tab === 'year' || Boolean(query.trim()))
   const pane = useRef<HTMLDivElement>(null)
   const go = (next: TravelTab) => {
     setQuery('')
@@ -112,7 +115,7 @@ export default function TravelPassportPage({
   const results = query.trim()
     ? checkInEntries(posts).filter((v) => matches(v.label + ' ' + v.post.content, query))
     : []
-  const trips = data?.trips?.filter((v) => matches(v.title + ' ' + v.destination, query)) ?? []
+  const trips = tripPages.trips.filter((v) => matches(v.title + ' ' + v.destination, query))
   const heading = t(tabs.find((v) => v.id === tab)!.label)
   return (
     <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
@@ -216,6 +219,8 @@ export default function TravelPassportPage({
                         onTrip={() => go('trips')}
                       />
                     )}
+                    {(tripPages.busy || tripPages.error || tripPages.cursor) && <Button variant="outline" disabled={tripPages.busy} onClick={tripPages.error && !tripPages.cursor ? tripPages.retry : () => void tripPages.more()}>{t(tripPages.busy ? 'common.loading' : tripPages.error ? 'common.retry' : 'profile.loadMoreTrips')}</Button>}
+                    {(checkins.error || checkins.more) && <Button variant="outline" disabled={checkins.busy} onClick={checkins.error ? checkins.onRetry : checkins.onMore}>{t(checkins.error ? 'common.retry' : 'profile.loadOlderPosts')}</Button>}
                     {results.map(({ post, label }) => (
                       <Button
                         key={post.id}
@@ -346,7 +351,7 @@ export default function TravelPassportPage({
                       <JourneyPlaces passport={passport} username={username} search="" onCheckIn={onCheckIn} />
                     )}
                     {tab === 'year' && (
-                      <JourneyHighlights annual passport={passport} posts={posts} {...checkins} go={go} />
+                      <JourneyHighlights annual passport={passport} posts={posts} {...checkins} go={go} tripPages={tripPages} />
                     )}
                     {tab === 'badges' && <JourneyBadges earned={data.badges ?? []} />}
                     {tab === 'passport' && (
@@ -362,7 +367,7 @@ export default function TravelPassportPage({
                       </>
                     )}
                     {tab === 'trips' && (
-                      <TravelAllTrips key={sessionKey + ':' + username} request={request} username={username} passport={passport} />
+                      <TravelAllTrips key={sessionKey + ':' + username} request={request} username={username} sessionKey={sessionKey} passport={passport} />
                     )}
                     {tab === 'memories' && (
                       <ProfileTravelPlaces posts={posts} {...checkins} showMap={false} gallery />

@@ -11,7 +11,7 @@ export default function TravelPageSlot(props: ComponentProps<typeof Page>) {
   const t = useUiTranslation()
   const [params] = useSearchParams()
   const demo = params.get('demo')
-  const showV7 = demo === '1' || (demo === null && window.location.port === '5190')
+  const showV7 = demo === '1'
   return (
     <Suspense fallback={<div className="m-4 h-64 rounded-ui-lg bg-muted motion-safe:animate-pulse" role="status" aria-label={t('common.loading')} />}>
       {V7Preview && showV7 ? <V7Preview /> :
