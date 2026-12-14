@@ -14,6 +14,8 @@ import { GroupActivityMarker } from "./GroupActivities";
 import { messageTextParts, messageLinkHref } from "../lib/messageClipboard";
 import { getMessageGroupPosition } from "../utils/messageGrouping";
 import LinkPreview from "./LinkPreview";
+import ContactCardMessage from "./ContactCardMessage";
+import { contactCardUsername } from "../lib/contactCardLink";
 import { replyPreview } from "../utils/conversationPreview";
 import { isGiphyMedia } from "../api/giphy";
 import MediaAttachmentsView from "../../../shared/ui/MediaAttachmentsView";
@@ -287,7 +289,8 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
   const groupStart = groupPosition === 'single' || groupPosition === 'start'
   const groupEnd = groupPosition === 'single' || groupPosition === 'end'
   const giphyUrl = !message.deleted && isGiphyMedia(message.text.trim()) ? message.text.trim() : ''
-  const translatedText = !message.deleted && !giphyUrl ? translation : ''
+  const contactUser = !message.deleted ? contactCardUsername(message.text, window.location.origin) : null
+  const translatedText = !message.deleted && !giphyUrl && !contactUser ? translation : ''
   const photoOnly = !message.deleted && !message.text && message.attachments?.length === 1 && message.attachments[0].kind === 'image' && Boolean(message.attachments[0].url)
   const translationEnabled = effectiveAutoTranslate || manualTranslation
   const translationView = getMessageTranslationView({
@@ -388,7 +391,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
                 key={`${message.id}-${translationView.mode}-${originalVisible ? 'original' : 'translated'}`}
                 className="translation-flip-content message-selectable-text"
               >
-                <MessageMentionText text={translationView.primaryText} members={groupMembers} onProfile={onProfile} />
+                {contactUser ? <ContactCardMessage username={contactUser} request={apiFetch} /> : <MessageMentionText text={translationView.primaryText} members={groupMembers} onProfile={onProfile} />}
               </span>
               {translationView.secondaryText !== null && (
                 <span className="chat-translation-original message-selectable-text">
@@ -397,7 +400,7 @@ const MessageTimelineRow = memo(function MessageTimelineRow({ message, mine, sto
                     : <Fragment key={index}>{part.text}</Fragment>)}
                 </span>
               )}
-              <LinkPreview text={message.text} cacheScope={sessionId} request={apiFetch} />
+              {!contactUser && <LinkPreview text={message.text} cacheScope={sessionId} request={apiFetch} />}
               {reactionControls}
               {!isTranslating && !effectiveAutoTranslate && translationView.mode === 'dual' && (
                 <button type="button" className="chat-translation-action"

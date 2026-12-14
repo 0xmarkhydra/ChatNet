@@ -1,7 +1,7 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { ArrowLeft, CalendarClock, ClipboardList, Clock3, FileText, Images, Plus, Smile } from 'lucide-react'
+import { ArrowLeft, CalendarClock, ClipboardList, Clock3, FileText, Images, Plus, Smile, UserRound } from 'lucide-react'
 import ChatEmojiPicker from './ChatEmojiPicker'
 import type { ApiRequest } from '@/shared/types/api'
 import ChatStickerPicker from './ChatStickerPicker'
@@ -23,16 +23,17 @@ type Props = {
   onSelectSticker?: (file: File) => void
   onSchedule?: () => void
   onQuickReplies?: () => void
+  onContactCard?: () => void
   onGroupActivity?: (kind: GroupActivityKind) => void
 }
 
-export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachMedia, onInsertEmoji, request, userId, onSelectSticker, onSelectGiphy, onSchedule, onQuickReplies, onGroupActivity }: Props) {
+export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachMedia, onInsertEmoji, request, userId, onSelectSticker, onSelectGiphy, onSchedule, onQuickReplies, onContactCard, onGroupActivity }: Props) {
   const trUi = useUiTranslation()
 
   const [mode, setMode] = useState<MenuMode>('closed')
   const [position, setPosition] = useState<ChatComposerMenuPosition | null>(null)
   const triggerRef = useRef<HTMLButtonElement>(null)
-  const actionHeight = 198 + (onSelectGiphy ? 44 : 0) + (onSelectSticker ? 44 : 0) + (onSchedule ? 44 : 0) + (onQuickReplies ? 44 : 0)
+  const actionHeight = 198 + (onSelectGiphy ? 44 : 0) + (onSelectSticker ? 44 : 0) + (onSchedule ? 44 : 0) + (onQuickReplies ? 44 : 0) + (onContactCard ? 44 : 0)
   const groupHeight = onGroupActivity ? 132 : 0
   const panelRef = useRef<HTMLDivElement>(null)
 
@@ -145,6 +146,7 @@ export default function ChatComposerPlusMenu({ disabled, onAttachFile, onAttachM
               </button>}
               {onSelectGiphy && <button type="button" className="chat-composer-plus-option" onClick={() => show('giphy')}><Images size={19} aria-hidden="true" /><span>{trUi("chat.gif")}</span></button>}
               {onQuickReplies && <button type="button" className="chat-composer-plus-option" onClick={() => choose(onQuickReplies)}><ClipboardList size={19}/><span>{trUi("chat.quickMessage")}</span></button>}
+              {onContactCard && <button type="button" className="chat-composer-plus-option" onClick={() => choose(onContactCard)}><UserRound size={19} aria-hidden="true" /><span>{trUi("chat.contactCard")}</span></button>}
               {onSchedule && (
                 <button type="button" className="chat-composer-plus-option" onClick={() => choose(onSchedule)}>
                   <Clock3 size={19} aria-hidden="true" /><span>{trUi("chat.scheduleSend")}</span>

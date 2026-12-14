@@ -17,6 +17,9 @@ import ChatMentionInput from "./ChatMentionInput";
 import type { GroupMember } from "../types";
 import type { ChatSectionProps } from "./ChatSectionProps";
 import type { RefObject } from "react";
+import ContactCardPicker from "./ContactCardPicker";
+import { contactCardUrl } from "../lib/contactCardLink";
+import { useScopedState } from "../../../shared/hooks/useScopedState";
 
 const CHAT_ATTACHMENT_ACCEPT = 'image/*,video/*,audio/*,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip';
 
@@ -25,6 +28,7 @@ type Props = Omit<Pick<ChatSectionProps, "activeConversation" | "activeConversat
 export default function MessageComposer({ activeConversation, activeConversationId, addChatFiles, apiFetch, canSchedule, canSend, canSendLike, chatFileInputRef, mediaUploading, messageAttachments, messageInputRef, messageSending, messageText, replyingTo, selectedChannelId, sendMessage, sendLike, session, setGroupActivityCreateKind, setMessageAttachments, setMessageText, setNotice, setReplyingTo, groupMembers }: Props) {
   const trUi = useUiTranslation()
 
+  const [contactPickerOpen, setContactPickerOpen] = useScopedState(`${session.sessionId}:${activeConversation.id}`, false);
   const quickReplies = useQuickReplyVisibility(`${session.sessionId}:${activeConversation.id}:${selectedChannelId}`, messageText);
   function openAttachmentPicker(mediaOnly: boolean) {
     const input = chatFileInputRef.current;
@@ -59,6 +63,7 @@ export default function MessageComposer({ activeConversation, activeConversation
       onSelectSticker={file => { void sendMessage(null, file) }}
       onSchedule={onSchedule}
       onQuickReplies={quickReplies.open}
+      onContactCard={() => setContactPickerOpen(true)}
       onGroupActivity={activeConversation.type === 'group' ? setGroupActivityCreateKind : undefined}
     />
   }
@@ -83,6 +88,9 @@ export default function MessageComposer({ activeConversation, activeConversation
                         void addChatFiles(files)
                       }}
                     />
+                    {contactPickerOpen && <ContactCardPicker request={apiFetch} scope={`${session.sessionId}:${activeConversation.id}`}
+                      onClose={() => setContactPickerOpen(false)}
+                      onSelect={username => { setContactPickerOpen(false); void sendMessage(null, contactCardUrl(window.location.origin, username)) }} />}
                     {replyingTo && (
                       <div className="composer-reply-preview">
                         {replySticker && <img src={replySticker} alt="" referrerPolicy="no-referrer" className="size-10 shrink-0 object-contain" />}
