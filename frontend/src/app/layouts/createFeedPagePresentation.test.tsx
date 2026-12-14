@@ -38,10 +38,10 @@ function fixture(): Options {
     presentation: { friendTaggedNames: {}, openPostDetailProfile: noop, renderPostDiscussion: vi.fn(() => <div />), refreshAfterRepost: noop, renderPosts: () => [] },
     inbox: { conversations: [conversation(1, "Bạn bè", "direct"), conversation(2, "Du lịch"), conversation(3, "Âm nhạc"), conversation(4, "Du lịch Việt"), conversation(5, "Khác")], conversationLoadingMore: false, hasMoreConversations: true, loadMoreConversations: noop },
     contacts: { friends: [], friendRequests: [] }, search: { friendBusyIds: new Set() },
-    profile: { isProfileDesktop: false, profileMedia: null }, story: { retryStory: noop, cancelStory: noop },
+    profile: { isProfileDesktop: false, profileMedia: null }, story: { retryStory: noop, cancelStory: noop, pendingStoryView: { status: "posting", percent: 99, kind: "Ảnh" } },
     tab: "feed", detailCommentId: null, feedQuery: "  HELLO ", phoneSearchLayout: true, mobileQuery: " DU LỊCH ",
     communityTitle: "Community", closeLabel: "Close",
-    view: { actOnFriend: noop, onScrollPosition: noop, mediaUploading: null, name: "me", onSearchSubmit: noop, openVisitor: noop, setActiveConversationId: vi.fn(), setChatListFilter: vi.fn(), setStoryDraft: noop, pendingStory: null, switchTab: vi.fn() },
+    view: { actOnFriend: noop, onScrollPosition: noop, mediaUploading: null, name: "me", onSearchSubmit: noop, openVisitor: noop, setActiveConversationId: vi.fn(), setChatListFilter: vi.fn(), setStoryDraft: noop, switchTab: vi.fn() },
     detail: { apiFetch: noop, friendTaggedNames: {}, onReactionUsers: noop, onShareToChat: noop, session: { token: "", sessionId: "s", user: { id: 1, username: "me", displayName: "Me", email: "" } }, setNotice: noop, targetLanguage: "en", translationPreferencesLoaded: true },
   };
 }
@@ -53,6 +53,7 @@ it("preserves source selection, optimistic previews and the unfiltered community
   const props = feedProps(createFeedPagePresentation(options));
   expect(props.conversations.map(item => item.id)).toEqual([2, 4]);
   expect(props.normalizedSearch).toBe("hello");
+  expect(props.pendingStory).toEqual(options.story.pendingStoryView);
   expect(props.searchedPosts[0]).toMatchObject({ id: 7, liked: true, likes: 3 });
   expect(post.liked).toBe(false);
   expect(feedProps(createFeedPagePresentation({ ...options, phoneSearchLayout: false })).conversations).toBe(options.inbox.conversations);

@@ -4,6 +4,7 @@ import { pickViewProps } from "../../../shared/utils/pickViewProps";
 import ChatSection from "./ChatSection";
 import ChatTranslationSection from "./ChatTranslationSection";
 import { createChatSectionBindings } from "./createChatSectionBindings";
+import { selectConversationRail } from "../lib/conversationRailSelectors";
 
 type View = ComponentProps<typeof ChatSection>;
 type Translation = ComponentProps<typeof ChatTranslationSection>;
@@ -25,12 +26,12 @@ const fields = {
   creation: ["createDirect"],
   invite: ["copyInviteLink", "openConnectSurface", "shareMyProfile"],
   profile: ["isProfileDesktop"],
-  rail: ["chatListConversations", "sortedChatListConversations", "visibleConversations"],
 } as const satisfies Record<string, readonly (keyof View)[]>;
 type Owners = { [Group in keyof typeof fields]: Pick<View, (typeof fields)[Group][number]> };
 
 type Options = Owners & {
   bindings: Parameters<typeof createChatSectionBindings>[0];
+  rail: Pick<Parameters<typeof selectConversationRail>[0], "category" | "revokedIds" | "membershipIds" | "search" | "contactMetadata">;
   tab: Tab;
   desktopSection: "groups" | "calls" | null;
   translationSettingsConversationId: number | null;
@@ -63,7 +64,7 @@ export function createChatSurfacePresentation(options: Options) {
         {...pickViewProps(options.creation, fields.creation)}
         {...pickViewProps(options.invite, fields.invite)}
         {...pickViewProps(options.profile, fields.profile)}
-        {...pickViewProps(options.rail, fields.rail)}
+        {...selectConversationRail({ ...options.rail, displayConversations: view.allChatConversations, query: options.mobileSearch.chatListQuery, filter: options.search.chatListFilter })}
         {...view}
       />
     ) : null,

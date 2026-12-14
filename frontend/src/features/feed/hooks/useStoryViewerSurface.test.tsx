@@ -16,10 +16,13 @@ it("never falls back to cached feed stories on reference denial and retries the 
   const retry = vi.fn();
   const refreshStories = vi.fn(async () => {});
   const request = vi.fn();
+  const setActiveStoryId = vi.fn();
+  const ownOlder: Story = { ...story, id: 8, author: "me", createdAt: "2026-12-07T00:00:00Z" };
+  const ownNewer: Story = { ...ownOlder, id: 9, createdAt: "2026-12-08T00:00:00Z" };
   const mocked = vi.mocked(useStoryReferenceViewer);
   let result!: ReturnType<typeof useStoryViewerSurface>;
   function Probe({ isStoryReply }: { isStoryReply: boolean }) {
-    result = useStoryViewerSurface({ sessionId: "s", isStoryReply, activeStoryId: 7, request, stories: [story], storyLoadState: "ready", refreshStories });
+    result = useStoryViewerSurface({ sessionId: "s", isStoryReply, activeStoryId: 7, request, stories: [story, ownNewer, ownOlder], storyLoadState: "ready", refreshStories, name: "me", setActiveStoryId });
     return null;
   }
   const render = (isStoryReply: boolean) => act(() => root.render(<Probe isStoryReply={isStoryReply} />));
@@ -28,7 +31,9 @@ it("never falls back to cached feed stories on reference denial and retries the 
     render(false);
     expect(mocked).toHaveBeenLastCalledWith("s", null, request);
     expect(result.activeStory).toBe(story);
-    expect(result.viewerStories).toEqual([story]);
+    expect(result.viewerStories).toEqual([story, ownNewer, ownOlder]);
+    result.openOwnStory?.();
+    expect(setActiveStoryId).toHaveBeenCalledWith(8);
     result.retryViewer();
     expect(refreshStories).toHaveBeenCalledOnce();
     render(true);
@@ -43,5 +48,7 @@ it("never falls back to cached feed stories on reference denial and retries the 
     render(true);
     expect(result.activeStory).toBe(verified);
     expect(result.viewerStories).toEqual([verified]);
+    result.openOwnStory?.();
+    expect(setActiveStoryId).toHaveBeenLastCalledWith(8);
   } finally { act(() => root.unmount()); vi.clearAllMocks(); vi.unstubAllGlobals(); }
 });

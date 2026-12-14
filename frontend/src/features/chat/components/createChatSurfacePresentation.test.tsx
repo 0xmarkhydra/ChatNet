@@ -44,7 +44,7 @@ function fixture(): Options {
     creation: { createDirect: noop },
     invite: { copyInviteLink: noop, openConnectSurface: noop, shareMyProfile: noop },
     profile: { isProfileDesktop: false },
-    rail: { chatListConversations: [conversation], sortedChatListConversations: [conversation], visibleConversations: [conversation] },
+    rail: { category: { selected: null, items: [] }, revokedIds: new Set(), membershipIds: new Set([7]), search: { active: false, items: [] }, contactMetadata: {} },
     translationPage: { autoTranslate: false, targetLanguage: "en", saveConversationTranslationSettings: noop, session: { token: "", sessionId: "s", user: { id: 1, username: "me", email: "", displayName: "Me" } }, setNotice: noop },
     view: {
       activeConversation: conversation, chatFriendRelationship: "none", allChatConversations: [conversation], friendRelationship: () => "none",
@@ -65,10 +65,19 @@ it("keeps chat bindings and callback identity intact on the conversation surface
     messageText: "saved draft", activeConversation: conversation,
     onOpenStoryReply: options.view.onOpenStoryReply, onContactSaved: options.view.onContactSaved,
     uploadMediaFiles: options.media.uploadMediaFiles, translations: options.translation.translations,
-    chatScrollRefs: options.view.chatScrollRefs, visibleConversations: options.rail.visibleConversations,
+    chatScrollRefs: options.view.chatScrollRefs, visibleConversations: [conversation],
   });
   expect(result.translation).toBeNull();
   expect(createChatSectionBindings).toHaveBeenCalledWith(options.bindings);
+});
+
+it("filters revoked membership and unread state in the Chat surface", () => {
+  const options = fixture();
+  const revoked = createChatSurfacePresentation({ ...options, rail: { ...options.rail, revokedIds: new Set([7]) } });
+  expect(revoked.chat?.props.visibleConversations).toEqual([]);
+  expect(revoked.chat?.props.sortedChatListConversations).toEqual([]);
+  const unread = createChatSurfacePresentation({ ...options, search: { ...options.search, chatListFilter: "unread" } });
+  expect(unread.chat?.props.sortedChatListConversations).toEqual([]);
 });
 
 it("only mounts chat on its normal route and translation for the matching conversation", () => {

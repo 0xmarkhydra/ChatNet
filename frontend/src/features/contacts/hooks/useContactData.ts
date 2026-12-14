@@ -19,6 +19,9 @@ export function useContactData({
   const [friends, setFriends] = useScopedState<FriendConnection[]>(scope, [])
   const [friendRequests, setFriendRequests] = useScopedState<FriendConnection[]>(scope, [])
   const [contactMetadata, setContactMetadata] = useScopedState<Record<number, { nickname: string; note: string; favorite: boolean }>>(scope, {})
+  const applySavedContactMetadata = useCallback((id: number, metadata: { nickname: string; note: string; favorite: boolean }) => {
+    setContactMetadata(current => ({ ...current, [id]: metadata }))
+  }, [setContactMetadata])
   const friendSyncRequest = useRef(0)
   const [friendSyncSessionId, setFriendSyncSessionId] = useScopedState(scope, '')
   const [friendSyncError, setFriendSyncError] = useScopedState(scope, '')
@@ -108,6 +111,7 @@ export function useContactData({
     setFriendRequests,
     contactMetadata,
     setContactMetadata,
+    applySavedContactMetadata,
     friendSyncRequest,
     friendSyncSessionId,
     friendSyncError,

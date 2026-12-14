@@ -19,7 +19,7 @@ it("preserves card and discussion keys, detail navigation and source-specific re
     },
     session: { sessionId: "A", token: "token", user: { id: 1, username: "me", displayName: "Me", email: "" } },
     name: "me", profileTimelineVisible: true, api: "", apiFetch: vi.fn(), setNotice: vi.fn(),
-    targetLanguage: "", translationPreferencesLoaded: false, uploadCommentMedia: vi.fn(),
+    targetLanguage: "", translationPreferencesLoaded: false, uploadMediaFiles: vi.fn(),
     friends: [], openVisitor: vi.fn(), onShareToChat: vi.fn(), onReactionUsers: vi.fn(),
   };
   const presentation = createFeedSurfacePresentation(options);
@@ -28,6 +28,9 @@ it("preserves card and discussion keys, detail navigation and source-specific re
   const discussion = rendered[0].props.discussion as ReactElement<ComponentProps<typeof FeedDiscussionPresenter>>;
   expect(discussion.type).toBe(FeedDiscussionPresenter);
   expect(discussion.key).toBe("7");
+  const file = { name: "comment.png" } as File;
+  void discussion.props.options.uploadCommentMedia?.(file);
+  expect(options.uploadMediaFiles).toHaveBeenCalledWith([file], "feed");
   expect(rendered[1].props.discussion).toBeUndefined();
   presentation.openPostDetailProfile("peer");
   expect(options.openVisitor).toHaveBeenCalledWith("peer", "/feed");

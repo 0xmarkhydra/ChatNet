@@ -6,6 +6,7 @@ import { useChatRouteConversation } from "./useChatRouteConversation";
 import { useGroupChannelLiveSync } from "./useGroupChannelLiveSync";
 import { useGroupActivities } from "./useGroupActivities";
 import { useActiveChatPresentation } from "./useActiveChatPresentation";
+import { useConversationViewReset } from "./useConversationViewReset";
 import type { useChatInboxRuntime } from "./useChatInboxRuntime";
 import type { useChatRoomRuntime } from "./useChatRoomRuntime";
 import type { useChatPanelState } from "./useChatPanelState";
@@ -17,9 +18,9 @@ type Options = Pick<Route, "sessionRef" | "request" | "onUnavailable" | "onError
   session: Session;
   routeConversationId: number | null;
   inbox: Pick<ReturnType<typeof useChatInboxRuntime>, "conversations" | "setConversations" | "revokedConversationIds" | "membershipSnapshot">;
-  room: Pick<ReturnType<typeof useChatRoomRuntime>, "messages" | "pinnedMessages">;
-  panel: Pick<ReturnType<typeof useChatPanelState>, "activeConversationId" | "selectedChannelId" | "groupActivityViewedId" | "setGroupChannelState" | "setChannelSelection">;
-  runtime: Pick<ReturnType<typeof useChatMessageRuntime>, "reactionPreviews">;
+  room: Pick<ReturnType<typeof useChatRoomRuntime>, "messages" | "pinnedMessages" | "messagesPagingBusy" | "setHasMoreMessages" | "setMessagesLoadingMore" | "setGroupMembers">;
+  panel: Pick<ReturnType<typeof useChatPanelState>, "activeConversationId" | "activeConversationIdRef" | "selectedChannelId" | "groupActivityViewedId" | "setGroupChannelState" | "setChannelSelection">;
+  runtime: Pick<ReturnType<typeof useChatMessageRuntime>, "reactionPreviews" | "messageScrollAtBottom">;
   contactMetadata: Parameters<typeof withContactNicknames>[1];
 };
 
@@ -48,6 +49,14 @@ export function useActiveChatRuntime({ session, sessionRef, request, setNotice, 
     activeConversation, activeConversationId, selectedChannelId, userId: session.user.id,
     pinnedMessages: room.pinnedMessages, activities: groupActivities.activities, events: groupActivities.events,
     groupActivityViewedId, messages: room.messages, reactionPreviews: runtime.reactionPreviews,
+  });
+  useConversationViewReset(activeConversationId, {
+    activeConversationIdRef: panel.activeConversationIdRef,
+    messageScrollAtBottom: runtime.messageScrollAtBottom,
+    messagesPagingBusy: room.messagesPagingBusy,
+    setHasMoreMessages: room.setHasMoreMessages,
+    setMessagesLoadingMore: room.setMessagesLoadingMore,
+    setGroupMembers: room.setGroupMembers,
   });
   return { displayConversations, activeConversation, activeConversationTypeRef, groupChannelUnreadAvailable, groupActivities, chatPresentation };
 }
