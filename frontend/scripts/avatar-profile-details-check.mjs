@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { chromium } from 'playwright'
+import { checkSidebarLayout } from './sidebar-layout-check.mjs'
 
 const cssFiles = [
   '../src/styles/styles.css',
@@ -14,6 +15,7 @@ const cssFiles = [
 ]
 const css = cssFiles.map(path => readFileSync(new URL(path, import.meta.url), 'utf8')).join('\n')
 
+await checkSidebarLayout()
 const browser = await chromium.launch({ headless: true })
 try {
   for (const width of [320, 390, 768, 1440, 1680]) {
@@ -22,17 +24,6 @@ try {
 <html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body>
   <div class="modern-shell app-layout">
-    <aside class="app-sidebar">
-      <nav class="app-sidebar-nav"></nav>
-      <button class="app-sidebar-account">
-        <div class="app-sidebar-avatar smart-avatar">
-          <span class="avatar-initials">TH</span>
-          <span class="avatar-shine"></span>
-          <span class="presence-dot"></span>
-        </div>
-        <span class="app-sidebar-account-copy"><strong>thaqPWA</strong><small>Đang hoạt động</small></span>
-      </button>
-    </aside>
     <aside class="conversation-info-panel social-chat-details" style="display:flex">
       <div class="conversation-info-panel-identity social-chat-details-identity">
         <div class="conversation-info-panel-avatar social-chat-details-avatar smart-avatar">
@@ -95,7 +86,6 @@ try {
             '.profile-page .profile-page-avatar',
             '.profile-page-friend-avatar',
             '.profile-page-header-avatar',
-            '.app-sidebar-avatar',
           ] : []),
         ].map(selector => {
           const avatar = document.querySelector(selector)
@@ -106,7 +96,6 @@ try {
         edit: rect(document.querySelector('.profile-avatar-edit')),
         pageAvatarWrap: rect(document.querySelector('.profile-page-avatar-wrap')),
         pageAvatarAction: rect(document.querySelector('.profile-page-avatar-action')),
-        sidebarDot: rect(document.querySelector('.app-sidebar-avatar .presence-dot')),
         statusFontSize: parseFloat(getComputedStyle(document.querySelector('.conversation-info-panel-identity > span')).fontSize),
       }
     })
@@ -131,14 +120,9 @@ try {
       assert.ok(actual.pageAvatarAction.centerX > pageAvatar.centerX &&
         actual.pageAvatarAction.centerY > pageAvatar.centerY,
         `main ProfilePage camera action misplaced at ${width}px`)
-      const sidebarAvatar = actual.avatars[5].avatar
-      assert.ok(actual.sidebarDot.centerX > sidebarAvatar.centerX &&
-        actual.sidebarDot.centerY > sidebarAvatar.centerY,
-        `sidebar presence indicator misplaced at ${width}px`)
-      assert.equal(sidebarAvatar.width, 43, `sidebar avatar width changed at ${width}px`)
     }
     await page.close()
-    console.log(`PASS avatar geometry at ${width}px: conversation details, personal profile, ProfilePage, sidebar`)
+    console.log(`PASS avatar geometry at ${width}px: conversation details, personal profile, ProfilePage`)
   }
 } finally {
   await browser.close()

@@ -3,23 +3,6 @@
   /* Keep the account settings navigation outside the hover-expanding app rail.
      Without this, the rail covers the settings controls on narrower desktops. */
   .modern-shell.app-layout:has(.settings-workspace-open) { padding-left: 250px; }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar,
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar::before {
-    width: 250px;
-  }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar::before {
-    box-shadow: none;
-  }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-brand-copy,
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-account-copy,
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-link > span {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-    transition-delay: 0s;
-  }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-nav { pointer-events: auto; }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-link { width: 100%; }
   .modern-shell .profile-view.settings-workspace-open {
     box-sizing: border-box;
     display: block;
