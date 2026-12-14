@@ -1,4 +1,6 @@
 import type { ComponentProps } from "react";
+import { useMatch } from "react-router-dom";
+import TravelPageSlot from "./TravelPageSlot";
 import ProfileOverviewSection from "./ProfileOverviewSection";
 import ProfileSection from "./ProfileSection";
 import VisitorProfile from "./VisitorProfile";
@@ -101,5 +103,17 @@ export function createProfilePagePresentation(o: Options) {
 
 /** Render through a component boundary so view refs are passed as props, not read during shell render. */
 export function ProfilePageSurface(options: Options) {
+  const travel = useMatch("/travel");
+  if (travel) {
+    const { common, owners } = options;
+    const { session, name, apiFetch, loadProfilePosts, setActivePostId } = common;
+    const { profilePosts, profilePostsBusy, profilePostsError, profileHasMore } = owners.state;
+    return <TravelPageSlot key={session.sessionId} request={apiFetch} username={name}
+      sessionKey={session.sessionId} posts={profilePosts} busy={profilePostsBusy}
+      error={profilePostsError} more={profileHasMore}
+      onRetry={() => void loadProfilePosts(false, true)}
+      onMore={() => void loadProfilePosts(true)}
+      onOpen={post => setActivePostId(post.id)} />;
+  }
   return createProfilePagePresentation(options);
 }
