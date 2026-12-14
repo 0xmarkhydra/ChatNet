@@ -1,18 +1,21 @@
 import { useEffect } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { useLatest } from '../../shared/hooks/useLatest'
+import type { useAppChatSearchState } from '../hooks/useAppChatSearchState'
 import { inviteRouteTarget } from './inviteDeepLink'
 import { notificationRouteTarget } from './notificationDeepLink'
 
-export function useAuthedDeepLinks({ token, ownUsername, openVisitor, openMessage }: {
+export function useAuthedDeepLinks({ token, ownUsername, openVisitor, chat, setDesktopSection, setActiveConversationId }: {
   token: string
   ownUsername: string
   openVisitor: (username: string, returnTo: string) => void
-  openMessage: (conversationId: number, messageId: number | null) => void
+  chat: Pick<ReturnType<typeof useAppChatSearchState>, 'setChatSearchJump' | 'nextChatSearchJumpRevision'>
+  setDesktopSection: (section: null) => void
+  setActiveConversationId: (id: number) => void
 }) {
   const location = useLocation()
   const navigate = useNavigate()
-  const handlers = useLatest({ openVisitor, openMessage })
+  const handlers = useLatest({ openVisitor, chat, setDesktopSection, setActiveConversationId })
 
   useEffect(() => {
     if (!token) return
@@ -30,7 +33,12 @@ export function useAuthedDeepLinks({ token, ownUsername, openVisitor, openMessag
     const target = notificationRouteTarget(location)
     if (!target) return
     if (target.conversationId !== null) {
-      handlers.current.openMessage(target.conversationId, target.messageId)
+      const { chat, setDesktopSection, setActiveConversationId } = handlers.current
+      setDesktopSection(null)
+      chat.setChatSearchJump(target.messageId === null ? null : {
+        conversationId: target.conversationId, messageId: target.messageId, revision: chat.nextChatSearchJumpRevision(),
+      })
+      setActiveConversationId(target.conversationId)
     }
     navigate(target.to, { replace: true, state: location.state })
   }, [token, location, navigate, handlers])

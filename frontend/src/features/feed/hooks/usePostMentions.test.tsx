@@ -17,7 +17,7 @@ function deferred() {
 }
 
 const mention = (id: number) => ({
-  id, postId: id, author: 'Friend', createdAt: '2026-11-14T00:00:00Z', readAt: null,
+  id, postId: id, author: 'Friend', authorDisplayName: 'Friend', createdAt: '2026-11-14T00:00:00Z', readAt: null,
 })
 
 function setup() {
@@ -31,15 +31,16 @@ function setup() {
     return job.promise
   }) as ApiRequest
   const error = vi.fn()
+  const openPost = { setPosts: vi.fn(), setFeedCommunitiesOpen: vi.fn(), setTab: vi.fn(), navigate: vi.fn(), feedPostPath: (id: number) => '/feed/post/' + id, setNotice: vi.fn() }
   let current!: ReturnType<typeof usePostMentions>
   function Probe({ sessionId, notificationsTab = false }: {
     sessionId: string; notificationsTab?: boolean
   }) {
-    current = usePostMentions({ sessionId, notificationsTab, apiFetch: request, onReadError: error })
+    current = usePostMentions({ sessionId, notificationsTab, apiFetch: request, onReadError: error, openPost })
     return <span>{current.mentions.map(x => `${x.id}:${Boolean(x.readAt)}`).join(',')}</span>
   }
   return {
-    host, pending, error, request,
+    host, pending, error, request, openPost,
     get current() { return current },
     async render(sessionId: string, notificationsTab = false) {
       await act(async () => root.render(<Probe sessionId={sessionId} notificationsTab={notificationsTab} />))
@@ -116,6 +117,25 @@ describe('post mentions session and polling lifecycle', () => {
       await action
       await act(async () => probe.pending[1].resolve(Response.json([mention(7)])))
       expect(probe.host.textContent).toBe('7:true')
+    } finally { await probe.close() }
+  })
+  it('loads a mention target before routing and never opens a stale visit', async () => {
+    const probe = setup()
+    try {
+      await probe.render('A')
+      await act(async () => probe.pending[0].resolve(Response.json([mention(8)])))
+      let action!: Promise<void>
+      await act(async () => { action = probe.current.openMentionPost(mention(8)) })
+      await act(async () => probe.pending[1].resolve(Response.json({ id: 8, author: 'Friend' })))
+      await action
+      expect(probe.openPost.setPosts).toHaveBeenCalledOnce()
+      expect(probe.openPost.navigate).toHaveBeenCalledWith('/feed/post/8', { state: { postId: 8 } })
+      expect(probe.request).toHaveBeenCalledWith('/api/feed/mentions/8/read', { method: 'POST' })
+      const stale = probe.current.openMentionPost
+      await probe.render('B')
+      await probe.render('A')
+      await act(async () => stale(mention(8)))
+      expect(probe.openPost.navigate).toHaveBeenCalledOnce()
     } finally { await probe.close() }
   })
   it('does not report a pending read error after the owner unmounts', async () => {

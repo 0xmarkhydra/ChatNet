@@ -42,7 +42,8 @@ function fixture(): Options {
     onViewStory: undefined, onProfileQr: noop,
     mobile: {} as Options["mobile"], translationActions: {} as Options["translationActions"], language: {} as Options["language"],
     visitorUsername: undefined, translationPreferencesLoaded: true,
-    visitor: { relationship: () => "accepted", friendBusy: null, onFriend: noop, onRemoveFriend: noop, onMessage: noop, onReactionUsers: noop, onOpenOriginal: noop, onRepostChanged: noop, onShareToChat: noop, onUpdated: noop, onEditPost: noop, taggedNames: {}, updates: [post], onDeleted: noop, feedback: noop },
+    visitorActions: { removeAcceptedFriend: vi.fn(async () => {}), openDirectByUsername: vi.fn() },
+    visitor: { relationship: () => "accepted", friendBusy: null, onFriend: noop, onReactionUsers: noop, onOpenOriginal: noop, onRepostChanged: noop, onShareToChat: noop, onUpdated: noop, onEditPost: noop, taggedNames: {}, updates: [post], onDeleted: noop, feedback: noop },
   };
 }
 function ownPage(o: Options) {
@@ -72,12 +73,17 @@ it("shares composer actions and the same draft across desktop and mobile profile
   expect(o.editor.switchTab).toHaveBeenCalledWith("feed");
   expect(o.feed.setFeedFilter).toHaveBeenCalledWith("saved");
 });
-it("isolates visitor identity and synchronizes the opened post immutably with the feed", () => {
+it("isolates visitor identity and synchronizes the opened post immutably with the feed", async () => {
   const o = fixture();
   const view = createProfilePagePresentation({ ...o, visitorUsername: "Alice" }) as ReactElement<ComponentProps<typeof VisitorProfile>>;
   expect(view.key).toBe("A:Alice");
   expect(view.props.friendOnline).toBe(true);
   expect(view.props.targetLanguage).toBe("en");
+  const friend = { id: 2, username: "alice", displayName: "Alice" } as Parameters<typeof view.props.onRemoveFriend>[0];
+  await view.props.onRemoveFriend(friend);
+  await view.props.onMessage("alice");
+  expect(o.visitorActions.removeAcceptedFriend).toHaveBeenCalledWith(friend, { keepProfileOpen: true });
+  expect(o.visitorActions.openDirectByUsername).toHaveBeenCalledWith("alice");
   view.props.onPostOpen(post);
   const update = vi.mocked(o.feed.setPosts).mock.calls[0][0];
   if (typeof update !== "function") throw new Error("expected functional cache update");

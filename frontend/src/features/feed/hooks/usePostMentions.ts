@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { createOpenMentionPost } from '../utils/createOpenMentionPost'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import type { ApiRequest } from '../../../shared/types/api'
@@ -9,10 +10,11 @@ type Options = {
   notificationsTab: boolean
   apiFetch: ApiRequest
   onReadError: (message: string) => void
+  openPost: Omit<Parameters<typeof createOpenMentionPost>[0], 'isCurrentMentionVisit' | 'apiFetch' | 'readPostMention'>
 }
 
 /** Owns account-scoped mention polling and read acknowledgement. */
-export function usePostMentions({ sessionId, notificationsTab, apiFetch, onReadError }: Options) {
+export function usePostMentions({ sessionId, notificationsTab, apiFetch, onReadError, openPost }: Options) {
   const [mentions, setMentions] = useScopedState<PostMentionNotification[]>(sessionId, [])
   const requestRef = useLatest(apiFetch)
   const errorRef = useLatest(onReadError)
@@ -97,5 +99,7 @@ export function usePostMentions({ sessionId, notificationsTab, apiFetch, onReadE
     if (mention && !mention.readAt) await manageNotification(id, 'read')
   }
 
-  return { mentions, readPostMention, manageNotification, isCurrentVisit }
+  const openMentionPost = (mention: PostMentionNotification) =>
+    createOpenMentionPost({ ...openPost, apiFetch, isCurrentMentionVisit: isCurrentVisit, readPostMention })(mention)
+  return { mentions, readPostMention, manageNotification, openMentionPost }
 }

@@ -102,7 +102,6 @@ import { useChatMutationRuntime } from "../features/chat/hooks/useChatMutationRu
 import { useConversationCommandRuntime } from "../features/chat/hooks/useConversationCommandRuntime";
 import { useChatCreation } from "../features/chat/hooks/useChatCreation";
 import { usePostMentions } from "../features/feed/hooks/usePostMentions";
-import { createOpenMentionPost } from "../features/feed/utils/createOpenMentionPost";
 import { useFeedMutationRuntime } from "../features/feed/hooks/useFeedMutationRuntime";
 import PostMediaViewer from "../features/feed/components/PostMediaViewer";
 import { useInviteSharing } from "../features/profile/hooks/useInviteSharing";
@@ -259,12 +258,6 @@ export default function AuthedApp({
     mobileSettingsView, translationSettingsConversationId, desktopChatListQuery, setDesktopChatListQuery, activePostId, globalSearch,
   });
   const { mobileQuery, setMobileQuery, mobileChannelQuery, registerMobileChatHeaderActions, chatListQuery, setChatListQuery, feedQuery, setMobileChatSurface } = mobileSearch;
-  const { mentions: postMentions, readPostMention, manageNotification, isCurrentVisit: isCurrentMentionVisit } = usePostMentions({
-    sessionId: session.sessionId,
-    notificationsTab: tab === "notifications",
-    apiFetch,
-    onReadError: message => setNotice(message, "error"),
-  });
   const rememberFeedScroll = useFeedRouteLifecycle({
     tab,
     sessionId: session.sessionId,
@@ -336,6 +329,12 @@ export default function AuthedApp({
     posts, setPosts, savedPosts, stories, storyLoadState, setStories, refreshPosts, refreshStories, detailCommentId,
     routedPost, followingFeed, postSearch,
   } = feedData;
+
+  const { mentions: postMentions, readPostMention, manageNotification, openMentionPost } = usePostMentions({
+    sessionId: session.sessionId, notificationsTab: tab === "notifications", apiFetch,
+    onReadError: message => setNotice(message, "error"),
+    openPost: { setPosts, setFeedCommunitiesOpen, setTab, navigate, setNotice, feedPostPath },
+  });
 
   const chatRoom = useChatRoomRuntime({
     session, sessionRef, apiFetch, setNotice, activeConversationId, activeChannelId: selectedChannelId,
@@ -442,13 +441,7 @@ export default function AuthedApp({
     token: session.token,
     ownUsername: session.user.username,
     openVisitor,
-    openMessage: (conversationId, messageId) => {
-      setDesktopSection(null);
-      setChatSearchJump(messageId === null ? null : {
-        conversationId, messageId, revision: nextChatSearchJumpRevision(),
-      });
-      setActiveConversationId(conversationId);
-    },
+    chat: chatSearch, setDesktopSection, setActiveConversationId,
   });
 
   useContactSurfaceLifecycle({
@@ -522,17 +515,6 @@ export default function AuthedApp({
     setTranslations,
     setTranslationOriginals,
   });
-  const openMentionPost = createOpenMentionPost({
-    isCurrentMentionVisit,
-    apiFetch,
-    setPosts,
-    setFeedCommunitiesOpen,
-    setTab,
-    navigate,
-    readPostMention,
-    setNotice,
-    feedPostPath,
-  });
 
   const navigateTab = createAppTabSwitch({
     setDesktopSection,
@@ -594,10 +576,9 @@ export default function AuthedApp({
     mobile: { desktopProfileSettings, fetchAccountSessions, isStandalone, loadBlockedUsers, logout, messageSoundEnabled, nativeNotifications, revokeAccountSessions, setDesktopProfileSettings, setGlobalSearch, setTranslationSettingsSearch, translationSettingsSearch, unblockContact },
     translationActions, language: languagePresentation,
     visitorUsername, translationPreferencesLoaded,
+    visitorActions: { removeAcceptedFriend, openDirectByUsername },
     visitor: {
       relationship: friendRelationship, friendBusy: friendActionBusy, onFriend: actOnFriend,
-      onRemoveFriend: friend => removeAcceptedFriend(friend, { keepProfileOpen: true }),
-      onMessage: async username => { await openDirectByUsername(username); },
       onReactionUsers: reactionParticipants.openPost, onOpenOriginal: openFeedPostDetails, onRepostChanged: refreshAfterRepost,
       onShareToChat: openPostShare, onUpdated: syncFeedPost, onEditPost: openEditPost, taggedNames: friendTaggedNames, updates: posts, onDeleted: removeFeedPost, feedback: setNotice,
     },
