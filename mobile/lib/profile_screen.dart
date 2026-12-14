@@ -1625,23 +1625,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               children: [
                 Positioned.fill(
                   bottom: 38,
-                  child: Container(
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(20),
-                      gradient: const LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [Color(0xFF2563EB), Color(0xFF7C4DEB)],
+                  child: GestureDetector(
+                    key: const ValueKey('profile-cover-long-press'),
+                    behavior: HitTestBehavior.opaque,
+                    onLongPress: saving ? null : () => _updateImage('cover'),
+                    child: Container(
+                      clipBehavior: Clip.antiAlias,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        gradient: const LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF2563EB), Color(0xFF7C4DEB)],
+                        ),
                       ),
+                      child: coverUrl == null
+                          ? null
+                          : FeedAttachmentImage(
+                              attachment: {'url': coverUrl},
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) =>
+                                  const SizedBox.shrink(),
+                            ),
                     ),
-                    child: coverUrl == null
-                        ? null
-                        : FeedAttachmentImage(
-                            attachment: {'url': coverUrl},
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => const SizedBox.shrink(),
-                          ),
                   ),
                 ),
                 Positioned(
@@ -1665,6 +1671,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   child: GestureDetector(
                     key: const ValueKey('profile-avatar-edit'),
                     onTap: saving ? null : () => _updateImage('avatar'),
+                    onLongPress: saving ? null : () => _updateImage('avatar'),
                     child: Stack(
                       clipBehavior: Clip.none,
                       children: [
