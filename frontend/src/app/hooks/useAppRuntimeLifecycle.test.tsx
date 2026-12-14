@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { sourceCopyBundle } from "../../shared/i18n/locale";
 import { useAppRuntimeLifecycle } from "./useAppRuntimeLifecycle";
 import { useSessionKeepalive } from "./useSessionKeepalive";
 import { useAppRealtime } from "./useAppRealtime";
@@ -26,7 +27,7 @@ function fixture(): Options {
   // Lower-level hooks have independent tests. Mock their implementations and verify the lifecycle wiring.
   return {
     session, sessionRef: { current: session }, sessionClient: { check: noop, refresh: noop }, apiFetch: noop,
-    setStatus: noop, responseCache: { current: {} }, purgeConversation: noop, expireSession: noop, tabRef: { current: "feed" },
+    setStatus: noop, responseCache: { current: {} }, purgeConversation: noop, logout: vi.fn(), setNotice: vi.fn(), tabRef: { current: "feed" },
     inbox: { conversationCategories: { applyAssignment: noop, refreshCategories: vi.fn(), refreshFiltered: vi.fn() },
       refreshConversations: noop, reconcileConversationMemberships: noop, revokedConversationIds: { current: new Set() },
       membershipSnapshot: { current: new Set() }, membershipEventSequence: { current: 0 }, membershipSyncSequence: { current: 0 }, setConversations: noop },
@@ -41,7 +42,7 @@ function fixture(): Options {
     translationPreferencesLoaded: true, translateMessage: noop,
     sound: { messageSound: { current: null }, messageSoundEnabledRef: { current: true }, messageSoundEnabled: true },
     tab: "feed", pathname: "/feed", feedViewRef: { current: document.createElement("div") },
-    switchTab: noop, selectConversation: noop, onNotificationError: noop,
+    switchTab: noop, selectConversation: noop,
   } as unknown as Options;
 }
 
@@ -61,7 +62,13 @@ it("preserves lifecycle order, membership validation and feed refresh policy acr
     const order = [useSessionKeepalive, useDesktopNotifications, useUnreadDocumentTitle, useAppRealtime, useFeedRefreshInterval, useIncomingMessageAutoTranslation].map(mock => vi.mocked(mock).mock.invocationCallOrder[0]);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     const realtime = vi.mocked(useAppRealtime).mock.lastCall![0];
-    expect(realtime).toMatchObject({ session: o.session, revokedConversationIds: o.inbox.revokedConversationIds, onMessageConfirmed: o.outbox.confirmOutgoingMessage, expireSession: o.expireSession });
+    expect(realtime).toMatchObject({ session: o.session, revokedConversationIds: o.inbox.revokedConversationIds, onMessageConfirmed: o.outbox.confirmOutgoingMessage });
+    realtime.expireSession();
+    expect(o.logout).toHaveBeenCalledExactlyOnceWith(false);
+    expect(o.setNotice).toHaveBeenCalledWith(sourceCopyBundle["copy.notifications.system.sessionRevoked"], "warning");
+    expect(vi.mocked(o.logout).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(o.setNotice).mock.invocationCallOrder[0]);
+    vi.mocked(useDesktopNotifications).mock.lastCall![0].onError("offline");
+    expect(o.setNotice).toHaveBeenLastCalledWith("offline", "warning");
     realtime.onCategoriesChanged();
     expect(o.inbox.conversationCategories.refreshCategories).toHaveBeenCalledOnce();
     expect(o.inbox.conversationCategories.refreshFiltered).toHaveBeenCalledOnce();

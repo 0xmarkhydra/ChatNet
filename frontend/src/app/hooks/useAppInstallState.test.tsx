@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { useAppInstallState } from "./useAppInstallState";
+import { sourceCopyBundle } from "../../shared/i18n/locale";
 
 const originalMatchMedia = window.matchMedia;
 const previousAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
@@ -30,7 +31,7 @@ describe("useAppInstallState", () => {
     document.body.append(host);
     const root = createRoot(host);
     function Probe() {
-      const installed = useAppInstallState(() => undefined);
+      const installed = useAppInstallState({ clearInstallPrompt: vi.fn(), setNotice: vi.fn() });
       return <output>{installed ? "standalone" : "browser"}</output>;
     }
 
@@ -69,11 +70,12 @@ describe("useAppInstallState", () => {
     });
     const oldHandler = vi.fn();
     const newHandler = vi.fn();
+    const clearPrompt = vi.fn();
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
     function Probe({ handler }: { handler: () => void }) {
-      const installed = useAppInstallState(handler);
+      const installed = useAppInstallState({ clearInstallPrompt: clearPrompt, setNotice: handler });
       return <output>{installed ? "standalone" : "browser"}</output>;
     }
     try {
@@ -82,7 +84,8 @@ describe("useAppInstallState", () => {
       act(() => window.dispatchEvent(new Event("appinstalled")));
       expect(host.textContent).toBe("standalone");
       expect(oldHandler).not.toHaveBeenCalled();
-      expect(newHandler).toHaveBeenCalledTimes(1);
+      expect(newHandler).toHaveBeenCalledExactlyOnceWith(sourceCopyBundle["copy.notifications.system.appInstalled"]);
+      expect(clearPrompt).toHaveBeenCalledExactlyOnceWith(null);
     } finally {
       act(() => root.unmount());
       host.remove();

@@ -36,7 +36,7 @@ type Options = Owners & {
   desktopSection: "groups" | "calls" | null;
   translationSettingsConversationId: number | null;
   translationPage: Pick<Translation, "autoTranslate" | "targetLanguage" | "saveConversationTranslationSettings" | "session" | "setNotice">;
-  view: Pick<View, "onOpenStoryReply" | "onContactSaved" | "activeConversation" | "chatFriendRelationship" | "allChatConversations" | "friendRelationship" | "groupActivities" | "groupChannelUnreadAvailable" | "messageInputRef" | "chatScrollRefs" | "onReactionUsers" | "onForwardMessage" | "openVisitor" | "quickSearchControl" | "searchInConversationList" | "mobileHeaderSearch" | "setActiveConversationId" | "setQrOpen" | "switchTab" | "setTranslationSettingsConversationId">;
+  view: Pick<View, "onOpenStoryReply" | "onContactSaved" | "activeConversation" | "allChatConversations" | "friendRelationship" | "groupActivities" | "groupChannelUnreadAvailable" | "messageInputRef" | "chatScrollRefs" | "onReactionUsers" | "onForwardMessage" | "openVisitor" | "quickSearchControl" | "searchInConversationList" | "mobileHeaderSearch" | "setActiveConversationId" | "setQrOpen" | "switchTab" | "setTranslationSettingsConversationId">;
 };
 
 /** Route-owned Chat surfaces; keep view-only contracts explicit and runtime owners mounted. */
@@ -66,6 +66,7 @@ export function createChatSurfacePresentation(options: Options) {
         {...pickViewProps(options.profile, fields.profile)}
         {...selectConversationRail({ ...options.rail, displayConversations: view.allChatConversations, query: options.mobileSearch.chatListQuery, filter: options.search.chatListFilter })}
         {...view}
+        chatFriendRelationship={options.bindings.presentation.chatFriend ? view.friendRelationship(options.bindings.presentation.chatFriend.id) : "none"}
       />
     ) : null,
     translation: tab === "chat" && translationSettingsConversationId !== null && conversation?.id === translationSettingsConversationId ? (

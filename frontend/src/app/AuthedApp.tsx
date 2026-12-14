@@ -72,7 +72,6 @@ type Session,
 import { resolveEffectiveLocale } from "../features/i18n/lib/i18n";
 import { useLanguagePresentation } from "../features/i18n/hooks/useLanguagePresentation";
 import { isAppLocale } from "../shared/i18n/supportedLocales";
-import { useDocumentLocale } from "../features/i18n/hooks/useDocumentLocale";
 
 import { createShellHeaderPresentation } from "./header/createShellHeaderPresentation";
 import AppLayout from "./layouts/AppLayout";
@@ -282,10 +281,7 @@ export default function AuthedApp({
     translations,
   } = translationState;
   const { setStatus } = useAppConnectionStatus();
-  const isStandalone = useAppInstallState(() => {
-    setInstallPrompt(null);
-    setNotice("Sovo đã được cài vào thiết bị");
-  });
+  const isStandalone = useAppInstallState({ clearInstallPrompt: setInstallPrompt, setNotice });
   const sound = useMessageSoundPreference();
   const { messageSoundEnabled, setMessageSoundEnabled, messageSoundEnabledRef, messageSound } = sound;
   const { messageInputRef } = useChatComposerSurface({ tab, activeConversationId, desktopSection, messageText });
@@ -358,9 +354,6 @@ export default function AuthedApp({
   const {
     conversationBlocked, chatFriend,
   } = chatPresentation;
-  const chatFriendRelationship = chatFriend
-    ? friendRelationship(chatFriend.id)
-    : "none";
 
   const feedPostSurface = useFeedPostSurface({
     posts, profilePosts, likePreviews, tab, pathname: routeLocation.pathname, search: routeLocation.search,
@@ -428,14 +421,12 @@ export default function AuthedApp({
   useLanguagePreferencesLifecycle({
     session,
     apiFetch,
-    preferenceRevision,
+    preferenceRevision, effectiveAppLocale,
     setTranslationPreferencesLoaded,
     setAutoTranslate,
     setTargetLanguage,
     setAppLocale,
   });
-
-  useDocumentLocale(effectiveAppLocale);
 
   useAuthedDeepLinks({
     token: session.token,
@@ -475,11 +466,7 @@ export default function AuthedApp({
     activeConversationTypeRef, translationPreferencesLoaded, translateMessage, sound,
     tab, pathname: routeLocation.pathname, feedViewRef,
     switchTab: next => switchTab(next), selectConversation: selectRoutedConversation,
-    onNotificationError: message => setNotice(message, "warning"),
-    expireSession: () => {
-      logout(false);
-      setNotice("Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.", "warning");
-    },
+    logout, setNotice,
   });
 
   const chatMutations = useChatMutationRuntime({
@@ -618,7 +605,7 @@ export default function AuthedApp({
     view: {
       onOpenStoryReply: story => openStoryReply(story.id),
       onContactSaved: applySavedContactMetadata,
-      activeConversation, chatFriendRelationship, allChatConversations: displayConversations, friendRelationship,
+      activeConversation, allChatConversations: displayConversations, friendRelationship,
       groupActivities, groupChannelUnreadAvailable, messageInputRef,
       chatScrollRefs: { messagesScrollRef, messageScrollAtBottom, ownSendScrollConversation, pendingMessageScrollRestore },
       onReactionUsers: reactionParticipants.openMessage, onForwardMessage: openMessageForward, openVisitor,
@@ -663,10 +650,7 @@ export default function AuthedApp({
       overlays={
         <AppShellOverlays
           qr={qrSurface.overlayProps(connectUrl)}
-          upload={{
-            progress: mediaUploading ? mediaUploadProgress : null,
-            onCancel: cancelUpload,
-          }}
+          upload={mediaController.uploadStatus}
           group={chatOverlays.groupCreator}
         />
       }

@@ -17,7 +17,7 @@ const conversation: Conversation = {
 function fixture(): Options {
   const noop = vi.fn();
   return {
-    bindings: {} as Options["bindings"],
+    bindings: { presentation: { chatFriend: null } } as Options["bindings"],
     tab: "chat", desktopSection: null, translationSettingsConversationId: null,
     commands: {
       notificationBusyId: null, toggleConversationNotifications: noop, clearActiveConversationHistory: noop,
@@ -47,7 +47,7 @@ function fixture(): Options {
     rail: { category: { selected: null, items: [] }, revokedIds: new Set(), membershipIds: new Set([7]), search: { active: false, items: [] }, contactMetadata: {} },
     translationPage: { autoTranslate: false, targetLanguage: "en", saveConversationTranslationSettings: noop, session: { token: "", sessionId: "s", user: { id: 1, username: "me", email: "", displayName: "Me" } }, setNotice: noop },
     view: {
-      activeConversation: conversation, chatFriendRelationship: "none", allChatConversations: [conversation], friendRelationship: () => "none",
+      activeConversation: conversation, allChatConversations: [conversation], friendRelationship: () => "none",
       groupActivities: { activities: [], events: [], error: "", refresh: noop, create: noop, vote: noop, setPin: noop },
       groupChannelUnreadAvailable: false, messageInputRef: { current: null },
       chatScrollRefs: { messagesScrollRef: { current: null }, messageScrollAtBottom: { current: true }, ownSendScrollConversation: { current: null }, pendingMessageScrollRestore: { current: null } },
@@ -67,6 +67,11 @@ it("keeps chat bindings and callback identity intact on the conversation surface
     uploadMediaFiles: options.media.uploadMediaFiles, translations: options.translation.translations,
     chatScrollRefs: options.view.chatScrollRefs, visibleConversations: [conversation],
   });
+  expect(result.chat?.props.chatFriendRelationship).toBe("none");
+  const friendRelationship = vi.fn(() => "accepted" as const);
+  const withFriend = createChatSurfacePresentation({ ...options, bindings: { ...options.bindings, presentation: { ...options.bindings.presentation, chatFriend: { id: 8, username: "alice", displayName: "Alice", online: true } } }, view: { ...options.view, friendRelationship } });
+  expect(withFriend.chat?.props.chatFriendRelationship).toBe("accepted");
+  expect(friendRelationship).toHaveBeenCalledExactlyOnceWith(8);
   expect(result.translation).toBeNull();
   expect(createChatSectionBindings).toHaveBeenCalledWith(options.bindings);
 });
