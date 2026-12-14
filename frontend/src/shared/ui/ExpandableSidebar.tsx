@@ -14,6 +14,15 @@ export type SidebarItem = {
   describedBy?: string
 }
 
+// The label's layout is identical in both rail modes; only the collapsed
+// mode hides/translates it. Keep all state variants on the same named group.
+export const sidebarCopyClass = 'pointer-events-none invisible -translate-x-4 opacity-0 motion-safe:transition-[opacity,translate,visibility] motion-safe:duration-200 group-hover/sidebar:visible group-hover/sidebar:translate-x-0 group-hover/sidebar:opacity-100 group-has-[:focus-visible]/sidebar:visible group-has-[:focus-visible]/sidebar:translate-x-0 group-has-[:focus-visible]/sidebar:opacity-100 group-data-[collapsible=false]/sidebar:visible group-data-[collapsible=false]/sidebar:translate-x-0 group-data-[collapsible=false]/sidebar:opacity-100 group-data-[collapsible=false]/sidebar:transition-none'
+export const sidebarWidthClass = 'w-[58px] group-hover/sidebar:w-full group-has-[:focus-visible]/sidebar:w-full group-data-[collapsible=false]/sidebar:w-full'
+export const sidebarLabelClass = cn('absolute inset-y-0 left-[58px] flex items-center whitespace-nowrap text-ui-body font-medium group-aria-[current=page]/sidebar-item:font-semibold', sidebarCopyClass)
+export const sidebarLinkClass = cn('app-sidebar-link group/sidebar-item relative box-border h-[51px] min-h-[51px] shrink-0 justify-start gap-4 rounded-[12px] px-[18px] text-start text-ui-body font-semibold text-muted-foreground pointer-events-auto cursor-pointer hover:bg-accent/50 hover:text-primary focus-visible:ring-2 focus-visible:ring-primary/40 motion-reduce:transition-none motion-safe:hover:[&>svg]:animate-[soco-nav-icon-pop_var(--soco-motion-standard)_var(--soco-motion-ease)] motion-safe:focus-visible:[&>svg]:animate-[soco-nav-icon-pop_var(--soco-motion-standard)_var(--soco-motion-ease)]', sidebarWidthClass)
+export const sidebarCountClass = 'app-sidebar-count absolute left-8 top-[3px] grid h-[19px] min-w-[19px] place-items-center rounded-full bg-primary px-[5px] text-[10px] font-bold leading-none text-primary-foreground'
+export const sidebarActiveClass = 'is-active bg-accent text-primary font-bold'
+
 type Props = {
   label: string
   navLabel: string
@@ -97,21 +106,23 @@ export default function ExpandableSidebar({ label, navLabel, items, className, h
 
   return (
     <aside className={cn(
-      'app-sidebar',
-      !collapsible && 'w-[250px]! before:w-[250px]! before:shadow-none! [&_.app-sidebar-link]:w-full! [&_.app-sidebar-secondary]:w-[232px]! [&_.app-sidebar-account]:w-[232px]! [&_.app-sidebar-brand-copy]:visible! [&_.app-sidebar-account-copy]:visible! [&_.app-sidebar-link>span]:visible! [&_.app-sidebar-brand-copy]:opacity-100! [&_.app-sidebar-account-copy]:opacity-100! [&_.app-sidebar-link>span]:opacity-100! [&_.app-sidebar-brand-copy]:translate-x-0! [&_.app-sidebar-account-copy]:translate-x-0! [&_.app-sidebar-link>span]:translate-x-0! [&_.app-sidebar-brand-copy]:transition-none! [&_.app-sidebar-account-copy]:transition-none! [&_.app-sidebar-link>span]:transition-none!',
+      'app-sidebar group/sidebar fixed inset-y-0 left-0 z-30 box-border hidden flex-col overflow-visible bg-transparent px-[9px] pt-5 pb-[15px] text-foreground app-desktop:flex before:pointer-events-none before:absolute before:inset-y-0 before:left-0 before:z-0 before:box-border before:border-r before:border-solid before:border-border-subtle before:bg-card before:content-[\'\'] motion-safe:before:transition-[width,box-shadow] motion-safe:before:duration-[240ms] motion-safe:before:ease-[cubic-bezier(.2,.8,.2,1)] [&>*]:relative [&>*]:z-10',
+      collapsible
+        ? 'w-[76px] before:w-[76px] hover:w-[250px] has-[:focus-visible]:w-[250px] hover:before:w-[250px] has-[:focus-visible]:before:w-[250px] hover:before:shadow-ui-overlay has-[:focus-visible]:before:shadow-ui-overlay'
+        : 'w-[250px] before:w-[250px]',
       className,
     )} data-collapsible={collapsible} aria-label={label}>
       {header}
-      <nav className={cn('app-sidebar-nav relative', !collapsible && 'pointer-events-auto!')} aria-label={navLabel} ref={navRef}>
-        <span ref={pillRef} aria-hidden="true" className="sidebar-liquid-pill pointer-events-none absolute z-0 box-border left-[var(--sidebar-pill-x,0px)] top-[var(--sidebar-pill-y,0px)] w-[var(--sidebar-pill-w,58px)] h-[var(--sidebar-pill-h,51px)] rounded-[12px] border border-primary/20 bg-primary/15 opacity-0 [&.is-ready]:opacity-100 motion-safe:transition-[left,top,width,height,opacity] motion-safe:duration-[420ms] motion-safe:ease-[cubic-bezier(.34,1.4,.5,1)] motion-safe:[&.is-sliding[data-direction=down]]:origin-top motion-safe:[&.is-sliding[data-direction=down]]:animate-[app-sidebar-liquid-down_420ms_cubic-bezier(.34,1.4,.5,1)_both] motion-safe:[&.is-sliding[data-direction=up]]:origin-bottom motion-safe:[&.is-sliding[data-direction=up]]:animate-[app-sidebar-liquid-up_420ms_cubic-bezier(.34,1.4,.5,1)_both]"/>
+      <nav className={'app-sidebar-nav relative flex min-h-0 w-[232px] flex-1 flex-col gap-[7px] overflow-x-hidden overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden pointer-events-none group-hover/sidebar:pointer-events-auto group-has-[:focus-visible]/sidebar:pointer-events-auto group-data-[collapsible=false]/sidebar:pointer-events-auto'} aria-label={navLabel} ref={navRef}>
+        <span ref={pillRef} aria-hidden="true" className="sidebar-liquid-pill pointer-events-none absolute z-0 box-border left-[var(--sidebar-pill-x,0px)] top-[var(--sidebar-pill-y,0px)] w-[var(--sidebar-pill-w,58px)] h-[var(--sidebar-pill-h,51px)] rounded-[12px] border border-solid border-primary/20 bg-primary/15 shadow-ui-sm opacity-0 [&.is-ready]:opacity-100 motion-safe:transition-[left,top,width,height,opacity] motion-safe:duration-[420ms] motion-safe:ease-[cubic-bezier(.34,1.4,.5,1)] motion-safe:[&.is-sliding[data-direction=down]]:origin-top motion-safe:[&.is-sliding[data-direction=down]]:animate-[app-sidebar-liquid-down_420ms_cubic-bezier(.34,1.4,.5,1)_both] motion-safe:[&.is-sliding[data-direction=up]]:origin-bottom motion-safe:[&.is-sliding[data-direction=up]]:animate-[app-sidebar-liquid-up_420ms_cubic-bezier(.34,1.4,.5,1)_both]"/>
         {items.map(({ key, label: itemLabel, Icon, active, action, count, keyShortcuts, describedBy }) => (
           <Button variant="ghost" key={key} aria-label={itemLabel} aria-keyshortcuts={keyShortcuts}
             aria-describedby={count ? describedBy : undefined}
-            className={cn('app-sidebar-link justify-start', active && 'is-active bg-transparent!')}
+            className={cn(sidebarLinkClass, active && 'is-active bg-transparent text-primary font-bold hover:bg-transparent')}
             aria-current={active ? 'page' : undefined} ref={active ? activeButtonRef : undefined} onClick={action}>
             <Icon size={22} strokeWidth={1.8} aria-hidden="true"/>
-            <span>{itemLabel}</span>
-            {count ? <b className="app-sidebar-count" aria-hidden="true">{count > 99 ? '99+' : count}</b> : null}
+            <span className={sidebarLabelClass}>{itemLabel}</span>
+            {count ? <b className={sidebarCountClass} aria-hidden="true">{count > 99 ? '99+' : count}</b> : null}
           </Button>
         ))}
         {navDescription}

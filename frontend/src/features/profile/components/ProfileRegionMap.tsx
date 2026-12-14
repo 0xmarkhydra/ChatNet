@@ -121,7 +121,7 @@ function DestinationTray({children, title, count, mode}: {children:ReactNode;tit
 
 // Approximate display markers derived from the largest simplified boundary ring.
 // These are region representatives, not actual check-in coordinates.
-function regionCenter(path: string): [number, number] | null {
+export function regionCenter(path: string): [number, number] | null {
   const rings = path.split('M').filter(Boolean).map(r => r.replace(/Z/g, '').split('L').map(p => p.split(',').map(Number)).filter(p => p.length === 2 && p.every(Number.isFinite)))
   let best: [number, number] | null = null
   let largest = 0
@@ -140,7 +140,7 @@ function regionCenter(path: string): [number, number] | null {
   return best && Math.abs(best[0]) <= 180 && Math.abs(best[1]) <= 85 ? best : null
 }
 type ExplorePoint = { code: string; label: string; date: string; center: [number, number] | null }
-function MapSources({external}:{external:boolean}) {
+export function MapSources({external}:{external:boolean}) {
   const t=useUiTranslation()
   return <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 px-0.5 text-[10px] leading-4 text-muted-foreground">
     {external&&<><a href="https://openfreemap.org/" target="_blank" rel="noreferrer" className="text-inherit no-underline hover:underline">OpenFreeMap</a>
@@ -181,26 +181,13 @@ function ExploreMap({mode, points, selected, onSelect, fallback, compact = false
     void Promise.all([import('maplibre-gl'), import('maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url')]).then(([lib,worker]) => {
       if (disposed || !node.current) return
       lib.setWorkerUrl(worker.default)
-      instance = new lib.Map({container: node.current, style:'https://tiles.openfreemap.org/styles/liberty', center: mode === 'vietnam' ? [106.0, 16.0] : [15, 20], zoom: mode === 'vietnam' ? 4.7 : 1.2, attributionControl: false, maxZoom: 13, scrollZoom: false, dragRotate: !compact, pitchWithRotate: !compact})
+      instance = new lib.Map({container: node.current, style:'https://tiles.openfreemap.org/styles/positron', center: mode === 'vietnam' ? [106.0, 16.0] : [15, 20], zoom: mode === 'vietnam' ? 4.7 : 1.2, attributionControl: false, maxZoom: 13, scrollZoom: false, dragRotate: !compact, pitchWithRotate: !compact})
       mapRef.current = instance
       observer = new ResizeObserver(() => instance?.resize())
       observer.observe(node.current)
       instance.on('load', () => {
         if (disposed || !instance) return
         window.clearTimeout(timer)
-        const fillColors = overview
-          ? {water:'#179ed5',landcover_wood:'#72b64d',landcover_grass:'#a9d36d',park:'#93c85b'}
-          : {water:'#60bce5',landcover_wood:'#91c471',landcover_grass:'#b5d695',park:'#d8e8c8'}
-        for (const [layer,color] of Object.entries(fillColors)) {
-          if (instance.getLayer(layer)) instance.setPaintProperty(layer,'fill-color',color)
-        }
-        if (instance.getLayer('background')) instance.setPaintProperty('background','background-color',overview?'#c6e2a0':'#edf2da')
-        // Preserve source boundary geometry, classifications and disputed-line patterns.
-        if (overview) {
-          for (const layer of ['boundary_2','boundary_3','boundary_disputed']) {
-            if (instance.getLayer(layer)) instance.setPaintProperty(layer,'line-color','#607c58')
-          }
-        }
         if (compact && mode==='vietnam') instance.fitBounds([[102,8],[110,24]],{padding:{top:overview?32:62,bottom:overview?15:24,left:22,right:22},duration:0})
         setLoad({ key: mapKey, status: 'ready' })
       })

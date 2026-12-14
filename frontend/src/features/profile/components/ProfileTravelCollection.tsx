@@ -7,7 +7,7 @@ import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/d
 import TravelCover from './TravelCover'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 
-const badgeStyles = new Map<string, { label: UiCopyKey; Icon: typeof Award; surface: string; icon: string }>([
+export const badgeStyles = new Map<string, { label: UiCopyKey; Icon: typeof Award; surface: string; icon: string }>([
   ['first_checkin', { label: 'profile.badgeFirstCheckin', Icon: MapPin, surface: 'bg-accent', icon: 'bg-primary text-primary-foreground' }],
   ['ten_provinces', { label: 'profile.badgeTenProvinces', Icon: Compass, surface: 'bg-warning/10', icon: 'bg-warning/20 text-warning' }],
   ['all_vietnam', { label: 'profile.badgeAllVietnam', Icon: Mountain, surface: 'bg-success/10', icon: 'bg-success/20 text-success' }],
@@ -87,8 +87,8 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
     </ul> : !badges && trips?.length ? <ul className={`${gridClass} m-0 list-none p-0`}>
       {trips.map((trip,index) => {
         const days=duration(trip.startDate,trip.endDate)
-        return <li key={trip.id} className={`group relative min-w-0 overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card transition-colors hover:border-primary/30 ${list?'grid grid-cols-[minmax(0,130px)_minmax(0,1fr)] sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)]':''}`}>
-          <div className={`relative overflow-hidden bg-muted ${list?'min-h-28':'aspect-[16/8.5]'}`}>
+        return <li key={trip.id} className={`group relative min-w-0 overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card transition-colors hover:border-primary/30 ${list?'grid grid-cols-[minmax(0,110px)_minmax(0,1fr)] sm:grid-cols-2':''}`}>
+          <div className={`relative overflow-hidden bg-muted ${list?index%2?'min-h-32 sm:order-last':'min-h-32':'aspect-[16/8.5]'}`}>
             <TravelCover destination={trip.destination} className="block size-full transition-transform duration-300 group-hover:scale-[1.025] motion-reduce:transform-none"/>
             {days&&<span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold leading-tight text-slate-800">{days}</span>}
             {trip.current&&<span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-500"/>{t('profile.travelOngoingTrip')}</span>}
@@ -97,6 +97,7 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
             <h3 className="m-0 wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{onTrip?<button type="button" className="rounded-sm border-0 bg-transparent p-0 text-start font-inherit text-foreground cursor-pointer hover:text-primary focus-visible:outline-2 focus-visible:outline-primary after:absolute after:inset-0 after:rounded-ui-md after:content-[\'\']" onClick={()=>onTrip(trip)}>{trip.title}</button>:trip.title}</h3>
             <p className="m-0 flex min-w-0 items-center gap-1.5 text-ui-caption text-muted-foreground" title={trip.destination}><MapPin size={13} className="shrink-0"/><span className="truncate">{trip.destination}</span></p>
             <p className="m-0 flex min-w-0 items-center gap-1.5 text-ui-caption text-muted-foreground"><CalendarDays size={13} className="shrink-0"/><span className="wrap-anywhere">{compactRange(trip.startDate,trip.endDate)}</span></p>
+            {list&&<svg aria-hidden="true" viewBox="0 0 220 32" className="h-8 w-full max-w-56 text-primary" fill="none" stroke="currentColor"><circle cx="6" cy="23" r="4"/><path d="M10 23L58 6 104 25 164 6 210 17" strokeWidth="2" strokeDasharray="5 4"/><circle cx="214" cy="17" r="4" fill="currentColor"/></svg>}
           </div>
         </li>
       })}

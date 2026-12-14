@@ -1,9 +1,10 @@
-import { useEffect, useState, useRef } from 'react'
+import { useState } from 'react'
 import { CalendarDays, MapPin, Plane } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog'
 import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
-import { readTravelTrips, type TravelTrip } from '../api/travelPassport'
+import type { TravelTrip } from '../api/travelPassport'
+import { useTravelTripPages } from '../hooks/useTravelTripPages'
 import type { ProfileRequest } from '../api/profile'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 import ProfileTravelCollection from './ProfileTravelCollection'
@@ -11,33 +12,11 @@ import ProfileTravelManager from './ProfileTravelManager'
 import TravelCover from './TravelCover'
 
 type Filter='all'|'current'|'finished'|'planned'
-export default function TravelAllTrips({request,username,passport}:{request:ProfileRequest;username:string;passport:TravelPassportState}){
+export default function TravelAllTrips({request,username,sessionKey,passport}:{request:ProfileRequest;username:string;sessionKey:string;passport:TravelPassportState}){
  const t=useUiTranslation(),locale=useUiLocale()
  const [filter,setFilter]=useState<Filter>('all')
- const [trips,setTrips]=useState<TravelTrip[]>([])
- const [cursor,setCursor]=useState<string|null>(null)
- const [busy,setBusy]=useState(true)
- const [error,setError]=useState(false)
  const [selectedId,setSelectedId]=useState<string|null>(null)
- const [revision,setRevision]=useState(0)
- const controller=useRef<AbortController|null>(null)
- const transport=useRef(request)
- useEffect(()=>{transport.current=request},[request])
- useEffect(()=>{
-  const abort=new AbortController()
-  controller.current=abort
-  void readTravelTrips(transport.current,username,abort.signal).then(result=>{
-   if(abort.signal.aborted)return
-   setTrips(result.trips);setCursor(result.nextCursor);setError(false)
-  }).catch(()=>{if(!abort.signal.aborted)setError(true)}).finally(()=>{if(!abort.signal.aborted){setBusy(false);controller.current=null}})
-  return()=>{abort.abort();controller.current?.abort()}
- },[username,revision])
- const reload=()=>{setBusy(true);setError(false);setRevision(v=>v+1)}
- const more=async()=>{
-  if(!cursor||controller.current)return
-  const abort=new AbortController();controller.current=abort;setBusy(true);setError(false)
-  try {const result=await readTravelTrips(transport.current,username,abort.signal,cursor);if(!abort.signal.aborted){setTrips(old=>[...new Map([...old,...result.trips].map(trip=>[trip.id,trip])).values()]);setCursor(result.nextCursor)}}catch{if(!abort.signal.aborted)setError(true)}finally{if(!abort.signal.aborted){setBusy(false);controller.current=null}}
- }
+ const {trips,cursor,busy,error,retry:reload,more}=useTravelTripPages(request,username,sessionKey)
  const today=new Date().toISOString().slice(0,10)
  const status=(trip:TravelTrip):Exclude<Filter,'all'>=>trip.current?'current':trip.endDate<today?'finished':'planned'
  const filtered=trips.filter(trip=>filter==='all'||status(trip)===filter)

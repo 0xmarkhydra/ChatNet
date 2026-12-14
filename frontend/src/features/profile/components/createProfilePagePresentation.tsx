@@ -119,7 +119,8 @@ export function ProfilePageSurface(options: Options) {
       error={profilePostsError} more={profileHasMore}
       onRetry={() => void loadProfilePosts(false, true)}
       onMore={() => void loadProfilePosts(true)}
-      onOpen={post => setActivePostId(post.id)} />;
+      onOpen={post => setActivePostId(post.id)}
+      onCheckIn={() => { options.feed.setFeedCheckInOpen(true); owners.state.setProfileComposerOpen(true); }} />;
   }
   return createProfilePagePresentation(options);
 }

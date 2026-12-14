@@ -40,7 +40,7 @@ type Options = Pick<Header, "mobileChatHeader" | "quickSearch"> & {
 export function createShellHeaderPresentation(o: Options) {
   const { routes, profile, feed, group, chatSearch, mobileSearch, switchTab, desktopSection, desktopProfileOverview } = o;
   const { tab, desktopProfileSettings, setDesktopProfileSettings, setTab, contactsScreen } = routes;
-  if (routes.visitorUsername || o.searchResults || tab === "market" || o.mobileSettingsOpen ||
+  if (routes.visitorUsername || o.searchResults || tab === "market" || tab === "travel" || o.mobileSettingsOpen ||
     (tab === "profile" && desktopProfileOverview && !profile.profileEditorOpen)) return null;
   return <AppShellHeader
     mobileChatHeader={o.mobileChatHeader}

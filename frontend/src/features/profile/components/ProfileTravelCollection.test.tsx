@@ -33,14 +33,13 @@ describe('travel collection presentation', () => {
     expect(markup(locale, 'trips', { ...state, data: null, error: true })).toContain(t('common.retry'))
     expect(markup(locale, 'trips', { ...state, data: null, busy: true })).toContain('aria-busy="true"')
   })
-  it('uses only decorative local artwork and does not fabricate badges or duration for an invalid date', () => {
+  it('uses a neutral placeholder instead of demo artwork and does not fabricate badges or duration for an invalid date', () => {
     const trips = data.trips!.map(trip => ({ ...trip, endDate: 'invalid' }))
     const html = markup('en', 'trips', { ...state, data: { ...data, trips } })
     const images = html.match(/<img\b[^>]*>/g) ?? []
-    expect(images).toHaveLength(1)
-    expect(images[0]).toMatch(/src="[^"\s]*travel-art-japan\.webp"/)
-    expect(images[0]).toContain('alt=""')
-    expect(images[0]).toContain('aria-hidden="true"')
+    expect(images).toHaveLength(0)
+    expect(html).toContain('lucide-image')
+    expect(html).toContain('aria-hidden="true"')
     expect(html).not.toMatch(/\b\d+\s+days?\b/)
     const unknown = markup('en', 'trips', { ...state, data: { ...data, trips: trips.map(trip => ({ ...trip, destination: 'Unknown destination' })) } })
     expect(unknown).not.toContain('<img')
