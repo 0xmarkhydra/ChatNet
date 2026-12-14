@@ -12,12 +12,14 @@ class MobileHeaderMenu extends StatelessWidget {
     required this.title,
     required this.items,
     required this.onSelected,
+    this.child,
   });
 
   final String tooltip;
   final String title;
   final List<MobileHeaderMenuItem> items;
   final ValueChanged<String> onSelected;
+  final Widget? child;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
@@ -28,7 +30,10 @@ class MobileHeaderMenu extends StatelessWidget {
       offset: const Offset(0, 6),
       padding: EdgeInsets.zero,
       iconSize: 24,
-      icon: const Icon(Icons.menu_rounded, color: socoBlue, size: 24),
+      icon: child == null
+          ? const Icon(Icons.menu_rounded, color: socoBlue, size: 24)
+          : null,
+      child: child,
       style: IconButton.styleFrom(
         foregroundColor: socoBlue,
         backgroundColor: Colors.transparent,
@@ -40,7 +45,10 @@ class MobileHeaderMenu extends StatelessWidget {
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       ),
       constraints: BoxConstraints.tightFor(
-        width: math.min(292.0, math.max(0.0, MediaQuery.sizeOf(context).width - 24)),
+        width: math.min(
+          292.0,
+          math.max(0.0, MediaQuery.sizeOf(context).width - 24),
+        ),
       ),
       color: Colors.white,
       surfaceTintColor: Colors.transparent,

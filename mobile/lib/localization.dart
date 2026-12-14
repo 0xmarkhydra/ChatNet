@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'core/i18n/screen_messages.dart';
+
 const uiBundleVersion = '2026-12-09.story-reply';
 
 const uiSourceMessages = <String, String>{
@@ -13,7 +15,7 @@ const uiSourceMessages = <String, String>{
   'calls.ambientAutoError':
       'Không kết nối được phiên dịch tự động. Thử lại hoặc chuyển sang Thủ công.',
   'calls.ambientAutoPrivacy':
-      'Âm thanh micro được truyền trực tiếp đến dịch vụ AI qua máy chủ. Không lưu bản ghi âm trong ChatNet; nhà cung cấp có thể xử lý dữ liệu theo chính sách riêng.',
+      'Âm thanh micro được truyền trực tiếp đến dịch vụ AI qua máy chủ. Không lưu bản ghi âm trong Sovo; nhà cung cấp có thể xử lý dữ liệu theo chính sách riêng.',
   'calls.ambientAutoConsent':
       'Chỉ bắt đầu khi mọi người đồng ý cho AI nghe và dịch hội thoại.',
   'calls.ambientVoiceToggle': 'Phân biệt giọng hai người',
@@ -30,7 +32,7 @@ const uiSourceMessages = <String, String>{
   'calls.ambientVoiceConsent':
       'Chỉ bắt đầu khi cả hai đồng ý cho AI nghe, đối chiếu mẫu giọng và dịch. Lần lượt nói một câu dài khoảng 3–6 giây; đợi hướng dẫn tiếp theo.',
   'calls.ambientVoicePrivacy':
-      'Mẫu giọng được giữ trong bộ nhớ phiên và gửi lại cùng từng đoạn nói để AI đối chiếu. ChatNet không lưu bản ghi âm; nhà cung cấp xử lý theo chính sách riêng.',
+      'Mẫu giọng được giữ trong bộ nhớ phiên và gửi lại cùng từng đoạn nói để AI đối chiếu. Sovo không lưu bản ghi âm; nhà cung cấp xử lý theo chính sách riêng.',
   'calls.ambientVoiceCalibrationError':
       'Chưa thu đủ mẫu giọng. Mỗi người hãy nói một câu trong 3–6 giây, rồi đợi hướng dẫn. Có thể tắt phân biệt giọng để dịch nhanh.',
   'calls.ambientVoiceProviderError':
@@ -90,6 +92,7 @@ const uiSourceMessages = <String, String>{
   'nav.contacts': 'Bạn bè',
   'nav.discover': 'Quanh đây',
   'nav.feed': 'Bảng tin',
+  'nav.market': 'Chợ',
   'feed.communities': 'Cộng đồng',
   'feed.recovery.commentPendingHint':
       'Bình luận trước đang chờ xử lý. Gửi lại dùng đúng nội dung đã lưu, không phải nội dung đang soạn.',
@@ -124,7 +127,7 @@ const uiSourceMessages = <String, String>{
   'feed.recovery.storageUnavailable': 'Không đọc được hàng đợi. Thử làm mới.',
   'feed.recovery.sessionChanged':
       'Phiên đăng nhập đã thay đổi. Đóng cửa sổ này.',
-  'feed.createStory': 'Tạo tin',
+  'feed.createStory': 'Đăng tin',
   'feed.yourStory': 'Tin của bạn',
   'chat.storyReplyOutgoing': 'Bạn đã trả lời tin',
   'chat.storyReplyIncoming': 'Đã trả lời tin của bạn',
@@ -274,7 +277,7 @@ const demoEnglishBundle = <String, String>{
   'calls.ambientAutoError':
       'Automatic interpretation unavailable. Try again or switch to Manual.',
   'calls.ambientAutoPrivacy':
-      'Microphone audio is streamed to the AI provider through the server. ChatNet does not store recordings; the provider may process data under its own policies.',
+      'Microphone audio is streamed to the AI provider through the server. Sovo does not store recordings; the provider may process data under its own policies.',
   'calls.ambientAutoConsent':
       'Start only when everyone agrees to AI listening and translation.',
   'calls.ambientVoiceToggle': 'Distinguish two voices',
@@ -292,7 +295,7 @@ const demoEnglishBundle = <String, String>{
   'calls.ambientVoiceConsent':
       'Start only if both people consent to AI listening, voice comparison and translation. Take turns speaking for 3–6 seconds and wait for the next prompt.',
   'calls.ambientVoicePrivacy':
-      'Voice samples stay in session memory and are sent with each speech segment for comparison. ChatNet does not store recordings; the provider processes data under its own policies.',
+      'Voice samples stay in session memory and are sent with each speech segment for comparison. Sovo does not store recordings; the provider processes data under its own policies.',
   'calls.ambientVoiceCalibrationError':
       'Not enough voice audio. Each person should speak for 3–6 seconds and wait for the next prompt. Turn off voice attribution for fast translation.',
   'calls.ambientVoiceProviderError':
@@ -352,6 +355,7 @@ const demoEnglishBundle = <String, String>{
   'nav.contacts': 'Friends',
   'nav.discover': 'Nearby',
   'nav.feed': 'Feed',
+  'nav.market': 'Market',
   'feed.communities': 'Communities',
   'feed.recovery.commentPendingHint':
       'A previous comment is pending. Retry uses the saved submission, not the current editor text.',
@@ -609,7 +613,9 @@ class UiTranslations extends InheritedWidget {
   static String text(BuildContext context, String key) {
     final translations = context
         .dependOnInheritedWidgetOfExactType<UiTranslations>();
-    return _mediaControlMessages[translations?.locale ?? 'vi']?[key] ??
+    return screenMessages[translations?.locale ?? 'vi']?[key] ??
+        screenMessages['vi']?[key] ??
+        _mediaControlMessages[translations?.locale ?? 'vi']?[key] ??
         _mediaControlMessages['vi']?[key] ??
         translations?.messages[key] ??
         uiSourceMessages[key] ??

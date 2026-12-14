@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
 import { type Post } from "../../feed";
 import type { ProfilePublicDetails, ProfileMediaState } from "../types";
@@ -87,17 +87,4 @@ export function useProfileState({ sessionId, ownProfileRoute = false }: UseProfi
     setProfileTimelineOpen,
     setProfileUsernameDraft,
   };
-}
-
-export function useProfileSurfaceLifecycle(
-  visible: boolean,
-  setComposerOpen: Dispatch<SetStateAction<boolean>>,
-  setEditorOpen: Dispatch<SetStateAction<boolean>>,
-) {
-  useEffect(() => {
-    if (!visible) {
-      setComposerOpen(false);
-      setEditorOpen(false);
-    }
-  }, [visible, setComposerOpen, setEditorOpen]);
 }

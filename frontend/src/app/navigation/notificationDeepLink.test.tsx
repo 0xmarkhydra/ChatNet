@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { HashRouter, MemoryRouter, useLocation, useNavigate } from "react-router-dom";
 import { notificationDeepLink, notificationRouteTarget } from "./notificationDeepLink";
+import { useAuthedDeepLinks } from "./useAuthedDeepLinks";
 import DiscoverSection, { type DiscoverSectionProps } from "../../features/discover/components/DiscoverSection";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -128,4 +129,30 @@ describe("notification deep links", () => {
 
 afterEach(() => {
   while (cleanup.length) cleanup.pop()!();
+});
+it.each([
+  ["?conversation=12&message=34", { conversationId: 12, messageId: 34, revision: 1 }],
+  ["?conversation=12", null],
+] as const)("opens the routed conversation and owns the message jump for %s", async (query, expected) => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const calls: string[] = [];
+  const chat = { setChatSearchJump: vi.fn(), nextChatSearchJumpRevision: vi.fn(() => 1) };
+  const openVisitor = vi.fn();
+  const setDesktopSection = vi.fn(() => { calls.push("section"); });
+  const setActiveConversationId = vi.fn(() => { calls.push("conversation"); });
+  function Probe() {
+    const location = useLocation();
+    useAuthedDeepLinks({ token: "token", ownUsername: "owner", openVisitor, chat, setDesktopSection, setActiveConversationId });
+    return <output>{location.pathname + location.search}</output>;
+  }
+  try {
+    await act(async () => root.render(<MemoryRouter initialEntries={["/feed" + query]}><Probe /></MemoryRouter>));
+    expect(host.textContent).toBe("/chat/12");
+    expect(setDesktopSection).toHaveBeenCalledExactlyOnceWith(null);
+    expect(setActiveConversationId).toHaveBeenCalledExactlyOnceWith(12);
+    expect(chat.setChatSearchJump).toHaveBeenCalledExactlyOnceWith(expected);
+    expect(chat.nextChatSearchJumpRevision).toHaveBeenCalledTimes(expected ? 1 : 0);
+    expect(calls).toEqual(["section", "conversation"]);
+  } finally { await act(async () => root.unmount()); }
 });

@@ -12,8 +12,7 @@ type AppComposerOverlaysProps = SharedComposerProps & {
   tab: Tab;
   feedComposerOpen: boolean;
   profileComposerOpen: boolean;
-  profileTimelineOpen: boolean;
-  desktopProfileOverview: boolean;
+  profileTimelineVisible: boolean;
   setFeedComposerOpen: ComponentProps<typeof FeedComposerOverlay>["setFeedComposerOpen"];
   setProfileComposerOpen: ComponentProps<typeof ProfileComposerOverlay>["setProfileComposerOpen"];
 };
@@ -22,8 +21,7 @@ export default function AppComposerOverlays({
   tab,
   feedComposerOpen,
   profileComposerOpen,
-  profileTimelineOpen,
-  desktopProfileOverview,
+  profileTimelineVisible,
   setFeedComposerOpen,
   setProfileComposerOpen,
   ...shared
@@ -35,7 +33,7 @@ export default function AppComposerOverlays({
       )}
       {profileComposerOpen &&
         tab === "profile" &&
-        (profileTimelineOpen || desktopProfileOverview) && (
+        profileTimelineVisible && (
           <ProfileComposerOverlay {...shared} setProfileComposerOpen={setProfileComposerOpen} />
         )}
     </>

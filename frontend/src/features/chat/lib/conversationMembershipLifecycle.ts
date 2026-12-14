@@ -13,6 +13,11 @@ export type MembershipRefs = {
   membershipEventSequence: RefObject<number>;
 };
 
+/** A complete membership snapshot is authoritative; null means it has not been loaded yet. */
+export function hasConversationMembership(id: number, revoked: ReadonlySet<number>, membership: ReadonlySet<number> | null): boolean {
+  return !revoked.has(id) && (membership === null || membership.has(id));
+}
+
 export type ConversationRevocationDeps = MembershipRefs & {
   responseCache: RefObject<{ invalidate: (keys: string[]) => unknown }>;
   activeConversationIdRef: RefObject<number | null>;
@@ -58,6 +63,35 @@ export function revokeConversationMembership(
   deps.setReplyingTo(null);
   deps.setMessageActionId(null);
   deps.setNotice("Bạn không còn là thành viên của nhóm này.");
+}
+
+type RevocationOwners = Pick<ConversationRevocationDeps, "responseCache" | "setNotice"> & {
+  inbox: MembershipRefs & Pick<ConversationRevocationDeps, "setConversations">;
+  panel: Pick<ConversationRevocationDeps, "activeConversationIdRef" | "setActiveConversationId" | "setSharedContentOpen" | "setReplyingTo" | "setMessageActionId">;
+  room: Pick<ConversationRevocationDeps, "setHasMoreMessages" | "setGroupMembers" | "setGroupSettingsOpen">;
+  drafts: Pick<ConversationRevocationDeps, "setMessageDrafts">;
+  translation: Pick<ConversationRevocationDeps, "setTranslations">;
+};
+
+/** Keep the membership-to-state-owner mapping in Chat rather than the composition root. */
+export function createConversationRevoker({ inbox, panel, room, drafts, translation, responseCache, setNotice }: RevocationOwners) {
+  return (id: number) => revokeConversationMembership(id, {
+    revokedConversationIds: inbox.revokedConversationIds,
+    membershipSnapshot: inbox.membershipSnapshot,
+    membershipEventSequence: inbox.membershipEventSequence,
+    setConversations: inbox.setConversations,
+    activeConversationIdRef: panel.activeConversationIdRef,
+    setActiveConversationId: panel.setActiveConversationId,
+    setSharedContentOpen: panel.setSharedContentOpen,
+    setReplyingTo: panel.setReplyingTo,
+    setMessageActionId: panel.setMessageActionId,
+    setHasMoreMessages: room.setHasMoreMessages,
+    setGroupMembers: room.setGroupMembers,
+    setGroupSettingsOpen: room.setGroupSettingsOpen,
+    setMessageDrafts: drafts.setMessageDrafts,
+    setTranslations: translation.setTranslations,
+    responseCache, setNotice,
+  });
 }
 
 export type NotificationConversationDeps = Pick<MembershipRefs, "revokedConversationIds" | "membershipSnapshot"> & {

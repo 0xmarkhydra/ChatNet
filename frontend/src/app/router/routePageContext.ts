@@ -12,4 +12,4 @@ export type AppPageContext = {
   /** Shared UI after Feed, kept at the same DOM position as before migration. */
   afterFeed: ReactNode;
   frameClassName: string;
-} & Record<RoutePageKey, ReactNode>;
+} & Record<Exclude<RoutePageKey, "travel">, ReactNode>;

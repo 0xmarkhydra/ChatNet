@@ -5,6 +5,7 @@ import CommunitySuggestions from "../../features/discover/components/CommunitySu
 import { createFeedSectionBindings } from "../../features/feed/components/createFeedSectionBindings";
 import type { createFeedSurfacePresentation } from "../../features/feed/components/createFeedSurfacePresentation";
 import type { useFeedMutationRuntime } from "../../features/feed/hooks/useFeedMutationRuntime";
+import type { useStoryActions } from "../../features/feed/hooks/useStoryActions";
 import type { useFeedPostSurface } from "../../features/feed/hooks/useFeedPostSurface";
 import type { Tab } from "../../shared/types/navigation";
 import { pickViewProps } from "../../shared/utils/pickViewProps";
@@ -17,11 +18,11 @@ const fields = {
   contacts: ["friends", "friendRequests"],
   search: ["friendBusyIds"],
   profile: ["isProfileDesktop", "profileMedia"],
-  story: ["retryStory", "cancelStory"],
 } as const satisfies Record<string, readonly (keyof Feed)[]>;
 type Owners = { [Group in keyof typeof fields]: Pick<Feed, (typeof fields)[Group][number]> };
 type Bindings = Parameters<typeof createFeedSectionBindings>[0];
 type Options = Owners & {
+  story: Pick<ReturnType<typeof useStoryActions>, "retryStory" | "cancelStory" | "pendingStoryView">;
   bindings: {
     ui: Bindings["ui"] & Pick<Detail, "commentSortOrder" | "likePreviews" | "setCommentSortOrder">;
     data: Bindings["data"] & Pick<Parameters<typeof selectDisplayedFeedPosts>[0], "savedPosts">;
@@ -36,7 +37,7 @@ type Options = Owners & {
   mobileQuery: string;
   communityTitle: string;
   closeLabel: string;
-  view: Pick<Feed, "actOnFriend" | "onScrollPosition" | "mediaUploading" | "name" | "onSearchSubmit" | "openVisitor" | "setActiveConversationId" | "setChatListFilter" | "setStoryDraft" | "pendingStory" | "switchTab">;
+  view: Pick<Feed, "actOnFriend" | "onScrollPosition" | "mediaUploading" | "name" | "onSearchSubmit" | "openVisitor" | "setActiveConversationId" | "setChatListFilter" | "setStoryDraft" | "switchTab">;
   detail: Pick<Detail, "apiFetch" | "friendTaggedNames" | "onReactionUsers" | "onShareToChat" | "session" | "setNotice" | "targetLanguage" | "translationPreferencesLoaded">;
 };
 
@@ -81,7 +82,8 @@ export function createFeedPagePresentation(o: Options) {
         {...pickViewProps(o.contacts, fields.contacts)}
         {...pickViewProps(o.search, fields.search)}
         {...pickViewProps(o.profile, fields.profile)}
-        {...pickViewProps(o.story, fields.story)}
+        {...pickViewProps(o.story, ["retryStory", "cancelStory"])}
+        pendingStory={o.story.pendingStoryView}
         {...view}
         hidden={feedRoutePostId > 0}
         conversations={conversations}

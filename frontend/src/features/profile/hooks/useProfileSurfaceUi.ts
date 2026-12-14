@@ -1,21 +1,28 @@
-import type { Tab } from "../../../shared/types/navigation";
+import { useEffect } from "react";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
 import type { MobileProfileSettingsView } from "../components/MobileProfileSettings";
 import type { useProfileState } from "./useProfileState";
 
-type State = Pick<ReturnType<typeof useProfileState>, "isProfileDesktop" | "profileTimelineOpen" | "setProfileTimelineOpen" | "profileIdentityRef">;
+type State = Pick<ReturnType<typeof useProfileState>, "isProfileDesktop" | "profileTimelineOpen" | "setProfileTimelineOpen" | "profileIdentityRef" | "setProfileComposerOpen" | "setProfileEditorOpen">;
 
 /** Mobile settings belongs to a profile visit, with focus restoration on timeline close. */
-export function useProfileSurfaceUi({ state, tab, sessionId, desktopProfileSettings }: {
-  state: State; tab: Tab; sessionId: string | null; desktopProfileSettings: boolean;
+export function useProfileSurfaceUi({ state, ownProfileRoute, sessionId }: {
+  state: State; ownProfileRoute: boolean; sessionId: string | null;
 }) {
-  const { isProfileDesktop, profileTimelineOpen, setProfileTimelineOpen, profileIdentityRef } = state;
-  const desktopProfileOverview = isProfileDesktop && !desktopProfileSettings;
-  const mobileSettingsScope = tab === "profile" && profileTimelineOpen && !isProfileDesktop ? sessionId : null;
+  const { isProfileDesktop, profileTimelineOpen, setProfileTimelineOpen, profileIdentityRef, setProfileComposerOpen, setProfileEditorOpen } = state;
+  const desktopProfileOverview = ownProfileRoute && isProfileDesktop;
+  const profileTimelineVisible = ownProfileRoute && (profileTimelineOpen || desktopProfileOverview);
+  useEffect(() => {
+    if (!profileTimelineVisible) {
+      setProfileComposerOpen(false);
+      setProfileEditorOpen(false);
+    }
+  }, [profileTimelineVisible, setProfileComposerOpen, setProfileEditorOpen]);
+  const mobileSettingsScope = profileTimelineVisible && !isProfileDesktop ? sessionId : null;
   const [mobileSettingsView, setMobileSettingsView] = useScopedState<MobileProfileSettingsView>(mobileSettingsScope, null);
   function closeProfileTimeline() {
     setProfileTimelineOpen(false);
     requestAnimationFrame(() => profileIdentityRef.current?.focus());
   }
-  return { desktopProfileOverview, mobileSettingsScope, mobileSettingsView, setMobileSettingsView, closeProfileTimeline };
+  return { desktopProfileOverview, profileTimelineVisible, mobileSettingsScope, mobileSettingsView, setMobileSettingsView, closeProfileTimeline };
 }

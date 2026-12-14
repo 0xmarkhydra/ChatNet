@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/api.dart';
 import 'package:soco/auth_screen.dart';
 import 'package:soco/demo.dart';
@@ -55,6 +56,8 @@ Future<void> showAuth(
     ),
   );
   await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('auth-method-password')));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -69,8 +72,9 @@ void main() {
       void expectMatchingFields() {
         final emailRect = tester.getRect(emailFrame);
         final passwordRect = tester.getRect(passwordFrame);
-        expect(emailRect.height, 60);
-        expect(passwordRect.size, emailRect.size);
+        expect(emailRect.height, closeTo(60, .01));
+        expect(passwordRect.size.height, closeTo(emailRect.size.height, .01));
+        expect(passwordRect.size.width, closeTo(emailRect.size.width, .01));
         expect(passwordRect.left, emailRect.left);
         expect(passwordRect.right, emailRect.right);
         for (final frame in [emailFrame, passwordFrame]) {
@@ -89,7 +93,8 @@ void main() {
         final toggleRect = tester.getRect(
           find.byKey(const ValueKey('auth-show-password')),
         );
-        expect(toggleRect.size, const Size(44, 44));
+        expect(toggleRect.width, closeTo(44, .01));
+        expect(toggleRect.height, closeTo(44, .01));
         expect(toggleRect.center.dy, passwordRect.center.dy);
         expect(passwordRect.contains(toggleRect.topLeft), isTrue);
         expect(toggleRect.right, passwordRect.right - 8);
@@ -113,12 +118,12 @@ void main() {
       );
       expectMatchingFields();
       expect(tester.widget<TextField>(password).obscureText, isTrue);
-      expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
+      expect(find.byIcon(LucideIcons.eye), findsOneWidget);
       expect(find.byTooltip('Hiện mật khẩu'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('auth-show-password')));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(password).obscureText, isFalse);
-      expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
+      expect(find.byIcon(LucideIcons.eyeOff), findsOneWidget);
       expect(find.byTooltip('Ẩn mật khẩu'), findsOneWidget);
       expectMatchingFields();
       await tester.tap(find.byKey(const ValueKey('auth-show-password')));
@@ -143,16 +148,26 @@ void main() {
     tester,
   ) async {
     await showAuth(tester, PasswordAuthDemoApi(), () {});
-    await tester.ensureVisible(find.byType(DropdownButton<String>));
+    await tester.dragUntilVisible(
+      find.byType(DropdownButton<String>),
+      find.byType(CustomScrollView),
+      const Offset(0, -150),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byType(DropdownButton<String>));
     await tester.pumpAndSettle();
     await tester.tap(find.text('English').last);
     await tester.pumpAndSettle();
     expect(find.text('Forgot password?'), findsOneWidget);
-    await tester.ensureVisible(find.byKey(const ValueKey('auth-mode')));
+    await tester.dragUntilVisible(
+      find.byKey(const ValueKey('auth-mode')),
+      find.byType(CustomScrollView),
+      const Offset(0, -150),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('auth-mode')));
     await tester.pumpAndSettle();
-    expect(find.text('Send verification code'), findsOneWidget);
+    expect(find.text('Create Sovo account'), findsOneWidget);
   });
 
   testWidgets('register mode uses email verification and hides password', (
@@ -160,10 +175,16 @@ void main() {
   ) async {
     final api = PasswordAuthDemoApi();
     await showAuth(tester, api, () {});
+    await tester.dragUntilVisible(
+      find.text('Tạo tài khoản mới'),
+      find.byType(CustomScrollView),
+      const Offset(0, -150),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Tạo tài khoản mới'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('auth-password-input')), findsNothing);
-    expect(find.text('Gửi mã xác minh'), findsOneWidget);
+    expect(find.text('Tạo tài khoản Sovo'), findsOneWidget);
   });
 
   testWidgets(

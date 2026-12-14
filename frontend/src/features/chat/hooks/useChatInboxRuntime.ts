@@ -1,3 +1,4 @@
+import { hasConversationMembership } from "../lib/conversationMembershipLifecycle";
 import { resetChatInboxOnLogout } from "../lib/chatLogoutReset";
 import { useConversationData } from "./useConversationData";
 import { useConversationCategories } from "./useConversationCategories";
@@ -6,7 +7,7 @@ import { useConversationCategories } from "./useConversationCategories";
 export function useChatInboxRuntime(options: Parameters<typeof useConversationData>[0]) {
   const inbox = useConversationData(options);
   const { session, sessionRef, apiFetch, setStatus, setNotice } = options;
-  const { setConversations, revokedConversationIds } = inbox;
+  const { setConversations, revokedConversationIds, membershipSnapshot } = inbox;
   const conversationCategories = useConversationCategories({
     session,
     sessionRef,
@@ -17,7 +18,7 @@ export function useChatInboxRuntime(options: Parameters<typeof useConversationDa
       setConversations((current) => {
         const fresh = new Map(
           items
-            .filter((c) => !revokedConversationIds.current.has(c.id))
+            .filter((c) => hasConversationMembership(c.id, revokedConversationIds.current, membershipSnapshot.current))
             .map((c) => [c.id, c]),
         );
         return [

@@ -23,6 +23,7 @@ import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/d
 import { useSearchParams } from 'react-router-dom'
 import { useUiTranslation, useUiLocale, formatUiDate } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
+import ExpandableSidebar from '@/shared/ui/ExpandableSidebar'
 import { cn } from '@/shared/lib/utils'
 import { useTravelPassport } from '../hooks/useTravelPassport'
 import type { ProfileRequest } from '../api/profile'
@@ -150,10 +151,11 @@ export default function TravelPassportPage({
         </div>
       </header>
       <div ref={pane} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
-        <div className="mx-auto grid w-full max-w-[1420px] grid-cols-1 items-start gap-3 px-3 pt-3 pb-24 sm:px-5">
+        <div className="mx-auto grid w-full max-w-[1420px] @container grid-cols-1 items-start gap-3 px-3 pt-3 pb-24 sm:px-5">
+          <div className="grid min-w-0 items-start gap-3 @min-[960px]:grid-cols-[250px_minmax(0,1fr)] @min-[960px]:gap-4">
           <nav
             aria-label={t('profile.travelJourney')}
-            className="flex min-w-0 gap-1 overflow-x-auto rounded-ui-xl border border-solid border-border-subtle bg-card p-1.5 [scrollbar-width:none]"
+            className="flex min-w-0 gap-1 overflow-x-auto rounded-ui-xl border border-solid border-border-subtle bg-card p-1.5 [scrollbar-width:none] @min-[960px]:hidden"
           >
             {tabs
               .filter((v) => v.id !== 'passport')
@@ -173,6 +175,11 @@ export default function TravelPassportPage({
                 </Button>
               ))}
           </nav>
+          <div className="relative hidden w-[250px] @min-[960px]:sticky @min-[960px]:top-3 @min-[960px]:z-20 @min-[960px]:block">
+            <ExpandableSidebar collapsible={false} label={t('profile.travelJourney')} navLabel={t('profile.travelJourney')}
+              className="relative! inset-auto! z-20! before:rounded-ui-lg before:border before:border-border-subtle"
+              items={tabs.filter(v => v.id !== 'passport').map(({id, label, Icon}) => ({key: id, label: t(label), Icon, active: tab === id && !query.trim(), action: () => go(id)}))} />
+          </div>
           <div className="@container grid min-w-0 grid-cols-1 gap-4">
             <h1 className={query.trim() || tab === 'passport' ? 'm-0 text-2xl! font-bold' : 'sr-only'}>
               {query.trim() ? t('profile.travelSearch') : heading}
@@ -355,7 +362,7 @@ export default function TravelPassportPage({
                       </>
                     )}
                     {tab === 'trips' && (
-                      <TravelAllTrips request={request} username={username} passport={passport} />
+                      <TravelAllTrips key={sessionKey + ':' + username} request={request} username={username} passport={passport} />
                     )}
                     {tab === 'memories' && (
                       <ProfileTravelPlaces posts={posts} {...checkins} showMap={false} gallery />
@@ -370,6 +377,7 @@ export default function TravelPassportPage({
                 )}
               </>
             )}
+          </div>
           </div>
         </div>
       </div>

@@ -60,51 +60,72 @@ class RetryDemoApi extends RealtimeDemoApi {
 }
 
 void main() {
-  testWidgets('group inbox lists all topics on one ellipsized line', (tester) async {
+  testWidgets('group inbox lists all topics on one ellipsized line', (
+    tester,
+  ) async {
     final api = DemoApi();
     api.channels[1]!.addAll([
       {'id': 6, 'name': 'Công việc'},
       {'id': 7, 'name': 'Một tên topic rất dài cần được rút gọn'},
     ]);
     await openMobile(tester, api);
-    final topic = tester.widget<Text>(find.byKey(const ValueKey('rail-topic-1')));
-    expect(topic.data, 'Thảo luận chung, Thiết kế UI, Công việc, Một tên topic rất dài cần được rút gọn');
+    final topic = tester.widget<Text>(
+      find.byKey(const ValueKey('rail-topic-1')),
+    );
+    expect(
+      topic.data,
+      'Thảo luận chung, Thiết kế UI, Công việc, Một tên topic rất dài cần được rút gọn',
+    );
     expect(topic.maxLines, 1);
     expect(topic.overflow, TextOverflow.ellipsis);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a new group opens a normal chat until its owner creates a topic', (tester) async {
-    final api = DemoApi();
-    final room = object(await api.request('POST', '/api/conversations/groups', {
-      'name': 'Nhóm mới không topic',
-      'usernames': <String>[],
-    }));
-    final id = (room['id'] as num).toInt();
-    expect(room['hasTopics'], isFalse);
-    await openMobile(tester, api);
-    await tester.tap(find.byKey(ValueKey('rail-room-$id')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
-    expect(find.text('Nhóm mới không topic'), findsOneWidget);
-    expect(find.text('Thảo luận chung'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
-    await tester.pumpAndSettle();
-    final create = find.text('Tạo kênh');
-    await tester.ensureVisible(create);
-    await tester.tap(create);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('channel-create-name')), 'Công việc');
-    await tester.tap(find.text('Tạo kênh').last);
-    await tester.pumpAndSettle();
-    expect(api.channels[id]!.where((item) => item['id'] != 0).single['name'], 'Công việc');
-    expect(find.text('Công việc'), findsWidgets);
-    await tester.tap(find.byTooltip('Quay lại'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
-    expect(find.text('Thảo luận chung'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'a new group opens a normal chat until its owner creates a topic',
+    (tester) async {
+      final api = DemoApi();
+      final room = object(
+        await api.request('POST', '/api/conversations/groups', {
+          'name': 'Nhóm mới không topic',
+          'usernames': <String>[],
+        }),
+      );
+      final id = (room['id'] as num).toInt();
+      expect(room['hasTopics'], isFalse);
+      await openMobile(tester, api);
+      await tester.tap(find.byKey(ValueKey('rail-room-$id')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
+      expect(find.text('Nhóm mới không topic'), findsOneWidget);
+      expect(find.text('Thảo luận chung'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+      await tester.pumpAndSettle();
+      final create = find.text('Tạo kênh');
+      await tester.ensureVisible(create);
+      await tester.tap(create);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('channel-create-name')),
+        'Công việc',
+      );
+      await tester.tap(find.text('Tạo kênh').last);
+      await tester.pumpAndSettle();
+      expect(
+        api.channels[id]!.where((item) => item['id'] != 0).single['name'],
+        'Công việc',
+      );
+      expect(find.text('Công việc'), findsWidgets);
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('mobile-channel-picker')),
+        findsOneWidget,
+      );
+      expect(find.text('Thảo luận chung'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'realtime ignores unrelated events and does not repeat read acknowledgements in hidden chat',
@@ -446,16 +467,33 @@ void main() {
     final bubble = find.byKey(const ValueKey('chat-message-20'));
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    expect(find.text('Ghim / Bỏ ghim tin nhắn'), findsOneWidget);
-    expect(find.text('Chuyển tiếp'), findsOneWidget);
+    expect(find.byKey(const ValueKey('message-context-menu')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('message-context-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('message-context-pin')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('message-context-forward')),
+      findsOneWidget,
+    );
 
-    await tester.tap(find.text('Ghim / Bỏ ghim tin nhắn'));
+    await tester.tap(find.byKey(const ValueKey('message-context-pin')));
     await tester.pumpAndSettle();
     expect(api.pinnedMessageIds.contains(20), isTrue);
+    expect(find.byKey(const ValueKey('pinned-message-20')), findsOneWidget);
+    expect(find.byKey(const ValueKey('pinned-messages-expand')), findsNothing);
+    expect(find.byKey(const ValueKey('chat-pin-icon-20')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pinned-message-20')));
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('pinned-sheet-message-20')));
+    await tester.pumpAndSettle();
+    expect(bubble.hitTestable(), findsOneWidget);
 
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Chuyển tiếp'));
+    await tester.tap(find.byKey(const ValueKey('message-context-more')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('message-context-forward')));
     await tester.pumpAndSettle();
     expect(find.text('Tìm cá nhân hoặc nhóm'), findsOneWidget);
     await tester.tap(find.text('Alex Chen').last);
@@ -502,7 +540,9 @@ void main() {
       expect(tester.getSize(directRow), directSize);
 
       expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
-      await tester.tapAt(tester.getTopLeft(groupRow) + Offset(35, expandedRowSize.height / 2));
+      await tester.tapAt(
+        tester.getTopLeft(groupRow) + Offset(35, expandedRowSize.height / 2),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       final inFlightRail = railVisibleWidth();
@@ -519,7 +559,10 @@ void main() {
       expect(find.byKey(const ValueKey('mobile-chat-menu')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('header-search-open')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const ValueKey('shell-global-search')), 'Linh');
+      await tester.enterText(
+        find.byKey(const ValueKey('shell-global-search')),
+        'Linh',
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('rail-room-1')), findsNothing);
       expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
@@ -573,7 +616,9 @@ void main() {
           .width;
       expect(seam(), closeTo(70, 1));
       final other = find.byKey(const ValueKey('rail-room-4'));
-      await tester.tapAt(tester.getTopLeft(other) + Offset(35, tester.getSize(other).height / 2));
+      await tester.tapAt(
+        tester.getTopLeft(other) + Offset(35, tester.getSize(other).height / 2),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       expect(seam(), greaterThan(70));
@@ -586,12 +631,18 @@ void main() {
       expect(find.text('Thiết kế UI'), findsNothing);
       // Direct users use the same outgoing slide before chat replaces the picker.
       final direct = find.byKey(const ValueKey('rail-room-2'));
-      await tester.tapAt(tester.getTopLeft(direct) + Offset(35, tester.getSize(direct).height / 2));
+      await tester.tapAt(
+        tester.getTopLeft(direct) +
+            Offset(35, tester.getSize(direct).height / 2),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       expect(seam(), greaterThan(70));
       expect(seam(), lessThan(390));
-      expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('mobile-channel-picker')),
+        findsOneWidget,
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
       expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);

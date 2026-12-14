@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
+import { sourceCopyBundle } from "../../shared/i18n/locale";
 import { useAppRuntimeLifecycle } from "./useAppRuntimeLifecycle";
 import { useSessionKeepalive } from "./useSessionKeepalive";
 import { useAppRealtime } from "./useAppRealtime";
@@ -26,7 +27,7 @@ function fixture(): Options {
   // Lower-level hooks have independent tests. Mock their implementations and verify the lifecycle wiring.
   return {
     session, sessionRef: { current: session }, sessionClient: { check: noop, refresh: noop }, apiFetch: noop,
-    setStatus: noop, responseCache: { current: {} }, purgeConversation: noop, expireSession: noop, tabRef: { current: "feed" },
+    setStatus: noop, responseCache: { current: {} }, purgeConversation: noop, logout: vi.fn(), setNotice: vi.fn(), tabRef: { current: "feed" },
     inbox: { conversationCategories: { applyAssignment: noop, refreshCategories: vi.fn(), refreshFiltered: vi.fn() },
       refreshConversations: noop, reconcileConversationMemberships: noop, revokedConversationIds: { current: new Set() },
       membershipSnapshot: { current: new Set() }, membershipEventSequence: { current: 0 }, membershipSyncSequence: { current: 0 }, setConversations: noop },
@@ -41,7 +42,7 @@ function fixture(): Options {
     translationPreferencesLoaded: true, translateMessage: noop,
     sound: { messageSound: { current: null }, messageSoundEnabledRef: { current: true }, messageSoundEnabled: true },
     tab: "feed", pathname: "/feed", feedViewRef: { current: document.createElement("div") },
-    switchTab: noop, selectConversation: noop, onNotificationError: noop,
+    switchTab: noop, selectConversation: noop,
   } as unknown as Options;
 }
 
@@ -61,7 +62,13 @@ it("preserves lifecycle order, membership validation and feed refresh policy acr
     const order = [useSessionKeepalive, useDesktopNotifications, useUnreadDocumentTitle, useAppRealtime, useFeedRefreshInterval, useIncomingMessageAutoTranslation].map(mock => vi.mocked(mock).mock.invocationCallOrder[0]);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     const realtime = vi.mocked(useAppRealtime).mock.lastCall![0];
-    expect(realtime).toMatchObject({ session: o.session, revokedConversationIds: o.inbox.revokedConversationIds, onMessageConfirmed: o.outbox.confirmOutgoingMessage, expireSession: o.expireSession });
+    expect(realtime).toMatchObject({ session: o.session, revokedConversationIds: o.inbox.revokedConversationIds, onMessageConfirmed: o.outbox.confirmOutgoingMessage });
+    realtime.expireSession();
+    expect(o.logout).toHaveBeenCalledExactlyOnceWith(false);
+    expect(o.setNotice).toHaveBeenCalledWith(sourceCopyBundle["copy.notifications.system.sessionRevoked"], "warning");
+    expect(vi.mocked(o.logout).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(o.setNotice).mock.invocationCallOrder[0]);
+    vi.mocked(useDesktopNotifications).mock.lastCall![0].onError("offline");
+    expect(o.setNotice).toHaveBeenLastCalledWith("offline", "warning");
     realtime.onCategoriesChanged();
     expect(o.inbox.conversationCategories.refreshCategories).toHaveBeenCalledOnce();
     expect(o.inbox.conversationCategories.refreshFiltered).toHaveBeenCalledOnce();
@@ -78,6 +85,23 @@ it("preserves lifecycle order, membership validation and feed refresh policy acr
     o.feedViewRef.current!.scrollTop = 100;
     await refresh.refreshPosts();
     expect(o.feed.refreshPosts).toHaveBeenLastCalledWith({ preserveOrder: true });
+    // Both legacy and canonical post deep links must preserve the feed order.
+    o.feedViewRef.current!.scrollTop = 0;
+    for (const pathname of ["/feed/posts/42", "/me/post/42"]) {
+      await render({ ...o, pathname });
+      await vi.mocked(useFeedRefreshInterval).mock.lastCall![0].refreshPosts();
+      expect(o.feed.refreshPosts).toHaveBeenLastCalledWith({ preserveOrder: true });
+    }
+    await render({ ...o, feedViewRef: { current: null } });
+    await vi.mocked(useFeedRefreshInterval).mock.lastCall![0].refreshPosts();
+    expect(o.feed.refreshPosts).toHaveBeenLastCalledWith({ preserveOrder: true });
+
+    // Navigation away from Feed must stop polling without stopping the authenticated runtime.
+    await render({ ...o, tab: "chat" });
+    expect(useSessionKeepalive).toHaveBeenLastCalledWith("A", o.sessionRef, o.sessionClient, o.setStatus);
+    expect(useFeedRefreshInterval).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false, sessionId: "A", sessionToken: "token" }));
+    expect(useAppRealtime).toHaveBeenLastCalledWith(expect.objectContaining({ session: o.session }));
+
     await render({ ...o, tab: "chat", session: null });
     expect(useSessionKeepalive).toHaveBeenLastCalledWith(null, o.sessionRef, o.sessionClient, o.setStatus);
     expect(useFeedRefreshInterval).toHaveBeenLastCalledWith(expect.objectContaining({ enabled: false, sessionId: null, sessionToken: null }));

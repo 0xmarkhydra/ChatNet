@@ -352,6 +352,18 @@ class EmailAuthNotifier extends AsyncNotifier<EmailChallenge?> {
     }, fallbackEmail: address);
   }
 
+  Future<EmailChallenge> startRegistration({
+    required String email,
+    required String username,
+    required String displayName,
+    required String password,
+  }) => _challenge('POST', '/api/auth/register/start', {
+    'email': email.trim(),
+    'username': username.trim(),
+    'displayName': displayName.trim(),
+    'password': password,
+  }, fallbackEmail: email.trim());
+
   Future<EmailChallenge> resend() async {
     final challenge = state.asData?.value;
     if (challenge == null) throw StateError('Không có mã xác minh.');
