@@ -10,20 +10,17 @@ it("preserves card and discussion keys, detail navigation and source-specific re
   const other: Post = { ...own, id: 8, author: "peer" };
   const calls: string[] = [];
   const options: Parameters<typeof createFeedSurfacePresentation>[0] = {
-    discussionOptions: {
-      sessionId: "A", sortOrder: "newest", pendingComments: {}, commentEditors: {}, setCommentEditors: vi.fn(),
-      api: "", token: "token", targetLanguage: "", translationPreferencesLoaded: false,
-      currentUser: "me", addComment: vi.fn(), manageFeedComment: vi.fn(), reportFeedComment: vi.fn(), setCommentLike: vi.fn(),
+    ui: { commentSortOrder: "newest", pendingComments: {}, commentEditors: {}, setCommentEditors: vi.fn(), likePreviews: {}, feedFilter: "following" },
+    data: { refreshPosts: async () => { calls.push("posts"); }, followingFeed: { refresh: () => { calls.push("following"); } }, postSearch: { retry: () => { calls.push("search"); } }, feedSearchActive: true },
+    mutations: {
+      addComment: vi.fn(), manageFeedComment: vi.fn(), reportFeedComment: vi.fn(), setCommentLike: vi.fn(), openFeedCommentDetail: vi.fn(),
+      syncFeedPost: vi.fn(), removeFeedPost: vi.fn(), like: vi.fn(), openEditPost: vi.fn(),
+      replaceFeedPostDetails: () => "/feed", openFeedCommentThread: vi.fn(), loadProfilePosts: async () => { calls.push("profile"); },
     },
-    card: {
-      name: "me", apiFetch: vi.fn(), syncFeedPost: vi.fn(), removeFeedPost: vi.fn(),
-      setNotice: vi.fn(), token: "token", translationPreferencesLoaded: false, targetLanguage: "", likePreviews: {}, like: vi.fn(),
-    },
-    friends: [], openVisitor: vi.fn(), replaceFeedPostDetails: () => "/feed",
-    openFeedCommentThread: vi.fn(), onReactionUsers: vi.fn(),
-    refreshPosts: async () => { calls.push("posts"); },
-    refreshFollowing: () => { calls.push("following"); }, retrySearch: () => { calls.push("search"); },
-    loadProfilePosts: async () => { calls.push("profile"); }, tab: "profile", feedFilter: "following", feedSearchActive: true,
+    session: { sessionId: "A", token: "token", user: { id: 1, username: "me", displayName: "Me", email: "" } },
+    name: "me", profileTimelineVisible: true, api: "", apiFetch: vi.fn(), setNotice: vi.fn(),
+    targetLanguage: "", translationPreferencesLoaded: false, uploadCommentMedia: vi.fn(),
+    friends: [], openVisitor: vi.fn(), onShareToChat: vi.fn(), onReactionUsers: vi.fn(),
   };
   const presentation = createFeedSurfacePresentation(options);
   const rendered = presentation.renderPosts([own, other]) as ReactElement<ComponentProps<typeof FeedPostCard>>[];
@@ -36,4 +33,7 @@ it("preserves card and discussion keys, detail navigation and source-specific re
   expect(options.openVisitor).toHaveBeenCalledWith("peer", "/feed");
   rendered[0].props.onRepostChanged?.();
   expect(calls).toEqual(["posts", "following", "search", "profile"]);
+  calls.length = 0;
+  createFeedSurfacePresentation({ ...options, profileTimelineVisible: false }).refreshAfterRepost();
+  expect(calls).toEqual(["posts", "following", "search"]);
 });

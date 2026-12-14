@@ -27,9 +27,17 @@ it("keeps search separate from the active category projection", () => {
   const result = selectConversationRail({
     displayConversations: [visible], category: { selected: 9, items: [visible] },
     revokedIds: new Set([3]), membershipIds: new Set([1, 2, 3]),
-    search: { active: true, items: [conversation(2, "Đức"), conversation(3, "Đức")] },
+    search: { active: true, items: [conversation(2, "Đức"), conversation(3, "Đức"), conversation(4, "Đức")] },
     query: "duc", filter: "all", contactMetadata: {},
   });
   expect(result.visibleConversations).toEqual([visible]);
   expect(result.chatListConversations.map(item => item.id)).toEqual([2]);
+});
+
+it("excludes stale revoked and non-member rows even in the all-inbox view", () => {
+  const rows = [conversation(1, "Current"), conversation(2, "Revoked"), conversation(3, "Missing")];
+  const base = { displayConversations: rows, category: { selected: null, items: [] }, revokedIds: new Set([2]), search: { active: false, items: [] }, query: "", filter: "all" as const, contactMetadata: {} };
+  expect(selectConversationRail({ ...base, membershipIds: new Set([1, 2]) }).visibleConversations.map(c => c.id)).toEqual([1]);
+  expect(selectConversationRail({ ...base, membershipIds: null }).visibleConversations.map(c => c.id)).toEqual([1, 3]);
+  expect(selectConversationRail({ ...base, membershipIds: new Set<number>() }).visibleConversations).toEqual([]);
 });

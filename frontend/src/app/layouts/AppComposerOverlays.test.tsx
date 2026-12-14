@@ -21,14 +21,12 @@ function renderComposer({
   tab = "feed",
   feedComposerOpen = false,
   profileComposerOpen = false,
-  profileTimelineOpen = false,
-  desktopProfileOverview = false,
+  profileTimelineVisible = false,
 }: {
   tab?: "feed" | "profile" | "chat";
   feedComposerOpen?: boolean;
   profileComposerOpen?: boolean;
-  profileTimelineOpen?: boolean;
-  desktopProfileOverview?: boolean;
+  profileTimelineVisible?: boolean;
 } = {}) {
   const container = document.createElement("div");
   document.body.append(container);
@@ -38,8 +36,7 @@ function renderComposer({
       tab={tab}
       feedComposerOpen={feedComposerOpen}
       profileComposerOpen={profileComposerOpen}
-      profileTimelineOpen={profileTimelineOpen}
-      desktopProfileOverview={desktopProfileOverview}
+      profileTimelineVisible={profileTimelineVisible}
       editingPost={null}
       mediaUploading={null}
       pendingPost={null}
@@ -63,14 +60,13 @@ it("shows the feed composer only on feed", () => {
   expect(renderComposer({ tab: "chat", feedComposerOpen: true }).querySelector('[data-testid="feed-composer"]')).toBeNull();
 });
 
-it("shows the profile composer for timeline and desktop profile overview", () => {
-  expect(renderComposer({ tab: "profile", profileComposerOpen: true, profileTimelineOpen: true }).querySelector('[data-testid="profile-composer"]')).not.toBeNull();
-  expect(renderComposer({ tab: "profile", profileComposerOpen: true, desktopProfileOverview: true }).querySelector('[data-testid="profile-composer"]')).not.toBeNull();
+it("shows the profile composer only for a visible own timeline", () => {
+  expect(renderComposer({ tab: "profile", profileComposerOpen: true, profileTimelineVisible: true }).querySelector('[data-testid="profile-composer"]')).not.toBeNull();
 });
 
 it("does not show the profile composer outside profile surfaces", () => {
   expect(renderComposer({ tab: "profile", profileComposerOpen: true }).querySelector('[data-testid="profile-composer"]')).toBeNull();
-  expect(renderComposer({ tab: "chat", profileComposerOpen: true, profileTimelineOpen: true }).querySelector('[data-testid="profile-composer"]')).toBeNull();
+  expect(renderComposer({ tab: "chat", profileComposerOpen: true, profileTimelineVisible: true }).querySelector('[data-testid="profile-composer"]')).toBeNull();
 });
 
 it("does not mount hidden composer overlays", () => {

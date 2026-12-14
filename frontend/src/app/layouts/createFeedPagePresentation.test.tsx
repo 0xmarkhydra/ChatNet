@@ -35,7 +35,7 @@ function fixture(): Options {
   } as unknown as Options["bindings"];
   return {
     bindings, surface: { activePost: null, feedRoutePostId: 0, visiblePosts: [] },
-    presentation: { openPostDetailProfile: noop, renderPostDiscussion: vi.fn(() => <div />), refreshAfterRepost: noop, renderPosts: () => [] },
+    presentation: { friendTaggedNames: {}, openPostDetailProfile: noop, renderPostDiscussion: vi.fn(() => <div />), refreshAfterRepost: noop, renderPosts: () => [] },
     inbox: { conversations: [conversation(1, "Bạn bè", "direct"), conversation(2, "Du lịch"), conversation(3, "Âm nhạc"), conversation(4, "Du lịch Việt"), conversation(5, "Khác")], conversationLoadingMore: false, hasMoreConversations: true, loadMoreConversations: noop },
     contacts: { friends: [], friendRequests: [] }, search: { friendBusyIds: new Set() },
     profile: { isProfileDesktop: false, profileMedia: null }, story: { retryStory: noop, cancelStory: noop },
