@@ -5,6 +5,8 @@ import type { Notice } from '../../shared/types/api'
 import { API } from '../../shared/lib/config'
 import { TAB_PATH } from '../router/routes'
 import { getOneSignalPushState } from '../../features/notifications/lib/onesignal'
+import { syncPushSubscription } from '../../features/notifications/api/push'
+import { stopNearbyPresence } from '../../features/discover/api/explore'
 import { resetProfileVisitOnLogout, resetProfilePostsOnLogout } from '../../features/profile/utils/profileLogoutReset'
 
 export type AppLogoutDependencies = {
@@ -107,24 +109,16 @@ export function createAppLogout(deps: AppLogoutDependencies) {
 
   // Best-effort remote unsubscription must never block local logout.
   function unsubscribeRemotePresence(currentToken?: string) {
-    if (currentToken) {
-      void fetch(`${API}/api/users/nearby`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${currentToken}` },
-        keepalive: true,
-      }).catch(() => undefined)
-    }
+    if (!currentToken) return
+    // Capture the retiring token: the session-aware client may already belong to a new account.
+    const request = (path: string, init?: RequestInit) => fetch(`${API}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${currentToken}`, ...init?.headers },
+    })
+    void stopNearbyPresence(request, { keepalive: true }).catch(() => undefined)
     void getOneSignalPushState()
       .then(async state => {
-        if (!currentToken || !state.subscriptionId) return
-        await fetch(`${API}/api/push/subscription`, {
-          method: 'DELETE',
-          headers: {
-            Authorization: `Bearer ${currentToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ subscriptionId: state.subscriptionId }),
-        })
+        if (state.subscriptionId) await syncPushSubscription(request, state.subscriptionId, false)
       })
       .catch(() => undefined)
   }

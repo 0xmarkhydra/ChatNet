@@ -33,6 +33,10 @@ export function joinExploreCommunity(request: ApiRequest, id: number) {
   return request('/api/groups/' + id + '/join', { method: 'POST' })
 }
 
+export function stopNearbyPresence(request: ApiRequest, options?: Pick<RequestInit, 'keepalive'>) {
+  return request('/api/users/nearby', { method: 'DELETE', ...options })
+}
+
 export const EXPLORE_POST_PAGE_SIZE = 15
 
 export async function listExplorePeople(request: ApiRequest, signal: AbortSignal): Promise<ExplorePerson[]> {
