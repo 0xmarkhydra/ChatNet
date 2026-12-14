@@ -1,13 +1,25 @@
-import type { ComponentProps } from "react";
+import { lazy, Suspense, type ComponentProps, type ReactNode } from "react";
+import { useUiTranslation, type UiCopyKey } from "../../shared/i18n/locale";
+import { AsyncSectionFallback } from "../../shared/ui/AsyncSectionFallback";
+import { ErrorBoundary } from "../../shared/ui/ErrorBoundary";
 import UnifiedContactsPage from "../../features/contacts/components/UnifiedContactsPage";
-import NotificationsSection from "../../features/notifications/components/NotificationsSection";
-import DiscoverSection from "../../features/discover/components/DiscoverSection";
-import SearchResultsPage from "../../features/search/SearchResultsPage";
 import MarketSection from "../../features/discover/components/MarketSection";
 import type { Session } from "../../shared/types/session";
 import type { Tab } from "../../shared/types/navigation";
 import { pickViewProps } from "../../shared/utils/pickViewProps";
 import type { AppPageContext } from "./routePageContext";
+
+const NotificationsSection = lazy(() => import("../../features/notifications/components/NotificationsSection"));
+const DiscoverSection = lazy(() => import("../../features/discover/components/DiscoverSection"));
+const SearchResultsPage = lazy(() => import("../../features/search/SearchResultsPage"));
+
+/** A page-level boundary keeps the shell and active session alive while loading. */
+function DeferredSecondaryPage({ title, sessionId, children }: { title: UiCopyKey; sessionId: string; children: ReactNode }) {
+  const t = useUiTranslation();
+  return <ErrorBoundary resetKey={`${sessionId}:${title}`} fallback={retry => <AsyncSectionFallback title={t(title)} onRetry={retry} onReload={() => window.location.reload()} />}>
+    <Suspense fallback={<AsyncSectionFallback title={t(title)} loading />}>{children}</Suspense>
+  </ErrorBoundary>;
+}
 
 type SecondaryPageKey = "notifications" | "contacts" | "search" | "discover" | "market";
 
@@ -50,14 +62,14 @@ export function createSecondaryPageSlots(o: Options): Pick<AppPageContext, Secon
   const { session, request, targetLanguage, tab, searchState: s, contacts, navigation: nav } = o;
   const queryFor = (page: Tab) => s.phoneSearchLayout ? (tab === page ? s.mobileQuery : "") : s.globalSearch;
   return {
-    notifications: <NotificationsSection
+    notifications: <DeferredSecondaryPage title="notifications.page" sessionId={session.sessionId}><NotificationsSection
       {...pickViewProps(o.contactActions, fields.contactActions)}
       {...pickViewProps(o.routes, fields.routes)}
       {...o.mentions}
       conversations={o.notificationConversations} friendBusyIds={o.friendSearch.friendBusyIds} friendRequests={contacts.friendRequests}
       globalSearch={queryFor("notifications")} openVisitor={nav.openVisitor}
       setActiveConversationId={nav.setActiveConversationId} setProfileTimelineOpen={nav.setProfileTimelineOpen} switchTab={nav.switchTab}
-    />,
+    /></DeferredSecondaryPage>,
     contacts: <UnifiedContactsPage
       contactsContent={o.contactsContent} conversations={o.conversations} friends={contacts.friends}
       incomingRequests={contacts.friendRequests.filter(friend => friend.direction === "incoming").length}
@@ -66,8 +78,8 @@ export function createSecondaryPageSlots(o: Options): Pick<AppPageContext, Secon
       mobileSearch={s.phoneSearchLayout && tab === "contacts" ? { query: s.mobileQuery, onQuery: s.setMobileQuery } : undefined}
       onOpenChat={id => { nav.switchTab("chat"); nav.setActiveConversationId(id); }} onNavigate={nav.switchTab}
     />,
-    search: <SearchResultsPage request={request} sessionId={session.sessionId} onOpenProfile={nav.onOpenProfile} onOpenPost={nav.onOpenPost} renderPosts={nav.renderPosts} />,
-    discover: <DiscoverSection
+    search: <DeferredSecondaryPage title="common.ui.thisPage" sessionId={session.sessionId}><SearchResultsPage request={request} sessionId={session.sessionId} onOpenProfile={nav.onOpenProfile} onOpenPost={nav.onOpenPost} renderPosts={nav.renderPosts} /></DeferredSecondaryPage>,
+    discover: <DeferredSecondaryPage title="discover.discover" sessionId={session.sessionId}><DiscoverSection
       {...pickViewProps(o.nearby, fields.nearby)}
       {...pickViewProps(o.nearbyActions, ["findNearby", "stopNearby"])}
       request={request} sessionId={session.sessionId} actOnFriend={o.contactActions.actOnFriend}
@@ -75,7 +87,7 @@ export function createSecondaryPageSlots(o: Options): Pick<AppPageContext, Secon
       globalSearch={queryFor("discover")} scopedHeaderSearch={s.phoneSearchLayout}
       setGlobalSearch={s.phoneSearchLayout ? s.setMobileQuery : s.setGlobalSearch}
       interpretation={{ accountId: session.user.id, initialTarget: targetLanguage }}
-    />,
+    /></DeferredSecondaryPage>,
     market: <MarketSection searchQuery={s.globalSearch} apiFetch={request} session={session} switchTab={nav.switchTab} />,
   };
 }
