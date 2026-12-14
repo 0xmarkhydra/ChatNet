@@ -137,7 +137,11 @@ describe('createAppLogout session teardown', () => {
       expect.stringContaining('/api/users/nearby'),
       expect.stringContaining('/api/push/subscription'),
     ])
-    expect(calls[0][1]?.headers).toEqual({ Authorization: 'Bearer original-token' })
+    expect(calls[0][1]).toEqual({ method: 'DELETE', keepalive: true, headers: { Authorization: 'Bearer original-token' } })
+    expect(calls[1][1]).toEqual({
+      method: 'DELETE', headers: { Authorization: 'Bearer original-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subscriptionId: 'push-id' }),
+    })
   })
 
   it('retains revoke/clearStorage options and does not send presence calls without a token', async () => {

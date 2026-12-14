@@ -45,6 +45,9 @@ async function withProfile(test: (render: (locale: string, overrides?: Partial<C
   const root = createRoot(host)
   const render = async (locale: string, overrides?: Partial<ComponentProps<typeof VisitorProfile>>) => {
     await act(async () => root.render(<MemoryRouter><UiLocaleContext.Provider value={{ locale }}><VisitorProfile {...props} {...overrides} /></UiLocaleContext.Provider></MemoryRouter>))
+    if (host.querySelector('#visitor-profile-tab-travel[aria-selected="true"]')) {
+      await act(async () => host.querySelector<HTMLButtonElement>('#visitor-profile-tab-posts')?.click())
+    }
   }
   try { await test(render, host) }
   finally {

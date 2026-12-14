@@ -6,9 +6,11 @@ import '../localization.dart';
 import '../media_viewer.dart';
 import '../theme.dart';
 import '../widgets.dart';
+import '../features/chat/presentation/conversation_details_screen.dart';
 import 'conversation_avatar.dart';
 
 enum ChatInfoAction {
+  viewProfile,
   search,
   translation,
   shared,
@@ -232,6 +234,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                               else
                                 ConversationAvatarView(
                                   room: conversation,
+                                  showStoryRing: false,
                                   size: 92,
                                   fetchProfileImage: !isDemo,
                                 ),
@@ -302,6 +305,16 @@ Future<ChatInfoAction?> showChatInformationSheet(
                     ),
                     const SizedBox(height: 24),
                     section(label('chat.chatSettings', 'Cài đặt trò chuyện'), [
+                      if (!group &&
+                          conversation['otherUsername']
+                                  ?.toString()
+                                  .isNotEmpty ==
+                              true)
+                        option(
+                          ChatInfoAction.viewProfile,
+                          LucideIcons.user,
+                          'Xem trang cá nhân',
+                        ),
                       option(
                         ChatInfoAction.search,
                         LucideIcons.search,
@@ -322,9 +335,83 @@ Future<ChatInfoAction?> showChatInformationSheet(
                     ),
                     const SizedBox(height: 24),
                     section(label('chat.chatSettings', 'Cài đặt trò chuyện'), [
+                      Material(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(9),
+                        child: ListTile(
+                          key: const ValueKey('chat-info-details'),
+                          dense: true,
+                          leading: const AppIcon(
+                            LucideIcons.slidersHorizontal,
+                            size: 18,
+                          ),
+                          title: Text(tr(context, 'chat.detailsTools')),
+                          trailing: const AppIcon(LucideIcons.chevronRight),
+                          onTap: () => Navigator.of(sheetContext).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => ConversationDetailsScreen(
+                                conversation: conversation,
+                                content: const [
+                                  DetailsEntry(
+                                    'Tin nhắn đã ghim',
+                                    '',
+                                    icon: LucideIcons.pin,
+                                  ),
+                                  DetailsEntry(
+                                    'Ảnh, Video, File & Link',
+                                    '',
+                                    icon: LucideIcons.image,
+                                  ),
+                                  DetailsEntry(
+                                    'Tin nhắn đang hẹn giờ',
+                                    '',
+                                    icon: LucideIcons.calendarClock,
+                                  ),
+                                  DetailsEntry(
+                                    'Trả lời nhanh (/)',
+                                    '',
+                                    icon: LucideIcons.zap,
+                                  ),
+                                ],
+                                personal: const [
+                                  DetailsEntry(
+                                    'Hình nền cuộc trò chuyện',
+                                    'Mặc định',
+                                    icon: Icons.palette_outlined,
+                                  ),
+                                  DetailsEntry(
+                                    'Tự động dịch',
+                                    'Anh → Việt',
+                                    icon: LucideIcons.languages,
+                                  ),
+                                  DetailsEntry(
+                                    'Mã hóa đầu cuối E2EE (MLS)',
+                                    'Pilot',
+                                    icon: LucideIcons.lock,
+                                  ),
+                                ],
+                                admin: group
+                                    ? const [
+                                        DetailsEntry(
+                                          'Chủ đề nhóm (Topics)',
+                                          '',
+                                          icon: LucideIcons.hash,
+                                        ),
+                                        DetailsEntry(
+                                          'Thành viên & Link mời',
+                                          '',
+                                          icon: LucideIcons.users,
+                                        ),
+                                      ]
+                                    : const [],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                       option(
                         ChatInfoAction.wallpaper,
-                        Icons.palette_outlined,
+                        LucideIcons.palette,
                         'Đổi hình nền hội thoại',
                       ),
                     ]),

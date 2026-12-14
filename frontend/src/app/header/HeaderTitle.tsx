@@ -42,6 +42,7 @@ export default function HeaderTitle(p: HeaderTitleProps) {
     notifications: trUi('common.notifications'),
     discover: trUi('discover.discover'),
     market: trUi('discover.market'),
+    travel: trUi('profile.travelJourney'),
     feed: trUi('feed.feed'),
     profile: p.profileSettings && p.profileDesktop ? trUi('common.settings') : p.profileEditing ? trUi('profile.editProfile') : trUi('app.personalProfile'),
   };
@@ -53,6 +54,7 @@ export default function HeaderTitle(p: HeaderTitleProps) {
     notifications: trUi('app.notificationsSubtitle'),
     discover: trUi('app.discoverSubtitle'),
     market: trUi('app.marketSubtitle'),
+    travel: trUi('profile.footprint'),
     feed: trUi('app.feedSubtitle'),
     profile: p.profileSettings
       ? trUi('app.settingsSubtitle')

@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../api.dart';
 import '../../../localization.dart';
+import '../../../core/widgets/app_icon.dart';
 import '../data/interpretation_speech.dart';
 import '../data/ambient_live.dart';
 import '../data/interpretation_languages.dart';
@@ -2235,13 +2236,21 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                             CrossAxisAlignment.stretch,
                                         children: [
                                           OutlinedButton.icon(
-                                            key: const ValueKey('interpretation-settings-toggle'),
-                                            onPressed: () => _update(() =>
-                                                _settingsExpanded = !_settingsExpanded),
-                                            icon: Icon(_settingsExpanded
-                                                ? Icons.expand_less
-                                                : Icons.expand_more),
-                                            label: Text('${t('common.settings')} · ${_source.toUpperCase()} ↔ ${_target.toUpperCase()}'),
+                                            key: const ValueKey(
+                                              'interpretation-settings-toggle',
+                                            ),
+                                            onPressed: () => _update(
+                                              () => _settingsExpanded =
+                                                  !_settingsExpanded,
+                                            ),
+                                            icon: AppIcon(
+                                              _settingsExpanded
+                                                  ? LucideIcons.chevronUp
+                                                  : LucideIcons.chevronDown,
+                                            ),
+                                            label: Text(
+                                              '${t('common.settings')} · ${_source.toUpperCase()} ↔ ${_target.toUpperCase()}',
+                                            ),
                                           ),
                                           if (_settingsExpanded) ...[
                                             _settings(false, compact: true),
@@ -2250,11 +2259,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                           _transcriptPanel(
                                             false,
                                             embedded: true,
-                                            minBodyHeight:
-                                                (area.maxHeight - 90).clamp(
-                                                  220.0,
-                                                  700.0,
-                                                ),
+                                            minBodyHeight: (area.maxHeight - 90)
+                                                .clamp(220.0, 700.0),
                                           ),
                                         ],
                                       ),

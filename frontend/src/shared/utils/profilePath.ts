@@ -1,6 +1,6 @@
 // Root paths belong to the application, even if an existing account has this username.
 const reserved = new Set([
-  "chat", "contacts", "discover", "marketplace", "feed", "profile", "notifications",
+  "travel", "chat", "contacts", "discover", "marketplace", "feed", "profile", "notifications",
   "calls", "settings", "search", "users", "posts", "stories", "api", "admin",
   "login", "register", "auth", "assets", "static", "favicon.ico", "robots.txt",
   "manifest.json", "manifest.webmanifest", "service-worker.js", "sw.js", "index.html", "offline.html", "push",
