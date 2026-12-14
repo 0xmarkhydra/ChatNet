@@ -1,4 +1,5 @@
 import type { Conversation } from "../types";
+import { hasConversationMembership } from "./conversationMembershipLifecycle";
 
 type NamedContact = { nickname?: string };
 type ContactMetadataByUserId = Readonly<Record<number, NamedContact | undefined>>;
@@ -29,17 +30,20 @@ export function selectChatListConversations(args: {
   searchQuery: string;
   filter: ChatListFilter;
   revokedIds: ReadonlySet<number>;
+  membershipIds?: ReadonlySet<number> | null;
   contactMetadata: ContactMetadataByUserId;
 }): Conversation[] {
-  const { visibleConversations, searchActive, searchItems, searchQuery, filter, revokedIds, contactMetadata } = args;
+  const { visibleConversations, searchActive, searchItems, searchQuery, filter, revokedIds, membershipIds = null, contactMetadata } = args;
+  const allowed = (conversation: Conversation) => hasConversationMembership(conversation.id, revokedIds, membershipIds);
   if (searchActive) {
     const keyword = normalizeChatName(searchQuery.trim());
     return withContactNicknames(
-      searchItems.filter((conversation) => !revokedIds.has(conversation.id)),
+      searchItems.filter(allowed),
       contactMetadata,
     ).filter((conversation) => normalizeChatName(conversation.name).includes(keyword));
   }
   return visibleConversations.filter((conversation) => {
+    if (!allowed(conversation)) return false;
     if (filter === "unread" && conversation.unreadCount <= 0 && !conversation.manualUnread) return false;
     if (filter === "groups" && conversation.type !== "group") return false;
     return true;
@@ -63,12 +67,12 @@ export function selectConversationRail({ displayConversations, category, revoked
   query: string; filter: ChatListFilter; contactMetadata: ContactMetadataByUserId;
 }) {
   // Category data may be stale after membership revocation. Never restore a revoked room.
-  const visibleConversations = category.selected === null ? displayConversations
-    : category.items.map(item => displayConversations.find(c => c.id === item.id) || item)
-      .filter(item => !revokedIds.has(item.id) && (!membershipIds || membershipIds.has(item.id)));
+  const visibleConversations = (category.selected === null ? displayConversations
+    : category.items.map(item => displayConversations.find(c => c.id === item.id) || item))
+    .filter(item => hasConversationMembership(item.id, revokedIds, membershipIds));
   const chatListConversations = selectChatListConversations({
     visibleConversations, searchActive: search.active, searchItems: search.items,
-    searchQuery: query, filter, revokedIds, contactMetadata,
+    searchQuery: query, filter, revokedIds, membershipIds, contactMetadata,
   });
   return { visibleConversations, chatListConversations, sortedChatListConversations: sortChatListConversations(chatListConversations) };
 }

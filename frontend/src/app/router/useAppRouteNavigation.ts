@@ -62,7 +62,8 @@ export function useAppRouteNavigation(saveSession?: (next: Session) => void) {
   }, [desktopProfileSettings, ownProfilePath, navigate]);
 
   const visitorUsername = visitorUsernameForSession(location.pathname, ownUsername);
-  const ownProfileRoute = tab === "profile" && !desktopProfileSettings && !visitorUsername;
+  const ownProfileRoute = /^\/profile\/?$/i.test(location.pathname) ||
+    (profileUsernameFromPath(location.pathname) !== null && visitorUsername === null);
   const openVisitorProfile = useCallback((username: string, returnTo?: string) => {
     const path = visitorProfilePath(username);
     if (location.pathname === path) return;

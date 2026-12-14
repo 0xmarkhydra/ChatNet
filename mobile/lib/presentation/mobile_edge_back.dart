@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/scheduler.dart' show TickerCanceled;
 import 'package:flutter/widgets.dart';
@@ -27,6 +29,7 @@ class _MobileSwipeBackState extends State<MobileSwipeBack>
   late final AnimationController _progress = AnimationController(vsync: this);
   bool? _rightward;
   bool _settling = false;
+  bool _pointerCancelled = false;
   int _revision = 0;
 
   @override
@@ -43,6 +46,7 @@ class _MobileSwipeBackState extends State<MobileSwipeBack>
   void _start(DragStartDetails details) {
     if (_settling) return;
     _rightward = null;
+    _pointerCancelled = false;
     _progress.stop();
   }
 
@@ -57,9 +61,24 @@ class _MobileSwipeBackState extends State<MobileSwipeBack>
 
   void _end(DragEndDetails details, double width) {
     if (_settling) return;
+    // A cancelled pointer also reports onEnd; the Listener below flags it
+    // right after, so decide on the next microtask.
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      if (_pointerCancelled) {
+        _settle(false);
+      } else {
+        _decide(details, width);
+      }
+    });
+  }
+
+  void _decide(DragEndDetails details, double width) {
+    if (_settling) return;
     final velocity = details.primaryVelocity ?? 0;
     final distance = _progress.value * width;
-    final commit = _rightward == true &&
+    final commit =
+        _rightward == true &&
         velocity >= -350 &&
         (_progress.value >= .35 || (distance >= 48 && velocity >= 650));
     _settle(commit);
@@ -73,13 +92,15 @@ class _MobileSwipeBackState extends State<MobileSwipeBack>
     if (_progress.value == target && !commit) return;
     setState(() => _settling = true);
     try {
-      await _progress.animateTo(
-        target,
-        duration: MediaQuery.of(context).disableAnimations
-            ? Duration.zero
-            : const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-      ).orCancel;
+      await _progress
+          .animateTo(
+            target,
+            duration: MediaQuery.of(context).disableAnimations
+                ? Duration.zero
+                : const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+          )
+          .orCancel;
     } on TickerCanceled {
       return;
     }
@@ -129,21 +150,24 @@ class _MobileSwipeBackState extends State<MobileSwipeBack>
                   ),
                   if (foreground != null)
                     Transform.translate(
-                      key: const ValueKey('mobile-swipe-back-panel'),
                       offset: Offset(progress * width, 0),
                       child: IgnorePointer(
+                        key: const ValueKey('mobile-swipe-back-panel'),
                         ignoring: _settling,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          supportedDevices: const {PointerDeviceKind.touch},
-                          dragStartBehavior: DragStartBehavior.down,
-                          onHorizontalDragStart: _start,
-                          onHorizontalDragUpdate: (details) =>
-                              _update(details, width),
-                          onHorizontalDragEnd: (details) =>
-                              _end(details, width),
-                          onHorizontalDragCancel: () => _settle(false),
-                          child: foreground,
+                        child: Listener(
+                          onPointerCancel: (_) => _pointerCancelled = true,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            supportedDevices: const {PointerDeviceKind.touch},
+                            dragStartBehavior: DragStartBehavior.down,
+                            onHorizontalDragStart: _start,
+                            onHorizontalDragUpdate: (details) =>
+                                _update(details, width),
+                            onHorizontalDragEnd: (details) =>
+                                _end(details, width),
+                            onHorizontalDragCancel: () => _settle(false),
+                            child: foreground,
+                          ),
                         ),
                       ),
                     ),

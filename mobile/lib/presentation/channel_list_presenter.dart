@@ -109,5 +109,8 @@ List<ChannelPreview> channelPreviews(
       .toList();
 }
 
-String channelPreviewTime(String? value, {DateTime? now, String locale = 'vi'}) =>
-    conversationPreviewTime(value, now: now, locale: locale);
+String channelPreviewTime(
+  String? value, {
+  DateTime? now,
+  String locale = 'vi',
+}) => conversationPreviewTime(value, now: now, locale: locale);

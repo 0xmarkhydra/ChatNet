@@ -493,7 +493,7 @@ try {
     const details = page.locator('[data-slot="post-detail-header"], dialog.post-comments-page')
     const profile = page.locator('.visitor-profile')
     async function expectVisitor(username, displayName) {
-      await page.waitForURL(origin + '/users/' + username)
+      await page.waitForURL(origin + '/' + username)
       await details.waitFor({ state: 'detached' })
       await profile.getByText(displayName, { exact: true }).first().waitFor()
     }
@@ -524,7 +524,7 @@ try {
     await details.first().waitFor()
     await page.getByRole('button', { name: 'Trả lời Phương Linh', exact: true }).click()
     await page.getByRole('button', { name: 'Sovo Tester', exact: true }).first().press('Enter')
-    await page.waitForURL(origin + '/profile')
+    await page.waitForURL(origin + '/soco_user')
     await details.waitFor({ state: 'detached' })
     await page.goBack()
     await page.waitForURL(feedURL)
@@ -602,20 +602,26 @@ try {
     await dialog.waitFor({ state: 'visible' })
     const caption = dialog.getByRole('textbox', { name: 'Nội dung bài viết' })
     const submit = dialog.locator('.post-composer-submit')
-    const destination = dialog.getByRole('combobox', { name: 'Nơi đăng bài' })
+    const destination = dialog.getByRole('button', { name: 'Nơi đăng bài', exact: true })
+    async function chooseDestination(value) {
+      await destination.press('Enter')
+      const menu = dialog.getByRole('menu', { name: 'Nơi đăng bài', exact: true })
+      await menu.getByRole('menuitemradio', { name: value === 'topic' ? 'Chủ đề' : 'Trang cá nhân', exact: true }).click()
+      await menu.waitFor({ state: 'hidden' })
+    }
     assert(await submit.isDisabled(), 'Empty composer must not publish')
     await caption.fill('Bản nháp kiểm thử Composer')
-    await destination.selectOption('topic')
+    await chooseDestination('topic')
     assert(await submit.isDisabled(), 'Topic destination requires at least one topic')
     const topic = dialog.getByRole('textbox', { name: 'Chủ đề', exact: true })
     await topic.fill('Flutter')
     await topic.press('Enter')
     assert(await dialog.getByText('# Flutter', { exact: true }).isVisible(), 'Topic selection is visible')
-    await destination.selectOption('personal')
+    await chooseDestination('personal')
     assert(await dialog.getByText('# Flutter', { exact: true }).count() === 0, 'Personal destination hides topics')
-    await destination.selectOption('topic')
+    await chooseDestination('topic')
     assert(await dialog.getByText('# Flutter', { exact: true }).isVisible(), 'Switching destinations restores chosen topics')
-    await destination.selectOption('personal')
+    await chooseDestination('personal')
     const audience = dialog.getByRole('button', { name: 'Ai có thể xem bài viết' })
     await audience.press('ArrowDown')
     const menu = dialog.getByRole('menu', { name: 'Ai có thể xem bài viết' })
@@ -623,7 +629,8 @@ try {
     assert(await menu.getByRole('menuitemradio', { name: 'Bạn bè' }).evaluate(node => node === document.activeElement),
       'Audience picker supports keyboard navigation')
     await menu.getByRole('menuitemradio', { name: 'Bạn bè' }).press('Escape')
-    assert(await dialog.isVisible() && await menu.count() === 0, 'Escape closes only the audience menu')
+    await menu.waitFor({ state: 'detached' })
+    assert(await dialog.isVisible(), 'Escape closes only the audience menu')
     await dialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
     const location = dialog.getByRole('textbox', { name: 'Địa điểm check-in' })
     await location.fill('Hà Nội')
@@ -736,20 +743,21 @@ try {
       }
       const geometry = await toolbar.evaluate(node => {
         const modal = node.closest('dialog')
-        const body = modal.querySelector('.profile-overlay-body')
+        const body = modal.querySelector('[data-slot="post-composer-scroll"]')
         const actions = [...node.querySelectorAll('button:not(.post-composer-more)')]
+          .filter(button => button.getClientRects().length > 0)
           .map(button => button.getBoundingClientRect().toJSON())
         return { viewport: innerWidth, box: modal.getBoundingClientRect().toJSON(),
           width: body.clientWidth, scrollWidth: body.scrollWidth, actions }
       })
       assert(geometry.box.left >= -1 && geometry.box.right <= geometry.viewport + 1
         && geometry.scrollWidth <= geometry.width + 1
-        && geometry.actions.length === 5 && geometry.actions.every(action => action.width >= 43.5 && action.height >= 43.5
+        && geometry.actions.length === 7 && geometry.actions.every(action => action.width >= (width < 640 ? 43.5 : 35.5) && action.height >= (width < 640 ? 43.5 : 35.5)
           && action.left >= geometry.box.left - 1 && action.right <= geometry.box.right + 1),
-      width + 'px: five reachable composer actions without horizontal overflow: ' + JSON.stringify(geometry))
+      width + 'px: seven reachable composer actions without horizontal overflow: ' + JSON.stringify(geometry))
       await dialog.getByRole('button', { name: 'Check-in địa điểm' }).click()
       await dialog.getByRole('textbox', { name: 'Địa điểm check-in' }).waitFor()
-      assert(await dialog.locator('.profile-overlay-body').evaluate(body => body.scrollWidth <= body.clientWidth + 1),
+      assert(await dialog.locator('[data-slot="post-composer-scroll"]').evaluate(body => body.scrollWidth <= body.clientWidth + 1),
         width + 'px: the open check-in panel must not cause horizontal overflow')
       const submit = dialog.locator('.post-composer-submit')
       assert(await submit.isDisabled(), width + 'px: empty check-in prevents publishing')

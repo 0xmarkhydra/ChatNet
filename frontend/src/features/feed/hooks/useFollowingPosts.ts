@@ -62,8 +62,8 @@ export function useFollowingPosts({
         if (cancelled || id !== revision.current) return
         if (!Array.isArray(posts)) throw new Error('Danh sách bài viết không hợp lệ.')
         loadedScope.current = { sessionId, version: refreshVersion }
-        setState(previous => ({ sessionId, posts, loading: false, loadingMore: false,
-          hasMore: previous.posts.length > FEED_PAGE_SIZE ? previous.hasMore : posts.length === FEED_PAGE_SIZE, error: '', loaded: true }))
+        setState({ sessionId, posts, loading: false, loadingMore: false,
+          hasMore: posts.length === FEED_PAGE_SIZE, error: '', loaded: true })
       } catch {
         if (!cancelled && id === revision.current) {
           setState(previous => (!previous.sessionId || previous.sessionId === sessionId)
@@ -95,7 +95,8 @@ export function useFollowingPosts({
       const response = await requestRef.current('/api/posts?scope=following&limit=' + FEED_PAGE_SIZE + '&before=' + before + '&comments=preview', { cache: 'no-store', signal: abort.signal })
       if (!response.ok) throw new Error('Không thể tải thêm bài viết.')
       const posts = await response.json() as Post[]
-      if (abort.signal.aborted || id !== revision.current || !Array.isArray(posts)) return
+      if (abort.signal.aborted || id !== revision.current) return
+      if (!Array.isArray(posts)) throw new Error('Danh sách bài viết không hợp lệ.')
       setState(previous => {
         if (previous.sessionId !== sessionId) return previous
         return {
