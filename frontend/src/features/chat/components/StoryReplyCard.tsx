@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { CornerUpLeft, ImageOff, Play, LoaderCircle } from 'lucide-react'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { readStoryReferences, type Story } from '../../feed'
@@ -136,7 +136,11 @@ export function StoryReplyPreviewProvider({ ids, request, onOpen, children }: {
     }
   }, [load, openRef])
 
-  return <PreviewContext.Provider value={{ result: enabled ? result : unavailable, canOpen: enabled && Boolean(onOpen), open }}>{children}</PreviewContext.Provider>
+  // A new timeline render must not invalidate every preview consumer when its authorization state is unchanged.
+  const previewResult = enabled ? result : unavailable
+  const canOpen = enabled && Boolean(onOpen)
+  const value = useMemo(() => ({ result: previewResult, canOpen, open }), [previewResult, canOpen, open])
+  return <PreviewContext.Provider value={value}>{children}</PreviewContext.Provider>
 }
 
 export default function StoryReplyCard({ storyId, mine, author }: {
