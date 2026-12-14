@@ -1,8 +1,9 @@
 import { saveStoryDraft, deleteStoryDraft, markStorySubmitted } from "../lib/storyDraftStorage";
 import type { MediaAttachment } from "../../../shared/utils/media";
-import type { Story, StoryDraft, TextStoryInput, MediaStoryInput } from "../types";
+import type { Story, StoryDraft, TextStoryInput, MediaStoryInput, PendingStory } from "../types";
 import { submitStory } from "../api/stories";
 import { STORY_TEXT_LIMIT, storyTextLength } from "../utils/storyText";
+import { selectPendingStoryView } from "../utils/selectPendingStoryView";
 import { restoreStoryAfterFailedDelete } from "../utils/storyMutation";
 import { type QueuedChatMessage, enqueueChatMessage, createDirectConversation, getConversationEncryptionStatus } from "../../chat";
 import { userLabel } from "../../../shared/utils/userLabel";
@@ -17,11 +18,10 @@ import { createSessionMutationEngine } from "../../../shared/lib/mutationEngine"
 import { useLatest } from "../../../shared/hooks/useLatest";
 import type { Dispatch } from "react";
 
-export type PendingStory = { draft: StoryDraft; input: MediaStoryInput | TextStoryInput; status: "posting" | "failed" | "unconfirmed" };
-
 export type UseStoryActionsDeps = {
   refreshStories: () => Promise<void>;
   mediaUploading: "chat" | "feed" | "story" | "profile" | null;
+  mediaUploadProgress: { loaded: number; total: number } | null;
   name: string;
   retryQueuedChatMessages: () => Promise<void>;
   setActiveStoryId: Dispatch<SetStateAction<number | null>>;
@@ -37,6 +37,7 @@ export type UseStoryActionsDeps = {
 export function useStoryActions({
   refreshStories,
   mediaUploading,
+  mediaUploadProgress,
   name,
   retryQueuedChatMessages,
   setActiveStoryId,
@@ -304,6 +305,7 @@ export function useStoryActions({
   return {
     createStory,
     pendingStory,
+    pendingStoryView: selectPendingStoryView(pendingStory, mediaUploading, mediaUploadProgress),
     retryStory,
     cancelStory,
     deleteStory,

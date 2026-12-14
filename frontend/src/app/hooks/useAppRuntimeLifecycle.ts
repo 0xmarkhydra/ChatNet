@@ -1,3 +1,5 @@
+import type { Notice } from "../../shared/types/api";
+import { sourceCopyBundle } from "../../shared/i18n/locale";
 import { useSessionKeepalive } from "./useSessionKeepalive";
 import { useAppRealtime } from "./useAppRealtime";
 import { useUnreadDocumentTitle } from "./useUnreadDocumentTitle";
@@ -14,7 +16,7 @@ type Realtime = Parameters<typeof useAppRealtime>[0];
 type Notification = Parameters<typeof useDesktopNotifications>[0];
 type AutoTranslation = Parameters<typeof useIncomingMessageAutoTranslation>[0];
 
-type Options = Pick<Realtime, "session" | "sessionRef" | "apiFetch" | "setStatus" | "responseCache" | "purgeConversation" | "expireSession" | "tabRef"> & {
+type Options = Pick<Realtime, "session" | "sessionRef" | "apiFetch" | "setStatus" | "responseCache" | "purgeConversation" | "tabRef"> & {
   sessionClient: Parameters<typeof useSessionKeepalive>[2];
   inbox: Pick<ReturnType<typeof useChatInboxRuntime>, "conversationCategories" | "refreshConversations" | "reconcileConversationMemberships" | "revokedConversationIds" | "membershipSnapshot" | "membershipEventSequence" | "membershipSyncSequence" | "setConversations">;
   feed: Pick<Realtime, "refreshPosts" | "refreshStories">;
@@ -34,7 +36,8 @@ type Options = Pick<Realtime, "session" | "sessionRef" | "apiFetch" | "setStatus
   feedViewRef: RefObject<HTMLDivElement | null>;
   switchTab: (tab: Tab) => void;
   selectConversation: (id: number) => void;
-  onNotificationError: Notification["onError"];
+  logout: (revoke?: boolean, clearStorage?: boolean) => void;
+  setNotice: Notice;
 };
 
 /** Keep connection, native notification, feed refresh and incoming translation lifetimes
@@ -48,7 +51,7 @@ export function useAppRuntimeLifecycle(o: Options) {
   const nativeNotifications = useDesktopNotifications({
     session, sessionRef, apiFetch, checkSession: sessionClient.check,
     activeConversationId: panel.activeConversationId, tab: o.tab, sound: sound.messageSoundEnabled,
-    onError: o.onNotificationError,
+    onError: message => o.setNotice(message, "warning"),
     onOpen: conversation => restoreConversationFromNotification(conversation, {
       revokedConversationIds: inbox.revokedConversationIds,
       membershipSnapshot: inbox.membershipSnapshot,
@@ -63,7 +66,11 @@ export function useAppRuntimeLifecycle(o: Options) {
     onCategoryAssignmentChanged: categories.applyAssignment,
     onCategoriesChanged: () => { void categories.refreshCategories(); categories.refreshFiltered(); },
     refreshCategoryConversations: categories.refreshFiltered,
-    responseCache: o.responseCache, expireSession: o.expireSession, checkSession: sessionClient.check,
+    responseCache: o.responseCache, checkSession: sessionClient.check,
+    expireSession: () => {
+      o.logout(false);
+      o.setNotice(sourceCopyBundle["copy.notifications.system.sessionRevoked"], "warning");
+    },
     session, sessionRef, apiFetch, setStatus,
     refreshConversations: inbox.refreshConversations, reconcileConversationMemberships: inbox.reconcileConversationMemberships,
     revokedConversationIds: inbox.revokedConversationIds, membershipSnapshot: inbox.membershipSnapshot,

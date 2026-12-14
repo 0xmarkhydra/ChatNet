@@ -1,4 +1,5 @@
 import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
+import { useDocumentLocale } from './useDocumentLocale'
 import type { ApiRequest } from '../../../shared/types/api'
 import type { Session } from '../../../shared/types/session'
 import { loadAppLocalePreference, saveAppLocalePreference } from '../lib/i18n'
@@ -8,6 +9,7 @@ import { isAppLocale, normalizeAppLocale } from '../../../shared/i18n/supportedL
 type Options = {
   session: Session | null
   apiFetch: ApiRequest
+  effectiveAppLocale: string
   preferenceRevision: MutableRefObject<number>
   setTranslationPreferencesLoaded: Dispatch<SetStateAction<boolean>>
   setAutoTranslate: Dispatch<SetStateAction<boolean>>
@@ -17,7 +19,7 @@ type Options = {
 
 /** Restores cached language settings and reconciles server preferences for each session. */
 export function useLanguagePreferencesLifecycle({
-  session, apiFetch, preferenceRevision,
+  session, apiFetch, preferenceRevision, effectiveAppLocale,
   setTranslationPreferencesLoaded, setAutoTranslate, setTargetLanguage, setAppLocale,
 }: Options) {
   useEffect(() => {
@@ -128,5 +130,5 @@ export function useLanguagePreferencesLifecycle({
       cancelled = true;
     };
   }, [session?.sessionId, session?.token, session?.user.id, apiFetch, preferenceRevision, setTranslationPreferencesLoaded, setAutoTranslate, setTargetLanguage, setAppLocale]);
-
+  useDocumentLocale(effectiveAppLocale)
 }

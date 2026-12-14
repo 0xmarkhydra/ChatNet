@@ -1,5 +1,7 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
-import type { RefObject } from 'react'
+import type { useAppChatSearchState } from '../hooks/useAppChatSearchState'
+import type { useFriendSearch } from '../../features/contacts/hooks/useFriendSearch'
+import type { useChatQuickSearch } from '../../features/chat/hooks/useChatQuickSearch'
 import type { NavigateFunction } from 'react-router-dom'
 import type { Tab } from '../../shared/types/navigation'
 import type { ComponentProps } from 'react'
@@ -14,30 +16,24 @@ type Props = {
   tab: Tab
   onMobileOpen?: () => void
   mobile?: { scope: string; query: string; onQuery: (value: string) => void; target?: "conversations" | "channels"; onClose?: () => void } | null
-  anchorRef: RefObject<HTMLDivElement | null>
-  friendQuery: string
-  globalSearch: string
+  search: Pick<ReturnType<typeof useAppChatSearchState>, 'quickSearchAnchorRef' | 'globalSearch' | 'quickSearchOpen' | 'setQuickSearchOpen' | 'setGlobalSearch'>
+  contacts: Pick<ReturnType<typeof useFriendSearch>, 'friendQuery' | 'setFriendQuery'>
   conversationSearching: boolean
-  quickSearchOpen: boolean
-  setQuickSearchOpen: (value: boolean) => void
-  setFriendQuery: (value: string) => void
-  setGlobalSearch: (value: string) => void
   setTab: (tab: Tab) => void
   navigate: NavigateFunction
-  results: Results['results']
-  loading: Results['loading']
-  error: Results['error']
-  retry: Results['onRetry']
+  quickResults: ReturnType<typeof useChatQuickSearch>
   onContact: Results['onContact']
   onHit: Results['onHit']
 }
 
 /** Shared header search behavior, including route-aware chat and profile interactions. */
 export default function AppQuickSearch({
-  tab, mobile, onMobileOpen, anchorRef, friendQuery, globalSearch, conversationSearching,
-  quickSearchOpen, setQuickSearchOpen, setFriendQuery, setGlobalSearch,
-  setTab, navigate, results, loading, error, retry, onContact, onHit,
+  tab, mobile, onMobileOpen, search, contacts, conversationSearching,
+  setTab, navigate, quickResults, onContact, onHit,
 }: Props) {
+  const { quickSearchAnchorRef: anchorRef, globalSearch, quickSearchOpen, setQuickSearchOpen, setGlobalSearch } = search
+  const { friendQuery, setFriendQuery } = contacts
+  const { results, loading, error, retry } = quickResults
   const trUi = useUiTranslation()
   const searchText = searchLabels(tab, trUi)
   if (mobile === null) return null

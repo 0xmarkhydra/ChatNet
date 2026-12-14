@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { chatConversationIdFromPath, chatConversationPath, TAB_PATH } from "./routes";
+import type { ToastKind } from "../../shared/utils/toast";
+import { sourceCopyBundle } from "../../shared/i18n/locale";
 
 /** Synchronize the selected chat with shareable routes without remounting the chat shell. */
 export function useChatConversationRoute(
   activeConversationId: number | null,
   setActiveConversationId: Dispatch<SetStateAction<number | null>>,
+  setNotice: (message: string, kind?: ToastKind) => void,
 ) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -36,5 +39,16 @@ export function useChatConversationRoute(
     }
   }, [activeConversationId, location.pathname, navigate, setActiveConversationId]);
 
-  return selectConversation;
+  const onUnavailable = useCallback(() => {
+    setNotice(sourceCopyBundle["copy.notifications.system.conversationUnavailable"], "warning");
+    navigate(TAB_PATH.chat, { replace: true });
+  }, [navigate, setNotice]);
+  const onError = useCallback(() => {
+    setNotice(sourceCopyBundle["copy.notifications.system.linkedChatFailed"], "warning");
+  }, [setNotice]);
+  const closeClearedRoute = (id: number) => {
+    if (routeId === id) navigate(TAB_PATH.chat, { replace: true });
+  };
+
+  return { selectConversation, routeId, onUnavailable, onError, closeClearedRoute };
 }

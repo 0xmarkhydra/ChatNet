@@ -32,7 +32,11 @@ type Options = {
   translationActions: Pick<Mobile, "changeAppLocale" | "changeAutoTranslate" | "changeTargetLanguage">;
   language: Pick<Mobile, "selectedAppLanguage" | "selectedLanguage" | "t" | "visibleLocaleOptions" | "visibleTranslationSettingsOptions">;
   visitorUsername: string | null | undefined;
-  visitor: Pick<Visitor, "relationship" | "friendBusy" | "onFriend" | "onRemoveFriend" | "onMessage" | "onReactionUsers" | "onOpenOriginal" | "onRepostChanged" | "onShareToChat" | "onUpdated" | "onEditPost" | "taggedNames" | "updates" | "onDeleted" | "feedback">;
+  visitor: Pick<Visitor, "relationship" | "friendBusy" | "onFriend" | "onReactionUsers" | "onOpenOriginal" | "onRepostChanged" | "onShareToChat" | "onUpdated" | "onEditPost" | "taggedNames" | "updates" | "onDeleted" | "feedback">;
+  visitorActions: {
+    removeAcceptedFriend: (friend: Parameters<Visitor["onRemoveFriend"]>[0], options: { keepProfileOpen: boolean }) => Promise<void>;
+    openDirectByUsername: (username: string) => Promise<unknown>;
+  };
   translationPreferencesLoaded: boolean;
 };
 
@@ -42,6 +46,8 @@ export function createProfilePagePresentation(o: Options) {
   const { session, name, friends, mediaUploading, openVisitor, setActivePostId } = common;
   if (visitorUsername) return <VisitorProfile
     {...o.visitor}
+    onRemoveFriend={friend => o.visitorActions.removeAcceptedFriend(friend, { keepProfileOpen: true })}
+    onMessage={async username => { await o.visitorActions.openDirectByUsername(username); }}
     key={session.sessionId + ":" + visitorUsername}
     username={visitorUsername}
     mobile={!owners.state.isProfileDesktop}

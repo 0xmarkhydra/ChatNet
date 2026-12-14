@@ -63,6 +63,8 @@ export type TextStoryInput = { text: string; background: StoryBackground }
 export type StoryEditorDraft = { scene: import('./lib/storyEditorLayers').StoryComposition; music: import('./components/StoryMusicEditor').StoryMusicSelection | null; videoMuted?: boolean }
 export type StoryDraft = ({ kind: 'choose' } | { kind: 'media'; file: File; editor?: StoryEditorDraft } | { kind: 'text'; input?: TextStoryInput }) & { storageKey?: string; unconfirmed?: boolean; draftUpdatedAt?: string }
 
+export type PendingStory = { draft: StoryDraft; input: MediaStoryInput | TextStoryInput; status: "posting" | "failed" | "unconfirmed" };
+
 export type PendingStoryView = { status: "posting" | "failed" | "unconfirmed"; percent: number | null; kind: "Ảnh" | "Video" | "Chữ" }
 
 export type Story = {

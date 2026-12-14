@@ -50,3 +50,40 @@ describe('contact session isolation', () => {
     }
   })
 })
+
+
+it('projects saved contact metadata immutably and ignores stale visit callbacks', async () => {
+  const previousAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  const root = createRoot(document.createElement('div'))
+  const context = {
+    session: null, sessionRef: { current: null },
+    apiFetch: async () => Response.json([]), setStatus: () => {}, setNotice: () => {},
+  } as AppDataContext
+  let state!: ReturnType<typeof useContactData>
+  function Probe({ id }: { id: string }) {
+    state = useContactData({ ...context, session: { sessionId: id } as AppDataContext['session'] })
+    return null
+  }
+  const render = (id: string) => act(async () => root.render(<Probe id={id} />))
+  const first = { nickname: 'Alice', note: '', favorite: false }
+  const second = { nickname: 'Bob', note: 'Friend', favorite: true }
+  try {
+    await render('a')
+    const stale = state.applySavedContactMetadata
+    await act(async () => stale(1, first))
+    const original = state.contactMetadata
+    await act(async () => state.applySavedContactMetadata(2, second))
+    expect(original).toEqual({ 1: first })
+    expect(state.contactMetadata).toEqual({ 1: first, 2: second })
+    await render('b')
+    await render('a')
+    await act(async () => stale(1, first))
+    expect(state.contactMetadata).toEqual({})
+    await act(async () => state.applySavedContactMetadata(2, second))
+    expect(state.contactMetadata).toEqual({ 2: second })
+  } finally {
+    await act(async () => root.unmount())
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previousAct
+  }
+})

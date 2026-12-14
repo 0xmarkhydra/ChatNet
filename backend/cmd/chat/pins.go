@@ -11,8 +11,11 @@ import (
 )
 
 type pinnedMessage struct {
-	Message  message   `json:"message"`
-	PinnedAt time.Time `json:"pinnedAt"`
+	Message             message   `json:"message"`
+	PinnedAt            time.Time `json:"pinnedAt"`
+	PinnedByID          int64     `json:"pinnedById,omitempty"`
+	PinnedByUsername    string    `json:"pinnedByUsername,omitempty"`
+	PinnedByDisplayName string    `json:"pinnedByDisplayName,omitempty"`
 }
 
 // Conversation pins belong to one user, not the whole group.
@@ -67,9 +70,15 @@ func (s *server) listPinnedMessages(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := s.db.Query(r.Context(), `
-		SELECT mp.message_id,mp.pinned_at
+		SELECT mp.message_id,mp.pinned_at,COALESCE(pu.id,0),COALESCE(pu.username,''),COALESCE(pu.display_name,'')
 		FROM message_pins mp
 		JOIN messages m ON m.id=mp.message_id
+		LEFT JOIN users pu ON pu.id=mp.pinned_by
+		  AND NOT EXISTS (
+		    SELECT 1 FROM user_blocks b
+		    WHERE (b.blocker_id=$2 AND b.blocked_id=pu.id)
+		       OR (b.blocked_id=$2 AND b.blocker_id=pu.id)
+		  )
 		WHERE m.conversation_id=$1 AND m.deleted_at IS NULL
 		  AND NOT EXISTS (
 		    SELECT 1 FROM user_blocks b
@@ -83,13 +92,16 @@ func (s *server) listPinnedMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type pinRow struct {
-		id int64
-		at time.Time
+		id               int64
+		at               time.Time
+		actorID          int64
+		actorUsername    string
+		actorDisplayName string
 	}
 	pins := []pinRow{}
 	for rows.Next() {
 		var item pinRow
-		if err := rows.Scan(&item.id, &item.at); err != nil {
+		if err := rows.Scan(&item.id, &item.at, &item.actorID, &item.actorUsername, &item.actorDisplayName); err != nil {
 			rows.Close()
 			httpx.Error(w, http.StatusInternalServerError, "cannot load pinned messages")
 			return
@@ -106,7 +118,7 @@ func (s *server) listPinnedMessages(w http.ResponseWriter, r *http.Request) {
 	for _, pin := range pins {
 		m, err := s.loadMessage(r.Context(), pin.id, claims.UserID)
 		if err == nil && !m.Deleted {
-			items = append(items, pinnedMessage{Message: m, PinnedAt: pin.at})
+			items = append(items, pinnedMessage{Message: m, PinnedAt: pin.at, PinnedByID: pin.actorID, PinnedByUsername: pin.actorUsername, PinnedByDisplayName: pin.actorDisplayName})
 		}
 	}
 	httpx.JSON(w, http.StatusOK, items)
