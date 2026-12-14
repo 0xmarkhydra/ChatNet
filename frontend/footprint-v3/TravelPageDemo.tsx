@@ -32,17 +32,19 @@ export default function TravelPageDemo({username='demo'}:{username?:string}) {
  const location=useLocation()
  const empty=params.get('empty')==='1'
  const [memory,setMemory]=useState<Post|null>(null)
+ const [checkInOpen,setCheckInOpen]=useState(false)
  const standalone=location.pathname.endsWith('.html')
- const real=new URLSearchParams(params);real.delete('demo');real.delete('empty')
+ const real=new URLSearchParams(params);real.set('demo','0');real.delete('empty')
  return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
    <div className="flex w-full max-w-none flex-wrap items-center justify-between gap-2 px-4 py-2 text-xs text-muted-foreground">
      <span className="font-medium">DEV · Dữ liệu mẫu · Không lưu lên máy chủ</span>
      <div className="flex flex-wrap items-center gap-3">
        <button type="button" className="cursor-pointer text-primary hover:underline" onClick={()=>setParams(old=>{const next=new URLSearchParams(old);if(empty)next.delete('empty');else next.set('empty','1');return next})}>{empty?'Xem dữ liệu đầy đủ':'Xem trạng thái trống'}</button>
-       <Link className="text-primary hover:underline" to={{pathname:'/travel',search:standalone?'':real.toString()}}>API thật</Link>
+       <Link className="text-primary hover:underline" to={{pathname:'/travel',search:standalone?'demo=0':real.toString()}}>API thật</Link>
      </div>
    </div>
-   <TravelPassportPage key={String(empty)} request={empty?emptyRequest:fullRequest} username={username} sessionKey={'travel-fixture-'+String(empty)} posts={empty?[]:samplePosts} busy={false} error="" more={false} onRetry={()=>{}} onMore={()=>{}} onOpen={setMemory}/>
+   <TravelPassportPage key={String(empty)} request={empty?emptyRequest:fullRequest} username={username} sessionKey={'travel-fixture-'+String(empty)} posts={empty?[]:samplePosts} busy={false} error="" more={false} onRetry={()=>{}} onMore={()=>{}} onOpen={setMemory} onCheckIn={()=>setCheckInOpen(true)}/>
+   <Dialog open={checkInOpen} onOpenChange={setCheckInOpen}><DialogContent><DialogTitle>Check-in demo</DialogTitle><p>DEV only. No check-in is saved.</p></DialogContent></Dialog>
    <Dialog open={memory!==null} onOpenChange={open=>{if(!open)setMemory(null)}}>{memory&&<DialogContent><DialogTitle>Dữ liệu kỷ niệm mẫu</DialogTitle><img src={memory.attachments?.[0]?.url} alt="" className="block max-h-[60dvh] w-full rounded-ui-md object-contain"/><p className="whitespace-pre-wrap text-ui-body">{memory.content}</p></DialogContent>}</Dialog>
  </div>
 }

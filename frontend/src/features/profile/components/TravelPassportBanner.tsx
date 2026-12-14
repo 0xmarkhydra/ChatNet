@@ -1,13 +1,12 @@
 import { Plane } from 'lucide-react'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import type { ReactNode } from 'react'
-import bannerArtwork from './travel-banner-art.webp'
 
 export default function TravelPassportBanner({action,username}:{action:ReactNode;username?:string}) {
   const t=useUiTranslation()
   return <header className="relative isolate flex min-h-[112px] flex-wrap items-center justify-between gap-3 overflow-hidden rounded-t-ui-xl bg-card px-4 py-5 sm:min-h-[124px] sm:px-6">
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden bg-linear-to-r from-card via-sky-100 to-sky-100 dark:via-card dark:to-sky-950">
-      <img src={bannerArtwork} alt="" className="absolute bottom-0 right-[15%] hidden h-full w-[66%] object-contain object-right opacity-100 sm:block dark:opacity-35"/>
+
       <div className="absolute inset-0 bg-linear-to-r from-card from-8% via-transparent via-55% to-sky-50/45 dark:to-card/40"/>
     </div>
     <div className="flex min-w-0 items-center gap-4">

@@ -32,8 +32,7 @@ export default function AppComposerOverlays({
         <FeedComposerOverlay {...shared} setFeedComposerOpen={setFeedComposerOpen} />
       )}
       {profileComposerOpen &&
-        tab === "profile" &&
-        profileTimelineVisible && (
+        (tab === "travel" || (tab === "profile" && profileTimelineVisible)) && (
           <ProfileComposerOverlay {...shared} setProfileComposerOpen={setProfileComposerOpen} />
         )}
     </>
