@@ -1,6 +1,27 @@
+import {PassportAtlas} from './JourneyAtlas'
+import { useState, useRef } from 'react'
+import {
+  Compass,
+  Map as MapIcon,
+  Route,
+  Images,
+  NotebookPen,
+  ArrowUpRight,
+  Plane,
+  BookOpen,
+  MapPinPlus,
+  Search,
+  Award,
+  CalendarDays,
+  Globe2,
+} from 'lucide-react'
+import JourneyBadges from './JourneyBadges'
+import JourneyHighlights, { checkInEntries } from './JourneyHighlights'
+import JourneyPlaces, { matches } from './JourneyPlaces'
+import JourneyNotes from './JourneyNotes'
+import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import { useSearchParams } from 'react-router-dom'
-import { Compass, Globe2, MapPin, Map as MapIcon, Route, Images, NotebookPen, ArrowUpRight, Plane } from 'lucide-react'
-import { useUiTranslation, useUiLocale, formatUiNumber, formatUiDate } from '@/shared/i18n/locale'
+import { useUiTranslation, useUiLocale, formatUiDate } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 import { cn } from '@/shared/lib/utils'
 import { useTravelPassport } from '../hooks/useTravelPassport'
@@ -12,53 +33,346 @@ import ProfileTravelCollection from './ProfileTravelCollection'
 import ProfileTravelPlaces from './ProfileTravelPlaces'
 import TravelCover from './TravelCover'
 import TravelPassportBanner from './TravelPassportBanner'
-import TravelStatArtwork from './TravelStatArtwork'
 import TravelAllTrips from './TravelAllTrips'
 import TravelJournal from './TravelJournal'
-import { parsePostExtras } from '../../feed'
 
-const tabs=[
- {id:'overview',label:'profile.travelOverview',Icon:Compass},
- {id:'places',label:'profile.travelPlaces',Icon:MapIcon},
- {id:'trips',label:'profile.travelTrips',Icon:Route},
- {id:'memories',label:'profile.travelMemories',Icon:Images},
- {id:'timeline',label:'profile.travelJournal',Icon:NotebookPen}
+const tabs = [
+  { id: 'overview', label: 'profile.travelOverview', Icon: Compass },
+  { id: 'places', label: 'profile.travelPlaces', Icon: MapIcon },
+  { id: 'trips', label: 'profile.travelTrips', Icon: Route },
+  { id: 'memories', label: 'profile.travelMemories', Icon: Images },
+  { id: 'timeline', label: 'profile.travelJournal', Icon: NotebookPen },
+  { id: 'badges', label: 'profile.travelBadges', Icon: Award },
+  { id: 'year', label: 'profile.travelYear', Icon: CalendarDays },
+  { id: 'passport', label: 'profile.travelCard', Icon: BookOpen },
 ] as const
-type TravelTab=typeof tabs[number]['id']
-export function travelTab(value:string|null):TravelTab {return tabs.find(tab=>tab.id===value)?.id??'overview'}
-type Props={request:ProfileRequest;username:string;sessionKey:string;posts:Post[];busy:boolean;error:string;more:boolean;onRetry:()=>void;onMore:()=>void;onOpen:(post:Post)=>void}
-export default function TravelPassportPage({request,username,sessionKey,posts,...checkins}:Props){
- const t=useUiTranslation(),locale=useUiLocale()
- const [params,setParams]=useSearchParams()
- const tab=travelTab(params.get('tab'))
- const go=(next:TravelTab)=>setParams(previous=>{const p=new URLSearchParams(previous);p.set('tab',next);return p})
- const passport=useTravelPassport({request,username,sessionKey,owner:true,enabled:true,revision:JSON.stringify(posts.map(p=>[p.id,p.visibility,p.content,p.publishLocation]))})
- const data=passport.data,current=data?.currentTrip
- const featured=current??data?.trips?.[0]
- const date=(value:string)=>formatUiDate(value,locale,{dateStyle:'medium',timeZone:'UTC'})
- const memories=posts.filter(p=>Boolean(p.content&&parsePostExtras(p.content).location)&&!p.repostKind&&!p.communityId).reduce((count,post)=>count+(post.attachments??[]).filter(a=>(a.kind==='image'||a.kind==='video')&&Boolean(a.url?.trim())).length,0)
- const stats=[{label:'profile.visitedProvinces',value:data?.provincesVisited,Icon:MapPin,tone:'bg-emerald-50 text-emerald-800'},{label:'profile.visitedCountries',value:data?.countriesCount,Icon:Globe2,tone:'bg-sky-50 text-sky-800'},{label:'profile.sharedTrips',value:data?.tripsCount,Icon:Route,tone:'bg-amber-50 text-amber-800'},{label:'profile.travelMemories',value:checkins.busy||checkins.error?null:memories,Icon:Images,tone:'bg-purple-50 text-purple-800'}] as const
- return <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain bg-linear-to-br from-sky-50 via-background to-blue-50 dark:from-background dark:to-background"><div className="mx-auto grid w-full min-w-0 @container max-w-[1440px] content-start gap-3 px-3 pb-24 pt-3 sm:px-5 app-desktop:pb-8">
-  <div className="overflow-hidden rounded-ui-xl bg-card shadow-ui-sm">
-   <TravelPassportBanner username={username} action={tab==='trips'?null:<ProfileTravelManager request={request} username={username} passport={passport}/>}/>
-   <nav aria-label={t('profile.travelJourney')} className="flex min-w-0 gap-1 overflow-x-auto border-t border-solid border-border-subtle bg-card px-2 sm:px-4 [scrollbar-width:none]">{tabs.map(({id,label,Icon})=><Button key={id} type="button" variant="ghost" aria-current={tab===id?'page':undefined} className={cn('relative h-12 min-h-control-touch shrink-0 gap-2 whitespace-nowrap rounded-none border-0 border-b-2 border-solid px-3 sm:flex-1 cursor-pointer focus-visible:ring-inset',tab===id?'border-primary text-primary font-semibold bg-primary/5':'border-transparent text-muted-foreground hover:text-foreground')} onClick={()=>go(id)}><Icon size={17} aria-hidden="true"/>{t(label)}</Button>)}</nav>
-  </div>
-  {passport.busy&&!data?<div role="status" aria-label={t('common.loading')} className="h-72 rounded-ui-xl bg-muted motion-safe:animate-pulse"/>:passport.error&&!data?<div role="status" className="grid justify-items-start gap-3 rounded-ui-lg bg-card p-5"><p>{t('profile.travelUnavailable')}</p><Button onClick={passport.retry}>{t('common.retry')}</Button></div>:!data?<p>{t('profile.travelUnavailable')}</p>:<>
-   {tab==='overview'&&<>
-    <div className="grid min-w-0 items-stretch gap-3 @min-[760px]:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
-     <ProfileTravelRegions passport={passport} layout="overview"/>
-     <aside className="grid min-w-0 content-start gap-2.5 @min-[760px]:grid-rows-[auto_minmax(100px,1fr)_auto]">
-      <div className="grid grid-cols-2 gap-2.5">{stats.map(({label,value,Icon,tone},i)=><button type="button" key={label} className="relative isolate grid min-h-[96px] min-w-0 content-between gap-1 overflow-hidden rounded-ui-lg border border-solid border-border-subtle bg-card p-2.5 sm:p-3 text-start text-foreground shadow-ui-sm cursor-pointer transition-colors hover:border-primary/40 hover:bg-accent/30 active:bg-accent/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={()=>go(i<2?'places':i===2?'trips':'memories')}><span className={cn('grid size-8 place-items-center rounded-ui-md',tone)}><Icon size={19}/></span><TravelStatArtwork kind={i} className="pointer-events-none absolute bottom-0 right-0 -z-10 h-[66px] w-[86px] opacity-90 dark:opacity-30"/><div className="min-w-0"><strong className="block text-[23px] font-bold leading-none tabular-nums">{value==null?'—':formatUiNumber(value,locale)}{i===0&&data.provincesTotal!=null&&<span className="text-ui-label text-muted-foreground"> / {formatUiNumber(data.provincesTotal,locale)}</span>}{i===3&&checkins.more&&value!=null?'+':''}</strong><p className="m-0 mt-1 wrap-anywhere text-ui-caption font-medium">{t(label)}</p></div></button>)}</div>
-      {featured?<button type="button" className="relative isolate min-h-[112px] overflow-hidden rounded-ui-lg border border-solid border-border-subtle bg-card p-3 shadow-ui-sm text-start text-foreground cursor-pointer transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={()=>go('trips')}><div className="absolute inset-y-0 right-0 -z-10 w-3/5"><TravelCover destination={featured.destination} className="size-full"/><div className="absolute inset-0 bg-linear-to-r from-card via-card/30 to-transparent"/></div><span className="inline-flex rounded-full bg-emerald-50 px-2 py-1 text-ui-caption font-semibold text-emerald-800">{t(current?'profile.travelCurrentTrip':'profile.featuredTrips')}</span><strong className="mt-2 block max-w-[75%] wrap-anywhere text-ui-section">{featured.title}</strong><span className="mt-1 block text-ui-caption text-muted-foreground">{featured.destination}</span><span className="block text-ui-caption text-muted-foreground">{date(featured.startDate)} – {date(featured.endDate)}</span></button>:<button type="button" className="relative isolate min-h-[100px] overflow-hidden rounded-ui-lg border border-solid border-border-subtle bg-card p-3.5 shadow-ui-sm text-start text-foreground cursor-pointer transition-colors hover:border-primary/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" onClick={()=>go('trips')}><div className="absolute inset-y-0 right-0 -z-10 w-1/2"><TravelCover destination="Hạ Long" className="size-full"/><div className="absolute inset-0 bg-linear-to-r from-card to-transparent"/></div><Plane size={23} className="text-primary"/><strong className="mt-2 block text-ui-body">{t('profile.noTrips')}</strong><span className="mt-1 inline-flex items-center gap-1 text-ui-label font-medium text-primary">{t('profile.manageTrips')}<ArrowUpRight size={14}/></span></button>}
-      <ProfileTravelCollection kind="badges" passport={passport} compact/>
-     </aside>
-    </div>
-    <div className="grid min-w-0 items-stretch gap-3 @min-[760px]:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]"><ProfileTravelCollection passport={passport} kind="trips" compact onTrip={()=>go('trips')} tripsOverride={data.trips?.slice(0,3)??undefined} action={<Button variant="ghost" size="sm" className="text-primary hover:text-primary hover:bg-accent cursor-pointer" onClick={()=>go('trips')}>{t('profile.travelViewAll')}<ArrowUpRight size={14}/></Button>}/><ProfileTravelPlaces posts={posts} {...checkins} showMap={false} gallery compact action={<Button variant="ghost" size="sm" className="text-primary hover:text-primary hover:bg-accent cursor-pointer" onClick={()=>go('memories')}>{t('profile.travelViewAll')}<ArrowUpRight size={14}/></Button>}/></div>
-   </>}
-   {tab==='places'&&<ProfileTravelRegions passport={passport} layout="places"/>}
-   {tab==='trips'&&<TravelAllTrips key={sessionKey+':'+username} request={request} username={username} passport={passport}/>}
-   {tab==='memories'&&<ProfileTravelPlaces posts={posts} {...checkins} showMap={false} gallery/>}
-   {tab==='timeline'&&<TravelJournal passport={passport}/>}
-  </>}
- </div></main>
+type TravelTab = (typeof tabs)[number]['id']
+export function travelTab(value: string | null): TravelTab {
+  return tabs.find((tab) => tab.id === value)?.id ?? 'overview'
+}
+type Props = {
+  onCheckIn: () => void
+  request: ProfileRequest
+  username: string
+  sessionKey: string
+  posts: Post[]
+  busy: boolean
+  error: string
+  more: boolean
+  onRetry: () => void
+  onMore: () => void
+  onOpen: (post: Post) => void
+}
+export default function TravelPassportPage({
+  request,
+  username,
+  sessionKey,
+  posts,
+  onCheckIn,
+  ...checkins
+}: Props) {
+  const t = useUiTranslation(),
+    locale = useUiLocale()
+  const [params, setParams] = useSearchParams()
+  const tab = travelTab(params.get('tab'))
+  const passport = useTravelPassport({
+    request,
+    username,
+    sessionKey,
+    owner: true,
+    enabled: true,
+    revision: JSON.stringify(posts.map((p) => [p.id, p.visibility, p.content, p.publishLocation])),
+  })
+  const data = passport.data,
+    current = data?.currentTrip
+  const featured = current ?? data?.trips?.[0]
+  const date = (value: string) => formatUiDate(value, locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const [query, setQuery] = useState('')
+  const pane = useRef<HTMLDivElement>(null)
+  const go = (next: TravelTab) => {
+    setQuery('')
+    setParams((previous) => {
+      const p = new URLSearchParams(previous)
+      p.set('tab', next)
+      return p
+    })
+    if (pane.current) pane.current.scrollTop = 0
+  }
+  const tripPhoto = featured?.destination.trim()
+    ? checkInEntries(posts)
+        .find(
+          (e) =>
+            matches(e.label, featured.destination) &&
+            e.date.slice(0, 10) >= featured.startDate.slice(0, 10) &&
+            e.date.slice(0, 10) <= featured.endDate.slice(0, 10),
+        )
+        ?.media.find((a) => a.kind === 'image')?.url
+    : null
+  const results = query.trim()
+    ? checkInEntries(posts).filter((v) => matches(v.label + ' ' + v.post.content, query))
+    : []
+  const trips = data?.trips?.filter((v) => matches(v.title + ' ' + v.destination, query)) ?? []
+  const heading = t(tabs.find((v) => v.id === tab)!.label)
+  return (
+    <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
+      <header className="border-0 border-b border-solid border-border-subtle bg-card">
+        <div className="mx-auto flex w-full max-w-[1420px] flex-wrap items-center gap-2 px-3 py-2 sm:gap-4 sm:px-5">
+          <div className="flex flex-1 items-center gap-2 text-ui-section font-bold sm:w-[180px] sm:flex-none">
+            <span className="grid size-8 place-items-center rounded-ui-md bg-primary text-primary-foreground">
+              <Plane size={19} />
+            </span>
+            {t('profile.travelJourney')}
+          </div>
+          <label className="order-last flex w-full min-w-0 items-center gap-2 rounded-ui-lg bg-muted px-3 text-primary focus-within:ring-2 sm:order-none sm:max-w-xl sm:flex-1">
+            <Search size={18} />
+            <input
+              type="search"
+              aria-label={t('profile.travelSearch')}
+              placeholder={t('profile.travelSearch')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="h-10 min-w-0 flex-1 border-0 bg-transparent text-ui-label text-foreground outline-none"
+            />
+          </label>
+          <Button
+            variant="ghost"
+            className="ms-auto"
+            aria-label={t('profile.travelCard')}
+            onClick={() => go('passport')}
+          >
+            <BookOpen />
+            <span className="hidden md:inline">{t('profile.travelCard')}</span>
+          </Button>
+          <Button onClick={onCheckIn}>
+            <MapPinPlus />
+            {t('profile.travelCheckIn')}
+          </Button>
+        </div>
+      </header>
+      <div ref={pane} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
+        <div className="mx-auto grid w-full max-w-[1420px] grid-cols-1 items-start gap-3 px-3 pt-3 pb-24 sm:px-5">
+          <nav
+            aria-label={t('profile.travelJourney')}
+            className="flex min-w-0 gap-1 overflow-x-auto rounded-ui-xl border border-solid border-border-subtle bg-card p-1.5 [scrollbar-width:none]"
+          >
+            {tabs
+              .filter((v) => v.id !== 'passport')
+              .map(({ id, label, Icon }) => (
+                <Button
+                  key={id}
+                  variant="ghost"
+                  aria-current={tab === id && !query.trim() ? 'page' : undefined}
+                  className={cn(
+                    'shrink-0 gap-2 px-3 lg:grow',
+                    tab === id && !query && 'bg-primary/10 font-semibold text-primary',
+                  )}
+                  onClick={() => go(id)}
+                >
+                  <Icon size={18} />
+                  {t(label)}
+                </Button>
+              ))}
+          </nav>
+          <div className="@container grid min-w-0 grid-cols-1 gap-4">
+            <h1 className={query.trim() || tab === 'passport' ? 'm-0 text-2xl! font-bold' : 'sr-only'}>
+              {query.trim() ? t('profile.travelSearch') : heading}
+            </h1>
+            {passport.busy && !data ? (
+              <div
+                role="status"
+                aria-label={t('common.loading')}
+                className="h-72 rounded-ui-xl bg-muted motion-safe:animate-pulse"
+              />
+            ) : passport.error && !data ? (
+              <div role="status" className="grid justify-items-start gap-3 rounded-ui-lg bg-card p-5">
+                <p>{t('profile.travelUnavailable')}</p>
+                <Button onClick={passport.retry}>{t('common.retry')}</Button>
+              </div>
+            ) : !data ? (
+              <p>{t('profile.travelUnavailable')}</p>
+            ) : (
+              <>
+                {query.trim() ? (
+                  <>
+                    <JourneyPlaces
+                      key="search"
+                      passport={passport}
+                      username={username}
+                      search={query}
+                      onCheckIn={onCheckIn}
+                    />
+                    {trips.length > 0 && (
+                      <ProfileTravelCollection
+                        passport={passport}
+                        kind="trips"
+                        tripsOverride={trips}
+                        onTrip={() => go('trips')}
+                      />
+                    )}
+                    {results.map(({ post, label }) => (
+                      <Button
+                        key={post.id}
+                        variant="outline"
+                        className="min-w-0 justify-start"
+                        onClick={() => checkins.onOpen(post)}
+                      >
+                        <Images />
+                        <span className="truncate">
+                          {label} · {date(post.createdAt)}
+                        </span>
+                      </Button>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    {tab === 'overview' && (
+                      <>
+                        <div className="grid min-w-0 gap-4 @min-[860px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                          <JourneyHighlights
+                            mapAction={
+                              <Dialog>
+                                <DialogTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    className="rounded-full border border-solid border-white/35 bg-black/35 text-white backdrop-blur-md hover:bg-black/60 hover:text-white"
+                                  >
+                                    <Globe2 />
+                                    {t('profile.footprint')}
+                                  </Button>
+                                </DialogTrigger>
+                                <DialogContent className="max-w-[1100px]" aria-describedby={undefined}>
+                                  <DialogTitle>{t('profile.footprint')}</DialogTitle>
+                                  <PassportAtlas passport={passport} onOpen={(name) => { go('places'); setQuery(name) }} />
+                                </DialogContent>
+                              </Dialog>
+                            }
+                            passport={passport}
+                            posts={posts}
+                            {...checkins}
+                            go={go}
+                          />
+                          <div className="grid min-w-0 grid-rows-[1fr_auto] gap-4">
+                            <section className="flex min-w-0 flex-col gap-3 overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card p-4">
+                              <div className="flex items-center justify-between gap-2">
+                                <h2 className="m-0 text-ui-section font-bold">
+                                  {t(current ? 'profile.travelCurrentTrip' : 'profile.featuredTrips')}
+                                </h2>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="text-primary"
+                                  onClick={() => go('trips')}
+                                >
+                                  {t('profile.travelFilterAll')}
+                                  <ArrowUpRight />
+                                </Button>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => go('trips')}
+                                className="group flex min-w-0 flex-1 cursor-pointer flex-col gap-3 border-0 bg-transparent p-0 text-start text-foreground"
+                              >
+                                <div className="relative min-h-40 w-full flex-1 overflow-hidden rounded-ui-lg bg-accent">
+                                  {tripPhoto ? (
+                                    <img
+                                      src={tripPhoto}
+                                      alt=""
+                                      className="absolute inset-0 size-full object-cover"
+                                    />
+                                  ) : (
+                                    <TravelCover
+                                      destination={featured?.destination ?? 'Đà Lạt'}
+                                      className="absolute inset-0 size-full object-cover"
+                                    />
+                                  )}
+                                  {!featured && (
+                                    <span className="absolute inset-0 grid place-items-center bg-linear-to-t from-black/40 to-transparent">
+                                      <span className="grid size-14 place-items-center rounded-full border border-solid border-white/40 bg-black/20 text-white backdrop-blur-sm">
+                                        <Plane size={26} />
+                                      </span>
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex w-full items-center justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <strong className="block truncate text-ui-section">
+                                      {featured?.title ?? t('profile.noTrips')}
+                                    </strong>
+                                    <span
+                                      className={
+                                        featured
+                                          ? 'text-ui-caption text-muted-foreground'
+                                          : 'text-ui-label text-primary'
+                                      }
+                                    >
+                                      {featured
+                                        ? date(featured.startDate) + ' – ' + date(featured.endDate)
+                                        : t('profile.manageTrips')}
+                                    </span>
+                                  </div>
+                                  <ArrowUpRight className="shrink-0 text-primary" size={18} />
+                                </div>
+                              </button>
+                            </section>
+                            <JourneyBadges earned={data.badges ?? []} open={() => go('badges')} />
+                          </div>
+                        </div>
+                        <div className="grid min-w-0 gap-4 @min-[860px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+                          <ProfileTravelPlaces
+                            posts={posts}
+                            {...checkins}
+                            showMap={false}
+                            gallery
+                            compact
+                            action={
+                              <Button variant="ghost" className="text-primary" onClick={() => go('memories')}>
+                                {t('profile.travelViewAll')}
+                                <ArrowUpRight />
+                              </Button>
+                            }
+                          />
+                          <JourneyNotes username={username} compact onShow={() => go('timeline')} />
+                        </div>
+                      </>
+                    )}
+                    {tab === 'places' && (
+                      <JourneyPlaces passport={passport} username={username} search="" onCheckIn={onCheckIn} />
+                    )}
+                    {tab === 'year' && (
+                      <JourneyHighlights annual passport={passport} posts={posts} {...checkins} go={go} />
+                    )}
+                    {tab === 'badges' && <JourneyBadges earned={data.badges ?? []} />}
+                    {tab === 'passport' && (
+                      <>
+                        <TravelPassportBanner
+                          username={username}
+                          action={
+                            <ProfileTravelManager request={request} username={username} passport={passport} />
+                          }
+                        />
+                        <ProfileTravelRegions passport={passport} layout="places" />
+                        <ProfileTravelCollection passport={passport} kind="badges" />
+                      </>
+                    )}
+                    {tab === 'trips' && (
+                      <TravelAllTrips request={request} username={username} passport={passport} />
+                    )}
+                    {tab === 'memories' && (
+                      <ProfileTravelPlaces posts={posts} {...checkins} showMap={false} gallery />
+                    )}
+                    {tab === 'timeline' && (
+                      <>
+                        <JourneyNotes key={username} username={username} />
+                        <TravelJournal passport={passport} />
+                      </>
+                    )}
+                  </>
+                )}
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </main>
+  )
 }

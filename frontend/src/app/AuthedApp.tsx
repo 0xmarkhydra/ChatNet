@@ -936,7 +936,7 @@ export default function AuthedApp({
           },
         }),
         profile: profilePage,
-        travel: <TravelPageSlot key={session.sessionId} request={apiFetch} username={name} sessionKey={session.sessionId} posts={profilePosts} busy={profileState.profilePostsBusy} error={profileState.profilePostsError} more={profileState.profileHasMore} onRetry={()=>void loadProfilePosts(false,true)} onMore={()=>void loadProfilePosts(true)} onOpen={post=>setActivePostId(post.id)} />,
+        travel: <TravelPageSlot key={session.sessionId} request={apiFetch} username={name} sessionKey={session.sessionId} posts={profilePosts} state={profileState} load={loadProfilePosts} feed={feedUi} />,
         chat: <>
         {chatSurface.chat}
         {chatSurface.translation}

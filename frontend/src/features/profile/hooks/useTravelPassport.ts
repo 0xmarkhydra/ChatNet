@@ -25,7 +25,7 @@ export function useTravelPassport({ request, username, sessionKey, owner, enable
       if (controller.signal.aborted) return
       setData(passport)
       setStatus('ready')
-      if (passport.provinces?.length) {
+      if (passport.provinces?.length || (owner && passport.provinces != null)) {
         try {
           const next = await readTravelCatalog(transport, controller.signal)
           if (!controller.signal.aborted && next.version === passport.catalogVersion) setCatalog(next)
