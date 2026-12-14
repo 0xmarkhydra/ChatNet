@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-const uiBundleVersion = '2026-12-09.story-reply';
+const uiBundleVersion = '2026-12-14.contact-card';
 
 const uiSourceMessages = <String, String>{
   'calls.ambientAuto': 'Tự động hai chiều',
@@ -132,6 +132,11 @@ const uiSourceMessages = <String, String>{
   'chat.storyReplyLoading': 'Đang tải tin…',
   'chat.storyReplyUnavailable': 'Tin không còn khả dụng',
   'chat.storyReplyOpen': 'Mở tin',
+  'chat.contactCard': 'Danh thiếp',
+  'chat.contactCardSend': 'Gửi danh thiếp',
+  'chat.contactCardSearch': 'Tìm bạn bè',
+  'chat.contactCardEmpty': 'Không có bạn bè phù hợp',
+  'chat.contactCardLoadError': 'Không tải được danh sách bạn bè.',
   'chat.storyReplyVideo': 'Video',
   'feed.threadPrompt': 'Có gì mới?',
   'feed.continuePost': 'Tiếp tục bài viết',
@@ -395,6 +400,11 @@ const demoEnglishBundle = <String, String>{
   'chat.storyReplyLoading': 'Loading story…',
   'chat.storyReplyUnavailable': 'Story unavailable',
   'chat.storyReplyOpen': 'Open story',
+  'chat.contactCard': 'Contact card',
+  'chat.contactCardSend': 'Send a contact card',
+  'chat.contactCardSearch': 'Search friends',
+  'chat.contactCardEmpty': 'No matching friends',
+  'chat.contactCardLoadError': 'Could not load your friends.',
   'chat.storyReplyVideo': 'Video',
   'feed.threadPrompt': 'What\'s new?',
   'feed.continuePost': 'Continue post',

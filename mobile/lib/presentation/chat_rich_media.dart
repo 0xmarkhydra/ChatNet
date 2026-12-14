@@ -6,6 +6,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
+import '../features/chat/models/contact_card_link.dart';
 import '../theme.dart';
 
 const giphyApiKey = String.fromEnvironment('GIPHY_API_KEY');
@@ -21,6 +22,9 @@ bool isGiphyMedia(String value) {
 
 String conversationMessagePreview(String text, {bool reply = false}) {
   final value = text.trim();
+  if (contactCardUsername(value) != null) {
+    return reply ? '[Danh thiếp]' : 'Đã gửi một danh thiếp';
+  }
   if (RegExp(r'\s').hasMatch(value) || !isGiphyMedia(value)) return text;
   return reply ? '[Sticker]' : 'Đã gửi một sticker';
 }

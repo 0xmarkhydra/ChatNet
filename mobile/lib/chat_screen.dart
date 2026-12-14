@@ -12,6 +12,9 @@ import 'state/app_providers.dart';
 import 'data/chat_local_state.dart';
 import 'features/chat/data/story_reply_reference_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
+import 'features/chat/models/contact_card_link.dart';
+import 'features/chat/presentation/widgets/contact_card.dart';
+import 'features/chat/presentation/widgets/contact_card_picker.dart';
 import 'features/chat/presentation/widgets/story_reply_card.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
 import 'feed_story_create_sheet.dart' show storyBackgrounds;
@@ -2025,8 +2028,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _send({
     List<Json> attachments = const [],
     bool quickLike = false,
+    String? sharedText,
   }) async {
-    final text = quickLike ? '👍' : messageController.text.trim();
+    final text = quickLike
+        ? '👍'
+        : (sharedText ?? messageController.text.trim());
+    final ownsDraft = !quickLike && sharedText == null;
     final outgoingAttachments = quickLike
         ? <Json>[]
         : [...pendingAttachments, ...attachments];
@@ -2053,12 +2060,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       'channelId': channel,
       'status': 'saving',
       'createdAt': DateTime.now().toUtc().toIso8601String(),
-      if (!quickLike && replyingTo != null) 'reply': {...replyingTo!},
+      if (ownsDraft && replyingTo != null) 'reply': {...replyingTo!},
       'body': <String, dynamic>{
         'text': text,
         'clientId': id,
         if (room['type'] == 'group') 'channelId': channel,
-        if (!quickLike && replyingTo != null)
+        if (ownsDraft && replyingTo != null)
           'replyToMessageId': replyingTo!['id'],
         if (outgoingAttachments.isNotEmpty) 'attachments': outgoingAttachments,
       },
@@ -2066,7 +2073,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _captureDraft();
     setState(() {
       state.outbox.add(row);
-      if (!quickLike) {
+      if (ownsDraft) {
         messageController.clear();
         pendingAttachments = [];
         replyingTo = null;
@@ -6230,6 +6237,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final reactions = objects(message['reactions']);
     final rawText = message['text']?.toString().trim() ?? '';
     final gif = !deleted && isGiphyMedia(rawText);
+    final contactUser = deleted ? null : contactCardUsername(rawText);
     final storyReplyId = active?['type'] == 'direct'
         ? messageStoryReplyId(message)
         : null;
@@ -6316,6 +6324,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 height: 150,
                 child: Center(child: Icon(Icons.broken_image_outlined)),
               ),
+            ),
+          )
+        else if (!deleted && contactUser != null)
+          ContactCard(
+            api: widget.api,
+            username: contactUser,
+            onOpen: (name) => _showMentionProfile(
+              MentionCandidate(username: contactUser, displayName: name),
             ),
           )
         else if (deleted || rawText.isNotEmpty)
@@ -6820,6 +6836,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ('sticker', 'Sticker', LucideIcons.sticker),
             ('gif', 'GIF', LucideIcons.imagePlay),
             ('quick', 'Tin nhắn nhanh', LucideIcons.zap),
+            ('contact', tr(context, 'chat.contactCard'), LucideIcons.userRound),
             ('schedule', 'Hẹn giờ gửi', LucideIcons.clock),
             if (room['type'] == 'group') ...[
               ('poll', 'Bình chọn', LucideIcons.chartNoAxesColumn),
@@ -6946,6 +6963,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         await _pickAttachment(mediaOnly: true);
       case 'quick':
         await _showQuickReplies();
+      case 'contact':
+        if (!mounted) return;
+        final username = await pickContactCardUsername(context, widget.api);
+        if (username == null || !mounted || !current()) return;
+        await _send(sharedText: contactCardUrl(username));
       case 'voice':
         if (!mounted) return;
         await _recordVoice();
