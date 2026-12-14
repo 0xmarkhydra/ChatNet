@@ -115,7 +115,6 @@ import { usePrivacySettings } from "../features/settings/hooks/usePrivacySetting
 import { useNearbyState } from "../features/discover/hooks/useNearbyState";
 import { useBlockedUsers } from "../features/contacts/hooks/useBlockedUsers";
 import { useFriendSearch } from "../features/contacts/hooks/useFriendSearch";
-import { useFriendSearchRequests } from "../features/contacts/hooks/useFriendSearchRequests";
 import { useAppLocaleState } from "../features/i18n/hooks/useAppLocaleState";
 import { useLanguagePreferencesLifecycle } from "../features/i18n/hooks/useLanguagePreferencesLifecycle";
 import { useTranslationState } from "../features/chat/hooks/useTranslationState";
@@ -177,13 +176,10 @@ export default function AuthedApp({
 
   const friendSearch = useFriendSearch({});
   const {
-    friendActionBusy, friendQuery, friendResults, friendSearchError, friendSearchRetry,
-    setFriendQuery, setFriendResults, setFriendSearchError,
-    setFriendSearching,
+    friendActionBusy, friendQuery, setFriendQuery, setFriendResults,
   } = friendSearch;
 
   const blockedState = useBlockedUsers({ sessionId: session.sessionId });
-  const { setBlockedError, setBlockedOpen, setBlockedUsers } = blockedState;
 
   const nearbyState = useNearbyState({});
   const { nearbyBusy, nearbyRadiusKm, nearbyRequest, setNearbyBusy, setNearbyRadiusKm, setNearbyResultRadiusKm, setNearbyScanning, setNearbyUntil, setNearbyUsers } = nearbyState;
@@ -339,7 +335,7 @@ export default function AuthedApp({
   });
   const {
     friends, friendRequests, contactMetadata, setContactMetadata,
-    clearFriendConnections, refreshFriendConnections,
+    refreshFriendConnections,
   } = contactData;
   const { contactSearchResults, friendRelationship } = createContactPresentation(contactData, friendSearch);
 
@@ -485,22 +481,9 @@ export default function AuthedApp({
   });
 
   useContactSurfaceLifecycle({
-    token: session.token, tab, desktopSection, newChatMode, chatFriendId: chatFriend?.id,
-    refreshFriendConnections, clearFriendConnections, setBlockedUsers, setBlockedOpen, setBlockedError,
-  });
-
-  useFriendSearchRequests({
-    sessionToken: session?.token,
-    sessionId: session?.sessionId,
-    tab,
-    desktopSection,
-    newChatMode,
-    friendQuery,
-    friendSearchRetry,
-    apiFetch,
-    setFriendResults,
-    setFriendSearching,
-    setFriendSearchError,
+    token: session.token, sessionId: session.sessionId, apiFetch,
+    tab, desktopSection, newChatMode, chatFriendId: chatFriend?.id,
+    data: contactData, blocked: blockedState, search: friendSearch,
   });
 
   const revokeMembership = createConversationRevoker({
