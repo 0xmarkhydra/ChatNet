@@ -25,8 +25,8 @@ it("uses one active identity for URL lookup, nickname, channel subscriptions and
     session, sessionRef: { current: session }, request: vi.fn(), setNotice: vi.fn(),
     routeConversationId: 7,
     inbox: { conversations: [direct, group], setConversations: vi.fn(), revokedConversationIds: { current: new Set() }, membershipSnapshot: { current: new Set([7, 8]) } },
-    panel: { activeConversationId: 7, selectedChannelId: 0, groupActivityViewedId: null, setGroupChannelState: vi.fn(), setChannelSelection: vi.fn() },
-    room: { messages: [], pinnedMessages: [] }, runtime: { reactionPreviews: {} },
+    panel: { activeConversationId: 7, activeConversationIdRef: { current: null }, selectedChannelId: 0, groupActivityViewedId: null, setGroupChannelState: vi.fn(), setChannelSelection: vi.fn() },
+    room: { messages: [], pinnedMessages: [], messagesPagingBusy: { current: true }, setHasMoreMessages: vi.fn(), setMessagesLoadingMore: vi.fn(), setGroupMembers: vi.fn() }, runtime: { reactionPreviews: {}, messageScrollAtBottom: { current: false } },
     contactMetadata: { 2: { nickname: "Al" } }, onUnavailable: vi.fn(), onError: vi.fn(),
   };
   let current!: ReturnType<typeof useActiveChatRuntime>;
@@ -35,12 +35,19 @@ it("uses one active identity for URL lookup, nickname, channel subscriptions and
   try {
     await render(options);
     expect(current.activeConversation?.name).toBe("Al");
+    expect(options.panel.activeConversationIdRef.current).toBe(7);
+    expect(options.room.messagesPagingBusy.current).toBe(false);
+    expect(options.runtime.messageScrollAtBottom.current).toBe(true);
+    expect(options.room.setGroupMembers).toHaveBeenCalledWith([]);
     expect(direct.name).toBe("Alice");
     expect(current.chatPresentation.chatFriend).toMatchObject({ id: 2, displayName: "Al" });
     expect(current.activeConversationTypeRef.current).toBe("direct");
     expect(useChatRouteConversation).toHaveBeenLastCalledWith(expect.objectContaining({ conversationId: 7, known: true, revokedIds: options.inbox.revokedConversationIds, membershipIds: options.inbox.membershipSnapshot }));
     expect(useGroupChannelLiveSync).toHaveBeenLastCalledWith(expect.objectContaining({ groupConversationId: null }));
+    options.room.messagesPagingBusy.current = true;
     await render({ ...options, routeConversationId: 8, panel: { ...options.panel, activeConversationId: 8 } });
+    expect(options.panel.activeConversationIdRef.current).toBe(8);
+    expect(options.room.messagesPagingBusy.current).toBe(false);
     expect(current.activeConversationTypeRef.current).toBe("group");
     expect(current.chatPresentation.chatFriend).toBeNull();
     expect(useGroupChannelLiveSync).toHaveBeenLastCalledWith(expect.objectContaining({ groupConversationId: 8, sessionToken: "token" }));

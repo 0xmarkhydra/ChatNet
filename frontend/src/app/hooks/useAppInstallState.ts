@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import type { Notice } from "../../shared/types/api";
+import { sourceCopyBundle } from "../../shared/i18n/locale";
 import { useLatest } from "../../shared/hooks/useLatest";
 
 function isStandaloneDisplay() {
@@ -7,19 +9,20 @@ function isStandaloneDisplay() {
     navigatorWithStandalone.standalone === true;
 }
 
-/** Track installed display mode and keep appinstalled callbacks current. */
-export function useAppInstallState(onInstalled: () => void) {
+/** Own installed display mode, pending install prompt and installation notice. */
+export function useAppInstallState({ clearInstallPrompt, setNotice }: { clearInstallPrompt: (value: null) => void; setNotice: Notice }) {
   const [isStandalone, setIsStandalone] = useState(() =>
     typeof window !== "undefined" && isStandaloneDisplay(),
   );
-  const installedRef = useLatest(onInstalled);
+  const installedRef = useLatest({ clearInstallPrompt, setNotice });
 
   useEffect(() => {
     const media = window.matchMedia("(display-mode: standalone)");
     const syncDisplayMode = () => setIsStandalone(isStandaloneDisplay());
     const installed = () => {
       setIsStandalone(true);
-      installedRef.current();
+      installedRef.current.clearInstallPrompt(null);
+      installedRef.current.setNotice(sourceCopyBundle["copy.notifications.system.appInstalled"]);
     };
 
     media.addEventListener("change", syncDisplayMode);

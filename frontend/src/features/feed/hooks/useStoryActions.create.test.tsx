@@ -29,7 +29,7 @@ it.each([[201, null], [400, null], [503, null], [503, 201], [503, 400]] as const
   let respond!: (value: Response) => void
   api.request.mockImplementation(() => new Promise<Response>(resolve => { respond = resolve }))
   const deps: UseStoryActionsDeps = {
-    name: 'user', mediaUploading: null, storyBusy: false,
+    name: 'user', mediaUploading: null, mediaUploadProgress: null, storyBusy: false,
     refreshStories: vi.fn(), setActiveStoryId: vi.fn(), setChatOnline: vi.fn(), setStories: vi.fn(),
     setStoryBusy: vi.fn(), setStoryDraft: vi.fn(), retryQueuedChatMessages: vi.fn(),
     updateChatOutbox: vi.fn(), uploadMediaFiles: vi.fn(),
@@ -42,6 +42,7 @@ it.each([[201, null], [400, null], [503, null], [503, 201], [503, 400]] as const
     await act(async () => { await actions.createStory(input, draft) })
     expect(api.save).toHaveBeenCalledWith('2', draft)
     expect(api.mark).toHaveBeenCalledWith(saved, true)
+    expect(actions.pendingStoryView).toEqual({ status: 'posting', percent: null, kind: 'Chữ' })
     expect(api.remove).not.toHaveBeenCalled()
     await act(async () => respond(Response.json(status === 201 ? { id: 12, ...input } : { error: 'Rejected' }, { status })))
     if (replayStatus !== null) {
@@ -53,6 +54,7 @@ it.each([[201, null], [400, null], [503, null], [503, 201], [503, 400]] as const
     else {
       expect(api.remove).not.toHaveBeenCalled()
       expect(actions.pendingStory?.status).toBe(status === 400 ? 'failed' : 'unconfirmed')
+      expect(actions.pendingStoryView?.status).toBe(status === 400 ? 'failed' : 'unconfirmed')
       if (status === 400) {
         await act(async () => actions.retryStory())
         expect(deps.setStoryDraft).toHaveBeenLastCalledWith(saved)

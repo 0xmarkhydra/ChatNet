@@ -197,7 +197,10 @@ export function useMediaUploadController({ apiFetch, session, sessionRef }: Medi
     setMediaUploadProgress(null);
   }
 
-  return { mediaUploading, mediaUploadProgress, mediaUploadAbort, uploadMediaFiles, cancelUpload, resetMediaUpload };
+  return {
+    mediaUploading, mediaUploadProgress, mediaUploadAbort, uploadMediaFiles, cancelUpload, resetMediaUpload,
+    uploadStatus: { progress: mediaUploading ? mediaUploadProgress : null, onCancel: cancelUpload },
+  };
 }
 
 export function useMediaUploads({

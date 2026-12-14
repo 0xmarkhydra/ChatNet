@@ -36,7 +36,7 @@ describe('useLanguagePreferencesLifecycle', () => {
       const [locale, setLocale] = useState('auto')
       const revision = useRef(0)
       useLanguagePreferencesLifecycle({
-        session: current, apiFetch, preferenceRevision: revision,
+        session: current, apiFetch, preferenceRevision: revision, effectiveAppLocale: locale === 'auto' ? 'en' : locale,
         setTranslationPreferencesLoaded: setLoaded,
         setAutoTranslate: setAuto, setTargetLanguage: setTarget, setAppLocale: setLocale,
       })
@@ -46,6 +46,7 @@ describe('useLanguagePreferencesLifecycle', () => {
       await act(async () => root.render(<Probe current={session} />))
       expect(calls).toContain('/api/preferences')
       expect(host.textContent).toBe('en/on/vi/ready')
+      expect(document.documentElement.lang).toBe('vi')
       await act(async () => root.render(<Probe current={null} />))
       expect(host.textContent).toContain('en/on/')
       expect(host.textContent).toContain('/loading')

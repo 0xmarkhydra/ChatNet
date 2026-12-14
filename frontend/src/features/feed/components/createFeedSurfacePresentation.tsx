@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import type { MediaAttachment } from "../../../shared/utils/media";
 import type { Session } from "../../../shared/types/session";
 import type { useFeedUiState } from "../hooks/useFeedUiState";
 import type { useFeedDataRuntime } from "../hooks/useFeedDataRuntime";
@@ -25,7 +26,7 @@ type Options = {
   setNotice: Card["setNotice"];
   targetLanguage: string;
   translationPreferencesLoaded: boolean;
-  uploadCommentMedia: DiscussionProps["options"]["uploadCommentMedia"];
+  uploadMediaFiles: (files: File[], scope: "feed") => Promise<MediaAttachment[]>;
   friends: FriendConnection[];
   openVisitor: (username: string, returnTo?: string) => void;
   onShareToChat: Card["onShareToChat"];
@@ -42,7 +43,7 @@ export function createFeedSurfacePresentation(o: Options) {
     commentEditors: ui.commentEditors, setCommentEditors: ui.setCommentEditors,
     api: o.api, token: session.token, targetLanguage: o.targetLanguage, translationPreferencesLoaded: o.translationPreferencesLoaded,
     currentUser: o.name, addComment: mutations.addComment, openCommentDetail: mutations.openFeedCommentDetail,
-    uploadCommentMedia: o.uploadCommentMedia, manageFeedComment: mutations.manageFeedComment,
+    uploadCommentMedia: file => o.uploadMediaFiles([file], "feed"), manageFeedComment: mutations.manageFeedComment,
     reportFeedComment: mutations.reportFeedComment, setCommentLike: mutations.setCommentLike,
   };
   const card: Omit<Card, "onRepostChanged"> = {
