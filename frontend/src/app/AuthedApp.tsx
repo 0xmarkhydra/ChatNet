@@ -17,7 +17,6 @@ import { useFeedPostSurface } from "../features/feed/hooks/useFeedPostSurface";
 import { useAppChatSearchState } from "./hooks/useAppChatSearchState";
 import { useAppInstallState } from "./hooks/useAppInstallState";
 import { useLatest } from "../shared/hooks/useLatest";
-import { useChatOutboxReconnect } from "./hooks/useChatOutboxReconnect";
 import { useDesktopShortcuts } from "./hooks/useDesktopShortcuts";
 import { useChatInboxRuntime } from "../features/chat/hooks/useChatInboxRuntime";
 import { createConversationRevoker } from "../features/chat/lib/conversationMembershipLifecycle";
@@ -130,7 +129,6 @@ import { useGroupWorkspaceState } from "../features/chat/hooks/useGroupWorkspace
 import { useChatDraftState } from "../features/chat/hooks/useChatDraftState";
 import { useConversationViewReset } from "../features/chat/hooks/useConversationViewReset";
 import { useChatOutboxState } from "../features/chat/hooks/useChatOutboxState";
-import { useChatOutboxReceiptReconciliation } from "../features/chat/hooks/useChatOutboxReceiptReconciliation";
 import { useChatQuickSelectionActions } from "../features/chat/hooks/useChatQuickSelectionActions";
 import { useChatComposerSurface } from "../features/chat/hooks/useChatComposerSurface";
 import { useSessionsPanel } from "../features/auth/hooks/useSessionsPanel";
@@ -537,7 +535,7 @@ export default function AuthedApp({
   });
 
   const chatMutations = useChatMutationRuntime({
-    activeConversationId, conversationBlocked, mediaUploading, messageSending, messageText, messageAttachments,
+    activeConversationId, conversationBlocked, mediaUploading, messageSending, messageText, messageAttachments, messages,
     activeChannelIdRef, activeConversationIdRef, chatOutboxRef, chatOutboxSession, messageChanges, refreshConversations,
     retryOutboxBusyRef: retryOutboxBusy, sendingClientIDs, setMessages, updateChatOutbox, uploadMediaFiles,
     channelDraftKey, draft, ownSendScrollConversationRef: ownSendScrollConversation, replyingTo, selectedChannelId,
@@ -555,20 +553,6 @@ export default function AuthedApp({
     setActiveConversationId: selectRoutedConversation, setConversations, setDesktopSection, setFriendPreview, setNotice, setTab,
   });
   const { actOnFriend, blockContact, loadBlockedUsers, removeAcceptedFriend, unblockContact } = contactActions;
-
-  useChatOutboxReconnect({
-    sessionId: session.sessionId,
-    retryQueuedMessages: retryQueuedChatMessages,
-    setChatOnline,
-  });
-
-  useChatOutboxReceiptReconciliation({
-    messages,
-    sessionId: session.sessionId,
-    userId: session?.user.id ?? null,
-    chatOutboxRef,
-    updateChatOutbox,
-  });
 
   const unreadTotal = nativeNotifications.unreadCount ?? 0;
   const { notificationConversations, notificationItemCount, notificationBadgeText } = useNotificationPresentation({
