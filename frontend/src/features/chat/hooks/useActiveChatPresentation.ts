@@ -39,16 +39,16 @@ export function useActiveChatPresentation({ activeConversation, activeConversati
           online: activeConversation.online,
         }
       : null;
-  const visibleMessages = useMemo(
-    () => messages.filter(message => message.conversationId === activeConversationId && (message.channelId || 0) === selectedChannelId).map((message) =>
-      reactionPreviews[message.id]
-        ? {
-            ...message,
-            reactions: message.deleted ? [] : reactionPreviews[message.id],
-          }
-        : message,
-    ),
-    [messages, activeConversationId, selectedChannelId, reactionPreviews],
+  const roomMessages = useMemo(
+    () => messages.filter(message => message.conversationId === activeConversationId && (message.channelId || 0) === selectedChannelId),
+    [messages, activeConversationId, selectedChannelId],
   );
+  const visibleMessages = useMemo(() => {
+    if (!roomMessages.some(message => reactionPreviews[message.id])) return roomMessages;
+    return roomMessages.map(message => {
+      const preview = reactionPreviews[message.id];
+      return preview ? { ...message, reactions: message.deleted ? [] : preview } : message;
+    });
+  }, [roomMessages, reactionPreviews]);
   return { conversationBlocked, pinnedItems, sortedGroupActivityEvents, viewedGroupActivity, chatFriend, visibleMessages };
 }
