@@ -175,7 +175,8 @@ func TestChatPinsIntegration(t *testing.T) {
 	response := assert(2, "GET", pinsPath, 200)
 	var pins []pinnedMessage
 	if err := json.Unmarshal(response.Body.Bytes(), &pins); err != nil || len(pins) != 1 ||
-		pins[0].Message.ID != msgID || pins[0].Message.Text != "Shared pin" {
+		pins[0].Message.ID != msgID || pins[0].Message.Text != "Shared pin" ||
+		pins[0].PinnedByID != userIDs[2] || pins[0].PinnedByUsername != users[2] {
 		t.Fatalf("group member cannot see pin: %s / %v", response.Body.String(), err)
 	}
 	assert(3, "GET", pinsPath, 403)

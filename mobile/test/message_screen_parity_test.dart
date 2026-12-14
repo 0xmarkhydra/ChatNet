@@ -16,6 +16,18 @@ Future<void> openChatParityDemo(WidgetTester tester, DemoApi api) async {
   await tester.pumpAndSettle();
 }
 
+class _FriendReadApi extends DemoApi {
+  int friendReads = 0;
+  int requestReads = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path == '/api/friends') friendReads++;
+    if (method == 'GET' && path == '/api/friends/requests') requestReads++;
+    return super.request(method, path, body);
+  }
+}
+
 class _SlowPreferencesApi extends DemoApi {
   final preferencesGate = Completer<void>();
   bool delayPreferences = false;
@@ -67,6 +79,29 @@ class _DelayedSendApi extends DemoApi {
 }
 
 void main() {
+  testWidgets('reopening a direct chat reuses the friend snapshot', (
+    tester,
+  ) async {
+    final api = _FriendReadApi();
+    api.preferences['autoTranslate'] = false;
+    await openChatParityDemo(tester, api);
+    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.pumpAndSettle();
+    final friendReads = api.friendReads;
+    final requestReads = api.requestReads;
+    expect(friendReads, greaterThan(0));
+    expect(requestReads, greaterThan(0));
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.pumpAndSettle();
+    expect(api.friendReads, friendReads);
+    expect(api.requestReads, requestReads);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
     'outbox renders optimistic bubbles and reconciles without duplicates',
     (tester) async {
@@ -601,6 +636,21 @@ void main() {
       expect(find.byTooltip('Gửi tin nhắn'), findsOneWidget);
       expect(tester.getSize(action), initialSize);
       expect(tester.getTopLeft(action).dx, initialX);
+      final toggle = find.byKey(const ValueKey('composer-plus-action'));
+      expect(find.byTooltip('Hiện công cụ'), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(media, findsOneWidget);
+      expect(voice, findsOneWidget);
+      expect(tester.getSize(input).width, idleWidth);
+      expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
+      expect(tester.widget<TextField>(input).controller?.text, 'Bản nháp');
+      expect(find.byTooltip('Thêm ảnh, file, emoji'), findsOneWidget);
+      await tester.tap(input);
+      await tester.pumpAndSettle();
+      expect(media, findsNothing);
+      expect(voice, findsNothing);
+      expect(find.byTooltip('Hiện công cụ'), findsOneWidget);
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(tester.getSize(input).width, idleWidth);
