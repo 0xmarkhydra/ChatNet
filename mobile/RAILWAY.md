@@ -71,7 +71,7 @@ Use the existing ChatNet project, production environment and empty service
   On subsequent Flutter merges compare the new deployment SHA with main.
   Roll back to the last healthy deployment in Railway if necessary.
 
-The build pins Flutter 3.44.4 directly from the official Flutter Git tag
+The build pins Flutter 3.50.0 directly from the official Flutter Git tag
 because third-party image tags do not reliably cover patch releases. Assets
 are self-hosted and Nginx revalidates them to avoid stale builds. Confirm
 actual container build and deployment health before declaring production ready.
