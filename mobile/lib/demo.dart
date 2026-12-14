@@ -99,6 +99,7 @@ class DemoApi extends Api {
   bool nearbyEnabled = false;
   final Map<int, Json> notificationSettings = {};
   final Set<int> pinnedMessageIds = {};
+  final Map<int, String> pinnedMessageTimes = {};
   final Map<int, List<Json>> scheduledChats = {};
   final Map<int, List<Json>> groupActivities = {};
   final Map<int, List<Json>> groupActivityEvents = {};
@@ -322,9 +323,9 @@ class DemoApi extends Api {
     'url': 'data:$contentType;base64,${base64Encode(bytes)}',
   };
 
-  @override
   final Map<int, int> _cart = {};
 
+  @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (path == '/api/conversations/unread') {
       return {
@@ -801,7 +802,16 @@ class DemoApi extends Api {
         return [
           for (final item in messages[id] ?? <Json>[])
             if (pinnedMessageIds.contains(item['id']))
-              {'message': item, 'pinnedAt': DateTime.now().toIso8601String()},
+              {
+                'message': item,
+                'pinnedAt': pinnedMessageTimes.putIfAbsent(
+                  item['id'] as int,
+                  () => DateTime.now().toIso8601String(),
+                ),
+                'pinnedById': user['id'],
+                'pinnedByUsername': user['username'],
+                'pinnedByDisplayName': user['displayName'],
+              },
         ];
       }
       if (parts[3] == 'pin') {
@@ -1096,8 +1106,13 @@ class DemoApi extends Api {
           .expand((v) => v)
           .firstWhere((m) => '${m['id']}' == parts[2]);
       if (parts.length > 3 && parts[3] == 'pin') {
-        if (method == 'PUT') pinnedMessageIds.add(m['id'] as int);
-        if (method == 'DELETE') pinnedMessageIds.remove(m['id']);
+        if (method == 'PUT' && pinnedMessageIds.add(m['id'] as int)) {
+          pinnedMessageTimes[m['id'] as int] = DateTime.now().toIso8601String();
+        }
+        if (method == 'DELETE') {
+          pinnedMessageIds.remove(m['id']);
+          pinnedMessageTimes.remove(m['id']);
+        }
         return {...m};
       }
       if (parts.length > 3 && parts[3] == 'reactions' && method == 'GET') {
