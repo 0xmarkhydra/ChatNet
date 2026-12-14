@@ -116,7 +116,25 @@ try {
 
   // ---- send
   const composer = page.getByPlaceholder(/Nhập tin nhắn|Nhắn Bạn bè/)
+  const primary = page.locator('.media-composer .chat-composer-primary')
+  async function expectPrimary(action, iconSize) {
+    await primary.locator('svg').waitFor()
+    assert.equal(await primary.getAttribute('data-action'), action)
+    assert.equal(await primary.getAttribute('type'), action === 'like' ? 'button' : 'submit')
+    const style = await primary.evaluate(button => {
+      const rect = button.getBoundingClientRect()
+      const css = getComputedStyle(button)
+      return { width: rect.width, height: rect.height, backgroundImage: css.backgroundImage,
+        icon: button.querySelector('svg').getBoundingClientRect().width }
+    })
+    assert.ok(Math.abs(style.width - 44) < 1 && Math.abs(style.height - 44) < 1,
+      'Like and Send keep the same touch target: ' + JSON.stringify(style))
+    assert.equal(style.backgroundImage, 'none', 'Primary action has no legacy gradient')
+    assert.ok(Math.abs(style.icon - iconSize) < 1, 'Primary icon size is retained: ' + JSON.stringify(style))
+  }
+  await expectPrimary('like', 24)
   await composer.fill('Xin chào')
+  await expectPrimary('send', 21)
   await composer.press('Enter')
   await until(() => writes.length === 1, 'the send request')
   assert.equal(writes[0].path, '/api/conversations/1/messages')
@@ -125,6 +143,7 @@ try {
   assert.match(writes[0].body.clientId, /^[0-9a-f-]{36}$/)
   assert.equal('channelId' in writes[0].body, false, 'direct chats carry no channelId')
   assert.equal(await composer.inputValue(), '', 'composer is cleared after sending')
+  await expectPrimary('like', 24)
 
   // ---- offline outbox: queued while offline, delivered once after reconnect
   await context.setOffline(true)

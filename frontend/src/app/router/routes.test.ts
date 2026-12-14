@@ -25,7 +25,8 @@ describe("app URL routing", () => {
   it("supports root legacy links without treating unknown URLs as a match", () => {
     expect(tabFromPath("/", "feed")).toBe("feed");
     expect(tabFromPath("/", "contacts")).toBe("contacts");
-    expect(tabFromPath("/unknown", "feed")).toBe("chat");
+    expect(tabFromPath("/unknown", "feed")).toBe("profile");
+    expect(tabFromPath("/unknown/path", "feed")).toBe("chat");
     expect(tabFromPath("/", "unknown")).toBe("feed");
     // These belong to Object.prototype, not to the declared tab registry.
     for (const inherited of ["__proto__", "constructor", "toString", "hasOwnProperty"]) {
@@ -33,8 +34,8 @@ describe("app URL routing", () => {
     }
   });
   it("supports shareable visitor profile URLs and safely rejects malformed paths", () => {
-    expect(visitorProfilePath("alice")).toBe("/users/alice");
-    expect(visitorProfilePath("a.b")).toBe("/users/a.b");
+    expect(visitorProfilePath("alice")).toBe("/alice");
+    expect(visitorProfilePath("a.b")).toBe("/a.b");
     expect(visitorUsernameFromPath("/users/alice")).toBe("alice");
     expect(visitorUsernameFromPath("/users/alice/")).toBe("alice");
     expect(visitorUsernameFromPath("/users/a%2Eb")).toBe("a.b");
@@ -72,7 +73,8 @@ describe("app URL routing", () => {
   });
 
   it("matches complete route segments", () => {
-    expect(tabFromPath("/feed-extra")).toBe("chat");
+    expect(tabFromPath("/feed-extra")).toBe("profile");
+    expect(tabFromPath("/feed-extra/path")).toBe("chat");
     expect(tabFromPath("/chat/123")).toBe("chat");
     expect(tabFromPath("/profile/abc")).toBe("profile");
   });

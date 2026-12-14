@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type SetStateAction } from "react";
+import { useEffect, useRef, type SetStateAction } from "react";
+import { useScopedState } from "../../../shared/hooks/useScopedState";
 import { type MediaAttachment, type PresignedUpload } from "../../../shared/utils/media";
 import { emptyDraft, type MessageDraft } from "../types";
 import { uploadPresignedFile } from "../lib/mediaUpload";
@@ -35,28 +36,34 @@ export type UseMediaUploadsDeps = Omit<MediaUploadControllerDeps, "apiFetch"> & 
 
 /** One upload lock and transport for Chat, Feed, Story and Profile. */
 export function useMediaUploadController({ apiFetch, session, sessionRef }: MediaUploadControllerDeps) {
-  const [mediaUploading, setMediaUploading] = useState<MediaUploadScope | null>(null);
-  const [mediaUploadProgress, setMediaUploadProgress] = useState<{ loaded: number; total: number } | null>(null);
+  const sessionId = session?.sessionId ?? null;
+  const [mediaUploading, setMediaUploading] = useScopedState<MediaUploadScope | null>(sessionId, null);
+  const [mediaUploadProgress, setMediaUploadProgress] = useScopedState<{ loaded: number; total: number } | null>(sessionId, null);
   const mediaUploadAbort = useRef<AbortController | null>(null);
   useEffect(() => {
     return () => {
       mediaUploadAbort.current?.abort();
       mediaUploadAbort.current = null;
     };
-  }, []);
+  }, [sessionId]);
 
   async function uploadMediaFiles(
     files: File[],
     scope: "chat" | "feed" | "story" | "profile",
   ) {
     if (!files.length) return [] as MediaAttachment[];
+    if (!sessionId || sessionRef.current?.sessionId !== sessionId)
+      throw new DOMException("Đã hủy tải tệp.", "AbortError");
     if (mediaUploadAbort.current)
       throw new Error(
         "Đang tải tệp khác. Hãy hoàn tất hoặc hủy trước khi tải tiếp.",
       );
-    const sessionId = session?.sessionId;
     const controller = new AbortController();
     mediaUploadAbort.current = controller;
+    const assertCurrent = () => {
+      if (controller.signal.aborted || mediaUploadAbort.current !== controller || sessionRef.current?.sessionId !== sessionId)
+        throw new DOMException("Đã hủy tải tệp.", "AbortError");
+    };
     setMediaUploading(scope);
     const totalBytes = files.reduce((sum, file) => sum + file.size, 0);
     const loadedBytes = files.map(() => 0);
@@ -64,7 +71,7 @@ export function useMediaUploadController({ apiFetch, session, sessionRef }: Medi
     let lastReport = 0;
 
     function trackProgress(index: number, loaded: number) {
-      if (mediaUploadAbort.current !== controller) return;
+      if (controller.signal.aborted || mediaUploadAbort.current !== controller || sessionRef.current?.sessionId !== sessionId) return;
       loadedBytes[index] = Math.min(files[index].size, Math.max(0, loaded));
       const now = performance.now();
       if (loadedBytes[index] < files[index].size && now - lastReport < 120)
@@ -84,8 +91,7 @@ export function useMediaUploadController({ apiFetch, session, sessionRef }: Medi
       async function worker() {
         try {
           while (true) {
-            if (controller.signal.aborted)
-              throw new DOMException("Đã hủy tải tệp.", "AbortError");
+            assertCurrent();
             const index = nextIndex++;
             if (index >= files.length) return;
 
@@ -96,11 +102,11 @@ export function useMediaUploadController({ apiFetch, session, sessionRef }: Medi
               { scope, name: file.name, sizeBytes: file.size, contentType },
               controller.signal,
             );
-            if (controller.signal.aborted)
-              throw new DOMException("Đã hủy tải tệp.", "AbortError");
+            assertCurrent();
             const ticket = (await presignResponse.json().catch(() => null)) as
               | (PresignedUpload & { error?: string })
               | null;
+            assertCurrent();
             if (!presignResponse.ok || !ticket?.uploadUrl) {
               throw new Error(
                 ticket?.error ||
@@ -120,6 +126,7 @@ export function useMediaUploadController({ apiFetch, session, sessionRef }: Medi
                   : undefined,
                 uploadThroughAPI: ticket.relayToken
                   ? async () => {
+                      assertCurrent();
                       const response = await relayUpload(
                         apiFetch,
                         { storageRef: ticket.storageRef, relayToken: ticket.relayToken!, contentType, body: file },
@@ -134,8 +141,7 @@ export function useMediaUploadController({ apiFetch, session, sessionRef }: Medi
                   : undefined,
               },
             );
-            if (controller.signal.aborted)
-              throw new DOMException("Đã hủy tải tệp.", "AbortError");
+            assertCurrent();
             result[index] = {
               storageRef: ticket.storageRef,
               name: file.name,
@@ -180,14 +186,18 @@ export function useMediaUploadController({ apiFetch, session, sessionRef }: Medi
     }
   }
 
-  function resetMediaUpload() {
+  function cancelUpload() {
     mediaUploadAbort.current?.abort();
+  }
+
+  function resetMediaUpload() {
+    cancelUpload();
     mediaUploadAbort.current = null;
     setMediaUploading(null);
     setMediaUploadProgress(null);
   }
 
-  return { mediaUploading, mediaUploadProgress, mediaUploadAbort, uploadMediaFiles, resetMediaUpload };
+  return { mediaUploading, mediaUploadProgress, mediaUploadAbort, uploadMediaFiles, cancelUpload, resetMediaUpload };
 }
 
 export function useMediaUploads({

@@ -71,3 +71,24 @@ describe('profile timeline state isolation', () => {
     }
   })
 })
+it("opens a fresh own-profile URL visit and preserves local menu changes until leaving", async () => {
+  const root = createRoot(document.createElement("div"));
+  let latest!: ReturnType<typeof useProfileState>;
+  function Probe({ ownProfileRoute }: { ownProfileRoute: boolean }) {
+    latest = useProfileState({ sessionId: "A", ownProfileRoute });
+    return null;
+  }
+  const render = (ownProfileRoute: boolean) => act(async () => root.render(<Probe ownProfileRoute={ownProfileRoute} />));
+  try {
+    await render(true);
+    expect(latest.profileTimelineOpen).toBe(true);
+    await act(async () => latest.setProfileTimelineOpen(false));
+    await render(true);
+    expect(latest.profileTimelineOpen).toBe(false);
+    await render(false);
+    await render(true);
+    expect(latest.profileTimelineOpen).toBe(true);
+    await render(false);
+    expect(latest.profileTimelineOpen).toBe(false);
+  } finally { await act(async () => root.unmount()); }
+});

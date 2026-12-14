@@ -1,3 +1,4 @@
+import { profilePath } from "../../../shared/utils/profilePath";
 import { createContext, useContext, useCallback, useLayoutEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { useLocation, useNavigate, type Location } from 'react-router-dom'
 
@@ -51,7 +52,7 @@ export function useStoryViewerRoute(highlightUsername?: string) {
     if (id === null) {
       if (previous !== null) {
         if (storyBackground(location)) navigate(-1)
-        else navigate(highlightUsername ? '/users/' + encodeURIComponent(highlightUsername) : '/', { replace: true })
+        else navigate(highlightUsername ? profilePath(highlightUsername) : '/', { replace: true })
       }
       return
     }

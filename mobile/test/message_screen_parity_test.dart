@@ -267,6 +267,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('mobile-channel-5')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Đổi ảnh kênh'));
     await tester.pumpAndSettle();
@@ -274,6 +275,7 @@ void main() {
     await tester.tap(find.text('Gỡ ảnh'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lưu ảnh'));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(api.channels[1]!.last['avatarUrl'], '');
     expect(api.rooms.first['avatarUrl'], 'https://example.invalid/group.png');
@@ -512,6 +514,8 @@ void main() {
     (tester) async {
       await openChatParityDemo(tester, DemoApi());
       await tester.tap(find.byKey(const ValueKey('rail-room-1')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
       expect(find.byKey(const ValueKey('topic-group-menu')), findsOneWidget);
@@ -536,6 +540,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('Thông tin hội thoại'), findsOneWidget);
     expect(find.text('File phương tiện'), findsOneWidget);
@@ -576,6 +581,7 @@ void main() {
       findsNothing,
     );
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(find.text('Thông tin nhóm'), findsOneWidget);
     final scrollable = find
@@ -684,7 +690,8 @@ void main() {
     expect(find.descendant(of: input, matching: emoji), findsOneWidget);
     await tester.tap(emoji);
     await tester.pumpAndSettle();
-    expect(find.text('Emoji'), findsOneWidget);
+    expect(find.text('Sticker'), findsOneWidget);
+    expect(find.text('GIF'), findsOneWidget);
     expect(find.text('Tệp tin'), findsNothing);
     await tester.tap(find.text('😀').last);
     await tester.pumpAndSettle();
@@ -700,10 +707,13 @@ void main() {
     await tester.tap(find.text('Linh Nguyễn').first);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('composer-quick-media')), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-file-action')), findsOneWidget);
     await tester.tap(find.byTooltip('Thêm ảnh, file, emoji'));
     await tester.pumpAndSettle();
-    expect(find.text('Tệp tin'), findsOneWidget);
-    expect(find.text('Ảnh / Video'), findsOneWidget);
+    expect(find.byKey(const ValueKey('composer-menu-panel')), findsOneWidget);
+    expect(find.text('Tin nhắn nhanh'), findsOneWidget);
+    expect(find.text('Tệp'), findsOneWidget);
+    expect(find.text('Ảnh / video'), findsOneWidget);
     expect(find.text('Emoji'), findsOneWidget);
   });
 
@@ -775,6 +785,7 @@ void main() {
         findsNothing,
       );
       await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+      await tester.pump(const Duration(milliseconds: 400));
       await tester.pumpAndSettle();
       expect(find.text('Thông tin kênh'), findsOneWidget);
       expect(find.text('Quản lý kênh'), findsOneWidget);

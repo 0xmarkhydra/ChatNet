@@ -74,6 +74,7 @@ async function createDelivery() {
 describe("outbox delivery session races", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocked.postFetch.mockReset();
     vi.stubGlobal("navigator", { onLine: true });
     vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
     mocked.sessionRef.current = { sessionId: "old-session", user: { id: 17 } };
@@ -228,6 +229,31 @@ describe("outbox delivery session races", () => {
     expect(delivery.deps.retryOutboxBusyRef.current).toBe(false);
     expect(delivery.getOutbox()).toEqual([]);
     await delivery.cleanup();
+  });
+
+  it("releases the retry gate after a token refresh in the same visit", async () => {
+    let finishBody!: (message: Message) => void;
+    const receipt = { id: 55, conversationId: 12, senderId: 17, clientId: pending.clientId } as Message;
+    mocked.postFetch.mockResolvedValueOnce({
+      ok: true,
+      json: () => new Promise<Message>(resolve => { finishBody = resolve; }),
+    }).mockResolvedValueOnce({ ok: true, json: async () => receipt });
+    const delivery = await createDelivery();
+    try {
+      const task = delivery.retry();
+      await vi.waitFor(() => expect(finishBody).toBeTypeOf("function"));
+      // Refresh replaces the session object but retains the same visit-owned locks.
+      mocked.sessionRef.current = { ...mocked.sessionRef.current };
+      finishBody(receipt);
+      await task;
+      expect(delivery.getOutbox()).toEqual([pending]);
+      expect(delivery.deps.retryOutboxBusyRef.current).toBe(false);
+      await delivery.retry();
+      expect(mocked.postFetch).toHaveBeenCalledTimes(2);
+      expect(delivery.getOutbox()).toEqual([]);
+    } finally {
+      await delivery.cleanup();
+    }
   });
 
   it("stops an old retry loop before sending the next account's queue", async () => {

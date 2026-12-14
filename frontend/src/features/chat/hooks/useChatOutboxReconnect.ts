@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useLatest } from "../../shared/hooks/useLatest";
+import { useLatest } from "../../../shared/hooks/useLatest";
 
 /** Keep outbox retry triggers bound to the current callback and session visit. */
 export function useChatOutboxReconnect({

@@ -140,7 +140,8 @@ export default function MessageComposer({ activeConversation, activeConversation
                       }}
                     />
                     <button
-                      className="send-button chat-composer-primary"
+                      className="send-button chat-composer-primary transition-transform motion-reduce:transition-none active:scale-95 motion-reduce:active:scale-100"
+                      data-action={hasMessageContent ? "send" : "like"}
                       type={hasMessageContent ? "submit" : "button"}
                       disabled={hasMessageContent ? !canSend : !canSendLike}
                       aria-label={trUi(hasMessageContent ? "common.ui.sendMessage" : "chat.sendLike")}

@@ -1,33 +1,25 @@
-import { createFeedSectionBindings } from "../features/feed/components/createFeedSectionBindings";
-import { createProfileSectionBindings, createProfileOverviewSectionBindings } from "../features/profile/components/createProfileSectionBindings";
-import { createChatSectionBindings } from "../features/chat/components/createChatSectionBindings";
+import { createFeedPagePresentation } from "./layouts/createFeedPagePresentation";
+import { ProfilePageSurface } from "../features/profile/components/createProfilePagePresentation";
+import { createChatSurfacePresentation } from "../features/chat/components/createChatSurfacePresentation";
 import { UiLocaleContext } from "../shared/i18n/locale";
-import ConversationCategories from "../features/chat/components/ConversationCategories";
 import { SessionResponseCache } from "../shared/lib/sessionCache";
-import VisitorProfile from "../features/profile/components/VisitorProfile";
-import { userLabel } from "../shared/utils/userLabel";
 import { useChatMessageRuntime } from "../features/chat/hooks/useChatMessageRuntime";
-import { useActiveChatPresentation } from "../features/chat/hooks/useActiveChatPresentation";
+import { useActiveChatRuntime } from "../features/chat/hooks/useActiveChatRuntime";
 import "../features/chat/styles/chat-pins.css";
 import { useSession } from "../shared/context/SessionContext";
 import { useApi } from "../shared/context/ApiContext";
 import { useNotice } from "../shared/context/NoticeContext";
-import { useAppRealtime } from "./hooks/useAppRealtime";
+import { useAppRuntimeLifecycle } from "./hooks/useAppRuntimeLifecycle";
 import { createAppLogout } from "./lifecycle/createAppLogout";
 import { createAppTabSwitch } from "./navigation/createAppTabSwitch";
 import { useFeedRouteLifecycle } from "./navigation/useFeedRouteLifecycle";
 import { useFeedPostSurface } from "../features/feed/hooks/useFeedPostSurface";
 import { useAppChatSearchState } from "./hooks/useAppChatSearchState";
-import { useFeedRefreshInterval } from "./hooks/useFeedRefreshInterval";
 import { useAppInstallState } from "./hooks/useAppInstallState";
 import { useLatest } from "../shared/hooks/useLatest";
-import { useSessionKeepalive } from "./hooks/useSessionKeepalive";
-import { useChatOutboxReconnect } from "./hooks/useChatOutboxReconnect";
-import { useUnreadDocumentTitle } from "./hooks/useUnreadDocumentTitle";
 import { useDesktopShortcuts } from "./hooks/useDesktopShortcuts";
-import { useDesktopNotifications } from "../features/chat/hooks/useDesktopNotifications";
 import { useChatInboxRuntime } from "../features/chat/hooks/useChatInboxRuntime";
-import { revokeConversationMembership,restoreConversationFromNotification } from "../features/chat/lib/conversationMembershipLifecycle";
+import { createConversationRevoker } from "../features/chat/lib/conversationMembershipLifecycle";
 import { useChatRoomRuntime } from "../features/chat/hooks/useChatRoomRuntime";
 import { useContactData,useContactSurfaceLifecycle } from "../features/contacts/hooks/useContactData";
 import { createContactPresentation } from "../features/contacts/utils/contactPresentation";
@@ -43,37 +35,35 @@ import { ROUTE,TAB_PATH,chatConversationIdFromPath,feedPostIdFromPath,feedPostPa
 import { useAppRouteNavigation } from "./router/useAppRouteNavigation";
 import { useStoryCreationRoute } from "../features/feed/hooks/useStoryCreationRoute";
 import { useGlobalSearchShortcut } from "./navigation/useGlobalSearchShortcut";
-import { resolveDesktopSection } from "./navigation/resolveDesktopSection";
+import { useDesktopSectionState } from "./navigation/useDesktopSectionState";
+import { useAppMutationLocks } from "./hooks/useAppMutationLocks";
+import { useAppConnectionStatus } from "./hooks/useAppConnectionStatus";
+import { useProfileQrSurface } from "../features/profile/hooks/useProfileQrSurface";
 import { createVisitorNavigation } from "./navigation/createVisitorNavigation";
 import { useMessageSoundPreference } from "./hooks/useMessageSoundPreference";
 import { useChatConversationRoute } from "./router/useChatConversationRoute";
-import { useChatRouteConversation } from "../features/chat/hooks/useChatRouteConversation";
 import type { InstallPromptEvent } from "../features/pwa/types";
 import {
 type ToastKind,
 } from "../shared/utils/toast";
-import CommunitySuggestions from "../features/discover/components/CommunitySuggestions";
 import { createPostComposerPresenter as PostComposerPresenter } from "../features/feed/components/createPostComposerPresenter";
 import { createPostComposerBindings } from "../features/feed/components/createPostComposerBindings";
-import ReactionParticipantsDialog from "../shared/ui/ReactionParticipantsDialog";
-import { useGroupActivities } from "../features/chat/components/GroupActivities";
+import { useReactionParticipantsSurface } from "./layouts/useReactionParticipantsSurface";
 import { createProfileSettingsPresentation } from "../features/profile/components/createProfileSettingsPresentation";
 import BottomNavigation from "./navigation/BottomNavigation";
 import AppSidebar from "./navigation/AppSidebar";
+import { createShellNavigationBindings } from "./navigation/createShellNavigationBindings";
 import { useDesktopScreenshot } from "./navigation/useDesktopScreenshot";
 import { useNotificationPresentation } from "../features/notifications/hooks/useNotificationPresentation";
 import "../features/chat/styles/community-groups.css";
-import GroupInviteJoinDialog from "../features/chat/components/GroupInviteJoinDialog";
+import { createChatOverlayPresentation } from "./layouts/createChatOverlayPresentation";
 import ContactsView from "../features/contacts/components/ContactsView";
 import { createContactsViewBindings } from "../features/contacts/components/createContactsViewBindings";
 import {
 type Dispatch,
 type MutableRefObject,
 type SetStateAction,
-useCallback,
-useMemo,
-useRef,
-useState
+useCallback
 } from "react";
 import { createFeedSurfacePresentation } from "../features/feed/components/createFeedSurfacePresentation";
 
@@ -87,11 +77,10 @@ import { useLanguagePresentation } from "../features/i18n/hooks/useLanguagePrese
 import { isAppLocale } from "../shared/i18n/supportedLocales";
 import { useDocumentLocale } from "../features/i18n/hooks/useDocumentLocale";
 
-import AppShellHeader from "./header/AppShellHeader";
+import { createShellHeaderPresentation } from "./header/createShellHeaderPresentation";
 import AppLayout from "./layouts/AppLayout";
 import AppShellOverlays from "./layouts/AppShellOverlays";
-import { withContactNicknames, selectConversationRail } from "../features/chat/lib/conversationRailSelectors";
-import { selectDisplayedFeedPosts } from "./selectors/feedListSelector";
+import { selectConversationRail } from "../features/chat/lib/conversationRailSelectors";
 import { createSecondaryPageSlots } from "./router/createSecondaryPageSlots";
 import AppShellNotices from "./layouts/AppShellNotices";
 import AppShellCallManager from "./layouts/AppShellCallManager";
@@ -100,20 +89,11 @@ import { useAuthedDeepLinks } from "./navigation/useAuthedDeepLinks";
 import AppQuickSearch from "./header/AppQuickSearch";
 import { createMobileSearchPresentation } from "./header/createMobileSearchPresentation";
 import CallsSection from "../features/calls/components/CallsSection";
-import ChatTranslationSection from "../features/chat/components/ChatTranslationSection";
-import FeedPostDetail from "../features/feed/components/FeedPostDetail";
-import FeedSection from "../features/feed/components/FeedSection";
-import StoryRouteStatus from "../features/feed/components/StoryRouteStatus";
-import StoryOverlay from "../features/feed/components/StoryOverlay";
+import { createStoryOverlayPresentation } from "../features/feed/components/createStoryOverlayPresentation";
 import { useStoryViewerSurface } from "../features/feed/hooks/useStoryViewerSurface";
-import ProfileOverviewSection from "../features/profile/components/ProfileOverviewSection";
-import ProfileSection from "../features/profile/components/ProfileSection";
 import { useProfileSurfaceUi } from "../features/profile/hooks/useProfileSurfaceUi";
-import ChatSection from "../features/chat/components/ChatSection";
 import ChatActionDialogs from "../features/chat/components/ChatActionDialogs";
-import ChatShareDialogs from "../features/chat/components/ChatShareDialogs";
 import { useMobileHeaderSearch } from "./header/useMobileHeaderSearch";
-import StoryDraftOverlay from "../features/feed/components/StoryDraftOverlay";
 import AppComposerOverlays from "./layouts/AppComposerOverlays";
 import { useNearbyDiscovery } from "../features/discover/hooks/useNearbyDiscovery";
 import { useAccountSessions } from "../features/auth/hooks/useAccountSessions";
@@ -124,7 +104,6 @@ import { useContactActions } from "../features/contacts/hooks/useContactActions"
 import { useTranslationActions } from "../features/chat/hooks/useTranslationActions";
 import { useChatMutationRuntime } from "../features/chat/hooks/useChatMutationRuntime";
 import { useConversationCommandRuntime } from "../features/chat/hooks/useConversationCommandRuntime";
-import { useGroupChannelLiveSync } from "../features/chat/hooks/useGroupChannelLiveSync";
 import { useChatCreation } from "../features/chat/hooks/useChatCreation";
 import { usePostMentions } from "../features/feed/hooks/usePostMentions";
 import { createOpenMentionPost } from "../features/feed/utils/createOpenMentionPost";
@@ -136,26 +115,21 @@ import { usePrivacySettings } from "../features/settings/hooks/usePrivacySetting
 import { useNearbyState } from "../features/discover/hooks/useNearbyState";
 import { useBlockedUsers } from "../features/contacts/hooks/useBlockedUsers";
 import { useFriendSearch } from "../features/contacts/hooks/useFriendSearch";
-import { useFriendSearchRequests } from "../features/contacts/hooks/useFriendSearchRequests";
 import { useAppLocaleState } from "../features/i18n/hooks/useAppLocaleState";
 import { useLanguagePreferencesLifecycle } from "../features/i18n/hooks/useLanguagePreferencesLifecycle";
 import { useTranslationState } from "../features/chat/hooks/useTranslationState";
 import { useChatTranslationSettingsUi } from "../features/chat/hooks/useChatTranslationSettingsUi";
-import { useProfileState,useProfileSurfaceLifecycle } from "../features/profile/hooks/useProfileState";
+import { useProfileState } from "../features/profile/hooks/useProfileState";
 import { createProfileEditorPresentation } from "../features/profile/hooks/createProfileEditorPresentation";
 import { useProfileIdentityActions } from "../features/profile/hooks/useProfileIdentityActions";
 import { useFeedUiState } from "../features/feed/hooks/useFeedUiState";
 import { useChatPanelState } from "../features/chat/hooks/useChatPanelState";
-import { useScopedState } from "../shared/hooks/useScopedState";
 import { useGroupWorkspaceState } from "../features/chat/hooks/useGroupWorkspaceState";
 import { useChatDraftState } from "../features/chat/hooks/useChatDraftState";
 import { useConversationViewReset } from "../features/chat/hooks/useConversationViewReset";
-import { useIncomingMessageAutoTranslation } from "../features/chat/hooks/useIncomingMessageAutoTranslation";
 import { useChatOutboxState } from "../features/chat/hooks/useChatOutboxState";
-import { useChatOutboxReceiptReconciliation } from "../features/chat/hooks/useChatOutboxReceiptReconciliation";
 import { useChatQuickSelectionActions } from "../features/chat/hooks/useChatQuickSelectionActions";
 import { useChatComposerSurface } from "../features/chat/hooks/useChatComposerSurface";
-import { useSessionsPanel } from "../features/auth/hooks/useSessionsPanel";
 
 export type AuthedAppProps = {
   responseCache: MutableRefObject<SessionResponseCache>;
@@ -183,83 +157,70 @@ export default function AuthedApp({
   const { notice, setNotice, dismissNotice } = useNotice();
   const screenshot = useDesktopScreenshot(setNotice);
   const groupWorkspace = useGroupWorkspaceState({});
-  const { chatCreateError, directUsername, groupCreateStep, groupWorkspaceMode, newChatMode, quickCreateOpen, setChatCreateError, setDirectUsername, setGroupCreateStep, setGroupWorkspaceMode, setNewChatMode, setQuickCreateOpen } = groupWorkspace;
+  const { chatCreateError, newChatMode, setChatCreateError, setNewChatMode, setQuickCreateOpen } = groupWorkspace;
 
-  const profileState = useProfileState({ sessionId: session?.sessionId ?? null });
+  const routes = useAppRouteNavigation(saveSession);
+  const profileState = useProfileState({ sessionId: session.sessionId, ownProfileRoute: routes.ownProfileRoute });
   const {
-    isProfileDesktop, profilePublicDetailsDraft, profileComposerOpen, profileEditorOpen, profileMedia, profilePosts,
-    profileTimelineOpen, setProfilePublicDetailsDraft, setProfileComposerOpen, setProfileEditorOpen,
+    isProfileDesktop, profileComposerOpen, profileEditorOpen, profileMedia, profilePosts,
+    profileTimelineOpen, setProfileComposerOpen, setProfileEditorOpen,
     setProfileTimelineOpen,
   } = profileState;
 
   const localeState = useAppLocaleState({  });
   const {
-    appLocale, languageSearch, localeSearch, setAppLocale, setLanguageSearch, uiBundle, preferenceRevision,
+    appLocale, languageSearch, localeSearch, setAppLocale, uiBundle, preferenceRevision,
     translationPreferencesLoaded, setTranslationPreferencesLoaded,
   } = localeState;
 
   const friendSearch = useFriendSearch({});
   const {
-    friendActionBusy, friendBusyIds, friendQuery, friendResults, friendSearchError, friendSearchRetry,
-    friendSearching, setFriendQuery, setFriendResults, setFriendSearchError, setFriendSearchRetry,
-    setFriendSearching,
+    friendActionBusy, friendQuery, setFriendQuery, setFriendResults,
   } = friendSearch;
 
   const blockedState = useBlockedUsers({ sessionId: session.sessionId });
-  const { blockedBusy, setBlockedError, setBlockedOpen, setBlockedUsers } = blockedState;
 
   const nearbyState = useNearbyState({});
-  const { nearbyBusy, nearbyRadiusKm, nearbyRequest, nearbyResultRadiusKm, nearbyScanning, nearbyUntil, nearbyUsers, setNearbyBusy, setNearbyRadiusKm, setNearbyResultRadiusKm, setNearbyScanning, setNearbyUntil, setNearbyUsers } = nearbyState;
-
-  const sessionsState = useSessionsPanel({ session });
-  const {
-    managedSessions, sessionsBusy, setManagedSessions, setSessionsBusy, setSessionsError, setSessionsOpen,
-  } = sessionsState;
-
-
+  const { nearbyBusy, nearbyRadiusKm, nearbyRequest, setNearbyBusy, setNearbyRadiusKm, setNearbyResultRadiusKm, setNearbyScanning, setNearbyUntil, setNearbyUsers } = nearbyState;
 
   const routeLocation = useLocation();
   const isSearchResultsRoute = routeLocation.pathname === "/search";
   const navigate = useNavigate();
   useGlobalSearchShortcut();
-  const {
-    tab, setTab, contactsScreen, setContactsScreen,
-    desktopProfileSettings, setDesktopProfileSettings,
-    visitorUsername, openVisitorProfile, closeVisitor,
-  } = useAppRouteNavigation();
+  const { tab, setTab, contactsScreen, setContactsScreen, desktopProfileSettings, setDesktopProfileSettings, visitorUsername, openVisitorProfile, closeVisitor } = routes;
   const feedUi = useFeedUiState({ tab, sessionId: session.sessionId });
   const {
-    likePreviews, pendingComments, pendingPost, activePostId, activeStoryId, isStoryReply, openStoryReply,
-    commentEditors, commentSortOrder, feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef,
-    searchHasScrolled, setActivePostId, setActiveStoryId, setCommentEditors, setCommentSortOrder,
+    likePreviews, pendingPost, activePostId, activeStoryId, isStoryReply, openStoryReply,
+    feedCommunitiesOpen, feedComposerOpen, feedFilter, feedViewRef,
+    searchHasScrolled, setActivePostId, setActiveStoryId,
     setFeedCheckInOpen, setFeedCommunitiesOpen, setFeedComposerOpen, setFeedFilter, setSearchHasScrolled,
     setStoryBusy, setStoryDraft: setStoryDraftState, storyBusy, storyDraft: storedStoryDraft,
   } = feedUi;
 
-  const { storyDraft, setStoryDraft } = useStoryCreationRoute(storedStoryDraft, setStoryDraftState);
+  const storyCreation = useStoryCreationRoute(storedStoryDraft, setStoryDraftState);
+  const { setStoryDraft } = storyCreation;
 
   const tabRef = useLatest(tab);
+  const chatSearch = useAppChatSearchState();
   const {
     globalSearch, setGlobalSearch, chatListQuery: desktopChatListQuery, setChatListQuery: setDesktopChatListQuery,
     chatListFilter, setChatListFilter,
-    quickSearchOpen, setQuickSearchOpen, phoneSearchLayout, quickSearchAnchorRef,
+    quickSearchOpen, setQuickSearchOpen, phoneSearchLayout,
     chatSearchJump, setChatSearchJump,
     nextChatSearchJumpRevision, lastScrolledSearchJump,
-  } = useAppChatSearchState();
+  } = chatSearch;
   const chatPanel = useChatPanelState({ sessionId: session.sessionId, chatVisible: tab === 'chat' });
   const {
     activeConversationId, setActiveConversationId, activeConversationIdRef, selectedChannelId, activeChannelIdRef,
-    shareTarget, openPostShare, openMessageForward, dismissShareTarget, conversationActionId,
-    conversationMenuPosition, groupActivityCreateKind, groupActivityViewedId, historyActionBusy,
-    messageActionId, messageActionMode, replyingTo, setChannelSelection, setConversationActionId,
-    setGroupActivityCreateKind, setGroupActivityViewedId, setGroupChannelState, setGroupMemberViewOpen, setMessageActionId, setReplyingTo, setSharedContentOpen,
+    openPostShare, openMessageForward, replyingTo,
+    setGroupMemberViewOpen, setMessageActionId, setReplyingTo,
   } = chatPanel;
   const selectRoutedConversation = useChatConversationRoute(activeConversationId, setActiveConversationId);
   const chatRuntime = useChatMessageRuntime();
   const {
     messagesScrollRef, messageScrollAtBottom, ownSendScrollConversation, messageCopyTarget, messageSending,
-    sendingRef, setOutgoingMessage, reactionPreviews, setReactionPreviews, messageChanges, resetMessageChanges,
-    messageReceipts, pendingSend,
+    sendingRef, setReactionPreviews, messageChanges, resetMessageChanges,
+    pendingSend,
   } = chatRuntime;
 
   const chatDrafts = useChatDraftState({
@@ -271,16 +232,11 @@ export default function AuthedApp({
   const {
     setMessageDrafts, setChannelDrafts, channelDraftKey, draft, messageText, messageAttachments,
   } = chatDrafts;
-  const [reactionTarget, setReactionTarget] = useScopedState<{
-    kind: "message" | "post"; id: number; initialEmoji?: string;
-    portalContainer?: HTMLElement;
-    reactions?: { emoji: string; count: number }[];
-  } | null>(session?.sessionId ?? null, null);
-  // Cross-feature locks are intentionally shared by Chat, Feed and other mutations.
-  const actionLocks = useRef(new Set<string>());
+  const reactionParticipants = useReactionParticipantsSurface(session.sessionId, apiFetch);
+  const actionLocks = useAppMutationLocks();
   const chatOutboxState = useChatOutboxState({ session, sessionRef, actionLocksRef: actionLocks, setNotice });
   const {
-    confirmOutgoingMessage, chatOutboxRef, chatOutboxSession, sendingClientIDs, retryOutboxBusy, setChatOnline,
+    chatOutboxRef, chatOutboxSession, sendingClientIDs, retryOutboxBusy, setChatOnline,
     updateChatOutbox,
   } = chatOutboxState;
   const { openVisitor, setFriendPreview } = createVisitorNavigation({
@@ -293,24 +249,22 @@ export default function AuthedApp({
     closeVisitor,
     visitorUsername,
   });
-  const [qrOpen, setQrOpen] = useState<"mine" | "scan" | null>(null);
-  const [desktopSectionState, setDesktopSection] = useState<
-    "groups" | "calls" | null
-  >(null);
-  const desktopSection = resolveDesktopSection(routeLocation.pathname, desktopSectionState);
+  const qrSurface = useProfileQrSurface(session.user, openVisitor);
+  const { setQrOpen } = qrSurface;
+  const { desktopSection, setDesktopSection } = useDesktopSectionState(routeLocation.pathname);
   const { translationSettingsConversationId, setTranslationSettingsConversationId, translationSettingsSearch, setTranslationSettingsSearch } = useChatTranslationSettingsUi(session.user.id, activeConversationId);
-  const { desktopProfileOverview, mobileSettingsScope, mobileSettingsView, setMobileSettingsView, closeProfileTimeline } = useProfileSurfaceUi({
-    state: profileState, tab, sessionId: session?.sessionId ?? null, desktopProfileSettings,
+  const profileSurface = useProfileSurfaceUi({
+    state: profileState, ownProfileRoute: routes.ownProfileRoute, sessionId: session.sessionId,
   });
+  const { desktopProfileOverview, profileTimelineVisible, mobileSettingsScope, mobileSettingsView, setMobileSettingsView } = profileSurface;
   const mobileSearch = useMobileHeaderSearch({
-    sessionId: session?.sessionId ?? null, routeLocation, tab, phoneSearchLayout, desktopSection,
+    sessionId: session.sessionId, routeLocation, tab, phoneSearchLayout, desktopSection,
     activeConversationId, selectedChannelId, feedFilter, feedCommunitiesOpen, chatListFilter, profileTimelineOpen,
     mobileSettingsView, translationSettingsConversationId, desktopChatListQuery, setDesktopChatListQuery, activePostId, globalSearch,
   });
-  const { mobileQuery, setMobileQuery, mobileChannelQuery, mobileChatHeaderActionsRef, registerMobileChatHeaderActions, chatListQuery, setChatListQuery, feedQuery, setMobileChatSurface } = mobileSearch;
-  useProfileSurfaceLifecycle(tab === "profile" && (profileTimelineOpen || desktopProfileOverview), setProfileComposerOpen, setProfileEditorOpen);
+  const { mobileQuery, setMobileQuery, mobileChannelQuery, registerMobileChatHeaderActions, chatListQuery, setChatListQuery, feedQuery, setMobileChatSurface } = mobileSearch;
   const { mentions: postMentions, readPostMention, manageNotification, isCurrentVisit: isCurrentMentionVisit } = usePostMentions({
-    sessionId: session?.sessionId ?? null,
+    sessionId: session.sessionId,
     notificationsTab: tab === "notifications",
     apiFetch,
     onReadError: message => setNotice(message, "error"),
@@ -328,21 +282,23 @@ export default function AuthedApp({
     getPostIdFromPath: feedPostIdFromPath,
     setActivePostId,
   });
-  const { mediaUploading, mediaUploadProgress, mediaUploadAbort, uploadMediaFiles, resetMediaUpload } = useMediaUploadController({ apiFetch, session, sessionRef });
+  const mediaController = useMediaUploadController({ apiFetch, session, sessionRef });
+  const { mediaUploading, mediaUploadProgress, uploadMediaFiles, cancelUpload, resetMediaUpload } = mediaController;
   const translationState = useTranslationState({ session, activeConversationId });
   const {
-    activeChatTranslationSettings, effectiveAutoTranslate, effectiveTargetLanguage, autoTranslate,
-    conversationTranslationOverrides, manuallyTranslated, setAutoTranslate, setManuallyTranslated,
-    setTargetLanguage, setTranslationMenuOpen, setTranslationOriginals, setTranslations, targetLanguage,
-    translationAttempted, translationFailures, translationMenuOpen, translationOriginals, translationPending,
+    effectiveTargetLanguage, autoTranslate,
+    conversationTranslationOverrides, setAutoTranslate,
+    setTargetLanguage, setTranslationOriginals, setTranslations, targetLanguage,
+    translationOriginals,
     translations,
   } = translationState;
-  const [status, setStatus] = useState("Đang kết nối...");
+  const { setStatus } = useAppConnectionStatus();
   const isStandalone = useAppInstallState(() => {
     setInstallPrompt(null);
     setNotice("Sovo đã được cài vào thiết bị");
   });
-  const { messageSoundEnabled, setMessageSoundEnabled, messageSoundEnabledRef, messageSound } = useMessageSoundPreference();
+  const sound = useMessageSoundPreference();
+  const { messageSoundEnabled, setMessageSoundEnabled, messageSoundEnabledRef, messageSound } = sound;
   const { messageInputRef } = useChatComposerSurface({ tab, activeConversationId, desktopSection, messageText });
 
   useDesktopShortcuts({
@@ -354,15 +310,13 @@ export default function AuthedApp({
   const privacyState = usePrivacySettings({ apiFetch, session, setNotice, locale: resolveEffectiveLocale(appLocale, isAppLocale), bundle: uiBundle });
   const { privacy } = privacyState;
 
-
   const chatInbox = useChatInboxRuntime({
     session, sessionRef, apiFetch, setStatus, setNotice,
     activeConversationIdRef, setMessageDrafts, purgeConversation,
   });
   const {
-    conversations, setConversations, revokedConversationIds, membershipSnapshot, membershipSyncSequence,
-    membershipEventSequence, hasMoreConversations, conversationLoadingMore, reconcileConversationMemberships,
-    refreshConversations, setConversationUnread, loadMoreConversations, conversationCategories,
+    conversations, setConversations, revokedConversationIds, membershipSnapshot,
+    refreshConversations, conversationCategories,
   } = chatInbox;
 
   const contactData = useContactData({
@@ -373,8 +327,8 @@ export default function AuthedApp({
     setNotice,
   });
   const {
-    friends, friendRequests, contactMetadata, setContactMetadata, friendSyncSessionId, friendSyncError,
-    friendSyncBusy, clearFriendConnections, refreshFriendConnections,
+    friends, friendRequests, contactMetadata, setContactMetadata,
+    refreshFriendConnections,
   } = contactData;
   const { contactSearchResults, friendRelationship } = createContactPresentation(contactData, friendSearch);
 
@@ -384,7 +338,7 @@ export default function AuthedApp({
   });
   const {
     posts, setPosts, savedPosts, stories, storyLoadState, setStories, refreshPosts, refreshStories, detailCommentId,
-    routedPost, followingFeed, feedSearchActive, postSearch,
+    routedPost, followingFeed, postSearch,
   } = feedData;
 
   const chatRoom = useChatRoomRuntime({
@@ -398,18 +352,10 @@ export default function AuthedApp({
   });
   const {
     messages, setMessages, setHasMoreMessages, setMessagesLoadingMore, messagesPagingBusy,
-    pendingMessageScrollRestore, setGroupSettingsOpen, setGroupMembers, refreshGroupMembers, pinnedMessages,
-    pinBusy, refreshPinnedMessages, clearPinnedMessages, toggleMessagePin, toggleConversationPin,
+    pendingMessageScrollRestore, setGroupMembers,
     conversationListSearch, conversationSearching, chatQuickSearch,
   } = chatRoom;
   const name = session?.user.username || "";
-  const displayConversations = useMemo(
-    () => withContactNicknames(conversations, contactMetadata),
-    [conversations, contactMetadata],
-  );
-  const activeConversation =
-    displayConversations.find((item) => item.id === activeConversationId) ||
-    null;
   const routeConversationId = chatConversationIdFromPath(routeLocation.pathname);
   const onRouteConversationUnavailable = useCallback(() => {
     setNotice("Hội thoại không tồn tại hoặc bạn không có quyền truy cập.", "warning");
@@ -418,86 +364,63 @@ export default function AuthedApp({
   const onRouteConversationError = useCallback(() => {
     setNotice("Chưa tải được hội thoại từ liên kết. Kiểm tra kết nối và thử tải lại.", "warning");
   }, [setNotice]);
-  useChatRouteConversation({
-    conversationId: routeConversationId,
-    known: activeConversation?.id === routeConversationId,
-    sessionId: session?.sessionId ?? null,
-    sessionRef,
-    request: apiFetch,
-    setConversations,
-    revokedIds: revokedConversationIds,
-    membershipIds: membershipSnapshot,
-    onUnavailable: onRouteConversationUnavailable,
-    onError: onRouteConversationError,
-  });
-  const activeConversationTypeRef = useLatest(activeConversation?.type ?? null);
-
-  const { groupChannelUnreadAvailable } = useGroupChannelLiveSync({
-    groupConversationId: activeConversation?.type === "group" ? activeConversation.id : null,
-    sessionToken: session?.token ?? null,
-    request: apiFetch,
-    setGroupChannelState,
-    setChannelSelection,
-    setConversations,
-    setNotice,
-  });
-  const groupActivities = useGroupActivities(activeConversation?.type === 'group' ? activeConversation.id : null, session?.sessionId, apiFetch);
-  const chatPresentation = useActiveChatPresentation({
-    activeConversation, activeConversationId, selectedChannelId, userId: session?.user.id,
-    pinnedMessages, activities: groupActivities.activities, events: groupActivities.events, groupActivityViewedId, messages, reactionPreviews,
+  const { displayConversations, activeConversation, activeConversationTypeRef, groupChannelUnreadAvailable, groupActivities, chatPresentation } = useActiveChatRuntime({
+    session, sessionRef, request: apiFetch, setNotice, routeConversationId,
+    inbox: chatInbox, room: chatRoom, panel: chatPanel, runtime: chatRuntime, contactMetadata,
+    onUnavailable: onRouteConversationUnavailable, onError: onRouteConversationError,
   });
   const {
-    conversationBlocked, viewedGroupActivity, chatFriend,
+    conversationBlocked, chatFriend,
   } = chatPresentation;
   const chatFriendRelationship = chatFriend
     ? friendRelationship(chatFriend.id)
     : "none";
 
-  const friendTaggedNames = useMemo(
-    () => Object.fromEntries(friends.map(friend => [friend.username, friend.displayName || friend.username])),
-    [friends],
-  );
-  const { visiblePosts, visibleProfilePosts, feedRoutePostId, activePost } = useFeedPostSurface({
+  const feedPostSurface = useFeedPostSurface({
     posts, profilePosts, likePreviews, tab, pathname: routeLocation.pathname, search: routeLocation.search,
     activePostId, detailCommentId, routedPost, savedPosts, searchPosts: postSearch.posts, followingPosts: followingFeed.posts,
   });
+  const { visiblePosts, visibleProfilePosts, feedRoutePostId } = feedPostSurface;
 
-  const { activeStory, viewerStories, viewerLoadState, retryViewer } = useStoryViewerSurface({
+  const storyViewer = useStoryViewerSurface({
     sessionId: session.sessionId, isStoryReply, activeStoryId, request: apiFetch, stories, storyLoadState, refreshStories,
   });
-  const { effectiveAppLocale, languageOptions, selectedLanguage, visibleLanguageOptions, visibleLocaleOptions, visibleTranslationSettingsOptions, selectedAppLanguage, t, uiLocaleContext } = useLanguagePresentation({
+  const languagePresentation = useLanguagePresentation({
     appLocale, targetLanguage, languageSearch, localeSearch, translationSettingsSearch, uiBundle,
   });
+  const { effectiveAppLocale, t, uiLocaleContext } = languagePresentation;
 
-  const { connectUrl, copyInviteLink, openConnectSurface, shareMyProfile } = useInviteSharing({ setActiveConversationId, setFriendQuery, setNewChatMode, setQuickCreateOpen, setTab });
+  const inviteSharing = useInviteSharing({ setActiveConversationId, setFriendQuery, setNewChatMode, setQuickCreateOpen, setTab });
+  const { connectUrl, openConnectSurface } = inviteSharing;
 
   const feedMutations = useFeedMutationRuntime({
     data: feedData, ui: feedUi, profile: profileState, actionLocks, friends, mediaUploading, name,
-    tab, desktopProfileOverview, sessionId: session.sessionId, visiblePosts, visibleProfilePosts,
+    tab, profileTimelineVisible, sessionId: session.sessionId, visiblePosts, visibleProfilePosts,
   });
   const {
     removeFeedPost, syncFeedPost, loadProfilePosts, editingPost, openEditPost, postAttachments, postEditBusy,
-    postText, restoreDraftAfterEdit, setPostAttachments, like, addComment, manageFeedComment, reportFeedComment,
-    setCommentLike, closeFeedCommentDetail, closeFeedPostDetails, replaceFeedPostDetails, focusedCommentRootId,
-    openFeedCommentDetail, openFeedCommentThread, openFeedPostDetails,
+    postText, restoreDraftAfterEdit, setPostAttachments, openFeedPostDetails,
   } = feedMutations;
 
-  const { clearActiveConversationHistory, clearSelectedConversationHistory, notificationBusyId, toggleConversationNotifications, createGroupChannel, selectGroupChannel, refreshGroupChannels, updateChannelAvatar } = useConversationCommandRuntime({
+  const chatCommands = useConversationCommandRuntime({
     inbox: chatInbox, room: chatRoom, panel: chatPanel, responseCache, setTranslations, activeConversation,
     messageScrollAtBottomRef: messageScrollAtBottom, setChatSearchJump, apiFetch, setNotice,
     closeClearedRoute: id => { if (routeConversationId === id) navigate(TAB_PATH.chat, { replace: true }); },
   });
-  const { createDirect, openDirectByUsername, createGroup } = useChatCreation({
+  const chatCreation = useChatCreation({
     inbox: chatInbox, workspace: groupWorkspace, actionLocks, setActiveConversationId: selectRoutedConversation,
     setDesktopSection, setFriendQuery, setFriendResults, setGlobalSearch, setTab, setTranslations,
   });
+  const { openDirectByUsername, createGroup } = chatCreation;
 
-  const { changeAppLocale, changeAutoTranslate, changeTargetLanguage, saveConversationTranslationSettings, translateMessage } = useTranslationActions({
+  const translationActions = useTranslationActions({
     ...translationState, ...localeState, activeConversationId, activeConversationIdRef,
     apiFetch, session, sessionRef, setNotice, setTranslationSettingsSearch,
   });
+  const { saveConversationTranslationSettings, translateMessage } = translationActions;
 
-  const { addChatFiles, addFeedFiles, setMessageAttachments } = useMediaUploads({ activeConversationId, channelDraftKey, mediaUploadAbort, mediaUploading, messageAttachments, messageSending, pendingPost, postAttachments, selectedChannelId, session, sessionRef, setChannelDrafts, uploadMediaFiles, setMessageDrafts, setNotice, setPostAttachments });
+  const mediaActions = useMediaUploads({ ...mediaController, activeConversationId, channelDraftKey, messageAttachments, messageSending, pendingPost, postAttachments, selectedChannelId, session, sessionRef, setChannelDrafts, setMessageDrafts, setNotice, setPostAttachments });
+  const { addFeedFiles } = mediaActions;
 
   const { copyMessageContent } = useMessageClipboard({ setMessageActionId, setNotice });
 
@@ -520,9 +443,8 @@ export default function AuthedApp({
     setGroupMembers,
   });
 
-
   const { saveProfileIdentity, updateProfileImage } = useProfileIdentityActions({
-    ...profileState, session, sessionRef, apiFetch, saveSession, setNotice, uploadMediaFiles,
+    ...profileState, session, sessionRef, apiFetch, saveSession: routes.saveProfileSession, setNotice, uploadMediaFiles,
     onLoadError: () => setStatus("Đang kết nối lại..."),
   });
 
@@ -552,44 +474,16 @@ export default function AuthedApp({
   });
 
   useContactSurfaceLifecycle({
-    token: session.token, tab, desktopSection, newChatMode, chatFriendId: chatFriend?.id,
-    refreshFriendConnections, clearFriendConnections, setBlockedUsers, setBlockedOpen, setBlockedError,
+    token: session.token, sessionId: session.sessionId, apiFetch,
+    tab, desktopSection, newChatMode, chatFriendId: chatFriend?.id,
+    data: contactData, blocked: blockedState, search: friendSearch,
   });
 
-  useFriendSearchRequests({
-    sessionToken: session?.token,
-    sessionId: session?.sessionId,
-    tab,
-    desktopSection,
-    newChatMode,
-    friendQuery,
-    friendSearchRetry,
-    apiFetch,
-    setFriendResults,
-    setFriendSearching,
-    setFriendSearchError,
+  const revokeMembership = createConversationRevoker({
+    inbox: chatInbox, panel: chatPanel, room: chatRoom, drafts: chatDrafts,
+    translation: translationState, responseCache, setNotice,
   });
-
-  function purgeConversation(id: number) {
-    revokeConversationMembership(id, {
-      responseCache,
-      revokedConversationIds,
-      membershipSnapshot,
-      membershipEventSequence,
-      activeConversationIdRef,
-      setConversations,
-      setMessageDrafts,
-      setActiveConversationId,
-      setHasMoreMessages,
-      setGroupMembers,
-      setGroupSettingsOpen,
-      setSharedContentOpen,
-      setTranslations,
-      setReplyingTo,
-      setMessageActionId,
-      setNotice,
-    });
-  }
+  function purgeConversation(id: number) { revokeMembership(id); }
 
   function logout(revoke = true, clearStorage = true) {
     createAppLogout({
@@ -600,116 +494,33 @@ export default function AuthedApp({
       setFriendPreview, visitorUsername, navigate, sessionRef, endSession, setNotice,
     })(revoke, clearStorage);
   }
-  const { fetchAccountSessions, revokeAccountSessions } = useAccountSessions({ logout, managedSessions, sessionRef, sessionsBusy, setManagedSessions, setNotice, setSessionsBusy, setSessionsError, setSessionsOpen });
+  const sessionsState = useAccountSessions({ logout, session, sessionRef, setNotice });
+  const { fetchAccountSessions, revokeAccountSessions } = sessionsState;
 
-
-
-  useSessionKeepalive(session?.sessionId ?? null, sessionRef, sessionClient, setStatus);
-
-  const nativeNotifications = useDesktopNotifications({
-    session,
-    sessionRef,
-    apiFetch,
-    checkSession: sessionClient.check,
-    activeConversationId,
-    tab,
-    sound: messageSoundEnabled,
-    onError: (message) => setNotice(message, "warning"),
-    onOpen: (conversation) => {
-      restoreConversationFromNotification(conversation, {
-        revokedConversationIds,
-        membershipSnapshot,
-        setConversations,
-        switchTab,
-        selectConversation: selectRoutedConversation,
-      });
-    },
-  });
-
-  useUnreadDocumentTitle(nativeNotifications.unreadCount);
-
-  useAppRealtime({
-    onCategoryAssignmentChanged: conversationCategories.applyAssignment,
-    onCategoriesChanged: () => {
-      void conversationCategories.refreshCategories();
-      conversationCategories.refreshFiltered();
-    },
-    refreshCategoryConversations: conversationCategories.refreshFiltered,
-    responseCache,
+  const nativeNotifications = useAppRuntimeLifecycle({
+    session, sessionRef, sessionClient, apiFetch, setStatus, responseCache, purgeConversation, tabRef,
+    inbox: chatInbox, feed: feedData, contacts: contactData, panel: chatPanel, room: chatRoom,
+    runtime: chatRuntime, drafts: chatDrafts, outbox: chatOutboxState, translation: translationState,
+    activeConversationTypeRef, translationPreferencesLoaded, translateMessage, sound,
+    tab, pathname: routeLocation.pathname, feedViewRef,
+    switchTab: next => switchTab(next), selectConversation: selectRoutedConversation,
+    onNotificationError: message => setNotice(message, "warning"),
     expireSession: () => {
       logout(false);
-      setNotice(
-        "Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.",
-        "warning",
-      );
+      setNotice("Phiên đăng nhập đã bị thu hồi. Vui lòng đăng nhập lại.", "warning");
     },
-    checkSession: sessionClient.check,
-    session,
-    sessionRef,
-    apiFetch,
-    setStatus,
-    refreshConversations,
-    refreshPosts,
-    refreshStories,
-    refreshFriendConnections,
-    reconcileConversationMemberships,
-    purgeConversation,
-    revokedConversationIds,
-    membershipSnapshot,
-    membershipEventSequence,
-    membershipSyncSequence,
-    activeConversationIdRef,
-    activeChannelIdRef,
-    activeConversationTypeRef,
-    refreshGroupMembers,
-    refreshPinnedMessages,
-    clearPinnedMessages,
-    setMessages,
-    messageChanges,
-    setTranslations,
-    messageSound,
-    messageSoundEnabledRef,
-    tabRef,
-    pendingSend,
-    setMessageDrafts,
-    messageReceipts,
-    setOutgoingMessage,
-    setConversations,
-    onMessageConfirmed: confirmOutgoingMessage,
-  });
-
-  useFeedRefreshInterval({
-    enabled: tab === "feed" && Boolean(session?.token),
-    sessionId: session?.sessionId ?? null,
-    sessionToken: session?.token ?? null,
-    refreshPosts: () => refreshPosts({ preserveOrder: feedPostIdFromPath(routeLocation.pathname) !== null || !feedViewRef.current || feedViewRef.current.scrollTop > 0 }),
-    refreshStories,
-  });
-
-  useIncomingMessageAutoTranslation({
-    enabled: effectiveAutoTranslate,
-    preferencesLoaded: translationPreferencesLoaded,
-    messages,
-    targetLanguage: effectiveTargetLanguage,
-    userId: session?.user.id ?? null,
-    sessionId: session?.sessionId ?? null,
-    activeConversationId,
-    translations,
-    attempted: translationAttempted,
-    translateMessage,
   });
 
   const chatMutations = useChatMutationRuntime({
-    activeConversationId, conversationBlocked, mediaUploading, messageSending, messageText, messageAttachments,
+    activeConversationId, conversationBlocked, mediaUploading, messageSending, messageText, messageAttachments, messages,
     activeChannelIdRef, activeConversationIdRef, chatOutboxRef, chatOutboxSession, messageChanges, refreshConversations,
     retryOutboxBusyRef: retryOutboxBusy, sendingClientIDs, setMessages, updateChatOutbox, uploadMediaFiles,
     channelDraftKey, draft, ownSendScrollConversationRef: ownSendScrollConversation, replyingTo, selectedChannelId,
     sendingRef, setChannelDrafts, setChatOnline, setMessageDrafts, setReplyingTo, actionLocks, setTranslations, setReactionPreviews,
   });
-  const {
-    retryQueuedChatMessages, editOwnMessage, recallOwnMessage, toggleReaction,
-  } = chatMutations;
-  const { cancelStory, createStory, deleteStory, pendingStory, replyToStory, reportStory, retryStory, shareStory } = useStoryActions({ refreshStories, mediaUploading, name, retryQueuedChatMessages, setActiveStoryId, setChatOnline, setStories, setStoryBusy, setStoryDraft, storyBusy, updateChatOutbox, uploadMediaFiles });
+  const { retryQueuedChatMessages } = chatMutations;
+  const storyActions = useStoryActions({ refreshStories, mediaUploading, name, retryQueuedChatMessages, setActiveStoryId, setChatOnline, setStories, setStoryBusy, setStoryDraft, storyBusy, updateChatOutbox, uploadMediaFiles });
+  const { pendingStory } = storyActions;
   const pendingStoryView = selectPendingStoryView(pendingStory, mediaUploading, mediaUploadProgress);
   const openOwnStory = createOpenOwnStory(stories, name, setActiveStoryId);
 
@@ -718,41 +529,17 @@ export default function AuthedApp({
     apiFetch, conversations, friendRelationship, openDirectByUsername, refreshConversations, session, sessionRef,
     setActiveConversationId: selectRoutedConversation, setConversations, setDesktopSection, setFriendPreview, setNotice, setTab,
   });
-  const { actOnFriend, blockContact, declineFriendRequest, loadBlockedUsers, removeAcceptedFriend, unblockContact } = contactActions;
-
-  useChatOutboxReconnect({
-    sessionId: session?.sessionId ?? null,
-    retryQueuedMessages: retryQueuedChatMessages,
-    setChatOnline,
-  });
-
-  useChatOutboxReceiptReconciliation({
-    messages,
-    sessionId: session?.sessionId ?? null,
-    userId: session?.user.id ?? null,
-    chatOutboxRef,
-    updateChatOutbox,
-  });
+  const { actOnFriend, blockContact, loadBlockedUsers, removeAcceptedFriend, unblockContact } = contactActions;
 
   const unreadTotal = nativeNotifications.unreadCount ?? 0;
   const { notificationConversations, notificationItemCount, notificationBadgeText } = useNotificationPresentation({
-    sessionId: session?.sessionId ?? null, request: apiFetch, conversations, active: tab === "notifications", friendRequests, postMentions,
+    sessionId: session.sessionId, request: apiFetch, conversations, active: tab === "notifications", friendRequests, postMentions,
   });
-  const normalizedSearch = feedQuery.trim().toLocaleLowerCase("vi-VN");
-  const { visibleConversations, chatListConversations, sortedChatListConversations } = selectConversationRail({
+  const conversationRail = selectConversationRail({
     displayConversations, category: conversationCategories, revokedIds: revokedConversationIds.current,
     membershipIds: membershipSnapshot.current, search: conversationListSearch, query: chatListQuery, filter: chatListFilter, contactMetadata,
   });
 
-  const searchedPosts = selectDisplayedFeedPosts({
-    searchActive: feedSearchActive,
-    searchPosts: postSearch.posts,
-    savedPosts,
-    followingPosts: followingFeed.posts,
-    visiblePosts,
-    filter: feedFilter,
-    likePreviews,
-  });
   const { openChatQuickContact, openChatQuickHit } = useChatQuickSelectionActions({
     setQuickSearchOpen,
     setGlobalSearch,
@@ -793,37 +580,57 @@ export default function AuthedApp({
     setFriendQuery,
   });
 
-  const { discardDesktopProfileEdits, mobileEditor, switchTab } = createProfileEditorPresentation({
+  const profileEditor = createProfileEditorPresentation({
     state: profileState, name, sessionDisplayName: session.user.displayName, hasEmail: Boolean(session.user.email),
     mediaUploading, saveProfileIdentity, mobileSettingsScope, mobileSettingsView, setMobileSettingsView, navigateTab,
   });
+  const { switchTab } = profileEditor;
 
-  const { profileIdentityForm, profilePrivacyControls } = createProfileSettingsPresentation({
+  const profileSettings = createProfileSettingsPresentation({
     state: profileState, privacy: privacyState, saveProfileIdentity, t,
   });
   const postComposer = <PostComposerPresenter {...createPostComposerBindings({
     ui: feedUi, draft: feedMutations, name, friends,
     media: { addFeedFiles, mediaUploading, uploadProgress: mediaUploadProgress },
     profileDisplayName: profileMedia?.displayName, sessionDisplayName: session.user.displayName,
-    profileComposerOpen, cancelUpload: () => mediaUploadAbort.current?.abort(),
+    profileComposerOpen, cancelUpload,
   })} />;
 
-  const { openPostDetailProfile, renderPostDiscussion, refreshAfterRepost, renderPosts } = createFeedSurfacePresentation({
-    discussionOptions: {
-      sessionId: session.sessionId, sortOrder: commentSortOrder, pendingComments, commentEditors, setCommentEditors,
-      api: API, token: session.token, targetLanguage, translationPreferencesLoaded, currentUser: name,
-      addComment, openCommentDetail: openFeedCommentDetail, uploadCommentMedia: file => uploadMediaFiles([file], "feed"),
-      manageFeedComment, reportFeedComment, setCommentLike,
-    },
-    card: {
-      name, onAuthorOpen: openVisitor, ownDisplayName: profileMedia?.displayName || session.user.displayName || name,
-      apiFetch, syncFeedPost, removeFeedPost, setNotice, token: session.token, translationPreferencesLoaded, targetLanguage,
-      likePreviews, like, onEditPost: openEditPost, onShareToChat: openPostShare, taggedNames: friendTaggedNames,
-    },
-    friends, openVisitor, replaceFeedPostDetails, openFeedCommentThread,
-    onReactionUsers: post => setReactionTarget({ kind: 'post', id: post.id, reactions: post.reactions }),
-    refreshPosts, refreshFollowing: followingFeed.refresh, retrySearch: postSearch.retry, loadProfilePosts, tab, feedFilter, feedSearchActive,
+  const feedPresentation = createFeedSurfacePresentation({
+    ui: feedUi, data: feedData, mutations: feedMutations, session, name,
+    ownDisplayName: profileMedia?.displayName, profileTimelineVisible, api: API, apiFetch, setNotice,
+    targetLanguage, translationPreferencesLoaded, uploadCommentMedia: file => uploadMediaFiles([file], "feed"),
+    friends, openVisitor, onShareToChat: openPostShare, onReactionUsers: reactionParticipants.openPost,
   });
+  const { refreshAfterRepost, renderPosts, friendTaggedNames } = feedPresentation;
+  const feedPage = createFeedPagePresentation({
+    bindings: { ui: feedUi, data: feedData, mutations: feedMutations },
+    surface: feedPostSurface, presentation: feedPresentation,
+    inbox: chatInbox, contacts: contactData, search: friendSearch, profile: profileState, story: storyActions,
+    tab, detailCommentId, feedQuery, phoneSearchLayout, mobileQuery,
+    communityTitle: uiBundle["copy.feed.yourCommunities"], closeLabel: uiBundle["copy.common.close"],
+    view: { actOnFriend, onScrollPosition: rememberFeedScroll, mediaUploading, name, onSearchSubmit: query => navigate(ROUTE.search + "?q=" + encodeURIComponent(query)), openVisitor, setActiveConversationId: selectRoutedConversation, setChatListFilter, setStoryDraft, pendingStory: pendingStoryView, switchTab },
+    detail: { apiFetch, friendTaggedNames, onReactionUsers: reactionParticipants.openPost, onShareToChat: openPostShare, session, setNotice, targetLanguage, translationPreferencesLoaded },
+  });
+
+  const profilePage = <ProfilePageSurface {...{
+    owners: { state: profileState, privacy: privacyState, locale: localeState, blocked: blockedState, sessions: sessionsState, push: pushState, translation: translationState },
+    surface: profileSurface, editor: profileEditor, settings: profileSettings,
+    identity: { saveProfileIdentity, updateProfileImage },
+    common: { apiFetch, friends, loadProfilePosts, mediaUploading, name, openVisitor, pendingPost, renderPosts, session, setActivePostId, visibleProfilePosts },
+    feed: { postText, storyBusy, setStoryDraft, setFeedCheckInOpen, setFeedFilter, setPosts }, media: mediaActions,
+    onViewStory: openOwnStory, onProfileQr: () => setQrOpen("mine"),
+    mobile: { desktopProfileSettings, fetchAccountSessions, isStandalone, loadBlockedUsers, logout, messageSoundEnabled, nativeNotifications, revokeAccountSessions, setDesktopProfileSettings, setGlobalSearch, setTranslationSettingsSearch, translationSettingsSearch, unblockContact },
+    translationActions, language: languagePresentation,
+    visitorUsername, translationPreferencesLoaded,
+    visitor: {
+      relationship: friendRelationship, friendBusy: friendActionBusy, onFriend: actOnFriend,
+      onRemoveFriend: friend => removeAcceptedFriend(friend, { keepProfileOpen: true }),
+      onMessage: async username => { await openDirectByUsername(username); },
+      onReactionUsers: reactionParticipants.openPost, onOpenOriginal: openFeedPostDetails, onRepostChanged: refreshAfterRepost,
+      onShareToChat: openPostShare, onUpdated: syncFeedPost, onEditPost: openEditPost, taggedNames: friendTaggedNames, updates: posts, onDeleted: removeFeedPost, feedback: setNotice,
+    },
+  }} />;
 
   const contactsContent = <ContactsView {...createContactsViewBindings({
     data: contactData, search: friendSearch, actions: contactActions, sessionId: session.sessionId,
@@ -840,29 +647,58 @@ export default function AuthedApp({
     search: mobileSearch, phoneSearchLayout, tab, desktopSection, translationSettingsConversationId,
     activeConversation, pathname: routeLocation.pathname, feedRoutePostId,
   });
-  const quickSearchControl = (
-    <AppQuickSearch
-      tab={tab}
-      mobile={headerSearch}
-      onMobileOpen={onMobileOpen}
-      anchorRef={quickSearchAnchorRef}
-      friendQuery={friendQuery}
-      globalSearch={globalSearch}
-      conversationSearching={conversationSearching}
-      quickSearchOpen={quickSearchOpen}
-      setQuickSearchOpen={setQuickSearchOpen}
-      setFriendQuery={setFriendQuery}
-      setGlobalSearch={setGlobalSearch}
-      setTab={setTab}
-      navigate={navigate}
-      results={chatQuickSearch.results}
-      loading={chatQuickSearch.loading}
-      error={chatQuickSearch.error}
-      retry={chatQuickSearch.retry}
-      onContact={openChatQuickContact}
-      onHit={openChatQuickHit}
-    />
-  );
+  const quickSearchControl = <AppQuickSearch
+    tab={tab} mobile={headerSearch} onMobileOpen={onMobileOpen}
+    search={chatSearch} contacts={friendSearch} conversationSearching={conversationSearching}
+    setTab={setTab} navigate={navigate} quickResults={chatQuickSearch}
+    onContact={openChatQuickContact} onHit={openChatQuickHit}
+  />;
+
+  const chatSurface = createChatSurfacePresentation({
+    bindings: { panel: chatPanel, runtime: chatRuntime, drafts: chatDrafts, outbox: chatOutboxState, inbox: chatInbox, room: chatRoom, mutations: chatMutations, presentation: chatPresentation },
+    tab, desktopSection, translationSettingsConversationId,
+    commands: chatCommands, translation: translationState, translationActions, workspace: groupWorkspace,
+    contactActions, contactData, friendSearch, blocked: blockedState, search: chatSearch, mobileSearch,
+    locale: localeState, language: languagePresentation, media: mediaController, mediaActions,
+    creation: chatCreation, invite: inviteSharing, profile: profileState, rail: conversationRail,
+    translationPage: { autoTranslate, targetLanguage, saveConversationTranslationSettings, session, setNotice },
+    view: {
+      onOpenStoryReply: story => openStoryReply(story.id),
+      onContactSaved: (id, metadata) => setContactMetadata(current => ({ ...current, [id]: metadata })),
+      activeConversation, chatFriendRelationship, allChatConversations: displayConversations, friendRelationship,
+      groupActivities, groupChannelUnreadAvailable, messageInputRef,
+      chatScrollRefs: { messagesScrollRef, messageScrollAtBottom, ownSendScrollConversation, pendingMessageScrollRestore },
+      onReactionUsers: reactionParticipants.openMessage, onForwardMessage: openMessageForward, openVisitor,
+      quickSearchControl, searchInConversationList,
+      mobileHeaderSearch: mobileChatHeader ? { onSurfaceChange: setMobileChatSurface, channelQuery: mobileChannelQuery, registerActions: registerMobileChatHeaderActions } : undefined,
+      setActiveConversationId: selectRoutedConversation, setQrOpen, switchTab, setTranslationSettingsConversationId,
+    },
+  });
+  const shellNavigation = createShellNavigationBindings({
+    user: session.user, tab, t, unreadTotal, switchTab, desktopSection, feed: feedUi, profile: profileState,
+    notificationCount: notificationItemCount, settingsActive: desktopProfileSettings, searchActive: isSearchResultsRoute,
+    onSearch: () => navigate(ROUTE.search), onScreenshot: screenshot.captureWithoutWindow, screenshotBusy: screenshot.busy,
+    openSettings: () => navigate(ROUTE.settings),
+  });
+  const shellHeader = createShellHeaderPresentation({
+    routes, profile: profileState, feed: feedUi, group: groupWorkspace, chatSearch, mobileSearch, categories: conversationCategories,
+    user: session.user, name, desktopSection, activeConversationName: activeConversation?.name, hasActiveConversation: Boolean(activeConversation),
+    translationSettingsOpen: translationSettingsConversationId !== null, searchResults: isSearchResultsRoute,
+    desktopProfileOverview, mobileSettingsOpen: Boolean(mobileSettingsScope && mobileSettingsView), mobileChatHeader, quickSearch: quickSearchControl,
+    notifications: { notificationCount: notificationItemCount, notificationBadgeText },
+    switchTab, setFriendQuery, scanQr: () => setQrOpen("scan"), openConnect: () => openConnectSurface(),
+  });
+  const chatOverlays = createChatOverlayPresentation({
+    panel: chatPanel, inbox: chatInbox, switchTab, setTab, selectConversation: selectRoutedConversation,
+    request: apiFetch, notify: setNotice, uploadFiles: uploadMediaFiles,
+    group: { ownerId: session.user.id, workspace: groupWorkspace, contacts: friendSearch, friends, createGroup },
+    onPostSent: destinationName => setNotice(`Đã gửi bài viết đến ${destinationName}.`, "success"),
+  });
+  const storyOverlays = createStoryOverlayPresentation({
+    sessionId: session.sessionId, userId: session.user.id, tab, mediaUploading, ui: feedUi,
+    viewer: storyViewer, actions: storyActions, creation: storyCreation,
+    request: apiFetch, name, openVisitor, openMessages: () => switchTab("chat"),
+  });
 
   return (
     <UiLocaleContext.Provider value={uiLocaleContext}>
@@ -870,167 +706,18 @@ export default function AuthedApp({
       interpretation={{ request: apiFetch, initialTarget: targetLanguage, accountId: session.user.id }}
       activeTab={tab}
       className={`app-shell modern-shell app-layout ${tab === "contacts" || tab === "notifications" ? "friends-layout-active" : ""} ${tab === "chat" && activeConversation && !desktopSection ? "conversation-open" : ""} ${tab === "chat" && !desktopSection && translationSettingsConversationId === null ? "chat-rail-screen" : ""}`}
-      sidebar={
-        <AppSidebar
-        t={t}
-        tab={tab}
-        section={tab === "chat" ? desktopSection : null}
-        username={session.user.username}
-        displayName={
-          profileMedia?.displayName ||
-          session.user.displayName ||
-          session.user.username
-        }
-        unreadTotal={unreadTotal}
-        notificationCount={notificationItemCount}
-        feedSaved={feedFilter === "saved"}
-        settingsActive={desktopProfileSettings}
-        searchActive={isSearchResultsRoute}
-        onSearch={() => navigate(ROUTE.search)}
-        onNavigate={switchTab}
-        onScreenshot={screenshot.captureWithoutWindow}
-        screenshotBusy={screenshot.busy}
-        onSaved={() => {
-          switchTab("feed");
-          setFeedFilter("saved");
-        }}
-        onSettings={() => {
-          switchTab("profile");
-          navigate(ROUTE.settings);
-          setProfileTimelineOpen(false);
-        }}
-      />
-      }
+      sidebar={<AppSidebar {...shellNavigation.sidebar} />}
       overlays={
         <AppShellOverlays
-          qr={qrOpen ? {
-            username: session.user.username,
-            displayName: session.user.displayName || session.user.username,
-            url: connectUrl(),
-            initialMode: qrOpen,
-            onClose: () => setQrOpen(null),
-            onConnect: (username) => {
-              setQrOpen(null);
-              openVisitor(username);
-            },
-          } : null}
+          qr={qrSurface.overlayProps(connectUrl)}
           upload={{
             progress: mediaUploading ? mediaUploadProgress : null,
-            onCancel: () => mediaUploadAbort.current?.abort(),
+            onCancel: cancelUpload,
           }}
-          group={newChatMode === "group" ? {
-            ownerId: session.user.id,
-            friends: friends.filter((friend) => friend.status === "accepted"),
-            query: friendQuery,
-            onQuery: setFriendQuery,
-            onCreate: async (groupName, usernames) => { await createGroup(groupName, usernames); },
-            error: chatCreateError,
-            onClose: () => {
-              setNewChatMode("none");
-              setFriendQuery("");
-              setChatCreateError("");
-            },
-          } : null}
+          group={chatOverlays.groupCreator}
         />
       }
-      // Search and mobile profile settings own their headers.
-      header={visitorUsername || isSearchResultsRoute || tab === "market" || Boolean(mobileSettingsScope && mobileSettingsView) || (tab === "profile" && desktopProfileOverview && !profileEditorOpen) ? null : (
-        <AppShellHeader
-          mobileChatHeader={mobileChatHeader}
-          quickSearch={quickSearchControl}
-          title={{
-            tab,
-            searchResults: isSearchResultsRoute,
-            desktopSection,
-            translationSettingsOpen: translationSettingsConversationId !== null,
-            groupWorkspaceMode,
-            groupCreateStep,
-            activeConversationName: activeConversation?.name,
-            contactsDirectory: contactsScreen !== "invitations",
-            contactsOverview: contactsScreen === "overview",
-            profileSettings: desktopProfileSettings,
-            profileDesktop: isProfileDesktop,
-            profileEditing: Boolean(desktopProfileOverview && profileEditorOpen),
-          }}
-          feedTabs={{
-            filter: feedFilter,
-            onChange: (next) => { setFeedCommunitiesOpen(false); setFeedFilter(next); },
-          }}
-          account={{
-            username: name,
-            displayName: userLabel(profileMedia?.displayName || session.user.displayName, name),
-            onClick: tab === "profile"
-              ? () => {
-                  setDesktopProfileSettings(true);
-                  setProfileTimelineOpen(false);
-                }
-              : () => switchTab("profile"),
-          }}
-          actions={{
-            notificationCount: notificationItemCount,
-            notificationBadgeText,
-            onOpenNotifications: () => switchTab("notifications"),
-            chat: {
-                mobileMenu: mobileChatHeader ? {
-                  categoryControls: <ConversationCategories model={conversationCategories} manageOnly />,
-                  filter: chatListFilter,
-                  onFilterChange: setChatListFilter,
-                  onToggleRail: activeConversation ? () => mobileChatHeaderActionsRef.current?.toggleRail() : undefined,
-                } : undefined,
-                quickCreateOpen,
-                onScanQr: () => setQrOpen("scan"),
-                onCreateCommunity: () => {
-                  setChatCreateError("");
-                  setGroupCreateStep(1);
-                  setGroupWorkspaceMode("create");
-                  setQuickCreateOpen(false);
-                },
-                onToggleQuickCreate: () => setQuickCreateOpen((current) => !current),
-                onCloseQuickCreate: () => setQuickCreateOpen(false),
-                onConnect: () => openConnectSurface(),
-                onNewDirect: () => {
-                  setNewChatMode("direct");
-                  setQuickCreateOpen(false);
-                },
-                onNewGroup: () => {
-                  setFriendQuery("");
-                  setChatCreateError("");
-                  setNewChatMode("group");
-                  setQuickCreateOpen(false);
-                },
-            },
-            feed: {
-                communitiesOpen: feedCommunitiesOpen,
-                onToggleCommunities: () => {
-                  if (!feedCommunitiesOpen) {
-                    setActivePostId(null);
-                    setFeedComposerOpen(false);
-                    setFeedCheckInOpen(false);
-                  }
-                  setFeedCommunitiesOpen((current) => !current);
-                },
-            },
-            profile: {
-                onNewPost: () => {
-                  setDesktopProfileSettings(false);
-                  setProfileComposerOpen(true);
-                },
-            },
-            notifications: {
-                onNewPost: () => {
-                  switchTab("feed");
-                  setFeedComposerOpen(true);
-                },
-            },
-            contacts: {
-                onAddFriend: () => {
-                  setTab("chat");
-                  setNewChatMode("friends");
-                },
-            },
-          }}
-        />
-      )}
+      header={shellHeader}
       beforePage={<AppShellNotices
         showPushPrompt={showPushPrompt}
         pushBusy={pushBusy}
@@ -1042,315 +729,20 @@ export default function AuthedApp({
       outletContext={{
         frameClassName: tab === "chat" && activeConversation ? "mobile-conversation-open" : "",
         ...createSecondaryPageSlots({
-          notifications: {
-            actOnFriend,
-            conversations: notificationConversations,
-            declineFriendRequest,
-            friendBusyIds,
-            friendRequests,
-            globalSearch: phoneSearchLayout ? (tab === 'notifications' ? mobileQuery : '') : globalSearch,
-            openMentionPost,
-            openVisitor,
-            postMentions,
-            readPostMention,
-            manageNotification,
-            setActiveConversationId: selectRoutedConversation,
-            setContactsScreen,
-            setDesktopProfileSettings,
-            setProfileTimelineOpen,
-            switchTab,
-          },
-          contacts: {
-            contactsContent,
-            conversations: displayConversations,
-            friends,
-            incomingRequests: friendRequests.filter(friend => friend.direction === "incoming").length,
-            request: apiFetch,
-            userId: session.user.id,
-            token: session.token,
-            targetLanguage,
-            friendQuery,
-            setFriendQuery,
-            mobileSearch: phoneSearchLayout && tab === 'contacts' ? { query: mobileQuery, onQuery: setMobileQuery } : undefined,
-            onOpenChat: (id) => { switchTab("chat"); selectRoutedConversation(id); },
-            onNavigate: switchTab,
-          },
-          search: {
-            request: apiFetch,
-            sessionId: session.sessionId,
-            onOpenProfile: username => openVisitorProfile(username),
-            onOpenPost: postId => openFeedPostDetails(postId),
-            renderPosts: (items, onOpen) => renderPosts(items, false, onOpen),
-          },
-          discover: {
-            request: apiFetch,
-            sessionId: session.sessionId,
-            actOnFriend,
-            findNearby,
-            friendActionBusy,
-            friendRelationship,
-            globalSearch: phoneSearchLayout ? (tab === 'discover' ? mobileQuery : '') : globalSearch,
-            scopedHeaderSearch: phoneSearchLayout,
-            nearbyBusy,
-            nearbyRadiusKm,
-            nearbyResultRadiusKm,
-            nearbyScanning,
-            nearbyUntil,
-            nearbyUsers,
-            setGlobalSearch: phoneSearchLayout ? setMobileQuery : setGlobalSearch,
-            setNearbyRadiusKm,
-            stopNearby,
-          },
-          market: {
-            searchQuery: globalSearch,
-            apiFetch,
-            session,
-            switchTab,
+          session, request: apiFetch, targetLanguage, tab,
+          searchState: { phoneSearchLayout, globalSearch, setGlobalSearch, mobileQuery, setMobileQuery },
+          contacts: contactData, contactActions, friendSearch, routes, nearby: nearbyState, nearbyActions: { findNearby, stopNearby },
+          notificationConversations, mentions: { postMentions, readPostMention, manageNotification, openMentionPost },
+          contactsContent, conversations: displayConversations, friendRelationship,
+          navigation: {
+            openVisitor, setActiveConversationId: selectRoutedConversation, setProfileTimelineOpen, switchTab,
+            onOpenProfile: openVisitorProfile, onOpenPost: openFeedPostDetails, renderPosts: (items, onOpen) => renderPosts(items, false, onOpen),
           },
         }),
-        profile: visitorUsername ? (<VisitorProfile
-          key={session.sessionId + ":" + visitorUsername}
-          username={visitorUsername}
-          mobile={!isProfileDesktop}
-          friendOnline={friends.some((friend) => friend.username === visitorUsername.toLowerCase()
-            && friend.status === "accepted" && !friend.blockedByMe && !friend.blockedByOther && friend.online)}
-          request={apiFetch}
-          currentUser={name}
-          token={session.token}
-          targetLanguage={translationPreferencesLoaded ? targetLanguage : ""}
-          relationship={friendRelationship}
-          friendBusy={friendActionBusy}
-          onFriend={actOnFriend}
-          onRemoveFriend={(friend) => removeAcceptedFriend(friend, { keepProfileOpen: true })}
-          onMessage={async (username) => {
-            await openDirectByUsername(username);
-          }}
-          onReactionUsers={(post) => setReactionTarget({kind: "post", id: post.id, reactions: post.reactions})}
-          onOpenOriginal={openFeedPostDetails}
-          onRepostChanged={refreshAfterRepost}
-          onShareToChat={openPostShare}
-          onPostOpen={(post) => {
-            setPosts((current) => [
-              post,
-              ...current.filter((item) => item.id !== post.id),
-            ]);
-            setActivePostId(post.id);
-          }}
-          onUpdated={syncFeedPost}
-          onUserOpen={openVisitor}
-          onEditPost={openEditPost}
-          taggedNames={friendTaggedNames}
-          updates={posts}
-          onDeleted={removeFeedPost}
-          feedback={setNotice}
-        />) : <>
-        {desktopProfileOverview && (
-          <ProfileOverviewSection
-          {...createProfileOverviewSectionBindings({ state: profileState, privacy: privacyState })}
-          apiFetch={apiFetch}
-          discardDesktopProfileEdits={discardDesktopProfileEdits}
-          friends={friends}
-          loadProfilePosts={loadProfilePosts}
-          mediaUploading={mediaUploading}
-          name={name}
-          openVisitor={openVisitor}
-          onCreateStory={() => setStoryDraft({ kind: "choose" })}
-          onViewStory={openOwnStory}
-          pendingPost={pendingPost}
-          postDraft={postText}
-          onCreateMediaPost={(files) => { setProfileComposerOpen(true); void addFeedFiles(files); }}
-          onCheckIn={() => { setFeedCheckInOpen(true); setProfileComposerOpen(true); }}
-          storyBusy={storyBusy || mediaUploading === 'story'}
-          publicDetailsDraft={profilePublicDetailsDraft}
-          setPublicDetailsDraft={setProfilePublicDetailsDraft}
-          renderPosts={renderPosts}
-          saveProfileIdentity={saveProfileIdentity}
-          session={session}
-          setActivePostId={setActivePostId}
-          switchTab={switchTab}
-          updateProfileImage={updateProfileImage}
-          visibleProfilePosts={visibleProfilePosts}
-        />
-        )}
-
-        {!desktopProfileOverview && (
-          <ProfileSection
-          {...createProfileSectionBindings({ state: profileState, privacy: privacyState, locale: localeState, blocked: blockedState, sessions: sessionsState, push: pushState, translation: translationState })}
-          apiFetch={apiFetch}
-          friends={friends}
-          onViewFriend={openVisitor}
-          onCreateMediaPost={files => { setProfileComposerOpen(true); void addFeedFiles(files); }}
-          onCheckIn={() => { setFeedCheckInOpen(true); setProfileComposerOpen(true); }}
-          storyBusy={storyBusy || mediaUploading === "story"}
-          onCreateStory={() => setStoryDraft({ kind: "choose" })}
-          onViewStory={openOwnStory}
-          onOpenPost={setActivePostId}
-          changeAppLocale={changeAppLocale}
-          changeAutoTranslate={changeAutoTranslate}
-          changeTargetLanguage={changeTargetLanguage}
-          closeProfileTimeline={closeProfileTimeline}
-          desktopProfileSettings={desktopProfileSettings}
-          fetchAccountSessions={fetchAccountSessions}
-          isStandalone={isStandalone}
-          loadBlockedUsers={loadBlockedUsers}
-          loadProfilePosts={loadProfilePosts}
-          logout={logout}
-          mediaUploading={mediaUploading}
-          messageSoundEnabled={messageSoundEnabled}
-          name={name}
-          nativeNotifications={nativeNotifications}
-          pendingPost={pendingPost}
-          postText={postText}
-          friendCount={friends.filter(friend => friend.status === "accepted").length}
-          profileIdentityForm={profileIdentityForm}
-          mobileEditor={mobileEditor}
-          settingsView={mobileSettingsView}
-          setSettingsView={setMobileSettingsView}
-          onProfileQr={() => setQrOpen("mine")}
-          onSavedPosts={() => { switchTab("feed"); setFeedFilter("saved"); }}
-          profilePrivacyControls={profilePrivacyControls}
-          renderPosts={renderPosts}
-          revokeAccountSessions={revokeAccountSessions}
-          selectedAppLanguage={selectedAppLanguage}
-          selectedLanguage={selectedLanguage}
-          session={session}
-          setDesktopProfileSettings={setDesktopProfileSettings}
-          setGlobalSearch={setGlobalSearch}
-          setTranslationSettingsSearch={setTranslationSettingsSearch}
-          switchTab={switchTab}
-          t={t}
-          translationSettingsSearch={translationSettingsSearch}
-          unblockContact={unblockContact}
-          updateProfileImage={updateProfileImage}
-          visibleLocaleOptions={visibleLocaleOptions}
-          visibleProfilePosts={visibleProfilePosts}
-          visibleTranslationSettingsOptions={visibleTranslationSettingsOptions}
-        />
-        )}
-        </>,
+        profile: profilePage,
         chat: <>
-        {tab === 'chat' && desktopSection === null && translationSettingsConversationId === null && (
-          <ChatSection
-          {...createChatSectionBindings({
-            panel: chatPanel,
-            runtime: chatRuntime,
-            drafts: chatDrafts,
-            outbox: chatOutboxState,
-            inbox: chatInbox,
-            room: chatRoom,
-            mutations: chatMutations,
-            presentation: chatPresentation,
-          })}
-          onOpenStoryReply={(story) => openStoryReply(story.id)}
-          onContactSaved={(id, metadata) => setContactMetadata(current => ({ ...current, [id]: metadata }))}
-          notificationBusyId={notificationBusyId}
-          toggleConversationNotifications={toggleConversationNotifications}
-          activeChatTranslationSettings={activeChatTranslationSettings}
-          activeConversation={activeConversation}
-          actOnFriend={actOnFriend}
-          addChatFiles={addChatFiles}
-          uploadMediaFiles={uploadMediaFiles}
-          blockContact={blockContact}
-          blockedBusy={blockedBusy}
-          changeAutoTranslate={changeAutoTranslate}
-          changeTargetLanguage={changeTargetLanguage}
-          chatCreateError={chatCreateError}
-          chatFriendRelationship={chatFriendRelationship}
-          allChatConversations={displayConversations}
-          chatListConversations={chatListConversations}
-          chatListFilter={chatListFilter}
-          chatListQuery={chatListQuery}
-          nextChatSearchJumpRevision={nextChatSearchJumpRevision}
-          clearActiveConversationHistory={clearActiveConversationHistory}
-          copyInviteLink={copyInviteLink}
-          createDirect={createDirect}
-          createGroupChannel={createGroupChannel}
-          refreshGroupChannels={refreshGroupChannels}
-          updateChannelAvatar={updateChannelAvatar}
-          directUsername={directUsername}
-          effectiveAutoTranslate={effectiveAutoTranslate}
-          effectiveTargetLanguage={effectiveTargetLanguage}
-          friendBusyIds={friendBusyIds}
-          friendQuery={friendQuery}
-          friendRelationship={friendRelationship}
-          friendResults={friendResults}
-          friends={friends}
-          friendSearchError={friendSearchError}
-          friendSearching={friendSearching}
-          friendSyncBusy={friendSyncBusy}
-          friendSyncError={friendSyncError}
-          friendSyncSessionId={friendSyncSessionId}
-          groupActivities={groupActivities}
-          groupChannelUnreadAvailable={groupChannelUnreadAvailable}
-          isProfileDesktop={isProfileDesktop}
-          languageOptions={languageOptions}
-          languageSearch={languageSearch}
-          manuallyTranslated={manuallyTranslated}
-          mediaUploading={mediaUploading}
-          messageInputRef={messageInputRef}
-          chatScrollRefs={{ messagesScrollRef, messageScrollAtBottom, ownSendScrollConversation, pendingMessageScrollRestore }}
-          newChatMode={newChatMode}
-          openConnectSurface={openConnectSurface}
-          onReactionUsers={(message, emoji) => setReactionTarget({kind: "message", id: message.id, initialEmoji: emoji, reactions: message.reactions})}
-          onForwardMessage={openMessageForward}
-          openVisitor={openVisitor}
-          quickSearchControl={quickSearchControl}
-          refreshFriendConnections={refreshFriendConnections}
-          searchInConversationList={searchInConversationList}
-          mobileHeaderSearch={mobileChatHeader ? { onSurfaceChange: setMobileChatSurface, channelQuery: mobileChannelQuery, registerActions: registerMobileChatHeaderActions } : undefined}
-          selectGroupChannel={selectGroupChannel}
-          setActiveConversationId={selectRoutedConversation}
-          setChatCreateError={setChatCreateError}
-          setChatListFilter={setChatListFilter}
-          setChatListQuery={setChatListQuery}
-          setChatSearchJump={setChatSearchJump}
-          setDirectUsername={setDirectUsername}
-          setFriendQuery={setFriendQuery}
-          setFriendResults={setFriendResults}
-          setFriendSearchRetry={setFriendSearchRetry}
-          setLanguageSearch={setLanguageSearch}
-          setManuallyTranslated={setManuallyTranslated}
-          setMessageAttachments={setMessageAttachments}
-          setNewChatMode={setNewChatMode}
-          setQrOpen={setQrOpen}
-          setQuickSearchOpen={setQuickSearchOpen}
-          setTranslationMenuOpen={setTranslationMenuOpen}
-          setTranslationOriginals={setTranslationOriginals}
-          setTranslations={setTranslations}
-          setTranslationSettingsConversationId={setTranslationSettingsConversationId}
-          shareMyProfile={shareMyProfile}
-          sortedChatListConversations={sortedChatListConversations}
-          switchTab={switchTab}
-          t={t}
-          translateMessage={translateMessage}
-          translationFailures={translationFailures}
-          translationMenuOpen={translationMenuOpen}
-          translationOriginals={translationOriginals}
-          translationPending={translationPending}
-          translations={translations}
-          unblockContact={unblockContact}
-          visibleConversations={visibleConversations}
-          visibleLanguageOptions={visibleLanguageOptions}
-        />
-        )}
-
-
-        {tab === 'chat' && translationSettingsConversationId !== null &&
-          activeConversation?.id === translationSettingsConversationId && (
-          <ChatTranslationSection
-          activeChatTranslationSettings={activeChatTranslationSettings}
-          activeConversation={activeConversation}
-          autoTranslate={autoTranslate}
-          languageOptions={languageOptions}
-          saveConversationTranslationSettings={saveConversationTranslationSettings}
-          session={session}
-          setNotice={setNotice}
-          setTranslationSettingsConversationId={setTranslationSettingsConversationId}
-          targetLanguage={targetLanguage}
-          translationSettingsConversationId={translationSettingsConversationId}
-        />
-        )}
-
+        {chatSurface.chat}
+        {chatSurface.translation}
 
         {tab === "chat" && desktopSection === "calls" && (
           <CallsSection
@@ -1369,163 +761,30 @@ export default function AuthedApp({
         />
         )}
 
-
-
-
-
-
-
-
-
-
-
         </>,
-        beforeFeed: <>
-        {activePost && (
-          <FeedPostDetail
-          activePost={activePost}
-          pageMode={tab === "feed" && feedRoutePostId > 0}
-          onRepostChanged={refreshAfterRepost}
-          onShareToChat={openPostShare}
-          onOpenOriginal={openFeedPostDetails}
-          apiFetch={apiFetch}
-          detailCommentId={detailCommentId ?? undefined}
-          closeFeedPostDetails={detailCommentId === null ? closeFeedPostDetails : () => closeFeedCommentDetail(activePost, detailCommentId)}
-          commentSortOrder={commentSortOrder}
-          friendTaggedNames={friendTaggedNames}
-          like={like}
-          likePreviews={likePreviews}
-          onReactionUsers={(post, portalContainer) => setReactionTarget({kind: "post", id: post.id, reactions: post.reactions, portalContainer})}
-          name={name}
-          openEditPost={openEditPost}
-          openVisitor={openPostDetailProfile}
-          postDiscussion={renderPostDiscussion(activePost, openPostDetailProfile, true, undefined, undefined, focusedCommentRootId(activePost.id), detailCommentId ?? undefined)}
-          profileMedia={profileMedia}
-          removeFeedPost={removeFeedPost}
-          session={session}
-          setCommentSortOrder={setCommentSortOrder}
-          setNotice={setNotice}
-          syncFeedPost={syncFeedPost}
-          targetLanguage={targetLanguage}
-          translationPreferencesLoaded={translationPreferencesLoaded}
-        />
-        )}
-
-        </>,
-        feed: (<>{feedRoutePostId > 0 && !activePost ? <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6"><button type="button" onClick={closeFeedPostDetails} className="rounded-lg border border-border px-4 py-2">{uiBundle["copy.common.close"]}</button></div> : null}<FeedSection
-          {...createFeedSectionBindings({ ui: feedUi, data: feedData, mutations: feedMutations })}
-          hidden={feedRoutePostId > 0}
-          actOnFriend={actOnFriend}
-          conversationLoadingMore={conversationLoadingMore}
-          conversations={phoneSearchLayout && feedCommunitiesOpen && mobileQuery.trim() ? conversations.filter(item => item.name.toLocaleLowerCase('vi-VN').includes(mobileQuery.trim().toLocaleLowerCase('vi-VN'))) : conversations}
-          onScrollPosition={rememberFeedScroll}
-          friendBusyIds={friendBusyIds}
-          friendRequests={friendRequests}
-          friends={friends}
-          hasMoreConversations={hasMoreConversations}
-          isProfileDesktop={isProfileDesktop}
-          loadMoreConversations={loadMoreConversations}
-          mediaUploading={mediaUploading}
-          name={name}
-          normalizedSearch={normalizedSearch}
-          onSearchSubmit={query => navigate(ROUTE.search + '?q=' + encodeURIComponent(query))}
-          communityCard={<CommunitySuggestions
-            title={uiBundle["copy.feed.yourCommunities"]}
-            joinedItems={conversations.filter(group => group.type === "group").slice(0, 3).map(group => ({
-              id: group.id, name: group.name, memberCount: group.memberCount,
-              avatarUrl: group.avatarUrl,
-            }))}
-            onViewAll={() => switchTab("discover")}
-            onOpenJoined={(id) => {
-              switchTab("chat");
-              setChatListFilter("all");
-              selectRoutedConversation(id);
-            }}
-          />}
-          openVisitor={openVisitor}
-          profileMedia={profileMedia}
-          renderPosts={renderPosts}
-          searchedPosts={searchedPosts}
-          setActiveConversationId={selectRoutedConversation}
-          setChatListFilter={setChatListFilter}
-          setStoryDraft={setStoryDraft}
-          pendingStory={pendingStoryView}
-          retryStory={retryStory}
-          cancelStory={cancelStory}
-          switchTab={switchTab}
-        /></>),
+        beforeFeed: feedPage.detail,
+        feed: feedPage.feed,
         afterFeed: <>
 
-
         <ChatActionDialogs
-          conversation={{
-            id: conversationActionId,
-            candidates: [displayConversations, conversationListSearch.items, conversationCategories.items],
-            conversationMenuPosition, pinBusy, setConversationActionId, toggleConversationPin,
-            onSetUnread: setConversationUnread,
-            notificationBusy: notificationBusyId !== null,
-            onToggleNotifications: toggleConversationNotifications,
-            historyActionBusy, clearSelectedConversationHistory,
-            categories: conversationCategories.categories,
-            categoryBusy: conversationCategories.busy,
-            onAssignCategory: conversationCategories.assign,
-          }}
-          group={{
-            groupId: activeConversation?.type === "group" ? activeConversation.id : null,
-            viewedId: groupActivityViewedId,
-            kind: groupActivityCreateKind,
-            activity: viewedGroupActivity,
-            onClose: () => { setGroupActivityCreateKind(null); setGroupActivityViewedId(null); },
-            onCreate: groupActivities.create,
-            onVote: groupActivities.vote,
-            onTogglePin: groupActivities.setPin,
-          }}
-          message={{
-            id: messageActionId, messages, onForwardMessage: openMessageForward, copyMessageContent,
-            editOwnMessage, messageActionMode, messageCopyTarget, pinnedMessages, recallOwnMessage,
-            session, setMessageActionId, setReplyingTo, toggleMessagePin, toggleReaction, translateMessage,
-          }}
+          panel={chatPanel} room={chatRoom} inbox={chatInbox} commands={chatCommands} mutations={chatMutations}
+          activities={groupActivities} presentation={chatPresentation} activeConversation={activeConversation} displayConversations={displayConversations}
+          revokedIds={revokedConversationIds.current} membershipIds={membershipSnapshot.current}
+          session={session} copyMessageContent={copyMessageContent} messageCopyTarget={messageCopyTarget} translateMessage={translateMessage}
         />
 
-        {activeStoryId !== null && !activeStory && (
-          <StoryRouteStatus state={viewerLoadState} onClose={() => setActiveStoryId(null)} onRetry={retryViewer} />
-        )}
-        <StoryOverlay
-          key={session.sessionId}
-          request={apiFetch}
-          activeStory={activeStory}
-          deleteStory={deleteStory}
-          name={name}
-          openVisitor={openVisitor}
-          openMessages={() => switchTab("chat")}
-          replyToStory={replyToStory}
-          reportStory={reportStory}
-          setActiveStoryId={setActiveStoryId}
-          shareStory={shareStory}
-          stories={viewerStories}
-          storyBusy={storyBusy}
-        />
+        {storyOverlays.viewer}
 
         </>,
       }}
     >
 
-      {storyDraft && (tab === "feed" || tab === "profile") && (
-          <StoryDraftOverlay
-          createStory={createStory}
-          mediaUploading={mediaUploading}
-          setStoryDraft={setStoryDraft}
-          storyBusy={storyBusy}
-          storyDraft={storyDraft}
-          draftKey={String(session.user.id)}
-        />
-        )}
+      {storyOverlays.draft}
       <AppComposerOverlays
         tab={tab}
         feedComposerOpen={feedComposerOpen}
         profileComposerOpen={profileComposerOpen}
-        profileTimelineOpen={profileTimelineOpen}
-        desktopProfileOverview={desktopProfileOverview}
+        profileTimelineVisible={profileTimelineVisible}
         editingPost={editingPost}
         mediaUploading={mediaUploading}
         pendingPost={pendingPost}
@@ -1536,39 +795,10 @@ export default function AuthedApp({
         setFeedComposerOpen={setFeedComposerOpen}
         setProfileComposerOpen={setProfileComposerOpen}
       />
-      <ChatShareDialogs
-        target={shareTarget}
-        conversations={conversations}
-        hasMore={hasMoreConversations}
-        loadingMore={conversationLoadingMore}
-        loadMore={loadMoreConversations}
-        uploadFiles={uploadMediaFiles}
-        onDismiss={dismissShareTarget}
-        onOpenConversation={(id) => { switchTab("chat"); selectRoutedConversation(id); }}
-        onPostSent={(destinationName) => setNotice(`Đã gửi bài viết đến ${destinationName}.`, "success")}
-      />
-      {reactionTarget && (
-        <ReactionParticipantsDialog
-          key={`${session.sessionId}:${reactionTarget.kind}:${reactionTarget.id}`}
-          kind={reactionTarget.kind}
-          id={reactionTarget.id}
-          initialEmoji={reactionTarget.initialEmoji}
-          portalContainer={reactionTarget.portalContainer}
-          reactions={reactionTarget.reactions}
-          request={apiFetch}
-          onClose={() => setReactionTarget(null)}
-        />
-      )}
+      {chatOverlays.share}
+      {reactionParticipants.dialog}
 
-      <GroupInviteJoinDialog
-        request={apiFetch}
-        notify={(message) => setNotice(message)}
-        onJoined={async (id) => {
-          await refreshConversations();
-          setTab("chat");
-          selectRoutedConversation(id);
-        }}
-      />
+      {chatOverlays.invite}
 
       <AppShellCallManager
         request={apiFetch}
@@ -1581,21 +811,7 @@ export default function AuthedApp({
         conversations={displayConversations}
       />
 
-      <BottomNavigation
-        tab={tab}
-        t={t}
-        switchTab={(nextTab) => {
-          switchTab(nextTab);
-          if (nextTab === "profile") setProfileTimelineOpen(true);
-        }}
-        unreadTotal={unreadTotal}
-        username={session.user.username}
-        displayName={
-          profileMedia?.displayName ||
-          session.user.displayName ||
-          session.user.username
-        }
-      />
+      <BottomNavigation {...shellNavigation.dock} />
     </AppLayout>
     <PostMediaViewer key={session.sessionId} />
     </UiLocaleContext.Provider>

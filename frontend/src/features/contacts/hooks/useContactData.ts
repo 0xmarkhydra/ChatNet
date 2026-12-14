@@ -1,8 +1,11 @@
-import { useCallback, useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import type { Tab } from '../../../shared/types/navigation'
-import type { AppDataContext } from '../../../shared/types/api'
+import type { ApiRequest, AppDataContext } from '../../../shared/types/api'
+import type { useBlockedUsers } from './useBlockedUsers'
+import type { useFriendSearch } from './useFriendSearch'
+import { useFriendSearchRequests } from './useFriendSearchRequests'
 import type { FriendConnection } from '../types'
 import { listFriendRequests, listContactMetadata, listFriends } from '../api/contacts'
 import { toContactMetadataIndex } from '../utils/contactMetadata'
@@ -11,8 +14,6 @@ export function useContactData({
   session,
   sessionRef,
   apiFetch,
-  setStatus,
-  setNotice,
 }: Options) {
   const scope = session?.sessionId || ''
   const [friends, setFriends] = useScopedState<FriendConnection[]>(scope, [])
@@ -118,21 +119,23 @@ export function useContactData({
 
 type SurfaceOptions = {
   token?: string
+  sessionId?: string
+  apiFetch: ApiRequest
   tab: Tab
   desktopSection: 'groups' | 'calls' | null
   newChatMode: string
   chatFriendId?: number
-  refreshFriendConnections: () => Promise<void>
-  clearFriendConnections: () => void
-  setBlockedUsers: Dispatch<SetStateAction<Array<{ id: number; username: string; displayName: string }>>>
-  setBlockedOpen: Dispatch<SetStateAction<boolean>>
-  setBlockedError: Dispatch<SetStateAction<string>>
+  data: Pick<ReturnType<typeof useContactData>, 'refreshFriendConnections' | 'clearFriendConnections'>
+  blocked: Pick<ReturnType<typeof useBlockedUsers>, 'setBlockedUsers' | 'setBlockedOpen' | 'setBlockedError'>
+  search: Pick<ReturnType<typeof useFriendSearch>, 'friendQuery' | 'friendSearchRetry' | 'setFriendResults' | 'setFriendSearching' | 'setFriendSearchError'>
 }
 
 export function useContactSurfaceLifecycle({
-  token, tab, desktopSection, newChatMode, chatFriendId,
-  refreshFriendConnections, clearFriendConnections, setBlockedUsers, setBlockedOpen, setBlockedError,
+  token, sessionId, apiFetch, tab, desktopSection, newChatMode, chatFriendId,
+  data, blocked, search,
 }: SurfaceOptions) {
+  const { refreshFriendConnections, clearFriendConnections } = data
+  const { setBlockedUsers, setBlockedOpen, setBlockedError } = blocked
   const refreshRef = useLatest(refreshFriendConnections)
   useEffect(() => {
     if (!token) {
@@ -148,4 +151,9 @@ export function useContactSurfaceLifecycle({
     }
   }, [token, tab, desktopSection, newChatMode, chatFriendId, refreshRef,
     clearFriendConnections, setBlockedUsers, setBlockedOpen, setBlockedError])
+
+  useFriendSearchRequests({
+    sessionToken: token, sessionId, apiFetch, tab, desktopSection, newChatMode,
+    ...search,
+  })
 }

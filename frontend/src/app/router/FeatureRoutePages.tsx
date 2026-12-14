@@ -1,8 +1,12 @@
-import { Outlet, useOutletContext, useParams, useLocation } from "react-router-dom";
+import { useContext } from "react";
+import { SessionContext } from "../../shared/context/SessionContext";
+import { StoryNavigationContext } from "../../features/feed/hooks/useStoryViewerRoute";
+import { profilePath, profileUsernameFromPath } from "../../shared/utils/profilePath";
+import { Outlet, useOutletContext, useParams, useLocation, Navigate } from "react-router-dom";
 import NotFoundPage from "./NotFoundPage";
 import PageRoute from "./PageRoute";
 import type { AppPageContext } from "./routePageContext";
-import { chatConversationIdFromPath, feedPostIdFromPath, visitorUsernameFromPath } from "./routes";
+import { chatConversationIdFromPath, feedPostIdFromPath } from "./routes";
 
 /**
  * Forward the existing page context; no extra DOM wrapper and no new state.
@@ -29,10 +33,28 @@ export function FeedPostPage() {
     ? <PageRoute page="feed" /> : <NotFoundPage />;
 }
 
+/** Canonicalize only the visible URL; never redirect a synthetic overlay background. */
 export function VisitorProfilePage() {
-  const { username } = useParams();
-  return username && visitorUsernameFromPath(`/users/${encodeURIComponent(username)}`) !== null
-    ? <PageRoute page="profile" /> : <NotFoundPage />;
+  const location = useLocation();
+  const actual = useContext(StoryNavigationContext)?.location ?? location;
+  const session = useContext(SessionContext)?.session;
+  const username = profileUsernameFromPath(location.pathname);
+  if (!username) return <NotFoundPage />;
+  const canonical = profilePath(username);
+  if (session && actual.pathname === location.pathname && canonical !== location.pathname) {
+    return <Navigate to={{ pathname: canonical, search: location.search, hash: location.hash }} state={location.state} replace />;
+  }
+  return <PageRoute page="profile" />;
+}
+
+export function OwnProfilePage() {
+  const location = useLocation();
+  const actual = useContext(StoryNavigationContext)?.location ?? location;
+  const session = useContext(SessionContext)?.session;
+  if (session && actual.pathname === location.pathname) {
+    return <Navigate to={{ pathname: profilePath(session.user.username), search: location.search, hash: location.hash }} state={location.state} replace />;
+  }
+  return <PageRoute page="profile" />;
 }
 
 export function ChatConversationPage() {

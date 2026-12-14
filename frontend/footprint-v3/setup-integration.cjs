@@ -1,0 +1,1 @@
+const fs=require('node:fs');const path=require('node:path');const dst=path.resolve('.footprint-integration-preview/frontend/node_modules');const src=path.resolve('frontend/node_modules');if(!fs.existsSync(dst))fs.symlinkSync(src,dst,'junction');console.log('Dependencies:',fs.existsSync(path.join(dst,'react/package.json')));

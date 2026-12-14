@@ -11,11 +11,11 @@ import (
 )
 
 type pinnedMessage struct {
-	Message  message   `json:"message"`
-	PinnedAt time.Time `json:"pinnedAt"`
-	PinnedByID int64 `json:"pinnedById,omitempty"`
-	PinnedByUsername string `json:"pinnedByUsername,omitempty"`
-	PinnedByDisplayName string `json:"pinnedByDisplayName,omitempty"`
+	Message             message   `json:"message"`
+	PinnedAt            time.Time `json:"pinnedAt"`
+	PinnedByID          int64     `json:"pinnedById,omitempty"`
+	PinnedByUsername    string    `json:"pinnedByUsername,omitempty"`
+	PinnedByDisplayName string    `json:"pinnedByDisplayName,omitempty"`
 }
 
 // Conversation pins belong to one user, not the whole group.
@@ -92,10 +92,10 @@ func (s *server) listPinnedMessages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	type pinRow struct {
-		id int64
-		at time.Time
-		actorID int64
-		actorUsername string
+		id               int64
+		at               time.Time
+		actorID          int64
+		actorUsername    string
 		actorDisplayName string
 	}
 	pins := []pinRow{}

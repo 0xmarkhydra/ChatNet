@@ -173,6 +173,8 @@ export default function ProfileOverviewSection({
               />
             ) : (
               <ProfilePage
+                request={apiFetch}
+                sessionKey={session.sessionId}
                 highlights={<StoryHighlights key={session.sessionId + ":" + name} request={apiFetch} username={name} className="profile-page-about" owner />}
                 username={name}
                 displayName={
