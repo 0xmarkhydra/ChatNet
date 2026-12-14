@@ -17,7 +17,6 @@ import { useFeedPostSurface } from "../features/feed/hooks/useFeedPostSurface";
 import { useAppChatSearchState } from "./hooks/useAppChatSearchState";
 import { useAppInstallState } from "./hooks/useAppInstallState";
 import { useLatest } from "../shared/hooks/useLatest";
-import { useChatOutboxReconnect } from "./hooks/useChatOutboxReconnect";
 import { useDesktopShortcuts } from "./hooks/useDesktopShortcuts";
 import { useChatInboxRuntime } from "../features/chat/hooks/useChatInboxRuntime";
 import { createConversationRevoker } from "../features/chat/lib/conversationMembershipLifecycle";
@@ -116,12 +115,11 @@ import { usePrivacySettings } from "../features/settings/hooks/usePrivacySetting
 import { useNearbyState } from "../features/discover/hooks/useNearbyState";
 import { useBlockedUsers } from "../features/contacts/hooks/useBlockedUsers";
 import { useFriendSearch } from "../features/contacts/hooks/useFriendSearch";
-import { useFriendSearchRequests } from "../features/contacts/hooks/useFriendSearchRequests";
 import { useAppLocaleState } from "../features/i18n/hooks/useAppLocaleState";
 import { useLanguagePreferencesLifecycle } from "../features/i18n/hooks/useLanguagePreferencesLifecycle";
 import { useTranslationState } from "../features/chat/hooks/useTranslationState";
 import { useChatTranslationSettingsUi } from "../features/chat/hooks/useChatTranslationSettingsUi";
-import { useProfileState,useProfileSurfaceLifecycle } from "../features/profile/hooks/useProfileState";
+import { useProfileState } from "../features/profile/hooks/useProfileState";
 import { createProfileEditorPresentation } from "../features/profile/hooks/createProfileEditorPresentation";
 import { useProfileIdentityActions } from "../features/profile/hooks/useProfileIdentityActions";
 import { useFeedUiState } from "../features/feed/hooks/useFeedUiState";
@@ -130,10 +128,8 @@ import { useGroupWorkspaceState } from "../features/chat/hooks/useGroupWorkspace
 import { useChatDraftState } from "../features/chat/hooks/useChatDraftState";
 import { useConversationViewReset } from "../features/chat/hooks/useConversationViewReset";
 import { useChatOutboxState } from "../features/chat/hooks/useChatOutboxState";
-import { useChatOutboxReceiptReconciliation } from "../features/chat/hooks/useChatOutboxReceiptReconciliation";
 import { useChatQuickSelectionActions } from "../features/chat/hooks/useChatQuickSelectionActions";
 import { useChatComposerSurface } from "../features/chat/hooks/useChatComposerSurface";
-import { useSessionsPanel } from "../features/auth/hooks/useSessionsPanel";
 
 export type AuthedAppProps = {
   responseCache: MutableRefObject<SessionResponseCache>;
@@ -179,21 +175,13 @@ export default function AuthedApp({
 
   const friendSearch = useFriendSearch({});
   const {
-    friendActionBusy, friendQuery, friendResults, friendSearchError, friendSearchRetry,
-    setFriendQuery, setFriendResults, setFriendSearchError,
-    setFriendSearching,
+    friendActionBusy, friendQuery, setFriendQuery, setFriendResults,
   } = friendSearch;
 
   const blockedState = useBlockedUsers({ sessionId: session.sessionId });
-  const { setBlockedError, setBlockedOpen, setBlockedUsers } = blockedState;
 
   const nearbyState = useNearbyState({});
   const { nearbyBusy, nearbyRadiusKm, nearbyRequest, setNearbyBusy, setNearbyRadiusKm, setNearbyResultRadiusKm, setNearbyScanning, setNearbyUntil, setNearbyUsers } = nearbyState;
-
-  const sessionsState = useSessionsPanel({ session });
-  const {
-    managedSessions, sessionsBusy, setManagedSessions, setSessionsBusy, setSessionsError, setSessionsOpen,
-  } = sessionsState;
 
   const routeLocation = useLocation();
   const isSearchResultsRoute = routeLocation.pathname === "/search";
@@ -217,7 +205,7 @@ export default function AuthedApp({
   const {
     globalSearch, setGlobalSearch, chatListQuery: desktopChatListQuery, setChatListQuery: setDesktopChatListQuery,
     chatListFilter, setChatListFilter,
-    quickSearchOpen, setQuickSearchOpen, phoneSearchLayout, quickSearchAnchorRef,
+    quickSearchOpen, setQuickSearchOpen, phoneSearchLayout,
     chatSearchJump, setChatSearchJump,
     nextChatSearchJumpRevision, lastScrolledSearchJump,
   } = chatSearch;
@@ -275,7 +263,6 @@ export default function AuthedApp({
     mobileSettingsView, translationSettingsConversationId, desktopChatListQuery, setDesktopChatListQuery, activePostId, globalSearch,
   });
   const { mobileQuery, setMobileQuery, mobileChannelQuery, registerMobileChatHeaderActions, chatListQuery, setChatListQuery, feedQuery, setMobileChatSurface } = mobileSearch;
-  useProfileSurfaceLifecycle(profileTimelineVisible, setProfileComposerOpen, setProfileEditorOpen);
   const { mentions: postMentions, readPostMention, manageNotification, isCurrentVisit: isCurrentMentionVisit } = usePostMentions({
     sessionId: session.sessionId,
     notificationsTab: tab === "notifications",
@@ -296,7 +283,7 @@ export default function AuthedApp({
     setActivePostId,
   });
   const mediaController = useMediaUploadController({ apiFetch, session, sessionRef });
-  const { mediaUploading, mediaUploadProgress, mediaUploadAbort, uploadMediaFiles, resetMediaUpload } = mediaController;
+  const { mediaUploading, mediaUploadProgress, uploadMediaFiles, cancelUpload, resetMediaUpload } = mediaController;
   const translationState = useTranslationState({ session, activeConversationId });
   const {
     effectiveTargetLanguage, autoTranslate,
@@ -341,7 +328,7 @@ export default function AuthedApp({
   });
   const {
     friends, friendRequests, contactMetadata, setContactMetadata,
-    clearFriendConnections, refreshFriendConnections,
+    refreshFriendConnections,
   } = contactData;
   const { contactSearchResults, friendRelationship } = createContactPresentation(contactData, friendSearch);
 
@@ -432,7 +419,7 @@ export default function AuthedApp({
   });
   const { saveConversationTranslationSettings, translateMessage } = translationActions;
 
-  const mediaActions = useMediaUploads({ activeConversationId, channelDraftKey, mediaUploadAbort, mediaUploading, messageAttachments, messageSending, pendingPost, postAttachments, selectedChannelId, session, sessionRef, setChannelDrafts, uploadMediaFiles, setMessageDrafts, setNotice, setPostAttachments });
+  const mediaActions = useMediaUploads({ ...mediaController, activeConversationId, channelDraftKey, messageAttachments, messageSending, pendingPost, postAttachments, selectedChannelId, session, sessionRef, setChannelDrafts, setMessageDrafts, setNotice, setPostAttachments });
   const { addFeedFiles } = mediaActions;
 
   const { copyMessageContent } = useMessageClipboard({ setMessageActionId, setNotice });
@@ -487,22 +474,9 @@ export default function AuthedApp({
   });
 
   useContactSurfaceLifecycle({
-    token: session.token, tab, desktopSection, newChatMode, chatFriendId: chatFriend?.id,
-    refreshFriendConnections, clearFriendConnections, setBlockedUsers, setBlockedOpen, setBlockedError,
-  });
-
-  useFriendSearchRequests({
-    sessionToken: session?.token,
-    sessionId: session?.sessionId,
-    tab,
-    desktopSection,
-    newChatMode,
-    friendQuery,
-    friendSearchRetry,
-    apiFetch,
-    setFriendResults,
-    setFriendSearching,
-    setFriendSearchError,
+    token: session.token, sessionId: session.sessionId, apiFetch,
+    tab, desktopSection, newChatMode, chatFriendId: chatFriend?.id,
+    data: contactData, blocked: blockedState, search: friendSearch,
   });
 
   const revokeMembership = createConversationRevoker({
@@ -520,7 +494,8 @@ export default function AuthedApp({
       setFriendPreview, visitorUsername, navigate, sessionRef, endSession, setNotice,
     })(revoke, clearStorage);
   }
-  const { fetchAccountSessions, revokeAccountSessions } = useAccountSessions({ logout, managedSessions, sessionRef, sessionsBusy, setManagedSessions, setNotice, setSessionsBusy, setSessionsError, setSessionsOpen });
+  const sessionsState = useAccountSessions({ logout, session, sessionRef, setNotice });
+  const { fetchAccountSessions, revokeAccountSessions } = sessionsState;
 
   const nativeNotifications = useAppRuntimeLifecycle({
     session, sessionRef, sessionClient, apiFetch, setStatus, responseCache, purgeConversation, tabRef,
@@ -537,7 +512,7 @@ export default function AuthedApp({
   });
 
   const chatMutations = useChatMutationRuntime({
-    activeConversationId, conversationBlocked, mediaUploading, messageSending, messageText, messageAttachments,
+    activeConversationId, conversationBlocked, mediaUploading, messageSending, messageText, messageAttachments, messages,
     activeChannelIdRef, activeConversationIdRef, chatOutboxRef, chatOutboxSession, messageChanges, refreshConversations,
     retryOutboxBusyRef: retryOutboxBusy, sendingClientIDs, setMessages, updateChatOutbox, uploadMediaFiles,
     channelDraftKey, draft, ownSendScrollConversationRef: ownSendScrollConversation, replyingTo, selectedChannelId,
@@ -555,20 +530,6 @@ export default function AuthedApp({
     setActiveConversationId: selectRoutedConversation, setConversations, setDesktopSection, setFriendPreview, setNotice, setTab,
   });
   const { actOnFriend, blockContact, loadBlockedUsers, removeAcceptedFriend, unblockContact } = contactActions;
-
-  useChatOutboxReconnect({
-    sessionId: session.sessionId,
-    retryQueuedMessages: retryQueuedChatMessages,
-    setChatOnline,
-  });
-
-  useChatOutboxReceiptReconciliation({
-    messages,
-    sessionId: session.sessionId,
-    userId: session?.user.id ?? null,
-    chatOutboxRef,
-    updateChatOutbox,
-  });
 
   const unreadTotal = nativeNotifications.unreadCount ?? 0;
   const { notificationConversations, notificationItemCount, notificationBadgeText } = useNotificationPresentation({
@@ -632,7 +593,7 @@ export default function AuthedApp({
     ui: feedUi, draft: feedMutations, name, friends,
     media: { addFeedFiles, mediaUploading, uploadProgress: mediaUploadProgress },
     profileDisplayName: profileMedia?.displayName, sessionDisplayName: session.user.displayName,
-    profileComposerOpen, cancelUpload: () => mediaUploadAbort.current?.abort(),
+    profileComposerOpen, cancelUpload,
   })} />;
 
   const feedPresentation = createFeedSurfacePresentation({
@@ -686,29 +647,12 @@ export default function AuthedApp({
     search: mobileSearch, phoneSearchLayout, tab, desktopSection, translationSettingsConversationId,
     activeConversation, pathname: routeLocation.pathname, feedRoutePostId,
   });
-  const quickSearchControl = (
-    <AppQuickSearch
-      tab={tab}
-      mobile={headerSearch}
-      onMobileOpen={onMobileOpen}
-      anchorRef={quickSearchAnchorRef}
-      friendQuery={friendQuery}
-      globalSearch={globalSearch}
-      conversationSearching={conversationSearching}
-      quickSearchOpen={quickSearchOpen}
-      setQuickSearchOpen={setQuickSearchOpen}
-      setFriendQuery={setFriendQuery}
-      setGlobalSearch={setGlobalSearch}
-      setTab={setTab}
-      navigate={navigate}
-      results={chatQuickSearch.results}
-      loading={chatQuickSearch.loading}
-      error={chatQuickSearch.error}
-      retry={chatQuickSearch.retry}
-      onContact={openChatQuickContact}
-      onHit={openChatQuickHit}
-    />
-  );
+  const quickSearchControl = <AppQuickSearch
+    tab={tab} mobile={headerSearch} onMobileOpen={onMobileOpen}
+    search={chatSearch} contacts={friendSearch} conversationSearching={conversationSearching}
+    setTab={setTab} navigate={navigate} quickResults={chatQuickSearch}
+    onContact={openChatQuickContact} onHit={openChatQuickHit}
+  />;
 
   const chatSurface = createChatSurfacePresentation({
     bindings: { panel: chatPanel, runtime: chatRuntime, drafts: chatDrafts, outbox: chatOutboxState, inbox: chatInbox, room: chatRoom, mutations: chatMutations, presentation: chatPresentation },
@@ -747,6 +691,7 @@ export default function AuthedApp({
   const chatOverlays = createChatOverlayPresentation({
     panel: chatPanel, inbox: chatInbox, switchTab, setTab, selectConversation: selectRoutedConversation,
     request: apiFetch, notify: setNotice, uploadFiles: uploadMediaFiles,
+    group: { ownerId: session.user.id, workspace: groupWorkspace, contacts: friendSearch, friends, createGroup },
     onPostSent: destinationName => setNotice(`Đã gửi bài viết đến ${destinationName}.`, "success"),
   });
   const storyOverlays = createStoryOverlayPresentation({
@@ -767,21 +712,9 @@ export default function AuthedApp({
           qr={qrSurface.overlayProps(connectUrl)}
           upload={{
             progress: mediaUploading ? mediaUploadProgress : null,
-            onCancel: () => mediaUploadAbort.current?.abort(),
+            onCancel: cancelUpload,
           }}
-          group={newChatMode === "group" ? {
-            ownerId: session.user.id,
-            friends: friends.filter((friend) => friend.status === "accepted"),
-            query: friendQuery,
-            onQuery: setFriendQuery,
-            onCreate: async (groupName, usernames) => { await createGroup(groupName, usernames); },
-            error: chatCreateError,
-            onClose: () => {
-              setNewChatMode("none");
-              setFriendQuery("");
-              setChatCreateError("");
-            },
-          } : null}
+          group={chatOverlays.groupCreator}
         />
       }
       header={shellHeader}

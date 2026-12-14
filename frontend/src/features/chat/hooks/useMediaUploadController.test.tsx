@@ -95,3 +95,48 @@ it('aborts a pending transport on unmount and ignores its late presign response'
     vi.unstubAllGlobals()
   }
 })
+
+it('cancels the previous session upload without clearing a new session upload', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const root = createRoot(document.createElement('div'))
+  const other: Session = { ...session, sessionId: 's2' }
+  const sessionRef = { current: session }
+  const apiFetch = vi.fn()
+  let state!: ReturnType<typeof useMediaUploadController>
+  function Probe({ current }: { current: Session }) {
+    state = useMediaUploadController({ apiFetch, session: current, sessionRef })
+    return null
+  }
+  const file = new File(['abc'], 'image.png', { type: 'image/png' })
+  const oldTicket = deferred<Response>()
+  const newTicket = deferred<Response>()
+  presign.mockReturnValueOnce(oldTicket.promise).mockReturnValueOnce(newTicket.promise)
+  try {
+    await act(async () => root.render(<Probe current={session} />))
+    let old!: Promise<unknown>
+    await act(async () => { old = state.uploadMediaFiles([file], 'story').catch(error => error) })
+    const oldSignal = state.mediaUploadAbort.current!.signal
+    sessionRef.current = other
+    await act(async () => root.render(<Probe current={other} />))
+    expect(oldSignal.aborted).toBe(true)
+    expect(state.mediaUploading).toBeNull()
+    let current!: Promise<unknown>
+    await act(async () => { current = state.uploadMediaFiles([file], 'profile').catch(error => error) })
+    const currentSignal = state.mediaUploadAbort.current!.signal
+    await act(async () => { oldTicket.resolve(ticket()); await old })
+    expect(await old).toMatchObject({ name: 'AbortError' })
+    expect(put).not.toHaveBeenCalled()
+    expect(state.mediaUploading).toBe('profile')
+    expect(currentSignal.aborted).toBe(false)
+    await act(async () => { state.cancelUpload(); newTicket.resolve(ticket()); await current })
+    expect(currentSignal.aborted).toBe(true)
+    expect(await current).toMatchObject({ name: 'AbortError' })
+    expect(state.mediaUploading).toBeNull()
+    expect(state.mediaUploadProgress).toBeNull()
+    expect(state.mediaUploadAbort.current).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    vi.clearAllMocks()
+    vi.unstubAllGlobals()
+  }
+})

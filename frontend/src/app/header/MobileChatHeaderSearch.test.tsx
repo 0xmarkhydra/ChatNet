@@ -18,13 +18,14 @@ it('uses one search field without a selector and remounts for the current screen
   const changeConversation = vi.fn()
   const changeChannel = vi.fn()
   function SearchHarness({ target }: { target: 'conversations' | 'channels' }) {
-    return <AppQuickSearch tab="chat" anchorRef={{ current: null }}
+    return <AppQuickSearch tab="chat"
       mobile={{ scope: target, target, query: target === 'channels' ? 'Planning' : 'Alice',
         onQuery: target === 'channels' ? changeChannel : changeConversation }}
-      friendQuery="" globalSearch="" conversationSearching={false} quickSearchOpen={false}
-      setQuickSearchOpen={vi.fn()} setFriendQuery={vi.fn()} setGlobalSearch={vi.fn()}
-      setTab={vi.fn()} navigate={navigate} results={{ contacts: [], messages: [], files: [] }}
-      loading={false} error="" retry={vi.fn()} onContact={vi.fn()} onHit={vi.fn()} />
+      conversationSearching={false}
+      search={{ quickSearchAnchorRef: { current: null }, globalSearch: '', quickSearchOpen: false, setQuickSearchOpen: vi.fn(), setGlobalSearch: vi.fn() }}
+      contacts={{ friendQuery: '', setFriendQuery: vi.fn() }}
+      setTab={vi.fn()} navigate={navigate} quickResults={{ results: { contacts: [], messages: [], files: [] }, loading: false, error: '', retry: vi.fn() }}
+      onContact={vi.fn()} onHit={vi.fn()} />
   }
   const openSearch = async () => {
     await act(async () => host.querySelector<HTMLButtonElement>('.appbar-mobile-search-trigger')!.click())
