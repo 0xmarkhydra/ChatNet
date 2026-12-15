@@ -114,7 +114,8 @@ class ContactsRepository {
   }
 
   Future<List<FriendSearchResult>> search(String keyword) async {
-    final text = keyword.trim().replaceFirst('@', '');
+    final query = keyword.trim();
+    final text = query.startsWith('@') ? query.substring(1) : query;
     if (text.isEmpty) return const [];
     final result = objects(
       await api.request(
