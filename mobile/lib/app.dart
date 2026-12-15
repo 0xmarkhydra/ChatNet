@@ -27,6 +27,8 @@ class SocoApp extends StatefulWidget {
 }
 
 class _SocoAppState extends State<SocoApp> {
+  // Initialize Shad before MaterialApp mounts its deeply nested web builder.
+  final _shadTheme = socoShadTheme;
   late Api api = widget.api;
   Map<String, String> messages = uiSourceMessages;
   String uiLocale = 'vi';
@@ -139,7 +141,7 @@ class _SocoAppState extends State<SocoApp> {
           theme: buildSocoTheme(),
           builder: (context, child) => DarkModeScope(
             child: ShadTheme(
-              data: socoShadTheme,
+              data: _shadTheme,
               child: ShadAppBuilder(child: child),
             ),
           ),

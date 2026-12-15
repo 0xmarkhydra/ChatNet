@@ -202,7 +202,6 @@ class _FeedVisitorProfileState extends State<FeedVisitorProfile> {
                 onChanged: (_) => setState(() {}),
               )
             : const Text('Trang cá nhân'),
-        backgroundColor: Colors.white,
         actions: [
           if (_searchOpen)
             MobileSearchAction(

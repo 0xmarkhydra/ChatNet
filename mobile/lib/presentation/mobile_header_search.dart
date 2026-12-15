@@ -10,28 +10,38 @@ class MobileSearchAction extends StatelessWidget {
     super.key,
     required this.onPressed,
     this.back = false,
+    this.style,
   });
 
   final VoidCallback onPressed;
   final bool back;
+  final ButtonStyle? style;
 
   @override
   Widget build(BuildContext context) => IconButton(
     tooltip: tr(context, back ? 'common.close' : 'common.search'),
     onPressed: onPressed,
-    style: IconButton.styleFrom(
-      foregroundColor: socoBlue,
-      backgroundColor: Colors.transparent,
-      hoverColor: socoSoftBlue,
-      minimumSize: const Size.square(42),
-      maximumSize: const Size.square(42),
-      padding: EdgeInsets.zero,
-      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-    ),
+    style:
+        style ??
+        IconButton.styleFrom(
+          foregroundColor: socoBlue,
+          backgroundColor: Colors.transparent,
+          hoverColor: socoSoftBlue,
+          minimumSize: const Size.square(42),
+          maximumSize: const Size.square(42),
+          padding: EdgeInsets.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
     icon: back
-        ? const Icon(Icons.arrow_back_rounded, size: 22)
-        : const SocoIcon(SocoIconType.search, size: 24, strokeWidth: 2),
+        ? Icon(Icons.arrow_back_rounded, size: style == null ? 22 : 20)
+        : SocoIcon(
+            SocoIconType.search,
+            size: style == null ? 24 : 20,
+            strokeWidth: 2,
+          ),
   );
 }
 
