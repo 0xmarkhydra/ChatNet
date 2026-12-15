@@ -288,19 +288,6 @@ Source: backend/cmd/feed/main.go
 | POST | /api/stories |
 | DELETE | /api/stories/{id} |
 
-### 6.1. Sovo Phase 1 additions on the development branch
-
-These additions extend the historical inventory above. All operations require an authenticated session. The [Phase 1 contract](../proposals/SOVO_TOPIC_FEED_PHASE1.md) covers parameters, response shapes, preference precedence and pagination.
-
-| Method | Path | Scope |
-| --- | --- | --- |
-| GET | /api/feed/topics | Visible public topics, exact lookup, suggestions and categories |
-| PUT | /api/feed/topics/preference | Follow or mute for the current viewer |
-| DELETE | /api/feed/topics/preference | Clear the viewer's preference |
-| GET | /api/feed/topics/onboarding | Completion and available interests |
-| PUT | /api/feed/topics/onboarding | Save interests or skip |
-| PUT | /api/feed/topics/merge | Feed moderators only, custom alias to curated topic |
-
 ## 7. Marketplace routes hosted by Feed
 
 Source: backend/cmd/feed/marketplace.go
