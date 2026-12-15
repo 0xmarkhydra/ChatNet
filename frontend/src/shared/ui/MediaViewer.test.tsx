@@ -108,3 +108,54 @@ it('preserves video keyboard shortcuts while keeping video focus inside the moda
   await act(async () => root.unmount())
   mounted.pop()
 })
+
+it.each(['image', 'video'] as const)('recovers fullscreen %s only after its source changes', async (kind) => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  const viewportPrototype = HTMLDivElement.prototype
+  const scrollTo = Object.getOwnPropertyDescriptor(viewportPrototype, 'scrollTo')
+  Object.defineProperty(viewportPrototype, 'scrollTo', { configurable: true, value: vi.fn() })
+  mounted.push(() => {
+    act(() => root.unmount())
+    host.remove()
+    if (scrollTo) Object.defineProperty(viewportPrototype, 'scrollTo', scrollTo)
+    else Reflect.deleteProperty(viewportPrototype, 'scrollTo')
+  })
+  const onChange = vi.fn()
+  const onClose = vi.fn()
+  const other = { storageRef: 'other', name: 'Other', sizeBytes: 10, contentType: 'image/png', kind: 'image' as const, url: '/other.png' }
+  const render = async (url: string) => act(async () => root.render(<MediaViewer
+    variant="fullscreen"
+    items={[other, { storageRef: 'item', name: 'Media', sizeBytes: 10, contentType: kind === 'video' ? 'video/mp4' : 'image/png', kind, url }]}
+    activeIndex={1}
+    onChange={onChange}
+    onClose={onClose}
+  />))
+
+  await render('/old')
+  const slide = document.querySelector('[data-slot="media-slide"][aria-hidden="false"]')!
+  const media = () => slide.querySelector(kind === 'video' ? 'video' : 'img')
+  const original = media()!
+  await render('/old')
+  expect(media()).toBe(original)
+  await act(async () => original.dispatchEvent(new Event('error')))
+  expect(slide.querySelector('[role="alert"]')).not.toBeNull()
+  await render('/old')
+  expect(slide.querySelector('[role="alert"]')).not.toBeNull()
+  expect(media()).toBeNull()
+
+  await render('/fresh')
+  expect(document.querySelector('[data-slot="media-slide"][aria-hidden="false"]')).toBe(slide)
+  const fresh = media()!
+  expect(fresh?.getAttribute('src')).toBe('/fresh')
+  expect(slide.querySelector('[role="alert"]')).toBeNull()
+
+  await render('/newer')
+  await act(async () => fresh.dispatchEvent(new Event('error')))
+  expect(media()?.getAttribute('src')).toBe('/newer')
+  expect(slide.querySelector('[role="alert"]')).toBeNull()
+  expect(onChange).not.toHaveBeenCalled()
+  expect(onClose).not.toHaveBeenCalled()
+})

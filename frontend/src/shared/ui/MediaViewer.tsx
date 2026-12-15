@@ -204,7 +204,7 @@ export default function MediaViewer({
         onClick={event => { if (suppressClick.current) { suppressClick.current = false; return }; if (event.target instanceof HTMLElement && event.target.dataset.slot === 'media-slide') onClose() }}>
         {items.map((media, index) => <div key={`${index}:${media.storageRef || media.url}`} data-slot="media-slide"
           aria-hidden={index !== activeIndex} className="flex h-full w-full min-w-0 shrink-0 snap-center snap-always items-center justify-center overflow-hidden app-desktop:px-16">
-          {(media.kind !== 'video' || index === activeIndex) && <MediaViewerDisplay item={media} fullscreen />}
+          {(media.kind !== 'video' || index === activeIndex) && <MediaViewerDisplay key={media.url} item={media} fullscreen />}
         </div>)}
       </div>
       {activeIndex + 1 < items.length && <button type="button" aria-label={trUi("common.ui.nextPhoto")} onClick={() => navigate(activeIndex + 1)}
