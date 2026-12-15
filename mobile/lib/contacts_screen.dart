@@ -1063,84 +1063,92 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         )
         .toList();
     if (loading) return const Center(child: CircularProgressIndicator());
+    final people = invitationTab == 'incoming' ? incoming : outgoing;
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(
+      child: CustomScrollView(
         key: const ValueKey('friend-invitation-screen'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 32),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F4FB),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      for (final entry in [
-                        ('incoming', 'Đến', incoming.length),
-                        ('sent', 'Đã gửi', outgoing.length),
-                        ('qr', 'Mã QR', 0),
-                      ])
-                        Expanded(
-                          child: InkWell(
-                            key: ValueKey('invitation-${entry.$1}'),
-                            onTap: () => _selectInvitationTab(entry.$1),
-                            borderRadius: BorderRadius.circular(10),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeOutCubic,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 2,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: invitationTab == entry.$1
-                                    ? Colors.white
-                                    : Colors.transparent,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+            sliver: SliverToBoxAdapter(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F4FB),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          for (final entry in [
+                            ('incoming', 'Đến', incoming.length),
+                            ('sent', 'Đã gửi', outgoing.length),
+                            ('qr', 'Mã QR', 0),
+                          ])
+                            Expanded(
+                              child: InkWell(
+                                key: ValueKey('invitation-${entry.$1}'),
+                                onTap: () => _selectInvitationTab(entry.$1),
                                 borderRadius: BorderRadius.circular(10),
-                                boxShadow: invitationTab == entry.$1
-                                    ? const [
-                                        BoxShadow(
-                                          color: Color(0x160F3370),
-                                          blurRadius: 5,
-                                          offset: Offset(0, 2),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                              child: Text(
-                                entry.$3 > 0
-                                    ? '${entry.$2} (${entry.$3})'
-                                    : entry.$2,
-                                maxLines: 1,
-                                textAlign: TextAlign.center,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: invitationTab == entry.$1
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  color: invitationTab == entry.$1
-                                      ? socoBlue
-                                      : socoMuted,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  curve: Curves.easeOutCubic,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: invitationTab == entry.$1
+                                        ? Colors.white
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(10),
+                                    boxShadow: invitationTab == entry.$1
+                                        ? const [
+                                            BoxShadow(
+                                              color: Color(0x160F3370),
+                                              blurRadius: 5,
+                                              offset: Offset(0, 2),
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: Text(
+                                    entry.$3 > 0
+                                        ? '${entry.$2} (${entry.$3})'
+                                        : entry.$2,
+                                    maxLines: 1,
+                                    textAlign: TextAlign.center,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: invitationTab == entry.$1
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: invitationTab == entry.$1
+                                          ? socoBlue
+                                          : socoMuted,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                    ],
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
           if (invitationTab == 'qr')
-            _connectionQrPanel()
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 32),
+              sliver: SliverToBoxAdapter(child: _connectionQrPanel()),
+            )
           else
             _inviteList(
               hint: invitationTab == 'incoming'
@@ -1152,25 +1160,25 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               emptyText: invitationTab == 'incoming'
                   ? 'Chưa có lời mời kết bạn đến.'
                   : 'Bạn chưa có lời mời đang chờ.',
-              rows: [
-                for (final person
-                    in invitationTab == 'incoming' ? incoming : outgoing)
-                  _PersonRow(
-                    person: person,
-                    fetchProfileImage: !widget.api.isDemo,
-                    busy: busyId == person['id'],
-                    label: invitationTab == 'incoming'
-                        ? 'Chấp nhận'
-                        : 'Hủy lời mời',
-                    onTap: () => _act(person),
-                    secondaryLabel: invitationTab == 'incoming'
-                        ? 'Từ chối'
-                        : null,
-                    onSecondary: invitationTab == 'incoming'
-                        ? () => _act(person, decline: true)
-                        : null,
-                  ),
-              ],
+              count: people.length,
+              buildRow: (context, index) {
+                final person = people[index];
+                return _PersonRow(
+                  person: person,
+                  fetchProfileImage: !widget.api.isDemo,
+                  busy: busyId == person['id'],
+                  label: invitationTab == 'incoming'
+                      ? 'Chấp nhận'
+                      : 'Hủy lời mời',
+                  onTap: () => _act(person),
+                  secondaryLabel: invitationTab == 'incoming'
+                      ? 'Từ chối'
+                      : null,
+                  onSecondary: invitationTab == 'incoming'
+                      ? () => _act(person, decline: true)
+                      : null,
+                );
+              },
             ),
         ],
       ),
@@ -1181,41 +1189,56 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     required String hint,
     required IconData emptyIcon,
     required String emptyText,
-    required List<Widget> rows,
-  }) => Container(
-    margin: const EdgeInsets.fromLTRB(2, 6, 2, 0),
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: socoLine),
-      borderRadius: BorderRadius.circular(19),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-          child: Text(
-            hint,
-            style: const TextStyle(color: socoMuted, fontSize: 12),
-          ),
-        ),
-        if (rows.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 36),
-            child: Center(
-              child: Column(
-                children: [
-                  AppIcon(emptyIcon, size: 44, color: const Color(0xFFB8C2D6)),
-                  const SizedBox(height: 10),
-                  Text(emptyText, style: const TextStyle(color: socoMuted)),
-                ],
+    required int count,
+    required IndexedWidgetBuilder buildRow,
+  }) => SliverPadding(
+    padding: const EdgeInsets.fromLTRB(12, 6, 12, 32),
+    sliver: DecoratedSliver(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: socoLine),
+        borderRadius: BorderRadius.circular(19),
+      ),
+      sliver: SliverPadding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                child: Text(
+                  hint,
+                  style: const TextStyle(color: socoMuted, fontSize: 12),
+                ),
               ),
             ),
-          )
-        else
-          ...rows,
-      ],
+            if (count == 0)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 36),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        AppIcon(
+                          emptyIcon,
+                          size: 44,
+                          color: const Color(0xFFB8C2D6),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          emptyText,
+                          style: const TextStyle(color: socoMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else
+              SliverList.builder(itemCount: count, itemBuilder: buildRow),
+          ],
+        ),
+      ),
     ),
   );
 

@@ -16,6 +16,47 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets(
+    'long invitation list builds on demand and reaches the last row',
+    (tester) async {
+      final api = DemoApi();
+      api.friends.addAll(
+        List.generate(
+          100,
+          (index) => {
+            'id': index + 100,
+            'username': 'invite$index',
+            'displayName': 'Invite $index',
+            'online': false,
+            'status': 'pending',
+            'direction': 'incoming',
+          },
+        ),
+      );
+      await openContacts(tester, api);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
+      await tester.pumpAndSettle();
+      final last = find.text('Invite 99');
+      expect(last, findsNothing);
+      final scroll = find
+          .descendant(
+            of: find.byKey(const ValueKey('friend-invitation-screen')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        last,
+        400,
+        scrollable: scroll,
+        maxScrolls: 80,
+      );
+      await tester.pumpAndSettle();
+      expect(last.hitTestable(), findsOneWidget);
+      expect(find.byKey(const ValueKey('contacts-online-all')), findsOneWidget);
+    },
+  );
+
   testWidgets('online friends update across tabs without a manual refresh', (
     tester,
   ) async {
