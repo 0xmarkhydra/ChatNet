@@ -65,12 +65,12 @@ class ChatLocalState {
       final resolved = row['roomId'] is num && (row['roomId'] as num) > 0;
       if (id is! String ||
           !RegExp(r'^[a-f0-9]{32}$').hasMatch(id) ||
-          !ids.add(id) ||
           body['clientId'] != id ||
           (!unresolved && !resolved) ||
           row['channelId'] is! num ||
           (body['channelId'] != null && body['channelId'] is! num) ||
-          (body['channelId'] ?? 0) != row['channelId']) {
+          (body['channelId'] ?? 0) != row['channelId'] ||
+          !ids.add(id)) {
         continue;
       }
       outbox.add({
