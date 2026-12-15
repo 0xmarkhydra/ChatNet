@@ -621,7 +621,7 @@ export default function ProfileSection({
                 )}
                 {mobileTimeline && timelineView === "travel" && (
                   <div className="grid min-w-0 gap-4 py-ui-4">
-                    <div className="flex justify-end"><ProfileTravelManager key={session.sessionId + ":" + name} request={apiFetch} username={name} passport={passport} /></div>
+                    <div className="flex justify-end"><ProfileTravelManager key={session.sessionId + ":" + name} sessionKey={session.sessionId} request={apiFetch} username={name} passport={passport} /></div>
                     <ProfileCurrentTrip trip={passport.data?.currentTrip} />
                     <ProfileTravelRegions passport={passport} />
                     <ProfileTravelPlaces showMap={false} posts={profilePosts} busy={profilePostsBusy} error={profilePostsError} more={profileHasMore} onRetry={() => void loadProfilePosts(false, true)} onMore={() => void loadProfilePosts(true)} onOpen={post => onOpenPost(post.id)} />
