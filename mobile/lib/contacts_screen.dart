@@ -693,7 +693,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ),
                       ),
                     ),
-                  if (contactTab == 0 && onlineFriends.isNotEmpty) ...[
+                  if (onlineFriends.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -709,9 +709,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ),
                         InkWell(
                           key: const ValueKey('contacts-online-all'),
-                          onTap: () => setState(
-                            () => friendFilter = FriendListFilter.online,
-                          ),
+                          onTap: () {
+                            _selectContactTab(0);
+                            setState(
+                              () => friendFilter = FriendListFilter.online,
+                            );
+                          },
                           child: Text(
                             tr(context, 'ui.viewAll'),
                             style: TextStyle(
@@ -770,6 +773,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                             Padding(
                               padding: const EdgeInsets.only(right: 14),
                               child: InkWell(
+                                key: ValueKey('contacts-online-${f['id']}'),
                                 onTap: () => _message(f),
                                 child: SizedBox(
                                   width: 52,

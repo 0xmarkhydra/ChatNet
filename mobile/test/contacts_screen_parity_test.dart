@@ -16,6 +16,38 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets('invitations share online friends and open the online filter', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    api.friends.add({...api.people[2], 'status': 'accepted'});
+    await openContacts(tester, api);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    Finder byKey(String name) => find.byKey(ValueKey(name));
+    void checkOnlineFriends() {
+      expect(byKey('contacts-online-2'), findsOneWidget);
+      expect(byKey('contacts-online-3'), findsOneWidget);
+      expect(byKey('contacts-online-4'), findsNothing);
+      expect(byKey('contacts-online-5'), findsNothing);
+    }
+
+    checkOnlineFriends();
+    await tester.tap(byKey('contacts-tab-2'));
+    await tester.pumpAndSettle();
+    expect(byKey('friend-invitation-screen'), findsOneWidget);
+    checkOnlineFriends();
+    await tester.tap(byKey('invitation-sent'));
+    await tester.pumpAndSettle();
+    checkOnlineFriends();
+    await tester.tap(byKey('contacts-online-all'));
+    await tester.pumpAndSettle();
+    expect(byKey('friend-invitation-screen'), findsNothing);
+    expect(byKey('friend-row-2'), findsOneWidget);
+    expect(byKey('friend-row-4'), findsNothing);
+  });
+
   testWidgets('mobile contacts keeps compact rows and search controls', (
     tester,
   ) async {
