@@ -30,7 +30,7 @@ try {
     '-A', 'scram-sha-256', '--pwfile=' + pass, '--no-sync'])
   run('pg_ctl', ['-D', data, '-l', join(temp, 'log'), '-o', '-h 127.0.0.1 -p ' + port, '-w', 'start'])
   started = true
-  run('go', ['-C', 'backend', 'test', '-count=1', '-v', '-run', process.argv[2] ?? 'Topic|RankedFeed|PlaceDiscovery', './cmd/feed'], {
+  run('go', ['-C', 'backend', 'test', '-count=1', '-v', '-run', process.argv[2] ?? 'Topic|RankedFeed|PlaceDiscovery', ...(process.argv[3] ? [process.argv[3]] : ['./cmd/feed'])], {
     ...process.env,
     CHATNET_TEST_DATABASE_URL: 'postgres://sovo_test:' + secret + '@127.0.0.1:' + port + '/postgres?sslmode=disable',
   })

@@ -130,6 +130,7 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
           </div>
           {failed === p.id && <span role="alert">{t('discover.placeFailure')}</span>}
           <Attribution place={p}/>
+          <Link className={control} to={'/discover?'+new URLSearchParams({tab:'travel',place:p.id})}>{t('discover.hubNav')}</Link>
         </header>
         {related.length > 0 && <div className="flex flex-wrap items-center gap-2">
           <strong>{t('discover.relatedPlaces')}</strong>

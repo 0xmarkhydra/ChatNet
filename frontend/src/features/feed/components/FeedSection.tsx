@@ -230,7 +230,7 @@ export default function FeedSection({
                   if (activePostId === id) setActivePostId(null);
                 } else if (type === "comment") {
                   void refreshPosts();
-                } else {
+                } else if (type === "story") {
                   setStories((current) =>
                     current.filter((story) => story.id !== id),
                   );

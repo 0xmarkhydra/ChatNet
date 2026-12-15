@@ -3,6 +3,7 @@ package main
 import (
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
+	"chatnet/internal/ratelimit"
 	"context"
 	"encoding/json"
 	"errors"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type communityFields struct {
@@ -26,6 +28,9 @@ type communityProfile struct {
 	Rules       string `json:"rules"`
 	Visibility  string `json:"visibility"`
 	MemberCount int    `json:"memberCount"`
+	PlaceID     string `json:"placeId,omitempty"`
+	PlaceName   string `json:"placeName,omitempty"`
+	Membership  string `json:"membership,omitempty"`
 }
 
 func validCommunityFields(v communityFields) bool {
@@ -39,11 +44,11 @@ func (s *server) getCommunityProfile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var v communityProfile
-	err := s.db.QueryRow(r.Context(), `SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,c.group_rules,c.group_visibility,
+	err := s.db.QueryRow(r.Context(), `SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,c.group_rules,c.group_visibility,COALESCE(c.group_place_id,''),COALESCE((SELECT name FROM places WHERE id=c.group_place_id),''),
    (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id)
    FROM conversations c WHERE c.id=$1 AND c.type='group'
    AND EXISTS(SELECT 1 FROM conversation_members WHERE conversation_id=c.id AND user_id=$2)`, id, claims.UserID).
-		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.MemberCount)
+		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.PlaceID, &v.PlaceName, &v.MemberCount)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "group not found")
 		return
@@ -60,8 +65,11 @@ func (s *server) patchCommunityProfile(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var b communityFields
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&b) != nil || !validCommunityFields(b) {
+	var b struct {
+		communityFields
+		PlaceID *string `json:"placeId"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&b) != nil || !validCommunityFields(b.communityFields) {
 		httpx.Error(w, 400, "invalid community fields")
 		return
 	}
@@ -76,13 +84,24 @@ func (s *server) patchCommunityProfile(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 403, "group edit permission required")
 		return
 	}
+	if b.PlaceID != nil && *b.PlaceID != "" {
+		var exists bool
+		if err = tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM places WHERE id=$1)", *b.PlaceID).Scan(&exists); err != nil {
+			httpx.Error(w, 503, "cannot check place")
+			return
+		}
+		if !exists {
+			httpx.Error(w, 400, "unknown place")
+			return
+		}
+	}
 	var v communityProfile
 	err = tx.QueryRow(r.Context(), `UPDATE conversations
- SET group_description=$1,group_topic=$2,group_rules=$3,group_visibility=$4
+ SET group_description=$1,group_topic=$2,group_rules=$3,group_visibility=$4,group_place_id=CASE WHEN $6::text IS NULL THEN group_place_id ELSE NULLIF($6,'') END
  WHERE id=$5 AND type='group'
- RETURNING id,COALESCE(name,''),group_description,group_topic,group_rules,group_visibility`,
-		strings.TrimSpace(b.Description), strings.TrimSpace(b.Topic), strings.TrimSpace(b.Rules), b.Visibility, id).
-		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility)
+ RETURNING id,COALESCE(name,''),group_description,group_topic,group_rules,group_visibility,COALESCE(group_place_id,'')`,
+		strings.TrimSpace(b.Description), strings.TrimSpace(b.Topic), strings.TrimSpace(b.Rules), b.Visibility, id, b.PlaceID).
+		Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Rules, &v.Visibility, &v.PlaceID)
 	if err != nil {
 		httpx.Error(w, 500, "cannot update group")
 		return
@@ -101,7 +120,17 @@ func (s *server) patchCommunityProfile(w http.ResponseWriter, r *http.Request) {
 func (s *server) listPublicCommunities(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
-	if len([]rune(q)) > 100 {
+	place := r.URL.Query().Get("place")
+	var before int64
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		v, e := strconv.ParseInt(raw, 10, 64)
+		if e != nil || v < 1 {
+			httpx.Error(w, 400, "invalid cursor")
+			return
+		}
+		before = v
+	}
+	if len([]rune(q)) > 100 || len(place) > 48 {
 		httpx.Error(w, 400, "search too long")
 		return
 	}
@@ -115,12 +144,17 @@ func (s *server) listPublicCommunities(w http.ResponseWriter, r *http.Request) {
 		limit = n
 	}
 	rows, err := s.db.Query(r.Context(), `SELECT c.id,COALESCE(c.name,''),c.group_description,c.group_topic,c.group_visibility,
-  (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id)
-  FROM conversations c WHERE c.type='group' AND c.group_visibility='public'
-  AND ($1::text='' OR strpos(lower(COALESCE(c.name,'')),lower($1))>0 OR strpos(lower(c.group_topic),lower($1))>0)
+  (SELECT COUNT(*) FROM conversation_members WHERE conversation_id=c.id),
+  COALESCE(c.group_place_id,''),COALESCE(pl.name,''),
+  CASE WHEN EXISTS(SELECT 1 FROM conversation_members m WHERE m.conversation_id=c.id AND m.user_id=$3) THEN 'member'
+   WHEN EXISTS(SELECT 1 FROM group_join_requests j WHERE j.conversation_id=c.id AND j.user_id=$3 AND j.status='pending') THEN 'pending' ELSE '' END
+  FROM conversations c LEFT JOIN places pl ON pl.id=c.group_place_id WHERE c.type='group' AND c.group_visibility='public'
+  AND ($4='' OR c.group_place_id=$4 OR pl.province_code=(SELECT province_code FROM places WHERE id=$4 AND kind='province'))
+  AND ($5::bigint=0 OR c.id<$5)
+  AND ($1::text='' OR strpos(lower(COALESCE(c.name,'')),lower($1))>0 OR strpos(lower(c.group_topic),lower($1))>0 OR strpos(lower(c.group_description),lower($1))>0 OR strpos(lower(COALESCE(pl.name,'')),lower($1))>0)
   AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE c.created_by IS NOT NULL AND
   ((b.blocker_id=$3 AND b.blocked_id=c.created_by) OR (b.blocked_id=$3 AND b.blocker_id=c.created_by)))
-  ORDER BY c.id DESC LIMIT $2`, q, limit, claims.UserID)
+  ORDER BY c.id DESC LIMIT $2`, q, limit, claims.UserID, place, before)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load communities")
 		return
@@ -129,7 +163,7 @@ func (s *server) listPublicCommunities(w http.ResponseWriter, r *http.Request) {
 	list := []communityProfile{}
 	for rows.Next() {
 		var v communityProfile
-		if rows.Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Visibility, &v.MemberCount) != nil {
+		if rows.Scan(&v.ID, &v.Name, &v.Description, &v.Topic, &v.Visibility, &v.MemberCount, &v.PlaceID, &v.PlaceName, &v.Membership) != nil {
 			httpx.Error(w, 500, "cannot load communities")
 			return
 		}
@@ -141,8 +175,29 @@ func (s *server) listPublicCommunities(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.JSON(w, 200, list)
 }
+
+// Production initializes Redis; nil is used by isolated database tests.
+func (s *server) allowCommunityWrite(w http.ResponseWriter, r *http.Request, scope string, uid, limit int64, window time.Duration) bool {
+	if s.redis == nil {
+		return true
+	}
+	ok, _, err := (ratelimit.Limiter{Redis: s.redis}).Allow(r.Context(), "community:"+scope, strconv.FormatInt(uid, 10), limit, window)
+	if err != nil {
+		httpx.Error(w, 503, "cannot check rate limit")
+		return false
+	}
+	if !ok {
+		w.Header().Set("Retry-After", strconv.FormatInt(int64(window.Seconds()), 10))
+		httpx.Error(w, 429, "too many requests")
+		return false
+	}
+	return true
+}
 func (s *server) joinPublicCommunity(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
+	if !s.allowCommunityWrite(w, r, "join", claims.UserID, 30, time.Minute) {
+		return
+	}
 	id, ok := parseID(w, r.PathValue("id"))
 	if !ok {
 		return

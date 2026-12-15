@@ -17,12 +17,14 @@ import '../styles/explore-page.css'
 const NearbyExplorer = lazy(() => import('./NearbyExplorer'))
 
 const PlaceDiscovery = lazy(() => import('./PlaceDiscovery'))
+const TravelCommunity = lazy(() => import('./TravelCommunity'))
 
-type ExploreTab = 'all' | 'places' | 'topics' | 'people' | 'posts' | 'communities' | 'recent' | 'interpretation'
+type ExploreTab = 'all' | 'travel' | 'places' | 'topics' | 'people' | 'posts' | 'communities' | 'recent' | 'interpretation'
 const tabs: { id: ExploreTab; title: UiCopyKey }[] = [
   { id: 'all', title: 'common.all' },
   { id: 'topics', title: 'discover.topics' },
   { id: 'places', title: 'discover.places' },
+  { id: 'travel', title: 'discover.hubNav' },
   { id: 'people', title: 'discover.people' },
   { id: 'posts', title: 'discover.posts' },
   { id: 'communities', title: 'discover.communities' },
@@ -131,6 +133,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
     { title: 'discover.recent', desc: 'discover.peopleAround', icon: MapPin, onClick: () => setTab('recent') },
     { title: 'calls.ambientTab', desc: 'calls.ambientTitle', icon: Languages, onClick: () => setTab('interpretation') },
     { title: 'discover.places', desc: 'discover.placeHint', icon: MapPin, onClick: () => setTab('places') },
+    { title: 'discover.hubNav', desc: 'discover.hubHint', icon: UsersRound, onClick: () => setTab('travel') },
   ]
 
   // Keep navigation outside the scrolling pane on Web and PWA.
@@ -191,6 +194,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
       </Suspense>
     </ErrorBoundary> : <div className={tab === 'all' ? 'explore-content-layout' : 'explore-content-layout explore-content-layout-single'}>
       <div className="explore-main-column">
+        {tab === 'travel' && <ErrorBoundary fallback={retry => <AsyncSectionFallback title={trUi('discover.hubNav')} onRetry={retry} />}><Suspense fallback={<p role="status">{trUi('common.loadingDots')}</p>}><TravelCommunity key={JSON.stringify([props.sessionId,params.get('place'),params.get('topic'),props.scopedHeaderSearch?props.globalSearch:''])} request={props.request} initialPlace={params.get('place')??''} initialTopic={params.get('topic')??''} search={props.scopedHeaderSearch?props.globalSearch:''}/></Suspense></ErrorBoundary>}
         {tab === 'places' && <ErrorBoundary fallback={retry => <AsyncSectionFallback title={trUi('discover.places')} onRetry={retry} />}>
           <Suspense fallback={<p role="status">{trUi('common.loadingDots')}</p>}>
             <PlaceDiscovery key={props.sessionId} request={props.request} placeId={params.get('place')} search={props.scopedHeaderSearch ? props.globalSearch : ''} />

@@ -171,6 +171,7 @@ export default function TopicCommunities({ request, query = '', preview = false,
     <div className="explore-section-heading"><h2>{tr('feed.topicCommunities')}</h2><button type="button" disabled={busy} aria-label={tr('feed.topicRefresh')} title={tr('feed.topicRefresh')} onClick={() => refreshRef.current()}><RefreshCw size={18} /></button>{selected && <button type="button" className="inline-flex items-center gap-1" onClick={() => selectTopic(null)}><ArrowLeft size={16} />{tr('feed.community')}</button>}</div>
     {selected ? <><div className="grid gap-2 rounded-xl border border-border bg-card p-4">
       <h3 className="text-lg font-bold text-primary"># {selected.name}</h3>
+      <Link className="text-sm font-medium text-primary underline" to={'/discover?'+new URLSearchParams({tab:'travel',topic:selected.key})}>{tr('discover.hubNav')}</Link>
       {selected.description && <p className="text-sm text-muted-foreground">{selected.description}</p>}
       {selected.postCount >= 0 && <small className="text-muted-foreground">{tr('feed.topicStats', { posts: selected.postCount, authors: selected.authorCount })}</small>}
       <div className="flex flex-wrap gap-2">

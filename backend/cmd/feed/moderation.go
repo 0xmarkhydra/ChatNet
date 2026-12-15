@@ -86,6 +86,8 @@ func (s *server) listModerationReports(w http.ResponseWriter, r *http.Request) {
                  WHEN 'post' THEN (SELECT LEFT(p.content,500) FROM posts p WHERE p.id=fr.target_id)
                  WHEN 'comment' THEN (SELECT LEFT(c.content,500) FROM comments c WHERE c.id=fr.target_id)
                  WHEN 'story' THEN (SELECT COALESCE(st.text_content,'Story ('||st.kind||')') FROM stories st WHERE st.id=fr.target_id)
+                 WHEN 'travel_entry' THEN (SELECT LEFT(e.title||': '||e.body,500) FROM travel_hub_entries e WHERE e.id=fr.target_id)
+                 WHEN 'travel_reply' THEN (SELECT LEFT(a.body,500) FROM travel_hub_answers a WHERE a.id=fr.target_id)
                END,'[Nội dung không còn tồn tại]'),
                fr.status,fr.created_at,fr.reviewed_at
         FROM feed_reports fr JOIN users u ON u.id=fr.reporter_id
@@ -171,6 +173,10 @@ func (s *server) reviewModerationReport(w http.ResponseWriter, r *http.Request) 
 			query = "DELETE FROM comments WHERE id=$1"
 		case "story":
 			query = "DELETE FROM stories WHERE id=$1"
+		case "travel_entry":
+			query = "DELETE FROM travel_hub_entries WHERE id=$1"
+		case "travel_reply":
+			query = "DELETE FROM travel_hub_answers WHERE id=$1"
 		default:
 			httpx.Error(w, 400, "unsupported content type")
 			return

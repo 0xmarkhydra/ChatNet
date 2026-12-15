@@ -181,6 +181,7 @@ func main() {
 	s.mountMarketplace(mux)
 	s.mountTravelPassport(mux)
 	s.mountPlaces(mux)
+	s.mountTravelCommunity(mux)
 
 	port := config.Env("PORT", "8083")
 	log.Printf("feed service listening on :%s", port)

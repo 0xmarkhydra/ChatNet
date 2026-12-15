@@ -899,6 +899,9 @@ func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
+	if !s.allowCommunityWrite(w, r, "create", claims.UserID, 15, time.Hour) {
+		return
+	}
 	var body struct {
 		Name        string   `json:"name"`
 		Usernames   []string `json:"usernames"`
@@ -906,6 +909,7 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		Topic       string   `json:"topic"`
 		Rules       string   `json:"rules"`
 		Visibility  string   `json:"visibility"`
+		PlaceID     string   `json:"placeId"`
 	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
@@ -962,12 +966,23 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	if body.PlaceID != "" {
+		var exists bool
+		if err = tx.QueryRow(r.Context(), "SELECT EXISTS(SELECT 1 FROM places WHERE id=$1)", body.PlaceID).Scan(&exists); err != nil {
+			httpx.Error(w, 503, "cannot check place")
+			return
+		}
+		if !exists {
+			httpx.Error(w, 400, "unknown place")
+			return
+		}
+	}
 	var id int64
 	var createdAt time.Time
 	if err := tx.QueryRow(r.Context(), `
-		INSERT INTO conversations(type,name,created_by,group_description,group_topic,group_rules,group_visibility)
-		VALUES('group',$1,$2,$3,$4,$5,$6) RETURNING id,created_at`,
-		name, claims.UserID, strings.TrimSpace(body.Description), strings.TrimSpace(body.Topic), strings.TrimSpace(body.Rules), body.Visibility).Scan(&id, &createdAt); err != nil {
+		INSERT INTO conversations(type,name,created_by,group_description,group_topic,group_rules,group_visibility,group_place_id)
+		VALUES('group',$1,$2,$3,$4,$5,$6,NULLIF($7,'')) RETURNING id,created_at`,
+		name, claims.UserID, strings.TrimSpace(body.Description), strings.TrimSpace(body.Topic), strings.TrimSpace(body.Rules), body.Visibility, body.PlaceID).Scan(&id, &createdAt); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create group")
 		return
 	}
@@ -2107,6 +2122,9 @@ func (s *server) memberIDs(ctx context.Context, conversationID int64) []int64 {
 }
 
 func (s *server) publishConversationEvent(ctx context.Context, userIDs []int64, event realtimeEvent) {
+	if s.redis == nil {
+		return
+	} // Isolated database tests do not run a realtime broker.
 	actorID := int64(0)
 	if event.Message != nil {
 		actorID = event.Message.SenderID

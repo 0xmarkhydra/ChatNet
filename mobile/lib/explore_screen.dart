@@ -3,6 +3,7 @@ import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
 import 'features/discover/presentation/place_page.dart';
+import 'features/discover/presentation/travel_community_screen.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
@@ -762,6 +763,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ),
   );
 
+  Widget _travelCommunityEntry() => ListTile(
+    leading: const AppIcon(LucideIcons.usersRound),
+    title: Text(tr(context, 'discover.hubNav')),
+    subtitle: Text(tr(context, 'discover.hubHint')),
+    trailing: const AppIcon(LucideIcons.chevronRight),
+    onTap: () => Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TravelCommunityScreen(
+          api: widget.api,
+          onOpenConversation: widget.onOpenConversation,
+          onOpenPost: widget.onOpenPost,
+        ),
+      ),
+    ),
+  );
+
   Widget _placeEntry() => ListTile(
     leading: const AppIcon(LucideIcons.mapPin),
     title: Text(tr(context, 'discover.places')),
@@ -827,6 +845,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               _hero(),
               _shortcuts(),
               _placeEntry(),
+              _travelCommunityEntry(),
               if (!loading &&
                   communities.isEmpty &&
                   peopleItems.isEmpty &&
@@ -1214,6 +1233,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
       children: [
         _placeEntry(),
+        _travelCommunityEntry(),
         TextField(
           key: const ValueKey('explore-compact-search'),
           controller: _compactSearch,
