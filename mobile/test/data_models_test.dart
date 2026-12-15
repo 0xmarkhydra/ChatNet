@@ -193,10 +193,25 @@ void main() {
       'commentCount': 12,
     });
     expect(post.commentCount, 12);
-    expect(post.comments.single.toJson(), comment);
+    // Display-only input may omit media metadata; the DTO writes its defaults.
+    final canonicalComment = {
+      ...comment,
+      'attachments': [
+        {
+          'name': 'reply.png',
+          'sizeBytes': 0,
+          'contentType': '',
+          'kind': 'image',
+          'url': 'https://example.com/reply.png',
+        },
+      ],
+    };
+    expect(post.comments.single.toJson(), canonicalComment);
     expect(post.copyWith(likes: 1).commentCount, 12);
     expect(post.comments.single.copyWith(liked: false).threadReplyCount, 5);
-    expect(FeedPost.fromJson(post.toJson()).commentCount, 12);
+    final roundTripped = FeedPost.fromJson(post.toJson());
+    expect(roundTripped.commentCount, 12);
+    expect(roundTripped.comments.single.toJson(), canonicalComment);
     final page = FeedCommentPage.fromJson({
       'items': [comment],
       'totalCount': 12,
