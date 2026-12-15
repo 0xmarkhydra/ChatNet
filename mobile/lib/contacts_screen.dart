@@ -69,12 +69,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   String groupError = '';
   bool groupLoading = false;
   FriendListFilter friendFilter = FriendListFilter.all;
-  List<Json> requests = [];
+  List<Json> _requests = [];
+  Iterable<Json> get requests =>
+      _requests.where((r) => !_pending.contains(r['id']));
   List<Json> suggestions = [];
   bool loading = true;
   int contactTab = 0;
   String invitationTab = 'incoming';
-  int? busyId;
+  final _pending = <int>{};
   String error = '';
   bool _refreshing = false;
   bool _checkingPresence = false;
@@ -224,7 +226,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   Future<void> _load() async {
-    if (_refreshing) return;
+    if (_refreshing || _pending.isNotEmpty) return;
     setState(() {
       _refreshing = true;
       loading = true;
@@ -262,7 +264,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             },
           };
         }).toList();
-        requests = invitations;
+        _requests = invitations;
         suggestions = snapshot.suggestions
             .map((person) => person.toJson())
             .toList();
@@ -337,24 +339,55 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   Future<void> _act(Json person, {bool decline = false}) async {
     final id = (person['id'] as num).toInt();
+    if (loading || _pending.contains(id)) return;
     final relationship = _relationship(id);
-    setState(() => busyId = id);
+    if (relationship == 'accepted') return;
+    final accepting = relationship == 'incoming' && !decline;
+    final optimisticFriend = <String, dynamic>{
+      ...person,
+      'status': 'accepted',
+      'direction': null,
+      'online': false,
+    };
+    // Keep the original request in place until confirmation so concurrent
+    // failures restore the original order without reverting other actions.
+    setState(() {
+      _pending.add(id);
+      if (accepting) friends = [...friends, optimisticFriend];
+    });
     try {
-      if (decline || relationship == 'outgoing') {
-        await widget.api.request(
-          'DELETE',
-          '/api/friends/$id?direction=$relationship',
-        );
-      } else if (relationship == 'incoming') {
-        await widget.api.request('POST', '/api/friends/$id/accept');
+      final result = accepting
+          ? await widget.api.request('POST', '/api/friends/$id/accept')
+          : relationship == 'none'
+          ? await widget.api.request('POST', '/api/friends/$id')
+          : await widget.api.request(
+              'DELETE',
+              '/api/friends/$id?direction=$relationship',
+            );
+      if (!mounted) return;
+      _requests = _requests.where((r) => r['id'] != id).toList();
+      if (accepting) {
+        if (result is Json) optimisticFriend.addAll(result);
+        _queuePresence();
       } else if (relationship == 'none') {
-        await widget.api.request('POST', '/api/friends/$id');
+        _requests.add({
+          ...person,
+          'status': 'pending',
+          'direction': 'outgoing',
+          if (result is Json) ...result,
+        });
       }
-      await _load();
+      ref.invalidate(contactsProvider);
     } catch (value) {
+      if (!mounted) return;
+      if (accepting) {
+        friends = friends
+            .where((f) => !identical(f, optimisticFriend))
+            .toList();
+      }
       _show(value.toString());
     } finally {
-      if (mounted) setState(() => busyId = null);
+      if (mounted) setState(() => _pending.remove(id));
     }
   }
 
@@ -1192,7 +1225,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 return _PersonRow(
                   person: person,
                   fetchProfileImage: !widget.api.isDemo,
-                  busy: busyId == person['id'],
+                  busy: _pending.contains(person['id']),
                   label: invitationTab == 'incoming'
                       ? 'Chấp nhận'
                       : 'Hủy lời mời',
@@ -1472,7 +1505,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       person: person,
                       fetchProfileImage: !widget.api.isDemo,
                       onProfile: () => _openPersonProfile(person),
-                      busy: busyId == person['id'],
+                      busy: _pending.contains(person['id']),
                       label: switch (relation) {
                         'accepted' => 'Nhắn tin',
                         'incoming' => 'Chấp nhận',
@@ -1528,7 +1561,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 onProfile: () => _openPersonProfile(person),
                 fetchProfileImage: !widget.api.isDemo,
                 label: 'Chấp nhận',
-                busy: busyId == person['id'],
+                busy: _pending.contains(person['id']),
                 onTap: () => _act(person),
                 secondaryLabel: 'Từ chối',
                 onSecondary: () => _act(person, decline: true),
