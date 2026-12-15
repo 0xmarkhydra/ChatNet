@@ -358,6 +358,11 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
+    // Advance the demo's sequential friends, invitations and Contacts loads.
+    await tester.pump(const Duration(milliseconds: 3 * 160));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contacts-tab-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('friend-row-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('contacts-tab-6')), findsNothing);
     expect(
       find.byKey(const ValueKey('ambient-interpretation-screen')),
