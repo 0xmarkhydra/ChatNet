@@ -2,7 +2,7 @@
   "asyncapi": "3.1.0",
   "info": {
     "title": "ChatNet — Sự kiện SSE từ Chat",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "description": "Source-verified SSE event names and minimum payloads; nested objects and transport delivery guarantees are outside scope."
   },
   "x-source-baseline": "16071abb866ca2483818fd154038063e6f3d56fd",
@@ -42,7 +42,7 @@
     "messages": {
       "ChatUpdate": {
         "name": "update",
-        "description": "SSE update payload. presence.changed does not carry a conversationId; other verified emitters include one. Nested objects are intentionally not fully specified.",
+        "description": "Observed minimum SSE payload. presence.changed contains only type. All other observed types carry a conversationId; an unknown type can be handled without one. Nested objects are not fully specified.",
         "payload": {
           "type": "object",
           "properties": {
@@ -85,19 +85,55 @@
           "required": [
             "type"
           ],
-          "if": {
-            "properties": {
-              "type": {
-                "const": "presence.changed"
+          "allOf": [
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "const": "presence.changed"
+                  }
+                }
+              },
+              "then": {
+                "properties": {
+                  "type": {}
+                },
+                "additionalProperties": false
+              }
+            },
+            {
+              "if": {
+                "properties": {
+                  "type": {
+                    "enum": [
+                      "call.created",
+                      "call.e2ee.key-request",
+                      "call.e2ee.updated",
+                      "call.ended",
+                      "call.updated",
+                      "category.updated",
+                      "conversation.created",
+                      "conversation.read",
+                      "conversation.removed",
+                      "conversation.updated",
+                      "feed.notification.updated",
+                      "friend.updated",
+                      "group.activity",
+                      "message",
+                      "message.updated",
+                      "pins.updated",
+                      "privacy.updated"
+                    ]
+                  }
+                }
+              },
+              "then": {
+                "required": [
+                  "conversationId"
+                ]
               }
             }
-          },
-          "then": {},
-          "else": {
-            "required": [
-              "conversationId"
-            ]
-          }
+          ]
         },
         "x-observed-types": [
           "call.created",
@@ -132,6 +168,11 @@
   },
   "x-last-updated": "2026-12-15",
   "x-changelog": [
+    {
+      "version": "0.2.1",
+      "date": "2026-12-15",
+      "change": "Enforce the type-only presence envelope and require a conversation ID only for verified non-presence types."
+    },
     {
       "version": "0.2.0",
       "date": "2026-12-15",

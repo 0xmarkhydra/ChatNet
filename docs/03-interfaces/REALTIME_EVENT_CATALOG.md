@@ -1,7 +1,7 @@
 ---
 document_id: EVT-CAT-001
 title: ChatNet Realtime Event Catalog
-version: 1.1.0
+version: 1.1.1
 status: Draft
 owner: Backend Engineering
 baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
@@ -50,6 +50,8 @@ Presence thay đổi theo lease per-stream; chỉ bạn bè đã chấp nhận, 
 
 The server may personalize message payloads for the receiving user before writing the generic SSE update event. Do not assume that every client receives identical message content or attachment visibility.
 
+Trong [AsyncAPI](realtime.asyncapi.json), frame `update` có `presence.changed` chỉ chấp nhận trường `type`. Các giá trị đã quan sát khác bắt buộc có `conversationId`. Với giá trị `type` mới chưa nằm trong danh mục, schema không yêu cầu mã hội thoại; việc schema chấp nhận không chứng minh client đã xử lý tính năng đó.
+
 ## 3. Session lifecycle event
 
 | SSE event name | Payload | Meaning |
@@ -87,6 +89,8 @@ The following require further source extraction and tests:
 [AsyncAPI 3.1.0](realtime.asyncapi.json) mô tả envelope tối thiểu của `update` gồm trường Call được xác nhận ở baseline và payload rỗng của `session-revoked`, không thay thế kiểm thử tương thích. Handler `events` trong [Chat service](../../backend/cmd/chat/main.go) gửi SSE comment lúc kết nối và ping sau khoảng 20 giây trên tick 5 giây. Presence TTL là 45 giây. Các kết nối của cùng người dùng giữ lease riêng; việc đóng một stream không đồng nghĩa offline. Stream đóng khi không thể kiểm tra phiên, nhưng trường hợp lỗi hệ thống không phát `session-revoked`.
 
 ## Lịch sử thay đổi
+
+- 1.1.1 (2026-12-15) — Làm rõ quy tắc payload cho presence, loại đã quan sát và loại chưa biết.
 
 - 1.1.0 (2026-12-15) — Bổ sung sự kiện presence và Feed, quy tắc SSE và nguồn phát.
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.

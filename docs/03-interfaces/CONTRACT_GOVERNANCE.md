@@ -1,7 +1,7 @@
 ---
 document_id: API-GOV-001
 title: ChatNet API and Event Contract Governance
-version: 1.2.0
+version: 1.2.1
 status: Draft
 owner: API Architecture
 baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
@@ -136,6 +136,10 @@ Chạy node docs/03-interfaces/verify-inventory.cjs từ repo root. Kiểm tra l
   - PUT /api/stories/{id}/view
 - Sai/thiếu khác: thiếu định tuyến GET link-preview trong bảng Gateway cũ, bước quét lỗi chưa tính Gateway 502/503, Chat 416 và Feed 410; bảng route nguồn mới có path file cho từng thao tác.
 
+### SSE payload fixtures
+
+Run `uv run --script docs/03-interfaces/verify-asyncapi-payload.py` from the repository root. This validates payloads using the JSON Schema in [AsyncAPI](realtime.asyncapi.json), independently from the source inventory. Cases cover all observed discriminators, the type-only presence frame, future discriminators without a conversation ID, and the empty session-revoked payload. See the [Chat SSE writer](../../backend/cmd/chat/main.go) and [presence publisher](../../backend/cmd/chat/presence.go). Publisher-schema validation is a separate document-structure check.
+
 ## 6. Prohibited shortcuts
 
 - Do not infer response schemas from handler names.
@@ -144,6 +148,8 @@ Chạy node docs/03-interfaces/verify-inventory.cjs từ repo root. Kiểm tra l
 - Do not publish secrets, bearer tokens, signed URLs or real user data in examples.
 
 ## Lịch sử thay đổi
+
+- 1.2.1 (2026-12-15) — Thêm kiểm thử payload cho trường hợp presence và loại sự kiện mới.
 
 - 1.2.0 (2026-12-15) — Ghi lại phạm vi Level A, cách chạy lại kiểm kê và các chênh lệch trước sửa.
 - 1.1.0 (2026-11-19) — Thêm bản ghi kiểm OpenAPI 0.2.0, kiểm tra route-to-catalog và Gateway-to-service.
