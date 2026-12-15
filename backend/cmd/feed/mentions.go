@@ -190,7 +190,7 @@ func (s *server) publishFeedNotificationUpdate(ctx context.Context, recipients [
 		return
 	}
 	for _, id := range recipients {
-		if err := s.redis.Publish(ctx, fmt.Sprintf("chatnet:user:%d", id), `{"type":"feed.notification.updated","conversationId":0}`).Err(); err != nil {
+		if err := s.redis.Publish(ctx, authx.UserChannel(id), `{"type":"feed.notification.updated","conversationId":0}`).Err(); err != nil {
 			log.Printf("feed notification invalidation failed: %v", err)
 		}
 	}

@@ -1109,7 +1109,7 @@ func (s *server) publishCallEvent(ctx context.Context, userIDs []int64, eventTyp
 func (s *server) publishRawEvent(ctx context.Context, userIDs []int64, event callEvent) {
 	raw, _ := json.Marshal(event)
 	for _, id := range userIDs {
-		_ = s.redis.Publish(ctx, fmt.Sprintf("chatnet:user:%d", id), raw).Err()
+		_ = s.redis.Publish(ctx, authx.UserChannel(id), raw).Err()
 	}
 }
 
