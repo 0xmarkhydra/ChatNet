@@ -1,8 +1,6 @@
 package main
 
 import (
-	"encoding/json"
-	"io"
 	"net/http"
 	"time"
 
@@ -60,9 +58,7 @@ func (s *server) updateGroupAvatar(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body groupAvatarUpdate
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&body) != nil || decoder.Decode(new(any)) != io.EOF {
+	if !httpx.DecodeStrictJSON(http.MaxBytesReader(w, r.Body, 4096), &body) {
 		httpx.Error(w, http.StatusBadRequest, "invalid image request")
 		return
 	}

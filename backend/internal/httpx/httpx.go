@@ -2,6 +2,7 @@ package httpx
 
 import (
 	"encoding/json"
+	"io"
 	"net/http"
 )
 
@@ -13,6 +14,14 @@ func JSON(w http.ResponseWriter, status int, value any) {
 
 func Error(w http.ResponseWriter, status int, message string) {
 	JSON(w, status, map[string]string{"error": message})
+}
+
+// DecodeStrictJSON accepts exactly one JSON value and rejects unknown fields.
+// Callers own body limits and the HTTP response for invalid input.
+func DecodeStrictJSON(r io.Reader, dst any) bool {
+	decoder := json.NewDecoder(r)
+	decoder.DisallowUnknownFields()
+	return decoder.Decode(dst) == nil && decoder.Decode(new(any)) == io.EOF
 }
 
 func CORS(next http.Handler) http.Handler {

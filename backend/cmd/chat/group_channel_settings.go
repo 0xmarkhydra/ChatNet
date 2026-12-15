@@ -1,9 +1,7 @@
 package main
 
 import (
-	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -68,9 +66,7 @@ func (s *server) putChannelNotifications(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var v channelMuteSetting
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 512))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&v) != nil || decoder.Decode(new(any)) != io.EOF {
+	if !httpx.DecodeStrictJSON(http.MaxBytesReader(w, r.Body, 512), &v) {
 		httpx.Error(w, 400, "invalid channel notification settings")
 		return
 	}
@@ -145,9 +141,7 @@ func (s *server) updateChannelAvatar(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body groupAvatarUpdate
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
-	decoder.DisallowUnknownFields()
-	if decoder.Decode(&body) != nil || decoder.Decode(new(any)) != io.EOF {
+	if !httpx.DecodeStrictJSON(http.MaxBytesReader(w, r.Body, 4096), &body) {
 		httpx.Error(w, 400, "invalid image request")
 		return
 	}
