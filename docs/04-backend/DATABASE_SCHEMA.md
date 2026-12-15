@@ -1,11 +1,11 @@
 ---
 document_id: DB-SCHEMA-001
 title: ChatNet Database Schema
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Data and Backend Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -17,9 +17,9 @@ Tra bảng chính và khóa qua schema và migration. Không coi thống kê CRE
 
 ## 1. Schema authority
 
-The base schema is embedded from backend/internal/database/schema.sql. Incremental SQL files under backend/internal/database/migrations are embedded and applied by database.Migrate. This source baseline does not use the old migration path described by the root README.
+The base schema is embedded from backend/internal/database/schema.sql. Most incremental SQL is applied by database.Migrate. Chat applies scheduled-message DDL separately with [MigrateScheduledMessages](../../backend/internal/database/scheduled_messages.go). The legacy migration directory is not used by these Go runners.
 
-The base schema contains 30 CREATE TABLE statements. Incremental migrations add or alter more tables, columns, constraints and indexes.
+The base schema contains 31 CREATE TABLE statements. Incremental migrations add or alter more tables, columns, constraints and indexes.
 
 ## 2. Base tables by domain
 
@@ -29,7 +29,7 @@ The base schema contains 30 CREATE TABLE statements. Incremental migrations add 
 | Conversations | conversations, conversation_members | Direct/group conversation and membership/read state |
 | Social graph and safety | friend_connections, user_blocks, user_reports, friend_request_events, friend_contact_metadata | Friend lifecycle, block policy, user reports and per-user contact metadata |
 | Messaging | messages, message_reactions, message_attachments | Messages, reactions and attachment metadata |
-| Feed and moderation | posts, post_mentions, saved_posts, feed_reports, feed_moderators, post_attachments, stories, post_likes, comments | Social content, visibility, media, engagement and moderation |
+| Feed and moderation | posts, post_mentions, saved_posts, feed_reports, feed_moderators, post_attachments, stories, post_likes, comments, feed_create_receipts | Social content, visibility, media, engagement and moderation |
 | Preferences and translation | user_preferences, message_translations | User preferences and stored translation data |
 | Push | push_subscriptions | Push endpoint/provider subscription metadata |
 | Calls | call_sessions, call_participants | Call lifecycle and participants |
@@ -77,6 +77,17 @@ A complete production data governance baseline still needs:
 - data residency and provider processing assessment;
 - schema-level ownership and migration review responsibilities.
 
+## DDL inventory
+
+Base table names (31): `auth_sessions`, `call_participants`, `call_sessions`, `comments`, `conversation_members`, `conversations`, `feed_create_receipts`, `feed_moderators`, `feed_reports`, `friend_connections`, `friend_contact_metadata`, `friend_request_events`, `market_cart_items`, `market_order_items`, `market_orders`, `market_products`, `message_attachments`, `message_reactions`, `message_translations`, `messages`, `post_attachments`, `post_likes`, `post_mentions`, `posts`, `push_subscriptions`, `saved_posts`, `stories`, `user_blocks`, `user_preferences`, `user_reports`, `users`.
+
+Additional table names introduced by the shared and Chat-only migrations (30): `activity_notifications`, `call_revocations`, `chat_quick_replies`, `comment_likes`, `conversation_categories`, `conversation_category_assignments`, `conversation_category_defaults`, `e2ee_devices`, `e2ee_key_packages`, `e2ee_mls_events`, `e2ee_mls_groups`, `e2ee_pilot_consents`, `group_activities`, `group_activity_events`, `group_activity_votes`, `group_admin_audit`, `group_channel_notification_preferences`, `group_channel_reads`, `group_channels`, `group_invite_links`, `group_join_requests`, `group_notification_preferences`, `group_settings`, `message_pins`, `profile_notes`, `scheduled_messages`, `story_likes`, `story_views`, `travel_passport_settings`, `travel_trips`.
+
+## Migration-created tables
+
+See the [execution order](DATABASE_MIGRATIONS.md) and [embedded SQL](../../backend/internal/database/migrations). Story likes/views, scheduled messages, quick replies, activity notifications and Travel Passport have explicit persistence. Feed create receipts occur both in the base schema and the additive migration, so count distinct names rather than CREATE statements when inventorying the complete schema. Feed topic keys/names are arrays on `posts`, not separate Topic/Community membership tables. Passport settings and trips come from [028](../../backend/internal/database/migrations/028_travel_passport.sql); see [Travel Passport](TRAVEL_PASSPORT.md). Source: [base DDL](../../backend/internal/database/schema.sql) and [Go migration runner](../../backend/internal/database/migrate.go).
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.

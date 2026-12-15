@@ -1,11 +1,11 @@
 ---
 document_id: BE-AUTH-001
 title: Authentication and Session Management
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Identity and Backend Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -78,6 +78,11 @@ Relevant tests include Auth service tests, frontend session checks and Desktop s
 
 See [Test catalog](../07-quality/TEST_CATALOG.md) and [Environment configuration](../08-operations/ENVIRONMENT_CONFIGURATION.md).
 
+## Status probe and development defaults
+
+The [Auth entry point](../../backend/cmd/auth/main.go) registers `GET /api/auth/session/status` under `CachedSessionMiddleware`; it is intended to check validity without refreshing tokens or loading the current-user profile. Revocation behavior depends on the middleware at the route, not on the presence of an Authorization header. Inspect [shared session handling](../../backend/internal/authx/session.go) and [JWT handling](../../backend/internal/authx/jwt.go). Auth has a development JWT fallback and uses its configured JWT secret as the fallback for `OTP_PEPPER`; neither development fallback is an acceptable production configuration. [Environment helper](../../backend/internal/config/config.go).
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.
