@@ -16,6 +16,38 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets('online friends update across tabs without a manual refresh', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    await openContacts(tester, api);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    final strip = find.byKey(const ValueKey('contacts-online-all'));
+    expect(strip, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
+    await tester.pumpAndSettle();
+    for (final person in api.friends) {
+      person['online'] = false;
+    }
+    await tester.pump(const Duration(seconds: 31));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(strip, findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    api.friends.first['online'] = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contacts-online-2')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('contacts-tab-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contacts-online-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contacts-online-3')), findsNothing);
+  });
+
   testWidgets('invitations share online friends and open the online filter', (
     tester,
   ) async {
