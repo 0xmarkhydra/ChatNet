@@ -75,3 +75,40 @@ it("isolates channel messages and pins, suppresses deleted reactions and derives
     expect(result.chatFriend).toMatchObject({ id: 2, username: "peer", displayName: "Peer" });
   } finally { act(() => root.unmount()); vi.unstubAllGlobals(); }
 });
+
+it("does not rescan room membership or replace visible rows for reactions in another channel", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.createElement("div"));
+  const scan = vi.fn(() => 5);
+  const messages = Array.from({ length: 200 }, (_, i) => ({
+    id: i + 1, get conversationId() { return scan(); }, channelId: 0,
+  } as Message));
+  const options: Parameters<typeof useActiveChatPresentation>[0] = {
+    activeConversation: { id: 5, type: "group" } as Conversation,
+    activeConversationId: 5, selectedChannelId: 0, userId: 1,
+    pinnedMessages: [], activities: [], events: [], groupActivityViewedId: null,
+    messages, reactionPreviews: {},
+  };
+  let result!: ReturnType<typeof useActiveChatPresentation>;
+  function Probe({ previews, channel = 0 }: { previews: typeof options.reactionPreviews; channel?: number }) {
+    result = useActiveChatPresentation({ ...options, selectedChannelId: channel, reactionPreviews: previews });
+    return null;
+  }
+  const preview = [{ emoji: "👍", count: 1 }] as MessageReaction[];
+  const render = (previews: typeof options.reactionPreviews, channel = 0) => act(() => root.render(<Probe previews={previews} channel={channel} />));
+  try {
+    render({});
+    const base = result.visibleMessages;
+    const initialScans = scan.mock.calls.length;
+    for (let i = 1; i <= 20; i++) render({ [1000 + i]: preview });
+    expect(scan.mock.calls.length - initialScans).toBe(0);
+    expect(result.visibleMessages).toBe(base);
+    render({ 1: preview });
+    expect(result.visibleMessages[0].reactions).toBe(preview);
+    expect(result.visibleMessages[1]).toBe(messages[1]);
+    render({});
+    expect(result.visibleMessages).toBe(base);
+    render({}, 9);
+    expect(result.visibleMessages).toEqual([]);
+  } finally { act(() => root.unmount()); vi.unstubAllGlobals(); }
+});

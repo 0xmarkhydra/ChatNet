@@ -11,6 +11,28 @@ import { isDesktopBuild } from '../../../platform/desktop'
 import { refreshDesktopUnread } from './useDesktopNotifications'
 
 const emptyMessages: Message[] = []
+const MAX_INACTIVE_MESSAGES = 2000
+
+/** Evict whole inactive rooms, never trim the open timeline or create history gaps. */
+function retainRecentHistory(previous: Map<string, Message[]>, activeKey: string) {
+  const rooms = new Map(previous)
+  const active = rooms.get(activeKey)
+  if (active) {
+    rooms.delete(activeKey)
+    rooms.set(activeKey, active)
+  }
+  let inactiveCount = 0
+  for (const [key, rows] of rooms) {
+    if (key !== activeKey) inactiveCount += rows.length
+  }
+  for (const [key, rows] of rooms) {
+    if (inactiveCount <= MAX_INACTIVE_MESSAGES) break
+    if (key === activeKey) continue
+    rooms.delete(key)
+    inactiveCount -= rows.length
+  }
+  return rooms
+}
 
 type Options = Omit<AppDataContext, 'setStatus'> &
   Pick<ReturnType<typeof useConversationData>, 'setConversations' | 'refreshConversations'> & {
@@ -93,8 +115,9 @@ export function useMessageData({
   [latestVisit, sessionRef, activeConversationIdRef, activeChannelIdRef])
 
   // History is render state, scoped to one authenticated account and keyed by room/channel/language.
-  const [history, setHistory] = useState(() => ({ scope: sessionScope, rooms: new Map<string, Message[]>() }))
-  if (history.scope !== sessionScope) setHistory({ scope: sessionScope, rooms: new Map() })
+  const [history, setHistory] = useState(() => ({ scope: sessionScope, activeKey: cacheKey, rooms: new Map<string, Message[]>() }))
+  if (history.scope !== sessionScope) setHistory({ scope: sessionScope, activeKey: cacheKey, rooms: new Map() })
+  else if (history.activeKey !== cacheKey) setHistory({ ...history, activeKey: cacheKey, rooms: retainRecentHistory(history.rooms, cacheKey) })
   const messages = cacheKey && history.scope === sessionScope ? history.rooms.get(cacheKey) ?? emptyMessages : emptyMessages
 
   const setMessages = useCallback((update: SetStateAction<Message[]>) => {
@@ -109,7 +132,7 @@ export function useMessageData({
       rooms.delete(owner.cacheKey)
       if (rows.length > 0) rooms.set(owner.cacheKey, rows)
       while (rooms.size > 10) rooms.delete(rooms.keys().next().value!)
-      return { scope: previous.scope, rooms }
+      return { ...previous, rooms }
     })
   }, [isCurrentVisit, latestVisit])
 
@@ -121,7 +144,7 @@ export function useMessageData({
       for (const key of rooms.keys()) {
         if (key.startsWith(conversationId + ':')) rooms.delete(key)
       }
-      return rooms.size === previous.rooms.size ? previous : { scope, rooms }
+      return rooms.size === previous.rooms.size ? previous : { ...previous, rooms }
     })
   }, [latestVisit])
   const [retryRevision, setRetryRevision] = useState(0)
@@ -174,7 +197,7 @@ export function useMessageData({
     const refresh = () => {
       historyGeneration.current += 1
       supplementalRequest.current?.abort()
-      setHistory(previous => ({ scope: previous.scope, rooms: new Map() }))
+      setHistory(previous => ({ ...previous, rooms: new Map() }))
       unreadSnapshot.current = null
       setUnreadBoundary(null)
       setPrivacyRevision(current => current + 1)
