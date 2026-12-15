@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -1917,8 +1918,17 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := presenceKey(claims.UserID)
-	_ = s.redis.Set(r.Context(), key, "1", 45*time.Second).Err()
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return
+	}
+	connection := hex.EncodeToString(nonce[:])
+	s.updatePresence(r.Context(), claims.UserID, connection, true)
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		s.updatePresence(ctx, claims.UserID, connection, false)
+	}()
 	pubsub := s.redis.Subscribe(r.Context(), userChannel(claims.UserID))
 	defer pubsub.Close()
 
@@ -2005,7 +2015,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if time.Since(lastPing) >= 20*time.Second {
-				_ = s.redis.Expire(r.Context(), key, 45*time.Second).Err()
+				s.updatePresence(r.Context(), claims.UserID, connection, true)
 				fmt.Fprint(w, ": ping\n\n")
 				flusher.Flush()
 				lastPing = time.Now()

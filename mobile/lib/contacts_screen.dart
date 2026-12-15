@@ -79,6 +79,26 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   bool _refreshing = false;
   bool _checkingPresence = false;
   Timer? _presenceTimer;
+  Timer? _presenceDebounce;
+  bool _presencePending = false;
+
+  void _queuePresence() {
+    if (_presenceTimer == null || _presenceDebounce?.isActive == true) return;
+    _presenceDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (_refreshing || _checkingPresence) {
+        _presencePending = true;
+      } else {
+        unawaited(_refreshPresence());
+      }
+    });
+  }
+
+  void _flushPresence() {
+    if (!mounted || !_presencePending) return;
+    _presencePending = false;
+    _queuePresence();
+  }
+
   late final AppLifecycleListener _lifecycle;
 
   void _syncPresence({bool refresh = true}) {
@@ -89,7 +109,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       return;
     }
     _presenceTimer = Timer.periodic(
-      const Duration(seconds: 30),
+      const Duration(minutes: 3),
       (_) => _refreshPresence(),
     );
     if (refresh) unawaited(_refreshPresence());
@@ -130,6 +150,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       // Keep the last snapshot during an outage and retry on reconnect or timer.
     } finally {
       _checkingPresence = false;
+      _flushPresence();
     }
   }
 
@@ -258,6 +279,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       }
     } finally {
       if (mounted) setState(() => _refreshing = false);
+      _flushPresence();
     }
   }
 
@@ -592,6 +614,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   @override
   void dispose() {
     _presenceTimer?.cancel();
+    _presenceDebounce?.cancel();
     _lifecycle.dispose();
     super.dispose();
   }
@@ -903,8 +926,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(presenceEventsProvider, (_, next) {
+      if (next.hasValue) _queuePresence();
+    });
     ref.listen(realtimeEventProvider, (_, next) {
-      if (next.value?['type'] == 'reconnect') unawaited(_refreshPresence());
+      if (next.asData?.value['type'] == 'reconnect') _queuePresence();
     });
     final tabs = [
       'Bạn bè',

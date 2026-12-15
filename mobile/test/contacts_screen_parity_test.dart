@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
@@ -13,6 +15,12 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('nav-contacts')));
   await tester.pumpAndSettle();
+}
+
+class PresenceDemo extends DemoApi {
+  final eventsController = StreamController<void>();
+  @override
+  Stream<void> events() => eventsController.stream;
 }
 
 void main() {
@@ -60,7 +68,8 @@ void main() {
   testWidgets('online friends update across tabs without a manual refresh', (
     tester,
   ) async {
-    final api = DemoApi();
+    final api = PresenceDemo();
+    addTearDown(api.eventsController.close);
     await openContacts(tester, api);
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
@@ -73,7 +82,10 @@ void main() {
     for (final person in api.friends) {
       person['online'] = false;
     }
-    await tester.pump(const Duration(seconds: 31));
+    api.lastRealtimeEvent = const {'type': 'presence.changed'};
+    api.eventsController.add(null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(strip, findsNothing);
