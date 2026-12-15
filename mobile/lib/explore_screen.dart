@@ -6,7 +6,7 @@ import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
 import 'features/map/presentation/soco_map_view.dart';
-import 'presentation/mobile_page_header.dart';
+import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';

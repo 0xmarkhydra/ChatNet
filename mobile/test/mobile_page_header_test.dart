@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/presentation/mobile_page_header.dart';
+import 'package:soco/core/widgets/mobile_page_header.dart';
 
 void main() {
   for (final width in [320.0, 390.0]) {

@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../core/theme/soco_tokens.dart';
-import '../theme.dart';
-import '../widgets.dart';
+import '../theme/soco_tokens.dart';
+import '../../theme.dart';
+import '../../widgets.dart';
 
 /// Primary mobile toolbar. Search shortcuts and filters live below this row.
 class MobilePageHeader extends StatelessWidget {

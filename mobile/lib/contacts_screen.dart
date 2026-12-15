@@ -15,7 +15,7 @@ import 'api.dart';
 import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
-import 'presentation/mobile_page_header.dart';
+import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import './core/widgets/app_icon.dart';

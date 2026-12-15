@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
-import 'mobile_page_header.dart';
+import '../core/widgets/mobile_page_header.dart';
 
 /// Shared mobile header menu: the same trigger and popover in every chat view.
 class MobileHeaderMenu extends StatelessWidget {

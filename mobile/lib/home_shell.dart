@@ -23,7 +23,7 @@ import 'presentation/notification_store.dart';
 import 'state/app_providers.dart';
 import 'profile_qr.dart';
 import 'profile_screen.dart';
-import 'presentation/mobile_page_header.dart';
+import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import './core/widgets/app_icon.dart';

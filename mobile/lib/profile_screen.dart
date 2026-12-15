@@ -19,7 +19,7 @@ import 'profile_extras.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
-import 'presentation/mobile_page_header.dart';
+import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import './core/widgets/app_icon.dart';
@@ -619,7 +619,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           tooltip: tr(context, 'profile.qr'),
           onPressed: _showQr,
           style: headerStyle,
-          icon: Icon(Icons.qr_code_2_rounded, size: compactHeader ? 20 : 24),
+          icon: AppIcon(Icons.qr_code_2_rounded, size: compactHeader ? 20 : 24),
         ),
         if (widget.onSearchRequested != null)
           IconButton(
@@ -627,14 +627,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             tooltip: tr(context, 'common.search'),
             onPressed: widget.onSearchRequested,
             style: headerStyle,
-            icon: Icon(Icons.search_rounded, size: compactHeader ? 20 : 24),
+            icon: AppIcon(Icons.search_rounded, size: compactHeader ? 20 : 24),
           ),
         IconButton(
           key: const ValueKey('profile-settings-open'),
           tooltip: tr(context, 'profile.settings'),
           onPressed: () => _changeSection('settings'),
           style: headerStyle,
-          icon: Icon(Icons.more_horiz, size: compactHeader ? 20 : 26),
+          icon: AppIcon(Icons.more_horiz, size: compactHeader ? 20 : 26),
         ),
       ];
       return ColoredBox(
