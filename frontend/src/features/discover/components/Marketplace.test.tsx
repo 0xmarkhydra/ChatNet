@@ -401,7 +401,7 @@ describe('Marketplace read fallback', () => {
     }
   })
 
-  it('queues checkout offline without sending and explicitly resumes same key after account-scoped remount', async () => {
+  it.each(['localStorage', 'sessionStorage'] as const)('queues checkout in %s and explicitly resumes the same key after account switching', async (storeName) => {
     let online = false
     const network = vi.spyOn(window.navigator, 'onLine', 'get').mockImplementation(() => online)
     const sent: string[] = []
@@ -416,6 +416,13 @@ describe('Marketplace read fallback', () => {
     })
     const intentKey = 'chatnet.checkout-intent.v1:89:2'
     const journalKey = 'chatnet:mutation-queue:v1:89'
+    const localStore = window.localStorage
+    const sessionStore = window.sessionStorage
+    const journalStore = storeName === 'localStorage' ? localStore : sessionStore
+    const unusedStore = storeName === 'localStorage' ? sessionStore : localStore
+    const blockedLocal = storeName === 'sessionStorage'
+      ? vi.spyOn(window, 'localStorage', 'get').mockImplementation(() => { throw new Error('localStorage blocked') })
+      : undefined
     const clickCheckout = async () => {
       const tab = [...host.querySelectorAll<HTMLButtonElement>('nav button')]
         .find(button => button.textContent?.includes('Giỏ'))
@@ -436,9 +443,10 @@ describe('Marketplace read fallback', () => {
       expect(review).toBeDefined()
       await act(async () => review?.click())
       expect(sent).toEqual([]) // reviewing pending status is GET-only, NEVER auto checkout
-      const pending = JSON.parse(window.sessionStorage.getItem(journalKey)!) as { idempotencyKey: string; state: string }[]
+      const pending = JSON.parse(journalStore.getItem(journalKey)!) as { idempotencyKey: string; state: string }[]
       expect(pending).toHaveLength(1)
       expect(pending[0].state).toBe('queued')
+      expect(unusedStore.getItem(journalKey)).toBeNull()
 
       // A→B→A remount must never automatically submit the saved operation.
       await act(async () => root.render(<Marketplace searchQuery="" userId={90} request={request} />))
@@ -447,14 +455,15 @@ describe('Marketplace read fallback', () => {
       online = true
       await clickCheckout()
       expect(sent).toEqual([pending[0].idempotencyKey])
-      expect(window.sessionStorage.getItem(journalKey)).toBeNull()
+      expect(journalStore.getItem(journalKey)).toBeNull()
       expect(window.sessionStorage.getItem(intentKey)).toBeNull()
       expect(host.textContent).not.toContain('Có 1 yêu cầu đặt hàng đang chờ xác nhận')
       expect(host.textContent).toContain('Đã lưu yêu cầu #5001')
     } finally {
       network.mockRestore()
-      window.sessionStorage.removeItem(journalKey)
-      window.sessionStorage.removeItem(intentKey)
+      blockedLocal?.mockRestore()
+      journalStore.removeItem(journalKey)
+      sessionStore.removeItem(intentKey)
     }
   })
 
