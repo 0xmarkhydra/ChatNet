@@ -25,16 +25,26 @@ export default function NewsfeedCamera({ onSelect, onWrite }: Props) {
     let active = true
     let stream: MediaStream | undefined
     const target = video.current
+    // Each acquisition owns only its own stream, even when playback rejects
+    // or permission resolves after switching cameras or leaving the screen.
+    const releaseStream = () => {
+      const owned = stream
+      stream = undefined
+      if (!owned) return
+      if (target?.srcObject === owned) target.srcObject = null
+      if (streamRef.current === owned) streamRef.current = null
+      owned.getTracks().forEach(track => track.stop())
+    }
     const acquire = async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: facing }, width: { ideal: 1080 }, height: { ideal: 1080 } } })
-        if (!active || !target) { stream.getTracks().forEach(track => track.stop()); return }
+        if (!active || !target) { releaseStream(); return }
         streamRef.current = stream
         target.srcObject = stream
         await target.play()
         if (active) setReady(true)
       } catch {
-        stream?.getTracks().forEach(track => track.stop())
+        releaseStream()
         if (active) setFailed(true)
       }
     }
@@ -42,9 +52,7 @@ export default function NewsfeedCamera({ onSelect, onWrite }: Props) {
     return () => {
       active = false
       captureInFlight.current = false
-      stream?.getTracks().forEach(track => track.stop())
-      if (target) target.srcObject = null
-      if (streamRef.current === stream) streamRef.current = null
+      releaseStream()
     }
   }, [facing, attempt, shot])
 
