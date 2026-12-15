@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -75,24 +77,84 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   int? busyId;
   String error = '';
   bool _refreshing = false;
+  bool _checkingPresence = false;
+  Timer? _presenceTimer;
+  late final AppLifecycleListener _lifecycle;
+
+  void _syncPresence({bool refresh = true}) {
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+    if (!widget.visible ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    _presenceTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _refreshPresence(),
+    );
+    if (refresh) unawaited(_refreshPresence());
+  }
+
+  Future<void> _refreshPresence() async {
+    if (_presenceTimer == null ||
+        _checkingPresence ||
+        _refreshing ||
+        friends.isEmpty) {
+      return;
+    }
+    _checkingPresence = true;
+    final current = friends;
+    try {
+      final latest = await ref.read(contactsRepositoryProvider).friends();
+      if (!mounted ||
+          _presenceTimer == null ||
+          _refreshing ||
+          current != friends) {
+        return;
+      }
+      final online = {
+        for (final f in latest)
+          if (f.online && f.blockedByMe != true && f.blockedByOther != true)
+            f.id,
+      };
+      var changed = false;
+      for (final person in friends) {
+        final active =
+            online.contains(person['id']) && person['blockedByMe'] != true;
+        if (person['online'] == active) continue;
+        person['online'] = active;
+        changed = true;
+      }
+      if (changed) setState(() {});
+    } catch (_) {
+      // Keep the last snapshot during an outage and retry on reconnect or timer.
+    } finally {
+      _checkingPresence = false;
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _syncPresence());
+    _syncPresence(refresh: false);
     if (widget.newFriendRequest > 0) {
       contactTab = 2;
       invitationTab = 'incoming';
     }
-    if (widget.connectionSearchRequest > 0 && widget.query.isNotEmpty)
+    if (widget.connectionSearchRequest > 0 && widget.query.isNotEmpty) {
       contactTab = 4;
+    }
     _load();
-    if (contactTab == 4 && widget.query.trim().isNotEmpty)
+    if (contactTab == 4 && widget.query.trim().isNotEmpty) {
       _scheduleSearch(widget.query);
+    }
   }
 
   @override
   void didUpdateWidget(covariant ContactsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.visible != widget.visible) _syncPresence();
     if (oldWidget.newFriendRequest != widget.newFriendRequest) {
       // Match the PWA: the header's add-friend action opens invitations.
       setState(() {
@@ -529,6 +591,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   @override
   void dispose() {
+    _presenceTimer?.cancel();
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -839,6 +903,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(realtimeEventProvider, (_, next) {
+      if (next.value?['type'] == 'reconnect') unawaited(_refreshPresence());
+    });
     final tabs = [
       'Bạn bè',
       'Nhóm chat',
