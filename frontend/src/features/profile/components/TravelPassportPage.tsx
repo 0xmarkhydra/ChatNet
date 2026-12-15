@@ -359,7 +359,7 @@ export default function TravelPassportPage({
                         <TravelPassportBanner
                           username={username}
                           action={
-                            <ProfileTravelManager request={request} username={username} passport={passport} />
+                            <ProfileTravelManager sessionKey={sessionKey} request={request} username={username} passport={passport} />
                           }
                         />
                         <ProfileTravelRegions passport={passport} layout="places" />

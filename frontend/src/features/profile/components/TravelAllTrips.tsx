@@ -26,7 +26,7 @@ export default function TravelAllTrips({request,username,sessionKey,passport}:{r
  return <section className="grid min-w-0 gap-3">
   <div className="flex flex-wrap items-center justify-between gap-2 rounded-ui-lg border border-solid border-border-subtle bg-card p-3">
    <div className="flex flex-wrap gap-2">{filters.map(([id,label])=><Button key={id} size="sm" variant={filter===id?'secondary':'ghost'} aria-pressed={filter===id} className={filter===id?'bg-accent text-primary cursor-pointer':'text-muted-foreground hover:text-foreground cursor-pointer'} onClick={()=>setFilter(id)}>{t(label)}</Button>)}</div>
-   <ProfileTravelManager request={request} username={username} passport={{...passport,retry:()=>{passport.retry();reload()}}}/>
+   <ProfileTravelManager sessionKey={sessionKey} request={request} username={username} passport={{...passport,retry:()=>{passport.retry();reload()}}}/>
   </div>
   <ProfileTravelCollection list kind="trips" passport={{...passport,busy:busy&&!trips.length,error:error&&!trips.length,retry:reload,data:busy&&!trips.length||error&&!trips.length?null:passport.data}} tripsOverride={filtered} onTrip={trip=>setSelectedId(trip.id)}/>
   {error&&trips.length>0&&<div role="status" className="flex flex-wrap items-center gap-3 text-ui-label text-muted-foreground">{t('profile.travelUnavailable')}<Button variant="outline" onClick={()=>void more()}>{t('common.retry')}</Button></div>}
