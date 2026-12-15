@@ -1,7 +1,12 @@
 import type { CallHistoryEntry } from '../lib/calls'
 
-export function formatCallDate(value: string): string {
-  return new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(value))
+// Share the formatter within a render without keeping the OS timezone in a module cache.
+export function createCallDateFormatter() {
+  let formatter: Intl.DateTimeFormat | undefined
+  return (value: string) => {
+    formatter ??= new Intl.DateTimeFormat('vi-VN', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+    return formatter.format(new Date(value))
+  }
 }
 
 export function callOutcome(entry: CallHistoryEntry, userId: number): string {
