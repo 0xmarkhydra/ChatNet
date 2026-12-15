@@ -15,6 +15,7 @@ import 'api.dart';
 import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
+import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import './core/widgets/app_icon.dart';
@@ -36,6 +37,7 @@ class ContactsScreen extends ConsumerStatefulWidget {
     this.connectionSearchRequest = 0,
     this.onSearchScopeChanged,
     this.onSearchRequested,
+    this.headerSearch,
   });
 
   final Api api;
@@ -51,6 +53,7 @@ class ContactsScreen extends ConsumerStatefulWidget {
   final int connectionSearchRequest;
   final VoidCallback? onSearchScopeChanged;
   final VoidCallback? onSearchRequested;
+  final Widget? headerSearch;
 
   @override
   ConsumerState<ContactsScreen> createState() => _ContactsScreenState();
@@ -533,22 +536,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     const navy = Color(0xFF0F172A);
     final onlineFriends = friends.where((f) => f['online'] == true).toList();
     final primary = contactTab == 0 || contactTab == 2;
-    Widget circle({
-      required Widget child,
-      required String tooltip,
-      VoidCallback? onTap,
-    }) => Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.white,
-        shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox.square(dimension: 40, child: Center(child: child)),
-        ),
-      ),
-    );
+
     Widget segment(
       String label,
       int index, {
@@ -617,246 +605,230 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     }
 
     return ColoredBox(
-      color: const Color(0xFFF5F8FF),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 44,
-              child: Row(
-                children: [
-                  if (!primary)
-                    IconButton(
-                      tooltip: tr(context, 'ui.back'),
-                      onPressed: () => _selectContactTab(0),
-                      icon: const Icon(Icons.arrow_back_rounded, color: navy),
-                    )
-                  else ...[
-                    const SocoLogo(size: 32),
-                    const SizedBox(width: 10),
-                  ],
-                  Expanded(
-                    child: Text(
-                      primary ? 'Bạn bè' : tabs[contactTab],
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                        color: navy,
-                        letterSpacing: -.4,
-                      ),
-                    ),
+      color: mobileHeaderSurface,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          MobilePageHeader(
+            title: primary ? tr(context, 'nav.contacts') : tabs[contactTab],
+            search: widget.headerSearch,
+            leading: primary
+                ? null
+                : IconButton(
+                    tooltip: tr(context, 'ui.back'),
+                    onPressed: () => _selectContactTab(0),
+                    style: MobilePageHeader.actionStyle,
+                    icon: const Icon(Icons.arrow_back_rounded),
                   ),
-                  PopupMenuButton<int>(
-                    tooltip: tr(context, 'ui.add'),
-                    offset: const Offset(0, 46),
-                    color: Colors.white,
-                    surfaceTintColor: Colors.transparent,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    onSelected: _selectContactTab,
-                    itemBuilder: (_) => [
-                      for (final index in const [1, 3, 4, 5])
-                        PopupMenuItem<int>(
-                          value: index,
-                          child: Text(tabs[index]),
-                        ),
-                    ],
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: const AppIcon(
-                        Icons.explore_outlined,
-                        size: 20,
-                        color: socoBlue,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Material(
-                    color: socoBlue,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      key: const ValueKey('contacts-add-friend'),
-                      customBorder: const CircleBorder(),
-                      onTap: widget.onAddFriend,
-                      child: const SizedBox.square(
-                        dimension: 40,
-                        child: AppIcon(
-                          Icons.person_add_alt_1_rounded,
-                          size: 19,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
+            actions: [
+              PopupMenuButton<int>(
+                tooltip: tr(context, 'ui.add'),
+                offset: const Offset(0, 46),
+                color: Colors.white,
+                surfaceTintColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                onSelected: _selectContactTab,
+                itemBuilder: (_) => [
+                  for (final index in const [1, 3, 4, 5])
+                    PopupMenuItem<int>(value: index, child: Text(tabs[index])),
                 ],
-              ),
-            ),
-            if (primary) ...[
-              const SizedBox(height: 8),
-              InkWell(
-                key: const ValueKey('contacts-search-open'),
-                borderRadius: BorderRadius.circular(22),
-                onTap: widget.onSearchRequested,
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Row(
-                    children: [
-                      SocoIcon(SocoIconType.search, size: 19),
-                      SizedBox(width: 10),
-                      Text(
-                        tr(context, 'contacts.searchFriends'),
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Color(0xFF64748B),
-                        ),
-                      ),
-                    ],
-                  ),
+                style: MobilePageHeader.actionStyle,
+                icon: const AppIcon(
+                  Icons.explore_outlined,
+                  size: 20,
+                  color: socoBlue,
                 ),
               ),
-              if (contactTab == 0 && onlineFriends.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Đang hoạt động (${onlineFriends.length})',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: navy,
-                        ),
-                      ),
-                    ),
+              IconButton(
+                key: const ValueKey('contacts-add-friend'),
+                tooltip: tr(context, 'ui.add'),
+                onPressed: widget.onAddFriend,
+                style: MobilePageHeader.actionStyle,
+                icon: const AppIcon(
+                  Icons.person_add_alt_1_rounded,
+                  size: 20,
+                  color: socoBlue,
+                ),
+              ),
+            ],
+          ),
+          if (primary)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.headerSearch == null)
                     InkWell(
-                      key: const ValueKey('contacts-online-all'),
-                      onTap: () => setState(
-                        () => friendFilter = FriendListFilter.online,
-                      ),
-                      child: Text(
-                        tr(context, 'ui.viewAll'),
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: socoBlue,
+                      key: const ValueKey('contacts-search-open'),
+                      borderRadius: BorderRadius.circular(22),
+                      onTap: widget.onSearchRequested,
+                      child: Container(
+                        key: const ValueKey('header-search-open'),
+                        height: 44,
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                        ),
+                        child: Row(
+                          children: [
+                            SocoIcon(SocoIconType.search, size: 19),
+                            SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                tr(context, 'contacts.searchFriends'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  color: Color(0xFF64748B),
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 70,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.only(right: 14),
-                        child: SizedBox(
-                          width: 52,
-                          child: Column(
-                            children: [
-                              Container(
-                                width: 46,
-                                height: 46,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: socoBlue,
-                                    width: 1.4,
-                                  ),
-                                ),
-                                child: const AppIcon(
-                                  LucideIcons.plus,
-                                  color: socoBlue,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                tr(context, 'contacts.addStory'),
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: socoBlue,
-                                ),
-                              ),
-                            ],
+                  if (contactTab == 0 && onlineFriends.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Đang hoạt động (${onlineFriends.length})',
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: navy,
+                            ),
                           ),
                         ),
-                      ),
-                      for (final f in onlineFriends)
-                        Padding(
-                          padding: const EdgeInsets.only(right: 14),
-                          child: InkWell(
-                            onTap: () => _message(f),
+                        InkWell(
+                          key: const ValueKey('contacts-online-all'),
+                          onTap: () => setState(
+                            () => friendFilter = FriendListFilter.online,
+                          ),
+                          child: Text(
+                            tr(context, 'ui.viewAll'),
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: socoBlue,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height:
+                          49 + MediaQuery.textScalerOf(context).scale(11) * 3,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(right: 14),
                             child: SizedBox(
                               width: 52,
                               child: Column(
                                 children: [
-                                  UserAvatar(
-                                    name: f['displayName']?.toString() ?? '',
-                                    username: f['username']?.toString(),
-                                    imageUrl: f['avatarUrl']?.toString(),
-                                    circular: true,
-                                    size: 46,
-                                    fetchProfileImage: false,
+                                  Container(
+                                    width: 46,
+                                    height: 46,
+                                    decoration: BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: socoBlue,
+                                        width: 1.4,
+                                      ),
+                                    ),
+                                    child: const AppIcon(
+                                      LucideIcons.plus,
+                                      color: socoBlue,
+                                    ),
                                   ),
                                   const SizedBox(height: 3),
                                   Text(
-                                    (f['displayName']?.toString() ?? '')
-                                        .split(' ')
-                                        .last,
-                                    maxLines: 1,
+                                    tr(context, 'contacts.addStory'),
+                                    maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
-                                      color: Color(0xFF475569),
+                                      fontWeight: FontWeight.w700,
+                                      color: socoBlue,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
                           ),
-                        ),
-                    ],
-                  ),
-                ),
-              ],
-              const SizedBox(height: 8),
-              Container(
-                padding: const EdgeInsets.all(3),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                ),
-                child: Row(
-                  children: [
-                    segment('Bạn bè', 0, count: friends.length),
-                    segment('Lời mời', 2, count: incomingCount, alert: true),
+                          for (final f in onlineFriends)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 14),
+                              child: InkWell(
+                                onTap: () => _message(f),
+                                child: SizedBox(
+                                  width: 52,
+                                  child: Column(
+                                    children: [
+                                      UserAvatar(
+                                        name:
+                                            f['displayName']?.toString() ?? '',
+                                        username: f['username']?.toString(),
+                                        imageUrl: f['avatarUrl']?.toString(),
+                                        circular: true,
+                                        size: 46,
+                                        fetchProfileImage: false,
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        (f['displayName']?.toString() ?? '')
+                                            .split(' ')
+                                            .last,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 11,
+                                          color: Color(0xFF475569),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
                   ],
-                ),
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                    ),
+                    child: Row(
+                      children: [
+                        segment('Bạn bè', 0, count: friends.length),
+                        segment(
+                          'Lời mời',
+                          2,
+                          count: incomingCount,
+                          alert: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

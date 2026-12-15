@@ -122,10 +122,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
     return Scaffold(
       key: const ValueKey('security-sessions-screen'),
       backgroundColor: socoCanvas,
-      appBar: AppBar(
-        backgroundColor: socoCanvas,
-        title: Text(tr(context, 'security.title')),
-      ),
+      appBar: AppBar(title: Text(tr(context, 'security.title'))),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : ListView(

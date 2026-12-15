@@ -19,6 +19,7 @@ import 'profile_extras.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
+import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import './core/widgets/app_icon.dart';
@@ -605,6 +606,37 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         .map((friend) => friend.toJson())
         .toList();
     if (section == 'overview') {
+      final compactHeader = MediaQuery.sizeOf(context).width <= 760;
+      final toolbarHeight = compactHeader ? mobileToolbarHeight : 48.0;
+      final headerStyle = compactHeader
+          ? MobilePageHeader.actionStyle
+          : IconButton.styleFrom(
+              backgroundColor: Colors.transparent,
+              foregroundColor: _coverHeaderSolid ? socoNavy : Colors.white,
+            );
+      final headerActions = <Widget>[
+        IconButton(
+          tooltip: tr(context, 'profile.qr'),
+          onPressed: _showQr,
+          style: headerStyle,
+          icon: AppIcon(Icons.qr_code_2_rounded, size: compactHeader ? 20 : 24),
+        ),
+        if (widget.onSearchRequested != null)
+          IconButton(
+            key: const ValueKey('header-search-open'),
+            tooltip: tr(context, 'common.search'),
+            onPressed: widget.onSearchRequested,
+            style: headerStyle,
+            icon: AppIcon(Icons.search_rounded, size: compactHeader ? 20 : 24),
+          ),
+        IconButton(
+          key: const ValueKey('profile-settings-open'),
+          tooltip: tr(context, 'profile.settings'),
+          onPressed: () => _changeSection('settings'),
+          style: headerStyle,
+          icon: AppIcon(Icons.more_horiz, size: compactHeader ? 20 : 26),
+        ),
+      ];
       return ColoredBox(
         color: Colors.white,
         child: Center(
@@ -634,7 +666,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ancestor: viewport,
                                     )
                                     .dy <=
-                                48;
+                                toolbarHeight;
                         if (solid != _coverHeaderSolid ||
                             pinned != _profileTabsPinned) {
                           setState(() {
@@ -762,7 +794,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 ),
                 if (_profileTabsPinned)
                   Positioned(
-                    top: 48,
+                    top: toolbarHeight,
                     left: 0,
                     right: 0,
                     child: _buildProfileTabs(context),
@@ -771,65 +803,30 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   top: 0,
                   left: 0,
                   right: 0,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 120),
-                    height: 48,
-                    color: _coverHeaderSolid || widget.headerSearch != null
-                        ? Colors.white
-                        : Colors.transparent,
-                    child: widget.headerSearch != null
-                        ? Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 6),
-                            child: widget.headerSearch!,
-                          )
-                        : Row(
-                            children: [
-                              const Spacer(),
-                              IconButton(
-                                tooltip: tr(context, 'profile.qr'),
-                                onPressed: _showQr,
-                                color: _coverHeaderSolid
-                                    ? socoNavy
-                                    : Colors.white,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.transparent,
-                                ),
-                                icon: const Icon(
-                                  Icons.qr_code_2_rounded,
-                                  size: 24,
-                                ),
-                              ),
-                              if (widget.onSearchRequested != null)
-                                IconButton(
-                                  key: const ValueKey('header-search-open'),
-                                  tooltip: tr(context, 'common.search'),
-                                  onPressed: widget.onSearchRequested,
-                                  color: _coverHeaderSolid
-                                      ? socoNavy
-                                      : Colors.white,
-                                  style: IconButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
+                  child: compactHeader
+                      ? MobilePageHeader(
+                          title: tr(context, 'nav.profile'),
+                          actions: headerActions,
+                          search: widget.headerSearch,
+                        )
+                      : AnimatedContainer(
+                          duration: const Duration(milliseconds: 120),
+                          height: 48,
+                          color:
+                              _coverHeaderSolid || widget.headerSearch != null
+                              ? Colors.white
+                              : Colors.transparent,
+                          child: widget.headerSearch != null
+                              ? Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
                                   ),
-                                  icon: const Icon(
-                                    Icons.search_rounded,
-                                    size: 24,
-                                  ),
+                                  child: widget.headerSearch!,
+                                )
+                              : Row(
+                                  children: [const Spacer(), ...headerActions],
                                 ),
-                              IconButton(
-                                key: const ValueKey('profile-settings-open'),
-                                tooltip: tr(context, 'profile.settings'),
-                                onPressed: () => _changeSection('settings'),
-                                color: _coverHeaderSolid
-                                    ? socoNavy
-                                    : Colors.white,
-                                style: IconButton.styleFrom(
-                                  backgroundColor: Colors.transparent,
-                                ),
-                                icon: const Icon(Icons.more_horiz, size: 26),
-                              ),
-                            ],
-                          ),
-                  ),
+                        ),
                 ),
               ],
             ),
