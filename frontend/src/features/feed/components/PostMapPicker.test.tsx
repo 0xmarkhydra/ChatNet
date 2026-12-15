@@ -11,6 +11,8 @@ const mapMock = vi.hoisted(() => ({
   mapInit: vi.fn(),
   onConfirm: vi.fn(),
 }));
+// The renderer and its worker are outside this pin lifecycle harness.
+vi.mock("maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url", () => ({ default: "/test-maplibre-worker.js" }));
 vi.mock("maplibre-gl", () => ({
   setWorkerUrl: vi.fn(),
   Map: class {
