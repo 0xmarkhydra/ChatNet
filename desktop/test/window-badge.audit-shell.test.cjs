@@ -15,7 +15,7 @@ function badgeHarness(platform = 'win32', initialDisplays) {
   const overlayCalls = []
   const flashes = []
   const events = new Map()
-  const state = { minimized: false, focused: false, visible: true, destroyed: false }
+  const state = { minimized: false, focused: false, visible: true, destroyed: false, maximized: false, normalBounds: null }
   const tooltips = []
   const trayIcons = []
   const dockBadges = []
@@ -24,15 +24,20 @@ function badgeHarness(platform = 'win32', initialDisplays) {
   let displaySnapshot = initialDisplays ?? { primary: display, all: [display] }
   let primaryCalls = 0
   const screenEvents = new Map()
+  const appEvents = new Map()
   const workAreas = []
   const restoredBounds = []
+  const windowOperations = []
   const windowState = requireLifecycleDependency('./window-state.cjs')
   const electron = {
-    app: { getPath: () => '/unused-electron-user-data', on() {}, dock: platform === 'darwin' ? { setBadge: label => dockBadges.push(label) } : undefined },
+    app: { getPath: () => '/unused-electron-user-data', on(event, listener) { appEvents.set(event, listener) }, dock: platform === 'darwin' ? { setBadge: label => dockBadges.push(label) } : undefined },
     screen: {
       getPrimaryDisplay() { primaryCalls++; return displaySnapshot.primary },
       getAllDisplays: () => displaySnapshot.all,
       on(event, listener) { screenEvents.set(event, listener) },
+      removeListener(event, listener) {
+        if (screenEvents.get(event) === listener) screenEvents.delete(event)
+      },
     },
     Menu: { buildFromTemplate: items => items, setApplicationMenu() {} },
     Tray: class {
@@ -41,6 +46,7 @@ function badgeHarness(platform = 'win32', initialDisplays) {
       setToolTip(text) { tooltips.push(text) }
       on() {}
       setContextMenu() {}
+      destroy() {}
     },
     nativeImage: {
       createFromDataURL(source) { return image(source) },
@@ -60,21 +66,24 @@ function badgeHarness(platform = 'win32', initialDisplays) {
     module,
     require: id => id === 'electron' ? electron : id === './window-state.cjs' ? fakeWindowState : requireLifecycleDependency(id),
     process: { platform },
+    clearTimeout,
   }, { filename: lifecyclePath })
   const window = {
     isDestroyed: () => state.destroyed,
     isFocused: () => state.focused,
     isVisible: () => state.visible,
     isMinimized: () => state.minimized,
-    isMaximized: () => false,
-    getNormalBounds: () => null,
-    setBounds: bounds => restoredBounds.push(bounds),
+    isMaximized: () => state.maximized,
+    getNormalBounds: () => state.normalBounds,
+    unmaximize() { state.maximized = false; windowOperations.push(['unmaximize']) },
+    maximize() { state.maximized = true; windowOperations.push(['maximize']) },
+    setBounds(bounds) { restoredBounds.push(bounds); windowOperations.push(['setBounds', bounds]) },
     flashFrame(flag) { flashes.push(flag) },
     on(event, listener) { events.set(event, listener) },
     setOverlayIcon(icon, description) { overlayCalls.push({ icon, description }) },
   }
   return { ...module.exports.createWindowLifecycle(() => window, () => {}), overlayCalls, tooltips, trayIcons, dockBadges, trayTitles, state, window, events, flashes,
-    workAreas, restoredBounds, primaryCalls: () => primaryCalls, screenEvents,
+    workAreas, restoredBounds, windowOperations, primaryCalls: () => primaryCalls, screenEvents, appEvents,
     setDisplaySnapshot: next => { displaySnapshot = next },
   }
 }
@@ -205,4 +214,34 @@ test('window bounds use one primary display snapshot per enumeration and refresh
   assert.equal(lifecycle.primaryCalls(), 3)
   assert.deepEqual(lifecycle.workAreas[2], [secondary.workArea, replacement.workArea])
   assert.deepEqual(lifecycle.restoredBounds, [{ x: 1620, y: 100, width: 1240, height: 800 }])
+})
+
+test('display metrics reframe the maximized window once and skip a destroyed window', () => {
+  const lifecycle = badgeHarness()
+  lifecycle.state.maximized = true
+  lifecycle.state.normalBounds = { x: 1500, y: 50, width: 1240, height: 800 }
+  const smaller = { id: 1, workArea: { x: 0, y: 0, width: 1024, height: 720 } }
+  lifecycle.setDisplaySnapshot({ primary: smaller, all: [smaller] })
+
+  lifecycle.screenEvents.get('display-metrics-changed')()
+  assert.deepEqual(lifecycle.windowOperations, [
+    ['unmaximize'],
+    ['setBounds', smaller.workArea],
+    ['maximize'],
+  ])
+  assert.equal(lifecycle.state.maximized, true)
+
+  lifecycle.windowOperations.length = 0
+  lifecycle.state.destroyed = true
+  lifecycle.screenEvents.get('display-metrics-changed')()
+  assert.deepEqual(lifecycle.windowOperations, [])
+})
+
+test('quit unregisters each display lifecycle listener', () => {
+  const lifecycle = badgeHarness()
+  const displayEvents = ['display-removed', 'display-metrics-changed']
+  for (const name of displayEvents) assert.equal(typeof lifecycle.screenEvents.get(name), 'function')
+
+  lifecycle.appEvents.get('will-quit')()
+  for (const name of displayEvents) assert.equal(lifecycle.screenEvents.has(name), false)
 })
