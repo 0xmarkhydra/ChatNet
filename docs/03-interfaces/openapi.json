@@ -2,15 +2,15 @@
   "openapi": "3.2.1",
   "info": {
     "title": "ChatNet — Hợp đồng HTTP đối chiếu từ source",
-    "version": "0.2.0",
-    "description": "Bản nháp. Ba thao tác health, SSE và tạo yêu cầu đơn Marketplace được đối chiếu tới handler. Các thao tác còn lại chỉ là kiểm kê route lấy từ danh mục API (x-chatnet-contract-status: route-inventory). Chúng không có schema, mã trạng thái hay yêu cầu xác thực đã xác minh. Không dùng để sinh mã, suy ra hợp đồng đầy đủ, thanh toán thật hay live deployment."
+    "version": "0.3.0",
+    "description": "Level A: 219 registered public HTTP operations. Three existing handler-verified operations retain their schemas. Other operations record route and source only; placeholder path types do not specify handler input. No SDK generation or runtime parity guarantee."
   },
   "servers": [
     {
       "url": "/"
     }
   ],
-  "x-source-baseline": "40c1f1b35958ee22c1278986bf82ff57520137a1",
+  "x-source-baseline": "16071abb866ca2483818fd154038063e6f3d56fd",
   "paths": {
     "/api/health": {
       "get": {
@@ -257,7 +257,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/marketplace.go"
       }
     },
     "/api/auth/register/start": {
@@ -273,7 +274,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/register/verify": {
@@ -289,7 +291,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/register/resend": {
@@ -305,7 +308,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/email/start": {
@@ -321,7 +325,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/email/verify": {
@@ -337,7 +342,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/email/resend": {
@@ -353,7 +359,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/login": {
@@ -369,7 +376,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/refresh": {
@@ -385,7 +393,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/logout": {
@@ -401,7 +410,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/sessions/list": {
@@ -417,7 +427,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/sessions/revoke": {
@@ -433,7 +444,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/sessions/revoke-others": {
@@ -449,7 +461,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/me": {
@@ -465,7 +478,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/session/status": {
@@ -481,7 +495,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/e2ee/challenge": {
@@ -497,7 +512,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/e2ee/devices": {
@@ -513,7 +529,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       },
       "get": {
         "operationId": "auth_get_api_auth_e2ee_devices",
@@ -527,7 +544,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/e2ee/users/{userId}/devices": {
@@ -554,7 +572,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/e2ee/devices/{deviceId}/revoke": {
@@ -581,7 +600,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/e2ee/key-packages": {
@@ -597,7 +617,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/auth/e2ee/key-packages/claim": {
@@ -613,7 +634,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/auth/main.go"
+        "x-chatnet-source": "backend/cmd/auth/main.go",
+        "x-source": "backend/cmd/auth/main.go"
       }
     },
     "/api/push/config": {
@@ -628,7 +650,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/push/subscription": {
@@ -643,7 +666,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_push_subscription",
@@ -656,7 +680,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/push/test": {
@@ -671,7 +696,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/media/presign": {
@@ -686,7 +712,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/media/relay": {
@@ -701,7 +728,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/media/chat/{id}": {
@@ -727,7 +755,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/{username}/profile": {
@@ -753,7 +782,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/profile": {
@@ -768,7 +798,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "put": {
         "operationId": "chat_put_api_profile",
@@ -781,7 +812,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/profile/media": {
@@ -796,7 +828,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/profile/note": {
@@ -811,7 +844,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "post": {
         "operationId": "chat_post_api_profile_note",
@@ -824,7 +858,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_profile_note",
@@ -837,7 +872,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/{username}/note": {
@@ -863,7 +899,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/{username}/avatar": {
@@ -889,7 +926,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/{username}/cover": {
@@ -915,7 +953,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/search": {
@@ -930,7 +969,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/suggestions": {
@@ -945,7 +985,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/nearby": {
@@ -960,7 +1001,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_users_nearby",
@@ -973,7 +1015,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/friends": {
@@ -988,7 +1031,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/friends/requests": {
@@ -1003,7 +1047,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/friends/{id}": {
@@ -1029,7 +1074,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_friends_by_id",
@@ -1053,7 +1099,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/friends/{id}/accept": {
@@ -1079,7 +1126,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/contacts": {
@@ -1094,7 +1142,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/contacts/{id}": {
@@ -1120,7 +1169,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/privacy": {
@@ -1135,7 +1185,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "put": {
         "operationId": "chat_put_api_privacy",
@@ -1148,7 +1199,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/blocked": {
@@ -1163,7 +1215,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/{id}/block": {
@@ -1189,7 +1242,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_users_by_id_block",
@@ -1213,7 +1267,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/users/{id}/report": {
@@ -1239,7 +1294,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/preferences": {
@@ -1254,7 +1310,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "put": {
         "operationId": "chat_put_api_preferences",
@@ -1267,7 +1324,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/preferences/translation": {
@@ -1282,7 +1340,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "put": {
         "operationId": "chat_put_api_preferences_translation",
@@ -1295,7 +1354,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversation-categories": {
@@ -1310,7 +1370,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "post": {
         "operationId": "chat_post_api_conversation_categories",
@@ -1323,7 +1384,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversation-categories/{categoryId}": {
@@ -1349,7 +1411,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_conversation_categories_by_categoryId",
@@ -1373,7 +1436,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/category": {
@@ -1399,7 +1463,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/link-preview": {
@@ -1414,7 +1479,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations": {
@@ -1429,7 +1495,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/direct": {
@@ -1444,7 +1511,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/groups": {
@@ -1459,7 +1527,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/memberships": {
@@ -1474,7 +1543,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/unread": {
@@ -1489,7 +1559,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/messages": {
@@ -1515,7 +1586,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "post": {
         "operationId": "chat_post_api_conversations_by_id_messages",
@@ -1539,7 +1611,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/read": {
@@ -1565,7 +1638,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/history": {
@@ -1591,7 +1665,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/shared": {
@@ -1617,7 +1692,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/messages/{id}": {
@@ -1643,7 +1719,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_messages_by_id",
@@ -1667,7 +1744,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/messages/{id}/reactions": {
@@ -1693,7 +1771,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "get": {
         "operationId": "chat_get_api_messages_by_id_reactions",
@@ -1717,7 +1796,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/messages/{id}/pin": {
@@ -1743,7 +1823,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_messages_by_id_pin",
@@ -1767,7 +1848,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/pin": {
@@ -1793,7 +1875,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_conversations_by_id_pin",
@@ -1817,7 +1900,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/pins": {
@@ -1843,7 +1927,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/chat/search": {
@@ -1858,7 +1943,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/groups/public": {
@@ -1873,7 +1959,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/groups/{id}/join": {
@@ -1899,7 +1986,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/community": {
@@ -1925,7 +2013,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "patch": {
         "operationId": "chat_patch_api_conversations_by_id_community",
@@ -1949,7 +2038,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}": {
@@ -1975,7 +2065,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/members": {
@@ -2001,7 +2092,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "post": {
         "operationId": "chat_post_api_conversations_by_id_members",
@@ -2025,7 +2117,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/members/{userId}": {
@@ -2060,7 +2153,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_conversations_by_id_members_by_userId",
@@ -2093,7 +2187,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/group-settings": {
@@ -2119,7 +2214,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "patch": {
         "operationId": "chat_patch_api_conversations_by_id_group_settings",
@@ -2143,7 +2239,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/notification-settings": {
@@ -2169,7 +2266,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "put": {
         "operationId": "chat_put_api_conversations_by_id_notification_settings",
@@ -2193,7 +2291,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/avatar": {
@@ -2219,7 +2318,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "put": {
         "operationId": "chat_put_api_conversations_by_id_avatar",
@@ -2243,7 +2343,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/channels": {
@@ -2269,7 +2370,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "post": {
         "operationId": "chat_post_api_conversations_by_id_channels",
@@ -2293,7 +2395,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/channel-read": {
@@ -2319,7 +2422,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/channels/{channelId}": {
@@ -2354,7 +2458,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_conversations_by_id_channels_by_channelId",
@@ -2387,7 +2492,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/channels/{channelId}/notifications": {
@@ -2422,7 +2528,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "put": {
         "operationId": "chat_put_api_conversations_by_id_channels_by_channelId_notifications",
@@ -2455,7 +2562,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/channels/{channelId}/avatar": {
@@ -2490,7 +2598,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "put": {
         "operationId": "chat_put_api_conversations_by_id_channels_by_channelId_avatar",
@@ -2523,7 +2632,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/activities": {
@@ -2549,7 +2659,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "post": {
         "operationId": "chat_post_api_conversations_by_id_activities",
@@ -2573,7 +2684,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/activities/{activityId}/vote": {
@@ -2608,7 +2720,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/activities/{activityId}/pin": {
@@ -2643,7 +2756,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "delete": {
         "operationId": "chat_delete_api_conversations_by_id_activities_by_activityId_pin",
@@ -2676,7 +2790,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/invites": {
@@ -2702,7 +2817,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "get": {
         "operationId": "chat_get_api_conversations_by_id_invites",
@@ -2726,7 +2842,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/invites/{inviteId}": {
@@ -2761,7 +2878,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/group-invites/{token}": {
@@ -2787,7 +2905,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/group-invites/{token}/join": {
@@ -2813,7 +2932,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/join-requests": {
@@ -2839,7 +2959,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/join-requests/{requestId}": {
@@ -2874,7 +2995,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/admin-audit": {
@@ -2900,7 +3022,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/e2ee/status": {
@@ -2926,7 +3049,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/e2ee/events": {
@@ -2952,7 +3076,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "post": {
         "operationId": "chat_post_api_conversations_by_id_e2ee_events",
@@ -2976,7 +3101,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/e2ee/consents": {
@@ -3002,7 +3128,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       },
       "post": {
         "operationId": "chat_post_api_conversations_by_id_e2ee_consents",
@@ -3026,7 +3153,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/conversations/{id}/e2ee/bootstrap": {
@@ -3052,7 +3180,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/chat/"
+        "x-chatnet-source": "backend/cmd/chat/",
+        "x-source": "backend/cmd/chat/main.go"
       }
     },
     "/api/calls": {
@@ -3067,7 +3196,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/current": {
@@ -3082,7 +3212,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/history": {
@@ -3097,7 +3228,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}": {
@@ -3123,7 +3255,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/participants": {
@@ -3149,7 +3282,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/join": {
@@ -3175,7 +3309,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/decline": {
@@ -3201,7 +3336,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/leave": {
@@ -3227,7 +3363,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/end": {
@@ -3253,7 +3390,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/translation/languages": {
@@ -3268,7 +3406,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/translation-consent": {
@@ -3294,7 +3433,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       },
       "post": {
         "operationId": "call_post_api_calls_by_id_translation_consent",
@@ -3318,7 +3458,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/translation-session": {
@@ -3344,7 +3485,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/translation-stream": {
@@ -3370,7 +3512,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/e2ee/public-key": {
@@ -3396,7 +3539,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/e2ee/public-keys": {
@@ -3422,7 +3566,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/e2ee/envelopes": {
@@ -3448,7 +3593,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/calls/{id}/e2ee/envelope": {
@@ -3474,7 +3620,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/call/"
+        "x-chatnet-source": "backend/cmd/call/",
+        "x-source": "backend/cmd/call/main.go"
       }
     },
     "/api/posts": {
@@ -3489,7 +3636,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       },
       "post": {
         "operationId": "feed_post_api_posts",
@@ -3502,7 +3650,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/posts/{id}": {
@@ -3528,7 +3677,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       },
       "patch": {
         "operationId": "feed_patch_api_posts_by_id",
@@ -3552,7 +3702,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       },
       "delete": {
         "operationId": "feed_delete_api_posts_by_id",
@@ -3576,7 +3727,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/posts/{id}/save": {
@@ -3602,7 +3754,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/posts/{id}/like": {
@@ -3628,7 +3781,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/posts/{id}/reactions": {
@@ -3654,7 +3808,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       },
       "get": {
         "operationId": "feed_get_api_posts_by_id_reactions",
@@ -3678,7 +3833,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/posts/{id}/comments": {
@@ -3704,7 +3860,31 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
+      },
+      "get": {
+        "operationId": "get_posts_id_comments",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/posts/{id}/comments/{commentId}": {
@@ -3739,7 +3919,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       },
       "delete": {
         "operationId": "feed_delete_api_posts_by_id_comments_by_commentId",
@@ -3772,7 +3953,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/feed/mentions": {
@@ -3787,7 +3969,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/feed/mentions/{id}/read": {
@@ -3813,7 +3996,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/feed/reports": {
@@ -3828,7 +4012,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/feed/moderation/me": {
@@ -3843,7 +4028,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/feed/moderation/reports": {
@@ -3858,7 +4044,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/feed/moderation/reports/{id}": {
@@ -3884,7 +4071,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/stories": {
@@ -3899,7 +4087,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       },
       "post": {
         "operationId": "feed_post_api_stories",
@@ -3912,7 +4101,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/stories/{id}": {
@@ -3938,7 +4128,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/main.go"
       }
     },
     "/api/marketplace/products": {
@@ -3953,7 +4144,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/marketplace.go"
       },
       "post": {
         "operationId": "feed_post_api_marketplace_products",
@@ -3966,7 +4158,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/marketplace.go"
       }
     },
     "/api/marketplace/products/mine": {
@@ -3981,7 +4174,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/marketplace.go"
       }
     },
     "/api/marketplace/products/{id}/publish": {
@@ -4007,7 +4201,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/marketplace.go"
       }
     },
     "/api/marketplace/cart": {
@@ -4022,7 +4217,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/marketplace.go"
       }
     },
     "/api/marketplace/cart/{id}": {
@@ -4048,7 +4244,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/marketplace.go"
       },
       "delete": {
         "operationId": "feed_delete_api_marketplace_cart_by_id",
@@ -4072,7 +4269,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/feed/"
+        "x-chatnet-source": "backend/cmd/feed/",
+        "x-source": "backend/cmd/feed/marketplace.go"
       }
     },
     "/api/translate": {
@@ -4087,7 +4285,8 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/translate/"
+        "x-chatnet-source": "backend/cmd/translate/",
+        "x-source": "backend/cmd/translate/main.go"
       }
     },
     "/api/i18n/bundle": {
@@ -4102,7 +4301,870 @@
           }
         },
         "x-chatnet-contract-status": "route-inventory",
-        "x-chatnet-source": "backend/cmd/translate/"
+        "x-chatnet-source": "backend/cmd/translate/",
+        "x-source": "backend/cmd/translate/main.go"
+      }
+    },
+    "/api/chat/quick-replies/{key}": {
+      "delete": {
+        "operationId": "delete_chat_quick_replies_key",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/main.go"
+      },
+      "put": {
+        "operationId": "put_chat_quick_replies_key",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/conversations/{id}/scheduled-messages/{scheduleId}": {
+      "delete": {
+        "operationId": "delete_conversations_id_scheduled_messages_scheduleId",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/scheduled_messages_http.go"
+      },
+      "patch": {
+        "operationId": "patch_conversations_id_scheduled_messages_scheduleId",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheduleId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/scheduled_messages_http.go"
+      }
+    },
+    "/api/feed/travel/me/trips/{id}": {
+      "delete": {
+        "operationId": "delete_feed_travel_me_trips_id",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/travel_routes.go"
+      },
+      "put": {
+        "operationId": "put_feed_travel_me_trips_id",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/posts/{id}/comments/{commentId}/like": {
+      "delete": {
+        "operationId": "delete_posts_id_comments_commentId_like",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      },
+      "put": {
+        "operationId": "put_posts_id_comments_commentId_like",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/posts/{id}/repost": {
+      "delete": {
+        "operationId": "delete_posts_id_repost",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      },
+      "post": {
+        "operationId": "post_posts_id_repost",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/{id}/highlight": {
+      "delete": {
+        "operationId": "delete_stories_id_highlight",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      },
+      "put": {
+        "operationId": "put_stories_id_highlight",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/{id}/like": {
+      "delete": {
+        "operationId": "delete_stories_id_like",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      },
+      "get": {
+        "operationId": "get_stories_id_like",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      },
+      "put": {
+        "operationId": "put_stories_id_like",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/calls/interpretation/stream": {
+      "get": {
+        "operationId": "get_calls_interpretation_stream",
+        "tags": [
+          "Call"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/call/main.go"
+      }
+    },
+    "/api/chat/quick-replies": {
+      "get": {
+        "operationId": "get_chat_quick_replies",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/contacts/{id}/common-groups": {
+      "get": {
+        "operationId": "get_contacts_id_common_groups",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/conversations/{id}/scheduled-messages": {
+      "get": {
+        "operationId": "get_conversations_id_scheduled_messages",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/scheduled_messages_http.go"
+      },
+      "post": {
+        "operationId": "post_conversations_id_scheduled_messages",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/scheduled_messages_http.go"
+      }
+    },
+    "/api/feed/topics": {
+      "get": {
+        "operationId": "get_feed_topics",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/feed/travel/catalog": {
+      "get": {
+        "operationId": "get_feed_travel_catalog",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}": {
+      "get": {
+        "operationId": "get_feed_travel_passports_username",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/feed/travel/passports/{username}/trips": {
+      "get": {
+        "operationId": "get_feed_travel_passports_username_trips",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "username",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/posts/{id}/comments/{commentId}/reactions": {
+      "get": {
+        "operationId": "get_posts_id_comments_commentId_reactions",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "commentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/{id}/views": {
+      "get": {
+        "operationId": "get_stories_id_views",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/highlights": {
+      "get": {
+        "operationId": "get_stories_highlights",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/stories/references": {
+      "get": {
+        "operationId": "get_stories_references",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/calls/interpretation/session": {
+      "post": {
+        "operationId": "post_calls_interpretation_session",
+        "tags": [
+          "Call"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/call/main.go"
+      }
+    },
+    "/api/chat/stickers/create": {
+      "post": {
+        "operationId": "post_chat_stickers_create",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/feed/mentions/{id}/hide": {
+      "post": {
+        "operationId": "post_feed_mentions_id_hide",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/feed/mentions/{id}/unread": {
+      "post": {
+        "operationId": "post_feed_mentions_id_unread",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/feed/mentions/read-all": {
+      "post": {
+        "operationId": "post_feed_mentions_read_all",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/posts/nearby": {
+      "post": {
+        "operationId": "post_posts_nearby",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
+      }
+    },
+    "/api/conversations/{id}/read-state": {
+      "put": {
+        "operationId": "put_conversations_id_read_state",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/conversations/{id}/wallpaper": {
+      "put": {
+        "operationId": "put_conversations_id_wallpaper",
+        "tags": [
+          "Chat"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/chat/main.go"
+      }
+    },
+    "/api/feed/travel/me/settings": {
+      "put": {
+        "operationId": "put_feed_travel_me_settings",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/travel_routes.go"
+      }
+    },
+    "/api/stories/{id}/view": {
+      "put": {
+        "operationId": "put_stories_id_view",
+        "tags": [
+          "Feed"
+        ],
+        "x-chatnet-contract-status": "route-inventory",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "Route inventory only; runtime responses are not modeled."
+          }
+        },
+        "x-source": "backend/cmd/feed/main.go"
       }
     }
   },
@@ -4205,5 +5267,24 @@
       "name": "translate",
       "description": "Dịch vụ translate (kiểm kê route)"
     }
+  ],
+  "x-last-updated": "2026-12-15",
+  "x-changelog": [
+    {
+      "version": "0.3.0",
+      "date": "2026-12-15",
+      "change": "Rebaseline public routes; add missing registrations and precise source paths."
+    }
+  ],
+  "x-source-files": [
+    "backend/cmd/auth/main.go",
+    "backend/cmd/call/main.go",
+    "backend/cmd/chat/main.go",
+    "backend/cmd/chat/scheduled_messages_http.go",
+    "backend/cmd/feed/main.go",
+    "backend/cmd/feed/marketplace.go",
+    "backend/cmd/feed/travel_routes.go",
+    "backend/cmd/gateway/main.go",
+    "backend/cmd/translate/main.go"
   ]
 }
