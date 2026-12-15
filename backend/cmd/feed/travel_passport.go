@@ -275,7 +275,11 @@ func (s *server) travelSummary(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, 200, out)
 }
 func travelDecode(w http.ResponseWriter, r *http.Request, v any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	return travelDecodeLimit(w, r, v, 4096)
+}
+
+func travelDecodeLimit(w http.ResponseWriter, r *http.Request, v any, limit int64) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, limit))
 	d.DisallowUnknownFields()
 	if d.Decode(v) != nil || d.Decode(new(any)) != io.EOF {
 		httpx.Error(w, 400, "invalid body")

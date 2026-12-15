@@ -9,6 +9,7 @@ import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
 import 'features/profile/profile.dart';
+import 'features/profile/presentation/travel_screen.dart';
 import 'package:mime/mime.dart';
 
 import 'api.dart';
@@ -1286,6 +1287,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             _changeSection('blocked');
             unawaited(_loadBlocked());
           },
+        ),
+      if (match(tr(context, 'profile.travelJourney')))
+        _settingRow(
+          key: const ValueKey('profile-settings-travel'),
+          icon: Icons.travel_explore,
+          color: const Color(0xFF4F46E5),
+          title: tr(context, 'profile.travelJourney'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => TravelScreen(
+                api: widget.api,
+                onOpenPost: (id) {
+                  Navigator.of(context).popUntil((route) => route.isFirst);
+                  widget.onOpenPost?.call(id);
+                },
+              ),
+            ),
+          ),
         ),
       if (match('Bài viết đã lưu'))
         _settingRow(

@@ -10,9 +10,12 @@ import type { TravelPassportState } from '../hooks/useTravelPassport'
 import ProfileTravelCollection from './ProfileTravelCollection'
 import ProfileTravelManager from './ProfileTravelManager'
 import TravelCover from './TravelCover'
+import { TripStages } from './TravelResources'
+import { TripRecaps, TripMembers, TripInvitations } from './TravelJournalExtras'
+import type { MediaAttachment } from '@/shared/utils/media'
 
 type Filter='all'|'current'|'finished'|'planned'
-export default function TravelAllTrips({request,username,sessionKey,passport}:{request:ProfileRequest;username:string;sessionKey:string;passport:TravelPassportState}){
+export default function TravelAllTrips({request,username,sessionKey,passport,upload}:{request:ProfileRequest;username:string;sessionKey:string;passport:TravelPassportState;upload?:(files:File[])=>Promise<MediaAttachment[]>}){
  const t=useUiTranslation(),locale=useUiLocale()
  const [filter,setFilter]=useState<Filter>('all')
  const [selectedId,setSelectedId]=useState<string|null>(null)
@@ -31,8 +34,9 @@ export default function TravelAllTrips({request,username,sessionKey,passport}:{r
   <ProfileTravelCollection list kind="trips" passport={{...passport,busy:busy&&!trips.length,error:error&&!trips.length,retry:reload,data:busy&&!trips.length||error&&!trips.length?null:passport.data}} tripsOverride={filtered} onTrip={trip=>setSelectedId(trip.id)}/>
   {error&&trips.length>0&&<div role="status" className="flex flex-wrap items-center gap-3 text-ui-label text-muted-foreground">{t('profile.travelUnavailable')}<Button variant="outline" onClick={()=>void more()}>{t('common.retry')}</Button></div>}
   {cursor&&<Button variant="outline" disabled={busy} onClick={()=>void more()}>{t('profile.loadMoreTrips')}</Button>}
+  <TripInvitations request={request}/>
   <Dialog open={Boolean(selected)} onOpenChange={open=>{if(!open)setSelectedId(null)}}>
-   {selected&&<DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogTitle>{selected.title}</DialogTitle><DialogDescription>{selected.destination}</DialogDescription><TravelCover destination={selected.destination} className="block aspect-[2/1] w-full rounded-ui-lg"/><div className="grid gap-3"><span className="flex items-center gap-2 text-ui-body"><MapPin size={18}/>{selected.destination}</span><span className="flex items-center gap-2 text-ui-body"><CalendarDays size={18}/>{date(selected.startDate)} – {date(selected.endDate)}</span><span className="flex items-center gap-2 text-ui-body"><Plane size={18}/>{t(filters.find(([id])=>id===status(selected))![1])}</span>{selected.lookingForCompanion&&<p className="m-0 text-ui-label text-primary">{t('profile.travelCompanion')}</p>}<p className="m-0 text-ui-caption text-muted-foreground">{t(selected.shared?'profile.tripShared':'profile.passportPrivate')}</p></div></DialogContent>}
+   {selected&&<DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogTitle>{selected.title}</DialogTitle><DialogDescription>{selected.destination}</DialogDescription><TravelCover destination={selected.destination} className="block aspect-[2/1] w-full rounded-ui-lg"/><div className="grid gap-3"><span className="flex items-center gap-2 text-ui-body"><MapPin size={18}/>{selected.destination}</span><span className="flex items-center gap-2 text-ui-body"><CalendarDays size={18}/>{date(selected.startDate)} – {date(selected.endDate)}</span><span className="flex items-center gap-2 text-ui-body"><Plane size={18}/>{t(filters.find(([id])=>id===status(selected))![1])}</span>{selected.lookingForCompanion&&<p className="m-0 text-ui-label text-primary">{t('profile.travelCompanion')}</p>}<p className="m-0 text-ui-caption text-muted-foreground">{t(selected.shared?'profile.tripShared':'profile.passportPrivate')}</p></div><TripStages key={selected.id} request={request} trip={selected} username={username} upload={upload}/><TripRecaps key={'recap:'+selected.id} request={request} trip={selected} username={username}/><TripMembers key={'members:'+selected.id} request={request} trip={selected}/></DialogContent>}
   </Dialog>
  </section>
 }
