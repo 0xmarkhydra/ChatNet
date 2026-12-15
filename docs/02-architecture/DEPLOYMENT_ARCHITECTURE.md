@@ -1,11 +1,11 @@
 ---
 document_id: ARC-DEP-001
 title: ChatNet Deployment Architecture
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Platform Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: ISO/IEC/IEEE 42010:2022
 ---
 
@@ -99,6 +99,11 @@ A missing optional provider configuration must not be interpreted as successful 
 - Release rollback and recovery evidence.
 - LiveKit, OneSignal, email and AI provider availability evidence.
 
+## Readiness and observability boundary
+
+[Gateway health](../../backend/cmd/gateway/main.go) checks internal service health; the [runner](../../backend-run.sh) checks process liveness approximately every two seconds and exits when a child stops. Application readiness, external AI/LiveKit/storage availability and client-side stream delivery need separate evidence. [Nginx configuration](../../frontend-nginx.conf.template) disables proxy buffering for API traffic. Validate stream duration, restarts, reconnect load and latency on the deployed ingress rather than inferring them from a successful local startup.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.
