@@ -87,6 +87,58 @@ void main() {
     expect(seen, source);
   });
 
+  test('preserves exact wire batches with escaped text and Unicode', () {
+    final loneHigh = String.fromCharCode(0xd83d);
+    final loneLow = String.fromCharCode(0xde00);
+    final source = {
+      '00.emoji.😀': 'non-BMP values 🚀',
+      '01.lone.$loneHigh': 'lone high: $loneHigh',
+      '02.lone.$loneLow': 'lone low: $loneLow',
+      '03.escape."\\': 'quote "\\, newline\n, tab\t, and null\u0000',
+      for (var i = 0; i < 40; i++) 'escaped.$i': 'a${'\u0001' * 359}',
+    };
+    const maxBodyBytes = 32 * 1024;
+    const locale = 'ja';
+    const version = 'v1';
+    List<int> wire(Map<String, String> batch) => utf8.encode(
+      jsonEncode({'locale': locale, 'version': version, 'messages': batch}),
+    );
+
+    // Only the encoded-body limit can split this fixture, so full
+    // serialization serves as an independent first-fit partition oracle.
+    expect(source.length, lessThan(80));
+    expect(
+      source.entries.fold<int>(
+        0,
+        (sum, entry) =>
+            sum +
+            utf8.encode(entry.key).length +
+            utf8.encode(entry.value).length,
+      ),
+      lessThan(24000),
+    );
+    final expected = <List<int>>[];
+    var batch = <String, String>{};
+    for (final key in source.keys.toList()..sort()) {
+      final appended = {...batch, key: source[key]!};
+      if (wire(appended).length > maxBodyBytes) {
+        expected.add(wire(batch));
+        batch = {key: source[key]!};
+      } else {
+        batch = appended;
+      }
+    }
+    expected.add(wire(batch));
+
+    final actual = uiBundlePayloads(
+      locale: locale,
+      version: version,
+      source: source,
+    );
+    expect(actual.length, greaterThan(1));
+    expect(actual.map((payload) => utf8.encode(jsonEncode(payload))), expected);
+  });
+
   test('rejects individual entries that cannot fit the contract', () {
     expect(
       () => uiBundlePayloads(
