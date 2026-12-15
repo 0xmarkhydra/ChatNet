@@ -187,7 +187,7 @@ func TestTravelPrivateIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		if item.content == "📍 Hà Nội — kỷ niệm" {
-			if _, err := db.Exec(ctx, `INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'test-ref','test.jpg','image/jpeg',1,'image')`, postID); err != nil {
+			if _, err := db.Exec(ctx, `INSERT INTO post_attachments(post_id,storage_ref,original_name,content_type,size_bytes,kind) VALUES($1,'test-ref','test.jpg','image/jpeg',1,'image'),($1,'test-video','test.mp4','video/mp4',1,'video')`, postID); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -200,7 +200,7 @@ func TestTravelPrivateIntegration(t *testing.T) {
 		Checkins   []travelMemory
 		NextCursor *int64
 	}
-	if err := json.Unmarshal(request(0, "GET", checkins+"?q=ha+noi&limit=1", "", 200).Body.Bytes(), &memories); err != nil || len(memories.Checkins) != 1 || memories.NextCursor == nil || memories.Checkins[0].MediaCount != 1 {
+	if err := json.Unmarshal(request(0, "GET", checkins+"?q=ha+noi&limit=1", "", 200).Body.Bytes(), &memories); err != nil || len(memories.Checkins) != 1 || memories.NextCursor == nil || memories.Checkins[0].MediaCount != 2 {
 		t.Fatalf("search page: %+v %v", memories, err)
 	}
 	if err := json.Unmarshal(request(0, "GET", fmt.Sprintf("%s?q=ha+noi&limit=1&before=%d", checkins, *memories.NextCursor), "", 200).Body.Bytes(), &memories); err != nil || len(memories.Checkins) != 1 || memories.NextCursor != nil || memories.Checkins[0].CreatedAt.Year() != 2025 {
@@ -211,7 +211,7 @@ func TestTravelPrivateIntegration(t *testing.T) {
 		t.Fatal("check-in filter leaked unrelated data")
 	}
 	var annual struct{ Years []travelAnnualRow }
-	if err := json.Unmarshal(request(0, "GET", "/api/feed/travel/me/annual", "", 200).Body.Bytes(), &annual); err != nil || len(annual.Years) != 2 || annual.Years[0] != (travelAnnualRow{Year: 2026, TripsCount: 1, CheckinsCount: 1, MemoriesCount: 1}) || annual.Years[1] != (travelAnnualRow{Year: 2025, TripsCount: 1, CheckinsCount: 1}) {
+	if err := json.Unmarshal(request(0, "GET", "/api/feed/travel/me/annual", "", 200).Body.Bytes(), &annual); err != nil || len(annual.Years) != 2 || annual.Years[0] != (travelAnnualRow{Year: 2026, TripsCount: 1, CheckinsCount: 1, MemoriesCount: 2}) || annual.Years[1] != (travelAnnualRow{Year: 2025, TripsCount: 1, CheckinsCount: 1}) {
 		t.Fatalf("annual: %+v %v", annual, err)
 	}
 	trips := "/api/feed/travel/passports/" + username + "/trips"

@@ -72,7 +72,7 @@ func (s *server) listTravelCheckins(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	// Search literal text, not SQL LIKE wildcards. Scope before pagination.
 	rows, err := s.db.Query(ctx, `SELECT p.id,p.content,p.created_at,
-		(SELECT count(*) FROM post_attachments a WHERE a.post_id=p.id)
+		(SELECT count(*) FROM post_attachments a WHERE a.post_id=p.id AND a.kind IN ('image','video'))
 		FROM posts p WHERE p.user_id=$1 AND `+travelMemorySQL+`
 		AND ($2::bigint=0 OR p.id<$2)
 		AND ($3::int=0 OR extract(year FROM p.created_at AT TIME ZONE 'UTC')=$3)
@@ -126,7 +126,7 @@ func (s *server) travelAnnual(w http.ResponseWriter, r *http.Request) {
 		FROM travel_trips WHERE user_id=$1 GROUP BY 1
 	), memories AS (
 		SELECT extract(year FROM p.created_at AT TIME ZONE 'UTC')::int AS year,
-			count(*) AS checkins, sum((SELECT count(*) FROM post_attachments a WHERE a.post_id=p.id))::bigint AS media
+			count(*) AS checkins, sum((SELECT count(*) FROM post_attachments a WHERE a.post_id=p.id AND a.kind IN ('image','video')))::bigint AS media
 		FROM posts p WHERE p.user_id=$1 AND `+travelMemorySQL+` GROUP BY 1
 	) SELECT coalesce(t.year,m.year),coalesce(t.trips,0),coalesce(m.checkins,0),coalesce(m.media,0)
 	FROM trips t FULL OUTER JOIN memories m ON m.year=t.year ORDER BY 1 DESC`, userID)
