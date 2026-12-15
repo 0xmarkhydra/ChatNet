@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -67,32 +69,115 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   String groupError = '';
   bool groupLoading = false;
   FriendListFilter friendFilter = FriendListFilter.all;
-  List<Json> requests = [];
+  List<Json> _requests = [];
+  Iterable<Json> get requests =>
+      _requests.where((r) => !_pending.contains(r['id']));
   List<Json> suggestions = [];
   bool loading = true;
   int contactTab = 0;
   String invitationTab = 'incoming';
-  int? busyId;
+  final _pending = <int>{};
   String error = '';
   bool _refreshing = false;
+  bool _checkingPresence = false;
+  Timer? _presenceTimer;
+  Timer? _presenceDebounce;
+  bool _presencePending = false;
+
+  void _queuePresence() {
+    if (_presenceTimer == null || _presenceDebounce?.isActive == true) return;
+    _presenceDebounce = Timer(const Duration(milliseconds: 350), () {
+      if (_refreshing || _checkingPresence) {
+        _presencePending = true;
+      } else {
+        unawaited(_refreshPresence());
+      }
+    });
+  }
+
+  void _flushPresence() {
+    if (!mounted || !_presencePending) return;
+    _presencePending = false;
+    _queuePresence();
+  }
+
+  late final AppLifecycleListener _lifecycle;
+
+  void _syncPresence({bool refresh = true}) {
+    _presenceTimer?.cancel();
+    _presenceTimer = null;
+    if (!widget.visible ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    _presenceTimer = Timer.periodic(
+      const Duration(minutes: 3),
+      (_) => _refreshPresence(),
+    );
+    if (refresh) unawaited(_refreshPresence());
+  }
+
+  Future<void> _refreshPresence() async {
+    if (_presenceTimer == null ||
+        _checkingPresence ||
+        _refreshing ||
+        friends.isEmpty) {
+      return;
+    }
+    _checkingPresence = true;
+    final current = friends;
+    try {
+      final latest = await ref.read(contactsRepositoryProvider).friends();
+      if (!mounted ||
+          _presenceTimer == null ||
+          _refreshing ||
+          current != friends) {
+        return;
+      }
+      final online = {
+        for (final f in latest)
+          if (f.online && f.blockedByMe != true && f.blockedByOther != true)
+            f.id,
+      };
+      var changed = false;
+      for (final person in friends) {
+        final active =
+            online.contains(person['id']) && person['blockedByMe'] != true;
+        if (person['online'] == active) continue;
+        person['online'] = active;
+        changed = true;
+      }
+      if (changed) setState(() {});
+    } catch (_) {
+      // Keep the last snapshot during an outage and retry on reconnect or timer.
+    } finally {
+      _checkingPresence = false;
+      _flushPresence();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _syncPresence());
+    _syncPresence(refresh: false);
     if (widget.newFriendRequest > 0) {
       contactTab = 2;
       invitationTab = 'incoming';
     }
-    if (widget.connectionSearchRequest > 0 && widget.query.isNotEmpty)
+    if (widget.connectionSearchRequest > 0 && widget.query.isNotEmpty) {
       contactTab = 4;
+    }
     _load();
-    if (contactTab == 4 && widget.query.trim().isNotEmpty)
+    if (contactTab == 4 && widget.query.trim().isNotEmpty) {
       _scheduleSearch(widget.query);
+    }
   }
 
   @override
   void didUpdateWidget(covariant ContactsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.visible != widget.visible) _syncPresence();
     if (oldWidget.newFriendRequest != widget.newFriendRequest) {
       // Match the PWA: the header's add-friend action opens invitations.
       setState(() {
@@ -141,7 +226,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   Future<void> _load() async {
-    if (_refreshing) return;
+    if (_refreshing || _pending.isNotEmpty) return;
     setState(() {
       _refreshing = true;
       loading = true;
@@ -179,7 +264,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             },
           };
         }).toList();
-        requests = invitations;
+        _requests = invitations;
         suggestions = snapshot.suggestions
             .map((person) => person.toJson())
             .toList();
@@ -196,6 +281,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       }
     } finally {
       if (mounted) setState(() => _refreshing = false);
+      _flushPresence();
     }
   }
 
@@ -253,24 +339,55 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   Future<void> _act(Json person, {bool decline = false}) async {
     final id = (person['id'] as num).toInt();
+    if (loading || _pending.contains(id)) return;
     final relationship = _relationship(id);
-    setState(() => busyId = id);
+    if (relationship == 'accepted') return;
+    final accepting = relationship == 'incoming' && !decline;
+    final optimisticFriend = <String, dynamic>{
+      ...person,
+      'status': 'accepted',
+      'direction': null,
+      'online': false,
+    };
+    // Keep the original request in place until confirmation so concurrent
+    // failures restore the original order without reverting other actions.
+    setState(() {
+      _pending.add(id);
+      if (accepting) friends = [...friends, optimisticFriend];
+    });
     try {
-      if (decline || relationship == 'outgoing') {
-        await widget.api.request(
-          'DELETE',
-          '/api/friends/$id?direction=$relationship',
-        );
-      } else if (relationship == 'incoming') {
-        await widget.api.request('POST', '/api/friends/$id/accept');
+      final result = accepting
+          ? await widget.api.request('POST', '/api/friends/$id/accept')
+          : relationship == 'none'
+          ? await widget.api.request('POST', '/api/friends/$id')
+          : await widget.api.request(
+              'DELETE',
+              '/api/friends/$id?direction=$relationship',
+            );
+      if (!mounted) return;
+      _requests = _requests.where((r) => r['id'] != id).toList();
+      if (accepting) {
+        if (result is Json) optimisticFriend.addAll(result);
+        _queuePresence();
       } else if (relationship == 'none') {
-        await widget.api.request('POST', '/api/friends/$id');
+        _requests.add({
+          ...person,
+          'status': 'pending',
+          'direction': 'outgoing',
+          if (result is Json) ...result,
+        });
       }
-      await _load();
+      ref.invalidate(contactsProvider);
     } catch (value) {
+      if (!mounted) return;
+      if (accepting) {
+        friends = friends
+            .where((f) => !identical(f, optimisticFriend))
+            .toList();
+      }
       _show(value.toString());
     } finally {
-      if (mounted) setState(() => busyId = null);
+      if (mounted) setState(() => _pending.remove(id));
     }
   }
 
@@ -529,6 +646,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   @override
   void dispose() {
+    _presenceTimer?.cancel();
+    _presenceDebounce?.cancel();
+    _lifecycle.dispose();
     super.dispose();
   }
 
@@ -622,7 +742,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   ),
             actions: [
               PopupMenuButton<int>(
-                tooltip: tr(context, 'ui.add'),
+                tooltip: tr(context, 'contacts.sections'),
                 offset: const Offset(0, 46),
                 color: Colors.white,
                 surfaceTintColor: Colors.transparent,
@@ -643,7 +763,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               ),
               IconButton(
                 key: const ValueKey('contacts-add-friend'),
-                tooltip: tr(context, 'ui.add'),
+                tooltip: tr(context, 'contacts.startChat'),
                 onPressed: widget.onAddFriend,
                 style: MobilePageHeader.actionStyle,
                 icon: const AppIcon(
@@ -693,7 +813,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ),
                       ),
                     ),
-                  if (contactTab == 0 && onlineFriends.isNotEmpty) ...[
+                  if (onlineFriends.isNotEmpty) ...[
                     const SizedBox(height: 12),
                     Row(
                       children: [
@@ -709,9 +829,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ),
                         InkWell(
                           key: const ValueKey('contacts-online-all'),
-                          onTap: () => setState(
-                            () => friendFilter = FriendListFilter.online,
-                          ),
+                          onTap: () {
+                            _selectContactTab(0);
+                            setState(
+                              () => friendFilter = FriendListFilter.online,
+                            );
+                          },
                           child: Text(
                             tr(context, 'ui.viewAll'),
                             style: TextStyle(
@@ -770,6 +893,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                             Padding(
                               padding: const EdgeInsets.only(right: 14),
                               child: InkWell(
+                                key: ValueKey('contacts-online-${f['id']}'),
                                 onTap: () => _message(f),
                                 child: SizedBox(
                                   width: 52,
@@ -835,6 +959,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(presenceEventsProvider, (_, next) {
+      if (next.hasValue) _queuePresence();
+    });
+    ref.listen(realtimeEventProvider, (_, next) {
+      if (next.asData?.value['type'] == 'reconnect') _queuePresence();
+    });
     final tabs = [
       'Bạn bè',
       'Nhóm chat',
@@ -992,84 +1122,92 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         )
         .toList();
     if (loading) return const Center(child: CircularProgressIndicator());
+    final people = invitationTab == 'incoming' ? incoming : outgoing;
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(
+      child: CustomScrollView(
         key: const ValueKey('friend-invitation-screen'),
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(10, 6, 10, 32),
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFFF1F4FB),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      for (final entry in [
-                        ('incoming', 'Đến', incoming.length),
-                        ('sent', 'Đã gửi', outgoing.length),
-                        ('qr', 'Mã QR', 0),
-                      ])
-                        Expanded(
-                          child: InkWell(
-                            key: ValueKey('invitation-${entry.$1}'),
-                            onTap: () => _selectInvitationTab(entry.$1),
-                            borderRadius: BorderRadius.circular(10),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              curve: Curves.easeOutCubic,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 2,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: invitationTab == entry.$1
-                                    ? Colors.white
-                                    : Colors.transparent,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+            sliver: SliverToBoxAdapter(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF1F4FB),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          for (final entry in [
+                            ('incoming', 'Đến', incoming.length),
+                            ('sent', 'Đã gửi', outgoing.length),
+                            ('qr', 'Mã QR', 0),
+                          ])
+                            Expanded(
+                              child: InkWell(
+                                key: ValueKey('invitation-${entry.$1}'),
+                                onTap: () => _selectInvitationTab(entry.$1),
                                 borderRadius: BorderRadius.circular(10),
-                                boxShadow: invitationTab == entry.$1
-                                    ? const [
-                                        BoxShadow(
-                                          color: Color(0x160F3370),
-                                          blurRadius: 5,
-                                          offset: Offset(0, 2),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                              child: Text(
-                                entry.$3 > 0
-                                    ? '${entry.$2} (${entry.$3})'
-                                    : entry.$2,
-                                maxLines: 1,
-                                textAlign: TextAlign.center,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: invitationTab == entry.$1
-                                      ? FontWeight.w800
-                                      : FontWeight.w600,
-                                  color: invitationTab == entry.$1
-                                      ? socoBlue
-                                      : socoMuted,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 200),
+                                  curve: Curves.easeOutCubic,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 2,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: invitationTab == entry.$1
+                                        ? Colors.white
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(10),
+                                    boxShadow: invitationTab == entry.$1
+                                        ? const [
+                                            BoxShadow(
+                                              color: Color(0x160F3370),
+                                              blurRadius: 5,
+                                              offset: Offset(0, 2),
+                                            ),
+                                          ]
+                                        : null,
+                                  ),
+                                  child: Text(
+                                    entry.$3 > 0
+                                        ? '${entry.$2} (${entry.$3})'
+                                        : entry.$2,
+                                    maxLines: 1,
+                                    textAlign: TextAlign.center,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: invitationTab == entry.$1
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                      color: invitationTab == entry.$1
+                                          ? socoBlue
+                                          : socoMuted,
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ),
-                    ],
+                        ],
+                      ),
+                    ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
           if (invitationTab == 'qr')
-            _connectionQrPanel()
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(10, 0, 10, 32),
+              sliver: SliverToBoxAdapter(child: _connectionQrPanel()),
+            )
           else
             _inviteList(
               hint: invitationTab == 'incoming'
@@ -1081,25 +1219,25 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               emptyText: invitationTab == 'incoming'
                   ? 'Chưa có lời mời kết bạn đến.'
                   : 'Bạn chưa có lời mời đang chờ.',
-              rows: [
-                for (final person
-                    in invitationTab == 'incoming' ? incoming : outgoing)
-                  _PersonRow(
-                    person: person,
-                    fetchProfileImage: !widget.api.isDemo,
-                    busy: busyId == person['id'],
-                    label: invitationTab == 'incoming'
-                        ? 'Chấp nhận'
-                        : 'Hủy lời mời',
-                    onTap: () => _act(person),
-                    secondaryLabel: invitationTab == 'incoming'
-                        ? 'Từ chối'
-                        : null,
-                    onSecondary: invitationTab == 'incoming'
-                        ? () => _act(person, decline: true)
-                        : null,
-                  ),
-              ],
+              count: people.length,
+              buildRow: (context, index) {
+                final person = people[index];
+                return _PersonRow(
+                  person: person,
+                  fetchProfileImage: !widget.api.isDemo,
+                  busy: _pending.contains(person['id']),
+                  label: invitationTab == 'incoming'
+                      ? 'Chấp nhận'
+                      : 'Hủy lời mời',
+                  onTap: () => _act(person),
+                  secondaryLabel: invitationTab == 'incoming'
+                      ? 'Từ chối'
+                      : null,
+                  onSecondary: invitationTab == 'incoming'
+                      ? () => _act(person, decline: true)
+                      : null,
+                );
+              },
             ),
         ],
       ),
@@ -1110,41 +1248,56 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     required String hint,
     required IconData emptyIcon,
     required String emptyText,
-    required List<Widget> rows,
-  }) => Container(
-    margin: const EdgeInsets.fromLTRB(2, 6, 2, 0),
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: socoLine),
-      borderRadius: BorderRadius.circular(19),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
-          child: Text(
-            hint,
-            style: const TextStyle(color: socoMuted, fontSize: 12),
-          ),
-        ),
-        if (rows.isEmpty)
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 36),
-            child: Center(
-              child: Column(
-                children: [
-                  AppIcon(emptyIcon, size: 44, color: const Color(0xFFB8C2D6)),
-                  const SizedBox(height: 10),
-                  Text(emptyText, style: const TextStyle(color: socoMuted)),
-                ],
+    required int count,
+    required IndexedWidgetBuilder buildRow,
+  }) => SliverPadding(
+    padding: const EdgeInsets.fromLTRB(12, 6, 12, 32),
+    sliver: DecoratedSliver(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        border: Border.all(color: socoLine),
+        borderRadius: BorderRadius.circular(19),
+      ),
+      sliver: SliverPadding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
+                child: Text(
+                  hint,
+                  style: const TextStyle(color: socoMuted, fontSize: 12),
+                ),
               ),
             ),
-          )
-        else
-          ...rows,
-      ],
+            if (count == 0)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 36),
+                  child: Center(
+                    child: Column(
+                      children: [
+                        AppIcon(
+                          emptyIcon,
+                          size: 44,
+                          color: const Color(0xFFB8C2D6),
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          emptyText,
+                          style: const TextStyle(color: socoMuted),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              )
+            else
+              SliverList.builder(itemCount: count, itemBuilder: buildRow),
+          ],
+        ),
+      ),
     ),
   );
 
@@ -1352,7 +1505,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       person: person,
                       fetchProfileImage: !widget.api.isDemo,
                       onProfile: () => _openPersonProfile(person),
-                      busy: busyId == person['id'],
+                      busy: _pending.contains(person['id']),
                       label: switch (relation) {
                         'accepted' => 'Nhắn tin',
                         'incoming' => 'Chấp nhận',
@@ -1408,7 +1561,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 onProfile: () => _openPersonProfile(person),
                 fetchProfileImage: !widget.api.isDemo,
                 label: 'Chấp nhận',
-                busy: busyId == person['id'],
+                busy: _pending.contains(person['id']),
                 onTap: () => _act(person),
                 secondaryLabel: 'Từ chối',
                 onSecondary: () => _act(person, decline: true),
