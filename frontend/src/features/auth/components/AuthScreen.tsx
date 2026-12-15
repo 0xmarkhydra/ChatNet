@@ -185,7 +185,7 @@ export default function AuthScreen({
 
       </aside>
 
-      <section className={`auth-content${showFieldErrors ? ' min-[1024px]:min-h-0! min-[1024px]:overflow-x-hidden! min-[1024px]:overflow-y-auto! min-[1024px]:[@media(max-height:820px)]:items-start!' : ''}`} aria-label={isSetup ? trUi("auth.setup") : isOTP ? trUi("auth.verifyEmail") : trUi("auth.signInAndUp")}>
+      <section className={`auth-content${showFieldErrors ? ' lg:min-h-0! lg:overflow-x-hidden! lg:overflow-y-auto! lg:[@media(max-height:820px)]:items-start!' : ''}`} aria-label={isSetup ? trUi("auth.setup") : isOTP ? trUi("auth.verifyEmail") : trUi("auth.signInAndUp")}>
         {isSetup ? (
           <AuthSetup locale={mobileLocale} onLocaleChange={next => { setMobileLocale(next); saveAppLocalePreference(next) }} onComplete={finishSetup} />
         ) : isOTP ? (
@@ -223,7 +223,7 @@ export default function AuthScreen({
             <p className="auth-otp-safety"><ShieldCheck size={14} />{trUi("auth.otpSafety")}</p>
           </form>
         ) : (
-          <form className={`auth-card auth-login-card auth-login-card--${authMode}${showFieldErrors ? ' min-[1024px]:[@media(max-height:820px)]:mx-auto!' : ''}`} noValidate onSubmit={handleSubmit}>
+          <form className={`auth-card auth-login-card auth-login-card--${authMode}${showFieldErrors ? ' lg:[@media(max-height:820px)]:mx-auto!' : ''}`} noValidate onSubmit={handleSubmit}>
             <div className="auth-form-intro">
               <h2>{authMode === 'login' ? trUi("auth.welcome") : trUi("auth.createSocco")}</h2>
               <p>{authMode === 'login' ? trUi("auth.discoverCommunity") : trUi("auth.connectEmail")}</p>
@@ -237,7 +237,7 @@ export default function AuthScreen({
                 onChange={(event) => setAuthEmail(event.target.value)} placeholder="name@example.com"
                 autoComplete="email" maxLength={254} required aria-invalid={showEmailError || undefined}
                 aria-describedby={showEmailError ? 'auth-email-error' : undefined} />
-              {showEmailError && <span id="auth-email-error" className="auth-field-error text-danger! text-[11px]! font-semibold! tracking-normal! normal-case!" role="alert">{emailError}</span>}
+              {showEmailError && <span id="auth-email-error" className="auth-field-error text-danger font-semibold tracking-normal normal-case" role="alert">{emailError}</span>}
             </label>
 
             {usingPassword ? (
@@ -254,7 +254,7 @@ export default function AuthScreen({
                       {showPassword ? <EyeOff size={17} /> : <Eye size={17} />} <span>{showPassword ? trUi("common.hidden") : trUi("common.show")}</span>
                     </button>
                   </span>
-                  {showPasswordError && <span id="auth-password-error" className="auth-field-error text-danger! text-[11px]! font-semibold! tracking-normal! normal-case!" role="alert">{passwordError}</span>}
+                  {showPasswordError && <span id="auth-password-error" className="auth-field-error text-danger font-semibold tracking-normal normal-case" role="alert">{passwordError}</span>}
                 </div>
                 <div className="auth-login-options">
                   <label className="auth-remember">
