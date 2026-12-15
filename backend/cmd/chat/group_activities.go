@@ -48,7 +48,7 @@ type newGroupActivity struct {
 	Pin         bool       `json:"pin"`
 }
 
-func validGroupActivity(v *newGroupActivity) bool {
+func validGroupActivity(v *newGroupActivity, now func() time.Time) bool {
 	v.Title = strings.TrimSpace(v.Title)
 	v.Body = strings.TrimSpace(v.Body)
 	if v.Title == "" {
@@ -84,7 +84,7 @@ func validGroupActivity(v *newGroupActivity) bool {
 			return false
 		}
 	case "reminder":
-		if len(v.Options) != 0 || v.ScheduledAt == nil || !v.ScheduledAt.After(time.Now()) {
+		if len(v.Options) != 0 || v.ScheduledAt == nil || !v.ScheduledAt.After(now()) {
 			return false
 		}
 	default:
@@ -234,7 +234,7 @@ func (s *server) createGroupActivity(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body newGroupActivity
-	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&body) != nil || !validGroupActivity(&body) {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 16384)).Decode(&body) != nil || !validGroupActivity(&body, time.Now) {
 		httpx.Error(w, 400, "invalid activity")
 		return
 	}
