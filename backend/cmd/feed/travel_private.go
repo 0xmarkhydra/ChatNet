@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"golang.org/x/text/language"
 )
 
@@ -149,11 +151,27 @@ func (s *server) putTravelNote(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	note := travelNote{ID: id.String()}
-	err = s.db.QueryRow(ctx, `INSERT INTO travel_notes(user_id,id,content) VALUES($1,$2::uuid,$3)
-		ON CONFLICT(user_id,id) DO UPDATE SET content=EXCLUDED.content,
-		updated_at=CASE WHEN travel_notes.content=EXCLUDED.content THEN travel_notes.updated_at ELSE NOW() END
-		RETURNING content,created_at,updated_at`, userID, note.ID, body.Content).
-		Scan(&note.Content, &note.CreatedAt, &note.UpdatedAt)
+	version := r.URL.Query().Get("version")
+	if version == "new" {
+		err = s.db.QueryRow(ctx, `INSERT INTO travel_notes(user_id,id,content) VALUES($1,$2::uuid,$3)
+			ON CONFLICT(user_id,id) DO NOTHING RETURNING content,created_at,updated_at`, userID, note.ID, body.Content).
+			Scan(&note.Content, &note.CreatedAt, &note.UpdatedAt)
+	} else {
+		at, parseErr := time.Parse(time.RFC3339Nano, version)
+		if parseErr != nil {
+			httpx.Error(w, 400, "note version required")
+			return
+		}
+		err = s.db.QueryRow(ctx, `UPDATE travel_notes SET content=$3,
+			updated_at=CASE WHEN content=$3 THEN updated_at ELSE GREATEST(updated_at+interval '1 microsecond',clock_timestamp()) END
+			WHERE user_id=$1 AND id=$2::uuid AND updated_at=$4
+			RETURNING content,created_at,updated_at`, userID, note.ID, body.Content, at).
+			Scan(&note.Content, &note.CreatedAt, &note.UpdatedAt)
+	}
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 409, "travel note version conflict")
+		return
+	}
 	if err != nil {
 		httpx.Error(w, 503, "travel note unavailable")
 		return
@@ -173,9 +191,27 @@ func (s *server) deleteTravelNote(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	if _, err := s.db.Exec(ctx, `DELETE FROM travel_notes WHERE user_id=$1 AND id=$2::uuid`, userID, id.String()); err != nil {
+	at, err := time.Parse(time.RFC3339Nano, r.URL.Query().Get("version"))
+	if err != nil {
+		httpx.Error(w, 400, "note version required")
+		return
+	}
+	tag, err := s.db.Exec(ctx, `DELETE FROM travel_notes WHERE user_id=$1 AND id=$2::uuid AND updated_at=$3`, userID, id.String(), at)
+	if err != nil {
 		httpx.Error(w, 503, "travel note unavailable")
 		return
+	}
+	if tag.RowsAffected() == 0 {
+		var exists bool
+		err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM travel_notes WHERE user_id=$1 AND id=$2::uuid)`, userID, id.String()).Scan(&exists)
+		if err != nil {
+			httpx.Error(w, 503, "travel note unavailable")
+			return
+		}
+		if exists {
+			httpx.Error(w, 409, "travel note version conflict")
+			return
+		}
 	}
 	w.WriteHeader(204)
 }

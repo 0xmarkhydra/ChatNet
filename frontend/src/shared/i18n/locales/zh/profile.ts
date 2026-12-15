@@ -64,6 +64,7 @@ export default {
   "profile.travelVisited": "去过",
   "profile.travelAbroad": "国外",
   "profile.travelSavedHere": "已保存",
+  "profile.travelNoteConflict": "此笔记已在其他设备上修改。如有需要，请复制草稿，关闭编辑器并重新加载后再编辑。",
   "profile.travelSaveError": "无法加载或保存旅程数据。",
   "profile.travelPlay": "播放幻灯片",
   "profile.travelPause": "暂停播放",

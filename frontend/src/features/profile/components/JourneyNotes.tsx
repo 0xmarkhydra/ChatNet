@@ -17,18 +17,18 @@ export default function JourneyNotes({
 }) {
   const t = useUiTranslation()
   const entries = privateData.notes
-  const [editing, setEditing] = useState<{ id: string; existing: boolean } | null>(null)
+  const [editing, setEditing] = useState<{ id: string; existing: boolean; version: string } | null>(null)
   const [draft, setDraft] = useState('')
   const [remove, setRemove] = useState(false)
   function edit(i: number) {
     const note = entries[i]
     setDraft(note?.content ?? '')
-    setEditing({ id: note?.id ?? crypto.randomUUID(), existing: !!note })
+    setEditing({ id: note?.id ?? crypto.randomUUID(), existing: !!note, version: note?.updatedAt ?? 'new' })
     setRemove(false)
   }
   async function save() {
     if (!editing) return
-    const saved = await privateData.mutate(remove ? { kind: 'delete', id: editing.id } : { kind: 'note', id: editing.id, content: draft.trim() })
+    const saved = await privateData.mutate(remove ? { kind: 'delete', id: editing.id, version: editing.version } : { kind: 'note', id: editing.id, content: draft.trim(), version: editing.version })
     if (saved) setEditing(null)
   }
   return (
@@ -94,7 +94,7 @@ export default function JourneyNotes({
             onChange={(e) => setDraft(e.target.value)}
           />
           <span className="text-ui-caption text-muted-foreground">
-            {t(privateData.error ? 'profile.travelSaveError' : privateData.busy ? 'common.saving' : 'profile.passportPrivate')}
+            {t(privateData.conflict ? 'profile.travelNoteConflict' : privateData.error ? 'profile.travelSaveError' : privateData.busy ? 'common.saving' : 'profile.passportPrivate')}
           </span>
           <div className="flex justify-end gap-2">
             {editing?.existing && !remove && (

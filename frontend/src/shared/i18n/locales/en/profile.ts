@@ -64,6 +64,7 @@ export default {
   "profile.travelVisited": "Visited",
   "profile.travelAbroad": "Abroad",
   "profile.travelSavedHere": "Saved",
+  "profile.travelNoteConflict": "This note changed on another device. Copy your draft if needed, close this editor, and reload before editing again.",
   "profile.travelSaveError": "Unable to load or save journey data.",
   "profile.travelPlay": "Play slideshow",
   "profile.travelPause": "Pause slideshow",

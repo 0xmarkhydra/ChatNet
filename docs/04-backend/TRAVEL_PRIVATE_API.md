@@ -8,8 +8,8 @@ All routes require the existing authenticated session. The server derives the ow
 | --- | --- | --- |
 | GET | /api/feed/travel/me/notes | Optional `limit` (default 20, max 100) and opaque URL-encoded `after`. Returns `{notes: Note[], nextCursor: string \| null}`, newest created first. |
 | GET | /api/feed/travel/me/notes/{id} | Owner-scoped canonical note or 404, used for read-only recovery. |
-| PUT | /api/feed/travel/me/notes/{id} | Nonzero client-generated UUID; body `{content: string}`; returns canonical Note (200). |
-| DELETE | /api/feed/travel/me/notes/{id} | Nonzero UUID; 204, including already absent. |
+| PUT | /api/feed/travel/me/notes/{id} | Nonzero client-generated UUID; required query `version=new` for creation or the exact canonical `updatedAt` for edits; body `{content: string}`; returns canonical Note (200). Stale or conflicting versions return 409. |
+| DELETE | /api/feed/travel/me/notes/{id} | Nonzero UUID; required query `version=<updatedAt>`; 204 including already absent; 409 if an existing note has a different version. |
 | GET | /api/feed/travel/me/wishes | Returns `{codes: string[]}`. |
 | PUT | /api/feed/travel/me/wishes/{code} | Two-character country or current Vietnamese province code; no request body; 204. |
 | DELETE | /api/feed/travel/me/wishes/{code} | Same code validation; 204, including already absent. |
@@ -19,7 +19,7 @@ Note = `{id: string, content: string, createdAt: string, updatedAt: string}`. Ti
 
 ## Client integration
 
-- Generate a UUID once per new note, persist it across retries and use the same ID on edits. Do not infer success from an ambiguous timeout; re-read server data. Repeated identical PUTs preserve the note's timestamps. Competing edits currently use last committed write; the client should serialize per-note mutations.
+- Generate a UUID once per new note, persist it across retries and use the same ID on edits. Do not infer success from an ambiguous timeout; re-read server data. The Web client sends the original version captured when the editor opens, preserving the full server timestamp string (including microseconds). A PUT with the current version and unchanged content preserves timestamps. Edits/deletes based on an older version fail with 409; edits of deleted notes cannot recreate them. A duplicate create fails with 409; verify ambiguous writes by GET, never automatically replay. A conflict keeps the local draft visible until the user closes the editor and reloads. Missing or invalid versions return 400.
 - Set desired wish state with PUT or DELETE, never a toggle endpoint. A wish is not evidence of a completed visit.
 - The Web client offers explicit import of `travel:notes:<username>` and `travel:wish:<username>` only for the matching active account. Before sending, it records a stable import UUID, note UUIDs and the exact legacy snapshots in a private recovery journal. The database commits the receipt and new notes/wishes atomically. Existing server notes are not overwritten; exact replay never resurrects deleted data. Clear only acknowledged, unchanged snapshots. Oversized/invalid legacy data or concurrently changed snapshots remain intact for manual resolution. No automatic upload or replay.
 - The client uses an account-scoped recovery journal and origin-wide Web Locks. Ambiguous normal writes require an explicit read-only check or discarding the recovery record; import is retried only explicitly using its original receipt ID. The journal is not a general offline mutation queue. Browsers without storage locks disable new writes.

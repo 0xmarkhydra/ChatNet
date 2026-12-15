@@ -64,6 +64,7 @@ export default {
   "profile.travelVisited": "訪問済み",
   "profile.travelAbroad": "海外",
   "profile.travelSavedHere": "保存済み",
+  "profile.travelNoteConflict": "このメモは別の端末で変更されました。必要に応じて下書きをコピーし、編集画面を閉じて再読み込みしてから編集してください。",
   "profile.travelSaveError": "旅のデータを読み込みまたは保存できません。",
   "profile.travelPlay": "スライドショーを再生",
   "profile.travelPause": "一時停止",

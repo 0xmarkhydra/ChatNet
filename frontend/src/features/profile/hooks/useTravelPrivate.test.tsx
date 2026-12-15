@@ -22,17 +22,24 @@ it('keeps uncertain writes durable, checks the server without resending, and iso
   const sessionRef: { current: Session | null } = { current: null }
   let state: TravelPrivateState
   let committed = false
-  const intent = { kind: 'note', id, content: note.content } as const
+  let remoteNote = note
+  let rejectStale = false
+  const intent = { kind: 'note', id, content: note.content, version: 'new' } as const
   const request = vi.fn(async (path: string, init?: RequestInit) => {
     const owner = sessionRef.current?.user.id === 1
     if (init?.method === 'PUT') {
       expect(owner).toBe(true)
+      if (rejectStale) {
+        expect(path).toContain('?version=' + encodeURIComponent(note.updatedAt))
+        return new Response(null, { status: 409 })
+      }
+      expect(path).toBe('/api/feed/travel/me/notes/' + id + '?version=new')
       expect(createPrivateTravelJournal(storage, 1).read()).toEqual(intent)
       committed = true
       throw new TypeError('Lost response')
     }
-    if (path.includes('/notes?')) return Response.json({ notes: owner && committed ? [note] : [], nextCursor: null })
-    if (path.endsWith('/notes/' + id)) return owner && committed ? Response.json(note) : new Response(null, { status: 404 })
+    if (path.includes('/notes?')) return Response.json({ notes: owner && committed ? [remoteNote] : [], nextCursor: null })
+    if (path.endsWith('/notes/' + id)) return owner && committed ? Response.json(remoteNote) : new Response(null, { status: 404 })
     return Response.json({ codes: [] })
   })
   function View({ value }: { value: Session }) {
@@ -60,6 +67,19 @@ it('keeps uncertain writes durable, checks the server without resending, and iso
     expect(state!.notes).toEqual([note])
     expect(createPrivateTravelJournal(storage, 1).read()).toBeNull()
     expect(request.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+    remoteNote = { ...note, content: 'Updated remotely', updatedAt: '2026-01-01T00:00:01Z' }
+    rejectStale = true
+    await act(async () => { expect(await state!.mutate({ ...intent, content: 'Local stale draft', version: note.updatedAt })).toBe(false) })
+    expect(state!.conflict).toBe(true)
+    expect(state!.writable).toBe(false)
+    expect(state!.pending).toBeNull()
+    expect(state!.notes).toEqual([note])
+    expect(createPrivateTravelJournal(storage, 1).read()).toBeNull()
+    await act(async () => state!.retry())
+    expect(state!.conflict).toBe(false)
+    expect(state!.notes).toEqual([remoteNote])
+    expect(state!.writable).toBe(true)
+    expect(request.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(2)
   } finally {
     await act(async () => root.unmount())
     if (descriptor) Object.defineProperty(navigator, 'locks', descriptor)

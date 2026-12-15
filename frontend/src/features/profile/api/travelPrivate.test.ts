@@ -11,7 +11,7 @@ describe('private travel API', () => {
       .mockResolvedValueOnce(response({ ...note, id: 'wrong' }))
     expect(await readTravelNotes(request, signal)).toEqual({ notes: [note], nextCursor: 'next' })
     await expect(readTravelNotes(request, signal, 'next')).rejects.toThrow()
-    await expect(saveTravelNote(request, signal, id, 'Hà Nội')).rejects.toThrow()
+    await expect(saveTravelNote(request, signal, id, 'Hà Nội', 'new')).rejects.toThrow()
   })
   it('uses a dedicated owner-only read and explicit desired state', async () => {
     const request = vi.fn().mockResolvedValueOnce(new Response(null, { status: 404 }))

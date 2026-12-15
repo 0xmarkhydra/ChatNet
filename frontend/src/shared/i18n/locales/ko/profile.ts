@@ -64,6 +64,7 @@ export default {
   "profile.travelVisited": "방문한 곳",
   "profile.travelAbroad": "해외",
   "profile.travelSavedHere": "저장됨",
+  "profile.travelNoteConflict": "다른 기기에서 이 메모를 변경했습니다. 필요하면 초안을 복사하고 편집기를 닫은 뒤 다시 불러와 편집하세요.",
   "profile.travelSaveError": "여정 데이터를 불러오거나 저장할 수 없습니다.",
   "profile.travelPlay": "슬라이드 재생",
   "profile.travelPause": "일시 정지",

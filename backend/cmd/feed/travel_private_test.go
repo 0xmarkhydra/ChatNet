@@ -119,13 +119,31 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	wishes := "/api/feed/travel/me/wishes"
 	id := uuid.NewString()
 	path := notes + "/" + id
-	first := request(0, "PUT", path, `{"content":"private note"}`, 200)
-	replay := request(0, "PUT", path, `{"content":"private note"}`, 200)
+	versionOf := func(w *httptest.ResponseRecorder) string {
+		t.Helper()
+		var n travelNote
+		if err := json.Unmarshal(w.Body.Bytes(), &n); err != nil || n.UpdatedAt.IsZero() {
+			t.Fatalf("invalid note version: %v", err)
+		}
+		return "?version=" + url.QueryEscape(n.UpdatedAt.UTC().Format(time.RFC3339Nano))
+	}
+	request(0, "PUT", path, `{"content":"missing version"}`, 400)
+	request(0, "DELETE", path, "", 400)
+	first := request(0, "PUT", path+"?version=new", `{"content":"private note"}`, 200)
+	oldVersion := versionOf(first)
+	request(0, "PUT", path+"?version=new", `{"content":"duplicate create"}`, 409)
+	replay := request(0, "PUT", path+oldVersion, `{"content":"private note"}`, 200)
 	if first.Body.String() != replay.Body.String() {
 		t.Fatal("note replay changed response")
 	}
-	request(0, "PUT", notes+"/"+uuid.NewString(), `{"content":"newer note"}`, 200)
-	request(0, "PUT", path, `{"content":"updated note"}`, 200)
+	request(0, "PUT", notes+"/"+uuid.NewString()+"?version=new", `{"content":"newer note"}`, 200)
+	updated := request(0, "PUT", path+oldVersion, `{"content":"updated note"}`, 200)
+	newVersion := versionOf(updated)
+	if newVersion == oldVersion {
+		t.Fatal("edited note version did not advance")
+	}
+	request(0, "PUT", path+oldVersion, `{"content":"stale edit"}`, 409)
+	request(0, "DELETE", path+oldVersion, "", 409)
 	request(0, "PUT", path, `{"content":" "}`, 400)
 	request(0, "PUT", path, `{"content":"valid","userId":1}`, 400)
 	request(0, "GET", notes+"?limit=101", "", 400)
@@ -145,13 +163,15 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	if w := request(1, "GET", notes, "", 200); !strings.Contains(w.Body.String(), `"notes":[]`) {
 		t.Fatal("private notes leaked")
 	}
-	request(1, "DELETE", path, "", 204)
-	request(1, "PUT", path, `{"content":"separate note"}`, 200)
+	request(1, "DELETE", path+newVersion, "", 204)
+	request(1, "PUT", path+"?version=new", `{"content":"separate note"}`, 200)
 	if w := request(0, "GET", notes, "", 200); !strings.Contains(w.Body.String(), "updated note") || strings.Contains(w.Body.String(), "separate note") {
 		t.Fatal("cross-owner mutation")
 	}
-	request(0, "DELETE", path, "", 204)
-	request(0, "DELETE", path, "", 204)
+	request(0, "DELETE", path+newVersion, "", 204)
+	request(0, "DELETE", path+newVersion, "", 204)
+	request(0, "PUT", path+newVersion, `{"content":"late edit"}`, 409)
+	request(0, "GET", path, "", 404)
 	request(0, "PUT", wishes+"/01", "", 204)
 	request(0, "PUT", wishes+"/01", "", 204)
 	request(0, "PUT", wishes+"/JP", "", 204)
@@ -226,15 +246,15 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	importedPath := notes + "/" + importedID
 	body := fmt.Sprintf(`{"notes":[{"id":%q,"content":"legacy note"}],"codes":["04","JP"]}`, importedID)
 	request(0, "PUT", importPath, body, 204)
-	request(0, "GET", importedPath, "", 200)
+	imported := request(0, "GET", importedPath, "", 200)
 	request(1, "GET", importedPath, "", 404)
-	request(0, "PUT", importedPath, `{"content":"edited note"}`, 200)
+	edited := request(0, "PUT", importedPath+versionOf(imported), `{"content":"edited note"}`, 200)
 	request(0, "DELETE", wishes+"/04", "", 204)
 	request(0, "PUT", importPath, body, 204)
 	if w := request(0, "GET", importedPath, "", 200); !strings.Contains(w.Body.String(), "edited note") {
 		t.Fatal("import overwrote edited note")
 	}
-	request(0, "DELETE", importedPath, "", 204)
+	request(0, "DELETE", importedPath+versionOf(edited), "", 204)
 	request(0, "PUT", importPath, body, 204)
 	request(0, "GET", importedPath, "", 404)
 	if w := request(0, "GET", wishes, "", 200); strings.Contains(w.Body.String(), `"04"`) {

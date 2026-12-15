@@ -4,6 +4,7 @@ import { useLatest } from '@/shared/hooks/useLatest'
 import { createSessionMutationEngine } from '@/shared/lib/mutationEngine'
 import type { ProfileRequest } from '../api/profile'
 import { isDefinitiveTravelFailure } from '../api/travelMutation'
+import { TravelRequestError } from '../api/travelPassport'
 import { readTravelNotes, readTravelNote, readTravelWishes, saveTravelNote, deleteTravelNote, setTravelWish, importTravelLocal, type TravelNote } from '../api/travelPrivate'
 import { createPrivateTravelJournal, readLegacyTravel, makeTravelImport, clearImportedTravel, type PrivateIntent } from '../lib/travelPrivateRecovery'
 
@@ -20,6 +21,7 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
   const [loading, setLoading] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
+  const [conflict, setConflict] = useState(false)
   const [revision, setRevision] = useState(0)
   const [recovery] = useState(() => {
     if (!identity) return null
@@ -59,7 +61,7 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
   }, [identity, sessionKey, accountId, revision, isCurrent, transport])
   function retry() {
     if (active.current || busy || !current()) return
-    setLoading(true); setError(false); setRevision(v => v + 1)
+    setLoading(true); setError(false); setConflict(false); setRevision(v => v + 1)
   }
   async function more() {
     if (!state.cursor || active.current || !current() || busy) return
@@ -74,11 +76,12 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
   }
   async function mutate(intent: PrivateIntent, verifyOnly = false): Promise<boolean> {
     if (!recovery || active.current || busy || !current() || (!verifyOnly && pending)) return false
+    if (!verifyOnly && (intent.kind === 'note' || intent.kind === 'delete') && !intent.version) return false
     const controller = new AbortController()
     const alive = () => !controller.signal.aborted && current()
     const guarded: ProfileRequest = (path, init) => alive() ? request(path, init) : Promise.reject(new Error('Travel session changed'))
     active.current = controller
-    setBusy(true); setError(false)
+    setBusy(true); setError(false); setConflict(false)
     let confirmed = false
     try {
       await recovery.journal.locked(async () => {
@@ -122,8 +125,11 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
                 if (intent.kind === 'delete' ? note !== null : note?.content !== intent.content.trim()) throw new Error('Unconfirmed travel note')
                 return note
               }
-              if (intent.kind === 'note') return saveTravelNote(guarded, signal, intent.id, intent.content)
-              if (intent.kind === 'delete') await deleteTravelNote(guarded, signal, intent.id)
+              if (intent.kind === 'note' || intent.kind === 'delete') {
+                if (!intent.version) throw new Error('Note version required')
+                if (intent.kind === 'note') return saveTravelNote(guarded, signal, intent.id, intent.content, intent.version)
+                await deleteTravelNote(guarded, signal, intent.id, intent.version)
+              }
               else await setTravelWish(guarded, signal, intent.code, intent.saved)
               return null
             },
@@ -142,7 +148,10 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
             rollback: () => setState(state),
           })
         } catch (err) {
-          if (!verifyOnly && alive() && isDefinitiveTravelFailure(err)) { recovery.journal.write(null); setPending(null) }
+          if (!verifyOnly && alive() && isDefinitiveTravelFailure(err)) {
+            recovery.journal.write(null); setPending(null)
+            if (err instanceof TravelRequestError && err.status === 409 && (intent.kind === 'note' || intent.kind === 'delete')) setConflict(true)
+          }
           throw err
         }
       })
@@ -177,6 +186,6 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
       })
     } catch { setError(true) }
   }
-  return { ...(identity ? state : empty), loading: !!identity && loading, busy: !!identity && busy, error: !!identity && error, pending: identity ? pending : null, legacy: !!identity && legacy, storageUnavailable: !!identity && !recovery, writable: !!identity && !!recovery && !loading && !busy && !pending && !error, retry, more, mutate, importLocal, verify: () => pending ? mutate(pending, true) : Promise.resolve(false), discard }
+  return { ...(identity ? state : empty), loading: !!identity && loading, busy: !!identity && busy, error: !!identity && error, conflict: !!identity && conflict, pending: identity ? pending : null, legacy: !!identity && legacy, storageUnavailable: !!identity && !recovery, writable: !!identity && !!recovery && !loading && !busy && !pending && !error, retry, more, mutate, importLocal, verify: () => pending ? mutate(pending, true) : Promise.resolve(false), discard }
 }
 export type TravelPrivateState = ReturnType<typeof useTravelPrivate>

@@ -10,7 +10,7 @@ export default function JourneyPrivateStatus({ data }: { data: TravelPrivateStat
   if (!data.legacy && !data.pending && !data.error && !data.busy && !data.storageUnavailable) return null
   return <section className="grid min-w-0 gap-2 rounded-ui-lg border border-border-subtle bg-card p-3 text-ui-caption">
     {data.storageUnavailable && <p role="alert">{t('profile.travelRecoveryUnavailable')}</p>}
-    {data.error && <p role="alert">{t('profile.travelSaveError')}</p>}
+    {data.error && <p role="alert">{t(data.conflict ? 'profile.travelNoteConflict' : 'profile.travelSaveError')}</p>}
     {data.busy && <p role="status">{t('common.saving')}</p>}
     {data.pending ? <>
       <p>{t(data.pending.kind === 'import' ? 'profile.travelImportPending' : 'profile.travelRecoveryHint')}</p>

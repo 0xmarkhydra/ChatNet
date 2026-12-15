@@ -64,6 +64,7 @@ export default {
   "profile.travelVisited": "Đã đến",
   "profile.travelAbroad": "Nước ngoài",
   "profile.travelSavedHere": "Đã lưu",
+  "profile.travelNoteConflict": "Ghi chú đã thay đổi trên thiết bị khác. Nếu cần, hãy sao chép bản nháp, đóng trình sửa rồi tải lại trước khi chỉnh sửa.",
   "profile.travelSaveError": "Không thể tải hoặc lưu dữ liệu hành trình.",
   "profile.travelPlay": "Phát trình chiếu",
   "profile.travelPause": "Tạm dừng",

@@ -1,8 +1,8 @@
 import { isNoteId, isWishCode, validNoteText } from '../api/travelPrivate'
 
 export type PrivateIntent =
-  | { kind: 'note'; id: string; content: string }
-  | { kind: 'delete'; id: string }
+  | { kind: 'note'; id: string; content: string; version?: string }
+  | { kind: 'delete'; id: string; version?: string }
   | { kind: 'wish'; code: string; saved: boolean }
   | { kind: 'import'; id: string; notes: { id: string; content: string }[]; codes: string[]; rawNotes: string | null; rawWishes: string | null }
 
@@ -37,10 +37,11 @@ export function clearImportedTravel(storage: StoragePort, username: string, inte
     if (storage.getItem(key) === value) storage.removeItem(key)
   }
 }
+const validVersion = (v: unknown): v is string => typeof v === 'string' && (v === 'new' || Number.isFinite(Date.parse(v)))
 function validate(value: unknown): PrivateIntent {
   if (record(value)) {
-    if (value.kind === 'note' && isNoteId(value.id) && validNoteText(value.content)) return { kind: 'note', id: value.id, content: value.content }
-    if (value.kind === 'delete' && isNoteId(value.id)) return { kind: 'delete', id: value.id }
+    if (value.kind === 'note' && isNoteId(value.id) && validNoteText(value.content) && (value.version === undefined || validVersion(value.version))) return { kind: 'note', id: value.id, content: value.content, ...(value.version !== undefined ? { version: value.version } : {}) }
+    if (value.kind === 'delete' && isNoteId(value.id) && (value.version === undefined || (validVersion(value.version) && value.version !== 'new'))) return { kind: 'delete', id: value.id, ...(value.version !== undefined ? { version: value.version } : {}) }
     if (value.kind === 'wish' && isWishCode(value.code) && typeof value.saved === 'boolean') return { kind: 'wish', code: value.code, saved: value.saved }
     if (value.kind === 'import' && isNoteId(value.id) && raw(value.rawNotes) && raw(value.rawWishes) &&
       Array.isArray(value.notes) && value.notes.length <= 100 && value.notes.every((n: unknown): n is { id: string; content: string } => record(n) && isNoteId(n.id) && validNoteText(n.content)) &&

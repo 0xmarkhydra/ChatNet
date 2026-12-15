@@ -53,8 +53,8 @@ export async function readTravelCheckins(request: ProfileRequest, signal: AbortS
 export async function readTravelAnnual(request: ProfileRequest, signal: AbortSignal) {
   return array((await get(request, 'annual', signal)).years, annual)
 }
-export async function saveTravelNote(request: ProfileRequest, signal: AbortSignal, id: string, content: string) {
-  const res = await request(base + 'notes/' + encodeURIComponent(id), { method: 'PUT', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) })
+export async function saveTravelNote(request: ProfileRequest, signal: AbortSignal, id: string, content: string, version: string) {
+  const res = await request(base + 'notes/' + encodeURIComponent(id) + '?' + new URLSearchParams({ version }), { method: 'PUT', signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) })
   if (!res.ok) throw new TravelRequestError(res.status)
   const raw: unknown = await res.json()
   if (!note(raw) || raw.id !== id || raw.content !== content.trim()) throw new Error('Invalid note acknowledgement')
@@ -65,8 +65,8 @@ async function writeEmpty(request: ProfileRequest, signal: AbortSignal, path: st
   if (!res.ok) throw new TravelRequestError(res.status)
   if (res.status !== 204) throw new Error('Invalid travel acknowledgement')
 }
-export const deleteTravelNote = (request: ProfileRequest, signal: AbortSignal, id: string) =>
-  writeEmpty(request, signal, 'notes/' + encodeURIComponent(id), 'DELETE')
+export const deleteTravelNote = (request: ProfileRequest, signal: AbortSignal, id: string, version: string) =>
+  writeEmpty(request, signal, 'notes/' + encodeURIComponent(id) + '?' + new URLSearchParams({ version }), 'DELETE')
 export const setTravelWish = (request: ProfileRequest, signal: AbortSignal, code: string, saved: boolean) =>
   writeEmpty(request, signal, 'wishes/' + encodeURIComponent(code), saved ? 'PUT' : 'DELETE')
 
