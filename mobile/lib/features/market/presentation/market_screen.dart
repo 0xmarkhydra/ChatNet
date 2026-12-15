@@ -2077,10 +2077,7 @@ class MarketShopScreen extends StatelessWidget {
     );
     return Scaffold(
       backgroundColor: socoCanvas,
-      appBar: AppBar(
-        title: Text(tr(context, 'market.shop')),
-        backgroundColor: Colors.white,
-      ),
+      appBar: AppBar(title: Text(tr(context, 'market.shop'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -2278,7 +2275,8 @@ class MarketOrderTrackingScreen extends StatelessWidget {
           children: [
             Text(
               tr(context, 'market.trackOrder'),
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
             ),
             Text(
               '#SC-${order['id']} · Sovo Express',
@@ -2286,7 +2284,6 @@ class MarketOrderTrackingScreen extends StatelessWidget {
             ),
           ],
         ),
-        backgroundColor: Colors.white,
       ),
       body: ListView(
         key: const ValueKey('order-tracking-body'),

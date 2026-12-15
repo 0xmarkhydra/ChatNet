@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../theme.dart';
+import '../core/widgets/mobile_page_header.dart';
 
 /// Shared mobile header menu: the same trigger and popover in every chat view.
 class MobileHeaderMenu extends StatelessWidget {
@@ -13,6 +14,7 @@ class MobileHeaderMenu extends StatelessWidget {
     required this.items,
     required this.onSelected,
     this.child,
+    this.triggerIcon,
   });
 
   final String tooltip;
@@ -20,10 +22,11 @@ class MobileHeaderMenu extends StatelessWidget {
   final List<MobileHeaderMenuItem> items;
   final ValueChanged<String> onSelected;
   final Widget? child;
+  final Widget? triggerIcon;
 
   @override
   Widget build(BuildContext context) => SizedBox.square(
-    dimension: 42,
+    dimension: triggerIcon == null ? 42 : 44,
     child: PopupMenuButton<String>(
       tooltip: tooltip,
       position: PopupMenuPosition.under,
@@ -31,19 +34,24 @@ class MobileHeaderMenu extends StatelessWidget {
       padding: EdgeInsets.zero,
       iconSize: 24,
       icon: child == null
-          ? const Icon(Icons.menu_rounded, color: socoBlue, size: 24)
+          ? triggerIcon ??
+                const Icon(Icons.menu_rounded, color: socoBlue, size: 24)
           : null,
       child: child,
-      style: IconButton.styleFrom(
-        foregroundColor: socoBlue,
-        backgroundColor: Colors.transparent,
-        hoverColor: socoSoftBlue,
-        minimumSize: const Size.square(42),
-        maximumSize: const Size.square(42),
-        padding: EdgeInsets.zero,
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
+      style: triggerIcon != null
+          ? MobilePageHeader.actionStyle
+          : IconButton.styleFrom(
+              foregroundColor: socoBlue,
+              backgroundColor: Colors.transparent,
+              hoverColor: socoSoftBlue,
+              minimumSize: const Size.square(42),
+              maximumSize: const Size.square(42),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
       constraints: BoxConstraints.tightFor(
         width: math.min(
           292.0,

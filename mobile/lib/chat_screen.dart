@@ -63,6 +63,7 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.folderMenuRequest = 0,
     this.createFolderRequest = 0,
     this.mobileChromeHidden = false,
+    this.mobileHeaderSearching = false,
     this.mobileInboxHeaderBuilder,
     this.resetRequest = 0,
     this.visible = true,
@@ -84,6 +85,7 @@ class ChatScreen extends ConsumerStatefulWidget {
   final int folderMenuRequest;
   final int createFolderRequest;
   final bool mobileChromeHidden;
+  final bool mobileHeaderSearching;
   final Widget Function(VoidCallback? restorePicker)? mobileInboxHeaderBuilder;
   final int resetRequest;
   final bool visible;
@@ -4622,7 +4624,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Widget _mobileInboxHeaderSlot() {
-    const height = 112.0;
+    final height = mobileToolbarHeight + (widget.mobileHeaderSearching ? 0 : 60);
     final hidden = widget.mobileChromeHidden;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero

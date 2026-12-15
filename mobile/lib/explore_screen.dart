@@ -6,6 +6,7 @@ import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
 import 'features/map/presentation/soco_map_view.dart';
+import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
@@ -945,35 +946,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _compactHeader() => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-    child: Row(
-      children: [
-        _roundButton(
-          LucideIcons.arrowLeft,
-          'Quay lại',
-          widget.onBack ?? () {},
-          key: const ValueKey('explore-back'),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            tr(context, 'explore.title'),
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: socoText,
-            ),
-          ),
-        ),
-        _roundButton(
-          LucideIcons.mapPin,
-          'Gần đây',
-          _openMap,
-          key: const ValueKey('explore-map'),
-        ),
-      ],
+  Widget _compactHeader() => MobilePageHeader(
+    title: tr(context, 'explore.title'),
+    leading: _roundButton(
+      LucideIcons.arrowLeft,
+      'Quay lại',
+      widget.onBack ?? () {},
+      key: const ValueKey('explore-back'),
     ),
+    actions: [
+      _roundButton(
+        LucideIcons.mapPin,
+        'Gần đây',
+        _openMap,
+        key: const ValueKey('explore-map'),
+      ),
+    ],
   );
 
   Widget _roundButton(
@@ -981,21 +969,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     String label,
     VoidCallback onTap, {
     Key? key,
-  }) => Material(
-    color: Colors.white,
-    shape: const CircleBorder(side: BorderSide(color: Color(0xFFEDF1F7))),
-    child: InkWell(
-      key: key,
-      customBorder: const CircleBorder(),
-      onTap: onTap,
-      child: SizedBox.square(
-        dimension: 40,
-        child: Semantics(
-          label: label,
-          child: AppIcon(icon, size: 21, color: socoBlue),
-        ),
-      ),
-    ),
+  }) => IconButton(
+    key: key,
+    tooltip: label,
+    onPressed: onTap,
+    style: MobilePageHeader.actionStyle,
+    icon: AppIcon(icon, size: 20, color: socoBlue),
   );
 
   Widget _compactSectionTitle(
