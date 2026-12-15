@@ -13,6 +13,8 @@ import 'api.dart';
 import 'auth_screen.dart';
 import 'demo.dart';
 import 'home_shell.dart';
+import 'feed_post_links.dart';
+import 'features/feed/presentation/widgets/topic_links.dart';
 import 'language_picker.dart';
 import 'localization.dart';
 import 'theme.dart';
@@ -28,6 +30,7 @@ class SocoApp extends StatefulWidget {
 
 class _SocoAppState extends State<SocoApp> {
   late Api api = widget.api;
+  final _shell = GlobalKey<HomeShellState>();
   Map<String, String> messages = uiSourceMessages;
   String uiLocale = 'vi';
   int localeRequest = 0;
@@ -143,6 +146,23 @@ class _SocoAppState extends State<SocoApp> {
               child: ShadAppBuilder(child: child),
             ),
           ),
+          onGenerateRoute: (settings) {
+            final uri = Uri.tryParse(settings.name ?? '');
+            final topic = uri == null ? null : topicFromSharedUri(uri);
+            if (api.session == null) return null;
+            if (topic == null) return null;
+            return MaterialPageRoute<void>(
+              settings: settings,
+              builder: (routeContext) => FeedDiscoveryPage(
+                api: api,
+                topic: topic,
+                onOpenPost: (id) {
+                  Navigator.of(routeContext).pop();
+                  _shell.currentState?.openFeedPost(id);
+                },
+              ),
+            );
+          },
           home: api.session == null
               ? AuthScreen(
                   api: api,
@@ -150,6 +170,7 @@ class _SocoAppState extends State<SocoApp> {
                   onDemo: () => _authenticated(DemoApi()),
                 )
               : HomeShell(
+                  key: _shell,
                   api: api,
                   onLogout: _logout,
                   onLocaleChanged: _loadLocale,

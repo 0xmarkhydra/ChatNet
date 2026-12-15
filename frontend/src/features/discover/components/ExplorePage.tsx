@@ -16,9 +16,11 @@ import '../styles/explore-page.css'
 
 const NearbyExplorer = lazy(() => import('./NearbyExplorer'))
 
-type ExploreTab = 'all' | 'people' | 'posts' | 'communities' | 'recent' | 'interpretation'
+
+type ExploreTab = 'all' | 'topics' | 'people' | 'posts' | 'communities' | 'recent' | 'interpretation'
 const tabs: { id: ExploreTab; title: UiCopyKey }[] = [
   { id: 'all', title: 'common.all' },
+  { id: 'topics', title: 'discover.topics' },
   { id: 'people', title: 'discover.people' },
   { id: 'posts', title: 'discover.posts' },
   { id: 'communities', title: 'discover.communities' },
@@ -66,7 +68,8 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   function setTab(value: ExploreTab) {
     const next = new URLSearchParams(params)
     if (value === 'interpretation') { next.set('interpretation', '1'); setParams(next); return }
-    if (value === tab) return
+    if (value === tab && !params.has('topic')) return
+    next.delete('topic')
     if (value === 'all') next.delete('tab')
     else next.set('tab', value)
     setParams(next)
@@ -203,7 +206,13 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           </div>
           <p className="explore-empty-community">{trUi('discover.noPublicCommunities')}</p>
         </section>}
-        {(tab === 'communities' || (tab === 'all' && (communities.status !== 'ready' || filteredCommunities.length > 0))) && <TopicCommunities request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : ''} preview={tab === 'all'} />}
+        {(tab === 'topics' || tab === 'all') && <TopicCommunities key={params.get('topic') || ''} request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : ''} preview={tab === 'all'} initialTopic={tab === 'topics' ? params.get('topic') || undefined : undefined} onSelectTopic={(name, replace = false) => {
+          const next = new URLSearchParams(params)
+          next.set('tab', 'topics')
+          if (name) next.set('topic', name)
+          else next.delete('topic')
+          setParams(next, { replace })
+        }} />}
         {showCommunities && <CommunitySuggestions communities={communities} items={filteredCommunities}
           title={trUi("feed.chatGroups")}
           onViewAll={tab === 'all' && communities.items.length > 0 ? () => setTab('communities') : undefined} />}

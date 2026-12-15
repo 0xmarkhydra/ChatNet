@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'state/app_providers.dart';
 import 'presentation/feed_list_presenter.dart';
 import 'presentation/post_topic_picker.dart';
+
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -15,11 +16,11 @@ import 'api.dart';
 import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
-import 'core/widgets/app_outline_button.dart';
+import 'features/feed/presentation/widgets/topic_onboarding.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
-import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'features/feed/presentation/widgets/topic_links.dart';
 import 'public_post_location.dart';
 import 'post_map_picker.dart';
 import 'feed_story_create_sheet.dart';
@@ -68,6 +69,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   List<Json> attachments = [];
   List<Json> savedPosts = [];
   bool showingSaved = false;
+  bool showingLatest = false;
+  bool showingFollowing = false;
+  List<Json> followingPosts = [];
+  bool moreFollowing = false;
+  bool followingBusy = false;
+  int followingRevision = 0;
+  String followingError = '';
   bool loadingCommunities = false;
   bool moreCommunities = false;
   List<Json> communities = [];
@@ -105,6 +113,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   @override
   void initState() {
     super.initState();
+    widget.api.topicRevision.addListener(_preferencesChanged);
     _load();
     if (_searchActive) _schedulePostSearch();
     if (widget.openPostRequest > 0 && widget.openPostId != null) {
@@ -118,6 +127,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   @override
   void didUpdateWidget(covariant FeedScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.api != widget.api) {
+      oldWidget.api.topicRevision.removeListener(_preferencesChanged);
+      widget.api.topicRevision.addListener(_preferencesChanged);
+      _preferencesChanged();
+    }
     if (widget.query != oldWidget.query ||
         widget.showCommunities != oldWidget.showCommunities) {
       _autoPageBlocked = false;
@@ -145,13 +159,31 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
   }
 
+  int _feedRevision = 0;
+
+  void _preferencesChanged() {
+    setState(() {
+      posts = [];
+      morePosts = false;
+      loading = true;
+      followingRevision++;
+      followingPosts = [];
+      moreFollowing = false;
+      followingBusy = false;
+    });
+    unawaited(_load());
+    if (showingFollowing) unawaited(_loadFollowing());
+  }
+
   Future<void> _load() async {
+    final revision = ++_feedRevision;
+    if (!showingSaved) loadingMore = false;
     _autoPageBlocked = false;
     try {
       // FeedNotifier isolates optional Story failures from the post list.
       ref.invalidate(feedProvider);
       final snapshot = await ref.read(feedProvider.future);
-      if (!mounted) return;
+      if (!mounted || revision != _feedRevision) return;
       setState(() {
         posts = snapshot.posts.map((post) => post.toJson()).toList();
         morePosts = posts.length == 15;
@@ -167,7 +199,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         error = '';
       });
     } catch (value) {
-      if (mounted) {
+      if (mounted && revision == _feedRevision) {
         setState(() {
           loading = false;
           error = value.toString();
@@ -392,6 +424,56 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
   }
 
+  Future<void> _loadFollowing({bool append = false}) async {
+    if (append && (followingBusy || !moreFollowing || followingPosts.isEmpty)) {
+      return;
+    }
+    final revision = ++followingRevision;
+    final before = append ? '&before=${followingPosts.last['id']}' : '';
+    setState(() {
+      followingBusy = true;
+      followingError = '';
+      if (!append) moreFollowing = false;
+    });
+    try {
+      final result = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?scope=following&limit=15&comments=preview$before',
+        ),
+      );
+      if (!mounted || revision != followingRevision) return;
+      setState(() {
+        final seen = append
+            ? followingPosts.map((post) => post['id']).toSet()
+            : <Object?>{};
+        final fresh = result.where((post) => seen.add(post['id'])).toList();
+        followingPosts = append ? [...followingPosts, ...fresh] : fresh;
+        moreFollowing = result.length == 15 && fresh.isNotEmpty;
+      });
+    } catch (_) {
+      if (mounted && revision == followingRevision) {
+        setState(
+          () => followingError = 'Không tải được bài viết đang theo dõi.',
+        );
+      }
+    } finally {
+      if (mounted && revision == followingRevision) {
+        setState(() => followingBusy = false);
+      }
+    }
+  }
+
+  void _chooseFeedMode({required bool latest, required bool following}) {
+    setState(() {
+      showingLatest = latest;
+      showingFollowing = following;
+      _autoPageBlocked = false;
+    });
+    if (_searchActive) _schedulePostSearch();
+    if (following && !_searchActive) unawaited(_loadFollowing());
+  }
+
   Future<void> _loadSaved({bool append = false}) async {
     if (loadingMore) return;
     if (!append) _autoPageBlocked = false;
@@ -438,7 +520,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   Future<void> _searchPosts(int revision, {bool append = false}) async {
     if (!mounted || revision != _searchRevision || !_searchActive) return;
     final query = Uri.encodeQueryComponent(widget.query.trim().toLowerCase());
-    final scope = showingSaved ? '&scope=saved' : '';
+    final scope = showingSaved
+        ? '&scope=saved'
+        : showingFollowing
+        ? '&scope=following'
+        : '';
     final before = append && _searchResults.isNotEmpty
         ? '&before=${_searchResults.last['id']}'
         : '';
@@ -488,14 +574,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       await _loadSaved(append: true);
       return;
     }
-    if (posts.isEmpty || !morePosts) return;
+    if (showingFollowing) {
+      await _loadFollowing(append: true);
+      return;
+    }
+    if (loading || posts.isEmpty || !morePosts) return;
+    final revision = _feedRevision;
     setState(() => loadingMore = true);
     try {
       final before = posts.last['id'];
       final items = objects(
         await widget.api.request('GET', '/api/posts?limit=15&before=$before'),
       );
-      if (!mounted) return;
+      if (!mounted || revision != _feedRevision) return;
       final seen = posts.map((p) => p['id']).toSet();
       final fresh = items.where((p) => seen.add(p['id'])).toList();
       setState(() {
@@ -503,10 +594,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         morePosts = items.length == 15 && fresh.isNotEmpty;
       });
     } catch (err) {
+      if (!mounted || revision != _feedRevision) return;
       _autoPageBlocked = true;
       _show(err.toString());
     } finally {
-      if (mounted) setState(() => loadingMore = false);
+      if (mounted && revision == _feedRevision) setState(() => loadingMore = false);
     }
   }
 
@@ -514,6 +606,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       ? _searchMore
       : showingSaved
       ? moreSaved
+      : showingFollowing
+      ? moreFollowing
       : morePosts;
 
   bool _onFeedScroll(ScrollNotification notification) {
@@ -526,6 +620,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         !_pageScheduled &&
         !loadingMore &&
         !_searching &&
+        !followingBusy &&
         _searchError.isEmpty &&
         _hasNextPage) {
       _pageScheduled = true;
@@ -559,6 +654,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       posts = [
         for (final p in posts)
           if (p['id'] == id) updated else p,
+      ];
+      followingPosts = [
+        for (final p in followingPosts)
+          if (p['id'] == id) {...p, ...updated} else p,
       ];
       communityPosts = [
         for (final p in communityPosts)
@@ -850,6 +949,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
   }
 
+  void _openDiscovery([String? topic]) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => FeedDiscoveryPage(
+        api: widget.api,
+        topic: topic,
+        onOpenPost: (id) => _openOriginalPost({'id': id}),
+      ),
+    ));
+  }
+
   Future<void> _openOriginalPost(Json original) async {
     final id = (original['id'] as num?)?.toInt();
     if (id == null) return;
@@ -870,6 +979,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         key: ValueKey('post-detail-${post['id']}'),
         api: widget.api,
         initialPost: post,
+        onOpenTopic: _openDiscovery,
         onUpdate: _applyUpdatedPost,
         onReaction: (emoji, onPatch) =>
             _like(_latestReactionPost(post), emoji: emoji, onPatch: onPatch),
@@ -1646,7 +1756,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Future<void> _chooseCheckIn(StateSetter refreshSheet) async {
-    if (postVisibility != 'public') {
+    if (postTopic == null && postVisibility != 'public') {
       final result = await choosePostMapLocation(context, checkInLocation);
       if (result != null && mounted) {
         setState(() => checkInLocation = result);
@@ -2339,6 +2449,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   @override
   void dispose() {
+    widget.api.topicRevision.removeListener(_preferencesChanged);
     _searchDebounce?.cancel();
     _searchRevision++;
     postController.dispose();
@@ -2360,8 +2471,35 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final visible = collapseQuickReposts(
       _searchActive
           ? _searchResults
-          : filterFeedPosts(showingSaved ? savedPosts : posts),
-    );
+          : filterFeedPosts(
+              showingSaved
+                  ? savedPosts
+                  : showingFollowing
+                  ? followingPosts
+                  : posts,
+            ),
+    ).toList();
+    // Keep stored posts in chronological cursor order; only rank presentation.
+    if (!_searchActive &&
+        !showingSaved &&
+        !showingLatest &&
+        !showingFollowing &&
+        visible.any((post) => post['recommendationScore'] is num)) {
+      final ranked = visible.any((post) => post['recommendationOrder'] is num);
+      visible.sort((a, b) {
+        if (ranked) {
+          return ((b['recommendationOrder'] ?? b['id']) as num).compareTo(
+            (a['recommendationOrder'] ?? a['id']) as num,
+          );
+        }
+        final score = ((b['recommendationScore'] as num?) ?? 0).compareTo(
+          (a['recommendationScore'] as num?) ?? 0,
+        );
+        return score != 0
+            ? score
+            : ((b['id'] as num?) ?? 0).compareTo((a['id'] as num?) ?? 0);
+      });
+    }
     return ColoredBox(
       color: socoCanvas,
       child: RefreshIndicator(
@@ -2373,6 +2511,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ? _searchPosts(++_searchRevision)
             : showingSaved
             ? _loadSaved()
+            : showingFollowing
+            ? _loadFollowing()
             : _load(),
         child: NotificationListener<ScrollNotification>(
           onNotification: _onFeedScroll,
@@ -2451,6 +2591,50 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       children: [
                         _storyTray(),
                         _compactComposer(),
+                        if (!showingSaved)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Wrap(
+                              spacing: 8,
+                              children: [
+                                ChoiceChip(
+                                  label: Text(tr(context, 'feed.forYou')),
+                                  selected: !showingLatest && !showingFollowing,
+                                  onSelected: (_) => _chooseFeedMode(
+                                    latest: false,
+                                    following: false,
+                                  ),
+                                ),
+                                ChoiceChip(
+                                  label: Text(tr(context, 'feed.latest')),
+                                  selected: showingLatest && !showingFollowing,
+                                  onSelected: (_) => _chooseFeedMode(
+                                    latest: true,
+                                    following: false,
+                                  ),
+                                ),
+                                ChoiceChip(
+                                  label: Text(tr(context, 'feed.followingTab')),
+                                  selected: showingFollowing,
+                                  onSelected: (_) => _chooseFeedMode(
+                                    latest: false,
+                                    following: true,
+                                  ),
+                                ),
+                                ActionChip(
+                                  label: Text(tr(context, 'feed.nearbyPosts')),
+                                  avatar: const AppIcon(LucideIcons.mapPin, size: 16),
+                                  onPressed: () => _openDiscovery(),
+                                ),
+                              ],
+                            ),
+                          ),
+                        if (!showingSaved && !showingFollowing &&
+                            !showingLatest && !_searchActive)
+                          TopicOnboarding(
+                            key: ValueKey((widget.api, widget.api.user['id'])),
+                            api: widget.api,
+                          ),
                         if (showingSaved)
                           TextButton(
                             onPressed: () =>
@@ -2471,6 +2655,24 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   )
                 else if (_searchActive && _searching && visible.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (showingFollowing &&
+                    followingError.isNotEmpty &&
+                    !_searchActive)
+                  SliverToBoxAdapter(
+                    child: _feedWidth(
+                      TextButton(
+                        onPressed: () => _loadFollowing(),
+                        child: Text(followingError),
+                      ),
+                    ),
+                  )
+                else if (showingFollowing &&
+                    followingBusy &&
+                    visible.isEmpty &&
+                    !_searchActive)
                   const SliverToBoxAdapter(
                     child: Center(child: CircularProgressIndicator()),
                   )
@@ -2504,11 +2706,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       Padding(
                         padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
                         child: OutlinedButton(
-                          onPressed: loadingMore || _searching
+                          onPressed: loadingMore || _searching || followingBusy
                               ? null
                               : _loadMore,
                           child: Text(
-                            loadingMore || _searching
+                            loadingMore || _searching || followingBusy
                                 ? 'Đang tải...'
                                 : 'Tải thêm bài viết',
                           ),
@@ -2585,25 +2787,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (post['topics'] is List || post['topic'] != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 4),
-                    child: Text(
-                      ((post['topics'] as List?)
-                                  ?.whereType<String>()
-                                  .toList() ??
-                              [
-                                if (post['topic'] is String)
-                                  post['topic'] as String,
-                              ])
-                          .map((name) => '# $name')
-                          .join('  '),
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        color: socoMuted,
-                      ),
-                    ),
-                  ),
+                TopicLinks(post: post, onOpen: _openDiscovery),
                 if (post['communityName'] != null)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 4),

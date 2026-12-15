@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
@@ -10,6 +11,13 @@ import 'package:dio/dio.dart';
 import 'data/feed_create_queue.dart';
 
 typedef Json = Map<String, dynamic>;
+
+final _topicRevisions = Expando<ValueNotifier<int>>();
+
+extension FeedPreferenceChanges on Api {
+  ValueNotifier<int> get topicRevision =>
+      _topicRevisions[this] ??= ValueNotifier<int>(0);
+}
 
 String profileAssetUrl(String username, String kind, {dynamic version}) {
   final uri = Uri.parse(

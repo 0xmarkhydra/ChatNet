@@ -1,4 +1,5 @@
 import { useUiTranslation, useUiLocale, formatUiRelativeTime } from '@/shared/i18n/locale'
+import PostTopicLinks from './PostTopicLinks'
 import PostLocationTag from './PostLocationTag'
 import { PublicPostSnapBadge } from './PublicPostSnapBadge'
 import PostExtrasView from './PostExtrasView'
@@ -59,7 +60,7 @@ export function PostCardHeader({
             {layout === 'thread' && <PublicPostSnapBadge post={post} />}
             {hasLocation && classicDate}
           </div>
-          {(post.topics?.length ? post.topics : post.topic ? [post.topic] : []).map(topic => <span key={topic} className="mr-2 inline-block text-sm font-medium text-primary"># {topic}</span>)}
+          <PostTopicLinks post={post} />
           {post.communityName && <span className="block text-sm font-medium text-muted-foreground">{trUi('feed.community')} · {post.communityName}</span>}
           {post.repostKind && <span className="block text-sm text-muted-foreground">{trUi(post.repostKind === 'quick' ? 'feed.reposted' : 'feed.quoted')}</span>}
           {!hasLocation && classicDate}

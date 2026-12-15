@@ -1,4 +1,5 @@
 import { useUiTranslation, useUiLocale, formatUiRelativeTime } from '@/shared/i18n/locale'
+import PostTopicLinks from './PostTopicLinks'
 import PostLocationTag from './PostLocationTag'
 import { PublicPostSnapBadge } from './PublicPostSnapBadge'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type CSSProperties } from 'react'
@@ -153,6 +154,7 @@ export default function PostCommentsPage({
                   <PublicPostSnapBadge post={post} />
                 </div>
                 {!pageMode && <div className="post-comments-meta flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground"><span>{formatUiRelativeTime(post.createdAt, locale, trUi('feed.justNow'))}</span><span>{visibility}</span></div>}
+                <PostTopicLinks post={post} />
                 <PostLocationTag post={post} />
               </div>
               <FeedPostActions onEdit={post.repostKind === 'quick' ? undefined : onEditPost} post={post} mine={post.author === username} request={request}

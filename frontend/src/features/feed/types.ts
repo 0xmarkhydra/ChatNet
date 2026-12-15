@@ -24,6 +24,8 @@ export type PublishLocation = { latitude: number; longitude: number; accuracy: n
 export type CommunityDestination = { id: number; name: string }
 
 export type Post = {
+  recommendationOrder?: number
+  recommendationScore?: number
   topics?: string[]
   topic?: string
   topicKey?: string

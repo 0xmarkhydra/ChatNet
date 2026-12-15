@@ -40,10 +40,10 @@ class HomeShell extends ConsumerStatefulWidget {
   final ValueChanged<String> onLocaleChanged;
 
   @override
-  ConsumerState<HomeShell> createState() => _HomeShellState();
+  ConsumerState<HomeShell> createState() => HomeShellState();
 }
 
-class _HomeShellState extends ConsumerState<HomeShell> {
+class HomeShellState extends ConsumerState<HomeShell> {
   SocoTab get tab => ref.read(mobileShellProvider).tab;
   bool get conversationOpen => ref.read(mobileShellProvider).conversationOpen;
   bool _topicPickerOpen = false;
@@ -144,7 +144,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           },
           onOpenFeedPost: (postId) {
             Navigator.of(routeContext).pop();
-            _openFeedPost(postId);
+            openFeedPost(postId);
           },
         ),
       ),
@@ -281,7 +281,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     });
   }
 
-  void _openFeedPost(int postId) {
+  void openFeedPost(int postId) {
     ref.read(mobileShellProvider.notifier).select(SocoTab.feed);
     setState(() {
       requestedPostId = postId;
@@ -305,7 +305,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       widget.api,
       store: notificationStore,
       onOpenConversation: _openChat,
-      onOpenPost: _openFeedPost,
+      onOpenPost: openFeedPost,
       onOpenInvitations: _openInvitations,
     );
   }
@@ -495,7 +495,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onConnect: _connectProfile,
             onLocaleChanged: widget.onLocaleChanged,
             onNotifications: _showNotifications,
-            onOpenPost: _openFeedPost,
+            onOpenPost: openFeedPost,
             onOpenContacts: () => _select(SocoTab.contacts.index),
             onOpenConversation: _openChat,
             onCreatePost: () {
@@ -530,7 +530,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onViewPosts: () => _select(SocoTab.feed.index),
             onBack: () => _select(_discoverFrom.index),
             onSearchScopeChanged: _resetSearchScope,
-            onOpenPost: _openFeedPost,
+            onOpenPost: openFeedPost,
           ),
         ),
       ],
