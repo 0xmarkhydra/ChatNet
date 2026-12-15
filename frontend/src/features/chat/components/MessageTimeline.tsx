@@ -13,6 +13,7 @@ import { useChatScrollCoordinator } from "../hooks/useChatScrollCoordinator";
 import { GroupActivityMarker } from "./GroupActivities";
 import { messageTextParts, messageLinkHref } from "../lib/messageClipboard";
 import { getMessageGroupPosition } from "../utils/messageGrouping";
+import { projectGroupActivityTimeline } from "../utils/groupActivityTimeline";
 import LinkPreview from "./LinkPreview";
 import { replyPreview } from "../utils/conversationPreview";
 import { isGiphyMedia } from "../api/giphy";
@@ -112,6 +113,10 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
       : new Map<number, number[]>()
   ), [activeConversation, messageReaderMembers, session.user.id, visibleMessages]);
 
+  const activityTimeline = useMemo(() => activeConversation.type === 'group' && sortedGroupActivityEvents.length
+    ? projectGroupActivityTimeline(visibleMessages, sortedGroupActivityEvents, groupActivities.activities)
+    : null, [activeConversation.type, groupActivities.activities, sortedGroupActivityEvents, visibleMessages]);
+
   const syncScroll = (element: HTMLDivElement) => {
     if (element.clientHeight > 0) setMessageScrollAtBottom(element.scrollHeight - element.scrollTop - element.clientHeight < 96);
   };
@@ -171,11 +176,8 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                       return (
                         <Fragment key={message.id}>
                           {displayDay && <div className="day-divider"><span>{dayLabel}</span></div>}
-                          {activeConversation.type === 'group' && sortedGroupActivityEvents
-                            .filter(event => event.createdAt <= message.createdAt &&
-                              (index === 0 || event.createdAt > visibleMessages[index - 1].createdAt))
-                            .map(event => <GroupActivityMarker key={`activity-${event.id}`} event={event}
-                              activity={groupActivities.activities.find(item => item.id === event.activityId)}
+                          {activityTimeline?.before.get(index)?.map(event => <GroupActivityMarker key={`activity-${event.id}`} event={event}
+                              activity={activityTimeline.activitiesById.get(event.activityId)}
                               onOpen={() => setGroupActivityViewedId(event.activityId)} />)}
                           {messageGapBefore === message.id && (
                             <button type="button" className="soco-load-more soco-middle-messages"
@@ -205,10 +207,8 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                         </Fragment>
                       )
                     })}
-                    {activeConversation.type === 'group' && sortedGroupActivityEvents
-                      .filter(event => !visibleMessages.length || event.createdAt > visibleMessages[visibleMessages.length - 1].createdAt)
-                      .map(event => <GroupActivityMarker key={`activity-${event.id}`} event={event}
-                        activity={groupActivities.activities.find(item => item.id === event.activityId)}
+                    {activityTimeline?.tail.map(event => <GroupActivityMarker key={`activity-${event.id}`} event={event}
+                        activity={activityTimeline.activitiesById.get(event.activityId)}
                         onOpen={() => setGroupActivityViewedId(event.activityId)} />)}
                     {activeConversation.type === 'group' && groupActivities.error && (
                       <button type="button" className="group-activity-marker" onClick={() => void groupActivities.refresh()}>
