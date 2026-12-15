@@ -23,16 +23,20 @@ function sourceFiles(directory) {
   })
 }
 
-function resolveImport(file, spec, root) {
+function resolveImport(file, spec, root, resolutionCache) {
   if (!spec.startsWith('.') && !spec.startsWith('@/')) return null
   const target = spec.startsWith('@/')
     ? path.resolve(root, spec.slice(2))
     : path.resolve(path.dirname(file), spec)
   if (!target.startsWith(root + path.sep)) return null
+  const cached = resolutionCache.get(target)
+  if (cached !== undefined) return cached
   const candidates = [target, ...extensions.map(ext => target + ext),
     ...extensions.map(ext => path.join(target, 'index' + ext))]
   const found = candidates.find(candidate => fs.existsSync(candidate) && fs.statSync(candidate).isFile())
-  return found ? slash(path.relative(root, found)) : null
+  const resolved = found ? slash(path.relative(root, found)) : null
+  resolutionCache.set(target, resolved)
+  return resolved
 }
 
 function owner(file) {
@@ -40,12 +44,12 @@ function owner(file) {
   return match?.[1] ?? null
 }
 
-function dependencies(file, root) {
+function dependencies(file, root, resolutionCache) {
   const body = fs.readFileSync(file, 'utf8')
   const results = new Set()
   for (const pattern of imports) {
     for (const match of body.matchAll(pattern)) {
-      const target = resolveImport(file, match[1], root)
+      const target = resolveImport(file, match[1], root, resolutionCache)
       if (target) results.add(target)
     }
   }
@@ -81,10 +85,12 @@ function cycles(edges) {
 export function collectViolations(root = defaultRoot) {
   const violations = new Set()
   const edges = new Map()
+  // Cache absolute targets, including misses, only for the current source tree scan.
+  const resolutionCache = new Map()
   const files = sourceFiles(root).sort()
   for (const full of files) {
     const source = slash(path.relative(root, full))
-    const targets = dependencies(full, root)
+    const targets = dependencies(full, root, resolutionCache)
     edges.set(source, targets)
     if (source.startsWith('features/chat/') &&
       source.slice('features/chat/'.length).indexOf('/') === -1 &&
