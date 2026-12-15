@@ -18,12 +18,11 @@ function matchesTrip(actual: TravelTrip, desired: TravelTrip) {
     actual.current === current && actual.lookingForCompanion === (current && desired.lookingForCompanion)
 }
 
-/** Compare observed server state, not a receipt. Never resend an uncertain mutation. */
-export async function verifyTravelMutation(request: ProfileRequest, username: string, intent: TravelMutation, signal: AbortSignal): Promise<TravelMutation | null> {
-  signal.throwIfAborted()
-  const owner = await readTravelPassport(request, username, true, signal)
-  signal.throwIfAborted()
-  if (intent.kind === 'visibility') return owner.visibility === intent.visibility ? intent : null
+export type TravelBaseline =
+  | { kind: 'trip'; trip: TravelTrip }
+  | { kind: 'visibility'; visibility: TravelVisibility }
+
+async function findOwnerTrip(request: ProfileRequest, username: string, id: string, signal: AbortSignal) {
   let cursor: string | undefined
   for (let index = 0; index < 10; index++) {
     const page = await readTravelTrips(request, username, signal, cursor)
@@ -33,13 +32,37 @@ export async function verifyTravelMutation(request: ProfileRequest, username: st
         (page.nextCursor !== null && (!page.nextCursor || ids.length !== 20 || page.nextCursor !== ids.at(-1)))) {
       throw new Error('Invalid travel pagination')
     }
-    const match = page.trips.find(trip => trip.id === (intent.kind === 'save' ? intent.trip.id : intent.id))
-    if (match) return intent.kind === 'save' && matchesTrip(match, intent.trip) ? { kind: 'save', trip: match } : null
-    // Multiple pages do not share a database snapshot; absence across them is not proof.
-    if (page.nextCursor === null) return intent.kind === 'delete' && index === 0 ? intent : null
+    const trip = page.trips.find(item => item.id === id)
+    if (trip) return { trip, completeSinglePage: false }
+    if (page.nextCursor === null) return { trip: null, completeSinglePage: index === 0 }
     cursor = page.nextCursor
   }
-  return null
+  return { trip: null, completeSinglePage: false }
+}
+
+/** Best-effort preflight only: another device can still write between GET and PUT/DELETE. */
+export async function checkTravelBaseline(request: ProfileRequest, username: string, baseline: TravelBaseline, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const owner = await readTravelPassport(request, username, true, signal)
+  signal.throwIfAborted()
+  if (baseline.kind === 'visibility') {
+    if (owner.visibility !== baseline.visibility) throw new TravelRequestError(409)
+    return
+  }
+  const { trip } = await findOwnerTrip(request, username, baseline.trip.id, signal)
+  if (!trip || !matchesTrip(trip, baseline.trip)) throw new TravelRequestError(409)
+}
+
+/** Compare observed server state, not a receipt. Never resend an uncertain mutation. */
+export async function verifyTravelMutation(request: ProfileRequest, username: string, intent: TravelMutation, signal: AbortSignal): Promise<TravelMutation | null> {
+  signal.throwIfAborted()
+  const owner = await readTravelPassport(request, username, true, signal)
+  signal.throwIfAborted()
+  if (intent.kind === 'visibility') return owner.visibility === intent.visibility ? intent : null
+  const { trip, completeSinglePage } = await findOwnerTrip(request, username, intent.kind === 'save' ? intent.trip.id : intent.id, signal)
+  if (intent.kind === 'save') return trip && matchesTrip(trip, intent.trip) ? { kind: 'save', trip } : null
+  // Multiple pages do not share a database snapshot; absence across them is not proof.
+  return completeSinglePage ? intent : null
 }
 
 export async function executeTravelMutation(request: ProfileRequest, username: string, intent: TravelMutation, signal: AbortSignal): Promise<TravelMutation> {
