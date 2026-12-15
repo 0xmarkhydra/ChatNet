@@ -12,7 +12,7 @@ import { useLatest } from "../../../shared/hooks/useLatest";
 import { useChatScrollCoordinator } from "../hooks/useChatScrollCoordinator";
 import { GroupActivityMarker } from "./GroupActivities";
 import { messageTextParts, messageLinkHref } from "../lib/messageClipboard";
-import { getMessageGroupPosition } from "../utils/messageGrouping";
+import { getMessageGroupPositions, type MessageGroupPosition } from "../utils/messageGrouping";
 import { projectGroupActivityTimeline } from "../utils/groupActivityTimeline";
 import LinkPreview from "./LinkPreview";
 import { replyPreview } from "../utils/conversationPreview";
@@ -117,6 +117,12 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
     ? projectGroupActivityTimeline(visibleMessages, sortedGroupActivityEvents, groupActivities.activities)
     : null, [activeConversation.type, groupActivities.activities, sortedGroupActivityEvents, visibleMessages]);
 
+  const messageGroupPositions = getMessageGroupPositions(visibleMessages, {
+    gapBeforeId: messageGapBefore,
+    unreadBeforeId: unreadMessageId,
+    interruptions: activeConversation.type === 'group' ? sortedGroupActivityEvents : undefined,
+  });
+
   const syncScroll = (element: HTMLDivElement) => {
     if (element.clientHeight > 0) setMessageScrollAtBottom(element.scrollHeight - element.scrollTop - element.clientHeight < 96);
   };
@@ -168,11 +174,7 @@ export default function MessageTimeline({ activeChatTranslationSettings, activeC
                       const groupReaderIds = activeConversation.type === 'group' && mine
                         ? groupReaderIdsByMessage.get(message.id) || noReaders
                         : noReaders
-                      const groupPosition = getMessageGroupPosition(visibleMessages, index, {
-                        gapBeforeId: messageGapBefore,
-                        unreadBeforeId: unreadMessageId,
-                        interruptions: activeConversation.type === 'group' ? sortedGroupActivityEvents : undefined,
-                      })
+                      const groupPosition = messageGroupPositions[index]
                       return (
                         <Fragment key={message.id}>
                           {displayDay && <div className="day-divider"><span>{dayLabel}</span></div>}
@@ -258,7 +260,7 @@ type RowProps = {
   mine: boolean;
   storyAuthor?: string;
   isGroup: boolean;
-  groupPosition: ReturnType<typeof getMessageGroupPosition>;
+  groupPosition: MessageGroupPosition;
   groupReaderIds: number[];
   groupMembers: GroupMember[];
   messageReaderMembers: Props['messageReaderMembers'];
