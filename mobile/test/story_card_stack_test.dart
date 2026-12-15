@@ -10,6 +10,10 @@ void main() {
       var builds = 0;
       await tester.pumpWidget(
         MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: false),
+            child: child!,
+          ),
           home: Center(
             child: SizedBox(
               width: 300,
