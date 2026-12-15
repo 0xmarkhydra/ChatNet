@@ -1,11 +1,11 @@
 ---
 document_id: OPS-DEV-001
 title: Chạy ChatNet trên máy phát triển
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Platform Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 12207:2026, ISO/IEC/IEEE 15289:2019"
 ---
 
@@ -28,6 +28,14 @@ Dừng bằng `docker compose down` để giữ volume. **`make reset` và `dock
 
 Nguồn đối chiếu gồm [Compose](../../docker-compose.yml), [Makefile](../../Makefile) và package scripts. Đây là hướng dẫn, không phải nhật ký đã chạy.
 
+## Xác nhận backend đích trước khi thử
+
+Mặc định [Compose](../../docker-compose.yml) build app React với `VITE_API_PROXY=0` và một API URL online. Bản UI trên `localhost:8080` vì vậy có thể gửi API trực tiếp tới origin đó, dù `http://localhost:8080/api/health` được Nginx chuyển đến backend trong Compose. Dùng Browser Network để kiểm origin trước khi đăng nhập hay thử thao tác ghi. Khi cần React dùng API local qua Nginx, đặt build args `VITE_API_URL` rỗng và `VITE_API_PROXY=1` trong Compose override riêng, rồi rebuild image và xác minh request cùng origin; chỉ bỏ biến trong shell không đủ để thay giá trị mặc định Compose. [Client config](../../frontend/src/shared/lib/config.ts), [Nginx](../../frontend-nginx.conf.template).
+
+Flutter Web là build riêng từ `mobile/`; image pin Flutter 3.50.0 và có smoke test định tuyến riêng. Xem [Dockerfile](../../mobile/Dockerfile), [runbook Flutter](../../mobile/RAILWAY.md) và [CI](../../.github/workflows/flutter-web-ci.yml). Không chạy các bước Railway khi chỉ xác minh local.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Bản nháp đầu tiên theo baseline.
+
+- 1.1.0 (2026-12-15) — Làm rõ origin API React trong Compose và cách phân biệt Flutter Web.
