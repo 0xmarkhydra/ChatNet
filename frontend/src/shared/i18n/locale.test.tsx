@@ -58,3 +58,64 @@ describe('shared i18n', () => {
     } finally { await act(async () => root.unmount()); vi.unstubAllGlobals() }
   })
 })
+
+describe('translator formatter reuse', () => {
+  it.each(['vi', 'en', 'zh', 'ja', 'ko'])('preserves localized numeric copy and plural variants for %s', locale => {
+    const translator = createUiTranslator(locale.toUpperCase() + '-XX', {
+      'copy.common.countMembers': 'other: {count}, {n}, {missing}',
+      'copy.common.countMembers.one': 'one: {count}, {n}, {missing}',
+    })
+    const numeric = new Intl.NumberFormat(locale)
+    const plural = new Intl.PluralRules(locale)
+    for (const count of [0, 1, 2, 1200]) {
+      const variant = plural.select(count) === 'one' ? 'one' : 'other'
+      expect(translator('common.countMembers', { count, n: -1234.5 })).toBe(
+        variant + ': ' + numeric.format(count) + ', ' + numeric.format(-1234.5) + ', {missing}',
+      )
+    }
+  })
+
+  it('allocates lazily and reuses formatters only inside the translator', () => {
+    const NumberFormat = Intl.NumberFormat
+    const PluralRules = Intl.PluralRules
+    const numbers = vi.spyOn(Intl, 'NumberFormat').mockImplementation(function (...args: ConstructorParameters<typeof NumberFormat>) {
+      return new NumberFormat(...args)
+    })
+    const plurals = vi.spyOn(Intl, 'PluralRules').mockImplementation(function (...args: ConstructorParameters<typeof PluralRules>) {
+      return new PluralRules(...args)
+    })
+    try {
+      const translator = createUiTranslator('en', { 'copy.chat.messages': '{value} {missing}' })
+      expect(Reflect.apply(translator, null, ['chat.messages', null])).toBe('{value} {missing}')
+      expect(Reflect.apply(translator, null, ['chat.messages', { value: null }])).toBe('null {missing}')
+      expect(numbers).not.toHaveBeenCalled()
+      expect(plurals).not.toHaveBeenCalled()
+      expect(translator('chat.messages', { value: 5 })).toBe('5 {missing}')
+      expect(plurals).not.toHaveBeenCalled()
+      expect(translator('common.countMembers', { count: 1 })).toBe('1 member')
+      expect(translator('common.countMembers', { count: 5 })).toBe('5 members')
+      expect(numbers).toHaveBeenCalledTimes(1)
+      expect(plurals).toHaveBeenCalledTimes(1)
+      expect(createUiTranslator('en')('common.countMembers', { count: 2 })).toBe('2 members')
+      expect(numbers).toHaveBeenCalledTimes(2)
+      expect(plurals).toHaveBeenCalledTimes(2)
+    } finally {
+      numbers.mockRestore()
+      plurals.mockRestore()
+    }
+  })
+
+  it('preserves fallback copy and refreshes numeric locale for a saved auto locale', () => {
+    const languages = vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-US'])
+    try {
+      const translator = createUiTranslator('auto')
+      expect(translator('common.countMembers', { count: 1200 })).toBe('1,200 members')
+      languages.mockReturnValue(['vi-VN'])
+      expect(translator('common.countMembers', { count: 1200 })).toBe('1.200 members')
+      expect(createUiTranslator('unsupported')('common.countMembers', { count: 1200 }))
+        .toBe(createUiTranslator('vi')('common.countMembers', { count: 1200 }))
+    } finally {
+      languages.mockRestore()
+    }
+  })
+})
