@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CallHistoryEntry } from '../lib/calls'
-import { callOutcome } from './call-history'
+import { callOutcome, formatDuration, latestCallDuration } from './call-history'
 
 const entry = (changes: Partial<CallHistoryEntry>): CallHistoryEntry => ({
   createdBy: 7, joined: false, declined: false, ...changes,
@@ -16,5 +16,33 @@ describe('callOutcome', () => {
     expect(callOutcome(entry({ joined: true, startedAt: '2026-11-13T03:00:00Z' }), 7)).toBe('Đã gọi')
     expect(callOutcome(entry({ joined: true, startedAt: '2026-11-13T03:00:00Z' }), 8)).toBe('Đã nhận')
     expect(callOutcome(entry({}), 7)).toBe('Không kết nối')
+  })
+})
+
+describe('call history durations', () => {
+  const endedCall = entry({
+    status: 'ended', joined: true,
+    startedAt: '2026-11-13T03:00:00.150Z',
+    endedAt: '2026-11-13T03:01:05.925Z',
+  })
+
+  it('floors fractional seconds in an answered, ended call', () => {
+    expect(formatDuration(endedCall)).toBe('01:05')
+  })
+
+  it.each([
+    ['unanswered', { joined: false }],
+    ['missing end', { endedAt: undefined }],
+    ['invalid timestamp', { endedAt: 'unknown' }],
+    ['end before start', { endedAt: '2026-11-13T02:59:59Z' }],
+  ] satisfies [string, Partial<CallHistoryEntry>][])('shows zero for an %s duration', (_description, changes) => {
+    expect(formatDuration({ ...endedCall, ...changes })).toBe('00:00')
+  })
+
+  it('uses the newest row even when unanswered, and returns zero for an empty history', () => {
+    const newest = { ...endedCall, joined: false }
+    expect(latestCallDuration([newest, endedCall])).toBe('00:00')
+    expect(latestCallDuration([endedCall, newest])).toBe('01:05')
+    expect(latestCallDuration([])).toBe('00:00')
   })
 })
