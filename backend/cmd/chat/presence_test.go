@@ -2,6 +2,10 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"net/netip"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -10,7 +14,47 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-func TestPresenceLeases(t *testing.T) {
+func presenceTestLoopbackAddress(raw string) bool {
+	addr, err := netip.ParseAddrPort(raw)
+	return err == nil && addr.Addr().IsLoopback() && addr.Port() != 0
+}
+
+func TestPresenceTestLoopbackAddress(t *testing.T) {
+	for _, tc := range []struct {
+		raw string
+		ok  bool
+	}{
+		{"127.0.0.1:6379", true},
+		{"[::1]:6379", true},
+		{"127.0.0.1:0", false},
+		{"127.0.0.1", false},
+		{"localhost:6379", false},
+		{"redis://127.0.0.1:6379", false},
+		{"192.0.2.1:6379", false},
+		{"0.0.0.0:6379", false},
+	} {
+		if got := presenceTestLoopbackAddress(tc.raw); got != tc.ok {
+			t.Errorf("presenceTestLoopbackAddress(%q) = %t; want %t", tc.raw, got, tc.ok)
+		}
+	}
+}
+
+func presenceTestRedis(t *testing.T, ctx context.Context) *redis.Client {
+	t.Helper()
+	if addr := os.Getenv("CHATNET_TEST_REDIS_ADDR"); addr != "" {
+		if !presenceTestLoopbackAddress(addr) {
+			t.Fatal("CHATNET_TEST_REDIS_ADDR must be a numeric loopback address with a nonzero port")
+		}
+		client := redis.NewClient(&redis.Options{
+			Addr: addr, ContextTimeoutEnabled: true, MaxRetries: -1,
+		})
+		t.Cleanup(func() { _ = client.Close() })
+		if err := client.Ping(ctx).Err(); err != nil {
+			t.Fatalf("explicit test Redis fixture unavailable: %v", err)
+		}
+		return client
+	}
+
 	bin, err := exec.LookPath("redis-server")
 	if err != nil {
 		t.Skip("redis-server unavailable")
@@ -21,15 +65,32 @@ func TestPresenceLeases(t *testing.T) {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() { _ = cmd.Process.Kill(); _ = cmd.Wait() }()
-	ctx := context.Background()
-	client := redis.NewClient(&redis.Options{Network: "unix", Addr: socket})
-	defer client.Close()
+	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	client := redis.NewClient(&redis.Options{Network: "unix", Addr: socket, ContextTimeoutEnabled: true})
+	t.Cleanup(func() { _ = client.Close() })
 	for i := 0; i < 50 && client.Ping(ctx).Err() != nil; i++ {
 		time.Sleep(20 * time.Millisecond)
 	}
-	key := presenceKey(7)
+	return client
+}
+
+func TestPresenceLeases(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	client := presenceTestRedis(t, ctx)
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		t.Fatal(err)
+	}
+	key := "chatnet:test:presence:" + hex.EncodeToString(nonce[:])
 	keys := []string{key, key + ":streams"}
+	t.Cleanup(func() {
+		cleanup, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if err := client.Del(cleanup, keys...).Err(); err != nil {
+			t.Errorf("clean up presence test keys: %v", err)
+		}
+	})
 	check := func(id string, on bool, want int) {
 		t.Helper()
 		got, err := presenceLease.Run(ctx, client, keys, id, on).Int()
