@@ -16,6 +16,7 @@ function MemoryThumbnail({url,kind,label}:{url:string;kind:'image'|'video';label
 
 type Props = {
   showMap?: boolean
+  publicOnly?: boolean
   gallery?:boolean
   compact?:boolean
   action?:ReactNode
@@ -28,14 +29,14 @@ type Props = {
   onOpen: (post: Post) => void
 }
 
-export default function ProfileTravelPlaces({ posts, busy, error, more, onRetry, onMore, onOpen, showMap = true, gallery=false, compact=false, action }: Props) {
+export default function ProfileTravelPlaces({ posts, busy, error, more, onRetry, onMore, onOpen, showMap = true, publicOnly=false, gallery=false, compact=false, action }: Props) {
   const t = useUiTranslation()
   const locale = useUiLocale()
   const [filter,setFilter]=useState<'all'|'image'|'video'>('all')
   // Only intentional check-ins, never the publishing device's GPS location.
   const entries = posts.flatMap(post => {
     const location = post.content ? parsePostExtras(post.content).location : ''
-    if (!location || (gallery&&(post.repostKind||post.communityId))) return []
+    if (!location || post.repostKind || post.originalPost || post.communityId || (publicOnly && post.visibility !== 'public')) return []
     const pin = parseMapCheckIn(location)
     return [{ post, label: pin?.name ?? location, pin }]
   })

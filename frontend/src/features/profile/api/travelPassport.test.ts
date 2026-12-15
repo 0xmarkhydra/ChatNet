@@ -68,6 +68,10 @@ describe('travel passport writes', () => {
     expect((await readTravelTrips(request, 'owner', signal, 'cursor+1')).trips[0].shared).toBe(false)
     expect(request).toHaveBeenCalledWith('/api/feed/travel/passports/owner/trips?limit=20&after=cursor%2B1', { signal, cache: 'no-store' })
   })
+  it('stops pagination when the server repeats the requested cursor', async () => {
+    const request = vi.fn(async () => Response.json({ trips: [trip], nextCursor: 'same-cursor' }))
+    expect(await readTravelTrips(request, 'owner', signal, 'same-cursor')).toEqual({ trips: [trip], nextCursor: null })
+  })
   it('requires canonical visibility acknowledgement and handles idempotent deletion', async () => {
     const request = vi.fn(async () => new Response(JSON.stringify({ visibility: 'private' })))
     expect(await saveTravelVisibility(request, 'private', signal)).toBe('private')

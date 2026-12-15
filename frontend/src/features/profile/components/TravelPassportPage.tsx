@@ -5,9 +5,11 @@ import { Button } from '@/shared/ui/button'
 import ExpandableSidebar from '@/shared/ui/ExpandableSidebar'
 import { cn } from '@/shared/lib/utils'
 import { useTravelPassport } from '../hooks/useTravelPassport'
+import { travelCheckinRevision } from '../utils/travelCheckinRevision'
 import type { ProfileRequest } from '../api/profile'
 import type { Post } from '../../feed'
 import ProfileTravelManager from './ProfileTravelManager'
+import TravelOfflineNotice from './TravelOfflineNotice'
 import ProfileTravelRegions from './ProfileTravelRegions'
 import ProfileTravelCollection from './ProfileTravelCollection'
 import ProfileTravelPlaces from './ProfileTravelPlaces'
@@ -33,7 +35,7 @@ export default function TravelPassportPage({request,username,sessionKey,posts,..
  const [params,setParams]=useSearchParams()
  const tab=travelTab(params.get('tab'))
  const go=(next:TravelTab)=>setParams(previous=>{const p=new URLSearchParams(previous);p.set('tab',next);return p})
- const passport=useTravelPassport({request,username,sessionKey,owner:true,enabled:true,revision:JSON.stringify(posts.map(p=>[p.id,p.visibility,p.content,p.publishLocation]))})
+ const passport=useTravelPassport({request,username,sessionKey,owner:true,enabled:true,revision:travelCheckinRevision(posts)})
  const data=passport.data,current=data?.currentTrip
  const featured=current??data?.trips?.[0]
  const date=(value:string)=>formatUiDate(value,locale,{dateStyle:'medium',timeZone:'UTC'})
@@ -41,7 +43,7 @@ export default function TravelPassportPage({request,username,sessionKey,posts,..
  const stats=[{label:'profile.visitedProvinces',value:data?.provincesVisited,Icon:MapPin,tone:'bg-emerald-50 text-emerald-800'},{label:'profile.visitedCountries',value:data?.countriesCount,Icon:Globe2,tone:'bg-sky-50 text-sky-800'},{label:'profile.sharedTrips',value:data?.tripsCount,Icon:Route,tone:'bg-amber-50 text-amber-800'},{label:'profile.travelMemories',value:checkins.busy||checkins.error?null:memories,Icon:Images,tone:'bg-purple-50 text-purple-800'}] as const
  return <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-y-contain bg-linear-to-br from-sky-50 via-background to-blue-50 dark:from-background dark:to-background"><div className="grid w-full min-w-0 @container max-w-none content-start gap-3 px-3 pb-24 pt-3 sm:px-5 app-desktop:pb-8">
   <div className="overflow-hidden rounded-ui-xl bg-card shadow-ui-sm">
-   <TravelPassportBanner username={username} action={tab==='trips'?null:<ProfileTravelManager request={request} username={username} passport={passport}/>}/>
+   <TravelPassportBanner username={username} action={tab==='trips'?null:<ProfileTravelManager sessionKey={sessionKey} request={request} username={username} passport={passport}/>}/>
   </div>
   <div className="grid min-w-0 items-start gap-3 @min-[960px]:grid-cols-[250px_minmax(0,1fr)] @min-[960px]:gap-4">
    <nav aria-label={t('profile.travelJourney')} className="flex min-w-0 gap-1 overflow-x-auto rounded-ui-lg border border-solid border-border-subtle bg-card px-2 shadow-ui-sm [scrollbar-width:none] @min-[960px]:hidden">
@@ -58,7 +60,8 @@ export default function TravelPassportPage({request,username,sessionKey,posts,..
        items={tabs.map(({id,label,Icon})=>({key:id,label:t(label),Icon,active:tab===id,action:()=>go(id)}))}/>
    </div>
    <div className="@container grid min-w-0 content-start gap-3">
-  {passport.busy&&!data?<div role="status" aria-label={t('common.loading')} className="h-72 rounded-ui-xl bg-muted motion-safe:animate-pulse"/>:passport.error&&!data?<div role="status" className="grid justify-items-start gap-3 rounded-ui-lg bg-card p-5"><p>{t('profile.travelUnavailable')}</p><Button onClick={passport.retry}>{t('common.retry')}</Button></div>:!data?<p>{t('profile.travelUnavailable')}</p>:<>
+  {passport.stale && tab!=='trips' && <TravelOfflineNotice retry={passport.retry}/>}
+  {tab==='trips'?<TravelAllTrips key={sessionKey+':'+username} sessionKey={sessionKey} request={request} username={username} passport={passport}/>:passport.busy&&!data?<div role="status" aria-label={t('common.loading')} className="h-72 rounded-ui-xl bg-muted motion-safe:animate-pulse"/>:passport.error&&!data?<div role="status" className="grid justify-items-start gap-3 rounded-ui-lg bg-card p-5"><p>{t('profile.travelUnavailable')}</p><Button onClick={passport.retry}>{t('common.retry')}</Button></div>:!data?<p>{t('profile.travelUnavailable')}</p>:<>
    {tab==='overview'&&<>
     <div className="grid min-w-0 items-stretch gap-3 @min-[760px]:grid-cols-[minmax(0,1fr)_clamp(280px,30%,360px)] @min-[760px]:gap-4">
      <ProfileTravelRegions passport={passport} layout="overview"/>
@@ -71,7 +74,6 @@ export default function TravelPassportPage({request,username,sessionKey,posts,..
     <div className="grid min-w-0 items-stretch gap-3 @min-[760px]:grid-cols-[minmax(0,1fr)_clamp(280px,30%,360px)] @min-[760px]:gap-4"><ProfileTravelCollection passport={passport} kind="trips" compact onTrip={()=>go('trips')} tripsOverride={data.trips?.slice(0,3)??undefined} action={<Button variant="ghost" size="sm" className="text-primary hover:text-primary hover:bg-accent cursor-pointer" onClick={()=>go('trips')}>{t('profile.travelViewAll')}<ArrowUpRight size={14}/></Button>}/><ProfileTravelPlaces posts={posts} {...checkins} showMap={false} gallery compact action={<Button variant="ghost" size="sm" className="text-primary hover:text-primary hover:bg-accent cursor-pointer" onClick={()=>go('memories')}>{t('profile.travelViewAll')}<ArrowUpRight size={14}/></Button>}/></div>
    </>}
    {tab==='places'&&<ProfileTravelRegions passport={passport} layout="places"/>}
-   {tab==='trips'&&<TravelAllTrips key={sessionKey+':'+username} request={request} username={username} passport={passport}/>}
    {tab==='memories'&&<ProfileTravelPlaces posts={posts} {...checkins} showMap={false} gallery/>}
    {tab==='timeline'&&<TravelJournal passport={passport}/>}
   </>}

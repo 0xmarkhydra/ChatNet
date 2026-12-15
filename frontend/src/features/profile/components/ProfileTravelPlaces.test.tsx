@@ -26,6 +26,24 @@ describe('profile travel footprint', () => {
     expect(html.match(/<li(?: | >|>)/g)).toHaveLength(2)
   })
 
+  it('restricts visitor travel check-ins to original public posts', () => {
+    const posts = [
+      { id: 1, visibility: 'public', content: '📍 Public destination' },
+      { id: 2, visibility: 'friends', content: '📍 Friends destination' },
+      { id: 3, visibility: 'private', content: '📍 Private destination' },
+      { id: 4, content: '📍 Unknown visibility' },
+      { id: 5, visibility: 'public', repostKind: 'quote', content: '📍 Reposted destination' },
+      { id: 6, visibility: 'public', communityId: 9, content: '📍 Community destination' },
+    ] as Post[]
+    const html = renderToStaticMarkup(<ProfileTravelPlaces {...props} publicOnly showMap={false} posts={posts} />)
+    expect(html).toContain('Public destination')
+    for (const label of ['Friends destination', 'Private destination', 'Unknown visibility', 'Reposted destination', 'Community destination']) expect(html).not.toContain(label)
+    const own = renderToStaticMarkup(<ProfileTravelPlaces {...props} showMap={false} posts={posts} />)
+    expect(own).toContain('Private destination')
+    expect(own).not.toContain('Reposted destination')
+    expect(own).not.toContain('Community destination')
+  })
+
   it('reserves the map space during loading and does not show an empty message', () => {
     const html = renderToStaticMarkup(<ProfileTravelPlaces {...props} busy posts={[]} />)
     expect(html).toContain('aspect-[2.2]')

@@ -1,6 +1,7 @@
 import ProfileTravelPlaces from './ProfileTravelPlaces'
 import ProfileCurrentTrip from './ProfileCurrentTrip'
 import { useTravelPassport } from '../hooks/useTravelPassport'
+import { travelCheckinRevision } from '../utils/travelCheckinRevision'
 import ProfileTravelRegions from './ProfileTravelRegions'
 import ProfileTravelCollection from './ProfileTravelCollection'
 import { useUiTranslation } from '@/shared/i18n/locale'
@@ -53,7 +54,7 @@ export default function VisitorProfile({ username, mobile = false, friendOnline,
   scroller, tabs, visibleTab, setActiveTab, like, likePreviews, preview,
   loadMore, update, remove, postFeedback, retryTimeline, friendAction, removeFriendAction,
  } = useVisitorProfileController({ username, request, currentUser, token, relationship, onFriend, onRemoveFriend, onUpdated, updates, onDeleted, feedback })
- const passport = useTravelPassport({ request, username, sessionKey: token, owner: false, enabled: Boolean(profile) && canShowTimeline && !error, revision: JSON.stringify([relation, visiblePosts.map(post => [post.id, post.visibility, post.content, post.publishLocation])]) })
+ const passport = useTravelPassport({ request, username, sessionKey: token, owner: false, enabled: Boolean(profile) && canShowTimeline && !error, revision: JSON.stringify([relation, travelCheckinRevision(visiblePosts)]) })
  const [sidebarTop,setSidebarTop]=useState(16)
  const sidebar=useRef<HTMLElement>(null)
  const action=trUi(relation==='incoming'?'profile.acceptFriendRequest':relation==='accepted'?'contacts.friends':relation==='outgoing'?'contacts.cancelInvitation':'contacts.addFriend')
@@ -96,7 +97,7 @@ export default function VisitorProfile({ username, mobile = false, friendOnline,
         aria-label={mobile ? tabs.find(tab=>tab.id===visibleTab)?.label : undefined} aria-labelledby={mobile ? undefined : `visitor-profile-tab-${visibleTab}`}>
     {(visibleTab==='travel' || visibleTab==='places') && <ProfileTravelRegions passport={passport} />}
     {visibleTab === 'travel' && <ProfileCurrentTrip trip={passport.data?.currentTrip} />}
-    {(visibleTab === 'travel' || visibleTab === 'places') && (passport.data?.provinces != null || passport.data?.countries != null) && <ProfileTravelPlaces showMap={false} posts={visiblePosts} busy={loading} error={''} more={more} onRetry={retryTimeline} onMore={() => void loadMore()} onOpen={onPostOpen} />}
+    {(visibleTab === 'travel' || visibleTab === 'places') && (passport.data?.provinces != null || passport.data?.countries != null) && <ProfileTravelPlaces showMap={false} publicOnly posts={visiblePosts} busy={loading} error={''} more={more} onRetry={retryTimeline} onMore={() => void loadMore()} onOpen={onPostOpen} />}
     {visibleTab === 'travel' && <ProfileTravelCollection passport={passport} kind="trips" />}
     {mobile && visibleTab === 'travel' && <ProfileTravelCollection passport={passport} kind="badges" />}
     {(visibleTab==='image'||visibleTab==='video') && <section className="profile-page-subsection" aria-label={trUi(visibleTab==="image"?"common.photos":"common.ui.video")}>{!mobile && <h2>{trUi(visibleTab==="image"?"common.photos":"common.ui.video")}</h2>}<ProfileMediaGallery className="visitor-media-grid" items={media.filter(item=>item.attachment.kind===visibleTab)} emptyText={trUi(visibleTab==="image"?"profile.noSharedPhotos":"profile.noSharedVideos")} postsBusy={loading||!canShowTimeline&&!error} onOpenPost={id=>{const post=visiblePosts.find(post=>post.id===id);if(post)onPostOpen(post)}} />{canShowTimeline&&more && <button type="button" className="profile-page-more-posts" disabled={loading} onClick={()=>void loadMore()}>{trUi('profile.loadOlderPosts')}</button>}</section>}

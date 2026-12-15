@@ -1,7 +1,9 @@
 import ProfileTravelManager from './ProfileTravelManager'
+import TravelOfflineNotice from './TravelOfflineNotice'
 import ProfileTravelRegions from './ProfileTravelRegions'
 import ProfileCurrentTrip from './ProfileCurrentTrip'
 import { useTravelPassport } from '../hooks/useTravelPassport'
+import { travelCheckinRevision } from '../utils/travelCheckinRevision'
 import ProfileTravelCollection from './ProfileTravelCollection'
 import ProfileTravelPlaces from './ProfileTravelPlaces'
 import { useUiTranslation } from '@/shared/i18n/locale'
@@ -251,7 +253,7 @@ export default function ProfileSection({
   const [timelineView, setTimelineView] = useState<"posts" | "image" | "video" | "travel" | "about" | "friends">("posts");
   const mobileTabs = useProfileContentTabs({ travel: 'owner', about: true, friends: true });
   const mobileTimeline = profileTimelineOpen && !isProfileDesktop;
-  const passport = useTravelPassport({ request: apiFetch, username: name, sessionKey: session.sessionId, owner: true, enabled: mobileTimeline, revision: JSON.stringify((profilePosts ?? []).map(post => [post.id, post.visibility, post.content, post.publishLocation])) });
+  const passport = useTravelPassport({ request: apiFetch, username: name, sessionKey: session.sessionId, owner: true, enabled: mobileTimeline, revision: travelCheckinRevision(profilePosts ?? []) });
   const profileFriends = useProfileFriends({ apiFetch, enabled: !isProfileDesktop, initialFriends: friends, sessionId: session.sessionId });
   const mediaSelected = mobileTimeline && (timelineView === "image" || timelineView === "video");
   const activeSettings = mobileTimeline ? settingsView : null;
@@ -621,7 +623,8 @@ export default function ProfileSection({
                 )}
                 {mobileTimeline && timelineView === "travel" && (
                   <div className="grid min-w-0 gap-4 py-ui-4">
-                    <div className="flex justify-end"><ProfileTravelManager key={session.sessionId + ":" + name} request={apiFetch} username={name} passport={passport} /></div>
+                    <div className="flex justify-end"><ProfileTravelManager key={session.sessionId + ":" + name} sessionKey={session.sessionId} request={apiFetch} username={name} passport={passport} /></div>
+                    {passport.stale && <TravelOfflineNotice retry={passport.retry}/>}
                     <ProfileCurrentTrip trip={passport.data?.currentTrip} />
                     <ProfileTravelRegions passport={passport} />
                     <ProfileTravelPlaces showMap={false} posts={profilePosts} busy={profilePostsBusy} error={profilePostsError} more={profileHasMore} onRetry={() => void loadProfilePosts(false, true)} onMore={() => void loadProfilePosts(true)} onOpen={post => onOpenPost(post.id)} />
