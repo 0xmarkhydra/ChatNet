@@ -375,11 +375,11 @@ it('always shows the first reply, and reveals more only for threads with additio
   const parent = { id: 1, author: 'alice', content: 'Root', createdAt }
   const child = { id: 2, parentId: 1, author: 'bob', content: 'Reply', createdAt }
   const next = { id: 3, parentId: 2, author: 'alice', content: 'More reply', createdAt }
-  function Harness({ multiple }: { multiple: boolean }) {
+  function Harness({ multiple, serverReplyCount }: { multiple: boolean; serverReplyCount?: number }) {
     const [editor, updateEditor] = useState<DiscussionDraft>({ drafts: {}, replyTo: null })
     return <CommentComposerTarget.Provider value={target}>
       <FeedDiscussion api="" token="" target="" currentUser="me" postAuthor="bob" variant="post-page"
-        comments={multiple ? [parent, child, next] : [parent, child]} editor={editor} updateEditor={updateEditor}
+        comments={multiple ? [{ ...parent, replyCount: serverReplyCount }, child, next] : [parent, child]} editor={editor} updateEditor={updateEditor}
         submit={noop} onEdit={noop} onDelete={noop} onReport={noop} onAuthorOpen={vi.fn()} />
     </CommentComposerTarget.Provider>
   }
@@ -389,6 +389,12 @@ it('always shows the first reply, and reveals more only for threads with additio
     expect(host.querySelector('[data-slot="comment-replies"]')?.textContent).toContain('Tác giả')
     expect(host.querySelector('[data-slot="reply-more"]')).toBeNull()
     act(() => root.render(<Harness multiple />))
+    const replyCount = (id: number) => host.querySelector(`[data-comment-id="${id}"] button[aria-label^="Trả lời"] .comment-count`)
+    expect(replyCount(1)?.textContent).toBe('1')
+    expect(replyCount(2)?.textContent).toBe('1')
+    act(() => root.render(<Harness multiple serverReplyCount={0} />))
+    expect(replyCount(1)).toBeNull()
+    expect(replyCount(2)?.textContent).toBe('1')
     const toggle = () => host.querySelector<HTMLButtonElement>('[data-slot="reply-more"]')!
     expect(toggle().textContent).toContain('Hiển thị câu trả lời')
     expect(host.querySelector('[data-comment-id="3"]')).toBeNull()

@@ -371,12 +371,17 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
   const byID = new Map(comments.map((comment) => [comment.id, comment]))
   const rootByID = new Map<number, number>()
   const threads = new Map<number, FeedComment[]>()
+  const directRepliesByParent = new Map<number, number>()
   // ponytail: one visual indent keeps deep replies readable; parentId preserves the full tree.
   for (const comment of [...comments].sort((a, b) => a.id - b.id)) {
     const root = (comment.parentId && rootByID.get(comment.parentId)) || comment.id
     rootByID.set(comment.id, root)
     if (!threads.has(root)) threads.set(root, [])
     threads.get(root)!.push(comment)
+    const parentId = comment.parentId
+    if (threadLayout && parentId != null && !Number.isNaN(parentId)) {
+      directRepliesByParent.set(parentId, (directRepliesByParent.get(parentId) ?? 0) + 1)
+    }
   }
 
   const orderedThreads = [...threads].sort(([a, aComments], [b, bComments]) => {
@@ -478,7 +483,7 @@ export function FeedDiscussion({ comments: sourceComments, postId, commentCount,
     const authorName = userLabel(comment.authorDisplayName, comment.author)
     const translationKey = JSON.stringify([comment.content, translation.target])
     const wantsTranslation = manualTranslations[comment.id] !== translationKey
-    const replyCount = comment.replyCount ?? comments.filter(item => item.parentId === comment.id).length
+    const replyCount = comment.replyCount ?? directRepliesByParent.get(comment.id) ?? 0
     return (
       <div className={focused ? "feed-comment-row comment-row-focused group/comment min-w-0" : "feed-comment-row group/comment flex min-w-0 items-start gap-3"} data-comment-id={comment.id} data-thread-variant={itemVariant}>
         {variant === 'post-page'
