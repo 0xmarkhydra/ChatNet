@@ -18,10 +18,10 @@ import (
 
 // A block in either direction overrides post visibility.
 const directPostAccessSQL = `NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
- (b.blocker_id=$2 AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=$2)) AND (p.user_id=$2 OR p.visibility='public' OR
+ (b.blocker_id=$2 AND b.blocked_id=p.user_id) OR (b.blocker_id=p.user_id AND b.blocked_id=$2)) AND ((p.community_id IS NOT NULL AND EXISTS(SELECT 1 FROM conversation_members cm WHERE cm.conversation_id=p.community_id AND cm.user_id=$2)) OR (p.community_id IS NULL AND (p.user_id=$2 OR p.visibility='public' OR
  (p.visibility='friends' AND EXISTS(SELECT 1 FROM friend_connections fc
  WHERE fc.user_low=LEAST(p.user_id,$2) AND fc.user_high=GREATEST(p.user_id,$2)
- AND fc.status='accepted')))`
+ AND fc.status='accepted')))))`
 
 const originalPostAccessSQL = `NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
  (b.blocker_id=$2 AND b.blocked_id=original.user_id) OR (b.blocker_id=original.user_id AND b.blocked_id=$2)) AND (original.user_id=$2 OR original.visibility='public' OR
@@ -57,13 +57,13 @@ func (s *server) respondPost(w http.ResponseWriter, r *http.Request, id, uid int
 	var p post
 	var originalID int64
 	err := s.db.QueryRow(r.Context(), `SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
- p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0),
+ p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
  EXISTS(SELECT 1 FROM post_likes WHERE post_id=p.id AND user_id=$2),
- EXISTS(SELECT 1 FROM saved_posts WHERE post_id=p.id AND user_id=$2)
+ EXISTS(SELECT 1 FROM saved_posts WHERE post_id=p.id AND user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at
  FROM posts p JOIN users u ON u.id=p.user_id
  WHERE p.id=$1 AND `+feedAccessSQL, id, uid).Scan(
 		&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt,
-		&p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.Liked, &p.Saved)
+		&p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Liked, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt)
 	if err != nil {
 		httpx.Error(w, 404, "post not found")
 		return
@@ -80,7 +80,22 @@ func (s *server) respondPost(w http.ResponseWriter, r *http.Request, id, uid int
 		}
 		return
 	}
-	p.Comments = s.comments(r, p.ID, uid)
+	if r.Method == http.MethodGet && r.URL.Query().Get("comments") == "none" {
+		var count int
+		if err := s.db.QueryRow(r.Context(), `SELECT COUNT(*) FROM comments c JOIN posts p ON p.id=c.post_id WHERE `+visibleCommentSQL+` AND `+feedAccessSQL, p.ID, uid).Scan(&count); err != nil {
+			httpx.Error(w, 500, "cannot count comments")
+			return
+		}
+		p.CommentCount = &count
+		p.Comments = []comment{}
+	} else if r.Method == http.MethodGet && r.URL.Query().Get("comments") == "preview" {
+		if err := s.attachCommentPreview(r, &p, uid); err != nil {
+			httpx.Error(w, 500, "cannot load comment preview")
+			return
+		}
+	} else {
+		p.Comments = s.comments(r, p.ID, uid)
+	}
 	p.Attachments = s.postAttachments(r.Context(), p.ID)
 	httpx.JSON(w, status, p)
 }
@@ -98,7 +113,10 @@ func (s *server) editPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := authx.ClaimsFromContext(r.Context())
-	var b struct{ Content, Visibility, Background string }
+	var b struct {
+		Content, Visibility, Background string
+		PublishLocation                 *postLocation `json:"publishLocation"`
+	}
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32*1024))
 	d.DisallowUnknownFields()
 	if d.Decode(&b) != nil || d.Decode(new(any)) != io.EOF {
@@ -128,7 +146,31 @@ func (s *server) editPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
-	tag, err := tx.Exec(r.Context(), `UPDATE posts SET content=$1,visibility=$2,background=$3,updated_at=NOW() WHERE id=$4 AND user_id=$5 AND repost_kind IS DISTINCT FROM 'quick'`, b.Content, b.Visibility, b.Background, id, c.UserID)
+	var previousVisibility string
+	var location *postLocation
+	var communityID *int64
+	var topicKeys []string
+	if err := tx.QueryRow(r.Context(), `SELECT p.visibility,p.publish_location,p.community_id,p.topic_keys FROM posts p WHERE p.id=$1 AND p.user_id=$2 AND p.repost_kind IS DISTINCT FROM 'quick' AND `+directPostAccessSQL+` FOR UPDATE`, id, c.UserID).Scan(&previousVisibility, &location, &communityID, &topicKeys); err != nil {
+		httpx.Error(w, 404, "post not found")
+		return
+	}
+	if communityID != nil {
+		b.Visibility = "private"
+	}
+	if len(topicKeys) > 0 && b.Visibility != "public" {
+		httpx.Error(w, 400, "topic posts must be public")
+		return
+	}
+	if b.Visibility != "public" {
+		location = nil
+	} else if previousVisibility != "public" {
+		if !validPostLocationNow(b.PublishLocation) {
+			httpx.Error(w, 400, publicLocationRequired)
+			return
+		}
+		location = b.PublishLocation
+	}
+	tag, err := tx.Exec(r.Context(), `UPDATE posts SET content=$1,visibility=$2,background=$3,updated_at=NOW(),publish_location=$6 WHERE id=$4 AND user_id=$5 AND repost_kind IS DISTINCT FROM 'quick'`, b.Content, b.Visibility, b.Background, id, c.UserID, location)
 	if err != nil {
 		httpx.Error(w, 500, "cannot update post")
 		return
@@ -261,12 +303,13 @@ func (s *server) editComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Content = strings.TrimSpace(b.Content)
-	if b.Content == "" || utf8.RuneCountInString(b.Content) > 1000 {
+	if utf8.RuneCountInString(b.Content) > 1000 {
 		httpx.Error(w, 400, "invalid comment")
 		return
 	}
 	tag, err := s.db.Exec(r.Context(), `UPDATE comments c SET content=$1,updated_at=NOW()
  WHERE c.id=$4 AND c.post_id=$3 AND c.user_id=$2
+ AND ($1 <> '' OR jsonb_array_length(c.attachments) > 0)
  AND EXISTS(SELECT 1 FROM posts p WHERE p.id=c.post_id AND `+feedAccessSQL+`)
  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))`, b.Content, c.UserID, id, cid)
 	if err != nil {

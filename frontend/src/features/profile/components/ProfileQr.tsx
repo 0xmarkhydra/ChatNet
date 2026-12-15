@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useUiTranslation } from '@/shared/i18n/locale'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
 import QrScanner from 'qr-scanner'
 import { X, Share2, Download } from 'lucide-react'
@@ -22,6 +23,8 @@ export default function ProfileQr({ username, displayName, url, initialMode, onC
   onClose: () => void
   onConnect: (username: string) => void
 }) {
+  const trUi = useUiTranslation()
+
   const dialog = useRef<HTMLDialogElement>(null)
   const video = useRef<HTMLVideoElement>(null)
   const scanner = useRef<QrScanner | null>(null)
@@ -36,9 +39,10 @@ export default function ProfileQr({ username, displayName, url, initialMode, onC
   const fileRead = useRef(0)
 
   useEffect(() => {
+    const reads = fileRead
     alive.current = true
     dialog.current?.showModal()
-    return () => { alive.current = false; fileRead.current++; scanner.current?.destroy() }
+    return () => { alive.current = false; reads.current++; scanner.current?.destroy() }
   }, [])
 
   useEffect(() => {
@@ -49,7 +53,7 @@ export default function ProfileQr({ username, displayName, url, initialMode, onC
     return () => { cancelled = true }
   }, [url])
 
-  function read(value: string) {
+  const read = useCallback((value: string) => {
     try {
       const found = profileFromQr(value, window.location.origin)
       if (found.toLowerCase() === username.toLowerCase()) throw new Error('Đây là mã QR của bạn.')
@@ -59,7 +63,7 @@ export default function ProfileQr({ username, displayName, url, initialMode, onC
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Mã QR không hợp lệ.')
     }
-  }
+  }, [username])
 
   useEffect(() => {
     if (!camera || mode !== 'scan' || !video.current) return
@@ -78,7 +82,7 @@ export default function ProfileQr({ username, displayName, url, initialMode, onC
       instance.destroy()
       scanner.current = null
     }
-  }, [camera, mode, username])
+  }, [camera, mode, read])
 
   async function readFile(file?: File) {
     if (!file) return
@@ -120,15 +124,15 @@ export default function ProfileQr({ username, displayName, url, initialMode, onC
 
   return (
     <dialog ref={dialog} className="connection-dialog qr-dialog" aria-labelledby="qr-title" onCancel={onClose} onClose={onClose}>
-      <header><h2 id="qr-title">Kết nối bằng QR</h2><button type="button" onClick={onClose} aria-label="Đóng QR" title="Đóng QR"><X size={20} /></button></header>
-      <div className="connection-segments" aria-label="Chế độ QR">
-        <button type="button" aria-pressed={mode === 'mine'} onClick={() => { fileRead.current++; setReading(false); setMode('mine'); setCamera(false); setMessage(''); setMatch('') }}>QR của tôi</button>
-        <button type="button" aria-pressed={mode === 'scan'} onClick={() => { setMode('scan'); setMessage('') }}>Quét QR</button>
+      <header><h2 id="qr-title">{trUi("contacts.qrConnect")}</h2><button type="button" onClick={onClose} aria-label={trUi("profile.closeQr")} title={trUi("profile.closeQr")}><X size={20} /></button></header>
+      <div className="connection-segments" aria-label={trUi("common.ui.qrMode")}>
+        <button type="button" aria-pressed={mode === 'mine'} onClick={() => { fileRead.current++; setReading(false); setMode('mine'); setCamera(false); setMessage(''); setMatch('') }}>{trUi("profile.myQr")}</button>
+        <button type="button" aria-pressed={mode === 'scan'} onClick={() => { setMode('scan'); setMessage('') }}>{trUi("profile.scanQr")}</button>
       </div>
       {mode === 'mine' ? (
         <div className="qr-identity">
           <strong>{displayName}</strong><span>@{username}</span>
-          <div className="qr-image">{image && <img src={image} alt={`Mã QR hồ sơ ${username}`} />}</div>
+          <div className="qr-image">{image && <img src={image} alt={trUi("common.ui.profileQRNamed", { v1: String(username) })} />}</div>
           <div className="connection-actions">
             <button type="button" disabled={!image || sharing} onClick={() => void share()}><Share2 size={18} />Chia sẻ QR</button>
             {image && <a href={image} download={`chatnet-${username}.png`}><Download size={18} />Tải ảnh QR</a>}
@@ -137,12 +141,12 @@ export default function ProfileQr({ username, displayName, url, initialMode, onC
       ) : (
         <div className="qr-scan">
           <div className="qr-camera">
-            {camera && <video ref={video} muted playsInline aria-label="Camera quét mã QR" />}
+            {camera && <video ref={video} muted playsInline aria-label={trUi("common.ui.qrCamera")} />}
             {!camera && <strong>{match ? `@${match}` : 'Camera chưa bật'}</strong>}
           </div>
           {match ? <button type="button" className="connection-primary" onClick={() => onConnect(match)}>Xem hồ sơ @{match}</button> : (
             <button type="button" className="connection-primary" disabled={reading} onClick={() => { setMessage(''); setCamera(!camera) }}>
-              {camera ? 'Tắt camera' : 'Bật camera'}
+              {camera ? trUi("calls.cameraOff") : trUi("calls.cameraOn")}
             </button>
           )}
           <label className="qr-upload">{reading ? 'Đang đọc ảnh...' : 'Chọn ảnh QR'}

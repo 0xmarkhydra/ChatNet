@@ -1,14 +1,24 @@
-import { useEffect, useId, useRef, useState } from 'react'
-import { Copy, MessageCircle, Quote, Repeat2, Share } from 'lucide-react'
+import { useUiTranslation, useUiLocale, formatUiNumber } from '@/shared/i18n/locale'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
+import { Copy, Forward, MessageCircle, Quote, Repeat2, Send, Share } from 'lucide-react'
+import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '../../../shared/ui/dropdown-menu'
+import { ModalPortalContext } from '../../../shared/ui/modalPortalContext'
+import UserAvatar from '../../../shared/ui/UserAvatar'
+import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
+import { parsePostExtras } from '../utils/postExtras'
 import { Button } from '../../../shared/ui/button'
 import type { ApiRequest } from '../../../shared/types/api'
 import { publishRepost, undoRepost } from '../api/posts'
 import { postShareUrl } from '../utils/postSharing'
 import type { Post } from '../types'
 import { postActionClassName } from './postCardStyles'
+import { compactPostActionClassName, formatPostActionCount, threadPostActionClassName } from './postCompactActions'
 
 type Props = {
   post: Post
+  compact?: boolean
+  thread?: boolean
+  mode?: 'combined' | 'repost' | 'share'
   request: ApiRequest
   onUpdated: (post: Post) => void
   onRemoved?: (id: number) => void
@@ -17,9 +27,17 @@ type Props = {
   onFeedback: (message: string, kind?: 'success' | 'error') => void
 }
 
-export default function FeedRepostAction({ post, request, onUpdated, onRemoved, onChanged, onFeedback, onShareToChat }: Props) {
+export default function FeedRepostAction({ post, request, onUpdated, onRemoved, onChanged, onFeedback, onShareToChat, compact = false, thread = false, mode = 'combined' }: Props) {
+  const trUi = useUiTranslation()
+  const locale = useUiLocale()
+
+  const portalContainer = useContext(ModalPortalContext)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const mounted = useRef(false)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const mutation = useRef(false)
   const [quote, setQuote] = useState(false)
   const [draft, setDraft] = useState('')
   const [error, setError] = useState('')
@@ -35,13 +53,13 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
 
   const canRepost = !post.originalPost && post.visibility !== 'private'
   const removedId = post.myRepostId
-  const link = () => postShareUrl(post.repostKind === 'quick' ? post.originalPost?.id ?? post.id : post.id)
+  const link = () => postShareUrl(post.repostKind === 'quick' ? post.originalPost?.id ?? post.id : post.id, window.location, post.repostKind === 'quick' ? post.originalPost?.author ?? post.author : post.author)
   const count = [...draft.trim()].length
 
   async function copyLink() {
     try {
       await navigator.clipboard.writeText(link())
-      if (!dialog.current?.isConnected) return
+      if (!mounted.current) return
       setOpen(false)
       onFeedback('Đã sao chép liên kết bài viết.', 'success')
     } catch {
@@ -50,14 +68,15 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
   }
 
   async function submit(kind: 'quick' | 'quote' | 'undo') {
-    if (busy || !canRepost) return
+    if (mutation.current || !canRepost) return
+    mutation.current = true
     setBusy(true)
     setError('')
     try {
       if (kind === 'undo') {
         const response = await undoRepost(request, post.id)
         if (!response.ok) throw new Error('Không thể bỏ đăng lại. Vui lòng thử lại.')
-        if (!dialog.current?.isConnected) return
+        if (!mounted.current) return
         if (removedId) onRemoved?.(removedId)
         onUpdated({ ...post, myRepostId: undefined, repostCount: Math.max(0, (post.repostCount ?? 0) - 1) })
       } else {
@@ -66,7 +85,7 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
           ? 'Bài viết gốc không còn khả dụng.'
           : 'Không thể đăng lại bài viết. Vui lòng thử lại.')
         const updated = await response.json() as Post
-        if (!dialog.current?.isConnected) return
+        if (!mounted.current) return
         onUpdated(updated)
       }
       onChanged?.()
@@ -74,48 +93,69 @@ export default function FeedRepostAction({ post, request, onUpdated, onRemoved, 
       setDraft('')
       onFeedback(kind === 'undo' ? 'Đã bỏ đăng lại.' : kind === 'quote' ? 'Đã đăng bài trích dẫn.' : 'Đã đăng lại bài viết.', 'success')
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Không thể thực hiện thao tác.')
+      const message = cause instanceof Error ? cause.message : 'Không thể thực hiện thao tác.'
+      setError(message)
+      if (!dialog.current?.isConnected) onFeedback(message, 'error')
     } finally {
-      setBusy(false)
+      mutation.current = false
+      if (mounted.current) setBusy(false)
     }
   }
 
-  return <>
-    <button type="button" className={`feed-share-action feed-repost-action ${postActionClassName} data-[reposted=true]:text-primary!`} data-reposted={Boolean(removedId)} aria-haspopup="dialog"
-      aria-expanded={open} aria-label="Chia sẻ bài viết" onClick={() => { setError(''); setQuote(false); setOpen(true) }}>
-      <Share size={18} aria-hidden="true" /><span>Chia sẻ</span>
+  if (mode === "repost" && !canRepost) return null
+  const trigger = <button type="button" className={`feed-share-action feed-repost-action ${thread ? threadPostActionClassName : compact ? compactPostActionClassName : postActionClassName}`} data-reposted={mode !== 'share' && Boolean(removedId)} aria-haspopup={mode === "repost" ? "menu" : "dialog"}
+      aria-expanded={mode === 'repost' ? menuOpen : open} disabled={busy} aria-label={trUi(mode === "repost" ? "feed.repostNow" : "feed.sharePost")} onClick={() => { setError(''); setQuote(false); if (mode !== 'repost') setOpen(true) }}>
+      {mode === "repost" ? <Repeat2 size={18} aria-hidden="true" /> : mode === "share" ? <Send size={18} aria-hidden="true" /> : compact ? <Forward size={18} aria-hidden="true" /> : <Share size={18} aria-hidden="true" />}{mode !== "share" && (!compact || Boolean(post.repostCount)) && <span>{compact ? formatPostActionCount(post.repostCount ?? 0, locale) : trUi("common.share")}</span>}
     </button>
+  return <>
+    {mode === 'repost' ? <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen} modal={false}>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent container={portalContainer} align="start" className="min-w-48" onCloseAutoFocus={(event) => { if (dialog.current?.open) event.preventDefault() }}>
+        <DropdownMenuItem disabled={busy} onSelect={() => void submit(removedId ? 'undo' : 'quick')}>
+          <Repeat2 size={18} aria-hidden="true" />{trUi(removedId ? 'feed.undoRepost' : 'feed.repostNow')}
+        </DropdownMenuItem>
+        <DropdownMenuItem disabled={busy} onSelect={() => { setQuote(true); setOpen(true) }}>
+          <Quote size={18} aria-hidden="true" />{trUi('feed.repostWithText')}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu> : trigger}
     {open && <dialog ref={dialog} aria-labelledby={title} aria-busy={busy}
       className="fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md max-h-[calc(100dvh-2rem)] overflow-auto rounded-2xl border border-border bg-card p-5 text-card-foreground shadow-xl backdrop:bg-black/50"
       onCancel={(event) => { event.preventDefault(); if (!busy) setOpen(false) }}>
       <div className="grid gap-3">
-        <h2 id={title} className="text-lg font-semibold">{quote ? 'Đăng lại kèm lời' : 'Chia sẻ bài viết'}</h2>
+        <h2 id={title} className="text-lg font-semibold">{quote ? trUi("feed.repostWithText") : trUi(mode === "repost" ? "feed.repostNow" : "feed.sharePost")}</h2>
         {quote ? <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); if (count > 0 && count <= 5000) void submit('quote') }}>
-          <label className="grid gap-2">Ý kiến của bạn
+          <label className="grid gap-2">{trUi('feed.quoteOpinion')}
             <textarea className="min-h-24 w-full resize-y rounded-lg border border-border bg-background p-3 text-foreground"
               value={draft} maxLength={10000} onChange={(event) => setDraft(event.target.value)} disabled={busy} />
           </label>
-          <span className="text-sm text-muted-foreground">{count.toLocaleString('vi-VN')} / 5.000</span>
-          <Button type="submit" disabled={busy || count === 0 || count > 5000}>Đăng bài trích dẫn</Button>
+          <div className="rounded-xl border border-border p-3">
+            <div className="flex items-center gap-2">
+              <UserAvatar username={post.author} name={post.authorDisplayName || post.author} className="feed-repost-dialog-avatar shrink-0" />
+              <span className="text-sm font-semibold">{post.authorDisplayName || post.author}</span>
+            </div>
+            <p className="m-0 mt-2 line-clamp-5 whitespace-pre-wrap break-words text-sm">{parsePostExtras(post.content).caption}</p>
+            <MediaAttachmentsView items={post.attachments} />
+          </div>
+          <span className="text-sm text-muted-foreground">{formatUiNumber(count, locale)} / {formatUiNumber(5000, locale)}</span>
+          <Button type="submit" disabled={busy || count === 0 || count > 5000}>{trUi('feed.publishQuote')}</Button>
         </form> : <>
-          {canRepost && <>
+          {mode !== "share" && canRepost && <>
             <Button type="button" variant="outline" disabled={busy} onClick={() => void submit(removedId ? 'undo' : 'quick')}>
-              <Repeat2 aria-hidden="true" />{removedId ? 'Bỏ đăng lại' : 'Đăng lại ngay'}
+              <Repeat2 aria-hidden="true" />{trUi(removedId ? 'feed.undoRepost' : 'feed.repostNow')}
             </Button>
             <Button type="button" variant="outline" disabled={busy} onClick={() => setQuote(true)}>
-              <Quote aria-hidden="true" />Đăng lại kèm lời
-            </Button>
+              <Quote aria-hidden="true" />{trUi("feed.repostWithText")}</Button>
           </>}
-          {onShareToChat && post.visibility !== 'private' && <Button type="button" variant="outline" disabled={busy}
+          {mode !== "repost" && onShareToChat && post.visibility !== 'private' && <Button type="button" variant="outline" disabled={busy}
             onClick={() => { setOpen(false); onShareToChat(link()) }}>
-            <MessageCircle aria-hidden="true" />Gửi qua chat
+            <MessageCircle aria-hidden="true" />{trUi('feed.shareToChat')}
           </Button>}
-          <Button type="button" variant="outline" disabled={busy} onClick={() => void copyLink()}>
-            <Copy aria-hidden="true" />Sao chép liên kết
-          </Button>
+          {mode !== "repost" && <Button type="button" variant="outline" disabled={busy} onClick={() => void copyLink()}>
+            <Copy aria-hidden="true" />{trUi("feed.copyLink")}</Button>}
         </>}
         {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-        <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>Hủy</Button>
+        <Button type="button" variant="ghost" disabled={busy} onClick={() => setOpen(false)}>{trUi("common.cancel")}</Button>
       </div>
     </dialog>}
   </>

@@ -84,39 +84,35 @@ try {
       const id = new URL(request.url()).searchParams.get('id')
       return reply(id === null ? rows : rows.filter(row => String(row.id) === id))
     }
+    if (path === '/api/conversations/memberships') return reply({ ids: [1, 2], nextAfter: null })
     if (/^\/api\/conversations\/\d+\/e2ee\/status$/.test(path)) return reply({ mode: 'legacy', autoEnabled: false })
     const list = path.match(/^\/api\/conversations\/(\d+)\/messages$/)
     if (list) return reply(history[Number(list[1])] ?? [])
-    if (path === '/api/preferences') return reply({ autoTranslate: false, targetLanguage: 'vi' })
+    if (path === '/api/preferences') return reply({ autoTranslate: false, targetLanguage: 'vi', appLocale: 'vi' })
     if (path === '/api/i18n/bundle') return reply({ locale: 'vi', version: 'mock', messages: {}, cache: 'hit' })
     if (path === '/api/conversations/unread') return reply({ unreadCount: 0 })
     return reply([])
   })
 
+  const conversationEntries = page.locator('.desktop-conversation-rail-entry:visible, .zalo-conversation-list .conversation-item:visible')
   const openConversation = async name => {
-    // The current avatar-first layout keeps the old list mounted but hidden.
-
-    const entry = page.locator('.desktop-conversation-rail-row button:visible, .conversation-avatar-rail-item:visible')
-      .filter({ hasText: name }).first()
-    if (await entry.count()) return entry.click()
-    const expanded = page.locator('.zalo-conversation-list .conversation-item:visible', { hasText: name }).first()
-    if (await expanded.count()) return expanded.click()
-    throw new Error(`No visible conversation entry for ${name}`)
+    const entry = conversationEntries.filter({ hasText: name }).first()
+    await entry.click()
   }
   const composer = page.getByPlaceholder(/Nhập tin nhắn|Nhắn /)
   const detailsOpen = () => page.locator('#conversation-details-panel').count()
   const replyBar = () => page.locator('.composer-reply-preview').count()
 
-  await page.goto(origin)
-  await page.locator('.desktop-conversation-rail-row button:visible, .conversation-avatar-rail-item:visible').first().waitFor()
+  await page.goto(origin + '/chat')
+  await conversationEntries.first().waitFor()
 
   // Conversation A: open details, start a reply, type a draft.
   await openConversation('Bạn A')
   await page.locator('[data-message-id="7"]').waitFor()
-  await page.locator('button[aria-controls="conversation-details-panel"]').first().click()
+  await page.locator('button[aria-controls="conversation-details-panel"]:visible').first().click()
   await page.locator('#conversation-details-panel').waitFor()
   await page.locator('[data-message-id="7"] .message-selectable-text').dispatchEvent('contextmenu', { button: 2, bubbles: true })
-  await page.getByRole('dialog', { name: 'Tùy chọn tin nhắn' }).getByRole('button', { name: 'Trả lời' }).click()
+  await page.getByRole('dialog', { name: /Tùy chọn tin nhắn|Message options/ }).getByRole('button', { name: /Trả lời|Reply/ }).click()
   await page.locator('.composer-reply-preview').waitFor()
   await composer.fill('nháp của A')
 

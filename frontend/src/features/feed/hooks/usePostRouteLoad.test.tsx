@@ -39,8 +39,8 @@ function setup() {
   let setPosts!: React.Dispatch<React.SetStateAction<Post[]>>
   let readPosts: () => Post[] = () => []
   let setActivePostId!: React.Dispatch<React.SetStateAction<number | null>>
-  function Probe({ session, search, tab = 'feed', routePostId = null }: {
-    session: Session; search: string; tab?: 'feed' | 'chat'; routePostId?: number | null
+  function Probe({ session, search, tab = 'feed', routePostId = null, detailCommentId = null }: {
+    session: Session; search: string; tab?: 'feed' | 'chat'; routePostId?: number | null; detailCommentId?: number | null
   }) {
     const [posts, updatePosts] = useState<Post[]>([])
     readPosts = () => posts
@@ -49,7 +49,7 @@ function setup() {
     setActivePostId = updateActivePostId
     const routedPost = usePostRouteLoad({
       sessionId: session.sessionId, sessionToken: session.token, sessionRef,
-      tab, routeSearch: search, routePostId, request, setTab, setPosts: updatePosts,
+      tab, routeSearch: search, routePostId, detailCommentId, request, setTab, setPosts: updatePosts,
       setActivePostId: updateActivePostId, onError,
     })
     return <div>{posts.map(post => post.id).join(',')}|{activePostId ?? ''}|{routedPost?.id ?? ''}</div>
@@ -59,9 +59,9 @@ function setup() {
     host, requests, request, onError, setTab,
     posts: () => readPosts(),
     async seedPosts(posts: Post[]) { await act(async () => setPosts(posts)) },
-    async render(session: Session, search = '?post=11', tab: 'feed' | 'chat' = 'feed', routePostId: number | null = null) {
+    async render(session: Session, search = '?post=11', tab: 'feed' | 'chat' = 'feed', routePostId: number | null = null, detailCommentId: number | null = null) {
       sessionRef.current = session
-      await act(async () => root.render(<Probe session={session} search={search} tab={tab} routePostId={routePostId} />))
+      await act(async () => root.render(<Probe session={session} search={search} tab={tab} routePostId={routePostId} detailCommentId={detailCommentId} />))
     },
     async resetPosts() {
       await act(async () => { setPosts([]); setActivePostId(null) })
@@ -174,14 +174,14 @@ describe('deep-linked feed posts and account visits', () => {
     const app = setup()
     try {
       await app.render(account('A'), '?post=11', 'feed', 42)
-      expect(app.request).toHaveBeenCalledWith('/api/posts/42')
+      expect(app.request).toHaveBeenCalledWith('/api/posts/42?comments=none')
       await act(async () => {
         app.requests[0].resolve(Response.json({ id: 42 }))
         await Promise.resolve()
       })
       expect(app.host.textContent).toBe('|42|42')
       await app.render(account('A'), '?post=11', 'feed', 43)
-      expect(app.request).toHaveBeenCalledWith('/api/posts/43')
+      expect(app.request).toHaveBeenCalledWith('/api/posts/43?comments=none')
     } finally {
       await app.close()
     }
@@ -192,9 +192,24 @@ describe('deep-linked feed posts and account visits', () => {
     try {
       await app.render(account('A'), '?tab=feed&post=9', 'chat')
       expect(app.setTab).toHaveBeenCalledWith('feed')
-      expect(app.request).toHaveBeenCalledWith('/api/posts/9')
+      expect(app.request).toHaveBeenCalledWith('/api/posts/9?comments=none')
     } finally {
       await app.close()
     }
   })
 })
+ it('reloads complete comment data on entering a comment permalink for the same post', async () => {
+  const app = setup()
+  try {
+    await app.render(account('A'), '', 'feed', 42)
+    await act(async () => { app.requests[0].resolve(Response.json({ id: 42, comments: [] })) })
+    expect(app.host.textContent).toBe('|42|42')
+    await app.render(account('A'), '', 'feed', 42, 7)
+    expect(app.request).toHaveBeenLastCalledWith('/api/posts/42')
+    expect(app.host.textContent).toBe('|42|')
+    await act(async () => { app.requests[1].resolve(Response.json({ id: 42, comments: [{ id: 7 }] })) })
+    expect(app.host.textContent).toBe('|42|42')
+    await app.render(account('A'), '', 'feed', 42, 8)
+    expect(app.requests).toHaveLength(2)
+  } finally { await app.close() }
+ })

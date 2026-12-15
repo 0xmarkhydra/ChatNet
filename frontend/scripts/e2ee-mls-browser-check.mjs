@@ -9,9 +9,11 @@ const projectRoot = fileURLToPath(new URL('../', import.meta.url))
 const vite = await createServer({
   root: projectRoot,
   configFile: false,
+  cacheDir: fileURLToPath(new URL('../node_modules/.vite-e2ee-mls-browser-check', import.meta.url)),
+  resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
   clearScreen: false,
   logLevel: 'error',
-  optimizeDeps: { noDiscovery: true, include: [] },
+  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime'] },
   plugins: [{
     name: 'temporary-e2ee-smoke-route',
     configureServer(server) {

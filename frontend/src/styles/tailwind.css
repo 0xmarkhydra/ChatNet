@@ -1,5 +1,5 @@
 /*
- * Tailwind utilities for new SocCO shared UI only.
+ * Tailwind utilities for new Sovo shared UI only.
  * Preflight is intentionally disabled: existing feature CSS owns element defaults.
  */
 @layer theme, base, components, utilities;
@@ -12,7 +12,35 @@
 @custom-variant app-wide (@media (min-width: 1121px));
 @custom-variant app-full (@media (min-width: 1331px));
 
+@custom-variant profile-narrow (@media (max-width: 340px));
+@custom-variant story-narrow (@media (max-width: 720px));
+
 @theme inline {
+  --text-chat-badge: 10px;
+  --text-reaction-glyph: 32px;
+  --text-reaction-glyph-desktop: 40px;
+  --text-profile-control: 14px;
+  --container-profile-page: 1024px;
+  --spacing-profile-mobile-bottom: 96px;
+  --color-profile-tab-selected: rgb(226 236 255);
+  --text-ui-micro: 10px;
+  --text-profile-detail: 15px;
+  --text-profile-mobile-name: 26px;
+  --radius-profile-cover: 28px;
+  --radius-camera-preview: 28px;
+  --color-composer-media: rgb(22 134 88);
+  --color-composer-location: rgb(212 122 38);
+  /* Container width, not viewport width: interpretation can sit inside a narrow app pane. */
+  --container-interpretation-wide: 760px;
+  --text-interpretation-action: 11px;
+  --color-story-viewer-backdrop: rgb(25 25 25);
+  --color-story-canvas: #0b1220; /* design-debt-ignore: token definition */
+  --color-story-surface: #18233a; /* design-debt-ignore: token definition */
+  --color-story-frame: #18213e; /* design-debt-ignore: token definition */
+  --color-story-note: #75849e; /* design-debt-ignore: token definition */
+  --color-story-action: #f1f5ff; /* design-debt-ignore: token definition */
+  --color-story-action-foreground: #385c9a; /* design-debt-ignore: token definition */
+  --color-story-action-border: #e4ecfb; /* design-debt-ignore: token definition */
   --font-sans: var(--soco-font-sans);
   --font-mono: var(--soco-font-mono);
   --text-ui-caption: var(--soco-type-caption);
@@ -70,3 +98,21 @@
   --color-input: var(--soco-line);
   --color-ring: var(--soco-blue);
 }
+
+/* Interpretation layers must be available before a lazy dialog is mounted. */
+:root {
+  --soco-z-interpretation-shortcut: 280;
+  --soco-z-interpretation-fullscreen: 1000;
+}
+
+/* In a layer so utilities such as [--avatar-radius:0px] can change an avatar's shape. */
+@layer base {
+  .smart-avatar { --avatar-radius: 50%; }
+}
+
+/* Text story palettes, shared by creation tiles, preview, thumbnails and the viewer.
+ * Unlayered so that global button backgrounds cannot replace them. */
+[data-story-background="berry"] { background-image: linear-gradient(155deg, #672cb5, #ad255f); } /* design-debt-ignore: story content palette */
+[data-story-background="indigo"] { background-image: linear-gradient(145deg, #4229a7, #245a9d); } /* design-debt-ignore: story content palette */
+[data-story-background="teal"] { background-image: linear-gradient(155deg, #134e62, #11705d); } /* design-debt-ignore: story content palette */
+[data-story-background="sunset"] { background-image: linear-gradient(155deg, #8a350b, #9e2956); } /* design-debt-ignore: story content palette */

@@ -8,12 +8,16 @@ class FriendPreview {
     required this.username,
     required this.online,
     required this.favorite,
+    required this.blockedByMe,
+    required this.blockedByOther,
   });
 
   final String name;
   final String username;
   final bool online;
   final bool favorite;
+  final bool blockedByMe;
+  final bool blockedByOther;
 
   factory FriendPreview.fromJson(JsonMap person) => FriendPreview(
     name:
@@ -24,6 +28,8 @@ class FriendPreview {
     username: person['username']?.toString() ?? '',
     online: person['online'] == true,
     favorite: person['favorite'] == true || person['isFavorite'] == true,
+    blockedByMe: person['blockedByMe'] == true,
+    blockedByOther: person['blockedByOther'] == true,
   );
 }
 
@@ -39,11 +45,14 @@ List<JsonMap> filterFriends(
     for (final friend in friends)
       if (_matches(FriendPreview.fromJson(friend), needle, filter)) friend,
   ];
-  result.sort(
-    (a, b) => FriendPreview.fromJson(a).name.toLowerCase().compareTo(
-      FriendPreview.fromJson(b).name.toLowerCase(),
-    ),
-  );
+  // PWA only sorts the alphabetical tab. Online and favorite tabs preserve server order.
+  if (filter == FriendListFilter.all) {
+    result.sort(
+      (a, b) => FriendPreview.fromJson(a).name.toLowerCase().compareTo(
+        FriendPreview.fromJson(b).name.toLowerCase(),
+      ),
+    );
+  }
   return result;
 }
 

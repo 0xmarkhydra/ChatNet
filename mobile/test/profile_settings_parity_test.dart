@@ -1,0 +1,92 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/demo.dart';
+import 'profile_timeline_parity_test.dart' show openProfile;
+
+Future<void> tapVisible(WidgetTester tester, Finder target) async {
+  await Scrollable.ensureVisible(tester.element(target), alignment: .5);
+  await tester.pumpAndSettle();
+  expect(target.hitTestable(), findsOneWidget);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Finder key(String value) => find.byKey(ValueKey(value));
+
+void main() {
+  testWidgets('settings lists blocked users and confirms unblock', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    api.friends.first['blockedByMe'] = true;
+    await openProfile(tester, api);
+    await tapVisible(tester, key('profile-settings-open'));
+    await tapVisible(tester, key('profile-settings-blocked'));
+    expect(find.text('Linh Nguyễn'), findsWidgets);
+    await tapVisible(tester, find.text('Bỏ chặn'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Bỏ chặn'));
+    await tester.pumpAndSettle();
+    expect(api.friends.first['blockedByMe'], isFalse);
+    expect(find.text('Chưa chặn người dùng nào.'), findsOneWidget);
+  });
+
+  testWidgets('saved posts can be opened from profile settings', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    api.posts.first['saved'] = true;
+    final id = api.posts.first['id'];
+    await openProfile(tester, api);
+    await tapVisible(tester, key('profile-settings-open'));
+    await tapVisible(tester, key('profile-settings-saved'));
+    expect(key('profile-post-$id'), findsOneWidget);
+    expect(key('profile-tab-image'), findsNothing);
+  });
+
+  testWidgets('profile note publishes and deletes with confirmation', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    await openProfile(tester, api);
+    await tapVisible(tester, key('profile-note'));
+    await tester.enterText(key('profile-note-input'), 'Chào ChatNet');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Đăng'));
+    await tester.pumpAndSettle();
+    expect(api.profileNote?['content'], 'Chào ChatNet');
+    expect(api.profileNote?['visibility'], 'friends');
+    await tapVisible(tester, key('profile-note'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Xóa ghi chú'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Xác nhận xóa'));
+    await tester.pumpAndSettle();
+    expect(api.profileNote, isNull);
+    expect(find.text('Chia sẻ suy nghĩ...'), findsOneWidget);
+  });
+
+  testWidgets('owner can remove a highlight without deleting its story', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    final story = <String, dynamic>{
+      'id': 501,
+      'author': 'minhanh',
+      'title': 'Kỷ niệm',
+      'text': 'Một ngày đáng nhớ',
+      'background': 'berry',
+      'createdAt': DateTime.now().toIso8601String(),
+      'expiresAt': DateTime.now()
+          .add(const Duration(hours: 24))
+          .toIso8601String(),
+    };
+    api.stories.add(story);
+    await openProfile(tester, api);
+    expect(key('profile-highlight-501'), findsOneWidget);
+    await tapVisible(tester, key('profile-highlight-remove-501'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Gỡ'));
+    await tester.pumpAndSettle();
+    expect(key('profile-highlight-501'), findsNothing);
+    expect(api.stories.any((item) => item['id'] == 501), isTrue);
+    expect(story['title'], isNull);
+  });
+}

@@ -1,3 +1,4 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { StoryHighlights } from '../../feed'
 import ProfileEditorPage from "./ProfileEditorPage";
 import { profileAssetUrl } from "../../../shared/ui/UserAvatar";
@@ -25,6 +26,7 @@ export type ProfileOverviewSectionProps = {
   name: string;
   openVisitor: (username: string) => void;
   onCreateStory: () => void;
+  onViewStory?: () => void;
   pendingPost: Post | null;
   postDraft: string;
   onCreateMediaPost: (files: File[]) => void;
@@ -48,7 +50,7 @@ export type ProfileOverviewSectionProps = {
   profilePostsError: string;
   profileSaving: boolean;
   profileUsernameDraft: string;
-  renderPosts: (items: Post[], showSave?: boolean) => ReactNode[];
+  renderPosts: (items: Post[], showSave?: boolean, onOpen?: (id: number) => void, layout?: "classic" | "thread") => ReactNode[];
   saveProfileIdentity: (event: FormEvent) => Promise<void>;
   session: Session;
   setActivePostId: Dispatch<SetStateAction<number | null>>;
@@ -76,6 +78,7 @@ export default function ProfileOverviewSection({
   name,
   openVisitor,
   onCreateStory,
+  onViewStory,
   pendingPost,
   postDraft,
   onCreateMediaPost,
@@ -114,6 +117,8 @@ export default function ProfileOverviewSection({
   updateProfileImage,
   visibleProfilePosts,
 }: ProfileOverviewSectionProps) {
+  const trUi = useUiTranslation()
+
   const [avatarPicker, setAvatarPicker] = useState<{ opener: HTMLButtonElement | null } | null>(null);
   const [coverEditorOpen, setCoverEditorOpen] = useState(false);
   const openAvatarPicker = (opener: HTMLButtonElement | null) => setAvatarPicker({ opener });
@@ -124,7 +129,7 @@ export default function ProfileOverviewSection({
               className="hidden-media-input"
               type="file"
               accept="image/*"
-              aria-label="Chọn ảnh bìa"
+              aria-label={trUi("profile.selectCover")}
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
@@ -168,6 +173,8 @@ export default function ProfileOverviewSection({
               />
             ) : (
               <ProfilePage
+                request={apiFetch}
+                sessionKey={session.sessionId}
                 highlights={<StoryHighlights key={session.sessionId + ":" + name} request={apiFetch} username={name} className="profile-page-about" owner />}
                 username={name}
                 displayName={
@@ -193,13 +200,14 @@ export default function ProfileOverviewSection({
                 postDraft={postDraft}
                 onCreateMediaPost={onCreateMediaPost}
                 onCreateStory={onCreateStory}
+                onViewStory={onViewStory}
                 onCheckIn={onCheckIn}
                 composerPending={Boolean(pendingPost) || mediaUploading === 'feed'}
                 storyBusy={storyBusy}
                 postsBusy={profilePostsBusy}
                 postsError={profilePostsError}
                 hasMorePosts={profileHasMore}
-                postCards={renderPosts(visibleProfilePosts)}
+                postCards={renderPosts(visibleProfilePosts, false, undefined, "thread")}
                 profileNote={
                   <ProfileNote
                     key={session.sessionId + ":desktop-note"}

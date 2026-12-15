@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {
   loadProfileNote, saveProfileNote, deleteProfileNote, loadVisitorProfile,
-  loadVisitorPosts, reactToVisitorPost,
+  loadVisitorPosts, reactToVisitorPost, loadOwnProfile, updateOwnProfile, updateOwnProfileMedia,
 } from '../src/features/profile/api/profile.ts'
 
 const calls = []
@@ -29,9 +29,9 @@ assert.deepEqual(calls.map(({ path, init }) => [path, init?.method || 'GET', ini
   ['/api/profile/note', 'DELETE', null],
   ['/api/users/a%20b/profile', 'GET', null],
   ['/api/users/a%20b/profile', 'GET', 'reload'],
-  ['/api/posts?author=a%20b&limit=15', 'GET', null],
-  ['/api/posts?author=a%20b&limit=15&before=42', 'GET', null],
-  ['/api/posts?author=a%20b&limit=15', 'GET', 'reload'],
+  ['/api/posts?author=a%20b&limit=15&comments=preview', 'GET', null],
+  ['/api/posts?author=a%20b&limit=15&before=42&comments=preview', 'GET', null],
+  ['/api/posts?author=a%20b&limit=15&comments=preview', 'GET', 'reload'],
   ['/api/posts/42/like', 'POST', null],
   ['/api/posts/42/reactions', 'POST', null],
 ])
@@ -40,4 +40,17 @@ assert.deepEqual(JSON.parse(calls[3].init.body), { version: 'ver-1' })
 assert.equal(calls[9].init.body, undefined)
 assert.equal(calls[10].init.headers['Content-Type'], 'application/json')
 assert.deepEqual(JSON.parse(calls[10].init.body), { emoji: '❤️' })
-console.log('PASS: profile note, visitor profile, timeline and reaction request contracts')
+const identity = { displayName: 'Name', username: 'user', bio: 'Bio', city: 'Hanoi', workplace: '', school: '' }
+await loadOwnProfile(request)
+assert.deepEqual(calls.at(-1), { path: '/api/profile', init: undefined })
+await updateOwnProfile(request, identity)
+assert.deepEqual(calls.at(-1), {
+  path: '/api/profile',
+  init: { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(identity) },
+})
+await updateOwnProfileMedia(request, 'cover', null)
+assert.deepEqual(calls.at(-1), {
+  path: '/api/profile/media',
+  init: { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: '{"kind":"cover","attachment":null}' },
+})
+console.log('PASS: profile identity, media, note, visitor profile, timeline and reaction request contracts')

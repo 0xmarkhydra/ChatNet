@@ -83,11 +83,29 @@ var commentLikesSQL string
 //go:embed migrations/020_story_actions.sql
 var storyActionsSQL string
 
-//go:embed migrations/021_story_media_cleanup.sql
-var storyMediaCleanupSQL string
+//go:embed migrations/021_story_reactions.sql
+var storyReactionsSQL string
 
-//go:embed migrations/022_story_media_cleanup_completion.sql
-var storyMediaCleanupCompletionSQL string
+//go:embed migrations/022_story_views.sql
+var storyViewsSQL string
+
+//go:embed migrations/023_chat_timed_mute.sql
+var chatTimedMuteSQL string
+
+//go:embed migrations/024_comment_attachments.sql
+var commentAttachmentsSQL string
+
+//go:embed migrations/025_activity_notifications.sql
+var activityNotificationsSQL string
+
+//go:embed migrations/026_story_music.sql
+var storyMusicSQL string
+
+//go:embed migrations/027_feed_create_receipts.sql
+var feedCreateReceiptsSQL string
+
+//go:embed migrations/028_travel_passport.sql
+var travelPassportSQL string
 
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
@@ -178,11 +196,29 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if _, err = tx.Exec(ctx, storyActionsSQL); err != nil {
 		return fmt.Errorf("apply story actions migration: %w", err)
 	}
-	if _, err = tx.Exec(ctx, storyMediaCleanupSQL); err != nil {
-		return fmt.Errorf("apply story media cleanup migration: %w", err)
+	if _, err = tx.Exec(ctx, storyReactionsSQL); err != nil {
+		return fmt.Errorf("apply story reactions migration: %w", err)
 	}
-	if _, err = tx.Exec(ctx, storyMediaCleanupCompletionSQL); err != nil {
-		return fmt.Errorf("apply story media cleanup completion migration: %w", err)
+	if _, err = tx.Exec(ctx, storyViewsSQL); err != nil {
+		return fmt.Errorf("apply story views migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, chatTimedMuteSQL); err != nil {
+		return fmt.Errorf("apply chat timed mute migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, commentAttachmentsSQL); err != nil {
+		return fmt.Errorf("apply comment attachments migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, activityNotificationsSQL); err != nil {
+		return fmt.Errorf("apply activity notifications migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, storyMusicSQL); err != nil {
+		return fmt.Errorf("apply story music migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, feedCreateReceiptsSQL); err != nil {
+		return fmt.Errorf("apply Feed create idempotency migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelPassportSQL); err != nil {
+		return fmt.Errorf("apply travel passport migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)

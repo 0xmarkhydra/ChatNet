@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { Button } from "../src/shared/ui/button";
 import { cn } from "../src/shared/lib/utils";
 
-describe("shared SocCO UI foundation", () => {
+describe("shared Sovo UI foundation", () => {
   it("renders an accessible native button with a non-submitting default type", () => {
     const html = renderToStaticMarkup(<Button aria-label="Lưu thay đổi">Lưu</Button>);
     expect(html).toContain('type="button"');

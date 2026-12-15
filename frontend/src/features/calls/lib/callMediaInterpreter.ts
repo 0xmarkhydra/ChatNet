@@ -1,5 +1,7 @@
 // ChatNet Web media transport. Model selection, API credentials and provider routing
 // are exclusively managed by our backend.
+import { decodeTranslatedPCM, translatedSampleRate } from './pcmAudio'
+
 export type InterpreterUpdate = { speakerId: string; original?: string; translated?: string }
 export type InterpreterOptions = {
   speakerId: string
@@ -16,13 +18,13 @@ export type InterpreterSession = { stop: () => void }
 const maxBufferedBytes = 200_000
 
 function playback(context: AudioContext, output: GainNode, data: string, state: { at: number }) {
-  const binary = atob(data)
-  if (!binary.length || binary.length % 2 !== 0 || binary.length > 256 * 1024) return
-  const frames = binary.length / 2
-  const buffer = context.createBuffer(1, frames, 24000)
+  const pcm = decodeTranslatedPCM(data)
+  if (!pcm) return
+  const frames = pcm.byteLength / 2
+  const buffer = context.createBuffer(1, frames, translatedSampleRate)
   const floats = buffer.getChannelData(0)
   for (let i = 0; i < frames; i++) {
-    let sample = binary.charCodeAt(i * 2) | (binary.charCodeAt(i * 2 + 1) << 8)
+    let sample = pcm[i * 2] | (pcm[i * 2 + 1] << 8)
     if (sample >= 32768) sample -= 65536
     floats[i] = sample / 32768
   }

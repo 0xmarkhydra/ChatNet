@@ -113,7 +113,7 @@ class _CallTranslationSettingsScreenState
   @override
   Widget build(BuildContext context) {
     Widget field(String title, Widget child, {String? hint}) => Padding(
-      padding: const EdgeInsets.only(bottom: 18),
+      padding: const EdgeInsets.only(bottom: 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -122,9 +122,10 @@ class _CallTranslationSettingsScreenState
             style: const TextStyle(
               color: socoNavy,
               fontWeight: FontWeight.w800,
+              fontSize: 12,
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 5),
           child,
           if (hint != null)
             Padding(
@@ -140,19 +141,12 @@ class _CallTranslationSettingsScreenState
 
     return ListView(
       key: const ValueKey('call-translation-screen'),
-      padding: const EdgeInsets.fromLTRB(16, 18, 16, 36),
+      padding: const EdgeInsets.fromLTRB(12, 7, 12, 28),
       children: [
-        Text('Dịch AI cuộc gọi', style: Theme.of(context).textTheme.titleLarge),
-        const SizedBox(height: 6),
-        const Text(
-          'Điều chỉnh dịch giọng nói và phụ đề khi gọi.',
-          style: TextStyle(color: socoMuted),
-        ),
-        const SizedBox(height: 16),
         Card(
           color: Colors.white,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -173,6 +167,7 @@ class _CallTranslationSettingsScreenState
                 SwitchListTile(
                   key: const ValueKey('call-translation-auto'),
                   contentPadding: EdgeInsets.zero,
+                  dense: true,
                   title: const Text(
                     'Tự động bật dịch AI khi tham gia cuộc gọi',
                   ),
@@ -186,7 +181,14 @@ class _CallTranslationSettingsScreenState
                 field(
                   'Ngôn ngữ nói',
                   const InputDecorator(
-                    decoration: InputDecoration(border: OutlineInputBorder()),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(),
+                    ),
                     child: Text(
                       'Tự động nhận diện giọng nói',
                       style: TextStyle(color: socoMuted),
@@ -202,8 +204,14 @@ class _CallTranslationSettingsScreenState
                         : languages.first,
                     isExpanded: true,
                     decoration: const InputDecoration(
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
                       border: OutlineInputBorder(),
                     ),
+                    style: const TextStyle(fontSize: 12, color: socoNavy),
                     items: [
                       for (final code in languages)
                         DropdownMenuItem<String>(
@@ -223,8 +231,14 @@ class _CallTranslationSettingsScreenState
                     key: const ValueKey('call-translation-captions'),
                     initialValue: captions,
                     decoration: const InputDecoration(
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
                       border: OutlineInputBorder(),
                     ),
+                    style: const TextStyle(fontSize: 12, color: socoNavy),
                     items: const [
                       DropdownMenuItem(
                         value: 'both',
@@ -243,7 +257,14 @@ class _CallTranslationSettingsScreenState
                 field(
                   'Giọng đọc bản dịch',
                   const InputDecorator(
-                    decoration: InputDecoration(border: OutlineInputBorder()),
+                    decoration: InputDecoration(
+                      isDense: true,
+                      contentPadding: EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      border: OutlineInputBorder(),
+                    ),
                     child: Text(
                       'Chưa hỗ trợ đọc thành tiếng',
                       style: TextStyle(color: socoMuted),
@@ -256,12 +277,30 @@ class _CallTranslationSettingsScreenState
                   runSpacing: 8,
                   children: [
                     TextButton(
+                      style: TextButton.styleFrom(
+                        backgroundColor: const Color(0xFFF2F4F8),
+                        foregroundColor: socoMuted,
+                        minimumSize: const Size(0, 34),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
                       onPressed: widget.onBack,
                       child: const Text('Hủy'),
                     ),
                     const SizedBox(width: 8),
                     FilledButton.icon(
                       key: const ValueKey('call-translation-save'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: socoBlue,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(0, 34),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
                       onPressed: saving ? null : _save,
                       icon: const Icon(Icons.check_rounded),
                       label: Text(saving ? 'Đang lưu...' : 'Áp dụng thay đổi'),
@@ -281,7 +320,7 @@ class _CallTranslationSettingsScreenState
         Card(
           color: Colors.white,
           child: Padding(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.all(12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -294,16 +333,69 @@ class _CallTranslationSettingsScreenState
                 ),
                 const SizedBox(height: 10),
                 const Text(
-                  'Người tham gia · ĐANG NÓI',
+                  'Minh họa cách hiển thị trong cuộc gọi khi bật dịch.',
                   style: TextStyle(color: socoMuted, fontSize: 12),
                 ),
-                if (captions == 'both') const Text('Hi! Can you hear me?'),
-                const SizedBox(height: 6),
-                const Text(
-                  'BẢN DỊCH · VIỆT',
-                  style: TextStyle(color: socoBlue, fontSize: 11),
+                const SizedBox(height: 8),
+                Container(
+                  key: const ValueKey('call-translation-preview'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF16243D),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          CircleAvatar(radius: 15, child: Text('A')),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Người tham gia',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                Text(
+                                  'ĐANG NÓI',
+                                  style: TextStyle(
+                                    color: Color(0xFF9DB2CF),
+                                    fontSize: 10,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      if (captions == 'both')
+                        const Text(
+                          'Hi! Can you hear me?',
+                          style: TextStyle(color: Colors.white, fontSize: 12),
+                        ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'BẢN DỊCH · VIỆT',
+                        style: TextStyle(
+                          color: Color(0xFF75B9FF),
+                          fontSize: 10,
+                        ),
+                      ),
+                      const Text(
+                        'Chào! Bạn nghe thấy mình không?',
+                        style: TextStyle(color: Colors.white, fontSize: 12),
+                      ),
+                    ],
+                  ),
                 ),
-                const Text('Chào! Bạn nghe thấy mình không?'),
               ],
             ),
           ),
@@ -316,7 +408,7 @@ class _CallTranslationSettingsScreenState
             title: Text('Minh bạch về dữ liệu'),
             subtitle: Text(
               'Dịch giọng nói chỉ hoạt động khi người tham gia đã đồng ý. '
-              'Có thể thu hồi quyền bất kỳ lúc nào.',
+              'Có thể thu hồi quyền bất kỳ lúc nào. Độ trễ dịch có thể thay đổi tùy mạng và thiết bị.',
             ),
           ),
         ),

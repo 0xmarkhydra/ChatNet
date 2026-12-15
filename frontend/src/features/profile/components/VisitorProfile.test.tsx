@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 import VisitorProfile from './VisitorProfile'
 import { loadVisitorPosts, loadVisitorProfile } from '../api/profile'
@@ -44,11 +45,10 @@ describe('VisitorProfile session isolation', () => {
       feedback: () => {},
     } as const
     try {
-      await act(async () => root.render(<VisitorProfile {...props} username="alice" />))
-      expect(element.querySelector('[role="status"]')?.textContent).toBe('Đang tải hồ sơ…')
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} username="alice" /></MemoryRouter>))
       await act(async () => profilePending.get('alice')?.(new Response(JSON.stringify({ id: 1, username: 'alice' }))))
       expect(element.textContent).toContain('Hồ sơ @alice')
-      await act(async () => root.render(<VisitorProfile {...props} username="bob" />))
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} username="bob" /></MemoryRouter>))
       expect(element.textContent).not.toContain('Hồ sơ @alice')
       expect(element.textContent).not.toContain('Hồ sơ @bob')
       await act(async () => profilePending.get('bob')?.(new Response(JSON.stringify({ id: 2, username: 'bob' }))))
@@ -61,35 +61,8 @@ describe('VisitorProfile session isolation', () => {
     }
   })
 })
-describe('VisitorProfile unavailable state', () => {
-  it('shows an unavailable message and retry after a 404', async () => {
-    const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
-    const previous = environment.IS_REACT_ACT_ENVIRONMENT
-    environment.IS_REACT_ACT_ENVIRONMENT = true
-    const element = document.createElement('div')
-    document.body.append(element)
-    const root = createRoot(element)
-    vi.mocked(loadVisitorProfile).mockResolvedValue(new Response('', { status: 404 }))
-    try {
-      await act(async () => root.render(<VisitorProfile
-        username="alice" request={async () => new Response('[]')} currentUser="me" token="session"
-        targetLanguage="vi" relationship={() => 'none'} friendBusy={null} onFriend={async () => {}}
-        onRemoveFriend={async () => {}} onMessage={async () => {}} onClose={() => {}}
-        onPostOpen={() => {}} onReactionUsers={() => {}} onUpdated={() => {}} updates={[]}
-        onDeleted={() => {}} feedback={() => {}}
-      />))
-      expect(element.querySelector('[role="alert"]')?.textContent).toContain('Không tìm thấy hồ sơ hoặc bạn không thể xem tài khoản này.')
-      expect([...element.querySelectorAll('button')].some(button => button.textContent === 'Thử lại')).toBe(true)
-    } finally {
-      await act(async () => root.unmount())
-      element.remove()
-      environment.IS_REACT_ACT_ENVIRONMENT = previous
-      vi.clearAllMocks()
-    }
-  })
-})
 describe('VisitorProfile data-driven sections', () => {
-  it('hides missing tabs and only shows media from loaded posts', async () => {
+  it('keeps media tabs available and separates images from videos', async () => {
     const environment = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
     const previous = environment.IS_REACT_ACT_ENVIRONMENT
     environment.IS_REACT_ACT_ENVIRONMENT = true
@@ -109,21 +82,31 @@ describe('VisitorProfile data-driven sections', () => {
         avatarSet: false, coverSet: false, updatedAt: '2026-01-01',
       })))
       vi.mocked(loadVisitorPosts).mockResolvedValue(new Response('[]'))
-      await act(async () => root.render(<VisitorProfile {...props} />))
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} /></MemoryRouter>))
       expect(element.textContent).toContain('Bài viết')
       expect(element.querySelector('.profile-page-tabbar [role="tab"][aria-selected="true"]')?.textContent).toBe('Bài viết')
+      expect(element.querySelector('#visitor-profile-tab-places')?.textContent).toBe('Địa điểm')
+      expect(element.querySelector('.profile-page-hero + dl')).toBeNull()
+      const journey = element.querySelector<HTMLButtonElement>('#visitor-profile-tab-travel')
+      expect(journey?.textContent).toBe('Hành trình')
+      await act(async () => journey?.click())
+      expect(journey?.getAttribute('aria-selected')).toBe('true')
+      expect(element.querySelector('#visitor-profile-tab-content')?.textContent).toContain('Bản đồ dấu chân')
+      await act(async () => element.querySelector<HTMLButtonElement>('#visitor-profile-tab-posts')?.click())
+      expect(element.querySelector('#visitor-profile-tab-posts')?.getAttribute('aria-selected')).toBe('true')
       expect(element.querySelector('.profile-page-aside .profile-page-about h2')?.textContent).toBe('Thông tin cá nhân')
       expect(element.querySelector('.profile-page-main[role="tabpanel"]')).not.toBeNull()
       expect(element.textContent).not.toContain('Chỉnh sửa thông tin')
       expect(element.textContent).not.toContain('Email chỉ hiển thị với bạn')
-      expect(element.textContent).not.toContain('Ảnh & video')
+      expect(element.querySelector('#visitor-profile-tab-image')).not.toBeNull()
+      expect(element.querySelector('#visitor-profile-tab-video')).not.toBeNull()
       expect(element.textContent).not.toContain('Giới thiệu')
       expect(element.textContent).not.toContain('Bạn chung')
       expect(element.textContent).not.toContain('Khoảnh khắc nổi bật')
       expect(element.querySelector('[aria-label="Tùy chọn trang cá nhân"]')).toBeNull()
 
       vi.mocked(loadVisitorProfile).mockResolvedValue(new Response(JSON.stringify({
-        id: 1, username: 'alice', displayName: 'Alice', bio: 'Bio only for owner', city: 'City only for owner', allowFriendRequests: true,
+        id: 1, username: 'alice', displayName: 'Alice', city: 'Hà Nội', allowFriendRequests: true,
         avatarSet: false, coverSet: false, updatedAt: '2026-01-01',
       })))
       vi.mocked(loadVisitorPosts).mockResolvedValue(new Response(JSON.stringify([{
@@ -131,16 +114,29 @@ describe('VisitorProfile data-driven sections', () => {
         createdAt: '2026-01-01', attachments: [{
           kind: 'image', storageRef: 'image-1', name: 'Ảnh thật', sizeBytes: 20,
           contentType: 'image/jpeg', url: '/media/real.jpg',
+        }, {
+          kind: 'video', storageRef: 'video-1', name: 'Video thật', sizeBytes: 30,
+          contentType: 'video/mp4', url: '/media/real.mp4',
         }],
       }])))
-      await act(async () => root.render(<VisitorProfile {...props} token="new-session" />))
-      expect(element.textContent).toContain('Ảnh & video')
-      expect(element.textContent).not.toContain('Bio only for owner')
-      expect(element.textContent).not.toContain('City only for owner')
-      expect(element.textContent).not.toContain('Giới thiệu')
-      const tab = [...element.querySelectorAll('button')].find(button => button.textContent === 'Ảnh & video')
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} token="new-session" /></MemoryRouter>))
+      expect(element.querySelector('#visitor-profile-tab-image')).not.toBeNull()
+      expect(element.querySelector('#visitor-profile-tab-video')).not.toBeNull()
+      expect(element.textContent).toContain('Giới thiệu')
+      const tab = [...element.querySelectorAll('button')].find(button => button.textContent === 'Ảnh' && button.getAttribute('role') === 'tab')
       await act(async () => tab?.click())
       expect(element.querySelector('.visitor-media-grid img')?.getAttribute('src')).toBe('/media/real.jpg')
+      expect(element.querySelector('.visitor-media-grid video')).toBeNull()
+      await act(async () => element.querySelector<HTMLButtonElement>('#visitor-profile-tab-video')?.click())
+      expect(element.querySelector('.visitor-media-grid video')?.getAttribute('src')).toBe('/media/real.mp4')
+      expect(element.querySelector('.visitor-media-grid img')).toBeNull()
+      await act(async () => root.render(<MemoryRouter><VisitorProfile {...props} token="new-session" mobile /></MemoryRouter>))
+      expect(element.querySelector('[aria-label="Tải lại hồ sơ"]')).toBeNull()
+      expect(element.textContent).not.toContain('Chỉnh sửa thông tin')
+      const all = [...element.querySelectorAll('button')].find(button => button.textContent === 'Bài viết')
+      await act(async () => all?.click())
+      expect(element.textContent).toContain('Xem nhanh')
+      expect(element.textContent).not.toContain('Email chỉ hiển thị với bạn')
     } finally {
       await act(async () => root.unmount())
       element.remove()

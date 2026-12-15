@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from "react";
 import { useLatest } from "../../../shared/hooks/useLatest";
 import type { Message } from "../types";
-import type { QueuedChatMessage } from "../lib/chatOutbox";
+import { confirmChatMessage, type QueuedChatMessage } from "../lib/chatOutbox";
 
 /**
  * Reconcile locally queued sends against messages confirmed by the server.
@@ -24,17 +24,9 @@ export function useChatOutboxReceiptReconciliation({
 
   useEffect(() => {
     if (!sessionId || !userId || !messages.length || !chatOutboxRef.current.length) return;
-    const delivered = new Set(
-      messages
-        .filter(message => message.senderId === userId && Boolean(message.clientId))
-        .map(message => `${message.conversationId}:${message.clientId}`),
-    );
-    if (!delivered.size) return;
-    updateRef.current(items => {
-      if (!items.some(item => delivered.has(`${item.conversationId}:${item.clientId}`))) {
-        return items;
-      }
-      return items.filter(item => !delivered.has(`${item.conversationId}:${item.clientId}`));
-    });
+    const delivered = messages.filter(message => message.senderId === userId && Boolean(message.clientId));
+    if (!delivered.length) return;
+    updateRef.current(items => delivered.reduce((pending, message) =>
+      confirmChatMessage(pending, message.clientId!, message.conversationId, message.replyToStoryId, message.deleted), items));
   }, [messages, sessionId, userId, chatOutboxRef, updateRef]);
 }

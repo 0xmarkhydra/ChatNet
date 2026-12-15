@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useUnreadDocumentTitle } from "./useUnreadDocumentTitle";
 
 const previousAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT;
-const APP_TITLE = "SocCO – Understand. Connect. Together.";
+const APP_TITLE = "Sovo – Understand. Connect. Together.";
 afterEach(() => {
   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previousAct;
   document.title = "";

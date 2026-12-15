@@ -7,7 +7,7 @@ import AuthScreen from './AuthScreen'
 
 vi.mock('../../../platform/desktop', () => ({ isDesktopBuild: false }))
 vi.mock('../../i18n', () => ({
-  loadAppLocalePreference: () => 'auto', saveAppLocalePreference: vi.fn(),
+  loadAppLocalePreference: () => 'vi', saveAppLocalePreference: vi.fn(),
 }))
 
 const validOtp = { verificationToken: 'initial-otp', emailMasked: 'q***@example.test', expiresInSeconds: 30 }
@@ -53,17 +53,25 @@ afterEach(() => {
 })
 
 describe('auth screen edge cases', () => {
-  it('resets email on mode switch and exposes inline validation', async () => {
+  it('keeps invalid fields accessible and localized without submitting', async () => {
+    const load = vi.fn()
+    vi.stubGlobal('fetch', load)
     const ui = await mount()
     try {
-      await ui.fill('auth-email', 'old@example.test')
-      await ui.click('Tạo tài khoản')
-      expect(ui.host.querySelector<HTMLInputElement>('#auth-email')?.value).toBe('')
-      await ui.click('Gửi mã xác minh')
-      const email = ui.host.querySelector<HTMLInputElement>('#auth-email')!
-      expect(email.getAttribute('aria-invalid')).toBe('true')
-      expect(email.getAttribute('aria-describedby')).toBe('auth-email-error')
+      const submit = ui.host.querySelector<HTMLButtonElement>('.auth-login-card button[type="submit"]')!
+      await act(async () => submit.click())
+      expect(ui.host.querySelector('#auth-email')?.getAttribute('aria-describedby')).toBe('auth-email-error')
+      expect(ui.host.querySelector('#auth-password')?.getAttribute('aria-invalid')).toBe('true')
       expect(ui.host.querySelector('#auth-email-error')?.textContent).toBe('Email là bắt buộc.')
+      await ui.fill('auth-email', 'invalid')
+      expect(ui.host.querySelector('#auth-email-error')?.textContent).toBe('Nhập email hợp lệ.')
+      const select = ui.host.querySelector<HTMLSelectElement>('#auth-mobile-language')!
+      await act(async () => { select.value = 'en'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+      expect(ui.host.querySelector('#auth-email-error')?.textContent).toBe('Enter a valid email address.')
+      expect(ui.host.querySelector('#auth-password-error')?.textContent).toBe('Password is required.')
+      await ui.fill('auth-email', 'qa@example.test')
+      expect(ui.host.querySelector('#auth-email-error')).toBeNull()
+      expect(load).not.toHaveBeenCalled()
     } finally { await ui.close() }
   })
 
@@ -147,6 +155,22 @@ describe('auth screen edge cases', () => {
       expect(google.disabled).toBe(true)
       expect(google.title).toContain('chưa được hỗ trợ')
       expect(load).not.toHaveBeenCalled()
+      expect(ui.save).not.toHaveBeenCalled()
+    } finally { await ui.close() }
+  })
+
+  it('switches between the five languages and preserves the entered email without submitting', async () => {
+    const ui = await mount()
+    try {
+      await ui.fill('auth-email', 'qa@example.test')
+      const select = ui.host.querySelector<HTMLSelectElement>('#auth-mobile-language')!
+      expect(Array.from(select.options).map(option => option.value)).toEqual(['vi','en','zh','ja','ko'])
+      for (const [locale, heading] of [['zh','欢迎回来'],['ja','おかえりなさい'],['ko','다시 오신 것을 환영합니다'],['en','Welcome back']]) {
+        await act(async () => { select.value = locale; select.dispatchEvent(new Event('change', { bubbles: true })) })
+        expect(ui.host.querySelector('h2')?.textContent).toBe(heading)
+      }
+      expect(ui.button('Sign in with Google').disabled).toBe(true)
+      expect(ui.host.querySelector<HTMLInputElement>('#auth-email')?.value).toBe('qa@example.test')
       expect(ui.save).not.toHaveBeenCalled()
     } finally { await ui.close() }
   })

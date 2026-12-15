@@ -1,26 +1,51 @@
-import { useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
-import type { AppDataContext } from '../../../shared/types/api'
+import { useLatest } from '../../../shared/hooks/useLatest'
+import type { Tab } from '../../../shared/types/navigation'
+import type { ApiRequest, AppDataContext } from '../../../shared/types/api'
+import type { useBlockedUsers } from './useBlockedUsers'
+import type { useFriendSearch } from './useFriendSearch'
+import { useFriendSearchRequests } from './useFriendSearchRequests'
 import type { FriendConnection } from '../types'
 import { listFriendRequests, listContactMetadata, listFriends } from '../api/contacts'
+import { toContactMetadataIndex } from '../utils/contactMetadata'
 type Options = AppDataContext
 export function useContactData({
   session,
   sessionRef,
   apiFetch,
-  setStatus,
-  setNotice,
 }: Options) {
   const scope = session?.sessionId || ''
   const [friends, setFriends] = useScopedState<FriendConnection[]>(scope, [])
   const [friendRequests, setFriendRequests] = useScopedState<FriendConnection[]>(scope, [])
   const [contactMetadata, setContactMetadata] = useScopedState<Record<number, { nickname: string; note: string; favorite: boolean }>>(scope, {})
+  const applySavedContactMetadata = useCallback((id: number, metadata: { nickname: string; note: string; favorite: boolean }) => {
+    setContactMetadata(current => ({ ...current, [id]: metadata }))
+  }, [setContactMetadata])
   const friendSyncRequest = useRef(0)
   const [friendSyncSessionId, setFriendSyncSessionId] = useScopedState(scope, '')
   const [friendSyncError, setFriendSyncError] = useScopedState(scope, '')
   const [friendSyncBusy, setFriendSyncBusy] = useScopedState(scope, false)
 
   const friendSyncFlight = useRef<{ sessionId: string; revision: number; promise: Promise<void> } | null>(null)
+  const friendSyncAbort = useRef<AbortController | null>(null)
+  useEffect(() => () => {
+    friendSyncAbort.current?.abort()
+  }, [scope])
+  const clearFriendConnections = useCallback(() => {
+    friendSyncAbort.current?.abort()
+    ++friendSyncRequest.current
+    setFriends([])
+    setFriendRequests([])
+    setContactMetadata({})
+    setFriendSyncSessionId('')
+    setFriendSyncError('')
+    setFriendSyncBusy(false)
+  }, [
+    setFriends, setFriendRequests, setContactMetadata,
+    setFriendSyncSessionId, setFriendSyncError, setFriendSyncBusy,
+  ])
+
   async function refreshFriendConnections() {
     const sessionId = sessionRef.current?.sessionId
     if (!sessionId) return
@@ -35,33 +60,31 @@ export function useContactData({
   async function fetchFriendConnections() {
     const sessionId = session?.sessionId
     if (!sessionId) return
+    friendSyncAbort.current?.abort()
+    const controller = new AbortController()
+    friendSyncAbort.current = controller
     const request = ++friendSyncRequest.current
     setFriendSyncBusy(true)
     try {
       // Load the primary friend list independently. A slow or unavailable
       // requests/metadata endpoint must not delay friends on mobile.
       const isCurrent = () =>
-        sessionRef.current?.sessionId === sessionId && request === friendSyncRequest.current
-      void listFriendRequests(apiFetch)
+        !controller.signal.aborted && sessionRef.current?.sessionId === sessionId && request === friendSyncRequest.current
+      void listFriendRequests(apiFetch, controller.signal)
         .then(async (response) => {
           if (!response.ok) return
           const items: unknown = await response.json().catch(() => null)
           if (isCurrent() && Array.isArray(items)) setFriendRequests(items as FriendConnection[])
         }).catch(() => undefined)
-      void listContactMetadata(apiFetch)
+      void listContactMetadata(apiFetch, controller.signal)
         .then(async (response) => {
           if (!response.ok) return
           const records: unknown = await response.json().catch(() => null)
-          if (isCurrent() && Array.isArray(records)) {
-            setContactMetadata(Object.fromEntries(
-              (records as Array<{ id: number; nickname: string; note: string; favorite: boolean }>)
-                .map((item) => [item.id, {
-                  nickname: item.nickname, note: item.note, favorite: item.favorite,
-                }]),
-            ))
-          }
+          if (!isCurrent()) return
+          const nextMetadata = toContactMetadataIndex(records)
+          if (nextMetadata) setContactMetadata(nextMetadata)
         }).catch(() => undefined)
-      const friendsResponse = await listFriends(apiFetch)
+      const friendsResponse = await listFriends(apiFetch, controller.signal)
       if (!isCurrent()) return
       if (!friendsResponse.ok) {
         throw new Error('Không thể tải danh sách bạn bè. Kiểm tra kết nối và thử lại.')
@@ -73,11 +96,11 @@ export function useContactData({
       setFriendSyncSessionId(sessionId)
       setFriendSyncError('')
     } catch (error) {
-      if (sessionRef.current?.sessionId === sessionId && request === friendSyncRequest.current) {
+      if (!controller.signal.aborted && sessionRef.current?.sessionId === sessionId && request === friendSyncRequest.current) {
         setFriendSyncError(error instanceof Error ? error.message : 'Chưa tải được danh sách bạn bè.')
       }
     } finally {
-      if (sessionRef.current?.sessionId === sessionId && request === friendSyncRequest.current) setFriendSyncBusy(false)
+      if (!controller.signal.aborted && sessionRef.current?.sessionId === sessionId && request === friendSyncRequest.current) setFriendSyncBusy(false)
     }
   }
 
@@ -88,13 +111,53 @@ export function useContactData({
     setFriendRequests,
     contactMetadata,
     setContactMetadata,
+    applySavedContactMetadata,
     friendSyncRequest,
     friendSyncSessionId,
-    setFriendSyncSessionId,
     friendSyncError,
-    setFriendSyncError,
     friendSyncBusy,
-    setFriendSyncBusy,
+    clearFriendConnections,
     refreshFriendConnections,
   }
+}
+
+type SurfaceOptions = {
+  token?: string
+  sessionId?: string
+  apiFetch: ApiRequest
+  tab: Tab
+  desktopSection: 'groups' | 'calls' | null
+  newChatMode: string
+  chatFriendId?: number
+  data: Pick<ReturnType<typeof useContactData>, 'refreshFriendConnections' | 'clearFriendConnections'>
+  blocked: Pick<ReturnType<typeof useBlockedUsers>, 'setBlockedUsers' | 'setBlockedOpen' | 'setBlockedError'>
+  search: Pick<ReturnType<typeof useFriendSearch>, 'friendQuery' | 'friendSearchRetry' | 'setFriendResults' | 'setFriendSearching' | 'setFriendSearchError'>
+}
+
+export function useContactSurfaceLifecycle({
+  token, sessionId, apiFetch, tab, desktopSection, newChatMode, chatFriendId,
+  data, blocked, search,
+}: SurfaceOptions) {
+  const { refreshFriendConnections, clearFriendConnections } = data
+  const { setBlockedUsers, setBlockedOpen, setBlockedError } = blocked
+  const refreshRef = useLatest(refreshFriendConnections)
+  useEffect(() => {
+    if (!token) {
+      clearFriendConnections()
+      setBlockedUsers([])
+      setBlockedOpen(false)
+      setBlockedError('')
+      return
+    }
+    if (tab === 'contacts' || (tab === 'chat' && desktopSection === 'calls') ||
+      newChatMode === 'friends' || newChatMode === 'group' || chatFriendId) {
+      void refreshRef.current()
+    }
+  }, [token, tab, desktopSection, newChatMode, chatFriendId, refreshRef,
+    clearFriendConnections, setBlockedUsers, setBlockedOpen, setBlockedError])
+
+  useFriendSearchRequests({
+    sessionToken: token, sessionId, apiFetch, tab, desktopSection, newChatMode,
+    ...search,
+  })
 }

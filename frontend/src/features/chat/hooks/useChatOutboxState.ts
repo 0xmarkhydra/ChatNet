@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import type { Session } from "../../../shared/types/session";
 import type { ToastKind } from "../../../shared/utils/toast";
-import { persistChatOutboxChange, type QueuedChatMessage } from "../lib/chatOutbox";
+import { confirmChatMessage, persistChatOutboxChange, type QueuedChatMessage } from "../lib/chatOutbox";
+import type { Message } from "../types";
 import { restoreChatOutbox } from "../utils/outboxRecovery";
 
 /**
@@ -53,6 +54,23 @@ export function useChatOutboxState({
     return next;
   }
 
+  /** Reconcile only a receipt for the signed-in sender and the matching queued conversation. */
+  function confirmOutgoingMessage(message: Message) {
+    if (!message.clientId || message.senderId !== sessionRef.current?.user.id) return;
+    updateChatOutbox(items => {
+      if (!items.some(item => item.clientId === message.clientId && item.conversationId === message.conversationId)) return items;
+      return confirmChatMessage(items, message.clientId!, message.conversationId, message.replyToStoryId, message.deleted);
+    });
+  }
+
+  /** Close the in-memory delivery gate before endSession. Durable storage is owned by session teardown. */
+  function closeOutboxForLogout() {
+    chatOutboxRef.current = [];
+    setChatOutbox([]);
+    chatOutboxSession.current = "";
+    sendingClientIDs.current = new Set<string>();
+  }
+
   useEffect(() => {
     const nextSessionId = session?.sessionId ?? "";
     if (nextSessionId === chatOutboxSession.current) return;
@@ -67,7 +85,8 @@ export function useChatOutboxState({
 
   return {
     chatOutbox,
-    setChatOutbox,
+    confirmOutgoingMessage,
+    closeOutboxForLogout,
     chatOutboxRef,
     chatOutboxSession,
     sendingClientIDs,

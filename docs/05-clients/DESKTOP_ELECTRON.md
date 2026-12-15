@@ -1,6 +1,6 @@
 ---
 document_id: DESK-ARC-001
-title: SocCO Desktop Electron Architecture
+title: Sovo Desktop Electron Architecture
 version: 1.0.0
 status: Draft
 owner: Desktop Engineering
@@ -9,7 +9,7 @@ last_updated: 2026-11-19
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
-# SocCO Desktop Electron Architecture
+# Sovo Desktop Electron Architecture
 
 ## Tóm tắt
 

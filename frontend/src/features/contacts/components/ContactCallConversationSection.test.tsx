@@ -6,7 +6,7 @@ import type { Conversation } from '../../chat'
 vi.mock('../../calls', () => ({ CallHeaderActions: () => null }))
 
 const group: Conversation = {
-  id: 123, type: 'group', name: 'SocCo QA', memberCount: 3, unreadCount: 0,
+  id: 123, type: 'group', name: 'Sovo QA', memberCount: 3, unreadCount: 0,
   online: false, lastMessage: '', createdAt: '2026-01-01T00:00:00Z',
 }
 
@@ -21,5 +21,5 @@ it('shows the member avatar cluster when no group photo exists', () => {
   const html = renderToStaticMarkup(<ContactCallConversationSection label="Nhóm"
     items={[{ ...group, avatarMembers: ['member-one', 'member-two'] }]} />)
   expect(html).toContain('conversation-avatar-cluster members-2')
-  expect(html).toContain('Ảnh đại diện nhóm SocCo QA')
+  expect(html).toContain('Ảnh đại diện nhóm Sovo QA')
 })

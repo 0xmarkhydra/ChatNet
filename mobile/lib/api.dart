@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
+
+import 'data/feed_create_queue.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -15,6 +18,38 @@ String profileAssetUrl(String username, String kind, {dynamic version}) {
   return version == null || version.toString().isEmpty
       ? uri.toString()
       : uri.replace(queryParameters: {'v': version.toString()}).toString();
+}
+
+/// Resolve API-relative image URLs without changing signed absolute URLs.
+String? resolveAvatarImageUrl(String? value) {
+  final url = value?.trim();
+  if (url == null || url.isEmpty) return null;
+  final uri = Uri.tryParse(url);
+  if (uri == null) return null;
+  if (uri.hasScheme) {
+    return (uri.scheme == 'http' || uri.scheme == 'https') &&
+            uri.host.isNotEmpty
+        ? url
+        : null;
+  }
+  final resolved = Uri.parse(Api.baseUrl).resolveUri(uri);
+  return resolved.host.isEmpty ? null : resolved.toString();
+}
+
+/// Keep profile and conversation avatars consistent with the Web client.
+String? avatarImageUrl({
+  required String name,
+  String? username,
+  String? imageUrl,
+  bool group = false,
+  bool fetchProfileImage = true,
+}) {
+  final supplied = resolveAvatarImageUrl(imageUrl);
+  if (supplied != null) return supplied;
+  if (group || !fetchProfileImage) return null;
+  final account = (username?.trim().isNotEmpty == true ? username! : name)
+      .trim();
+  return account.isEmpty ? null : profileAssetUrl(account, 'avatar');
 }
 
 Json object(dynamic value) {
@@ -36,11 +71,41 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
+class _FeedCreateHttpError extends ApiError implements FeedQueueHttpFailure {
+  const _FeedCreateHttpError(super.message, [super.status, this.retryAfterAt]);
+  @override
+  final int? retryAfterAt;
+}
+
+/// Ambiguous outcome eligible for one exact same-key replay, when opted in.
+class _FeedCreateUnconfirmed extends _FeedCreateHttpError {
+  const _FeedCreateUnconfirmed(super.message, [super.status]);
+}
+
+int? _feedRetryAfter(List<String>? values) {
+  if (values == null || values.isEmpty) return null;
+  if (values.length != 1) return 8640000000000000;
+  final seconds = int.tryParse(values.single);
+  if (seconds != null && seconds >= 0 && seconds <= 86400) {
+    return DateTime.now().millisecondsSinceEpoch + seconds * 1000;
+  }
+  // Unknown or absolute-date Retry-After: defer to manual review rather
+  // than risk replaying before the server's deadline.
+  return 8640000000000000;
+}
+
 class Api {
   Api({
     http.Client? client,
     Dio? dio,
     this.storage = const FlutterSecureStorage(),
+    this.feedCreateIdempotency = const bool.fromEnvironment(
+      'FEED_CREATE_IDEMPOTENCY',
+    ),
+    this.feedCreateReplay = const bool.fromEnvironment('FEED_CREATE_REPLAY'),
+    this.feedCreatePersistence = const bool.fromEnvironment(
+      'FEED_CREATE_PERSISTENCE',
+    ),
   }) : client = client ?? http.Client(),
        dio =
            dio ??
@@ -64,6 +129,10 @@ class Api {
   client; // Only for Server-Sent Events; Dio handles REST and media.
   final Dio dio;
   final FlutterSecureStorage storage;
+  // Do not enable either flag before the deployed backend receipt contract is verified.
+  final bool feedCreateIdempotency;
+  final bool feedCreateReplay;
+  final bool feedCreatePersistence;
   Json? session;
   int generation = 0;
   Future<void>? _refreshing;
@@ -124,6 +193,25 @@ class Api {
     session = value;
   }
 
+  String? get chatStateStorageKey {
+    if (isDemo) return null;
+    try {
+      final token = session?['token'] as String;
+      final claims = object(
+        jsonDecode(
+          utf8.decode(
+            base64Url.decode(base64Url.normalize(token.split('.')[1])),
+          ),
+        ),
+      );
+      final sid = claims['sid'];
+      if (sid is! String || sid.isEmpty) return null;
+      return 'soco.chat.${user['id']}.$sid';
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> logout() async {
     // Clear locally only after server acknowledges revocation.
     if (session != null) {
@@ -131,9 +219,17 @@ class Api {
         'refreshToken': session!['refreshToken'],
       });
     }
-    await storage.delete(key: 'soco.session');
+    final chatKey = chatStateStorageKey;
     generation++;
     session = null;
+    await storage.delete(key: 'soco.session');
+    if (chatKey != null) {
+      try {
+        await storage.delete(key: chatKey);
+      } catch (_) {
+        /* revoked session cannot restore it */
+      }
+    }
   }
 
   Future<void> refreshToken() {
@@ -154,6 +250,13 @@ class Api {
   }
 
   Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (feedCreateIdempotency &&
+        !isDemo &&
+        method == 'POST' &&
+        body != null &&
+        isFeedCreatePath(path)) {
+      return _requestFeedCreate(path, body);
+    }
     final epoch = generation;
     try {
       return await _send(method, path, body);
@@ -171,13 +274,245 @@ class Api {
     }
   }
 
-  Future<dynamic> _send(String method, String path, Json? body) async {
+  FeedCreateQueue _feedQueue() {
+    final sessionScope = chatStateStorageKey;
+    if (sessionScope == null ||
+        isDemo ||
+        !feedCreateIdempotency ||
+        !feedCreatePersistence) {
+      throw const ApiError('Feed recovery is unavailable.');
+    }
+    final epoch = generation;
+    return FeedCreateQueue(
+      scope: '$baseUrl:$sessionScope',
+      read: (key) => storage.read(key: key),
+      write: (key, value) => storage.write(key: key, value: value),
+      isCurrent: () =>
+          epoch == generation && chatStateStorageKey == sessionScope,
+    );
+  }
+
+  /// Read the journal for this authenticated session only; no network call.
+  Future<List<FeedCreateIntent>> pendingFeedCreates() => _feedQueue().list();
+
+  /// Explicit recovery entry point. The caller must reconcile the returned
+  /// authoritative record into its cache. No timer or online listener invokes it.
+  Future<dynamic> recoverFeedCreate(
+    String key, {
+    required Future<void> Function(FeedCreateIntent, dynamic) reconcile,
+  }) async {
+    if (!feedCreateReplay) throw const ApiError('Feed replay is disabled.');
+    return _feedQueue().submit<dynamic>(
+      key,
+      (row) => _sendFeedIntent(row, allowReplay: false),
+      (value) => _confirmedFeedCreateForKey(value),
+      reconcile: reconcile,
+      confirmationId: (value) => value['id'] as int,
+      readConfirmed: _readConfirmedFeedCreate,
+    );
+  }
+
+  bool get supportsFeedDraftRecovery =>
+      !isDemo &&
+      session != null &&
+      chatStateStorageKey != null &&
+      feedCreateIdempotency &&
+      feedCreatePersistence;
+
+  FeedCreateIntent newFeedDraft(String path, Json body) {
+    if (!supportsFeedDraftRecovery || !isFeedCreatePath(path)) {
+      throw const ApiError('Feed recovery is unavailable.');
+    }
+    final random = Random.secure();
+    return FeedCreateIntent(
+      key: base64UrlEncode(List<int>.generate(24, (_) => random.nextInt(256))),
+      path: path,
+      body: jsonEncode(body),
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  /// Submit a caller-owned immutable draft. The key is the draft identity,
+  /// allocated once by the editor. The queue owns the submitted payload until
+  /// the editor has reconciled it; the caller must not invent a key on retry.
+  Future<dynamic> submitFeedDraft(
+    FeedCreateIntent draft, {
+    required Future<void> Function(FeedCreateIntent, dynamic) reconcile,
+  }) async {
+    final queue = _feedQueue();
+    await queue.enqueue(draft, requireNew: true);
+    return queue.submit<dynamic>(
+      draft.key,
+      (row) => _sendFeedIntent(row, allowReplay: false),
+      _confirmedFeedCreateForKey,
+      reconcile: reconcile,
+      confirmationId: (value) => value['id'] as int,
+      readConfirmed: _readConfirmedFeedCreate,
+    );
+  }
+
+  /// Only queued, never-attempted entries may be discarded.
+  Future<void> discardUnsentFeedCreate(String key) =>
+      _feedQueue().discardQueued(key);
+
+  // All three create endpoints return a positive resource ID. The path-specific
+  // response check runs inside _sendFeedIntent before a journal can be removed.
+  bool _confirmedFeedCreateForKey(dynamic value) =>
+      value is Map && value['id'] is int && value['id'] > 0;
+
+  bool _validFeedCreateResponse(FeedCreateIntent intent, dynamic result) {
+    final comment = RegExp(
+      r'^/api/posts/([1-9]\d*)/comments$',
+    ).firstMatch(intent.path);
+    return _confirmedFeedCreateForKey(result) &&
+        (comment == null ||
+            (result['id'].toString() == comment.group(1) &&
+                result['comments'] is List)) &&
+        (intent.path != '/api/stories' ||
+            result['attachment'] is Map ||
+            (result['text'] is String && result['background'] is String));
+  }
+
+  /// The journal has a validated ACK. Use read-only endpoints, never another
+  /// create, even when the acknowledged object is no longer visible.
+  Future<dynamic> _readConfirmedFeedCreate(
+    FeedCreateIntent intent,
+    int id,
+  ) async {
+    final epoch = generation;
+    final scope = chatStateStorageKey;
+    void requireCurrent() {
+      if (session == null ||
+          scope == null ||
+          generation != epoch ||
+          chatStateStorageKey != scope) {
+        throw const ApiError('Phiên đã thay đổi.');
+      }
+    }
+
+    requireCurrent();
+    dynamic result;
+    if (intent.path == '/api/stories') {
+      final rows = objects(
+        await request('GET', '/api/stories?includeText=true'),
+      );
+      result = rows.where((row) => row['id'] == id).firstOrNull;
+    } else {
+      result = await request('GET', '/api/posts/$id');
+    }
+    requireCurrent();
+    if (!_validFeedCreateResponse(intent, result) || result['id'] != id) {
+      throw const ApiError(
+        'Nội dung đã xác nhận không còn khả dụng để đồng bộ.',
+      );
+    }
+    return result;
+  }
+
+  Future<dynamic> _requestFeedCreate(String path, Json body) async {
+    if (session == null || user['id'] is! int) {
+      throw const ApiError('Cần đăng nhập lại.', 401);
+    }
+    final random = Random.secure();
+    final row = FeedCreateIntent(
+      key: base64UrlEncode(List<int>.generate(24, (_) => random.nextInt(256))),
+      path: path,
+      body: jsonEncode(body),
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    );
+    if (!feedCreatePersistence) {
+      return _sendFeedIntent(row, allowReplay: feedCreateReplay);
+    }
+    final queue = _feedQueue();
+    await queue.enqueue(row);
+    // Durable submissions count each explicit attempt; no hidden second send.
+    return queue.submit<dynamic>(
+      row.key,
+      (intent) => _sendFeedIntent(intent, allowReplay: false),
+      _confirmedFeedCreateForKey,
+    );
+  }
+
+  Future<dynamic> _sendFeedIntent(
+    FeedCreateIntent intent, {
+    required bool allowReplay,
+  }) async {
+    final epoch = generation;
+    final account = user['id'];
+    final sessionScope = chatStateStorageKey;
+    if (session == null || account is! int) {
+      throw const ApiError('Cần đăng nhập lại.', 401);
+    }
+    var refreshed = false;
+
+    void requireCurrent() {
+      if (session == null ||
+          epoch != generation ||
+          user['id'] != account ||
+          chatStateStorageKey != sessionScope) {
+        throw const ApiError('Phiên đã thay đổi.');
+      }
+    }
+
+    Future<dynamic> send() async {
+      requireCurrent();
+      dynamic result;
+      try {
+        result = await _send(
+          'POST',
+          intent.path,
+          null,
+          serializedBody: intent.body,
+          idempotencyKey: intent.key,
+        );
+      } on ApiError catch (error) {
+        requireCurrent();
+        if (error.status != 401 || refreshed) rethrow;
+        refreshed = true;
+        await refreshToken();
+        requireCurrent();
+        result = await _send(
+          'POST',
+          intent.path,
+          null,
+          serializedBody: intent.body,
+          idempotencyKey: intent.key,
+        );
+      }
+      requireCurrent();
+      if (feedCreatePersistence && !_validFeedCreateResponse(intent, result)) {
+        throw const ApiError('Chưa xác nhận được nội dung từ máy chủ.');
+      }
+      return result;
+    }
+
+    try {
+      return await send();
+    } on _FeedCreateUnconfirmed catch (firstError) {
+      requireCurrent();
+      if (!allowReplay) rethrow;
+      try {
+        return await send();
+      } catch (_) {
+        requireCurrent();
+        throw firstError;
+      }
+    }
+  }
+
+  Future<dynamic> _send(
+    String method,
+    String path,
+    Json? body, {
+    String? serializedBody,
+    String? idempotencyKey,
+  }) async {
     // Parsing error payloads ourselves keeps status codes available to the
-    // 401 refresh flow. Never auto-retry ambiguous network writes.
+    // 401 refresh flow. Only the gated Feed create path may replay.
     try {
       final response = await dio.requestUri<String>(
         uri(path),
-        data: body == null ? null : jsonEncode(body),
+        data: serializedBody ?? (body == null ? null : jsonEncode(body)),
         options: Options(
           method: method,
           responseType: ResponseType.plain,
@@ -185,24 +520,38 @@ class Api {
           headers: {
             'Accept': 'application/json',
             if (session != null) 'Authorization': 'Bearer ${session!['token']}',
-            if (body != null) 'Content-Type': 'application/json',
+            if (body != null || serializedBody != null)
+              'Content-Type': 'application/json',
+            'Idempotency-Key': ?idempotencyKey,
           },
         ),
       );
       final status = response.statusCode ?? 0;
+      final ambiguous =
+          idempotencyKey != null &&
+          const [502, 503, 504].contains(status) &&
+          response.headers['retry-after'] == null;
+      ApiError failure(String message) => ambiguous
+          ? _FeedCreateUnconfirmed(message, status)
+          : idempotencyKey == null
+          ? ApiError(message, status)
+          : _FeedCreateHttpError(
+              message,
+              status,
+              _feedRetryAfter(response.headers['retry-after']),
+            );
       dynamic data;
       try {
         final raw = response.data ?? '';
         data = raw.isEmpty ? null : jsonDecode(raw);
       } on FormatException {
-        throw ApiError('Máy chủ trả dữ liệu không hợp lệ ($status).', status);
+        throw failure('Máy chủ trả dữ liệu không hợp lệ ($status).');
       }
       if (status < 200 || status >= 300) {
-        throw ApiError(
+        throw failure(
           data is Map && data['error'] is String
               ? data['error'] as String
               : 'Yêu cầu thất bại ($status).',
-          status,
         );
       }
       return data;
@@ -210,13 +559,18 @@ class Api {
       if (error.type == DioExceptionType.connectionTimeout ||
           error.type == DioExceptionType.sendTimeout ||
           error.type == DioExceptionType.receiveTimeout) {
-        throw const ApiError(
-          'Mạng quá chậm. Kiểm tra dữ liệu trước khi thử gửi lại.',
-        );
+        const message =
+            'Mạng quá chậm. Kiểm tra dữ liệu trước khi thử gửi lại.';
+        throw idempotencyKey == null
+            ? const ApiError(message)
+            : const _FeedCreateUnconfirmed(message);
       }
-      throw const ApiError(
-        'Không kết nối được máy chủ. Bản nháp vẫn được giữ.',
-      );
+      const message = 'Không kết nối được máy chủ. Bản nháp vẫn được giữ.';
+      if (idempotencyKey != null &&
+          error.type == DioExceptionType.connectionError) {
+        throw const _FeedCreateUnconfirmed(message);
+      }
+      throw const ApiError(message);
     }
   }
 
@@ -318,19 +672,49 @@ class Api {
     if (url == null || url.scheme != 'https' || url.userInfo.isNotEmpty) {
       throw const ApiError('Địa chỉ tải tệp không an toàn.');
     }
-    final response = await dio.putUri<void>(
-      url,
-      data: bytes,
-      options: Options(
-        contentType: contentType,
-        responseType: ResponseType.plain,
-        validateStatus: (_) => true,
-        sendTimeout: const Duration(seconds: 120),
-        receiveTimeout: const Duration(seconds: 120),
-        // Presigned upload requests must not inherit the session token.
-        headers: {'Content-Type': contentType},
-      ),
-    );
+    Response<void> response;
+    try {
+      response = await dio.putUri<void>(
+        url,
+        data: bytes,
+        options: Options(
+          contentType: contentType,
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+          sendTimeout: const Duration(seconds: 120),
+          receiveTimeout: const Duration(seconds: 120),
+          // Presigned upload requests must not inherit the session token.
+          headers: {'Content-Type': contentType},
+        ),
+      );
+    } on DioException catch (error) {
+      // Browsers block the direct S3 PUT when bucket CORS lacks this origin;
+      // the backend relay streams the same bytes to S3 with a scoped token.
+      final relayToken = data['relayToken']?.toString() ?? '';
+      if (error.type != DioExceptionType.connectionError ||
+          relayToken.isEmpty) {
+        rethrow;
+      }
+      response = await dio.putUri<void>(
+        Uri.parse(baseUrl).replace(
+          path: '/api/media/relay',
+          queryParameters: {'ref': data['storageRef'].toString()},
+        ),
+        data: bytes,
+        options: Options(
+          contentType: contentType,
+          responseType: ResponseType.plain,
+          validateStatus: (_) => true,
+          sendTimeout: const Duration(seconds: 120),
+          receiveTimeout: const Duration(seconds: 120),
+          headers: {
+            'Content-Type': contentType,
+            'Authorization': 'Bearer ${session!['token']}',
+            'X-ChatNet-Relay-Token': relayToken,
+          },
+        ),
+      );
+    }
     if ((response.statusCode ?? 0) < 200 || (response.statusCode ?? 0) >= 300) {
       throw const ApiError('Tải tệp thất bại. Chưa gửi nội dung.');
     }
@@ -344,8 +728,10 @@ class Api {
     };
   }
 
+  Json lastRealtimeEvent = const {'type': 'reconnect'};
   Stream<void> events() async* {
-    while (session != null) {
+    final eventGeneration = generation;
+    while (session != null && generation == eventGeneration) {
       final streamClient = http.Client();
       try {
         final req = http.Request('GET', uri('/api/events'));
@@ -354,16 +740,28 @@ class Api {
         final response = await streamClient
             .send(req)
             .timeout(const Duration(seconds: 30));
+        if (generation != eventGeneration || session == null) return;
         if (response.statusCode == 401) {
           await refreshToken();
         } else if (response.statusCode == 200) {
+          lastRealtimeEvent = const {'type': 'reconnect'};
           yield null; // Reconcile on every connect: server has no replay cursor.
           await for (final line
               in response.stream
                   .transform(utf8.decoder)
                   .transform(const LineSplitter())
                   .timeout(const Duration(seconds: 50))) {
-            if (line.startsWith('data:')) yield null;
+            if (generation != eventGeneration || session == null) return;
+            if (line.startsWith('data:')) {
+              try {
+                final data = object(jsonDecode(line.substring(5).trim()));
+                if (data['type'] is! String) continue;
+                lastRealtimeEvent = data;
+                yield null;
+              } catch (_) {
+                /* ignore malformed frames */
+              }
+            }
           }
         }
       } catch (_) {

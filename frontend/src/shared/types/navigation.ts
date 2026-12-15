@@ -1,1 +1,1 @@
-export type Tab = 'chat' | 'contacts' | 'discover' | 'market' | 'feed' | 'profile' | 'notifications'
+export type Tab = 'chat' | 'contacts' | 'discover' | 'market' | 'feed' | 'profile' | 'notifications' | 'travel'

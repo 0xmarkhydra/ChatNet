@@ -1,4 +1,4 @@
-# SocCO shared UI component contract
+# Sovo shared UI component contract
 
 These controls live in `frontend/src/shared/ui/` and are opt-in for new UI. This change does **not** replace Feed/Profile post cards or existing feature-specific controls. User-approved screens remain the visual authority.
 

@@ -1,7 +1,12 @@
-import { useCallback, type Dispatch, type SetStateAction } from "react";
+import { useLatest } from "../../shared/hooks/useLatest";
+import type { Session } from "../../shared/types/session";
+import { StoryNavigationContext } from "../../features/feed/hooks/useStoryViewerRoute";
+import { SessionContext } from "../../shared/context/SessionContext";
+import { profileUsernameFromPath, visitorUsernameForSession } from "../../shared/utils/profilePath";
+import { useContext, useCallback, type Dispatch, type SetStateAction } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Tab } from "../../shared/types/navigation";
-import { ROUTE, TAB_PATH, tabFromPath, visitorProfilePath, visitorUsernameFromPath } from "./routes";
+import { ROUTE, TAB_PATH, tabFromPath, visitorProfilePath } from "./routes";
 
 type ContactsScreen = "overview" | "directory" | "invitations";
 
@@ -13,14 +18,30 @@ export function visitorReturnPath(value: unknown): string {
 }
 
 /** URL-owned navigation state; business and session state remain in the app shell. */
-export function useAppRouteNavigation() {
+export function useAppRouteNavigation(saveSession?: (next: Session) => void) {
+  const identity = useContext(SessionContext);
+  const ownUsername = identity?.session.user.username;
+  const ownProfilePath = ownUsername ? visitorProfilePath(ownUsername) : TAB_PATH.profile;
   const location = useLocation();
   const navigate = useNavigate();
+  const actual = useContext(StoryNavigationContext) ?? { location, navigate };
+  const actualRoute = useLatest(actual);
+  const sessionRef = identity?.sessionRef;
+  function saveProfileSession(next: Session) {
+    const previous = sessionRef?.current;
+    const { location: current, navigate: replace } = actualRoute.current;
+    saveSession?.(next);
+    if (!previous || previous.sessionId !== next.sessionId || previous.user.id !== next.user.id ||
+      previous.user.username === next.user.username ||
+      profileUsernameFromPath(current.pathname)?.toLowerCase() !== previous.user.username.toLowerCase()) return;
+    replace({ pathname: visitorProfilePath(next.user.username), search: current.search, hash: current.hash }, { replace: true, state: current.state });
+  }
   const tab = tabFromPath(location.pathname, new URLSearchParams(location.search).get("tab"));
   const setTab: Dispatch<SetStateAction<Tab>> = useCallback((next) => {
     const nextTab = typeof next === "function" ? next(tab) : next;
-    if (TAB_PATH[nextTab] !== location.pathname) navigate(TAB_PATH[nextTab]);
-  }, [tab, location.pathname, navigate]);
+    const path = nextTab === "profile" ? ownProfilePath : TAB_PATH[nextTab];
+    if (path !== location.pathname) navigate(path);
+  }, [tab, ownProfilePath, location.pathname, navigate]);
 
   const contactsScreen: ContactsScreen =
     location.pathname === "/contacts/requests" ? "invitations"
@@ -37,10 +58,12 @@ export function useAppRouteNavigation() {
   const setDesktopProfileSettings: Dispatch<SetStateAction<boolean>> = useCallback((next) => {
     const open = typeof next === "function" ? next(desktopProfileSettings) : next;
     if (open && !desktopProfileSettings) navigate(ROUTE.settings);
-    if (!open && desktopProfileSettings) navigate(TAB_PATH.profile);
-  }, [desktopProfileSettings, navigate]);
+    if (!open && desktopProfileSettings) navigate(ownProfilePath);
+  }, [desktopProfileSettings, ownProfilePath, navigate]);
 
-  const visitorUsername = visitorUsernameFromPath(location.pathname);
+  const visitorUsername = visitorUsernameForSession(location.pathname, ownUsername);
+  const ownProfileRoute = /^\/profile\/?$/i.test(location.pathname) ||
+    (profileUsernameFromPath(location.pathname) !== null && visitorUsername === null);
   const openVisitorProfile = useCallback((username: string, returnTo?: string) => {
     const path = visitorProfilePath(username);
     if (location.pathname === path) return;
@@ -55,6 +78,6 @@ export function useAppRouteNavigation() {
   return {
     tab, setTab, contactsScreen, setContactsScreen,
     desktopProfileSettings, setDesktopProfileSettings,
-    visitorUsername, openVisitorProfile, closeVisitor,
+    visitorUsername, openVisitorProfile, closeVisitor, ownProfileRoute, saveProfileSession,
   };
 }

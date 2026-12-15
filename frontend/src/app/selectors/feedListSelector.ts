@@ -1,4 +1,5 @@
 import type { Post } from "../../features/feed/types";
+import { applyPostLikePreviews } from "../applyPostLikePreviews";
 
 type FeedFilter = "latest" | "saved" | "following" | string;
 
@@ -13,25 +14,10 @@ export function selectDisplayedFeedPosts(args: {
   likePreviews: Readonly<Record<number, boolean>>;
 }): Post[] {
   const { searchActive, searchPosts, savedPosts, followingPosts, visiblePosts, filter, likePreviews } = args;
-  function withLikePreviews(posts: readonly Post[]): Post[] {
-    return posts.map((post) =>
-      likePreviews[post.id] === undefined
-        ? post
-        : {
-            ...post,
-            liked: likePreviews[post.id],
-            likes: Math.max(
-              0,
-              post.likes + (likePreviews[post.id] === post.liked
-                ? 0 : likePreviews[post.id] ? 1 : -1),
-            ),
-          },
-    );
-  }
 
-  if (searchActive) return withLikePreviews(searchPosts);
-  if (filter === "saved") return savedPosts;
-  if (filter === "following") return withLikePreviews(followingPosts);
+  if (searchActive) return applyPostLikePreviews(searchPosts, likePreviews);
+  if (filter === "saved") return applyPostLikePreviews(savedPosts, likePreviews);
+  if (filter === "following") return applyPostLikePreviews(followingPosts, likePreviews);
   if (filter === "latest") {
     return [...visiblePosts].sort((a, b) =>
       Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);

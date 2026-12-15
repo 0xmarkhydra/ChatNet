@@ -1,12 +1,15 @@
-import { useLayoutEffect, useRef } from 'react'
-import { Bell, Bookmark, BookUser, Compass, MessageCircle, Newspaper, Scan, Search, Settings, ShoppingBag } from 'lucide-react'
-import { formatUnreadMessageDescription } from '../../features/i18n/lib/i18n'
+import { useUiTranslation } from '@/shared/i18n/locale'
+import { useId } from 'react'
+import ExpandableSidebar, { sidebarActiveClass, sidebarCopyClass, sidebarCountClass, sidebarLabelClass, sidebarLinkClass, sidebarWidthClass } from '@/shared/ui/ExpandableSidebar'
+import { Bell, Bookmark, BookUser, Compass, MessageCircle, MapPinned, Newspaper, Scan, Search, Settings, ShoppingBag } from 'lucide-react'
+import { formatUnreadMessageDescription, UI_MESSAGES, type UIMessageKey } from '../../features/i18n/lib/i18n'
 import type { Tab } from '../../shared/types/navigation'
 import UserAvatar from '../../shared/ui/UserAvatar'
 import { Button } from '../../shared/ui/button'
 import { cn } from '../../shared/lib/utils'
 
 type Props = {
+  t?: (key: UIMessageKey) => string
   tab: Tab
   section: 'groups' | 'calls' | null
   username: string
@@ -25,138 +28,63 @@ type Props = {
 }
 
 export default function AppSidebar({
-  tab, section, username, displayName, unreadTotal, notificationCount, feedSaved, settingsActive,
+  t = key => UI_MESSAGES[key], tab, section, username, displayName, unreadTotal, notificationCount, feedSaved, settingsActive,
   onNavigate, onSaved, onSettings, onScreenshot, screenshotBusy, searchActive = false, onSearch,
 }: Props) {
-  const activeKey = `${tab}:${section ?? ''}:${feedSaved}:${settingsActive}:${searchActive}`
-  const navRef = useRef<HTMLElement>(null)
-  const activeButtonRef = useRef<HTMLButtonElement>(null)
-  const pillRef = useRef<HTMLSpanElement>(null)
-  const previousActiveKey = useRef<string | null>(null)
-  const slideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
-
-  useLayoutEffect(() => {
-    const nav = navRef.current
-    const activeButton = activeButtonRef.current
-    const pill = pillRef.current
-    if (!nav || !pill) return
-    if (!activeButton) {
-      pill.style.opacity = '0'
-      pill.classList.remove('is-ready', 'is-sliding')
-      if (slideTimerRef.current) clearTimeout(slideTimerRef.current)
-      previousActiveKey.current = activeKey
-      return
-    }
-
-    const measure = (animate = false) => {
-      const navRect = nav.getBoundingClientRect()
-      const buttonRect = activeButton.getBoundingClientRect()
-      const left = buttonRect.left - navRect.left - nav.clientLeft
-      const top = buttonRect.top - navRect.top - nav.clientTop + nav.scrollTop
-      const previousTop = Number.parseFloat(pill.style.getPropertyValue('--sidebar-pill-y'))
-      pill.style.setProperty('--sidebar-pill-x', `${left}px`)
-      pill.style.setProperty('--sidebar-pill-y', `${top}px`)
-      pill.style.setProperty('--sidebar-pill-w', `${buttonRect.width}px`)
-      pill.style.setProperty('--sidebar-pill-h', `${buttonRect.height}px`)
-
-      if (!pill.classList.contains('is-ready')) {
-        void pill.offsetWidth
-        pill.classList.add('is-ready')
-      }
-      pill.style.opacity = '1'
-      if (animate) {
-        pill.dataset.direction = top >= (Number.isNaN(previousTop) ? top : previousTop) ? 'down' : 'up'
-        pill.classList.remove('is-sliding')
-        void pill.offsetWidth
-        pill.classList.add('is-sliding')
-        if (slideTimerRef.current) clearTimeout(slideTimerRef.current)
-        slideTimerRef.current = setTimeout(() => pill.classList.remove('is-sliding'), 420)
-      }
-    }
-
-    const animate = previousActiveKey.current !== null && previousActiveKey.current !== activeKey
-    previousActiveKey.current = activeKey
-    measure(animate)
-    const update = () => measure()
-    const observer = new ResizeObserver(update)
-    observer.observe(nav)
-    observer.observe(activeButton)
-    nav.addEventListener('scroll', update)
-    window.addEventListener('resize', update)
-
-    return () => {
-      observer.disconnect()
-      nav.removeEventListener('scroll', update)
-      window.removeEventListener('resize', update)
-      if (slideTimerRef.current) clearTimeout(slideTimerRef.current)
-    }
-  }, [activeKey])
-
+  const trUi = useUiTranslation()
+  const utilityClass = cn(sidebarLinkClass, "h-11 min-h-11")
+  const unreadDescriptionId = useId()
   const mainItems = [
-    ...(onSearch ? [{ label: 'Tìm kiếm', Icon: Search, active: searchActive, action: onSearch }] : []),
-    { label: 'Bảng tin', Icon: Newspaper, active: tab === 'feed' && !feedSaved, action: () => onNavigate('feed') },
-    { label: 'Tin nhắn', Icon: MessageCircle, active: tab === 'chat' && section === null, action: () => onNavigate('chat'), count: unreadTotal },
-    { label: 'Khám phá', Icon: Compass, active: tab === 'discover' && !searchActive, action: () => onNavigate('discover') },
-    { label: 'Danh bạ', Icon: BookUser, active: tab === 'contacts', action: () => onNavigate('contacts') },
-    { label: 'Marketplace', Icon: ShoppingBag, active: tab === 'market', action: () => onNavigate('market') },
+    ...(onSearch ? [{ label: t('common.search'), key: 'common.search', Icon: Search, active: searchActive, action: onSearch }] : []),
+    { label: t('nav.feed'), key: 'nav.feed', Icon: Newspaper, active: tab === 'feed' && !feedSaved, action: () => onNavigate('feed') },
+    { label: t('nav.chat'), key: 'nav.chat', Icon: MessageCircle, active: tab === 'chat' && section === null, action: () => onNavigate('chat'), count: unreadTotal },
+    { label: t('nav.desktopDiscover'), key: 'nav.desktopDiscover', Icon: Compass, active: tab === 'discover' && !searchActive, action: () => onNavigate('discover') },
+    { label: trUi('profile.travelJourney'), key: 'profile.travelJourney', Icon: MapPinned, active: tab === 'travel', action: () => onNavigate('travel') },
+    { label: t('nav.desktopContacts'), key: 'nav.desktopContacts', Icon: BookUser, active: tab === 'contacts', action: () => onNavigate('contacts') },
+    { label: t('nav.market'), key: 'nav.market', Icon: ShoppingBag, active: tab === 'market', action: () => onNavigate('market') },
   ]
 
   return (
-    <aside className="app-sidebar" aria-label="Điều hướng SocCo">
-      <div className="app-sidebar-brand">
-        <span className="app-sidebar-logo"><img src="/soco-mark.svg" alt="" width="40" height="40" /></span>
-        <span className="app-sidebar-brand-copy"><strong>SocCo</strong><small>ChatNet · Kết nối cộng đồng</small></span>
-      </div>
-      <nav className="app-sidebar-nav" aria-label="Các khu vực" ref={navRef}>
-        <span ref={pillRef} className="sidebar-liquid-pill" aria-hidden="true" />
-        {mainItems.map(({ label, Icon, active, action, count }) => (
-          <Button
-            variant="ghost"
-            key={label}
-            aria-label={count ? `${label}, ${formatUnreadMessageDescription(count)}` : label}
-            aria-keyshortcuts={label === 'Tìm kiếm' ? 'Control+K Meta+K' : undefined}
-            className={cn('app-sidebar-link justify-start', active && 'is-active')}
-            aria-current={active ? 'page' : undefined}
-            ref={active ? activeButtonRef : undefined}
-            onClick={action}
-          >
-            <Icon size={22} strokeWidth={1.8} aria-hidden="true" />
-            <span>{label}</span>
-            {count ? <b className="app-sidebar-count" aria-hidden="true">{count > 99 ? '99+' : count}</b> : null}
-          </Button>
-        ))}
-      </nav>
-      <div className="app-sidebar-secondary" role="group" aria-label="Tiện ích">
+    <ExpandableSidebar label={t("nav.sidebar")} navLabel={t("nav.sections")} collapsible={!settingsActive} className="z-[180]"
+      items={mainItems.map(item => ({ ...item, keyShortcuts: item.key === 'common.search' ? 'Control+K Meta+K' : undefined, describedBy: unreadDescriptionId }))}
+      header={<div className="app-sidebar-brand mb-5 flex min-h-[61px] w-[232px] shrink-0 items-center gap-[11px] px-1 pointer-events-none">
+        <span className="app-sidebar-logo grid size-12 shrink-0 place-items-center rounded-[15px] [&>img]:size-[38px] [&>img]:object-contain"><img src="/soco-mark.svg" alt="" width="40" height="40" /></span>
+        <span className={cn("app-sidebar-brand-copy flex min-w-0 flex-col", sidebarCopyClass)}><strong className="text-2xl font-extrabold leading-[1.1] tracking-[-.75px]">Sovo</strong><small className="mt-[5px] whitespace-nowrap text-[10px] text-muted-foreground">{t("nav.community")}</small></span>
+      </div>}
+      navDescription={unreadTotal > 0 && <span id={unreadDescriptionId} hidden>{formatUnreadMessageDescription(unreadTotal, t("nav.chatUnread"))}</span>}
+      footer={<>
+      <div className={cn("app-sidebar-secondary my-[11px] mb-3 flex shrink-0 flex-col gap-0.5 border-0 border-t border-solid border-border-subtle pt-3 pointer-events-none", sidebarWidthClass)} role="group" aria-label={t("nav.tools")}>
       {onScreenshot && (
         <Button
           type="button"
           variant="ghost"
-          className="app-sidebar-link justify-start"
-          aria-label="Chụp màn hình không kèm cửa sổ SocCO"
+          className={utilityClass}
+          aria-label={t("nav.screenshotHint")}
           aria-keyshortcuts="Control+Alt+A"
-          title="Chụp màn hình không kèm cửa sổ SocCO (Ctrl+Alt+A)"
+          title={`${t("nav.screenshotHint")} (Ctrl+Alt+A)`}
           disabled={screenshotBusy}
           onClick={onScreenshot}
         >
           <Scan size={22} strokeWidth={1.8} aria-hidden="true" />
-          <span>Chụp màn hình</span>
+          <span className={sidebarLabelClass}>{t("nav.screenshot")}</span>
         </Button>
       )}
-        <Button variant="ghost" className={cn('app-sidebar-link justify-start', tab === 'notifications' && 'is-active')} aria-label="Thông báo" aria-current={tab === 'notifications' ? 'page' : undefined} onClick={() => onNavigate('notifications')}>
-          <Bell size={22} strokeWidth={1.8} aria-hidden="true" /><span>Thông báo</span>
-          {notificationCount > 0 && <b className="app-sidebar-count">{notificationCount > 99 ? '99+' : notificationCount}</b>}
+        <Button variant="ghost" className={cn(utilityClass, tab === 'notifications' && sidebarActiveClass)} aria-label={t("nav.notifications")} aria-current={tab === 'notifications' ? 'page' : undefined} onClick={() => onNavigate('notifications')}>
+          <Bell size={22} strokeWidth={1.8} aria-hidden="true" /><span className={sidebarLabelClass}>{t("nav.notifications")}</span>
+          {notificationCount > 0 && <b className={sidebarCountClass}>{notificationCount > 99 ? '99+' : notificationCount}</b>}
         </Button>
-        <Button variant="ghost" className={cn('app-sidebar-link justify-start', tab === 'feed' && feedSaved && 'is-active')} aria-label="Đã lưu" aria-current={tab === 'feed' && feedSaved ? 'page' : undefined} onClick={onSaved}>
-          <Bookmark size={22} strokeWidth={1.8} aria-hidden="true" /><span>Đã lưu</span>
+        <Button variant="ghost" className={cn(utilityClass, tab === 'feed' && feedSaved && sidebarActiveClass)} aria-label={t("nav.saved")} aria-current={tab === 'feed' && feedSaved ? 'page' : undefined} onClick={onSaved}>
+          <Bookmark size={22} strokeWidth={1.8} aria-hidden="true" /><span className={sidebarLabelClass}>{t("nav.saved")}</span>
         </Button>
-        <Button variant="ghost" className={cn('app-sidebar-link justify-start', settingsActive && 'is-active')} aria-label="Cài đặt" aria-current={settingsActive ? 'page' : undefined} onClick={onSettings}>
-          <Settings size={22} strokeWidth={1.8} aria-hidden="true" /><span>Cài đặt</span>
+        <Button variant="ghost" className={cn(utilityClass, settingsActive && sidebarActiveClass)} aria-label={t("nav.settings")} aria-current={settingsActive ? 'page' : undefined} onClick={onSettings}>
+          <Settings size={22} strokeWidth={1.8} aria-hidden="true" /><span className={sidebarLabelClass}>{t("nav.settings")}</span>
         </Button>
       </div>
-      <Button variant="ghost" className={cn('app-sidebar-account justify-start', tab === 'profile' && !settingsActive && 'is-active')} onClick={() => onNavigate('profile')} aria-label="Cá nhân" aria-current={tab === 'profile' && !settingsActive ? 'page' : undefined}>
-        <UserAvatar username={username} name={displayName} className="app-sidebar-avatar" online />
-        <span className="app-sidebar-account-copy"><strong>{displayName}</strong><small>Đang hoạt động</small></span>
+      <Button variant="ghost" className={cn('app-sidebar-account relative box-border h-[66px] min-h-[66px] min-w-0 shrink-0 justify-start gap-[11px] rounded-[13px] bg-surface-input px-1.5 py-2 text-start text-foreground hover:bg-accent pointer-events-auto', sidebarWidthClass, tab === 'profile' && !settingsActive && sidebarActiveClass)} onClick={() => onNavigate('profile')} aria-label={t("nav.profile")} aria-current={tab === 'profile' && !settingsActive ? 'page' : undefined}>
+        <UserAvatar username={username} name={displayName} className="app-sidebar-avatar relative box-border grid size-[43px] shrink-0 place-items-center overflow-visible rounded-full text-center leading-none [&_.avatar-initials]:grid [&_.avatar-initials]:size-full [&_.avatar-initials]:place-items-center [&_.presence-dot]:absolute [&_.presence-dot]:right-0 [&_.presence-dot]:bottom-0" online />
+        <span className={cn("app-sidebar-account-copy absolute left-[60px] top-[18px] flex w-[155px] min-w-0 flex-col", sidebarCopyClass)}><strong className="max-w-[135px] truncate text-xs font-bold">{displayName}</strong><small className="mt-1 text-[11px] text-success">{t("nav.active")}</small></span>
       </Button>
-    </aside>
+      </>}
+    />
   )
 }

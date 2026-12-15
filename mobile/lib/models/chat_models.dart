@@ -22,6 +22,8 @@ class Conversation {
     this.otherUserId,
     this.otherUsername,
     this.lastMessageAt,
+    this.avatarUrl,
+    this.avatarMembers,
   });
 
   final int id;
@@ -41,6 +43,8 @@ class Conversation {
   final int? otherUserId;
   final String? otherUsername;
   final String? lastMessageAt;
+  final String? avatarUrl;
+  final List<String>? avatarMembers;
 
   factory Conversation.fromJson(JsonMap json) => Conversation(
     id: requiredField<int>(json, 'id'),
@@ -63,6 +67,15 @@ class Conversation {
     otherUserId: optionalField<int>(json, 'otherUserId'),
     otherUsername: optionalField<String>(json, 'otherUsername'),
     lastMessageAt: optionalField<String>(json, 'lastMessageAt'),
+    avatarUrl: optionalField<String>(json, 'avatarUrl'),
+    avatarMembers: json['avatarMembers'] == null
+        ? null
+        : List<String>.unmodifiable(
+            requiredField<List<dynamic>>(json, 'avatarMembers').map((value) {
+              if (value is String) return value;
+              throw const FormatException('Invalid avatarMembers item');
+            }),
+          ),
   );
 
   Conversation copyWith({
@@ -81,6 +94,8 @@ class Conversation {
     Object? otherUserId = absent,
     Object? otherUsername = absent,
     Object? lastMessageAt = absent,
+    Object? avatarUrl = absent,
+    Object? avatarMembers = absent,
   }) => Conversation(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -109,6 +124,12 @@ class Conversation {
     lastMessageAt: identical(lastMessageAt, absent)
         ? this.lastMessageAt
         : lastMessageAt as String?,
+    avatarUrl: identical(avatarUrl, absent)
+        ? this.avatarUrl
+        : avatarUrl as String?,
+    avatarMembers: identical(avatarMembers, absent)
+        ? this.avatarMembers
+        : avatarMembers as List<String>?,
   );
 
   JsonMap toJson() => {
@@ -127,6 +148,8 @@ class Conversation {
     if (otherUserId != null) 'otherUserId': otherUserId,
     if (otherUsername != null) 'otherUsername': otherUsername,
     if (lastMessageAt != null) 'lastMessageAt': lastMessageAt,
+    if (avatarUrl != null) 'avatarUrl': avatarUrl,
+    if (avatarMembers != null) 'avatarMembers': avatarMembers,
   };
 }
 
@@ -169,6 +192,7 @@ class ChatMessage {
     this.channelId,
     this.senderDisplayName,
     this.replyToMessageId,
+    this.replyToStoryId,
     this.replyToSender,
     this.replyToDisplayName,
     this.replyToText,
@@ -192,6 +216,7 @@ class ChatMessage {
   final int? channelId;
   final String? senderDisplayName;
   final int? replyToMessageId;
+  final int? replyToStoryId;
   final String? replyToSender;
   final String? replyToDisplayName;
   final String? replyToText;
@@ -217,6 +242,7 @@ class ChatMessage {
     channelId: optionalField<int>(json, 'channelId'),
     senderDisplayName: optionalField<String>(json, 'senderDisplayName'),
     replyToMessageId: optionalField<int>(json, 'replyToMessageId'),
+    replyToStoryId: optionalField<int>(json, 'replyToStoryId'),
     replyToSender: optionalField<String>(json, 'replyToSender'),
     replyToDisplayName: optionalField<String>(json, 'replyToDisplayName'),
     replyToText: optionalField<String>(json, 'replyToText'),
@@ -241,6 +267,7 @@ class ChatMessage {
     Object? channelId = absent,
     Object? senderDisplayName = absent,
     Object? replyToMessageId = absent,
+    Object? replyToStoryId = absent,
     Object? replyToSender = absent,
     Object? replyToDisplayName = absent,
     Object? replyToText = absent,
@@ -269,6 +296,9 @@ class ChatMessage {
     replyToMessageId: identical(replyToMessageId, absent)
         ? this.replyToMessageId
         : replyToMessageId as int?,
+    replyToStoryId: identical(replyToStoryId, absent)
+        ? this.replyToStoryId
+        : replyToStoryId as int?,
     replyToSender: identical(replyToSender, absent)
         ? this.replyToSender
         : replyToSender as String?,
@@ -311,6 +341,7 @@ class ChatMessage {
     if (channelId != null) 'channelId': channelId,
     if (senderDisplayName != null) 'senderDisplayName': senderDisplayName,
     if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
+    if (replyToStoryId != null) 'replyToStoryId': replyToStoryId,
     if (replyToSender != null) 'replyToSender': replyToSender,
     if (replyToDisplayName != null) 'replyToDisplayName': replyToDisplayName,
     if (replyToText != null) 'replyToText': replyToText,

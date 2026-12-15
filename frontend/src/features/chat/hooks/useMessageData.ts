@@ -11,6 +11,28 @@ import { isDesktopBuild } from '../../../platform/desktop'
 import { refreshDesktopUnread } from './useDesktopNotifications'
 
 const emptyMessages: Message[] = []
+const MAX_INACTIVE_MESSAGES = 2000
+
+/** Evict whole inactive rooms, never trim the open timeline or create history gaps. */
+function retainRecentHistory(previous: Map<string, Message[]>, activeKey: string) {
+  const rooms = new Map(previous)
+  const active = rooms.get(activeKey)
+  if (active) {
+    rooms.delete(activeKey)
+    rooms.set(activeKey, active)
+  }
+  let inactiveCount = 0
+  for (const [key, rows] of rooms) {
+    if (key !== activeKey) inactiveCount += rows.length
+  }
+  for (const [key, rows] of rooms) {
+    if (inactiveCount <= MAX_INACTIVE_MESSAGES) break
+    if (key === activeKey) continue
+    rooms.delete(key)
+    inactiveCount -= rows.length
+  }
+  return rooms
+}
 
 type Options = Omit<AppDataContext, 'setStatus'> &
   Pick<ReturnType<typeof useConversationData>, 'setConversations' | 'refreshConversations'> & {
@@ -78,6 +100,13 @@ export function useMessageData({
     return () => { mounted.current = false }
   }, [])
   const historyGeneration = useRef(0)
+  const supplementalRequest = useRef<AbortController | null>(null)
+  const pageSignal = () => supplementalRequest.current
+    ? AbortSignal.any([supplementalRequest.current.signal, AbortSignal.timeout(30_000)])
+    : AbortSignal.timeout(30_000)
+  // Freeze the server cursor before marking the room read. Never derive it from a changing badge.
+  const unreadSnapshot = useRef<{ visit: typeof visit; id: number | null } | null>(null)
+  const [unreadBoundary, setUnreadBoundary] = useState<{ visit: typeof visit; id: number | null } | null>(null)
   const isCurrentVisit = useCallback((expected: typeof visit) => mounted.current &&
     latestVisit.current === expected && sessionRef.current?.sessionId === expected.sessionId &&
     sessionRef.current?.user.id === expected.userId &&
@@ -86,8 +115,9 @@ export function useMessageData({
   [latestVisit, sessionRef, activeConversationIdRef, activeChannelIdRef])
 
   // History is render state, scoped to one authenticated account and keyed by room/channel/language.
-  const [history, setHistory] = useState(() => ({ scope: sessionScope, rooms: new Map<string, Message[]>() }))
-  if (history.scope !== sessionScope) setHistory({ scope: sessionScope, rooms: new Map() })
+  const [history, setHistory] = useState(() => ({ scope: sessionScope, activeKey: cacheKey, rooms: new Map<string, Message[]>() }))
+  if (history.scope !== sessionScope) setHistory({ scope: sessionScope, activeKey: cacheKey, rooms: new Map() })
+  else if (history.activeKey !== cacheKey) setHistory({ ...history, activeKey: cacheKey, rooms: retainRecentHistory(history.rooms, cacheKey) })
   const messages = cacheKey && history.scope === sessionScope ? history.rooms.get(cacheKey) ?? emptyMessages : emptyMessages
 
   const setMessages = useCallback((update: SetStateAction<Message[]>) => {
@@ -102,7 +132,7 @@ export function useMessageData({
       rooms.delete(owner.cacheKey)
       if (rows.length > 0) rooms.set(owner.cacheKey, rows)
       while (rooms.size > 10) rooms.delete(rooms.keys().next().value!)
-      return { scope: previous.scope, rooms }
+      return { ...previous, rooms }
     })
   }, [isCurrentVisit, latestVisit])
 
@@ -114,17 +144,11 @@ export function useMessageData({
       for (const key of rooms.keys()) {
         if (key.startsWith(conversationId + ':')) rooms.delete(key)
       }
-      return rooms.size === previous.rooms.size ? previous : { scope, rooms }
+      return rooms.size === previous.rooms.size ? previous : { ...previous, rooms }
     })
   }, [latestVisit])
-  const [historyRequest, setHistoryRequest] = useState<{
-    visit: typeof visit; state: 'loading' | 'ready' | 'error'
-  } | null>(null)
   const [retryRevision, setRetryRevision] = useState(0)
   const retryMessageHistory = useCallback(() => setRetryRevision(current => current + 1), [])
-  const messageHistoryLoading = Boolean(token && activeConversationId && translationPreferencesLoaded &&
-    (historyRequest?.visit !== visit || historyRequest.state === 'loading'))
-  const messageHistoryError = historyRequest?.visit === visit && historyRequest.state === 'error'
   const [reconnectRevision, setReconnectRevision] = useState(0)
   useEffect(() => {
     const refreshOnReconnect = (event: Event) => {
@@ -156,10 +180,26 @@ export function useMessageData({
     setMessageGapLoading(false)
   }
 
+  // A new identity means a new load, so "loading" is derived until this exact request has a result.
+  const historyRequest = useMemo(() => ({
+    visit, token, translationPreferencesLoaded, activeConversationType, jumpToMessage,
+    privacyRevision, reconnectRevision, retryRevision,
+  }), [visit, token, translationPreferencesLoaded, activeConversationType, jumpToMessage,
+    privacyRevision, reconnectRevision, retryRevision])
+  const [historyResult, setHistoryResult] = useState<{
+    request: typeof historyRequest; state: 'ready' | 'error'
+  } | null>(null)
+  const messageHistoryLoading = Boolean(token && activeConversationId && translationPreferencesLoaded &&
+    historyResult?.request !== historyRequest)
+  const messageHistoryError = historyResult?.request === historyRequest && historyResult.state === 'error'
+
   useEffect(() => {
     const refresh = () => {
       historyGeneration.current += 1
-      setHistory(previous => ({ scope: previous.scope, rooms: new Map() }))
+      supplementalRequest.current?.abort()
+      setHistory(previous => ({ ...previous, rooms: new Map() }))
+      unreadSnapshot.current = null
+      setUnreadBoundary(null)
       setPrivacyRevision(current => current + 1)
     }
     const clearHistory = (event: Event) => {
@@ -167,6 +207,8 @@ export function useMessageData({
       if (conversationId === undefined) return
       if (activeConversationIdRef.current === conversationId) {
         historyGeneration.current += 1
+        supplementalRequest.current?.abort()
+        supplementalRequest.current = null
         gapPagingBusy.current = false
         messagesPagingBusy.current = false
         setHasMoreMessages(false)
@@ -174,6 +216,8 @@ export function useMessageData({
         setMessageGapBefore(null)
         setMessageGapLoading(false)
         pendingMessageScrollRestore.current = null
+        unreadSnapshot.current = { visit: latestVisit.current, id: null }
+        setUnreadBoundary(null)
       }
       removeConversationHistory(conversationId)
     }
@@ -183,13 +227,16 @@ export function useMessageData({
       window.removeEventListener('chatnet:privacy-updated', refresh)
       window.removeEventListener('chatnet:message-history-cleared', clearHistory)
     }
-  }, [activeConversationIdRef, removeConversationHistory])
+  }, [activeConversationIdRef, latestVisit, removeConversationHistory])
 
   useEffect(() => {
     const { conversationId, channelId, sessionId, userId, targetLanguage } = visit
     if (!token || !sessionId || userId === undefined || !conversationId || !translationPreferencesLoaded) return
     const generation = historyGeneration.current
     let cancelled = false
+    const controller = new AbortController()
+    supplementalRequest.current = controller
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)])
     const isCurrent = () => !cancelled && historyGeneration.current === generation && isCurrentVisit(visit)
     const { apiFetch, purgeConversation, refreshConversations, resetMessageChanges,
       pendingSend, setConversations, setMessageDrafts, setNotice, setTranslations } = callbacks.current
@@ -199,19 +246,18 @@ export function useMessageData({
     const changes = new Set<number>()
     resetMessageChanges(changes)
     setTranslations({})
-    setHistoryRequest({ visit, state: 'loading' })
     const jump = jumpToMessage?.conversationId === conversationId ? jumpToMessage : null
     const pageSize = jump ? 80 : MESSAGE_PAGE_SIZE
     const page = { conversationId, target: targetLanguage, channelId }
     const requestedPages = [
-      listMessages(apiFetch, { ...page, limit: pageSize, before: jump ? jump.messageId + 1 : undefined }),
-      ...(jump ? [listMessages(apiFetch, { ...page, limit: 200 })] : []),
+      listMessages(apiFetch, { ...page, limit: pageSize, before: jump ? jump.messageId + 1 : undefined }, signal),
+      ...(jump ? [listMessages(apiFetch, { ...page, limit: 200 }, signal)] : []),
     ]
     Promise.all(requestedPages)
       .then(async (responses) => {
         if (!isCurrent()) return
         if (responses.some((response) => response.status === 403)) {
-          setHistoryRequest({ visit, state: 'error' })
+          setHistoryResult({ request: historyRequest, state: 'error' })
           removeConversationHistory(conversationId)
           purgeConversation(conversationId)
           return
@@ -219,6 +265,25 @@ export function useMessageData({
         if (responses.some((response) => !response.ok)) throw new Error('Không tải được tin nhắn')
         const pages = await Promise.all(responses.map(async (response) => (await response.json()) as Message[]))
         if (!isCurrent()) return
+        // Load a bounded window at the first unread message plus the latest page.
+        const snapshot = unreadSnapshot.current?.visit === visit ? unreadSnapshot.current : null
+        const unreadId = snapshot ? snapshot.id : (pages[0][0]?.firstUnreadMessageId || null)
+        let unreadWindow: Message[] | null = null
+        if (!jump && unreadId && !pages[0].some(item => item.id === unreadId)) {
+          const windows = await Promise.all([
+            listMessages(apiFetch, { ...page, limit: 20, before: unreadId }, signal),
+            listMessages(apiFetch, { ...page, limit: MESSAGE_PAGE_SIZE, after: unreadId - 1 }, signal),
+          ])
+          if (!isCurrent()) return
+          if (windows.some(response => !response.ok)) throw new Error('Không tải được tin nhắn chưa đọc')
+          const [older, newer] = await Promise.all(windows.map(async response => await response.json() as Message[]))
+          if (!isCurrent()) return
+          unreadWindow = [...older, ...newer]
+          pages.unshift(unreadWindow)
+          setHasMoreMessages(older.length === 20)
+        }
+        unreadSnapshot.current = { visit, id: unreadId }
+        setUnreadBoundary(unreadSnapshot.current)
         // Include the targeted history and newer messages from BOTH participants.
         const byId = new Map(pages.flat().map((item) => [item.id, item]))
         const data = [...byId.values()].filter(item => item.conversationId === conversationId &&
@@ -243,10 +308,9 @@ export function useMessageData({
         const anchorMax = pages[0].reduce((max, item) => Math.max(max, item.id), 0)
         const recent = pages[1] || []
         const recentMin = recent.reduce((min, item) => Math.min(min, item.id), Infinity)
-        setMessageGapBefore(jump && recent.length === 200 && anchorMax > 0 && anchorMax < recentMin
-          ? recentMin : null)
-        // The older-page cursor applies to the anchor page, not the combined result.
-        setHasMoreMessages(pages[0].length === pageSize)
+        setMessageGapBefore((jump ? recent.length === 200 : Boolean(unreadWindow) && recent.length === MESSAGE_PAGE_SIZE)
+          && anchorMax > 0 && anchorMax < recentMin ? recentMin : null)
+        if (!unreadWindow) setHasMoreMessages(pages[0].length === pageSize)
         setMessages((current) => {
           const live = current.filter((item) => item.conversationId === conversationId && (item.channelId || 0) === channelId && changes.has(item.id))
           const existing = jump ? current.filter((item) => item.conversationId === conversationId && (item.channelId || 0) === channelId) : []
@@ -266,12 +330,14 @@ export function useMessageData({
           }
         }
         setTranslations(restored)
-        setHistoryRequest({ visit, state: 'ready' })
+        setHistoryResult({ request: historyRequest, state: 'ready' })
         if (!canMarkConversationRead(activeConversationIdRef.current, conversationId, tabRef.current, document.visibilityState, !isDesktopBuild || document.hasFocus())) return
-        const read = activeConversationType === 'group'
-          ? await markChannelRead(apiFetch, conversationId, channelId)
-          : await markConversationRead(apiFetch, conversationId)
-        if (!read.ok || !isCurrent()) return
+        // Receipts are best effort: a failed receipt must never turn a
+        // successfully loaded timeline into a history error.
+        const read = await (activeConversationType === 'group'
+          ? markChannelRead(apiFetch, conversationId, channelId)
+          : markConversationRead(apiFetch, conversationId)).catch(() => null)
+        if (!read?.ok || !isCurrent()) return
         refreshDesktopUnread()
         if (activeConversationType === 'group') {
           window.dispatchEvent(new CustomEvent('chatnet:channel-read',{detail:{conversationId,channelId}}))
@@ -279,31 +345,32 @@ export function useMessageData({
         } else {
           setConversations((current) =>
             current.map((item) =>
-              item.id === conversationId ? { ...item, unreadCount: 0 } : item,
+              item.id === conversationId ? { ...item, unreadCount: 0, manualUnread: false } : item,
             ),
           )
         }
       })
       .catch(() => {
         if (isCurrent()) {
-          setHistoryRequest({ visit, state: 'error' })
+          setHistoryResult({ request: historyRequest, state: 'error' })
           setNotice('Không tải được tin nhắn. Kiểm tra kết nối rồi thử lại.', 'error')
         }
       })
 
     return () => {
       cancelled = true
+      controller.abort()
+      if (supplementalRequest.current === controller) supplementalRequest.current = null
     }
-  }, [activeConversationIdRef, activeConversationType, callbacks, isCurrentVisit, jumpToMessage,
-    privacyRevision, reconnectRevision, retryRevision, removeConversationHistory, setMessages, tabRef, token,
-    translationPreferencesLoaded, visit])
+  }, [activeConversationIdRef, activeConversationType, callbacks, historyRequest, isCurrentVisit, jumpToMessage,
+    removeConversationHistory, setMessages, tabRef, token, translationPreferencesLoaded, visit])
 
   useEffect(() => {
     const { conversationId: id, channelId } = visit
     if (!token || !id) return
     let cancelled = false
     const markWhenVisible = () => {
-      if (cancelled || !isCurrentVisit(visit)) return
+      if (cancelled || !isCurrentVisit(visit) || unreadSnapshot.current?.visit !== visit) return
       if (!canMarkConversationRead(activeConversationIdRef.current, id, tabRef.current, document.visibilityState, !isDesktopBuild || document.hasFocus())) return
       const { apiFetch, refreshConversations, setConversations } = callbacks.current
       void (activeConversationType === 'group'
@@ -317,7 +384,7 @@ export function useMessageData({
             void refreshConversations()
           } else {
             setConversations((current) =>
-              current.map((item) => item.id === id ? { ...item, unreadCount: 0 } : item),
+              current.map((item) => item.id === id ? { ...item, unreadCount: 0, manualUnread: false } : item),
             )
           }
         })
@@ -340,7 +407,7 @@ export function useMessageData({
     gapPagingBusy.current = true
     setMessageGapLoading(true)
     try {
-      const response = await listMessages(apiFetch, { conversationId, target: targetLanguage, channelId: activeChannelId, limit: 80, before })
+      const response = await listMessages(apiFetch, { conversationId, target: targetLanguage, channelId: activeChannelId, limit: 80, before }, pageSignal())
       if (!response.ok) throw new Error('Không tải được tin nhắn ở giữa')
       const data = (await response.json()) as Message[]
       if (!isCurrentVisit(visit) || historyGeneration.current !== generation) return
@@ -379,7 +446,7 @@ export function useMessageData({
     messagesPagingBusy.current = true
     setMessagesLoadingMore(true)
     try {
-      const response = await listMessages(apiFetch, { conversationId, target: targetLanguage, channelId: activeChannelId, limit: MESSAGE_PAGE_SIZE, before })
+      const response = await listMessages(apiFetch, { conversationId, target: targetLanguage, channelId: activeChannelId, limit: MESSAGE_PAGE_SIZE, before }, pageSignal())
       if (!response.ok) throw new Error('Không tải thêm được lịch sử tin nhắn')
       const data = (await response.json()) as Message[]
       if (!isCurrentVisit(visit) || historyGeneration.current !== generation) return
@@ -417,6 +484,8 @@ export function useMessageData({
     messages,
     setMessages,
     messageHistoryLoading,
+    unreadMessageId: jumpToMessage?.conversationId === activeConversationId ? null :
+      unreadBoundary?.visit === visit ? unreadBoundary.id : null,
     messageHistoryError,
     retryMessageHistory,
     hasMoreMessages,

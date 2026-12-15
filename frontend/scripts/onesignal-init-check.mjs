@@ -6,6 +6,7 @@ let initOptions
 let permissionCalls = 0
 let optInCalls = 0
 const storage = new Map()
+const notificationListeners = new Map()
 
 const OneSignal = {
   init: (options) => {
@@ -26,7 +27,7 @@ const OneSignal = {
         OneSignal.User.PushSubscription.id = 'subscription-id'
       }, 20)
     },
-    addEventListener: () => {},
+    addEventListener: (name, listener) => notificationListeners.set(name, listener),
   },
   User: {
     PushSubscription: {
@@ -140,6 +141,20 @@ await setupOneSignal('test-app')
 await enableOneSignalPush()
 assert.equal(permissionCalls, 2, 'unsupported browsers must not request permission')
 assert.equal(optInCalls, callsBeforeLegacy)
+
+const firstVisit = new AbortController()
+const currentVisit = new AbortController()
+let oldUpdates = 0
+let currentUpdates = 0
+await setupOneSignal('test-app', () => { oldUpdates += 1 }, firstVisit.signal)
+await setupOneSignal('test-app', () => { currentUpdates += 1 }, currentVisit.signal)
+firstVisit.abort()
+notificationListeners.get('permissionChange')()
+assert.equal(oldUpdates, 0, 'a previous visit cannot receive SDK updates')
+assert.equal(currentUpdates, 1, 'clearing another visit must preserve the current listener')
+currentVisit.abort()
+notificationListeners.get('permissionChange')()
+assert.equal(currentUpdates, 1, 'cleanup detaches the aborted visit')
 
 const failedInitCalls = initCalls
 OneSignal.init = async () => {

@@ -57,7 +57,7 @@ This document consolidates ChatNet's agent workflow, file ownership, review and 
 
 ## 6. UI skill orchestration
 
-For UI tasks, read docs/engineering/FRONTEND_STANDARDS.md and the relevant design guidance. Preserve current SocCO tokens and existing component ownership. Skill output is advisory and cannot override user-approved behavior, security, privacy, accessibility or actual source truth. Do not run destructive/global token-generation commands without review.
+For UI tasks, read docs/engineering/FRONTEND_STANDARDS.md and the relevant design guidance. Preserve current Sovo tokens and existing component ownership. Skill output is advisory and cannot override user-approved behavior, security, privacy, accessibility or actual source truth. Do not run destructive/global token-generation commands without review.
 
 ## 7. Handoff template
 

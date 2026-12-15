@@ -1,22 +1,34 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
 import 'presentation/feed_list_presenter.dart';
+import 'presentation/post_topic_picker.dart';
 import 'package:mime/mime.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
 import 'feed_post_detail.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/widgets/app_icon.dart';
+import 'core/widgets/app_outline_button.dart';
+import 'features/feed/presentation/widgets/feed_post_media.dart';
+import 'features/feed/models/post_reaction.dart';
+import 'features/feed/presentation/widgets/feed_post_author_line.dart';
+import 'features/feed/presentation/widgets/feed_attachment_image.dart';
+import 'public_post_location.dart';
+import 'post_map_picker.dart';
 import 'feed_story_create_sheet.dart';
+import 'feed_story_viewer.dart';
 import 'feed_post_links.dart';
 import 'feed_post_share_sheet.dart';
 import 'feed_visitor_profile.dart';
-import 'media_viewer.dart';
-import 'reaction_participants_sheet.dart';
 import 'theme.dart';
+import 'localization.dart';
 import 'widgets.dart';
 
 class FeedScreen extends ConsumerStatefulWidget {
@@ -49,6 +61,7 @@ class FeedScreen extends ConsumerStatefulWidget {
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   final postController = TextEditingController();
+  final _postTranslationCache = <(String, String), Future<String>>{};
   final postFocusNode = FocusNode();
   List<Json> posts = [];
   List<Json> stories = [];
@@ -58,11 +71,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool loadingCommunities = false;
   bool moreCommunities = false;
   List<Json> communities = [];
-  String communitySearch = '';
+  Json? activeCommunity;
+  List<String>? postTopic;
+  List<Json> communityPosts = [];
+  bool communityPostsBusy = false;
+  bool communityPostsMore = false;
+  String communityPostsError = '';
+  int communityRevision = 0;
   String communityError = '';
   bool morePosts = false;
   bool moreSaved = false;
   bool loadingMore = false;
+  bool _autoPageBlocked = false;
+  bool _pageScheduled = false;
   String postVisibility = 'public';
   String postBackground = '';
   String checkInLocation = '';
@@ -71,41 +92,61 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   bool loading = true;
   bool posting = false;
   bool uploading = false;
-  int? busyPost;
+  final _pendingReactions = <int>{};
   String error = '';
+  Timer? _searchDebounce;
+  int _searchRevision = 0;
+  List<Json> _searchResults = [];
+  bool _searching = false, _searchMore = false;
+  String _searchError = '';
+  bool get _searchActive =>
+      !widget.showCommunities && widget.query.trim().isNotEmpty;
 
   @override
   void initState() {
     super.initState();
     _load();
-    if (widget.openPostRequest > 0) _scheduleOpenRequestedPost();
+    if (_searchActive) _schedulePostSearch();
+    if (widget.openPostRequest > 0 && widget.openPostId != null) {
+      final id = widget.openPostId;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.openPostId == id) _openOriginalPost({'id': id});
+      });
+    }
   }
 
   @override
   void didUpdateWidget(covariant FeedScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.query != oldWidget.query ||
+        widget.showCommunities != oldWidget.showCommunities) {
+      _autoPageBlocked = false;
+      _schedulePostSearch();
+    }
     if (widget.createRequest != oldWidget.createRequest) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _openComposer();
       });
     }
+    if (!widget.showCommunities && oldWidget.showCommunities) {
+      communityRevision++;
+      activeCommunity = null;
+      communityPosts = [];
+      communityPostsBusy = false;
+    }
     if (widget.showCommunities && !oldWidget.showCommunities) {
       _loadCommunities();
     }
-    if (widget.openPostRequest != oldWidget.openPostRequest) {
-      _scheduleOpenRequestedPost();
+    if (widget.openPostRequest != oldWidget.openPostRequest &&
+        widget.openPostId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _openOriginalPost({'id': widget.openPostId});
+      });
     }
   }
 
-  void _scheduleOpenRequestedPost() {
-    final postId = widget.openPostId;
-    if (postId == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _openOriginalPost({'id': postId});
-    });
-  }
-
   Future<void> _load() async {
+    _autoPageBlocked = false;
     try {
       // FeedNotifier isolates optional Story failures from the post list.
       ref.invalidate(feedProvider);
@@ -170,8 +211,57 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     widget.onToggleCommunities?.call();
   }
 
+  Future<void> _openCommunityFeed(Json room, {bool append = false}) async {
+    if (append && (communityPostsBusy || communityPosts.isEmpty)) return;
+    final revision = ++communityRevision;
+    final id = room['id'];
+    final before = append ? '&before=${communityPosts.last['id']}' : '';
+    setState(() {
+      activeCommunity = room;
+      communityPostsBusy = true;
+      communityPostsError = '';
+      if (!append) {
+        communityPosts = [];
+        communityPostsMore = false;
+      }
+    });
+    try {
+      final result = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?communityId=$id&limit=15&comments=preview$before',
+        ),
+      );
+      if (!mounted || revision != communityRevision) return;
+      setState(() {
+        final known = communityPosts.map((p) => p['id']).toSet();
+        communityPosts = append
+            ? [...communityPosts, ...result.where((p) => known.add(p['id']))]
+            : result;
+        communityPostsMore = result.length == 15;
+      });
+    } catch (err) {
+      if (mounted && revision == communityRevision) {
+        setState(() => communityPostsError = err.toString());
+      }
+    } finally {
+      if (mounted && revision == communityRevision) {
+        setState(() => communityPostsBusy = false);
+      }
+    }
+  }
+
+  void _closeCommunityFeed() {
+    communityRevision++;
+    setState(() {
+      activeCommunity = null;
+      communityPosts = [];
+      communityPostsBusy = false;
+    });
+  }
+
   Widget _communitiesPanel() {
-    final query = communitySearch.trim().toLowerCase();
+    final query = widget.query.trim().toLowerCase();
     final visible =
         communities
             .where(
@@ -221,18 +311,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ],
           ),
           const Text(
-            'Chọn một cộng đồng để mở cuộc trò chuyện trong Tin nhắn.',
+            'Chọn cộng đồng để xem bài viết hoặc trò chuyện nhóm.',
             style: TextStyle(fontSize: 13, color: socoMuted),
           ),
           const SizedBox(height: 10),
-          TextField(
-            key: const ValueKey('feed-communities-search'),
-            onChanged: (text) => setState(() => communitySearch = text),
-            decoration: const InputDecoration(
-              hintText: 'Tìm cộng đồng...',
-              prefixIcon: Icon(Icons.search_rounded),
-            ),
-          ),
           if (loadingCommunities) const LinearProgressIndicator(),
           if (communityError.isNotEmpty)
             Padding(
@@ -284,8 +366,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   ],
                 ),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => widget.onOpenConversation?.call(room),
+                trailing: IconButton(
+                  tooltip: 'Trò chuyện',
+                  icon: const Icon(Icons.chat_bubble_outline),
+                  onPressed: () => widget.onOpenConversation?.call(room),
+                ),
+                onTap: () => _openCommunityFeed(room),
               ),
             ),
           if (moreCommunities)
@@ -308,10 +394,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   Future<void> _loadSaved({bool append = false}) async {
     if (loadingMore) return;
+    if (!append) _autoPageBlocked = false;
     setState(() => loadingMore = true);
     try {
       final before = append && savedPosts.isNotEmpty
-          ? '&before=${savedPosts.map((p) => (p['id'] as num).toInt()).reduce((a, b) => a < b ? a : b)}'
+          ? '&before=${savedPosts.last['id']}'
           : '';
       final response = await widget.api.request(
         'GET',
@@ -319,25 +406,83 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       );
       final result = objects(response);
       if (!mounted) return;
+      final seen = append
+          ? savedPosts.map((p) => p['id']).toSet()
+          : <Object?>{};
+      final fresh = result.where((p) => seen.add(p['id'])).toList();
       setState(() {
-        savedPosts = append
-            ? [
-                ...savedPosts,
-                ...result.where(
-                  (p) => !savedPosts.any((old) => old['id'] == p['id']),
-                ),
-              ]
-            : result;
-        moreSaved = result.length == 15;
+        savedPosts = append ? [...savedPosts, ...fresh] : fresh;
+        moreSaved = result.length == 15 && fresh.isNotEmpty;
       });
     } catch (err) {
+      _autoPageBlocked = true;
       _show(err.toString());
     } finally {
       if (mounted) setState(() => loadingMore = false);
     }
   }
 
+  void _schedulePostSearch() {
+    _searchDebounce?.cancel();
+    final revision = ++_searchRevision;
+    _searchResults = [];
+    _searchMore = false;
+    _searchError = '';
+    _searching = _searchActive;
+    if (!_searchActive) return;
+    _searchDebounce = Timer(const Duration(milliseconds: 500), () {
+      if (mounted && revision == _searchRevision) _searchPosts(revision);
+    });
+  }
+
+  Future<void> _searchPosts(int revision, {bool append = false}) async {
+    if (!mounted || revision != _searchRevision || !_searchActive) return;
+    final query = Uri.encodeQueryComponent(widget.query.trim().toLowerCase());
+    final scope = showingSaved ? '&scope=saved' : '';
+    final before = append && _searchResults.isNotEmpty
+        ? '&before=${_searchResults.last['id']}'
+        : '';
+    setState(() {
+      _searching = true;
+      _searchError = '';
+    });
+    try {
+      final items = objects(
+        await widget.api.request(
+          'GET',
+          '/api/posts?limit=5$scope&q=$query$before',
+        ),
+      );
+      if (!mounted || revision != _searchRevision) return;
+      final seen = append
+          ? _searchResults.map((p) => p['id']).toSet()
+          : <Object?>{};
+      final fresh = items.where((p) => seen.add(p['id'])).toList();
+      setState(() {
+        _searchResults = append ? [..._searchResults, ...fresh] : fresh;
+        _searchMore = items.length == 5 && fresh.isNotEmpty;
+      });
+    } catch (_) {
+      if (mounted && revision == _searchRevision) {
+        setState(
+          () => _searchError = 'Không thể tìm kiếm bài viết. Hãy thử lại.',
+        );
+      }
+    } finally {
+      if (mounted && revision == _searchRevision) {
+        setState(() => _searching = false);
+      }
+    }
+  }
+
   Future<void> _loadMore() async {
+    _autoPageBlocked = false;
+    if (_searchActive) {
+      if (!_searching && _searchMore) {
+        await _searchPosts(_searchRevision, append: true);
+      }
+      return;
+    }
     if (loadingMore) return;
     if (showingSaved) {
       await _loadSaved(append: true);
@@ -346,26 +491,66 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (posts.isEmpty || !morePosts) return;
     setState(() => loadingMore = true);
     try {
-      final before = posts
-          .map((p) => (p['id'] as num).toInt())
-          .reduce((a, b) => a < b ? a : b);
+      final before = posts.last['id'];
       final items = objects(
         await widget.api.request('GET', '/api/posts?limit=15&before=$before'),
       );
       if (!mounted) return;
+      final seen = posts.map((p) => p['id']).toSet();
+      final fresh = items.where((p) => seen.add(p['id'])).toList();
       setState(() {
-        posts = [
-          ...posts,
-          ...items.where((p) => !posts.any((old) => old['id'] == p['id'])),
-        ];
-        morePosts = items.length == 15;
+        posts = [...posts, ...fresh];
+        morePosts = items.length == 15 && fresh.isNotEmpty;
       });
     } catch (err) {
+      _autoPageBlocked = true;
       _show(err.toString());
     } finally {
       if (mounted) setState(() => loadingMore = false);
     }
   }
+
+  bool get _hasNextPage => _searchActive
+      ? _searchMore
+      : showingSaved
+      ? moreSaved
+      : morePosts;
+
+  bool _onFeedScroll(ScrollNotification notification) {
+    if (notification.depth == 0 &&
+        notification is ScrollUpdateNotification &&
+        notification.metrics.axis == Axis.vertical &&
+        notification.metrics.extentAfter < 480 &&
+        !widget.showCommunities &&
+        !_autoPageBlocked &&
+        !_pageScheduled &&
+        !loadingMore &&
+        !_searching &&
+        _searchError.isEmpty &&
+        _hasNextPage) {
+      _pageScheduled = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _pageScheduled = false;
+        if (mounted &&
+            !widget.showCommunities &&
+            !_autoPageBlocked &&
+            !loadingMore &&
+            !_searching &&
+            _hasNextPage) {
+          unawaited(_loadMore());
+        }
+      });
+    }
+    // Keep the shell's scroll-driven navigation notifications working.
+    return false;
+  }
+
+  Widget _feedWidth(Widget child) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 720),
+      child: SizedBox(width: double.infinity, child: child),
+    ),
+  );
 
   void _applyUpdatedPost(Json updated) {
     if (!mounted) return;
@@ -373,6 +558,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     setState(() {
       posts = [
         for (final p in posts)
+          if (p['id'] == id) updated else p,
+      ];
+      communityPosts = [
+        for (final p in communityPosts)
+          if (p['id'] == id) updated else p,
+      ];
+      _searchResults = [
+        for (final p in _searchResults)
           if (p['id'] == id) updated else p,
       ];
       if (updated['saved'] == true) {
@@ -388,19 +581,24 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     });
   }
 
-  Future<Json?> _pickAndUpload(String scope, {bool multiple = false, PlatformFile? selectedFile}) async {
-    final picked = selectedFile != null
-        ? <PlatformFile>[selectedFile]
-        : multiple
-            ? await FilePicker.pickFiles(type: FileType.media)
-            : <PlatformFile>[];
-    if (!multiple && selectedFile == null) {
-      final file = await FilePicker.pickFile(type: FileType.media);
-      if (file != null) picked.add(file);
-    }
-    if (picked.isEmpty) return null;
+  Future<Json?> _pickAndUpload(
+    String scope, {
+    bool multiple = false,
+    PlatformFile? selectedFile,
+  }) async {
+    if (uploading || posting) return null;
     setState(() => uploading = true);
     try {
+      final picked = selectedFile != null
+          ? <PlatformFile>[selectedFile]
+          : multiple
+          ? await FilePicker.pickFiles(type: FileType.media)
+          : <PlatformFile>[];
+      if (!multiple && selectedFile == null) {
+        final file = await FilePicker.pickFile(type: FileType.media);
+        if (file != null) picked.add(file);
+      }
+      if (picked.isEmpty || !mounted) return null;
       Json? first;
       for (final file in picked.take(scope == 'feed' ? 12 : 1)) {
         final bytes = await file.readAsBytes();
@@ -411,6 +609,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               'application/octet-stream',
           bytes,
         );
+        if (!mounted) return first;
         first ??= uploaded;
         if (scope == 'feed') attachments.add(uploaded);
       }
@@ -433,24 +632,50 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       if (feelingLine.isNotEmpty) feelingLine,
       if (text.isNotEmpty) text,
     ].join('\n');
-    if (posting || (content.isEmpty && attachments.isEmpty)) return false;
+    if (posting || uploading || (content.isEmpty && attachments.isEmpty)) {
+      return false;
+    }
     if (content.runes.length > 5000) {
       _show('Nội dung bài viết vượt quá 5.000 ký tự.');
       return false;
     }
+    final topics = postTopic == null ? null : List<String>.of(postTopic!);
+    if (topics != null &&
+        (topics.isEmpty ||
+            topics.length > 5 ||
+            topics.any(
+              (name) => name.trim().isEmpty || name.runes.length > 80,
+            ))) {
+      _show('Vui lòng chọn ít nhất một chủ đề hợp lệ.');
+      return false;
+    }
+    final visibility = topics == null ? postVisibility : 'public';
+    final payloadAttachments = List<Json>.of(attachments);
+    final background = postBackground;
     setState(() => posting = true);
     try {
+      final location = visibility == 'public'
+          ? await capturePublicPostLocation()
+          : null;
+      if (!mounted) return false;
       final post = object(
         await widget.api.request('POST', '/api/posts', {
           'content': content,
-          'attachments': attachments,
-          'visibility': postVisibility,
-          'background': postBackground,
+          'attachments': payloadAttachments,
+          'visibility': visibility,
+          'background': background,
+          'topics': ?topics,
+          'publishLocation': ?location,
         }),
       );
       if (!mounted) return false;
       setState(() {
         posts = [post, ...posts];
+        if (activeCommunity != null &&
+            post['communityId'] == activeCommunity?['id']) {
+          communityPosts = [post, ...communityPosts];
+        }
+        postTopic = null;
         postController.clear();
         attachments = [];
         postBackground = '';
@@ -475,7 +700,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       final story = object(
         await widget.api.request('POST', '/api/stories', {'attachment': media}),
       );
-      if (mounted) setState(() => stories = [story, ...stories]);
+      if (mounted) {
+        setState(() => stories = [story, ...stories]);
+        ref.invalidate(storiesProvider);
+      }
       return true;
     } catch (error) {
       _show('Không đăng được Story: $error');
@@ -491,7 +719,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           'background': background,
         }),
       );
-      if (mounted) setState(() => stories = [story, ...stories]);
+      if (mounted) {
+        setState(() => stories = [story, ...stories]);
+        ref.invalidate(storiesProvider);
+      }
       return true;
     } catch (error) {
       _show('Không đăng được Story dạng văn bản: $error');
@@ -500,31 +731,86 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Future<void> _createStory() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (_) => FeedStoryCreateSheet(
-        onCreateMedia: _publishMediaStory,
-        onCreateText: _publishTextStory,
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (_) => FeedStoryCreateSheet(
+          onCreateMedia: _publishMediaStory,
+          onCreateText: _publishTextStory,
+        ),
       ),
     );
   }
 
-  Future<void> _like(Json post) async {
-    final id = (post['id'] as num).toInt();
-    setState(() => busyPost = id);
+  Json _latestReactionPost(Json fallback) {
+    for (final list in [posts, communityPosts, _searchResults, savedPosts]) {
+      for (final item in list) {
+        if (item['id'] == fallback['id']) return item;
+      }
+    }
+    return fallback;
+  }
+
+  Future<void> _like(
+    Json post, {
+    String emoji = '👍',
+    ValueChanged<Json>? onPatch,
+  }) async {
+    if (!mounted || post['repostKind'] == 'quick') return;
+    final current = _latestReactionPost(post);
+    final id = (current['id'] as num).toInt();
+    if (_pendingReactions.contains(id)) return;
+    final previous = postReactionFields(current);
+    final optimistic = optimisticPostReaction(current, emoji);
+    final api = widget.api;
+    final epoch = api.generation;
+    bool isCurrent() =>
+        mounted && identical(widget.api, api) && api.generation == epoch;
+    void apply(Json fields) {
+      if (!isCurrent()) return;
+      _applyUpdatedPost({..._latestReactionPost(current), ...fields});
+      onPatch?.call(fields);
+    }
+
+    setState(() => _pendingReactions.add(id));
+    apply(optimistic);
     try {
       final updated = object(
-        await widget.api.request('POST', '/api/posts/$id/like'),
+        await api.request(
+          'POST',
+          '/api/posts/$id/${emoji == '👍' ? 'like' : 'reactions'}',
+          emoji == '👍' ? null : {'emoji': emoji},
+        ),
       );
-      if (!mounted) return;
-      _applyUpdatedPost(updated);
-    } catch (value) {
-      _show(value.toString());
+      if (!isCurrent()) return;
+      if (updated['id'] != id ||
+          updated['liked'] is! bool ||
+          updated['likes'] is! num) {
+        throw const ApiError('Không cập nhật được cảm xúc.');
+      }
+      apply(postReactionFields(updated));
+    } catch (error) {
+      if (!isCurrent()) return;
+      final latest = _latestReactionPost({...current, ...optimistic});
+      if (matchesPostReaction(latest, optimistic)) {
+        apply(previous);
+      } else {
+        onPatch?.call(postReactionFields(latest));
+      }
+      // Read back the canonical state; never replay a non-idempotent toggle.
+      try {
+        final fresh = object(await api.request('GET', '/api/posts/$id'));
+        if (fresh['id'] == id &&
+            fresh['liked'] is bool &&
+            fresh['likes'] is num) {
+          apply(postReactionFields(fresh));
+        }
+      } catch (_) {
+        // Offline: keep the rollback until the next successful feed refresh.
+      }
+      if (isCurrent()) _show(error.toString());
     } finally {
-      if (mounted) setState(() => busyPost = null);
+      if (isCurrent()) setState(() => _pendingReactions.remove(id));
     }
   }
 
@@ -585,6 +871,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         api: widget.api,
         initialPost: post,
         onUpdate: _applyUpdatedPost,
+        onReaction: (emoji, onPatch) =>
+            _like(_latestReactionPost(post), emoji: emoji, onPatch: onPatch),
         onShare: _sharePost,
         onPostAction: (detail, action) => action == 'options'
             ? _showPostOptions(detail)
@@ -598,137 +886,119 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     await _openVisitor(profileName);
   }
 
+  List<List<Json>> _storyGroups(Set<int> seen) {
+    final byAuthor = <String, List<Json>>{};
+    int time(Json story) =>
+        DateTime.tryParse(
+          story['createdAt']?.toString() ?? '',
+        )?.millisecondsSinceEpoch ??
+        0;
+    for (final story in stories) {
+      (byAuthor[story['author']?.toString() ?? ''] ??= []).add(story);
+    }
+    final groups = byAuthor.values.toList();
+    for (final group in groups) {
+      group.sort((a, b) => time(a).compareTo(time(b)));
+    }
+    bool own(List<Json> group) =>
+        group.first['author'] == widget.api.user['username'];
+    bool unseen(List<Json> group) =>
+        group.any((story) => !seen.contains(story['id']));
+    groups.sort((a, b) {
+      if (own(a) != own(b)) return own(a) ? -1 : 1;
+      if (unseen(a) != unseen(b)) return unseen(a) ? -1 : 1;
+      return time(b.last).compareTo(time(a.last));
+    });
+    return groups;
+  }
+
+  Widget _storyTray() {
+    final seen = ref.watch(seenStoriesProvider).value ?? const <int>{};
+    final groups = _storyGroups(seen);
+    final user = widget.api.user;
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surface,
+      child: SizedBox(
+        height: 98,
+        child: ListView(
+          key: const PageStorageKey('feed-story-tray'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+          children: [
+            _StoryCard(
+              key: const ValueKey('story-create-card'),
+              label: tr(context, 'feed.createStory'),
+              onTap: uploading ? null : _createStory,
+              create: true,
+              busy: uploading,
+              author: user['username']?.toString() ?? '',
+              displayName: user['displayName']?.toString() ?? '',
+              demo: widget.api.isDemo,
+            ),
+            for (final group in groups)
+              _StoryCard(
+                key: ValueKey('story-group-${group.first['author']}'),
+                label: group.first['author'] == user['username']
+                    ? tr(context, 'feed.yourStory')
+                    : (group.first['authorDisplayName']?.toString() ??
+                          group.first['author']?.toString() ??
+                          ''),
+                author: group.first['author']?.toString() ?? '',
+                displayName:
+                    group.first['authorDisplayName']?.toString() ??
+                    group.first['author']?.toString() ??
+                    '',
+                demo: widget.api.isDemo,
+                unseen: group.any((story) => !seen.contains(story['id'])),
+                onTap: () => _showStory(
+                  group.firstWhere(
+                    (story) => !seen.contains(story['id']),
+                    orElse: () => group.first,
+                  ),
+                ),
+                attachment: group.last['attachment'] is Map
+                    ? object(group.last['attachment'])
+                    : null,
+                text: group.last['text']?.toString(),
+                background: group.last['background']?.toString(),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   void _showStory(Json story) {
-    var index = stories.indexWhere((item) => item['id'] == story['id']);
+    final seen = ref.read(seenStoriesProvider).value ?? const <int>{};
+    final snapshot = _storyGroups(seen).expand((group) => group).toList();
+    final index = snapshot.indexWhere((item) => item['id'] == story['id']);
     if (index < 0) return;
     showDialog<void>(
       context: context,
-      barrierColor: Colors.black.withValues(alpha: .88),
-      builder: (context) => StatefulBuilder(
-        builder: (context, setViewerState) {
-          final current = stories[index];
-          final own =
-              current['author']?.toString() ==
-              widget.api.user['username']?.toString();
-          return Dialog.fullscreen(
-            backgroundColor: Colors.black,
-            child: SafeArea(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: current['attachment'] is Map
-                        ? AttachmentView(
-                            key: ValueKey(current['id']),
-                            attachment: object(current['attachment']),
-                          )
-                        : Container(
-                            key: const ValueKey('feed-text-story-viewer'),
-                            alignment: Alignment.center,
-                            padding: const EdgeInsets.all(30),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors:
-                                    storyBackgrounds[current['background']
-                                            ?.toString() ??
-                                        'berry'] ??
-                                    storyBackgrounds['berry']!,
-                              ),
-                            ),
-                            child: Text(
-                              current['text']?.toString() ?? '',
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 26,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                  ),
-                  Positioned(
-                    top: 10,
-                    left: 16,
-                    right: 16,
-                    child: Row(
-                      children: [
-                        UserAvatar(
-                          name: current['author']?.toString() ?? '',
-                          username: current['author']?.toString(),
-                          size: 42,
-                          fetchProfileImage: !widget.api.isDemo,
-                        ),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: InkWell(
-                            key: const ValueKey('story-author-profile'),
-                            onTap: () {
-                              final author =
-                                  current['author']?.toString() ?? '';
-                              Navigator.pop(context);
-                              WidgetsBinding.instance.addPostFrameCallback((_) {
-                                if (mounted) _openVisitor(author);
-                              });
-                            },
-                            child: Text(
-                              '@${current['author']}',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ),
-                        if (own)
-                          IconButton(
-                            tooltip: 'Xóa story',
-                            onPressed: () async {
-                              Navigator.pop(context);
-                              await _deleteStory(current);
-                            },
-                            icon: const Icon(Icons.delete_outline_rounded),
-                            color: Colors.white,
-                          ),
-                        IconButton(
-                          key: const ValueKey('feed-story-viewer-close'),
-                          tooltip: 'Đóng',
-                          onPressed: () => Navigator.pop(context),
-                          icon: const Icon(Icons.close_rounded),
-                          style: IconButton.styleFrom(
-                            foregroundColor: Colors.white,
-                            backgroundColor: Colors.black38,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  if (index > 0)
-                    Positioned(
-                      left: 8,
-                      top: 0,
-                      bottom: 0,
-                      child: IconButton(
-                        tooltip: 'Story trước',
-                        onPressed: () => setViewerState(() => index--),
-                        icon: const Icon(Icons.chevron_left_rounded, size: 36),
-                        color: Colors.white,
-                      ),
-                    ),
-                  if (index < stories.length - 1)
-                    Positioned(
-                      right: 8,
-                      top: 0,
-                      bottom: 0,
-                      child: IconButton(
-                        tooltip: 'Story tiếp theo',
-                        onPressed: () => setViewerState(() => index++),
-                        icon: const Icon(Icons.chevron_right_rounded, size: 36),
-                        color: Colors.white,
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          );
+      barrierColor: Colors.black,
+      builder: (_) => FeedStoryViewer(
+        api: widget.api,
+        stories: snapshot,
+        initialIndex: index,
+        onSeen: (id) {
+          if (mounted) {
+            unawaited(ref.read(seenStoriesProvider.notifier).markSeen(id));
+          }
+        },
+        onDelete: (story) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _deleteStory(story);
+          });
+        },
+        onProfile: (author) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _openVisitor(author);
+          });
+        },
+        onConversation: (room) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.onOpenConversation?.call(room);
+          });
         },
       ),
     );
@@ -761,6 +1031,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         setState(
           () => stories.removeWhere((item) => item['id'] == story['id']),
         );
+        ref.invalidate(storiesProvider);
       }
     } catch (value) {
       _show(value.toString());
@@ -979,7 +1250,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           final box = context.findRenderObject() as RenderBox?;
           await SharePlus.instance.share(
             ShareParams(
-              text: postShareUri(id).toString(),
+              text: postShareUri(
+                id,
+                username: post['author']?.toString(),
+              ).toString(),
               sharePositionOrigin: box == null
                   ? const Rect.fromLTWH(0, 0, 1, 1)
                   : box.localToGlobal(Offset.zero) & box.size,
@@ -990,7 +1264,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         }
         return;
       case 'copy':
-        final link = postShareUri(id).toString();
+        final link = postShareUri(
+          id,
+          username: post['author']?.toString(),
+        ).toString();
         await Clipboard.setData(ClipboardData(text: link));
         _show('Đã sao chép liên kết bài viết.');
         return;
@@ -1041,6 +1318,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           if (mounted) {
             setState(() {
               posts.removeWhere((item) => item['id'] == id);
+              communityPosts.removeWhere((item) => item['id'] == id);
               savedPosts.removeWhere((item) => item['id'] == id);
             });
           }
@@ -1086,8 +1364,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         }
         return;
       case 'edit':
+        var editCheckIn = namedPostCheckIn(post);
+        final rawContent = post['content']?.toString() ?? '';
         final editor = TextEditingController(
-          text: post['content']?.toString() ?? '',
+          text: editCheckIn.isEmpty
+              ? rawContent
+              : rawContent
+                    .replaceAll('\r\n', '\n')
+                    .split('\n')
+                    .skip(1)
+                    .join('\n'),
         );
         var visibility = post['visibility']?.toString() ?? 'public';
         var background = post['background']?.toString() ?? '';
@@ -1168,6 +1454,30 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ),
                       ],
                     ),
+                    if (visibility != 'public')
+                      OutlinedButton.icon(
+                        onPressed: busy
+                            ? null
+                            : () async {
+                                final result = await choosePostMapLocation(
+                                  ctx,
+                                  editCheckIn,
+                                );
+                                if (result != null && ctx.mounted) {
+                                  setSheetState(() => editCheckIn = result);
+                                }
+                              },
+                        icon: const Icon(Icons.location_on_outlined),
+                        label: Text(
+                          editCheckIn.isEmpty
+                              ? 'Chọn vị trí trên bản đồ'
+                              : checkInDisplayName(editCheckIn),
+                        ),
+                      ),
+                    if (visibility == 'public' &&
+                        post['visibility'] != null &&
+                        post['visibility'] != 'public')
+                      const Text(publicPostLocationNotice),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: busy
@@ -1175,13 +1485,29 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           : () async {
                               setSheetState(() => busy = true);
                               try {
+                                final location =
+                                    visibility == 'public' &&
+                                        post['visibility'] != null &&
+                                        post['visibility'] != 'public'
+                                    ? await capturePublicPostLocation()
+                                    : null;
+                                if (!ctx.mounted) return;
                                 final updated = object(
-                                  await widget.api
-                                      .request('PATCH', '/api/posts/$id', {
-                                        'content': editor.text.trim(),
-                                        'visibility': visibility,
-                                        'background': background,
-                                      }),
+                                  await widget.api.request(
+                                    'PATCH',
+                                    '/api/posts/$id',
+                                    {
+                                      'content': [
+                                        if (editCheckIn.isNotEmpty)
+                                          '📍 $editCheckIn',
+                                        if (editor.text.trim().isNotEmpty)
+                                          editor.text.trim(),
+                                      ].join('\n'),
+                                      'visibility': visibility,
+                                      'background': background,
+                                      'publishLocation': ?location,
+                                    },
+                                  ),
                                 );
                                 _applyUpdatedPost(updated);
                                 if (ctx.mounted) Navigator.pop(ctx);
@@ -1320,15 +1646,35 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Future<void> _chooseCheckIn(StateSetter refreshSheet) async {
-    final controller = TextEditingController(text: checkInLocation);
+    if (postVisibility != 'public') {
+      final result = await choosePostMapLocation(context, checkInLocation);
+      if (result != null && mounted) {
+        setState(() => checkInLocation = result);
+        refreshSheet(() {});
+      }
+      return;
+    }
+    var locationName = checkInDisplayName(checkInLocation);
     final location = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Check-in địa điểm'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(hintText: 'Nhập địa điểm'),
+        title: const Text('Gắn thẻ vị trí'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextFormField(
+              initialValue: locationName,
+              onChanged: (value) => locationName = value,
+              autofocus: true,
+              maxLength: 120,
+              decoration: const InputDecoration(hintText: 'Nhập tên địa điểm'),
+            ),
+            Text(
+              (postTopic != null || postVisibility == 'public')
+                  ? 'Bài công khai luôn có vị trí GPS. Địa điểm nhập thêm là check-in tùy chọn.'
+                  : 'Không bắt buộc. Chỉ người có quyền xem bài viết mới thấy vị trí này.',
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -1340,13 +1686,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             child: const Text('Xóa'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, controller.text.trim()),
+            onPressed: () => Navigator.pop(ctx, locationName.trim()),
             child: const Text('Lưu'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (location != null && mounted) {
       setState(() => checkInLocation = location);
       refreshSheet(() {});
@@ -1354,335 +1699,638 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Future<void> _openComposer() async {
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      useSafeArea: true,
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, refreshSheet) => Padding(
-          padding: EdgeInsets.only(
-            bottom: MediaQuery.viewInsetsOf(sheetContext).bottom,
-          ),
-          child: SizedBox(
-            height: MediaQuery.sizeOf(sheetContext).height * .79,
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 10, 8),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Tạo bài viết',
-                          style: TextStyle(
-                            color: socoNavy,
-                            fontSize: 19,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Đóng',
-                        onPressed: () => Navigator.pop(sheetContext),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                ),
-                const Divider(height: 1),
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+    if (!mounted) return;
+    var confirming = false;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (routeContext) => StatefulBuilder(
+          builder: (sheetContext, setComposerState) {
+            void refreshSheet(VoidCallback update) {
+              if (sheetContext.mounted) setComposerState(update);
+            }
+
+            final colors = Theme.of(sheetContext).colorScheme;
+            final enabled = !posting && !uploading;
+            final hasContent =
+                postController.text.trim().isNotEmpty ||
+                attachments.isNotEmpty ||
+                taggedUsernames.isNotEmpty ||
+                checkInLocation.isNotEmpty ||
+                feelingLine.isNotEmpty;
+            final name =
+                widget.api.user['displayName']?.toString() ??
+                widget.api.user['username']?.toString() ??
+                '';
+            final effectiveVisibility = postTopic == null
+                ? postVisibility
+                : 'public';
+            final topicsValid =
+                postTopic == null ||
+                (postTopic!.isNotEmpty &&
+                    postTopic!.length <= 5 &&
+                    postTopic!.every(
+                      (name) =>
+                          name.trim().isNotEmpty && name.runes.length <= 80,
+                    ));
+            final audience = switch (effectiveVisibility) {
+              'friends' => 'Bạn bè',
+              'private' => 'Chỉ mình tôi',
+              _ => 'Công khai',
+            };
+            final audienceIcon = switch (effectiveVisibility) {
+              'friends' => LucideIcons.users,
+              'private' => LucideIcons.lock,
+              _ => LucideIcons.globe,
+            };
+            Future<void> publish() async {
+              if (!enabled ||
+                  !hasContent ||
+                  !topicsValid ||
+                  confirming ||
+                  posting ||
+                  uploading) {
+                return;
+              }
+              confirming = true;
+              try {
+                FocusScope.of(sheetContext).unfocus();
+                final confirmed = await showDialog<bool>(
+                  context: sheetContext,
+                  builder: (ctx) => AlertDialog(
+                    title: const Text('Chia sẻ bài viết?'),
+                    content: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            UserAvatar(
-                              name:
-                                  widget.api.user['displayName']?.toString() ??
-                                  widget.api.user['username']?.toString() ??
-                                  '',
-                              username: widget.api.user['username']?.toString(),
-                              size: 44,
-                              fetchProfileImage: !widget.api.isDemo,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                widget.api.user['displayName']?.toString() ??
-                                    widget.api.user['username']?.toString() ??
-                                    '',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                            DropdownButton<String>(
-                              value: postVisibility,
-                              underline: const SizedBox.shrink(),
-                              items: const [
-                                DropdownMenuItem(
-                                  value: 'public',
-                                  child: Text('Công khai'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'friends',
-                                  child: Text('Bạn bè'),
-                                ),
-                                DropdownMenuItem(
-                                  value: 'private',
-                                  child: Text('Riêng tư'),
-                                ),
-                              ],
-                              onChanged: (value) {
-                                if (value == null) return;
-                                setState(() => postVisibility = value);
-                                refreshSheet(() {});
-                              },
-                            ),
+                            AppIcon(audienceIcon),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(audience)),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          controller: postController,
-                          focusNode: postFocusNode,
-                          autofocus: true,
-                          maxLines: null,
-                          minLines: 5,
-                          maxLength: 5000,
-                          onChanged: (_) => refreshSheet(() {}),
-                          decoration: const InputDecoration(
-                            hintText: 'Hôm nay bạn thế nào?',
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            fillColor: Colors.white,
-                          ),
+                        if (effectiveVisibility == 'public') ...[
+                          const SizedBox(height: 12),
+                          const Text(publicPostLocationNotice),
+                        ],
+                      ],
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: const Text('Quay lại'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: const Text('Đăng'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirmed != true || !sheetContext.mounted) return;
+                final future = _createPost();
+                refreshSheet(() {});
+                final published = await future;
+                if (!sheetContext.mounted) return;
+                if (published) {
+                  Navigator.pop(sheetContext);
+                } else {
+                  refreshSheet(() {});
+                }
+              } finally {
+                confirming = false;
+              }
+            }
+
+            Future<void> pickMedia() async {
+              if (!enabled) return;
+              final future = _pickAndUpload('feed', multiple: true);
+              refreshSheet(() {});
+              await future;
+              refreshSheet(() {});
+            }
+
+            Widget option(
+              IconData icon,
+              String label,
+              VoidCallback callback, {
+              bool active = false,
+            }) => Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: Material(
+                color: active ? colors.primaryContainer : Colors.white,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: active ? colors.primary : colors.outlineVariant,
+                  ),
+                ),
+                child: InkWell(
+                  customBorder: const StadiumBorder(),
+                  onTap: enabled ? callback : null,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 9,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        AppIcon(
+                          icon,
+                          size: 18,
+                          color: active ? colors.primary : colors.onSurface,
                         ),
-                        if (attachments.isNotEmpty)
-                          Wrap(
-                            spacing: 5,
-                            runSpacing: 5,
-                            children: [
-                              for (var i = 0; i < attachments.length; i++)
-                                InputChip(
-                                  label: Text(
-                                    attachments[i]['name']?.toString() ??
-                                        'Media',
-                                  ),
-                                  avatar: const Icon(
-                                    Icons.image_outlined,
-                                    size: 17,
-                                  ),
-                                  onDeleted: () {
-                                    setState(() => attachments.removeAt(i));
-                                    refreshSheet(() {});
-                                  },
-                                ),
-                            ],
+                        const SizedBox(width: 6),
+                        Text(
+                          label,
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: active ? colors.primary : colors.onSurface,
                           ),
-                        if (checkInLocation.isNotEmpty)
-                          Chip(
-                            avatar: const Icon(Icons.place_outlined, size: 17),
-                            label: Text(checkInLocation),
-                            onDeleted: () {
-                              setState(() => checkInLocation = '');
-                              refreshSheet(() {});
-                            },
-                          ),
-                        if (taggedUsernames.isNotEmpty)
-                          Text(
-                            'Cùng với ${taggedUsernames.map((name) => '@$name').join(', ')}',
-                            style: const TextStyle(color: socoMuted),
-                          ),
-                        if (feelingLine.isNotEmpty)
-                          Text(
-                            feelingLine,
-                            style: const TextStyle(color: socoMuted),
-                          ),
-                        const SizedBox(height: 10),
-                        const Divider(),
-                        Wrap(
-                          spacing: 4,
-                          runSpacing: 2,
-                          children: [
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.image_outlined,
-                                color: Color(0xFF3CAD70),
-                              ),
-                              label: const Text('Ảnh/Video'),
-                              onPressed: uploading
-                                  ? null
-                                  : () async {
-                                      await _pickAndUpload(
-                                        'feed',
-                                        multiple: true,
-                                      );
-                                      refreshSheet(() {});
-                                    },
-                            ),
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.person_add_alt_rounded,
-                                color: socoBlue,
-                              ),
-                              label: const Text('Gắn thẻ'),
-                              onPressed: () => _chooseTags(refreshSheet),
-                            ),
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.place_outlined,
-                                color: Color(0xFFDB7436),
-                              ),
-                              label: const Text('Check-in'),
-                              onPressed: () => _chooseCheckIn(refreshSheet),
-                            ),
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.emoji_emotions_outlined,
-                                color: Color(0xFFF5AE2A),
-                              ),
-                              label: const Text('Cảm xúc'),
-                              onPressed: () => _chooseFeeling(refreshSheet),
-                            ),
-                            ActionChip(
-                              avatar: const Icon(
-                                Icons.palette_outlined,
-                                color: socoViolet,
-                              ),
-                              label: const Text('Nền chữ'),
-                              onPressed: () {
-                                setState(
-                                  () => postBackground = postBackground.isEmpty
-                                      ? 'violet'
-                                      : '',
-                                );
-                                refreshSheet(() {});
-                              },
-                            ),
-                          ],
                         ),
                       ],
                     ),
                   ),
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      onPressed: posting
-                          ? null
-                          : () async {
-                              final published = await _createPost();
-                              if (!sheetContext.mounted) return;
-                              if (published) {
-                                Navigator.pop(sheetContext);
-                              } else {
-                                refreshSheet(() {});
-                              }
-                            },
-                      child: Text(posting ? 'Đang đăng...' : 'Đăng bài viết'),
-                    ),
+              ),
+            );
+
+            return PopScope(
+              canPop: enabled,
+              child: Scaffold(
+                backgroundColor: socoCanvas,
+                appBar: AppBar(
+                  automaticallyImplyLeading: false,
+                  centerTitle: true,
+                  leading: IconButton(
+                    tooltip: 'Đóng',
+                    onPressed: enabled
+                        ? () => Navigator.pop(sheetContext)
+                        : null,
+                    icon: const AppIcon(LucideIcons.x, size: 24),
+                  ),
+                  title: const Text(
+                    'Bài viết mới',
+                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
                   ),
                 ),
-              ],
-            ),
-          ),
+                body: SafeArea(
+                  top: false,
+                  child: Column(
+                    children: [
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            UserAvatar(
+                              name: name,
+                              username: widget.api.user['username']?.toString(),
+                              size: 44,
+                              circular: true,
+                              fetchProfileImage: !widget.api.isDemo,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    name,
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  PopupMenuButton<String>(
+                                    enabled: enabled && postTopic == null,
+                                    initialValue: effectiveVisibility,
+                                    onSelected: (value) {
+                                      setState(() => postVisibility = value);
+                                      refreshSheet(() {});
+                                    },
+                                    itemBuilder: (_) => const [
+                                      PopupMenuItem(
+                                        value: 'public',
+                                        child: Text('Công khai'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'friends',
+                                        child: Text('Bạn bè'),
+                                      ),
+                                      PopupMenuItem(
+                                        value: 'private',
+                                        child: Text('Chỉ mình tôi'),
+                                      ),
+                                    ],
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 6,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: colors.surfaceContainerHighest,
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          AppIcon(audienceIcon, size: 14),
+                                          const SizedBox(width: 4),
+                                          Text(
+                                            audience,
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const AppIcon(
+                                            LucideIcons.chevronDown,
+                                            size: 14,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                  if (effectiveVisibility == 'public')
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: InkWell(
+                                        onTap: () => showDialog<void>(
+                                          context: sheetContext,
+                                          builder: (ctx) => AlertDialog(
+                                            title: const Text(
+                                              'Thông tin vị trí',
+                                            ),
+                                            content: const Text(
+                                              publicPostLocationNotice,
+                                            ),
+                                            actions: [
+                                              TextButton(
+                                                onPressed: () =>
+                                                    Navigator.pop(ctx),
+                                                child: const Text('Đã hiểu'),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        child: Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            AppIcon(
+                                              LucideIcons.mapPin,
+                                              size: 14,
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Flexible(
+                                              child: Text(
+                                                'Vị trí của bạn sẽ được chia sẻ',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color:
+                                                      colors.onSurfaceVariant,
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            AppIcon(
+                                              LucideIcons.info,
+                                              size: 14,
+                                              color: colors.onSurfaceVariant,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 4,
+                        ),
+                        child: Row(
+                          children: [
+                            option(
+                              LucideIcons.userRoundPlus,
+                              'Gắn thẻ',
+                              () => _chooseTags(refreshSheet),
+                              active: taggedUsernames.isNotEmpty,
+                            ),
+                            option(
+                              LucideIcons.mapPin,
+                              'Vị trí',
+                              () => _chooseCheckIn(refreshSheet),
+                              active: checkInLocation.isNotEmpty,
+                            ),
+                            option(
+                              LucideIcons.smile,
+                              'Cảm xúc',
+                              () => _chooseFeeling(refreshSheet),
+                              active: feelingLine.isNotEmpty,
+                            ),
+                            option(LucideIcons.palette, 'Nền chữ', () {
+                              setState(
+                                () => postBackground = postBackground.isEmpty
+                                    ? 'violet'
+                                    : '',
+                              );
+                              refreshSheet(() {});
+                            }, active: postBackground.isNotEmpty),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Nơi đăng bài',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  ChoiceChip(
+                                    label: const Text('Trang cá nhân'),
+                                    selected: postTopic == null,
+                                    onSelected: enabled
+                                        ? (_) {
+                                            setState(() => postTopic = null);
+                                            refreshSheet(() {});
+                                          }
+                                        : null,
+                                  ),
+                                  ChoiceChip(
+                                    label: const Text('Chủ đề'),
+                                    selected: postTopic != null,
+                                    onSelected: enabled
+                                        ? (_) {
+                                            setState(
+                                              () => postTopic =
+                                                  postTopic ?? <String>[],
+                                            );
+                                            refreshSheet(() {});
+                                          }
+                                        : null,
+                                  ),
+                                ],
+                              ),
+                              if (postTopic != null)
+                                PostTopicPicker(
+                                  api: widget.api,
+                                  selected: postTopic!,
+                                  disabled: !enabled,
+                                  onChanged: (topics) {
+                                    setState(() => postTopic = topics);
+                                    refreshSheet(() {});
+                                  },
+                                ),
+                              const SizedBox(height: 12),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: socoLine),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: TextField(
+                                    controller: postController,
+                                    focusNode: postFocusNode,
+                                    enabled: enabled,
+                                    maxLines: null,
+                                    minLines: 5,
+                                    maxLength: 5000,
+                                    onChanged: (_) => refreshSheet(() {}),
+                                    style: TextStyle(
+                                      fontSize: 18,
+                                      color: colors.onSurface,
+                                    ),
+                                    decoration: const InputDecoration(
+                                      hintText: 'Bạn đang nghĩ gì?',
+                                      border: InputBorder.none,
+                                      enabledBorder: InputBorder.none,
+                                      focusedBorder: InputBorder.none,
+                                      filled: false,
+                                      contentPadding: EdgeInsets.zero,
+                                      counterText: '',
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              if (attachments.isNotEmpty)
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 6,
+                                  children: [
+                                    for (var i = 0; i < attachments.length; i++)
+                                      InputChip(
+                                        label: Text(
+                                          attachments[i]['name']?.toString() ??
+                                              'Media',
+                                        ),
+                                        avatar: const AppIcon(
+                                          LucideIcons.image,
+                                          size: 16,
+                                        ),
+                                        onDeleted: !enabled
+                                            ? null
+                                            : () {
+                                                setState(
+                                                  () => attachments.removeAt(i),
+                                                );
+                                                refreshSheet(() {});
+                                              },
+                                      ),
+                                  ],
+                                ),
+                              if (checkInLocation.isNotEmpty)
+                                Chip(
+                                  avatar: const AppIcon(
+                                    LucideIcons.mapPin,
+                                    size: 16,
+                                  ),
+                                  label: Text(
+                                    checkInDisplayName(checkInLocation),
+                                    maxLines: 2,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  onDeleted: !enabled
+                                      ? null
+                                      : () {
+                                          setState(() => checkInLocation = '');
+                                          refreshSheet(() {});
+                                        },
+                                ),
+                              if (taggedUsernames.isNotEmpty)
+                                Text(
+                                  'Cùng với ${taggedUsernames.map((name) => '@$name').join(', ')}',
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              if (feelingLine.isNotEmpty)
+                                Text(
+                                  feelingLine,
+                                  style: TextStyle(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Divider(height: 1),
+                      ColoredBox(
+                        color: Colors.white,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              IconButton(
+                                tooltip: 'Ảnh / video',
+                                onPressed: enabled ? pickMedia : null,
+                                icon: const AppIcon(
+                                  LucideIcons.images,
+                                  size: 24,
+                                ),
+                              ),
+                              if (uploading)
+                                const SizedBox.square(
+                                  dimension: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
+                              const Spacer(),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: enabled && hasContent && topicsValid
+                                      ? socoGradient
+                                      : null,
+                                  borderRadius: BorderRadius.circular(24),
+                                ),
+                                child: FilledButton(
+                                  onPressed:
+                                      enabled && hasContent && topicsValid
+                                      ? publish
+                                      : null,
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.transparent,
+                                    disabledBackgroundColor: const Color(
+                                      0xFFE2E8F0,
+                                    ),
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size(96, 44),
+                                    shape: const StadiumBorder(),
+                                  ),
+                                  child: Text(
+                                    posting ? 'Đang đăng...' : 'Tiếp',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
         ),
       ),
     );
   }
 
   Widget _compactComposer() {
-    Widget action(
-      IconData icon,
-      Color color,
-      Color background,
-      String tooltip,
-      VoidCallback onTap,
-    ) {
-      return Padding(
-        padding: const EdgeInsets.only(left: 5),
-        child: IconButton(
-          tooltip: tooltip,
-          onPressed: onTap,
-          style: IconButton.styleFrom(
-            backgroundColor: background,
-            foregroundColor: color,
-            minimumSize: const Size.square(37),
-            maximumSize: const Size.square(37),
-            padding: EdgeInsets.zero,
-            side: BorderSide(color: color.withValues(alpha: .12)),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(11),
-            ),
-          ),
-          icon: Icon(icon, size: 20),
-        ),
-      );
-    }
-
+    final enabled = !posting && !uploading;
     return Container(
-      margin: const EdgeInsets.fromLTRB(9, 0, 9, 19),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-      decoration: BoxDecoration(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: const BoxDecoration(
         color: Colors.white,
-        border: Border.all(color: socoLine),
-        borderRadius: BorderRadius.circular(17),
+        border: Border(bottom: BorderSide(color: socoLine)),
       ),
       child: Row(
         children: [
           UserAvatar(
             name: widget.api.user['displayName']?.toString() ?? '',
             username: widget.api.user['username']?.toString(),
-            size: 37,
+            size: SocoTokens.controlMd,
+            circular: true,
+            showShadow: false,
             fetchProfileImage: !widget.api.isDemo,
           ),
-          const SizedBox(width: 7),
+          const SizedBox(width: 12),
           Expanded(
-            child: Material(
-              color: const Color(0xFFF4F5F8),
-              borderRadius: BorderRadius.circular(30),
-              child: InkWell(
-                key: const ValueKey('feed-composer-open'),
-                onTap: _openComposer,
-                borderRadius: BorderRadius.circular(30),
-                child: const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 12, horizontal: 10),
+            child: InkWell(
+              key: const ValueKey('feed-composer-open'),
+              onTap: enabled ? _openComposer : null,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Align(
+                  alignment: Alignment.centerLeft,
                   child: Text(
-                    'Bạn đang nghĩ gì?',
+                    tr(
+                      context,
+                      postController.text.trim().isEmpty
+                          ? 'feed.threadPrompt'
+                          : 'feed.continuePost',
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: socoMuted, fontSize: 12),
+                    style: const TextStyle(
+                      color: socoMuted,
+                      fontSize: SocoTokens.body,
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-          action(
-            Icons.collections_outlined,
-            const Color(0xFF189960),
-            const Color(0xFFEAF7EE),
-            'Ảnh/Video',
-            _openComposer,
-          ),
-          action(
-            Icons.auto_stories_outlined,
-            const Color(0xFF8852CC),
-            const Color(0xFFF4EFFE),
-            'Story',
-            _createStory,
-          ),
-          action(
-            Icons.location_on_outlined,
-            const Color(0xFFDC7918),
-            const Color(0xFFFFF3E7),
-            'Check-in',
-            _openComposer,
+          const SizedBox(width: 12),
+          FilledButton(
+            key: const ValueKey('feed-composer-publish'),
+            onPressed: enabled ? _openComposer : null,
+            style: FilledButton.styleFrom(
+              backgroundColor: const Color(0xFF0F172A),
+              foregroundColor: Colors.white,
+              minimumSize: const Size(0, 36),
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+              ),
+              textStyle: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            child: Text(tr(context, 'feed.publishShort')),
           ),
         ],
       ),
@@ -1691,6 +2339,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
+    _searchRevision++;
     postController.dispose();
     postFocusNode.dispose();
     super.dispose();
@@ -1708,409 +2358,177 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       );
     }
     final visible = collapseQuickReposts(
-      filterFeedPosts(showingSaved ? savedPosts : posts, query: widget.query),
+      _searchActive
+          ? _searchResults
+          : filterFeedPosts(showingSaved ? savedPosts : posts),
     );
     return ColoredBox(
       color: socoCanvas,
       child: RefreshIndicator(
-        onRefresh: () => showingSaved ? _loadSaved() : _load(),
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 30),
-          children: [
-            Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (widget.showCommunities)
-                      _communitiesPanel()
-                    else ...[
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(15, 4, 15, 8),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                'Khoảnh khắc',
-                                style: TextStyle(
-                                  color: Color(0xFF1B2944),
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
+        onRefresh: () => widget.showCommunities
+            ? (activeCommunity == null
+                  ? _loadCommunities()
+                  : _openCommunityFeed(activeCommunity!))
+            : _searchActive
+            ? _searchPosts(++_searchRevision)
+            : showingSaved
+            ? _loadSaved()
+            : _load(),
+        child: NotificationListener<ScrollNotification>(
+          onNotification: _onFeedScroll,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              if (widget.showCommunities) ...[
+                if (activeCommunity == null)
+                  SliverToBoxAdapter(child: _feedWidth(_communitiesPanel()))
+                else ...[
+                  SliverToBoxAdapter(
+                    child: _feedWidth(
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ListTile(
+                            leading: IconButton(
+                              icon: const Icon(Icons.arrow_back),
+                              onPressed: _closeCommunityFeed,
                             ),
-                            Text(
-                              'Story trong 24 giờ',
-                              style: TextStyle(
-                                color: Color(0xFF8590AA),
-                                fontSize: 11,
-                              ),
+                            title: Text(
+                              activeCommunity?['name']?.toString() ?? '',
                             ),
-                          ],
-                        ),
-                      ),
-                      SizedBox(
-                        height: 126,
-                        child: ListView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                          children: [
-                            _StoryCard(
-                              label: 'Tạo mới',
-                              onTap: _createStory,
-                              child: uploading
-                                  ? const CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                    )
-                                  : Container(
-                                      width: 38,
-                                      height: 38,
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withValues(
-                                          alpha: .14,
-                                        ),
-                                        shape: BoxShape.circle,
-                                        border: Border.all(
-                                          color: Colors.white,
-                                          width: 2,
-                                        ),
-                                      ),
-                                      child: const Icon(
-                                        Icons.add_rounded,
-                                        color: Colors.white,
-                                        size: 27,
-                                      ),
-                                    ),
-                            ),
-                            for (final story in stories)
-                              _StoryCard(
-                                label: story['author']?.toString() ?? '',
-                                onTap: () => _showStory(story),
-                                attachment: story['attachment'] is Map
-                                    ? object(story['attachment'])
-                                    : null,
-                                text: story['text']?.toString(),
-                                background: story['background']?.toString(),
+                            trailing: IconButton(
+                              tooltip: 'Trò chuyện',
+                              icon: const Icon(Icons.chat_bubble_outline),
+                              onPressed: () => widget.onOpenConversation?.call(
+                                activeCommunity!,
                               ),
-                          ],
-                        ),
-                      ),
-                      if (MediaQuery.sizeOf(context).width < 760)
-                        _compactComposer()
-                      else
-                        Container(
-                          margin: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                          padding: const EdgeInsets.all(11),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            border: Border.all(color: socoLine),
-                            borderRadius: BorderRadius.circular(21),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x0D243572),
-                                blurRadius: 24,
-                                offset: Offset(0, 7),
-                              ),
-                            ],
-                          ),
-                          child: Column(
-                            children: [
-                              Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  UserAvatar(
-                                    name:
-                                        widget.api.user['displayName']
-                                            ?.toString() ??
-                                        '',
-                                    username: widget.api.user['username']
-                                        ?.toString(),
-                                    size: 44,
-                                    fetchProfileImage: !widget.api.isDemo,
-                                  ),
-                                  const SizedBox(width: 10),
-                                  Expanded(
-                                    child: TextField(
-                                      controller: postController,
-                                      focusNode: postFocusNode,
-                                      minLines: 1,
-                                      maxLines: 5,
-                                      maxLength: 5000,
-                                      onChanged: (_) => setState(() {}),
-                                      decoration: const InputDecoration(
-                                        hintText: 'Hôm nay bạn thế nào?',
-                                        counterText: '',
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              if (attachments.isNotEmpty)
-                                SizedBox(
-                                  height: 72,
-                                  child: ListView(
-                                    scrollDirection: Axis.horizontal,
-                                    children: [
-                                      for (
-                                        var index = 0;
-                                        index < attachments.length;
-                                        index++
-                                      )
-                                        InputChip(
-                                          avatar: const Icon(
-                                            Icons.image_outlined,
-                                            size: 18,
-                                          ),
-                                          label: Text(
-                                            attachments[index]['name']
-                                                    ?.toString() ??
-                                                'Media',
-                                          ),
-                                          onDeleted: () => setState(
-                                            () => attachments.removeAt(index),
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              const SizedBox(height: 9),
-                              Align(
-                                alignment: Alignment.centerLeft,
-                                child: DropdownButton<String>(
-                                  value: postVisibility,
-                                  underline: const SizedBox.shrink(),
-                                  items: const [
-                                    DropdownMenuItem(
-                                      value: 'public',
-                                      child: Text('🌐 Công khai'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'friends',
-                                      child: Text('👥 Bạn bè'),
-                                    ),
-                                    DropdownMenuItem(
-                                      value: 'private',
-                                      child: Text('🔒 Chỉ mình tôi'),
-                                    ),
-                                  ],
-                                  onChanged: (value) {
-                                    if (value != null) {
-                                      setState(() => postVisibility = value);
-                                    }
-                                  },
-                                ),
-                              ),
-                              GridView.count(
-                                crossAxisCount: 2,
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                childAspectRatio: 3.8,
-                                crossAxisSpacing: 7,
-                                mainAxisSpacing: 7,
-                                children: [
-                                  _ComposerAction(
-                                    icon: SocoIconType.photo,
-                                    color: const Color(0xFF3CAD70),
-                                    label: 'Ảnh',
-                                    onTap: uploading
-                                        ? null
-                                        : () => _pickAndUpload(
-                                            'feed',
-                                            multiple: true,
-                                          ),
-                                  ),
-                                  _ComposerAction(
-                                    icon: SocoIconType.video,
-                                    color: const Color(0xFFDC34BD),
-                                    label: 'Video',
-                                    onTap: uploading
-                                        ? null
-                                        : () => _pickAndUpload(
-                                            'feed',
-                                            multiple: true,
-                                          ),
-                                  ),
-                                  _ComposerAction(
-                                    icon: SocoIconType.album,
-                                    color: socoBlue,
-                                    label: 'Album',
-                                    onTap: uploading
-                                        ? null
-                                        : () => _pickAndUpload(
-                                            'feed',
-                                            multiple: true,
-                                          ),
-                                  ),
-                                  _ComposerAction(
-                                    icon: SocoIconType.text,
-                                    color: socoBlue,
-                                    label: 'Nền chữ',
-                                    onTap: () => setState(() {
-                                      postBackground = postBackground.isEmpty
-                                          ? 'violet'
-                                          : '';
-                                      postFocusNode.requestFocus();
-                                    }),
-                                  ),
-                                ],
-                              ),
-                              if (postBackground.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 8),
-                                  child: Wrap(
-                                    spacing: 5,
-                                    runSpacing: 4,
-                                    children: [
-                                      for (final color in [
-                                        'violet',
-                                        'blue',
-                                        'sunset',
-                                        'mint',
-                                        'night',
-                                      ])
-                                        ChoiceChip(
-                                          label: Text(color),
-                                          selected: postBackground == color,
-                                          onSelected: (_) => setState(
-                                            () => postBackground = color,
-                                          ),
-                                        ),
-                                      ActionChip(
-                                        label: const Text('Bỏ nền'),
-                                        onPressed: () =>
-                                            setState(() => postBackground = ''),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              if (postController.text.trim().isNotEmpty ||
-                                  attachments.isNotEmpty) ...[
-                                const SizedBox(height: 9),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: FilledButton(
-                                    onPressed: posting ? null : _createPost,
-                                    child: Text(
-                                      posting ? 'Đang đăng...' : 'Đăng',
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 4),
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: TextButton.icon(
-                            key: const ValueKey('feed-open-communities'),
-                            onPressed: _openCommunities,
-                            icon: const Icon(Icons.groups_outlined),
-                            label: const Text('Cộng đồng'),
-                          ),
-                        ),
-                      ),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(13, 12, 10, 13),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                showingSaved ? 'Bài đã lưu' : 'Bài viết mới',
-                                style: const TextStyle(
-                                  color: socoText,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: const Color(0xFFDCE4F6),
-                                ),
-                              ),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  for (final choice in [
-                                    (false, 'Mới nhất'),
-                                    (true, 'Đã lưu'),
-                                  ])
-                                    TextButton(
-                                      onPressed: () {
-                                        setState(
-                                          () => showingSaved = choice.$1,
-                                        );
-                                        if (choice.$1) _loadSaved();
-                                      },
-                                      style: TextButton.styleFrom(
-                                        foregroundColor:
-                                            showingSaved == choice.$1
-                                            ? socoBlue
-                                            : socoMuted,
-                                        backgroundColor:
-                                            showingSaved == choice.$1
-                                            ? Colors.white
-                                            : Colors.transparent,
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 9,
-                                          vertical: 6,
-                                        ),
-                                        minimumSize: const Size(0, 29),
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            9,
-                                          ),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        choice.$2,
-                                        style: const TextStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      if (visible.isEmpty)
-                        const EmptyState(
-                          icon: Icons.dynamic_feed_outlined,
-                          title: 'Chưa có bài viết',
-                          description:
-                              'Hãy chia sẻ khoảnh khắc đầu tiên của bạn.',
-                        )
-                      else
-                        for (final post in visible) _post(post),
-                      if (showingSaved ? moreSaved : morePosts)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
-                          child: OutlinedButton(
-                            onPressed: loadingMore ? null : _loadMore,
-                            child: Text(
-                              loadingMore ? 'Đang tải...' : 'Tải thêm bài viết',
                             ),
                           ),
-                        ),
-                    ],
-                  ],
+                          if (communityPostsBusy)
+                            const LinearProgressIndicator(),
+                          if (communityPostsError.isNotEmpty)
+                            TextButton(
+                              onPressed: () =>
+                                  _openCommunityFeed(activeCommunity!),
+                              child: Text(communityPostsError),
+                            ),
+                          if (!communityPostsBusy &&
+                              communityPostsError.isEmpty &&
+                              communityPosts.isEmpty)
+                            const Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Text('Chưa có bài viết trong cộng đồng.'),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) =>
+                          _feedWidth(_post(communityPosts[index])),
+                      childCount: communityPosts.length,
+                    ),
+                  ),
+                  if (communityPostsMore)
+                    SliverToBoxAdapter(
+                      child: TextButton(
+                        onPressed: communityPostsBusy
+                            ? null
+                            : () => _openCommunityFeed(
+                                activeCommunity!,
+                                append: true,
+                              ),
+                        child: const Text('Tải thêm'),
+                      ),
+                    ),
+                ],
+              ] else ...[
+                SliverToBoxAdapter(
+                  child: _feedWidth(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _storyTray(),
+                        _compactComposer(),
+                        if (showingSaved)
+                          TextButton(
+                            onPressed: () =>
+                                setState(() => showingSaved = false),
+                            child: const Text('Quay lại Bảng tin'),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            ),
-          ],
+                if (_searchActive && _searchError.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: _feedWidth(
+                      TextButton(
+                        onPressed: () => _searchPosts(++_searchRevision),
+                        child: Text(_searchError),
+                      ),
+                    ),
+                  )
+                else if (_searchActive && _searching && visible.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (visible.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: EmptyState(
+                      icon: Icons.dynamic_feed_outlined,
+                      title: 'Chưa có bài viết',
+                      description: 'Hãy chia sẻ khoảnh khắc đầu tiên của bạn.',
+                    ),
+                  )
+                else
+                  SliverList(
+                    delegate: SliverChildBuilderDelegate(
+                      (context, index) => KeyedSubtree(
+                        key: ValueKey('feed-row-${visible[index]['id']}'),
+                        child: _feedWidth(_post(visible[index])),
+                      ),
+                      childCount: visible.length,
+                      findChildIndexCallback: (key) {
+                        final index = visible.indexWhere(
+                          (post) => key == ValueKey('feed-row-${post['id']}'),
+                        );
+                        return index < 0 ? null : index;
+                      },
+                    ),
+                  ),
+                if (_hasNextPage)
+                  SliverToBoxAdapter(
+                    child: _feedWidth(
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(24, 6, 24, 18),
+                        child: OutlinedButton(
+                          onPressed: loadingMore || _searching
+                              ? null
+                              : _loadMore,
+                          child: Text(
+                            loadingMore || _searching
+                                ? 'Đang tải...'
+                                : 'Tải thêm bài viết',
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+              const SliverToBoxAdapter(child: SizedBox(height: 30)),
+            ],
+          ),
         ),
       ),
     );
+  }
+
+  String _compactCount(int count) {
+    if (count < 1000) return '$count';
+    final scaled = (count / 1000).toStringAsFixed(1);
+    return '${scaled.endsWith('.0') ? scaled.substring(0, scaled.length - 2) : scaled}K';
   }
 
   Widget _post(Json post) {
@@ -2119,242 +2537,416 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         ? object(post['originalPost'])
         : null;
     final comments = objects(post['comments']);
+    final commentCount =
+        (post['commentCount'] as num?)?.toInt() ?? comments.length;
     final liked = post['liked'] == true;
     final likes = (post['likes'] as num?)?.toInt() ?? 0;
     final engagementStyle = TextButton.styleFrom(
-      padding: const EdgeInsets.symmetric(horizontal: 3),
-      minimumSize: const Size(0, 42),
-      textStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+      padding: const EdgeInsets.symmetric(horizontal: 5),
+      foregroundColor: socoMuted,
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      minimumSize: const Size(SocoTokens.touch, SocoTokens.touch),
+      textStyle: const TextStyle(
+        fontSize: SocoTokens.label,
+        fontWeight: FontWeight.w400,
+      ),
     );
     return Container(
       key: ValueKey('feed-post-${post['id']}'),
-      margin: const EdgeInsets.fromLTRB(12, 0, 12, 14),
-      padding: const EdgeInsets.all(14),
+      margin: EdgeInsets.zero,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: socoLine),
-        borderRadius: BorderRadius.circular(18),
+        color: Theme.of(context).colorScheme.surface,
+        border: Border(
+          bottom: BorderSide(color: Theme.of(context).dividerColor),
+        ),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      clipBehavior: Clip.antiAlias,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (post['repostKind'] == 'quick')
-            const Padding(
-              padding: EdgeInsets.only(bottom: 9),
-              child: Row(
-                children: [
-                  Icon(Icons.repeat_rounded, size: 16, color: socoMuted),
-                  SizedBox(width: 6),
-                  Text(
-                    'Đã đăng lại',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: socoMuted,
-                      fontWeight: FontWeight.w700,
+          InkWell(
+            key: ValueKey('feed-post-author-${post['id']}'),
+            onTap: () => _openVisitor(post['author']?.toString() ?? ''),
+            borderRadius: BorderRadius.circular(50),
+            child: UserAvatar(
+              name: post['authorDisplayName']?.toString().isNotEmpty == true
+                  ? post['authorDisplayName'].toString()
+                  : post['author']?.toString() ?? '',
+              username: post['author']?.toString(),
+              size: 40,
+              circular: true,
+              showShadow: false,
+              fetchProfileImage: !widget.api.isDemo,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (post['topics'] is List || post['topic'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      ((post['topics'] as List?)
+                                  ?.whereType<String>()
+                                  .toList() ??
+                              [
+                                if (post['topic'] is String)
+                                  post['topic'] as String,
+                              ])
+                          .map((name) => '# $name')
+                          .join('  '),
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        color: socoMuted,
+                      ),
                     ),
                   ),
-                ],
-              ),
-            ),
-          Row(
-            children: [
-              InkWell(
-                key: ValueKey('feed-post-author-${post['id']}'),
-                onTap: () => _openVisitor(post['author']?.toString() ?? ''),
-                borderRadius: BorderRadius.circular(50),
-                child: UserAvatar(
-                  name: post['authorDisplayName']?.toString().isNotEmpty == true
-                      ? post['authorDisplayName'].toString()
-                      : post['author']?.toString() ?? '',
-                  username: post['author']?.toString(),
-                  size: 46,
-                  fetchProfileImage: !widget.api.isDemo,
-                ),
-              ),
-              const SizedBox(width: 11),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    InkWell(
-                      onTap: () =>
-                          _openVisitor(post['author']?.toString() ?? ''),
-                      child: Text(
-                        post['authorDisplayName']?.toString().isNotEmpty == true
-                            ? post['authorDisplayName'].toString()
-                            : post['author']?.toString() ?? '',
-                        style: const TextStyle(
-                          color: socoNavy,
-                          fontWeight: FontWeight.w700,
-                        ),
+                if (post['communityName'] != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      'Cộng đồng · ${post['communityName']}',
+                      style: const TextStyle(
+                        fontSize: 12,
+                        color: socoMuted,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                    Text(
-                      '${displayDateTime(post['createdAt'])} · ${switch (post['visibility']?.toString()) {
-                        'private' => 'Chỉ mình tôi',
-                        'friends' => 'Bạn bè',
-                        _ => 'Công khai',
-                      }}',
-                      style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                if (post['repostKind'] == 'quick')
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        AppIcon(
+                          LucideIcons.repeat2,
+                          size: SocoTokens.iconSm,
+                          color: socoMuted,
+                        ),
+                        SizedBox(width: 6),
+                        Text(
+                          'Đã đăng lại',
+                          style: TextStyle(
+                            fontSize: SocoTokens.caption,
+                            color: socoMuted,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-              IconButton(
-                key: ValueKey('feed-post-options-${post['id']}'),
-                tooltip: 'Tùy chọn bài viết',
-                icon: const Icon(Icons.more_horiz_rounded, color: socoMuted),
-                onPressed: () => _showPostOptions(post),
-              ),
-            ],
-          ),
-          if (post['content']?.toString().isNotEmpty == true) ...[
-            const SizedBox(height: 12),
-            Container(
-              width: double.infinity,
-              padding: EdgeInsets.all(
-                (post['background']?.toString().isNotEmpty ?? false) ? 20 : 0,
-              ),
-              decoration: _backgroundDecoration(
-                post['background']?.toString() ?? '',
-              ),
-              child: Text(
-                post['content'].toString(),
-                textAlign: (post['background']?.toString().isNotEmpty ?? false)
-                    ? TextAlign.center
-                    : TextAlign.start,
-                style: TextStyle(
-                  color: (post['background']?.toString().isNotEmpty ?? false)
-                      ? Colors.white
-                      : null,
-                  fontWeight:
-                      (post['background']?.toString().isNotEmpty ?? false)
-                      ? FontWeight.w700
-                      : FontWeight.normal,
-                ),
-              ),
-            ),
-          ],
-          if (media.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            _mediaGrid(media),
-          ],
-          if (original != null) ...[
-            const SizedBox(height: 10),
-            InkWell(
-              key: ValueKey('feed-original-post-${post['id']}'),
-              onTap: () => _openOriginalPost(original),
-              borderRadius: BorderRadius.circular(13),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  border: Border.all(color: socoLine),
-                  borderRadius: BorderRadius.circular(13),
-                  color: const Color(0xFFF8FAFE),
-                ),
-                child: Column(
+                  ),
+                Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      original['authorDisplayName']?.toString().isNotEmpty ==
-                              true
-                          ? original['authorDisplayName'].toString()
-                          : original['author']?.toString() ?? '',
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      original['content']?.toString() ?? '',
-                      maxLines: 4,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    if (objects(original['attachments']).isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 7),
-                        child: Text(
-                          'Bài viết có tệp phương tiện',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          if (likes > 0 || comments.isNotEmpty)
-            Align(
-              alignment: Alignment.centerRight,
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  if (likes > 0)
-                    TextButton(
-                      onPressed: () => showReactionParticipants(
-                        context,
-                        api: widget.api,
-                        id: (post['id'] as num).toInt(),
-                        isPost: true,
-                        reactions: [
-                          {'emoji': '👍', 'count': likes},
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FeedPostAuthorLine(
+                            name:
+                                post['authorDisplayName']
+                                        ?.toString()
+                                        .isNotEmpty ==
+                                    true
+                                ? post['authorDisplayName'].toString()
+                                : post['author']?.toString() ?? '',
+                            time: _feedRelativeTime(
+                              post['createdAt'],
+                            ).replaceFirst(' trước', ''),
+                            visibility: post['visibility']?.toString(),
+                            onAuthorTap: () =>
+                                _openVisitor(post['author']?.toString() ?? ''),
+                            onTimeTap: () => _openPostDetail(post),
+                          ),
+                          PublicPostLocationLink(post: post),
                         ],
                       ),
-                      child: Text('$likes lượt thích'),
                     ),
-                  if (likes > 0 && comments.isNotEmpty) const Text(' · '),
-                  if (comments.isNotEmpty)
-                    TextButton(
-                      onPressed: () => _openPostDetail(post),
-                      child: Text(
-                        '${comments.length} bình luận',
-                        style: const TextStyle(fontSize: 12, color: socoMuted),
+                    IconButton(
+                      key: ValueKey('feed-post-options-${post['id']}'),
+                      tooltip: tr(context, 'feed.postOptions'),
+                      icon: const AppIcon(
+                        LucideIcons.ellipsis,
+                        color: socoMuted,
+                        size: SocoTokens.iconSm,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        minimumSize: const Size.square(SocoTokens.controlMd),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => _showPostOptions(post),
+                    ),
+                  ],
+                ),
+                if (postContentWithoutLocation(post).isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Padding(
+                    padding: EdgeInsets.zero,
+                    child: Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.all(
+                        (post['background']?.toString().isNotEmpty ?? false)
+                            ? 20
+                            : 0,
+                      ),
+                      decoration: _backgroundDecoration(
+                        post['background']?.toString() ?? '',
+                      ),
+                      child: TranslatedPostText(
+                        key: ValueKey('feed-translation-${post['id']}'),
+                        text: postContentWithoutLocation(post),
+                        api: widget.api,
+                        cache: _postTranslationCache,
+                        target:
+                            ref
+                                .watch(preferencesProvider)
+                                .value
+                                ?.targetLanguage ??
+                            '',
+                        onOpen: () => _openPostDetail(post),
+                        colored:
+                            post['background']?.toString().isNotEmpty ?? false,
                       ),
                     ),
-                  if ((post['repostCount'] as num?)?.toInt()
-                      case final int count when count > 0)
-                    Text(
-                      '$count lượt đăng lại',
-                      style: const TextStyle(fontSize: 11, color: socoMuted),
-                    ),
-                ],
-              ),
-            ),
-          const Divider(),
-          Row(
-            children: [
-              Expanded(
-                child: TextButton.icon(
-                  onPressed: busyPost == post['id'] ? null : () => _like(post),
-                  style: engagementStyle,
-                  icon: Icon(
-                    liked
-                        ? Icons.favorite_rounded
-                        : Icons.favorite_border_rounded,
-                    color: liked ? const Color(0xFFE11D48) : socoMuted,
-                    size: 19,
                   ),
-                  label: const Text('Thích'),
+                ],
+                if (media.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  FeedPostMedia(
+                    items: media,
+                    post: post,
+                    onLike:
+                        _pendingReactions.contains((post['id'] as num).toInt())
+                        ? null
+                        : () {
+                            final current = _latestReactionPost(post);
+                            return _like(
+                              current,
+                              emoji: togglePostReactionEmoji(current),
+                            );
+                          },
+                    onAction: (action) async {
+                      final current = _latestReactionPost(post);
+                      switch (action) {
+                        case 'comment':
+                          await _openPostDetail(current);
+                        case 'repost':
+                          await _sharePost(current);
+                        case 'share':
+                          await _postAction(current, 'share');
+                      }
+                    },
+                  ),
+                ],
+                if (original != null) ...[
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: EdgeInsets.zero,
+                    child: InkWell(
+                      key: ValueKey('feed-original-post-${post['id']}'),
+                      onTap: () => _openOriginalPost(original),
+                      borderRadius: BorderRadius.circular(13),
+                      child: Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: socoLine),
+                          borderRadius: BorderRadius.circular(13),
+                          color: const Color(0xFFF8FAFE),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              original['authorDisplayName']
+                                          ?.toString()
+                                          .isNotEmpty ==
+                                      true
+                                  ? original['authorDisplayName'].toString()
+                                  : original['author']?.toString() ?? '',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              original['content']?.toString() ?? '',
+                              maxLines: 4,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                            if (objects(
+                              original['attachments'],
+                            ).isNotEmpty) ...[
+                              const SizedBox(height: 7),
+                              FeedPostMedia(
+                                items: objects(original['attachments']),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 2),
+                Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 1,
+                  children: [
+                    if (post['repostKind'] != 'quick') ...[
+                      GestureDetector(
+                        onLongPress:
+                            _pendingReactions.contains(
+                              (post['id'] as num).toInt(),
+                            )
+                            ? null
+                            : () async {
+                                final emoji =
+                                    await showModalBottomSheet<String>(
+                                      context: context,
+                                      builder: (ctx) => SafeArea(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(12),
+                                          child: Wrap(
+                                            alignment: WrapAlignment.center,
+                                            children: [
+                                              for (final emoji in [
+                                                '👍',
+                                                '❤️',
+                                                '😂',
+                                                '😮',
+                                                '😢',
+                                                '😡',
+                                              ])
+                                                TextButton(
+                                                  onPressed: () =>
+                                                      Navigator.pop(ctx, emoji),
+                                                  child: Text(
+                                                    emoji,
+                                                    style: const TextStyle(
+                                                      fontSize: 28,
+                                                    ),
+                                                  ),
+                                                ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                if (mounted && emoji != null) {
+                                  await _like(post, emoji: emoji);
+                                }
+                              },
+                        child: Tooltip(
+                          message: tr(
+                            context,
+                            liked ? 'feed.unlike' : 'feed.like',
+                          ),
+                          child: TextButton.icon(
+                            key: ValueKey('feed-post-like-${post['id']}'),
+                            onPressed:
+                                _pendingReactions.contains(
+                                  (post['id'] as num).toInt(),
+                                )
+                                ? null
+                                : () => _like(
+                                    post,
+                                    emoji:
+                                        post['myReaction']
+                                                ?.toString()
+                                                .isNotEmpty ==
+                                            true
+                                        ? post['myReaction'].toString()
+                                        : (liked ? '👍' : '❤️'),
+                                  ),
+                            style: engagementStyle,
+                            icon: AppIcon(
+                              LucideIcons.heart,
+                              selected: liked || post['myReaction'] != null,
+                              color: liked || post['myReaction'] != null
+                                  ? SocoTokens.reactionLike
+                                  : socoMuted,
+                            ),
+                            label: Text(likes > 0 ? _compactCount(likes) : ''),
+                          ),
+                        ),
+                      ),
+                      Tooltip(
+                        message: tr(context, 'feed.comment'),
+                        child: TextButton.icon(
+                          key: ValueKey('feed-post-comment-${post['id']}'),
+                          onPressed: () => _openPostDetail(post),
+                          style: engagementStyle,
+                          icon: const AppIcon(LucideIcons.messageCircle),
+                          label: Text(
+                            commentCount > 0 ? _compactCount(commentCount) : '',
+                          ),
+                        ),
+                      ),
+                    ],
+                    Tooltip(
+                      message: tr(context, 'feed.repost'),
+                      child: TextButton.icon(
+                        key: ValueKey('feed-post-share-${post['id']}'),
+                        onPressed: () => _sharePost(post),
+                        style: engagementStyle,
+                        icon: const AppIcon(LucideIcons.repeat2),
+                        label: Text(
+                          ((post['repostCount'] as num?)?.toInt() ?? 0) > 0
+                              ? _compactCount(
+                                  (post['repostCount'] as num).toInt(),
+                                )
+                              : '',
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      key: ValueKey('feed-post-send-${post['id']}'),
+                      tooltip: tr(context, 'feed.share'),
+                      onPressed: () => _postAction(post, 'share'),
+                      icon: const AppIcon(LucideIcons.send, color: socoMuted),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        minimumSize: const Size(
+                          SocoTokens.touch,
+                          SocoTokens.touch,
+                        ),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                    IconButton(
+                      key: ValueKey('feed-post-save-${post['id']}'),
+                      tooltip: tr(
+                        context,
+                        post['saved'] == true
+                            ? 'feed.unsavePost'
+                            : 'feed.savePost',
+                      ),
+                      onPressed: () => _postAction(post, 'save'),
+                      icon: AppIcon(
+                        LucideIcons.bookmark,
+                        selected: post['saved'] == true,
+                        color: socoMuted,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: Colors.transparent,
+                        minimumSize: const Size(
+                          SocoTokens.touch,
+                          SocoTokens.touch,
+                        ),
+                        padding: EdgeInsets.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              Expanded(
-                child: TextButton.icon(
-                  onPressed: () => _openPostDetail(post),
-                  style: engagementStyle,
-                  icon: const Icon(Icons.chat_bubble_outline_rounded, size: 19),
-                  label: const Text('Bình luận'),
-                ),
-              ),
-              Expanded(
-                child: TextButton.icon(
-                  key: ValueKey('feed-post-share-${post['id']}'),
-                  onPressed: () => _sharePost(post),
-                  style: engagementStyle,
-                  icon: const Icon(Icons.ios_share_rounded, size: 19),
-                  label: const Text('Chia sẻ'),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ],
       ),
@@ -2377,250 +2969,100 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
   }
 
-  Widget _mediaGrid(List<Json> media) {
-    final visible = media.take(4).toList();
-    if (visible.length == 1) {
-      return InkWell(
-        onTap: () => openAttachment(context, visible.first),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(14),
-          child: SizedBox(height: 300, child: _mediaTile(visible.first)),
-        ),
-      );
-    }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(14),
-      child: SizedBox(
-        height: 320,
-        child: GridView.builder(
-          physics: const NeverScrollableScrollPhysics(),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 2,
-            crossAxisSpacing: 3,
-            mainAxisSpacing: 3,
-          ),
-          itemCount: visible.length,
-          itemBuilder: (context, index) {
-            final item = visible[index];
-            return InkWell(
-              onTap: () => openAttachment(context, item),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _mediaTile(item),
-                  if (index == 3 && media.length > 4)
-                    ColoredBox(
-                      color: Colors.black54,
-                      child: Center(
-                        child: Text(
-                          '+${media.length - 3}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  Widget _mediaTile(Json item) {
-    if (item['kind'] == 'image') {
-      return Image.network(
-        item['url']?.toString() ?? '',
-        fit: BoxFit.cover,
-        errorBuilder: (_, _, _) => const ColoredBox(color: Color(0xFFE8EDFA)),
-      );
-    }
-    return const ColoredBox(
-      color: socoNavy,
-      child: Icon(
-        Icons.play_circle_fill_rounded,
-        color: Colors.white,
-        size: 56,
-      ),
-    );
+  String _feedRelativeTime(dynamic value) {
+    final date = DateTime.tryParse(value?.toString() ?? '');
+    if (date == null) return '';
+    final elapsed = DateTime.now().difference(date);
+    if (elapsed.inMinutes < 1) return 'Vừa xong';
+    if (elapsed.inHours < 1) return '${elapsed.inMinutes} phút trước';
+    if (elapsed.inDays < 1) return '${elapsed.inHours} giờ trước';
+    if (elapsed.inDays < 7) return '${elapsed.inDays} ngày trước';
+    return displayDateTime(value);
   }
 }
 
 class _StoryCard extends StatelessWidget {
   const _StoryCard({
+    super.key,
     required this.label,
     required this.onTap,
-    this.child,
+    required this.author,
+    required this.displayName,
+    this.create = false,
+    this.busy = false,
+    this.unseen = false,
+    this.demo = false,
     this.attachment,
     this.text,
     this.background,
   });
 
-  final String label;
-  final VoidCallback onTap;
-  final Widget? child;
+  final String label, author, displayName;
+  final VoidCallback? onTap;
+  final bool create, busy, unseen, demo;
   final Json? attachment;
-  final String? text;
-  final String? background;
+  final String? text, background;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: 10),
+      padding: const EdgeInsets.only(right: 12),
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         child: SizedBox(
-          width: 65,
+          width: 60,
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Container(
-                width: 65,
-                height: 84,
-                padding: EdgeInsets.all(attachment == null ? 0 : 3),
-                decoration: BoxDecoration(
-                  gradient: attachment == null
-                      ? const LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            Color(0xFFDDE8D5),
-                            Color(0xFF7895CC),
-                            Color(0xFF183D8B),
-                          ],
-                        )
-                      : socoGradient,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE3E9F7)),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color(0x0E25386E),
-                      blurRadius: 16,
-                      offset: Offset(0, 6),
-                    ),
-                  ],
-                ),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(13),
-                  child: ColoredBox(
-                    color: attachment == null
-                        ? Colors.transparent
-                        : attachment?['kind'] == 'video'
-                        ? socoNavy
-                        : socoSoftBlue,
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        if (text?.isNotEmpty == true)
-                          Container(
-                            alignment: Alignment.center,
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors:
-                                    storyBackgrounds[background ?? 'berry'] ??
-                                    storyBackgrounds['berry']!,
-                              ),
-                            ),
-                            padding: const EdgeInsets.all(7),
-                            child: Text(
-                              text!,
-                              maxLines: 3,
-                              overflow: TextOverflow.ellipsis,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        if (attachment?['kind'] == 'image')
-                          Image.network(
-                            attachment!['url']?.toString() ?? '',
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) =>
-                                const ColoredBox(color: socoSoftBlue),
-                          ),
-                        if (child != null) ...[
-                          Center(child: child),
-                          Positioned(
-                            left: 7,
-                            bottom: 7,
-                            child: Text(
-                              label,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ),
-                        ] else if (attachment?['kind'] == 'video')
-                          const Icon(
-                            Icons.play_arrow_rounded,
-                            color: Colors.white,
-                            size: 30,
-                          ),
-                      ],
-                    ),
+              if (create)
+                Container(
+                  width: 56,
+                  height: 56,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: socoSoftBlue,
+                    border: Border.all(color: socoBlue.withValues(alpha: .45)),
                   ),
+                  child: busy
+                      ? const SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const AppIcon(
+                          LucideIcons.plus,
+                          color: socoBlue,
+                          size: 24,
+                        ),
+                )
+              else
+                UserAvatar(
+                  name: displayName,
+                  username: author,
+                  size: 56,
+                  circular: true,
+                  storyStatus: unseen
+                      ? AvatarStoryStatus.unseen
+                      : AvatarStoryStatus.seen,
+                  fetchProfileImage: !demo,
+                ),
+              const SizedBox(height: 5),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: create || unseen
+                      ? FontWeight.w700
+                      : FontWeight.w500,
+                  color: create ? socoBlue : const Color(0xFF334155),
                 ),
               ),
-              if (attachment != null || text != null) ...[
-                const SizedBox(height: 5),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ComposerAction extends StatelessWidget {
-  const _ComposerAction({
-    required this.icon,
-    required this.color,
-    required this.label,
-    required this.onTap,
-  });
-
-  final SocoIconType icon;
-  final Color color;
-  final String label;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: const Color(0xFFF0F4FE),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(14),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            IconTheme(
-              data: IconThemeData(color: color),
-              child: SocoIcon(icon, size: 20),
-            ),
-            const SizedBox(width: 8),
-            Text(
-              label,
-              style: const TextStyle(color: Color(0xFF3754A7), fontSize: 13),
-            ),
-          ],
         ),
       ),
     );

@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 
-const APP_TITLE = "SocCO – Understand. Connect. Together.";
+const APP_TITLE = "Sovo – Understand. Connect. Together.";
 
 /** Own the app window title while the authenticated shell is mounted. */
 export function useUnreadDocumentTitle(unreadCount: number | null) {

@@ -1,7 +1,7 @@
 import { attachmentRequestBody, type MediaAttachment } from "../../../shared/utils/media";
 import type { ApiRequest } from "../../../shared/types/api";
 import { userLabel } from "../../../shared/utils/userLabel";
-import { FEED_PAGE_SIZE, type Post } from "../types";
+import { FEED_PAGE_SIZE, type Post, type PublishLocation } from "../types";
 import { parsePostExtras } from "../utils/postExtras";
 
 type PostVisibility = "public" | "friends" | "private";
@@ -15,8 +15,12 @@ export type SharedPostPreview = {
   mediaLabel?: string;
 };
 
+export function requestPostDetail(request: ApiRequest, id: number, includeComments = false) {
+  return request(`/api/posts/${id}${includeComments ? "" : "?comments=none"}`);
+}
+
 export async function getSharedPostPreview(request: ApiRequest, id: number): Promise<SharedPostPreview | null> {
-  const response = await request(`/api/posts/${id}`, { cache: "no-store" });
+  const response = await request(`/api/posts/${id}?comments=none`, { cache: "no-store" });
   if (!response.ok) return null;
   const post = await response.json() as Post | null;
   if (post?.id !== id || typeof post.author !== "string" || typeof post.content !== "string") return null;
@@ -40,7 +44,7 @@ export function listMyPosts(
   { before, force }: { before: number; force: boolean },
 ) {
   return request(
-    `/api/posts?scope=mine&limit=${FEED_PAGE_SIZE}${before ? "&before=" + before : ""}`,
+    `/api/posts?scope=mine&limit=${FEED_PAGE_SIZE}${before ? "&before=" + before : ""}&comments=preview`,
     force ? { cache: "reload" } : {},
   );
 }
@@ -52,16 +56,25 @@ export function submitPost(
     attachments: MediaAttachment[];
     visibility: PostVisibility;
     background: string;
+    publishLocation?: PublishLocation;
+    topics?: string[];
+    photoSource?: Post['photoSource'];
+    cameraCapturedAt?: string;
   },
+  idempotencyKey?: string,
 ) {
   return request("/api/posts", {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...(idempotencyKey !== undefined ? { "Idempotency-Key": idempotencyKey } : {}) },
     body: JSON.stringify({
       content: input.content,
       attachments: input.attachments.map(attachmentRequestBody),
+      topics: input.topics,
       visibility: input.visibility,
       background: input.background,
+      publishLocation: input.publishLocation,
+      photoSource: input.photoSource,
+      cameraCapturedAt: input.cameraCapturedAt,
     }),
   });
 }
@@ -69,7 +82,7 @@ export function submitPost(
 export function patchPost(
   request: ApiRequest,
   id: number,
-  input: { content: string; visibility: PostVisibility; background: string },
+  input: { content: string; visibility: PostVisibility; background: string; publishLocation?: PublishLocation },
 ) {
   return request(`/api/posts/${id}`, {
     method: "PATCH",
@@ -78,6 +91,7 @@ export function patchPost(
       content: input.content,
       visibility: input.visibility,
       background: input.background,
+      publishLocation: input.publishLocation,
     }),
   });
 }

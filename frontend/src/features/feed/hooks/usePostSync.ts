@@ -7,6 +7,7 @@ export type UsePostSyncDeps = {
   postSearch: { syncPost: (post: Post) => void; removePost: (id: number) => void };
   removeFeedDataPost: (id: number) => void;
   setProfilePosts: Dispatch<SetStateAction<Post[]>>;
+  setCommunityPosts?: Dispatch<SetStateAction<Post[]>>;
   syncFeedDataPost: (updated: Post) => void;
 };
 
@@ -17,6 +18,7 @@ export function usePostSync({
   postSearch,
   removeFeedDataPost,
   setProfilePosts,
+  setCommunityPosts,
   syncFeedDataPost,
 }: UsePostSyncDeps) {
   function syncFeedPost(updated: Post) {
@@ -24,6 +26,7 @@ export function usePostSync({
       setProfilePosts((current) =>
         current.map((p) => (p.id === updated.id ? updated : p)),
       );
+      setCommunityPosts?.(current => current.map(p => p.id === updated.id ? updated : p));
       syncFeedDataPost(updated);
       followingFeed.syncPost(updated);
       postSearch.syncPost(updated);
@@ -31,6 +34,7 @@ export function usePostSync({
   function removeFeedPost(id: number) {
       ++feedRevisionRef.current;
       setProfilePosts((current) => current.filter((p) => p.id !== id));
+      setCommunityPosts?.(current => current.filter(p => p.id !== id));
       removeFeedDataPost(id);
       followingFeed.removePost(id);
       postSearch.removePost(id);

@@ -28,7 +28,7 @@ const buttonVariants = cva(
 type ButtonProps = React.ComponentProps<"button"> &
   VariantProps<typeof buttonVariants> & { asChild?: boolean };
 
-/** Shared SocCO button for new screens; existing feature buttons migrate deliberately. */
+/** Shared Sovo button for new screens; existing feature buttons migrate deliberately. */
 function Button({ className, variant, size, asChild = false, type = "button", ...props }: ButtonProps) {
   const Component = asChild ? Slot : "button";
   return (

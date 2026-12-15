@@ -128,6 +128,9 @@ type postMention struct {
 	Kind              string     `json:"kind"`
 	ID                int64      `json:"id"`
 	PostID            int64      `json:"postId"`
+	ConversationID    int64      `json:"conversationId,omitempty"`
+	ActivityID        int64      `json:"activityId,omitempty"`
+	CommentID         int64      `json:"commentId,omitempty"`
 	Author            string     `json:"author"`
 	AuthorDisplayName string     `json:"authorDisplayName"`
 	CreatedAt         time.Time  `json:"createdAt"`
@@ -137,12 +140,22 @@ type postMention struct {
 func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	rows, err := s.db.Query(r.Context(), `
+        WITH visible AS (
         SELECT m.id, m.post_id, u.username, u.display_name, m.created_at, m.read_at, m.kind
         FROM post_mentions m
         JOIN posts p ON p.id=m.post_id
         JOIN users u ON u.id=p.user_id
-        WHERE m.user_id=$1 AND `+feedAccessSQL+`
-        ORDER BY m.id DESC LIMIT 50
+        WHERE m.user_id=$1 AND m.dismissed_at IS NULL AND `+feedAccessSQL+`
+        UNION ALL
+        SELECT n.id, COALESCE(n.post_id,0), u.username, u.display_name, n.created_at, n.read_at, n.kind
+        FROM activity_notifications n JOIN users u ON u.id=n.actor_id
+        WHERE n.user_id=$1 AND n.dismissed_at IS NULL AND `+activityVisibilitySQL+`
+        )
+        SELECT v.id, v.post_id, v.username, v.display_name, v.created_at, v.read_at, v.kind,
+          COALESCE(n.conversation_id,0), COALESCE(n.activity_id,0), COALESCE(n.comment_id,0)
+        FROM visible v LEFT JOIN activity_notifications n ON n.id=v.id
+        WHERE v.read_at IS NULL OR v.id IN (SELECT id FROM visible ORDER BY id DESC LIMIT 50)
+        ORDER BY v.id DESC
     `, claims.UserID, claims.UserID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load post mentions")
@@ -153,7 +166,8 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var item postMention
 		if err := rows.Scan(&item.ID, &item.PostID, &item.Author,
-			&item.AuthorDisplayName, &item.CreatedAt, &item.ReadAt, &item.Kind); err != nil {
+			&item.AuthorDisplayName, &item.CreatedAt, &item.ReadAt, &item.Kind,
+			&item.ConversationID, &item.ActivityID, &item.CommentID); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot read post mention")
 			return
 		}
@@ -167,28 +181,33 @@ func (s *server) listPostMentions(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) readPostMention(w http.ResponseWriter, r *http.Request) {
-	id, ok := feedID(w, r.PathValue("id"))
-	if !ok {
+	s.updateNotificationState(w, r, "read", false)
+}
+
+// Publish invalidation without exposing any post data to the event stream.
+func (s *server) publishFeedNotificationUpdate(ctx context.Context, recipients []int64) {
+	if s.redis == nil {
 		return
 	}
-	claims, _ := authx.ClaimsFromContext(r.Context())
-	tag, err := s.db.Exec(r.Context(), `
-        UPDATE post_mentions m SET read_at=COALESCE(m.read_at,NOW())
-        FROM posts p WHERE m.post_id=p.id AND m.id=$1 AND m.user_id=$2
-        AND `+feedAccessSQL, id, claims.UserID)
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot read mention")
-		return
+	for _, id := range recipients {
+		if err := s.redis.Publish(ctx, fmt.Sprintf("chatnet:user:%d", id), `{"type":"feed.notification.updated","conversationId":0}`).Err(); err != nil {
+			log.Printf("feed notification invalidation failed: %v", err)
+		}
 	}
-	if tag.RowsAffected() == 0 {
-		httpx.Error(w, http.StatusNotFound, "mention not found")
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }
 
 func (s *server) pushPostMentions(postID int64, authorName string, recipients []int64) {
-	if len(recipients) == 0 || s.push == nil || !s.push.Configured() {
+	s.pushPostActivity(postID, fmt.Sprintf("%s đã gắn thẻ bạn trong một bài viết.", authorName), "post.mention", recipients)
+}
+
+func (s *server) pushPostActivity(postID int64, body, kind string, recipients []int64) {
+	if len(recipients) == 0 {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	s.publishFeedNotificationUpdate(ctx, recipients)
+	cancel()
+	if s.push == nil || !s.push.Configured() {
 		return
 	}
 	ids := append([]int64(nil), recipients...)
@@ -219,9 +238,9 @@ func (s *server) pushPostMentions(postID int64, authorName string, recipients []
 		}
 		err = s.push.SendToSubscriptions(ctx, subscriptions, onesignalx.Notification{
 			Title: "ChatNet",
-			Body:  fmt.Sprintf("%s đã gắn thẻ bạn trong một bài viết.", authorName),
+			Body:  body,
 			URL:   fmt.Sprintf("https://chat.codelocal.cloud/?tab=feed&post=%d", postID),
-			Data:  map[string]any{"type": "post.mention", "postId": postID},
+			Data:  map[string]any{"type": kind, "postId": postID},
 		})
 		if err != nil {
 			log.Printf("post mention push failed: %v", err)

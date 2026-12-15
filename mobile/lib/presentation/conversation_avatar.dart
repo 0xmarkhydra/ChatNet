@@ -1,26 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../api.dart';
+import '../feed_story_viewer.dart';
+import '../models/feed_models.dart';
 import '../models/json_readers.dart';
 import '../widgets.dart';
+import '../state/app_providers.dart';
 
 /// Matches React's ConversationAvatar: a real group picture takes priority;
 /// otherwise show up to three participant avatars overlapping in a triangle.
-class ConversationAvatarView extends StatelessWidget {
+class ConversationAvatarView extends ConsumerWidget {
   const ConversationAvatarView({
     super.key,
     required this.room,
     required this.size,
     this.fetchProfileImage = true,
+    this.api,
+    this.showStoryRing = true,
   });
 
   final JsonMap room;
   final double size;
   final bool fetchProfileImage;
 
+  /// When set, tapping an avatar that has a story opens that story instead of
+  /// the surrounding tap target.
+  final Api? api;
+  final bool showStoryRing;
+
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final isGroup = room['type'] == 'group';
-    final imageUrl = room['avatarUrl']?.toString();
+    final imageUrl = resolveAvatarImageUrl(room['avatarUrl']?.toString());
     final members = <String>[
       if (isGroup && (imageUrl == null || imageUrl.isEmpty))
         for (final value
@@ -31,14 +43,36 @@ class ConversationAvatarView extends StatelessWidget {
     ].take(3).toList();
 
     if (members.isEmpty) {
-      return UserAvatar(
+      final author =
+          room['otherUsername']?.toString() ?? room['name']?.toString();
+      final status = isGroup || !showStoryRing
+          ? AvatarStoryStatus.none
+          : ref.watch(
+              avatarStoryStatusesProvider.select(
+                (statuses) => statuses[author] ?? AvatarStoryStatus.none,
+              ),
+            );
+      final avatar = UserAvatar(
         name: room['name']?.toString() ?? '',
         username: isGroup ? null : room['otherUsername']?.toString(),
         group: isGroup,
+        storyStatus: status,
         imageUrl: isGroup ? imageUrl : null,
         online: !isGroup && room['online'] == true,
         fetchProfileImage: fetchProfileImage,
         size: size,
+      );
+      final viewerApi = api;
+      if (viewerApi == null ||
+          author == null ||
+          status == AvatarStoryStatus.none) {
+        return avatar;
+      }
+      return GestureDetector(
+        key: ValueKey('conversation-avatar-story-$author'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openStories(context, ref, viewerApi, author),
+        child: avatar,
       );
     }
 
@@ -99,4 +133,26 @@ class ConversationAvatarView extends StatelessWidget {
       ),
     );
   }
+}
+
+void _openStories(BuildContext context, WidgetRef ref, Api api, String author) {
+  final stories = [
+    for (final story in ref.read(storiesProvider).value ?? const <Story>[])
+      if (story.author == author) story.toJson(),
+  ];
+  if (stories.isEmpty) return;
+  final seen = ref.read(seenStoriesProvider).value ?? const <int>{};
+  final first = stories.indexWhere((item) => !seen.contains(item['id']));
+  showDialog<void>(
+    context: context,
+    barrierColor: Colors.black,
+    builder: (_) => FeedStoryViewer(
+      api: api,
+      stories: stories,
+      initialIndex: first < 0 ? 0 : first,
+      onSeen: (id) => ref.read(seenStoriesProvider.notifier).markSeen(id),
+      onDelete: (_) {},
+      onProfile: (_) {},
+    ),
+  );
 }

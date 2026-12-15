@@ -54,7 +54,7 @@ afterEach(() => {
 });
 
 describe("signed-in app session boundaries", () => {
-  it("keeps local UI state on token refresh but resets it on a new account with the same session ID", () => {
+  it("preserves UI state on token refresh and resets it on account or session changes, including A → B → A", () => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
     sessionFlags.userId = 1;
     sessionFlags.sessionId = "shared-id";
@@ -80,10 +80,26 @@ describe("signed-in app session boundaries", () => {
       expect(host.textContent).not.toContain("changed in previous account");
       expect(sessionFlags.mounts).toBe(2);
       expect(sessionFlags.unmounts).toBe(1);
+
+      act(() => host.querySelector("button")?.click());
+      sessionFlags.userId = 1;
+      renderApp();
+      expect(host.textContent).toContain("account-specific draft");
+      expect(host.textContent).not.toContain("changed in previous account");
+      expect(sessionFlags.mounts).toBe(3);
+      expect(sessionFlags.unmounts).toBe(2);
+
+      act(() => host.querySelector("button")?.click());
+      sessionFlags.sessionId = "new-session";
+      renderApp();
+      expect(host.textContent).toContain("account-specific draft");
+      expect(host.textContent).not.toContain("changed in previous account");
+      expect(sessionFlags.mounts).toBe(4);
+      expect(sessionFlags.unmounts).toBe(3);
     } finally {
       act(() => root.unmount());
       host.remove();
     }
-    expect(sessionFlags.unmounts).toBe(2);
+    expect(sessionFlags.unmounts).toBe(4);
   });
 });

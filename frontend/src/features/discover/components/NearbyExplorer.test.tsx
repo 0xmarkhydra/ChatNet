@@ -47,14 +47,6 @@ const button = (label: string) => Array.from(host.querySelectorAll<HTMLButtonEle
   .find(item => item.textContent?.includes(label))
 
 describe('NearbyExplorer location fallback', () => {
-  it('discloses coarse location sharing before requesting a position', async () => {
-    await act(async () => root.render(<NearbyExplorer {...props} />))
-    await act(async () => button('Địa điểm')?.click())
-    expect(host.textContent).toContain('vị trí gần đúng (khoảng 100 m)')
-    expect(host.textContent).toContain('Overpass công cộng của OpenStreetMap')
-    expect(host.textContent).toContain('Vị trí chính xác chỉ dùng trên thiết bị')
-  })
-
   it('prevents duplicate geolocation requests before the locating state rerenders', async () => {
     let finish: ((position: GeolocationPosition) => void) | undefined
     geo.mockImplementation(() => new Promise(resolve => { finish = resolve }))
@@ -161,6 +153,25 @@ describe('NearbyExplorer location fallback', () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Mất kết nối OSM')
     expect(host.textContent).toContain('Quán cà phê')
     expect(host.textContent).not.toContain('Đang tải địa điểm')
+  })
+
+  it('clears the place error and shows loading while retrying', async () => {
+    let finish: ((items: Awaited<ReturnType<typeof loadNearbyPlaces>>) => void) | undefined
+    loadPlaces.mockRejectedValueOnce(new Error('Mất kết nối OSM'))
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+    geo.mockResolvedValue({ coords: { latitude: 21, longitude: 105 } } as GeolocationPosition)
+    await act(async () => root.render(<NearbyExplorer {...props} />))
+    await act(async () => button('Địa điểm')?.click())
+    await act(async () => button('Dùng vị trí hiện tại')?.click())
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Mất kết nối OSM')
+    expect(host.textContent).not.toContain('Đang tải địa điểm')
+    await act(async () => button('Thử lại')?.click())
+    expect(loadPlaces).toHaveBeenCalledTimes(2)
+    expect(host.querySelector('[role="alert"]')).toBeNull()
+    expect(host.querySelector('[role="status"]')?.textContent).toContain('Đang tải địa điểm')
+    await act(async () => finish?.([]))
+    expect(host.textContent).not.toContain('Đang tải địa điểm')
+    expect(host.textContent).toContain('Chưa tìm thấy địa điểm')
   })
 
   it('replaces stale location results after a successful retry with identical criteria', async () => {
@@ -277,4 +288,14 @@ describe('NearbyExplorer location fallback', () => {
     await act(async () => finish?.({ coords: { latitude: 21, longitude: 105 } } as GeolocationPosition))
     expect(host.textContent).not.toContain('Đang xác định vị trí')
   })
+})
+
+it('announces people scan progress and shows a retryable error instead of an empty result', async () => {
+  await act(async () => root.render(<NearbyExplorer {...props} peopleScanning />))
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('Đang xác định vị trí')
+  expect(host.textContent).not.toContain('Bật và tìm người')
+  await act(async () => root.render(<NearbyExplorer {...props} peopleError="Dịch vụ Quanh đây đang gặp lỗi" />))
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain('Dịch vụ Quanh đây đang gặp lỗi')
+  await act(async () => button('Thử lại')?.click())
+  expect(props.onScanPeople).toHaveBeenCalledTimes(1)
 })

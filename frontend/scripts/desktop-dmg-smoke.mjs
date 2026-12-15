@@ -22,15 +22,15 @@ try {
   await mkdir(mount); await mkdir(install)
   await exec('hdiutil', ['attach', dmg, '-readonly', '-nobrowse', '-mountpoint', mount], { timeout: 60000 })
   mounted = true
-  const source = join(mount, 'SocCO.app')
+  const source = join(mount, 'Sovo.app')
   assert.equal((await lstat(source)).isDirectory(), true)
   assert.equal((await lstat(source)).isSymbolicLink(), false)
-  const destination = join(install, 'SocCO.app')
+  const destination = join(install, 'Sovo.app')
   // Copy only the application, never follow the DMG's /Applications convenience link.
   await cp(source, destination, { recursive: true, dereference: false, verbatimSymlinks: true })
   await exec('hdiutil', ['detach', mount], { timeout: 30000 }); mounted = false
   const result = await exec(process.execPath, [join(scripts, 'desktop-shell-smoke.mjs')], {
-    cwd: root, env: { ...process.env, SOCO_TEST_EXECUTABLE: join(destination, 'Contents/MacOS/SocCO') },
+    cwd: root, env: { ...process.env, SOCO_TEST_EXECUTABLE: join(destination, 'Contents/MacOS/Sovo') },
     timeout: 120000, maxBuffer: 2 * 1024 * 1024,
   })
   await writeFile(join(output, 'dmg-install-smoke.log'), result.stdout + result.stderr)

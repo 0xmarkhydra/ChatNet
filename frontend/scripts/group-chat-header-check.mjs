@@ -18,7 +18,7 @@ const origin = `http://127.0.0.1:${port}`
 const vite = spawn(process.execPath, ['node_modules/vite/bin/vite.js', '--host', '127.0.0.1', '--port', String(port), '--strictPort'],
   { cwd, stdio: 'ignore' })
 const now = new Date().toISOString()
-const group = { id: 46, type: 'group', name: 'Báo lỗi SocCo', memberCount: 5,
+const group = { id: 46, type: 'group', name: 'Báo lỗi Sovo', memberCount: 5, hasTopics: true,
   avatarMembers: ['viewer', 'linhanh', 'nam'], lastMessage: 'Giao diện chat', createdAt: now, lastMessageAt: now }
 const description = 'Mô tả kênh rất dài để kiểm tra nội dung không tràn ra khỏi tiêu đề. '.repeat(10).trim()
 const channels = [

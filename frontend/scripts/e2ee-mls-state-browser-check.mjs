@@ -6,8 +6,10 @@ import { createServer } from 'vite'
 const vite = await createServer({
   root: fileURLToPath(new URL('../', import.meta.url)),
   configFile: false,
+  cacheDir: fileURLToPath(new URL('../node_modules/.vite-e2ee-mls-state-browser-check', import.meta.url)),
+  resolve: { alias: { '@': fileURLToPath(new URL('../src', import.meta.url)) } },
   logLevel: 'error',
-  optimizeDeps: { noDiscovery: true, include: [] },
+  optimizeDeps: { noDiscovery: true, include: ['react', 'react-dom', 'react-dom/client', 'react/jsx-runtime', 'react/jsx-dev-runtime'] },
   plugins: [{
     name: 'temporary-mls-state-vault-test',
     configureServer(server) {

@@ -14,7 +14,7 @@ const request = '<div class="fd-request-row"><div class="fd-avatar">A</div><div 
 const directory = `<div class="friends-design-v2">
   <div class="fd-directory-layout">
     <div class="fd-directory-main">
-      <section class="fd-searchbar"><label><span>⌕</span><input placeholder="Tìm theo tên, số điện thoại hoặc ID SocCo"></label><button class="fd-primary fd-add-new">Kết bạn mới</button></section>
+      <section class="fd-searchbar"><label><span>⌕</span><input placeholder="Tìm theo tên, số điện thoại hoặc ID Sovo"></label><button class="fd-primary fd-add-new">Kết bạn mới</button></section>
       <section class="fd-card fd-list-card"><div class="fd-list-header"><h2>Tất cả bạn bè</h2></div>
       <div class="fd-filters"><button>A – Z</button><button>Đang online</button><button>Yêu thích</button></div>
       <div class="fd-person-list">${Array(18).fill(person).join('')}</div></section>

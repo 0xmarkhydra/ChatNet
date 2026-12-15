@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { Card } from '../src/shared/ui/card'
-import { PostCardEngagement, PostCardHeader } from '../src/features/feed/components/PostCardSections'
+import { PostCardToolbar, PostCardHeader } from '../src/features/feed/components/PostCardSections'
 import type { Post } from '../src/features/feed/types'
 
 vi.mock('../src/features/feed/components/FeedPostActions', () => ({
@@ -51,15 +51,15 @@ describe('unified PostCard markup', () => {
   })
 
   it('engagement summary preserves reaction and comment counts', () => {
-    const html = renderToStaticMarkup(<PostCardEngagement post={post} onReactionUsers={() => {}} />)
-    expect(html).toContain('1 lượt thích')
-    expect(html).toContain('0 bình luận')
+    const html = renderToStaticMarkup(<PostCardToolbar post={post} busy={false} like={vi.fn()} openPost={vi.fn()} onReactionUsers={vi.fn()} {...actions} />)
+    expect(html).toContain('data-slot="post-compact-actions"')
+    expect(html).toContain('Mở bài viết để bình luận')
     expect(html).toContain('Xem 1 người bày tỏ cảm xúc')
-    expect(html).not.toContain('disabled=""')
+    expect(html).toContain('lucide-thumbs-up')
   })
 
-  it('reaction list is disabled for posts without reactions', () => {
-    const html = renderToStaticMarkup(<PostCardEngagement post={{ ...post, likes: 0 }} onReactionUsers={() => {}} />)
-    expect(html).toContain('disabled=""')
+  it('reaction summary is omitted for posts without reactions', () => {
+    const html = renderToStaticMarkup(<PostCardToolbar post={{ ...post, likes: 0 }} busy={false} like={vi.fn()} openPost={vi.fn()} onReactionUsers={vi.fn()} {...actions} />)
+    expect(html).not.toContain('Xem 0 người bày tỏ cảm xúc')
   })
 })

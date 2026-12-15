@@ -38,10 +38,7 @@ function renderSidebar(tab: Tab, settingsActive = false, feedSaved = false, scre
     />,
   ));
   const button = (label: string) => {
-    const found = Array.from(element.querySelectorAll("button")).find((node) => {
-      const ariaLabel = node.getAttribute("aria-label");
-      return ariaLabel === label || ariaLabel?.startsWith(`${label}, `);
-    });
+    const found = Array.from(element.querySelectorAll("button")).find((node) => node.getAttribute("aria-label") === label);
     if (!found) throw new Error(`Missing sidebar button: ${label}`);
     return found;
   };
@@ -74,7 +71,7 @@ describe("AppSidebar navigation", () => {
   it('groups capture with notifications, saved posts and settings without changing the route', () => {
     const onScreenshot = vi.fn();
     const { button, onNavigate } = renderSidebar('feed', false, false, { onScreenshot });
-    const capture = button('Chụp màn hình không kèm cửa sổ SocCO');
+    const capture = button('Chụp màn hình không kèm cửa sổ Sovo');
     expect(capture.closest('nav')).toBeNull();
     const utilities = capture.closest('[role="group"][aria-label="Tiện ích"]');
     expect(utilities).not.toBeNull();
@@ -89,10 +86,10 @@ describe("AppSidebar navigation", () => {
   });
 
   it('hides capture when unavailable and disables it during an active selection', () => {
-    expect(() => renderSidebar('feed').button('Chụp màn hình không kèm cửa sổ SocCO')).toThrow();
+    expect(() => renderSidebar('feed').button('Chụp màn hình không kèm cửa sổ Sovo')).toThrow();
     const onScreenshot = vi.fn();
     const { button } = renderSidebar('feed', false, false, { onScreenshot, screenshotBusy: true });
-    const capture = button('Chụp màn hình không kèm cửa sổ SocCO');
+    const capture = button('Chụp màn hình không kèm cửa sổ Sovo');
     expect(capture.disabled).toBe(true);
     act(() => capture.click());
     expect(onScreenshot).not.toHaveBeenCalled();
@@ -126,6 +123,7 @@ describe("AppSidebar navigation", () => {
 
     const settings = renderSidebar("profile", true);
     expect(settings.button("Cài đặt").getAttribute("aria-current")).toBe("page");
+    expect(settings.button("Cài đặt").closest("aside")?.dataset.collapsible).toBe("false");
     expect(settings.button("Cá nhân").hasAttribute("aria-current")).toBe(false);
     act(() => settings.button("Cài đặt").click());
     expect(settings.onSettings).toHaveBeenCalledOnce();

@@ -1,11 +1,11 @@
-# SocCO UI foundation — adoption guide
+# Sovo UI foundation — adoption guide
 
 This change establishes Tailwind CSS v4 and a shadcn/ui-compatible source-owned component location without migrating existing screens.
 
 ## How it works
 
 - `frontend/src/styles/tailwind.css` imports Tailwind **theme + utilities only**, intentionally excluding Preflight. Old global and feature CSS keep their element defaults.
-- Semantic utility colors (`bg-primary`, `text-foreground`, `border-border`, etc.) resolve through existing SocCO `--soco-*` variables.
+- Semantic utility colors (`bg-primary`, `text-foreground`, `border-border`, etc.) resolve through existing Sovo `--soco-*` variables.
 - `frontend/components.json` points shadcn tooling at `src/shared/ui` and `src/shared/lib/utils.ts`; `@/*` resolves to `src/*` in Vite and TypeScript.
 - `frontend/src/shared/ui/button.tsx` is a source-owned Button sample. It is not automatically installed across old features.
 

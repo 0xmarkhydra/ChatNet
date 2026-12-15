@@ -5,11 +5,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FeedText } from './FeedDiscussion'
 
 const api = 'https://translate.example.invalid'
-let observeVisible: () => void
+let observeVisible: (() => void) | undefined
 const json = (translatedText: string) => new Response(JSON.stringify({ translatedText }))
 let serial = 0
 
 beforeEach(() => {
+  observeVisible = undefined
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   vi.stubGlobal('IntersectionObserver', class {
     constructor(callback: IntersectionObserverCallback) {
@@ -34,7 +35,7 @@ function mount(overrides: Partial<React.ComponentProps<typeof FeedText>> = {}) {
   const render = (next = {}) => act(async () => root.render(<FeedText {...props} {...next} />))
   return {
     host, props, render,
-    async visible() { await act(async () => observeVisible()) },
+    async visible() { await act(async () => observeVisible?.()) },
     async click(label: string) {
       const button = [...host.querySelectorAll('button')].find(item => item.textContent === label)
       if (!button) throw new Error('Missing button: ' + label)
@@ -162,13 +163,13 @@ describe('FeedText translation characterization', () => {
       expect(fetcher).not.toHaveBeenCalled()
       await page.render({ text: longText, target: '' })
       expect(fetcher).not.toHaveBeenCalled()
-      expect(page.host.querySelector('p')?.className).toBe('feed-text-clamped')
+      expect(page.host.querySelector('p')?.classList.contains('feed-text-clamped')).toBe(true)
       await page.click('Xem thêm')
-      expect(page.host.querySelector('p')?.className).toBe('')
+      expect(page.host.querySelector('p')?.classList.contains('feed-text-clamped')).toBe(false)
       await page.render({ text: longText + '!', target: '', onExpand })
       await page.click('Xem thêm')
       expect(onExpand).toHaveBeenCalledOnce()
-      expect(page.host.querySelector('p')?.className).toBe('feed-text-clamped')
+      expect(page.host.querySelector('p')?.classList.contains('feed-text-clamped')).toBe(true)
     } finally { await page.close() }
   })
 

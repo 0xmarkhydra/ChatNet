@@ -2,41 +2,39 @@ import { isDesktopBuild, desktopBridge } from "../../../platform/desktop";
 import type { ManagedAccountSession } from "../types";
 import { API } from "../../../shared/lib/config";
 import { type Session } from "../lib/session";
-import { useRef, type SetStateAction } from "react";
+import { useMemo, useRef } from "react";
+import { useLatest } from "../../../shared/hooks/useLatest";
+import { useSessionsPanel } from "./useSessionsPanel";
 import { type ToastKind } from "../../../shared/utils/toast";
-import type { Dispatch, RefObject } from "react";
+import type { RefObject } from "react";
 
 export type UseAccountSessionsDeps = {
   logout: (revoke?: boolean, clearStorage?: boolean) => void;
-  managedSessions: ManagedAccountSession[];
+  session: Session | null;
   sessionRef: RefObject<Session | null>;
-  sessionsBusy: boolean;
-  setManagedSessions: Dispatch<SetStateAction<ManagedAccountSession[]>>;
   setNotice: (message: string, kind?: ToastKind) => void;
-  setSessionsBusy: Dispatch<SetStateAction<boolean>>;
-  setSessionsError: Dispatch<SetStateAction<string>>;
-  setSessionsOpen: Dispatch<SetStateAction<boolean>>;
 };
 
 export function useAccountSessions({
   logout,
-  managedSessions,
+  session,
   sessionRef,
-  sessionsBusy,
-  setManagedSessions,
   setNotice,
-  setSessionsBusy,
-  setSessionsError,
-  setSessionsOpen,
 }: UseAccountSessionsDeps) {
-  // The ref closes the gap before React renders the busy state after a click.
-  const pendingSession = useRef<string | null>(null);
+  const panel = useSessionsPanel({ session });
+  const { managedSessions, sessionsBusy, setManagedSessions, setSessionsBusy, setSessionsError, setSessionsOpen } = panel;
+  const sessionId = session?.sessionId ?? null;
+  const visit = useMemo(() => ({ sessionId }), [sessionId]);
+  const latestVisit = useLatest(visit);
+  const isCurrent = () => latestVisit.current === visit && sessionRef.current?.sessionId === sessionId;
+  // Lock the visit, not just its id: late requests must not unlock a new visit.
+  const pendingSession = useRef<typeof visit | null>(null);
   async function fetchAccountSessions() {
     const current = sessionRef.current;
-    if (!current || sessionsBusy || pendingSession.current === current.sessionId)
+    if (!current || !isCurrent() || (!isDesktopBuild && !current.refreshToken) || sessionsBusy || pendingSession.current === visit)
       return;
     const identity = current.sessionId;
-    pendingSession.current = identity;
+    pendingSession.current = visit;
     setSessionsBusy(true);
     setSessionsError("");
     try {
@@ -47,29 +45,28 @@ export function useAccountSessions({
         const response = await fetch(`${API}/api/auth/sessions/list`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          credentials: "include",
           cache: "no-store",
-          body: JSON.stringify({}),
+          body: JSON.stringify({ refreshToken: current.refreshToken }),
         });
         if (!response.ok) throw new Error("Không tải được phiên đăng nhập.");
         data = (await response.json()) as ManagedAccountSession[];
       }
-      if (sessionRef.current?.sessionId === identity) {
+      if (isCurrent()) {
         setManagedSessions(data);
         setSessionsOpen(true);
       }
     } catch {
-      if (sessionRef.current?.sessionId === identity) {
+      if (isCurrent()) {
         setSessionsError("Không thể tải các thiết bị. Vui lòng thử lại.");
       }
     } finally {
-      if (pendingSession.current === identity) pendingSession.current = null;
-      if (sessionRef.current?.sessionId === identity) setSessionsBusy(false);
+      if (pendingSession.current === visit) pendingSession.current = null;
+      if (isCurrent()) setSessionsBusy(false);
     }
   }
   async function revokeAccountSessions(sessionID?: string) {
     const current = sessionRef.current;
-    if (!current || sessionsBusy || pendingSession.current === current.sessionId)
+    if (!current || !isCurrent() || (!isDesktopBuild && !current.refreshToken) || sessionsBusy || pendingSession.current === visit)
       return;
     const identity = current.sessionId;
     const selected = managedSessions.find((item) => item.id === sessionID);
@@ -80,7 +77,7 @@ export function useAccountSessions({
         : "Bạn muốn thu hồi phiên đăng nhập trên thiết bị đã chọn?"
       : "Bạn muốn đăng xuất tất cả thiết bị khác?";
     if (!window.confirm(message)) return;
-    pendingSession.current = identity;
+    pendingSession.current = visit;
     setSessionsBusy(true);
     setSessionsError("");
     try {
@@ -96,9 +93,9 @@ export function useAccountSessions({
           {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            credentials: "include",
             cache: "no-store",
             body: JSON.stringify({
+              refreshToken: current.refreshToken,
               ...(sessionID ? { sessionId: sessionID } : {}),
             }),
           },
@@ -106,7 +103,7 @@ export function useAccountSessions({
         if (!response.ok)
           throw new Error("Không thu hồi được phiên đăng nhập.");
       }
-      if (sessionRef.current?.sessionId !== identity) return;
+      if (!isCurrent()) return;
       if (selected?.current) {
         logout(false);
       } else {
@@ -118,16 +115,17 @@ export function useAccountSessions({
         setNotice("Đã thu hồi phiên đăng nhập được chọn.");
       }
     } catch {
-      if (sessionRef.current?.sessionId === identity) {
+      if (isCurrent()) {
         setSessionsError("Không thu hồi được phiên. Vui lòng thử lại.");
       }
     } finally {
-      if (pendingSession.current === identity) pendingSession.current = null;
-      if (sessionRef.current?.sessionId === identity) setSessionsBusy(false);
+      if (pendingSession.current === visit) pendingSession.current = null;
+      if (isCurrent()) setSessionsBusy(false);
     }
   }
 
   return {
+    ...panel,
     fetchAccountSessions,
     revokeAccountSessions,
   };

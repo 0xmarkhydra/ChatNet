@@ -2,16 +2,17 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"chatnet/internal/authx"
@@ -30,27 +31,29 @@ import (
 )
 
 type message struct {
-	ID                  int64               `json:"id"`
-	ClientID            string              `json:"clientId,omitempty"`
-	ConversationID      int64               `json:"conversationId"`
-	ChannelID           int64               `json:"channelId,omitempty"`
-	SenderID            int64               `json:"senderId"`
-	Sender              string              `json:"sender"`
-	SenderDisplayName   string              `json:"senderDisplayName,omitempty"`
-	Text                string              `json:"text"`
-	Forwarded           bool                `json:"forwarded,omitempty"`
-	ReplyToMessageID    *int64              `json:"replyToMessageId,omitempty"`
-	ReplyToSender       string              `json:"replyToSender,omitempty"`
-	ReplyToDisplayName  string              `json:"replyToDisplayName,omitempty"`
-	ReplyToText         string              `json:"replyToText,omitempty"`
-	EditedAt            *time.Time          `json:"editedAt,omitempty"`
-	Deleted             bool                `json:"deleted,omitempty"`
-	Reactions           []messageReaction   `json:"reactions,omitempty"`
-	ReadByUserIDs       []int64             `json:"readByUserIds,omitempty"`
-	TranslatedText      string              `json:"translatedText,omitempty"`
-	TranslationLanguage string              `json:"translationLanguage,omitempty"`
-	Attachments         []mediax.Attachment `json:"attachments,omitempty"`
-	CreatedAt           time.Time           `json:"createdAt"`
+	ID                   int64               `json:"id"`
+	ClientID             string              `json:"clientId,omitempty"`
+	ConversationID       int64               `json:"conversationId"`
+	ChannelID            int64               `json:"channelId,omitempty"`
+	SenderID             int64               `json:"senderId"`
+	Sender               string              `json:"sender"`
+	SenderDisplayName    string              `json:"senderDisplayName,omitempty"`
+	Text                 string              `json:"text"`
+	Forwarded            bool                `json:"forwarded,omitempty"`
+	ReplyToStoryID       *int64              `json:"replyToStoryId,omitempty"`
+	ReplyToMessageID     *int64              `json:"replyToMessageId,omitempty"`
+	ReplyToSender        string              `json:"replyToSender,omitempty"`
+	ReplyToDisplayName   string              `json:"replyToDisplayName,omitempty"`
+	ReplyToText          string              `json:"replyToText,omitempty"`
+	EditedAt             *time.Time          `json:"editedAt,omitempty"`
+	Deleted              bool                `json:"deleted,omitempty"`
+	Reactions            []messageReaction   `json:"reactions,omitempty"`
+	ReadByUserIDs        []int64             `json:"readByUserIds,omitempty"`
+	FirstUnreadMessageID *int64              `json:"firstUnreadMessageId,omitempty"`
+	TranslatedText       string              `json:"translatedText,omitempty"`
+	TranslationLanguage  string              `json:"translationLanguage,omitempty"`
+	Attachments          []mediax.Attachment `json:"attachments,omitempty"`
+	CreatedAt            time.Time           `json:"createdAt"`
 }
 
 type messageReaction struct {
@@ -60,22 +63,29 @@ type messageReaction struct {
 }
 
 type conversation struct {
-	BlockedByMe    bool       `json:"blockedByMe,omitempty"`
-	BlockedByOther bool       `json:"blockedByOther,omitempty"`
-	CategoryID     *int64     `json:"categoryId,omitempty"`
-	PinnedAt       *time.Time `json:"pinnedAt,omitempty"`
-	ID             int64      `json:"id"`
-	Type           string     `json:"type"`
-	Name           string     `json:"name"`
-	OtherUserID    *int64     `json:"otherUserId,omitempty"`
-	OtherUsername  string     `json:"otherUsername,omitempty"`
-	MemberCount    int        `json:"memberCount"`
-	UnreadCount    int        `json:"unreadCount"`
-	LastMessage    string     `json:"lastMessage"`
-	LastMessageAt  *time.Time `json:"lastMessageAt,omitempty"`
-	AvatarURL      string     `json:"avatarUrl,omitempty"`
-	AvatarMembers  []string   `json:"avatarMembers,omitempty"`
-	Muted          bool       `json:"muted"`
+	BlockedByMe         bool       `json:"blockedByMe,omitempty"`
+	BlockedByOther      bool       `json:"blockedByOther,omitempty"`
+	CategoryID          *int64     `json:"categoryId,omitempty"`
+	PinnedAt            *time.Time `json:"pinnedAt,omitempty"`
+	ID                  int64      `json:"id"`
+	Type                string     `json:"type"`
+	Name                string     `json:"name"`
+	OtherUserID         *int64     `json:"otherUserId,omitempty"`
+	OtherUsername       string     `json:"otherUsername,omitempty"`
+	MemberCount         int        `json:"memberCount"`
+	UnreadCount         int        `json:"unreadCount"`
+	ManualUnread        bool       `json:"manualUnread"`
+	Wallpaper           string     `json:"wallpaper,omitempty"`
+	LastMessage         string     `json:"lastMessage"`
+	LastMessageAt       *time.Time `json:"lastMessageAt,omitempty"`
+	HasTopics           bool       `json:"hasTopics"`
+	TopicNames          []string   `json:"topicNames,omitempty"`
+	LastMessageTopic    string     `json:"lastMessageTopic,omitempty"`
+	LastMessageSender   string     `json:"lastMessageSender,omitempty"`
+	LastMessageSenderID int64      `json:"lastMessageSenderId,omitempty"`
+	AvatarURL           string     `json:"avatarUrl,omitempty"`
+	AvatarMembers       []string   `json:"avatarMembers,omitempty"`
+	Muted               bool       `json:"muted"`
 
 	Online    bool      `json:"online"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -91,36 +101,16 @@ type realtimeEvent struct {
 	LastReadMessageID int64         `json:"lastReadMessageId,omitempty"`
 }
 
-const (
-	pushQueueCapacity = 64
-	pushWorkerCount   = 4
-)
-
-type pushJob struct {
-	userIDs      []int64
-	notification onesignalx.Notification
-}
-
 type server struct {
 	db        *pgxpool.Pool
 	redis     *redis.Client
 	jwtSecret string
 	push      *onesignalx.Client
 	storage   *objectstore.Client
-	pushQueue chan pushJob
-	pushCtx   context.Context
-	pushStop  context.CancelFunc
-	pushStart sync.Once
 }
-
-const conversationListDefaultLimit = 100
 
 func main() {
 	ctx := context.Background()
-	jwtSecret, err := config.RequiredSecret("JWT_SECRET")
-	if err != nil {
-		log.Fatal(err)
-	}
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
 		log.Fatal(err)
@@ -142,12 +132,10 @@ func main() {
 	s := &server{
 		db:        db,
 		redis:     rdb,
-		jwtSecret: jwtSecret,
+		jwtSecret: config.Env("JWT_SECRET", "dev-secret-change-me"),
 		push:      onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 		storage:   objectstore.NewFromEnv(),
 	}
-	s.startPushWorkers(ctx)
-	defer s.stopPushWorkers()
 	go s.expireNearby(ctx)
 	go s.cleanupOrphanChatMedia(ctx)
 	mux := http.NewServeMux()
@@ -156,10 +144,6 @@ func main() {
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "chat"})
 	})
-	mux.HandleFunc("GET /live", func(w http.ResponseWriter, _ *http.Request) {
-		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "chat"})
-	})
-	mux.HandleFunc("GET /ready", s.ready)
 	mux.Handle("GET /api/push/config", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.pushConfig)))
 	mux.Handle("POST /api/push/subscription", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.upsertPushSubscription)))
 	mux.Handle("DELETE /api/push/subscription", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deletePushSubscription)))
@@ -182,6 +166,11 @@ func main() {
 	mux.Handle("POST /api/users/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.findNearby)))
 	mux.Handle("DELETE /api/users/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.stopNearby)))
 	mux.Handle("GET /api/friends", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listFriends)))
+	mux.Handle("GET /api/contacts/{id}/common-groups", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommonGroups)))
+	mux.Handle("POST /api/chat/stickers/create", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createAISticker)))
+	mux.Handle("GET /api/chat/quick-replies", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listQuickReplies)))
+	mux.Handle("PUT /api/chat/quick-replies/{key}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.mutateQuickReply)))
+	mux.Handle("DELETE /api/chat/quick-replies/{key}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.mutateQuickReply)))
 	mux.Handle("GET /api/contacts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listContactMetadata)))
 	mux.Handle("PUT /api/contacts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateContactMetadata)))
 	mux.Handle("GET /api/friends/requests", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listFriendRequests)))
@@ -251,6 +240,8 @@ func main() {
 	mux.Handle("GET /api/messages/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listMessageReactionUsers)))
 	mux.Handle("PUT /api/messages/{id}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setMessagePin)))
 	mux.Handle("DELETE /api/messages/{id}/pin", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setMessagePin)))
+	mux.Handle("PUT /api/conversations/{id}/wallpaper", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setChatWallpaper)))
+	mux.Handle("PUT /api/conversations/{id}/read-state", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.setConversationReadState)))
 	mux.Handle("POST /api/conversations/{id}/read", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.markRead)))
 	mux.Handle("PATCH /api/conversations/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.updateGroup)))
 	mux.Handle("GET /api/conversations/{id}/members", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listGroupMembers)))
@@ -267,40 +258,11 @@ func main() {
 	mux.Handle("GET /api/conversations/{id}/join-requests", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listGroupJoinRequests)))
 	mux.Handle("POST /api/conversations/{id}/join-requests/{requestId}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.reviewGroupJoinRequest)))
 	mux.Handle("GET /api/conversations/{id}/admin-audit", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listGroupAudit)))
-	mux.Handle("POST /api/events/ticket", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.eventTicket)))
 	mux.Handle("GET /api/events", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.events)))
 
 	port := config.Env("PORT", "8082")
-	httpServer := &http.Server{
-		Addr:              ":" + port,
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		// Keep WriteTimeout disabled: /api/events is long-lived SSE.
-		IdleTimeout:       60 * time.Second,
-	}
 	log.Printf("chat service listening on :%s", port)
-	log.Fatal(httpServer.ListenAndServe())
-}
-
-func (s *server) ready(w http.ResponseWriter, r *http.Request) {
-	dependencies := map[string]string{"database": "ok", "redis": "ok"}
-	dbCtx, dbCancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
-	defer dbCancel()
-	if s.db == nil || s.db.Ping(dbCtx) != nil {
-		dependencies["database"] = "unavailable"
-	}
-	redisCtx, redisCancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
-	defer redisCancel()
-	if s.redis == nil || s.redis.Ping(redisCtx).Err() != nil {
-		dependencies["redis"] = "unavailable"
-	}
-	ready := dependencies["database"] == "ok" && dependencies["redis"] == "ok"
-	status, code := "ok", http.StatusOK
-	if !ready {
-		status, code = "not_ready", http.StatusServiceUnavailable
-	}
-	httpx.JSON(w, code, map[string]any{"status": status, "service": "chat", "dependencies": dependencies})
+	log.Fatal(http.ListenAndServe(":"+port, mux))
 }
 
 func (s *server) pushConfig(w http.ResponseWriter, r *http.Request) {
@@ -314,13 +276,18 @@ func (s *server) pushConfig(w http.ResponseWriter, r *http.Request) {
 func (s *server) presignMedia(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	const maxMetadataBytes = 8 << 10
-	var body mediax.UploadRequest
-	if err := httpx.DecodeJSON(w, r, &body, maxMetadataBytes); err != nil {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxMetadataBytes))
+	if err != nil {
 		var maxBytesError *http.MaxBytesError
 		if errors.As(err, &maxBytesError) {
 			httpx.Error(w, http.StatusRequestEntityTooLarge, "request body too large")
 			return
 		}
+		httpx.Error(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	var body mediax.UploadRequest
+	if err := json.Unmarshal(data, &body); err != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -342,7 +309,7 @@ func (s *server) upsertPushSubscription(w http.ResponseWriter, r *http.Request) 
 	var body struct {
 		SubscriptionID string `json:"subscriptionId"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 4<<10); err != nil {
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -369,7 +336,7 @@ func (s *server) deletePushSubscription(w http.ResponseWriter, r *http.Request) 
 	var body struct {
 		SubscriptionID string `json:"subscriptionId"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 4<<10); err != nil {
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -471,6 +438,11 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 		  AND NOT EXISTS (
 			SELECT 1 FROM direct_contacts dc WHERE dc.user_id=u.id
 		  )
+		  AND NOT EXISTS (
+		    SELECT 1 FROM friend_connections f
+		    WHERE f.user_low=LEAST($1,u.id) AND f.user_high=GREATEST($1,u.id)
+		      AND f.status='accepted'
+		  )
 		ORDER BY COALESCE(sg.mutual_groups,0) DESC, u.created_at DESC
 		LIMIT 10`, claims.UserID)
 	if err != nil {
@@ -509,15 +481,6 @@ func (s *server) suggestUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
-	page, paged, pageErr := searchx.ParsePageRequest(r.URL.Query())
-	if pageErr != nil {
-		httpx.Error(w, http.StatusBadRequest, pageErr.Error())
-		return
-	}
-	if paged {
-		s.searchUsersPage(w, r, page)
-		return
-	}
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
 	q = strings.TrimPrefix(q, "@")
@@ -576,145 +539,6 @@ func (s *server) searchUsers(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, http.StatusOK, items)
 }
 
-type userSearchCursor struct {
-	Rank      int       `json:"r"`
-	Username  string    `json:"u,omitempty"`
-	ID        int64     `json:"i"`
-	CreatedAt time.Time `json:"t,omitempty"`
-}
-
-type userSearchItem struct {
-	ID          int64  `json:"id"`
-	Username    string `json:"username"`
-	DisplayName string `json:"displayName"`
-	Online      bool   `json:"online"`
-}
-
-func (s *server) searchUsersPage(w http.ResponseWriter, r *http.Request, page searchx.PageRequest) {
-	claims, _ := authx.ClaimsFromContext(r.Context())
-	q := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("q")))
-	q = strings.TrimPrefix(q, "@")
-	if len(q) > 254 {
-		httpx.Error(w, http.StatusBadRequest, "search query must be <= 254 bytes")
-		return
-	}
-	items := make([]userSearchItem, 0)
-	if q == "" {
-		httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": nil})
-		return
-	}
-
-	var cursor userSearchCursor
-	if page.Cursor != "" {
-		var err error
-		cursor, err = searchx.DecodeCursor[userSearchCursor](page.Cursor)
-		if err != nil || cursor.ID <= 0 ||
-			(page.Sort == "newest" && cursor.CreatedAt.IsZero()) ||
-			(page.Sort == "relevance" && (cursor.Rank < 0 || cursor.Rank > 5 || cursor.Username == "")) {
-			httpx.Error(w, http.StatusBadRequest, "invalid cursor")
-			return
-		}
-	}
-
-	rankSQL := `CASE
-		WHEN searchable_by_username AND lower(username)=$2 THEN 0
-		WHEN searchable_by_email AND lower(email)=$2 THEN 1
-		WHEN searchable_by_username AND strpos(` + searchx.FoldSQL("username") + `, ` + searchx.FoldSQL("$2") + `)=1 THEN 2
-		WHEN searchable_by_username AND strpos(` + searchx.FoldSQL("username") + `, ` + searchx.FoldSQL("$2") + `)>0 THEN 3
-		WHEN searchable_by_name AND strpos(` + searchx.FoldSQL("display_name") + `, ` + searchx.FoldSQL("$2") + `)=1 THEN 4
-		ELSE 5 END`
-	query := `WITH candidates AS (
-		SELECT id,username,display_name,show_online_status,created_at,` + rankSQL + ` AS rank
-		FROM users
-		WHERE id<>$1
-		  AND NOT EXISTS (
-		    SELECT 1 FROM user_blocks b
-		    WHERE (b.blocker_id=$1 AND b.blocked_id=users.id)
-		       OR (b.blocker_id=users.id AND b.blocked_id=$1)
-		  )
-		  AND (
-			(searchable_by_username AND strpos(` + searchx.FoldSQL("username") + `, ` + searchx.FoldSQL("$2") + `)>0)
-			OR (searchable_by_email AND lower(email)=$2)
-			OR (searchable_by_name AND strpos(` + searchx.FoldSQL("display_name") + `, ` + searchx.FoldSQL("$2") + `)>0)
-		  )
-		  AND ($3::timestamptz IS NULL OR created_at >= $3)
-	)
-	SELECT id,username,display_name,show_online_status,rank,created_at FROM candidates`
-	args := []any{claims.UserID, q, page.Since}
-	if cursor.ID > 0 {
-		if page.Sort == "newest" {
-			query += ` WHERE (created_at,id)<($4::timestamptz,$5::bigint)`
-			args = append(args, cursor.CreatedAt, cursor.ID)
-		} else {
-			query += ` WHERE (rank,username,id)>($4::integer,$5::text,$6::bigint)`
-			args = append(args, cursor.Rank, cursor.Username, cursor.ID)
-		}
-	}
-	if page.Sort == "newest" {
-		query += ` ORDER BY created_at DESC,id DESC`
-	} else {
-		query += ` ORDER BY rank ASC,username ASC,id ASC`
-	}
-	query += ` LIMIT $` + strconv.Itoa(len(args)+1)
-	args = append(args, page.Limit+1)
-
-	rows, err := s.db.Query(r.Context(), query, args...)
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot search users")
-		return
-	}
-	type result struct {
-		item      userSearchItem
-		rank      int
-		createdAt time.Time
-	}
-	results := make([]result, 0, page.Limit+1)
-	for rows.Next() {
-		var item result
-		var showOnline bool
-		if rows.Scan(&item.item.ID, &item.item.Username, &item.item.DisplayName, &showOnline, &item.rank, &item.createdAt) != nil {
-			rows.Close()
-			httpx.Error(w, http.StatusInternalServerError, "cannot search users")
-			return
-		}
-		if showOnline && s.redis != nil {
-			item.item.Online = s.redis.Exists(r.Context(), presenceKey(item.item.ID)).Val() > 0
-		}
-		results = append(results, item)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		httpx.Error(w, http.StatusInternalServerError, "cannot search users")
-		return
-	}
-	rows.Close()
-	hasMore := len(results) > page.Limit
-	if hasMore {
-		results = results[:page.Limit]
-	}
-	for _, result := range results {
-		items = append(items, result.item)
-	}
-	var nextCursor any
-	if hasMore && len(results) > 0 {
-		last := results[len(results)-1]
-		value := userSearchCursor{ID: last.item.ID}
-		if page.Sort == "newest" {
-			value.CreatedAt = last.createdAt
-		} else {
-			value.Rank = last.rank
-			value.Username = last.item.Username
-		}
-		encoded, err := searchx.EncodeCursor(value)
-		if err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot create search cursor")
-			return
-		}
-		nextCursor = encoded
-	}
-	httpx.JSON(w, http.StatusOK, map[string]any{"items": items, "nextCursor": nextCursor})
-}
-
 func (s *server) getTranslationPreferences(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 
@@ -746,7 +570,7 @@ func (s *server) updateTranslationPreferences(w http.ResponseWriter, r *http.Req
 		TargetLanguage string `json:"targetLanguage"`
 		AutoTranslate  bool   `json:"autoTranslate"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 4<<10); err != nil {
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -792,7 +616,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	limit := conversationListDefaultLimit
+	limit := 2147483647 // Preserve the original unpaginated response for older app versions.
 	if raw := r.URL.Query().Get("limit"); raw != "" {
 		n, err := strconv.Atoi(raw)
 		if err != nil || n < 1 || n > 100 {
@@ -839,36 +663,22 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := s.db.Query(r.Context(), `
-		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,
+		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,cm.manual_unread,cm.chat_wallpaper,
 		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
-		       COALESCE((
-		           SELECT CASE
-		               WHEN BTRIM(m.text) <> '' THEN m.text
-		               ELSE COALESCE((
-		                   SELECT CASE ma.kind
-		                       WHEN 'image' THEN '[Ảnh]'
-		                       WHEN 'video' THEN '[Video]'
-		                       WHEN 'audio' THEN '[Âm thanh]'
-		                       ELSE '[Tệp]'
-		                   END
-		                   FROM message_attachments ma
-		                   WHERE ma.message_id=m.id
-		                   ORDER BY ma.position,ma.id
-		                   LIMIT 1
-		               ), '')
-		           END
-		           FROM messages m
-		           WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
-		             (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL)) AND
-		             (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		               (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
-		           ORDER BY m.id DESC
-		           LIMIT 1
-		       ),''),
-		       COALESCE((SELECT m.created_at FROM messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
-		         (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL)) AND
-		         (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-		           (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id))) ORDER BY m.id DESC LIMIT 1),c.created_at),
+		       COALESCE(CASE WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
+		           SELECT CASE ma.kind
+		               WHEN 'image' THEN '[Ảnh]'
+		               WHEN 'video' THEN '[Video]'
+		               WHEN 'audio' THEN '[Âm thanh]'
+		               ELSE '[Tệp]' END
+		           FROM message_attachments ma WHERE ma.message_id=latest.id
+		           ORDER BY ma.position,ma.id LIMIT 1
+		       ) END,''),
+		       COALESCE(latest.created_at,c.created_at),
+		       CASE WHEN c.type='group' THEN ARRAY(SELECT gc.name::text FROM group_channels gc WHERE gc.conversation_id=c.id AND gc.deleted_at IS NULL ORDER BY gc.id) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.type='group' AND latest.id IS NOT NULL THEN COALESCE(topic.name,'Thảo luận chung') ELSE '' END,
+		       COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,''),
+		       COALESCE(latest.user_id,0),
 		       COALESCE((SELECT COUNT(*) FROM messages m WHERE m.conversation_id=c.id
              AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
              AND m.id>CASE WHEN c.type='group' THEN COALESCE((
@@ -885,18 +695,36 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
                ORDER BY CASE WHEN avatar_member.user_id=$1 THEN 1 ELSE 0 END, avatar_member.user_id
                LIMIT 3
              ) ELSE ARRAY[]::text[] END,
-             COALESCE((SELECT NOT p.message_notifications
+             COALESCE((SELECT NOT p.message_notifications OR COALESCE(p.muted_until>NOW(),FALSE)
                FROM group_notification_preferences p
                WHERE p.conversation_id=c.id AND p.user_id=$1),FALSE)
 
 		FROM conversations c
 		JOIN conversation_members cm ON cm.conversation_id=c.id
 		LEFT JOIN conversation_category_assignments ca ON ca.conversation_id=c.id AND ca.user_id=$1
+        LEFT JOIN LATERAL (
+          SELECT m.id,m.text,m.created_at,m.user_id,m.channel_id
+          FROM messages m
+          WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
+            AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
+            AND (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+              (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
+          ORDER BY m.id DESC LIMIT 1
+        ) latest ON TRUE
+        LEFT JOIN users sender ON sender.id=latest.user_id
+        LEFT JOIN group_channels topic ON topic.id=latest.channel_id AND topic.conversation_id=c.id AND topic.deleted_at IS NULL
         WHERE cm.user_id=$1
           AND ($5::bigint=0 OR c.id=$5)
+          AND (NOT cm.history_hidden OR EXISTS (
+            SELECT 1 FROM messages visible_message
+            WHERE visible_message.conversation_id=c.id AND visible_message.id>cm.cleared_through_message_id
+              AND (visible_message.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=visible_message.channel_id AND active_channel.deleted_at IS NULL))
+              AND (c.type='direct' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+                (b.blocker_id=$1 AND b.blocked_id=visible_message.user_id) OR (b.blocked_id=$1 AND b.blocker_id=visible_message.user_id)))
+          ))
           AND ($4::bigint=-1 OR ($4=0 AND ca.category_id IS NULL) OR ca.category_id=$4)
 		  AND ($8::text='' OR c.type=$8)
-		  AND ($7::boolean=FALSE OR EXISTS (
+		  AND ($7::boolean=FALSE OR cm.manual_unread OR EXISTS (
 		    SELECT 1 FROM messages unread
 		    WHERE unread.conversation_id=c.id
               AND unread.id>CASE WHEN c.type='group' THEN COALESCE((
@@ -939,11 +767,12 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		var lastRead, memberCount, unreadCount int64
 		var groupAvatarRef string
 		var lastMessageAt time.Time
-		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &memberCount, &c.LastMessage, &lastMessageAt, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
+		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.TopicNames, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
 			log.Printf("list conversations scan failed: %v", err)
 			httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 			return
 		}
+		c.HasTopics = len(c.TopicNames) > 0
 		c.MemberCount = int(memberCount)
 		c.UnreadCount = int(unreadCount)
 		c.LastMessageAt = &lastMessageAt
@@ -956,11 +785,14 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 			var username, displayName string
 			var showOnline bool
 			err := s.db.QueryRow(r.Context(), `
-				SELECT u.id,u.username,COALESCE(NULLIF(BTRIM(u.display_name),''),u.username),u.show_online_status,
+				SELECT u.id,u.username,COALESCE(NULLIF(BTRIM(meta.nickname),''),NULLIF(BTRIM(u.display_name),''),u.username),u.show_online_status,
 				       EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=u.id),
 				       EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$2)
 				FROM conversation_members cm
 				JOIN users u ON u.id=cm.user_id
+				LEFT JOIN friend_contact_metadata meta ON meta.owner_id=$2 AND meta.contact_id=u.id
+				  AND EXISTS (SELECT 1 FROM friend_connections fc WHERE fc.user_low=LEAST($2::bigint,u.id)
+				    AND fc.user_high=GREATEST($2::bigint,u.id) AND fc.status='accepted')
 				WHERE cm.conversation_id=$1 AND cm.user_id<>$2 LIMIT 1`,
 				c.ID, claims.UserID).Scan(&otherID, &username, &displayName, &showOnline, &c.BlockedByMe, &c.BlockedByOther)
 			if err == nil {
@@ -977,6 +809,7 @@ func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
 		return
 	}
+	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, http.StatusOK, items)
 }
 
@@ -985,7 +818,7 @@ func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Username string `json:"username"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 4<<10); err != nil {
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -1045,6 +878,12 @@ func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Explicitly reopening a direct chat restores it only for the requester.
+	if _, err := tx.Exec(r.Context(), `UPDATE conversation_members SET history_hidden=FALSE WHERE conversation_id=$1 AND user_id=$2`, id, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot reopen conversation")
+		return
+	}
+
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save conversation")
 		return
@@ -1069,7 +908,7 @@ func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
 		Rules       string   `json:"rules"`
 		Visibility  string   `json:"visibility"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 8<<10); err != nil {
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192)).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -1236,6 +1075,17 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		before = n
 	}
 
+	after := int64(-1)
+	order := "DESC"
+	if raw := r.URL.Query().Get("after"); raw != "" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 0 || before != 0 {
+			httpx.Error(w, http.StatusBadRequest, "invalid after cursor")
+			return
+		}
+		after, order = n, "ASC"
+	}
+
 	keyword := strings.TrimSpace(r.URL.Query().Get("search"))
 	sender := strings.TrimSpace(r.URL.Query().Get("sender"))
 	if len([]rune(keyword)) > 200 || len([]rune(sender)) > 100 {
@@ -1280,7 +1130,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.Query(r.Context(), `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
 		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
-		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),
+		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
 		           FROM conversation_members cmr
@@ -1291,7 +1141,19 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		               (b.blocker_id=$5 AND b.blocked_id=cmr.user_id) OR (b.blocked_id=$5 AND b.blocker_id=cmr.user_id))
 		           ORDER BY cmr.user_id
 		       ),
-		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at
+		       COALESCE(mt.translated_text,''),COALESCE(mt.target_language,''),m.created_at,
+               (SELECT COALESCE(MIN(um.id),0) FROM messages um
+                JOIN conversations uc ON uc.id=um.conversation_id
+                JOIN conversation_members uv ON uv.conversation_id=uc.id AND uv.user_id=$5
+                WHERE um.conversation_id=$1 AND COALESCE(um.channel_id,0)=$10
+                  AND um.user_id<>$5 AND um.id>GREATEST(uv.cleared_through_message_id,
+                    CASE WHEN uc.type='group' THEN COALESCE((
+                      SELECT gcr.last_read_message_id FROM group_channel_reads gcr
+                      WHERE gcr.conversation_id=$1 AND gcr.user_id=$5 AND gcr.channel_id=$10
+                    ),uv.last_read_message_id) ELSE uv.last_read_message_id END)
+                  AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+                    (b.blocker_id=$5 AND b.blocked_id=um.user_id) OR
+                    (b.blocked_id=$5 AND b.blocker_id=um.user_id)))
 		FROM messages m
 		JOIN users u ON u.id=m.user_id
 		JOIN conversation_members viewer ON viewer.conversation_id=m.conversation_id AND viewer.user_id=$5
@@ -1302,7 +1164,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN users ru ON ru.id=rm.user_id
 		LEFT JOIN message_translations mt
 		  ON mt.message_id=m.id AND mt.target_language=$2
-		WHERE m.conversation_id=$1 AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND ($3::bigint=0 OR m.id<$3)
+		WHERE m.conversation_id=$1 AND m.id>viewer.cleared_through_message_id AND COALESCE(m.channel_id,0)=$10 AND ($3::bigint=0 OR m.id<$3) AND ($11::bigint<0 OR m.id>$11)
 		  AND (EXISTS(SELECT 1 FROM conversations dc WHERE dc.id=m.conversation_id AND dc.type='direct')
 		    OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$5 AND b.blocked_id=m.user_id) OR (b.blocked_id=$5 AND b.blocker_id=m.user_id)))
@@ -1310,7 +1172,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		  AND ($7::text='' OR lower(u.username)=lower($7))
 		  AND ($8::timestamptz IS NULL OR m.created_at >= $8)
 		  AND ($9::timestamptz IS NULL OR m.created_at < $9)
-		ORDER BY m.id DESC LIMIT $4`, conversationID, target, before, limit, claims.UserID, keyword, sender, nullableSearchTime(fromDate, from), nullableSearchTime(toDate, to), channelID)
+		ORDER BY m.id `+order+` LIMIT $4`, conversationID, target, before, limit, claims.UserID, keyword, sender, nullableSearchTime(fromDate, from), nullableSearchTime(toDate, to), channelID, after)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load messages")
 		return
@@ -1323,8 +1185,8 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 		if rows.Scan(
 			&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 			&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
-			&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReadByUserIDs,
-			&m.TranslatedText, &m.TranslationLanguage, &m.CreatedAt,
+			&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs,
+			&m.TranslatedText, &m.TranslationLanguage, &m.CreatedAt, &m.FirstUnreadMessageID,
 		) == nil {
 			if m.Deleted {
 				m.Text = ""
@@ -1333,7 +1195,7 @@ func (s *server) listMessages(w http.ResponseWriter, r *http.Request) {
 			items = append(items, m)
 		}
 	}
-	for i, j := 0, len(items)-1; i < j; i, j = i+1, j-1 {
+	for i, j := 0, len(items)-1; after < 0 && i < j; i, j = i+1, j-1 {
 		items[i], items[j] = items[j], items[i]
 	}
 	if err := s.attachMessageMedia(r.Context(), items, claims.UserID); err != nil {
@@ -1417,11 +1279,7 @@ func messageRequestFingerprintForwarded(conversationID int64, text string, reply
 }
 
 // replyExistingMessage returns true once it wrote a response for an existing client ID.
-func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, senderID, conversationID int64, clientID, text string, replyTo *int64, attachments []mediax.AttachmentInput, forwarded bool, channelIDs ...int64) bool {
-	var channelID int64
-	if len(channelIDs) > 0 {
-		channelID = channelIDs[0]
-	}
+func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, senderID, conversationID int64, clientID, text string, replyTo *int64, attachments []mediax.AttachmentInput, forwarded bool, channelID int64, storyID *int64) bool {
 	var messageID int64
 	var fingerprint *string
 	err := s.db.QueryRow(r.Context(), `
@@ -1440,11 +1298,11 @@ func (s *server) replyExistingMessage(w http.ResponseWriter, r *http.Request, se
 		return true
 	}
 	if fingerprint != nil {
-		if *fingerprint != messageRequestFingerprintForwarded(conversationID, text, replyTo, attachments, forwarded, channelID) {
+		if *fingerprint != messageRequestFingerprintStory(conversationID, text, replyTo, attachments, forwarded, channelID, storyID) {
 			httpx.Error(w, http.StatusConflict, "client id was already used for another message")
 			return true
 		}
-	} else if !sameMessageRequestForwarded(m, conversationID, text, replyTo, attachments, forwarded, channelID) {
+	} else if storyID != nil || m.ReplyToStoryID != nil || !sameMessageRequestForwarded(m, conversationID, text, replyTo, attachments, forwarded, channelID) {
 		// Compatibility for rows created before the additive fingerprint migration.
 		httpx.Error(w, http.StatusConflict, "client id was already used for another message")
 		return true
@@ -1469,12 +1327,13 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Text             string                   `json:"text"`
 		ClientID         string                   `json:"clientId"`
+		ReplyToStoryID   *int64                   `json:"replyToStoryId"`
 		ReplyToMessageID *int64                   `json:"replyToMessageId"`
 		Forwarded        bool                     `json:"forwarded"`
 		ChannelID        int64                    `json:"channelId"`
 		Attachments      []mediax.AttachmentInput `json:"attachments"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 64<<10); err != nil {
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -1491,7 +1350,11 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "text must be <= 4000 characters")
 		return
 	}
-	if body.ClientID != "" && s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID) {
+	if body.ReplyToStoryID != nil && (*body.ReplyToStoryID <= 0 || body.ReplyToMessageID != nil || body.ChannelID != 0 || body.Forwarded || body.Text == "" || body.ClientID == "" || len(body.Attachments) != 0) {
+		httpx.Error(w, http.StatusBadRequest, "invalid story reply")
+		return
+	}
+	if body.ClientID != "" && s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID) {
 		return
 	}
 
@@ -1547,7 +1410,12 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.ReplyToStoryID != nil && !s.validateStoryReply(w, r, tx, conversationID, claims.UserID, *body.ReplyToStoryID) {
+		return
+	}
+
 	m := message{
+		ReplyToStoryID:   body.ReplyToStoryID,
 		ClientID:         body.ClientID,
 		ConversationID:   conversationID,
 		ChannelID:        body.ChannelID,
@@ -1560,7 +1428,7 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 	fingerprint := ""
 	if body.ClientID != "" {
-		fingerprint = messageRequestFingerprintForwarded(conversationID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID)
+		fingerprint = messageRequestFingerprintStory(conversationID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID)
 	}
 	if err := tx.QueryRow(r.Context(), "SELECT username,display_name FROM users WHERE id=$1", claims.UserID).Scan(&m.Sender, &m.SenderDisplayName); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load message sender")
@@ -1568,15 +1436,15 @@ func (s *server) createMessage(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO messages(conversation_id,user_id,text,reply_to_message_id,client_id,request_fingerprint,channel_id,forwarded)
-		VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,0),$8)
+		INSERT INTO messages(conversation_id,user_id,text,reply_to_message_id,client_id,request_fingerprint,channel_id,forwarded,reply_to_story_id)
+		VALUES($1,$2,$3,$4,NULLIF($5,''),NULLIF($6,''),NULLIF($7,0),$8,$9)
 		ON CONFLICT (user_id,client_id) WHERE client_id IS NOT NULL DO NOTHING
 		RETURNING id,text,created_at`,
-		conversationID, claims.UserID, body.Text, body.ReplyToMessageID, body.ClientID, fingerprint, body.ChannelID, body.Forwarded,
+		conversationID, claims.UserID, body.Text, body.ReplyToMessageID, body.ClientID, fingerprint, body.ChannelID, body.Forwarded, body.ReplyToStoryID,
 	).Scan(&m.ID, &m.Text, &m.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		_ = tx.Rollback(r.Context())
-		if !s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID) {
+		if !s.replyExistingMessage(w, r, claims.UserID, conversationID, body.ClientID, body.Text, body.ReplyToMessageID, body.Attachments, body.Forwarded, body.ChannelID, body.ReplyToStoryID) {
 			httpx.Error(w, http.StatusConflict, "message retry could not be resolved")
 		}
 		return
@@ -1654,7 +1522,7 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 	err := s.db.QueryRow(ctx, `
 		SELECT m.id,m.conversation_id,COALESCE(m.channel_id,0),m.user_id,u.username,u.display_name,COALESCE(m.client_id,''),m.text,
 		       CASE WHEN rm.id IS NULL THEN NULL ELSE m.reply_to_message_id END,COALESCE(ru.username,''),COALESCE(ru.display_name,''),COALESCE(rm.text,''),
-		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),
+		       m.forwarded,m.edited_at,(m.deleted_at IS NOT NULL),CASE WHEN m.deleted_at IS NULL THEN m.reply_to_story_id ELSE NULL END,
 		       ARRAY(
 		           SELECT cmr.user_id
 		           FROM conversation_members cmr
@@ -1675,7 +1543,7 @@ func (s *server) loadMessage(ctx context.Context, messageID, viewerID int64) (me
 		  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR (b.blocked_id=$2 AND b.blocker_id=m.user_id))`, messageID, viewerID).Scan(
 		&m.ID, &m.ConversationID, &m.ChannelID, &m.SenderID, &m.Sender, &m.SenderDisplayName, &m.ClientID, &m.Text,
 		&m.ReplyToMessageID, &m.ReplyToSender, &m.ReplyToDisplayName, &m.ReplyToText,
-		&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReadByUserIDs, &m.CreatedAt,
+		&m.Forwarded, &m.EditedAt, &m.Deleted, &m.ReplyToStoryID, &m.ReadByUserIDs, &m.CreatedAt,
 	)
 	if err != nil {
 		return message{}, err
@@ -1703,7 +1571,7 @@ func (s *server) editMessage(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Text string `json:"text"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 8<<10); err != nil {
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -1812,7 +1680,7 @@ func (s *server) toggleMessageReaction(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Emoji string `json:"emoji"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 4<<10); err != nil {
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
@@ -2011,6 +1879,12 @@ func (s *server) markRead(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if tag, err := s.db.Exec(r.Context(), `UPDATE conversation_members SET manual_unread=FALSE WHERE conversation_id=$1 AND user_id=$2 AND manual_unread`, conversationID, claims.UserID); err != nil {
+		httpx.Error(w, 500, "cannot clear unread marker")
+		return
+	} else if tag.RowsAffected() > 0 {
+		s.publishConversationEvent(r.Context(), []int64{claims.UserID}, realtimeEvent{Type: "conversation.updated", ConversationID: conversationID})
+	}
 	lastReadID := previousReadID
 	if maxID > previousReadID {
 		if err := s.db.QueryRow(r.Context(), `
@@ -2044,8 +1918,17 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	key := presenceKey(claims.UserID)
-	_ = s.redis.Set(r.Context(), key, "1", 45*time.Second).Err()
+	var nonce [16]byte
+	if _, err := rand.Read(nonce[:]); err != nil {
+		return
+	}
+	connection := hex.EncodeToString(nonce[:])
+	s.updatePresence(r.Context(), claims.UserID, connection, true)
+	defer func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		s.updatePresence(ctx, claims.UserID, connection, false)
+	}()
 	pubsub := s.redis.Subscribe(r.Context(), userChannel(claims.UserID))
 	defer pubsub.Close()
 
@@ -2132,7 +2015,7 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if time.Since(lastPing) >= 20*time.Second {
-				_ = s.redis.Expire(r.Context(), key, 45*time.Second).Err()
+				s.updatePresence(r.Context(), claims.UserID, connection, true)
 				fmt.Fprint(w, ": ping\n\n")
 				flusher.Flush()
 				lastPing = time.Now()
@@ -2164,87 +2047,40 @@ func (s *server) resolveGroupMembers(ctx context.Context, ownerID int64, ownerUs
 	return userIDs, missing
 }
 
-func (s *server) startPushWorkers(parent context.Context) {
-	if !s.push.Configured() {
-		return
-	}
-	s.pushStart.Do(func() {
-		s.pushCtx, s.pushStop = context.WithCancel(parent)
-		s.pushQueue = make(chan pushJob, pushQueueCapacity)
-		for i := 0; i < pushWorkerCount; i++ {
-			go s.pushWorker(s.pushCtx)
-		}
-	})
-}
-
-func (s *server) stopPushWorkers() {
-	if s.pushStop != nil {
-		s.pushStop()
-	}
-}
-
-func (s *server) pushWorker(ctx context.Context) {
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case job := <-s.pushQueue:
-			s.deliverPush(ctx, job)
-		}
-	}
-}
-
 func (s *server) sendPushAsync(userIDs []int64, notification onesignalx.Notification) {
 	if !s.push.Configured() || len(userIDs) == 0 {
 		return
 	}
-	s.startPushWorkers(context.Background())
-	job := pushJob{
-		userIDs:      append([]int64(nil), userIDs...),
-		notification: notification,
-	}
-	select {
-	case <-s.pushCtx.Done():
-		log.Printf("push notification enqueue canceled")
-	case s.pushQueue <- job:
-	default:
-		log.Printf("push notification queue full; dropping notification")
-	}
-}
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
 
-func (s *server) deliverPush(parent context.Context, job pushJob) {
-	ctx, cancel := context.WithTimeout(parent, 8*time.Second)
-	defer cancel()
-
-	rows, err := s.db.Query(ctx, `
-		SELECT subscription_id::text
-		FROM push_subscriptions
-		WHERE user_id = ANY($1::bigint[])
-		ORDER BY updated_at DESC`, job.userIDs)
-	if err != nil {
-		log.Printf("load push subscriptions failed: %v", err)
-		return
-	}
-	defer rows.Close()
-
-	subscriptionIDs := []string{}
-	for rows.Next() {
-		var id string
-		if rows.Scan(&id) == nil && id != "" {
-			subscriptionIDs = append(subscriptionIDs, id)
+		rows, err := s.db.Query(ctx, `
+			SELECT subscription_id::text
+			FROM push_subscriptions
+			WHERE user_id = ANY($1::bigint[])
+			ORDER BY updated_at DESC`, userIDs)
+		if err != nil {
+			log.Printf("load push subscriptions failed: %v", err)
+			return
 		}
-	}
-	if err := rows.Err(); err != nil {
-		log.Printf("load push subscriptions failed: %v", err)
-		return
-	}
-	if len(subscriptionIDs) == 0 {
-		return
-	}
+		defer rows.Close()
 
-	if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, job.notification); err != nil {
-		log.Printf("onesignal notification failed: %v", err)
-	}
+		subscriptionIDs := []string{}
+		for rows.Next() {
+			var id string
+			if rows.Scan(&id) == nil && id != "" {
+				subscriptionIDs = append(subscriptionIDs, id)
+			}
+		}
+		if len(subscriptionIDs) == 0 {
+			return
+		}
+
+		if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, notification); err != nil {
+			log.Printf("onesignal notification failed: %v", err)
+		}
+	}()
 }
 
 func directKey(a, b int64) string {

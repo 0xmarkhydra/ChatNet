@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -11,8 +12,11 @@ Future<void> showReactionParticipants(
   required Api api,
   required int id,
   required bool isPost,
+  int? commentPostId,
   String initialEmoji = '',
   List<Json> reactions = const [],
+  ValueChanged<String>? onOpenProfile,
+  ValueChanged<String>? onMessage,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -23,8 +27,11 @@ Future<void> showReactionParticipants(
       api: api,
       id: id,
       isPost: isPost,
+      commentPostId: commentPostId,
       initialEmoji: initialEmoji,
       reactions: reactions,
+      onOpenProfile: onOpenProfile,
+      onMessage: onMessage,
     ),
   );
 }
@@ -35,15 +42,23 @@ class ReactionParticipantsSheet extends StatefulWidget {
     required this.api,
     required this.id,
     required this.isPost,
+    this.commentPostId,
     this.initialEmoji = '',
     this.reactions = const [],
+    this.onOpenProfile,
+    this.onMessage,
   });
 
   final Api api;
   final int id;
   final bool isPost;
+  final int? commentPostId;
   final String initialEmoji;
   final List<Json> reactions;
+
+  /// Optional row actions; the buttons only appear when a callback is given.
+  final ValueChanged<String>? onOpenProfile;
+  final ValueChanged<String>? onMessage;
 
   @override
   State<ReactionParticipantsSheet> createState() =>
@@ -76,7 +91,11 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
         hasMore = false;
       }
     });
-    final path = widget.isPost ? 'posts' : 'messages';
+    final path = widget.commentPostId != null
+        ? 'posts/${widget.commentPostId}/comments'
+        : widget.isPost
+        ? 'posts'
+        : 'messages';
     final query =
         'offset=$offset'
         '${selectedEmoji.isNotEmpty ? '&emoji=${Uri.encodeQueryComponent(selectedEmoji)}' : ''}';
@@ -125,7 +144,11 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
               children: [
                 Expanded(
                   child: Text(
-                    widget.isPost ? 'Cảm xúc bài viết' : 'Cảm xúc tin nhắn',
+                    widget.commentPostId != null
+                        ? tr(context, 'feed.viewActivity')
+                        : widget.isPost
+                        ? 'Cảm xúc bài viết'
+                        : 'Cảm xúc tin nhắn',
                     style: const TextStyle(
                       color: socoNavy,
                       fontSize: 18,
@@ -194,9 +217,29 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text('@${user['username'] ?? ''}'),
-                    trailing: Text(
-                      user['emoji']?.toString() ?? '',
-                      style: const TextStyle(fontSize: 24),
+                    onTap: widget.onOpenProfile == null
+                        ? null
+                        : () => widget.onOpenProfile!(
+                            user['username']?.toString() ?? '',
+                          ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (widget.onMessage != null)
+                          TextButton(
+                            key: ValueKey(
+                              'reaction-message-${user['username']}',
+                            ),
+                            onPressed: () => widget.onMessage!(
+                              user['username']?.toString() ?? '',
+                            ),
+                            child: Text(tr(context, 'chat.message')),
+                          ),
+                        Text(
+                          user['emoji']?.toString() ?? '',
+                          style: const TextStyle(fontSize: 24),
+                        ),
+                      ],
                     ),
                   ),
                 if (!loading && users.isEmpty && error.isEmpty)

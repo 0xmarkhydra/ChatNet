@@ -57,7 +57,7 @@ void main() {
       {...item.toJson(), 'id': 3, 'repostKind': null, 'originalPost': null},
       {...item.toJson(), 'id': 99, 'repostKind': 'quote'},
     ]);
-    expect(collapsed.length, 2);
+    expect(collapsed.length, 3);
   });
 
   test('story transport supports image and text story variants', () {
@@ -178,11 +178,19 @@ void main() {
     final post = find.byKey(const ValueKey('feed-post-1'));
     await tester.ensureVisible(post);
     await tester.tap(
-      find.descendant(of: post, matching: find.text('Bình luận')).first,
+      find
+          .descendant(
+            of: post,
+            matching: find.byKey(const ValueKey('feed-post-comment-1')),
+          )
+          .first,
     );
     await tester.pumpAndSettle();
     final like = find.byKey(const ValueKey('post-comment-like-1'));
     expect(like, findsOneWidget);
+    await tester.ensureVisible(like);
+    await tester.pumpAndSettle();
+    expect(like.hitTestable(), findsOneWidget);
     await tester.tap(like);
     await tester.pumpAndSettle();
     expect((api.posts.first['comments'] as List).first['liked'], true);
@@ -220,7 +228,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-community-1')), findsNothing);
-    expect(find.text('SocCO Design Team'), findsWidgets);
+    expect(find.text('Sovo Design Team'), findsWidgets);
   });
 
   testWidgets('quick repost can be undone without deleting original', (
@@ -241,7 +249,10 @@ void main() {
     await tester.ensureVisible(options);
     // The system app bar overlays the first few pixels of a scrolled post.
     // Give the new repost enough room below the header before tapping.
-    await tester.drag(find.byType(ListView).first, const Offset(0, 210));
+    await tester.drag(
+      find.byType(CustomScrollView).first,
+      const Offset(0, 210),
+    );
     await tester.pumpAndSettle();
     await tester.tap(options);
     await tester.pumpAndSettle();

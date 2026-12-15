@@ -17,7 +17,7 @@ ChatNet kết hợp nhắn tin đa ngôn ngữ và mạng xã hội. Web/PWA là
 
 ## 1. Product summary
 
-ChatNet (also referred to as SocCO in source and historical documentation) is a multi-client communication and social platform. Its current committed source baseline contains a Web/PWA application, a Go backend composed of service entrypoints, an Electron desktop shell and a Flutter client source tree.
+ChatNet (also referred to as Sovo in source and historical documentation) is a multi-client communication and social platform. Its current committed source baseline contains a Web/PWA application, a Go backend composed of service entrypoints, an Electron desktop shell and a Flutter client source tree.
 
 The core product combines:
 - identity, account sessions and profile management;

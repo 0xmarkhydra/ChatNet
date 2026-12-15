@@ -42,8 +42,8 @@ export function useInviteSharing({
     const isCurrentSession = () => sessionRef.current?.sessionId === sessionId;
     const url = connectUrl(session.user.username);
     const shareData = {
-      title: `Kết nối với @${session.user.username} trên SocCO`,
-      text: `Kết nối với ${session.user.displayName || "@" + session.user.username} trên SocCO`,
+      title: `Kết nối với @${session.user.username} trên Sovo`,
+      text: `Kết nối với ${session.user.displayName || "@" + session.user.username} trên Sovo`,
       url,
     };
     try {
@@ -52,7 +52,7 @@ export function useInviteSharing({
         return;
       }
       await navigator.clipboard.writeText(url);
-      if (isCurrentSession()) setNotice("Đã sao chép link hồ sơ SocCO.", "success");
+      if (isCurrentSession()) setNotice("Đã sao chép link hồ sơ Sovo.", "success");
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       if (isCurrentSession()) setNotice("Không thể chia sẻ hồ sơ trên thiết bị này.", "error");
@@ -64,7 +64,7 @@ export function useInviteSharing({
     const isCurrentSession = () => sessionRef.current?.sessionId === sessionId;
     try {
       await navigator.clipboard.writeText(connectUrl(session.user.username));
-      if (isCurrentSession()) setNotice("Đã sao chép link kết nối SocCO.", "success");
+      if (isCurrentSession()) setNotice("Đã sao chép link kết nối Sovo.", "success");
     } catch {
       if (isCurrentSession()) setNotice("Không sao chép được link trên trình duyệt này.", "error");
     }

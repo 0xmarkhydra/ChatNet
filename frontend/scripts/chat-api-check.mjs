@@ -73,6 +73,10 @@ await pins.setConversationPinned(request, 5, false)
 expect('/api/conversations/5/pin', { method: 'DELETE' })
 
 // ---- conversations
+await conversations.updateConversationReadState(request, 5, true)
+expect('/api/conversations/5/read-state', { method: 'PUT', headers: JSON_HEADERS, body: '{"unread":true}' })
+await conversations.updateConversationReadState(request, 5, false)
+expect('/api/conversations/5/read-state', { method: 'PUT', headers: JSON_HEADERS, body: '{"unread":false}' })
 await conversations.listConversations(request, 30)
 expect('/api/conversations?limit=30', undefined)
 await conversations.listConversations(request, 30, 60)
@@ -237,4 +241,10 @@ expect('/api/conversations/5/avatar', { method: 'PUT', headers: JSON_HEADERS, bo
 await avatar.saveGroupAvatar(request, 5, null)
 assert.equal(last().init.body, '{"attachment":null}', 'removing the avatar sends a null attachment')
 
+await avatar.getGroupAvatarCapability(request, 5, 12)
+expect('/api/conversations/5/channels/12/avatar', { method: 'GET', cache: 'no-store' })
+await avatar.saveGroupAvatar(request, 5, { storageRef: 'x' }, 12)
+expect('/api/conversations/5/channels/12/avatar', { method: 'PUT', headers: JSON_HEADERS, body: '{"attachment":{"storageRef":"x"}}' })
+await avatar.saveGroupAvatar(request, 5, null, 12)
+expect('/api/conversations/5/channels/12/avatar', { method: 'PUT', headers: JSON_HEADERS, body: '{"attachment":null}' })
 console.log('PASS: chat API requests (paths, methods, headers, bodies, signals) are unchanged')

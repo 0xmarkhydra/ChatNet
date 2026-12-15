@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useUiTranslation } from '@/shared/i18n/locale'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Copy, Crown, LogOut, MoreHorizontal, ShieldCheck, ShieldOff, UserMinus, UserPlus, UserCheck } from 'lucide-react'
 import type { GroupMember } from '../types'
 import UserAvatar from '../../../shared/ui/UserAvatar'
@@ -22,22 +23,19 @@ export type GroupMemberDirectoryProps = {
 export default function GroupMemberDirectory({
   activeGroupMember, canManageActiveGroup, onOpenMemberProfile, memberFriendRelationship, onMemberFriendAction, friendBusyIds, setMemberViewOpen, groupBusy, groupMembers, userId, changeGroupMemberRole, removeGroupMember, notify
 }: GroupMemberDirectoryProps) {
+  const trUi = useUiTranslation()
+
   const [openMemberMenu, setOpenMemberMenu] = useState<number | null>(null)
   const [menuDirection, setMenuDirection] = useState<'down' | 'up'>('down')
   const menuRef = useRef<HTMLDivElement>(null)
-  const menuTriggerRef = useRef<HTMLButtonElement>(null)
-  const closeMemberMenu = useCallback((restoreFocus = true) => {
-    setOpenMemberMenu(null)
-    if (restoreFocus) menuTriggerRef.current?.focus({ preventScroll: true })
-  }, [])
   useEffect(() => {
     if (openMemberMenu === null) return
     const closeOnOutsideClick = (event: PointerEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) closeMemberMenu(false)
+      if (!menuRef.current?.contains(event.target as Node)) setOpenMemberMenu(null)
     }
     document.addEventListener('pointerdown', closeOnOutsideClick)
     return () => document.removeEventListener('pointerdown', closeOnOutsideClick)
-  }, [openMemberMenu, closeMemberMenu])
+  }, [openMemberMenu])
 
   useLayoutEffect(() => {
     if (openMemberMenu === null) return
@@ -61,15 +59,15 @@ export default function GroupMemberDirectory({
     const onEscape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return
       event.stopPropagation() // Escape navigates this sidebar view before closing the whole sidebar.
-      if (openMemberMenu !== null) closeMemberMenu()
+      if (openMemberMenu !== null) setOpenMemberMenu(null)
       else setMemberViewOpen(false)
     }
     document.addEventListener('keydown', onEscape, true)
     return () => document.removeEventListener('keydown', onEscape, true)
-  }, [openMemberMenu, setMemberViewOpen, closeMemberMenu])
+  }, [openMemberMenu, setMemberViewOpen])
 
   async function copyMemberUsername(username: string) {
-    closeMemberMenu()
+    setOpenMemberMenu(null)
     try {
       await navigator.clipboard.writeText('@' + username)
       notify('Đã sao chép @' + username)
@@ -80,7 +78,7 @@ export default function GroupMemberDirectory({
 
 
   return (
-      <div className="group-member-directory" aria-label="Danh sách thành viên nhóm">
+      <div className="group-member-directory" aria-label={trUi("common.ui.groupMemberList")}>
         {groupMembers.map((member) => {
           const isSelf = member.id === userId
           const canSetRole = activeGroupMember?.role === 'owner' && !isSelf && member.role !== 'owner'
@@ -93,29 +91,26 @@ export default function GroupMemberDirectory({
           return <div className={menuOpen ? 'group-member-directory-row menu-open' : 'group-member-directory-row'} key={member.id}>
             <button type="button" className="group-member-profile"
               onClick={() => onOpenMemberProfile(member.username)}
-              aria-label={`Xem trang cá nhân ${member.displayName || member.username}`}>
+              aria-label={trUi("common.ui.profileNamed", { v1: String(member.displayName || member.username) })}>
               <UserAvatar username={member.username} name={member.displayName || member.username}
                 className="group-member-avatar" online={member.online} />
               <span className="group-member-copy">
                 <strong>{member.displayName || member.username}{isSelf ? ' · Bạn' : ''}</strong>
-                <span>{member.role === 'owner' ? 'Chủ nhóm' : member.role === 'admin' ? 'Quản trị viên' : 'Thành viên'}
+                <span>{member.role === 'owner' ? trUi("chat.owner") : member.role === 'admin' ? trUi("chat.admin") : trUi("chat.members")}
                   {member.online ? ' · online' : ''}</span>
               </span>
             </button>
             <div className="group-member-menu-anchor" ref={menuOpen ? menuRef : null}>
-              <button ref={menuOpen ? menuTriggerRef : undefined} type="button" className="group-member-more"
-                aria-label={`Tùy chọn của ${member.displayName || member.username}`}
+              <button type="button" className="group-member-more"
+                aria-label={trUi("common.ui.optionsNamed", { v1: String(member.displayName || member.username) })}
                 aria-expanded={menuOpen} aria-haspopup="menu"
                 onClick={() => {
-                  if (menuOpen) closeMemberMenu()
-                  else {
-                    setMenuDirection('down')
-                    setOpenMemberMenu(member.id)
-                  }
+                  if (!menuOpen) setMenuDirection('down')
+                  setOpenMemberMenu(menuOpen ? null : member.id)
                 }}>
                 <MoreHorizontal size={20} aria-hidden="true" />
               </button>
-              {menuOpen && <div className={menuDirection === 'up' ? 'group-member-menu open-up' : 'group-member-menu'} role="menu" aria-label={`Tùy chọn của ${member.displayName || member.username}`}>
+              {menuOpen && <div className={menuDirection === 'up' ? 'group-member-menu open-up' : 'group-member-menu'} role="menu" aria-label={trUi("common.ui.optionsNamed", { v1: String(member.displayName || member.username) })}>
                 <button type="button" role="menuitem" onClick={() => void copyMemberUsername(member.username)}>
                   <Copy size={16} aria-hidden="true" /> Sao chép @username
                 </button>
@@ -123,7 +118,7 @@ export default function GroupMemberDirectory({
                   <button type="button" role="menuitem"
                     disabled={friendActionBusy || relationship === 'outgoing'}
                     onClick={() => {
-                      closeMemberMenu()
+                      setOpenMemberMenu(null)
                       void onMemberFriendAction(member)
                     }}>
                     {relationship === 'incoming'
@@ -133,28 +128,25 @@ export default function GroupMemberDirectory({
                       ? 'Chấp nhận kết bạn'
                       : relationship === 'outgoing'
                         ? 'Đã gửi lời mời'
-                        : 'Kết bạn'}
+                        : trUi("contacts.addFriend")}
                   </button>
                 )}
                 {canSetRole && <>
                   <button type="button" role="menuitem" disabled={groupBusy}
-                    onClick={() => { closeMemberMenu(); void changeGroupMemberRole(member, member.role === 'admin' ? 'member' : 'admin') }}>
+                    onClick={() => { setOpenMemberMenu(null); void changeGroupMemberRole(member, member.role === 'admin' ? 'member' : 'admin') }}>
                     {member.role === 'admin' ? <ShieldOff size={16} aria-hidden="true" /> : <ShieldCheck size={16} aria-hidden="true" />}
                     {member.role === 'admin' ? 'Gỡ quyền admin' : 'Đặt làm admin'}
                   </button>
                   <button type="button" role="menuitem" disabled={groupBusy}
-                    onClick={() => { closeMemberMenu(); void changeGroupMemberRole(member, 'owner') }}>
-                    <Crown size={16} aria-hidden="true" /> Chuyển quyền chủ nhóm
-                  </button>
+                    onClick={() => { setOpenMemberMenu(null); void changeGroupMemberRole(member, 'owner') }}>
+                    <Crown size={16} aria-hidden="true" />{trUi("chat.transferOwner")}</button>
                 </>}
                 {canRemove && <button type="button" role="menuitem" className="danger" disabled={groupBusy}
-                  onClick={() => { closeMemberMenu(); void removeGroupMember(member) }}>
-                  <UserMinus size={16} aria-hidden="true" /> Xóa khỏi nhóm
-                </button>}
+                  onClick={() => { setOpenMemberMenu(null); void removeGroupMember(member) }}>
+                  <UserMinus size={16} aria-hidden="true" />{trUi("chat.removeMember")}</button>}
                 {canLeave && <button type="button" role="menuitem" className="danger" disabled={groupBusy}
-                  onClick={() => { closeMemberMenu(); void removeGroupMember(member) }}>
-                  <LogOut size={16} aria-hidden="true" /> Rời nhóm
-                </button>}
+                  onClick={() => { setOpenMemberMenu(null); void removeGroupMember(member) }}>
+                  <LogOut size={16} aria-hidden="true" />{trUi("chat.leaveGroup")}</button>}
               </div>}
             </div>
           </div>

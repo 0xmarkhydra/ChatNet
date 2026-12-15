@@ -70,6 +70,7 @@ func TestFeedPrivacyThreeAccountsIntegration(t *testing.T) {
 	s := &server{db: db}
 	mux := http.NewServeMux()
 	mux.Handle("GET /api/posts/{id}", authx.Middleware(secret, http.HandlerFunc(s.detailPost)))
+	mux.Handle("POST /api/posts", authx.Middleware(secret, http.HandlerFunc(s.create)))
 	mux.Handle("POST /api/posts/{id}/comments", authx.Middleware(secret, http.HandlerFunc(s.addComment)))
 	mux.Handle("PATCH /api/posts/{id}/comments/{commentId}", authx.Middleware(secret, http.HandlerFunc(s.editComment)))
 	mux.Handle("DELETE /api/posts/{id}/comments/{commentId}", authx.Middleware(secret, http.HandlerFunc(s.deleteComment)))
@@ -118,4 +119,29 @@ func TestFeedPrivacyThreeAccountsIntegration(t *testing.T) {
 	if content != "allowed before unfriend" {
 		t.Fatalf("privacy-bypassed comment mutation: %q", content)
 	}
+
+	var groupID, groupPost int64
+	if err := db.QueryRow(ctx, `INSERT INTO conversations(type,name,created_by) VALUES('group','Test community',$1) RETURNING id`, ids[0]).Scan(&groupID); err != nil {
+		t.Fatal(err)
+	}
+	defer db.Exec(context.Background(), `DELETE FROM conversations WHERE id=$1`, groupID)
+	if _, err := db.Exec(ctx, `INSERT INTO conversation_members(conversation_id,user_id) VALUES($1,$2),($1,$3)`, groupID, ids[0], ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	payload := fmt.Sprintf(`{"content":"community post","communityId":%d,"visibility":"private"}`, groupID)
+	request(2, "POST", "/api/posts", payload, 403)
+	request(0, "POST", "/api/posts", payload, 201)
+	if err := db.QueryRow(ctx, `SELECT id FROM posts WHERE community_id=$1`, groupID).Scan(&groupPost); err != nil {
+		t.Fatal(err)
+	}
+	groupPath := fmt.Sprintf("/api/posts/%d", groupPost)
+	request(0, "GET", groupPath, "", 200)
+	request(1, "GET", groupPath, "", 200)
+	request(2, "GET", groupPath, "", 404)
+	request(2, "POST", groupPath+"/like", "", 404)
+	request(1, "POST", groupPath+"/comments", `{"content":"member comment"}`, 201)
+	if _, err := db.Exec(ctx, `DELETE FROM conversation_members WHERE conversation_id=$1 AND user_id=$2`, groupID, ids[1]); err != nil {
+		t.Fatal(err)
+	}
+	request(1, "GET", groupPath, "", 404)
 }

@@ -39,16 +39,18 @@ try {
     const conversations = [
       {id:101,type:'direct',name:'Linh Anh',otherUserId:2,otherUsername:'linhanh',memberCount:2,
         lastMessage:'Chiều nay mình gặp ở quán cũ nhé',lastMessageAt:today,unreadCount:0,online:true,createdAt:today},
-      {id:102,type:'group',name:'Team ChatNet',memberCount:3,lastMessage:'Minh Anh: đã cập nhật file UI',lastMessageAt:today,unreadCount:3,online:false,createdAt:today},
+      {id:102,type:'group',name:'Team ChatNet',hasTopics:true,memberCount:3,lastMessage:'Minh Anh: đã cập nhật file UI',lastMessageAt:today,unreadCount:3,online:false,createdAt:today},
       {id:103,type:'direct',name:'David Chen',otherUserId:3,otherUsername:'david',memberCount:2,lastMessage:'Ok, mình sẽ xem lại ngay.',lastMessageAt:today,unreadCount:1,online:false,createdAt:today},
       {id:104,type:'direct',name:'Phương Linh',otherUserId:4,otherUsername:'phuong',memberCount:2,lastMessage:'Cảm ơn nhé!',lastMessageAt:today,unreadCount:0,online:false,createdAt:today},
     ]
     const photo = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="700" height="420"><rect width="700" height="420" fill="#c0d3ba"/><circle cx="360" cy="210" r="95" fill="#77543b"/></svg>')
+    const portrait = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="420" height="900"><rect width="420" height="900" fill="#c0d3ba"/></svg>')
     const messages = [
       {id:1,conversationId:101,senderId:2,sender:'linhanh',senderDisplayName:'Linh Anh',text:'Chào bạn! Lâu rồi chúng ta chưa\nđi uống cà phê với nhau ☕',createdAt:today,attachments:[],readByUserIds:[]},
       {id:2,conversationId:101,senderId:1,sender:'viewer',senderDisplayName:'Người xem',text:'Đúng rồi, thứ Bảy đi nhé!\nMình cũng muốn gặp mọi người.',createdAt:today,attachments:[],readByUserIds:[2]},
       {id:3,conversationId:101,senderId:2,sender:'linhanh',senderDisplayName:'Linh Anh',text:'That sounds wonderful!',translatedText:'Nghe tuyệt đấy!',translationLanguage:'en',createdAt:today,attachments:[],readByUserIds:[]},
       {id:4,conversationId:101,senderId:2,sender:'linhanh',senderDisplayName:'Linh Anh',text:'',createdAt:today,attachments:[{kind:'image',storageRef:'preview',name:'coffee.svg',url:photo,sizeBytes:1234}],readByUserIds:[]},
+      {id:5,conversationId:101,senderId:2,sender:'linhanh',senderDisplayName:'Linh Anh',text:'',createdAt:today,attachments:[{kind:'image',storageRef:'portrait',name:'portrait.svg',url:portrait,sizeBytes:1234}],readByUserIds:[]},
     ]
     for (const width of [1586, 1200, 768, 390]) {
       const ctx = await browser.newContext({viewport:{width,height:992},serviceWorkers:'block'})
@@ -69,6 +71,7 @@ try {
         if (p === '/api/conversations') return json(conversations)
         if (p === '/api/conversations/memberships') return json({ids:conversations.map(c=>c.id),nextAfter:null})
         if (p === '/api/conversations/101/messages') return json(messages)
+        if (p === '/api/conversations/102/channels') return json([{id:7, conversationId:102, name:'Planning'}])
         if (p === '/api/conversation-categories') return json([])
         if (p === '/api/friends') return json([{id:2,username:'linhanh',displayName:'Linh Anh',online:true,status:'accepted',updatedAt:today}])
         if (p === '/api/preferences/translation') return json({targetLanguage:'en',autoTranslate:false})
@@ -76,21 +79,23 @@ try {
         if (p === '/api/push/config') return json({configured:false})
         return json([])
       })
-      await page.goto(origin)
+      await page.goto(origin + '/chat')
       // Initial desktop/mobile navigation is avatar-first; the legacy list
       // remains mounted but intentionally hidden until the rail is expanded.
-      const firstConversation = page.locator('.desktop-conversation-rail-row button:visible, .conversation-avatar-rail-item:visible').first()
+      const firstConversation = page.locator('.desktop-conversation-rail-entry:visible, .conversation-avatar-rail-item:visible').first()
       await firstConversation.waitFor({state:'visible'})
       await firstConversation.click()
       await page.locator('.social-chat-layout.has-active').waitFor({state:'visible'})
       assert.equal(await page.locator('.social-chat-ai-banner').count(), 0,
         'Translation settings must no longer take space above the composer')
-      const translationButton = page.locator('.chat-head .translate-controls .translation-toolbar-toggle')
-      await translationButton.waitFor({state:'visible'})
-      await translationButton.click()
-      await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'visible'})
-      await page.keyboard.press('Escape')
-      await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'hidden'})
+      if (width > 760) {
+        const translationButton = page.locator('.chat-head .translate-controls .translation-toolbar-toggle')
+        await translationButton.waitFor({state:'visible'})
+        await translationButton.click()
+        await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'visible'})
+        await page.keyboard.press('Escape')
+        await page.getByRole('dialog', {name:'Cài đặt dịch AI'}).waitFor({state:'hidden'})
+      }
       // Icon-only manual translation follows each bubble, not a chip below it.
       for (const [messageId, direction] of [[1, 'incoming'], [2, 'outgoing']]) {
         const placement = await page.locator(`[data-message-id="${messageId}"]`).evaluate(message => {
@@ -166,7 +171,7 @@ try {
         composerMic: '.media-composer .voice-record-trigger',
         translationAction: '[data-message-id="3"] .chat-translation-action',
         photo: '.social-chat-layout .chat-message-photo img',
-        photoTime: '.social-chat-layout .chat-image-time',
+        photoTime: '[data-message-id="5"] > .message-stamp',
       }
       const rects = {}
       for (const [name,selector] of Object.entries(selectors)) {
@@ -265,7 +270,27 @@ try {
         assert.ok(rects.photo && rects.photo.width >= 200 && rects.photo.width <= 258 &&
           rects.photo.height >= 120 && rects.photo.height <= 150,
         'Photo must retain a readable size when the translation banner is removed')
-        assert.ok(rects.photoTime, 'photo time chip visible')
+        assert.ok(rects.photoTime, 'photo uses the normal message timestamp')
+        assert.equal(await page.locator('.chat-image-time').count(), 0, 'no timestamp overlay on images')
+        const portraitMessage = page.locator('[data-message-id="5"]')
+        await portraitMessage.scrollIntoViewIfNeeded()
+        const portraitGeometry = await portraitMessage.evaluate(async message => {
+          const img = message.querySelector('.chat-message-photo img')
+          await img.decode()
+          const image = img.getBoundingClientRect()
+          const photo = message.querySelector('.chat-message-photo').getBoundingClientRect()
+          const content = message.querySelector('.message-content').getBoundingClientRect()
+          const reactions = message.querySelector('.message-reactions').getBoundingClientRect()
+          return { image: image.width, photo: photo.width, content: content.width,
+            reactionOffset: Math.abs(reactions.right - image.right), height: image.height,
+            ratio: image.width / image.height, naturalRatio: img.naturalWidth / img.naturalHeight }
+        })
+        assert.ok(portraitGeometry.image < 150 && portraitGeometry.height <= 221 &&
+          Math.abs(portraitGeometry.ratio - portraitGeometry.naturalRatio) < .01 &&
+          Math.abs(portraitGeometry.photo - portraitGeometry.image) < 2 &&
+          Math.abs(portraitGeometry.content - portraitGeometry.image) < 2 &&
+          portraitGeometry.reactionOffset < 2,
+          'Portrait photo and reaction row must share the visible image width: ' + JSON.stringify(portraitGeometry))
       } else console.log(`${width}px:`, JSON.stringify(rects))
       if (width > 760) {
         const headerButtons = page.locator('.chat-head .translate-controls button:visible')
@@ -284,7 +309,7 @@ try {
       await page.locator('.social-chat-details').waitFor({state:'detached'})
       if (width === 1586) {
         assert.equal(await page.locator('.conversation-pin-menu-trigger').count(), 0, 'no ellipsis beside conversations')
-        await page.locator('.desktop-conversation-rail-row button:visible').first().click({button:'right'})
+        await page.locator('.desktop-conversation-rail-entry:visible').first().click({button:'right'})
         await page.getByRole('button', {name:'Ghim cuộc trò chuyện'}).waitFor({state:'visible'})
         await page.keyboard.press('Escape')
         await page.locator('[data-message-id="1"] .bubble').click({button:'right'})
@@ -293,7 +318,7 @@ try {
       }
       if (width === 390) {
         await page.getByRole('button', {name:'Quay lại danh sách'}).click()
-        await page.locator('.conversation-avatar-rail-item:visible').nth(1).click()
+        await page.locator('.conversation-avatar-rail-item.has-topics:visible').click()
         // The group uses a channel picker on mobile; the translation toolbar
         // is intentionally hidden until a channel is selected. Test the picker.
         const picker = page.locator('.social-chat-layout.group-channel-workspace.mobile-rail-picker-view')

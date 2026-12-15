@@ -28,7 +28,13 @@ for (const source of [ui, transport]) {
   for (const secret of secrets) assert.equal(source.includes(secret), false, 'client must not have provider detail: ' + secret)
 }
 assert.equal(ui.includes('type="checkbox"'), false, 'translation must not require checkboxes')
-assert.ok(ui.includes('Dịch AI'), 'call translation toggle must exist')
+const controls = read('src/features/calls/components/CallRoomControls.tsx')
+assert.ok(controls.includes('onClick={toggleTranslation}') &&
+  controls.includes('aria-pressed={translationOn}') &&
+  controls.includes('trUi("chat.aiTranslation")'), 'call translation toggle must exist')
+for (const locale of ['vi', 'en', 'ja', 'ko', 'zh']) {
+  assert.match(read(`src/shared/i18n/locales/${locale}/chat.ts`), /"chat\.aiTranslation"\s*:\s*"[^"\n]+"/, `call translation label must exist in ${locale}`)
+}
 assert.ok(transport.includes('/translation-session') && transport.includes('/translation-stream'))
 assert.ok(backend.includes('GEMINI_API_KEY') && backend.includes('connectGeminiLive'))
 assert.ok(backend.includes('GetDel('), 'one-time tickets must be consumed once')

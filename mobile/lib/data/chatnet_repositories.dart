@@ -70,6 +70,27 @@ class FeedRepository {
     return List.unmodifiable(data.map(FeedPost.fromJson));
   }
 
+  Future<FeedCommentPage> commentPage(
+    int postId, {
+    CommentSortOrder sort = CommentSortOrder.newest,
+    String? cursor,
+    int? root,
+    int? focus,
+  }) async {
+    final query = Uri(
+      queryParameters: {
+        'limit': '10',
+        'sort': sort.name,
+        'cursor': ?cursor,
+        if (root != null) 'root': root.toString(),
+        if (focus != null) 'focus': focus.toString(),
+      },
+    ).query;
+    return FeedCommentPage.fromJson(
+      object(await api.request('GET', '/api/posts/$postId/comments?$query')),
+    );
+  }
+
   Future<List<Story>> stories() async {
     final data = objects(
       await api.request('GET', '/api/stories?includeText=true'),

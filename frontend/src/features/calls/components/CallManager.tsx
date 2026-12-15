@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { isE2EESupported } from 'livekit-client'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useUiTranslation } from '@/shared/i18n/locale'
+import { AsyncSectionFallback } from '../../../shared/ui/AsyncSectionFallback'
+import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary'
 import { ShieldCheck, X } from 'lucide-react'
 import {
   createCall, declineCall, getCurrentCalls,
@@ -8,12 +10,23 @@ import {
 import { isDesktopBuild } from '../../../platform/desktop'
 import { requireDesktopMedia } from '../../../platform/desktopMedia'
 import IncomingCallDialog from './IncomingCallDialog'
-import SecureCallRoom from './SecureCallRoom'
+import { useLatest } from '../../../shared/hooks/useLatest'
 import type { CallLaunchDetail } from './CallHeaderActions'
 import { notifyDesktopCall, dismissDesktopCall } from '../../notifications'
 import { friendlyCallError } from '../lib/callErrors'
-import { requestSseTicketWithRetry } from '../../../shared/lib/sseTicket'
 import '../styles/call.css'
+
+const loadSecureCallRoom = () => import('./SecureCallRoom')
+const SecureCallRoom = lazy(loadSecureCallRoom)
+
+async function supportsSecureCalls() {
+  if (!window.isSecureContext) return false
+  const { isE2EESupported } = await import('livekit-client')
+  if (!isE2EESupported()) return false
+  // Do not create or accept a call until its media implementation has loaded.
+  await loadSecureCallRoom()
+  return true
+}
 
 type ConversationLite = { id: number; name: string; type: 'direct' | 'group'; otherUsername?: string; blocked?: boolean }
 
@@ -33,6 +46,7 @@ export { default as CallHeaderActions } from './CallHeaderActions'
 export default function CallManager({
   request, apiBase, token, sessionId, userId, sourceLanguage, targetLanguage, conversations,
 }: CallManagerProps) {
+  const trUi = useUiTranslation()
   const [incoming, setIncoming] = useState<CallView | null>(null)
   const [active, setActive] = useState<CallView | CallSession | null>(null)
   const [busy, setBusy] = useState(false)
@@ -45,42 +59,45 @@ export default function CallManager({
   requestRef.current = request
   const callRequest = useCallback<CallRequest>((path, init) => requestRef.current(path, init), [])
 
+  // Every poll returns a new object for the same call, so only a new call id may notify again.
+  const latestIncoming = useLatest(incoming)
+  const latestActive = useLatest(active)
+  const visit = useRef(0)
+  const launchBusy = useRef(false)
+  useEffect(() => () => { visit.current += 1; launchBusy.current = false }, [sessionId, userId])
+  const incomingId = incoming?.id
   useEffect(() => {
-    if (!isDesktopBuild || !sessionId || !incoming) return
+    const call = latestIncoming.current
+    if (!isDesktopBuild || !sessionId || !incomingId || !call) return
     // Defer one tick so StrictMode setup/cleanup cannot consume dedupe before the live effect.
-    const timer = window.setTimeout(() => notifyDesktopCall(sessionId, incoming), 0)
-    return () => { window.clearTimeout(timer); dismissDesktopCall(sessionId, incoming.id) }
-  }, [incoming?.id, sessionId])
+    const timer = window.setTimeout(() => notifyDesktopCall(sessionId, call), 0)
+    return () => { window.clearTimeout(timer); dismissDesktopCall(sessionId, incomingId) }
+  }, [incomingId, latestIncoming, sessionId])
 
   const conversationMap = useMemo(
     () => new Map(conversations.map((item) => [item.id, item])),
     [conversations],
   )
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(() => {
     if (!token) return
     const generation = refreshGeneration.current
     const sequence = ++refreshSequence.current
-    try {
-      const calls = await getCurrentCalls(callRequest)
+    getCurrentCalls(callRequest).then((calls) => {
       // An older response must not undo a newer SSE refresh or a session change.
       if (generation !== refreshGeneration.current || sequence !== refreshSequence.current) return
       const current = calls.find((item) => item.joined && (item.status === 'ringing' || item.status === 'active'))
       const ringing = calls.find((item) => item.incoming && (item.status === 'ringing' || item.status === 'active'))
       if (!active && current) setActive(current)
       setIncoming(active ? null : ringing || null)
-    } catch {
+    }).catch(() => {
       // Realtime reconnects are best effort; the next SSE event/refresh will recover state.
-    }
+    })
   }, [active, callRequest, token])
 
   useEffect(() => {
     if (!token) return
-    void refresh()
-    let isSubscribed = true
-    let source: EventSource | null = null
-    let ticketRequest: AbortController | null = null
-    let reconnectAttempt = 0
-    let stableConnectionTimer = 0
+    refresh()
+    const source = new EventSource(`${apiBase}/api/events?token=${encodeURIComponent(token)}`)
     const onCallEvent = (event: MessageEvent) => {
       try {
         const payload = JSON.parse(event.data) as CallRealtimeEvent
@@ -90,66 +107,28 @@ export default function CallManager({
           if (payload.callId === active?.id) setActive(null)
           return
         }
-        if (payload.type === 'call.created' || payload.type === 'call.updated') void refresh()
+        if (payload.type === 'call.created' || payload.type === 'call.updated') refresh()
       } catch {
         // Ignore unrelated SSE payloads.
       }
     }
     // Chat sends named "update" events, not default "message" events.
-    const connect = (ticket: string) => {
-      if (!isSubscribed) return
-      const currentSource = new EventSource(`${apiBase}/api/events?ticket=${encodeURIComponent(ticket)}`)
-      source = currentSource
-      currentSource.addEventListener('update', onCallEvent)
-      currentSource.onmessage = onCallEvent
-      currentSource.onopen = () => {
-        if (!isSubscribed || source !== currentSource) return
-        window.clearTimeout(stableConnectionTimer)
-        stableConnectionTimer = window.setTimeout(() => {
-          stableConnectionTimer = 0
-          reconnectAttempt = 0
-        }, 60_000)
-        void refresh()
-      }
-      currentSource.onerror = () => {
-        if (!isSubscribed || source !== currentSource) return
-        window.clearTimeout(stableConnectionTimer)
-        stableConnectionTimer = 0
-        currentSource.close()
-        source = null
-        const backoffMs = Math.min(1000 * 2 ** Math.min(reconnectAttempt, 5), 30_000)
-        reconnectAttempt += 1
-        requestConnection(backoffMs)
-      }
-    }
-    const requestConnection = (initialDelayMs = 0) => {
-      if (!isSubscribed || ticketRequest) return
-      const controller = new AbortController()
-      ticketRequest = controller
-      void requestSseTicketWithRetry(callRequest, controller.signal, initialDelayMs)
-        .then(connect)
-        .catch(() => {
-          if (isSubscribed) setError('Không thể kết nối cuộc gọi trực tiếp. Hệ thống sẽ kiểm tra cuộc gọi khi ứng dụng đang hiển thị.')
-        })
-        .finally(() => { if (ticketRequest === controller) ticketRequest = null })
-    }
-    requestConnection()
+    source.addEventListener('update', onCallEvent)
+    source.onmessage = onCallEvent
+    source.onopen = () => refresh()
     // Recover missed ringing calls after SSE disconnects or background-tab suspension.
     const poll = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void refresh()
+      if (document.visibilityState === 'visible') refresh()
     }, 10000)
-    const onFocus = () => void refresh()
+    const onFocus = () => refresh()
     window.addEventListener('focus', onFocus)
     return () => {
       refreshGeneration.current += 1
       window.clearInterval(poll)
       window.removeEventListener('focus', onFocus)
-      ticketRequest?.abort()
-      source?.close()
-      window.clearTimeout(stableConnectionTimer)
-      isSubscribed = false
+      source.close()
     }
-  }, [active?.id, apiBase, callRequest, incoming?.id, refresh, token, userId])
+  }, [active?.id, apiBase, incoming?.id, refresh, token, userId])
 
   useEffect(() => {
     const onStart = (event: Event) => {
@@ -162,19 +141,25 @@ export default function CallManager({
   })
 
   async function startCall(conversationId: number, mediaType: CallMediaType) {
-    if (busy || active) return
+    if (busy || active || launchBusy.current) return
     if (conversationMap.get(conversationId)?.blocked) {
       setError('Không thể gọi khi cuộc hội thoại bị chặn.')
       return
     }
+    launchBusy.current = true
+    const generation = visit.current
+    const isCurrent = () => generation === visit.current && !latestActive.current
     setBusy(true)
     setError('')
     try {
-      if (!window.isSecureContext || !isE2EESupported()) {
+      const supported = await supportsSecureCalls().catch(() => { throw new Error(trUi('calls.secureConnectionFailed')) })
+      if (!isCurrent()) return
+      if (!supported) {
         throw new Error('Trình duyệt này chưa hỗ trợ cuộc gọi E2EE an toàn.')
       }
       // The lookup is best effort: a temporary read error must not prevent creating a call.
       const available = await getCurrentCalls(callRequest).catch(() => [] as CallView[])
+      if (!isCurrent()) return
       const existing = available.find((item) =>
         item.conversationId === conversationId && (item.status === 'ringing' || item.status === 'active'))
       if (existing) {
@@ -183,46 +168,57 @@ export default function CallManager({
       }
       await requireDesktopMedia('microphone')
       if (mediaType === 'video') await requireDesktopMedia('camera')
+      if (!isCurrent()) return
       try {
         const call = await createCall(callRequest, conversationId, mediaType)
+        if (generation !== visit.current) return
         userActivatedCall.current = call.id
         setIncoming(null)
         setActive(call)
       } catch (cause) {
         // Another participant can create the room between the lookup and POST.
         if (!(cause instanceof Error) || !cause.message.includes('already has an active call')) throw cause
+        if (!isCurrent()) return
         const concurrent = (await getCurrentCalls(callRequest)).find((item) =>
           item.conversationId === conversationId && (item.status === 'ringing' || item.status === 'active'))
+        if (!isCurrent()) return
         if (!concurrent) throw cause
         await joinExistingCall(concurrent)
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể bắt đầu cuộc gọi.')
+      if (generation === visit.current) setError(err instanceof Error ? err.message : 'Không thể bắt đầu cuộc gọi.')
     } finally {
-      setBusy(false)
+      if (generation === visit.current) { launchBusy.current = false; setBusy(false) }
     }
   }
 
-  async function joinExistingCall(call: CallView) {
+  async function joinExistingCall(call: CallView, incomingOnly = false) {
+    const generation = visit.current
+    const isCurrent = () => generation === visit.current && !latestActive.current && (!incomingOnly || latestIncoming.current?.id === call.id)
     if (!call.configured) throw new Error('Máy chủ gọi video chưa được cấu hình.')
-    if (!window.isSecureContext || !isE2EESupported()) throw new Error('Thiết bị này chưa hỗ trợ E2EE WebRTC.')
+    const supported = await supportsSecureCalls().catch(() => { throw new Error(trUi('calls.secureConnectionFailed')) })
+    if (!isCurrent()) return
+    if (!supported) throw new Error('Thiết bị này chưa hỗ trợ E2EE WebRTC.')
     await requireDesktopMedia('microphone')
     if (call.mediaType === 'video') await requireDesktopMedia('camera')
+    if (!isCurrent()) return
     userActivatedCall.current = call.id
     setActive(call)
     setIncoming(null)
   }
 
   async function acceptIncoming() {
-    if (!incoming || busy) return
+    if (!incoming || busy || launchBusy.current) return
+    launchBusy.current = true
+    const generation = visit.current
     setBusy(true)
     setError('')
     try {
-      await joinExistingCall(incoming)
+      await joinExistingCall(incoming, true)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Không thể nhận cuộc gọi.')
+      if (generation === visit.current) setError(err instanceof Error ? err.message : 'Không thể nhận cuộc gọi.')
     } finally {
-      setBusy(false)
+      if (generation === visit.current) { launchBusy.current = false; setBusy(false) }
     }
   }
 
@@ -278,7 +274,10 @@ export default function CallManager({
       )}
 
       {active && (
+        <ErrorBoundary resetKey={active.id} fallback={() => <div className="secure-call-layer"><AsyncSectionFallback title={trUi('calls.phone')} onReload={() => window.location.reload()} /></div>}>
+          <Suspense fallback={<div className="secure-call-layer"><AsyncSectionFallback title={trUi('calls.phone')} loading /></div>}>
         <SecureCallRoom
+          key={active.id}
           call={active}
           isGroup={conversationMap.get(active.conversationId)?.type === 'group'}
           autoPublish={!isDesktopBuild || userActivatedCall.current === active.id}
@@ -289,9 +288,11 @@ export default function CallManager({
           sourceLanguage={sourceLanguage}
           targetLanguage={targetLanguage}
           canEnd={'canEnd' in active ? active.canEnd : active.createdBy === userId}
-          onClosed={() => { setActive(null); setIncoming(null); void refresh() }}
+          onClosed={() => { setActive(null); setIncoming(null); refresh() }}
           onError={setError}
         />
+          </Suspense>
+        </ErrorBoundary>
       )}
     </>
   )

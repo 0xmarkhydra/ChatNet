@@ -1,4 +1,4 @@
-import { SessionResponseCache, mutationTags } from '../../shared/lib/sessionCache'
+import { SessionResponseCache, SessionCacheInvalidatedError, mutationTags } from '../../shared/lib/sessionCache'
 import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { useLatest } from '../../shared/hooks/useLatest'
 import type { Session, createSessionClient } from '../../features/auth/lib/session'
@@ -24,7 +24,7 @@ export function useApiRequest({
   const latestVisit = useLatest(visit)
   useLayoutEffect(() => { mutationRequests.current.clear() }, [visit])
 
-  async function apiFetch(path: string, init: RequestInit = {}) {
+  async function apiFetch(path: string, init: RequestInit = {}, warm = false) {
     const sessionId = session?.sessionId
     const belongsToVisit = () => latestVisit.current === visit &&
       sessionRef.current?.sessionId === sessionId && sessionRef.current?.user.id === session?.user.id
@@ -34,7 +34,9 @@ export function useApiRequest({
       throw new Error('Phiên đăng nhập đã thay đổi.')
     }
     const key = JSON.stringify([sessionId, path, init.method, init.body])
-    const existing = write && mutationRequests.current.get(key)
+    // Binary bodies serialize to {}, so never deduplicate image uploads by JSON representation.
+    const dedupeWrite = write && (init.body == null || typeof init.body === 'string')
+    const existing = dedupeWrite && mutationRequests.current.get(key)
     if (existing) {
       const response = await existing
       return belongsToVisit() ? response.clone() : Response.json({ error: 'Phiên đăng nhập đã thay đổi.' }, { status: 503 })
@@ -43,16 +45,25 @@ export function useApiRequest({
     responseCache.current.setScope(cacheScope)
     if (write) responseCache.current.invalidate(mutationTags(path))
     const method = (init.method || 'GET').toUpperCase()
-    const operation = method === 'GET' && !init.signal && !init.headers && init.cache !== 'no-store'
-      ? responseCache.current.read(cacheScope, path, performRequest, init.cache === 'reload' || init.cache === 'no-cache')
-      : performRequest()
-    if (write) mutationRequests.current.set(key, operation)
+    const warmChat = method === 'GET' && init.signal && !init.headers && !init.cache && /^\/api\/conversations\/\d+\/(channels|messages)(\?|$)/.test(path)
+      ? responseCache.current.consumeWarm(cacheScope, path, init.signal) : undefined
+    // A read receipt or another mutation can invalidate a warm response while
+    // navigation is in progress. The current visit should fetch fresh data,
+    // not report that cache housekeeping was a network failure.
+    const operation = warmChat?.catch(error => {
+      if (error instanceof SessionCacheInvalidatedError && belongsToVisit() && !init.signal?.aborted) return performRequest()
+      throw error
+    }) ?? (method === 'GET' && !init.signal && !init.headers && init.cache !== 'no-store'
+      ? responseCache.current.read(cacheScope, path, performRequest, init.cache === 'reload' || init.cache === 'no-cache', warm)
+      : performRequest())
+    if (dedupeWrite) mutationRequests.current.set(key, operation)
+
     try {
       const response = await operation
       if (!belongsToVisit()) throw new Error('Phiên đăng nhập đã thay đổi.')
       return response.clone()
     }
-    finally { if (mutationRequests.current.get(key) === operation) mutationRequests.current.delete(key) }
+    finally { if (dedupeWrite && mutationRequests.current.get(key) === operation) mutationRequests.current.delete(key) }
 
     async function performRequest() {
       const mutation = write && path !== '/api/profile/note' && !/\/(read|translate|presign|subscription|bundle)$/.test(path)
@@ -86,6 +97,7 @@ export function useApiRequest({
 
   return {
     apiFetch,
+    prefetchChat: (path: string) => apiFetch(path, {}, true),
     pendingRequests,
     mutationRequests,
   }

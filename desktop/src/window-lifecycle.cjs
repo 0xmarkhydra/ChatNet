@@ -51,7 +51,7 @@ function createWindowLifecycle(getWindow, showWindow) {
       if (!label || !attentionEnabled) stopAttention(window)
       updateTaskbarBadge(window, label)
     }
-    tray?.setToolTip(count === null ? 'SocCO — chưa đồng bộ số tin chưa đọc' : label ? `SocCO — ${label} tin chưa đọc` : 'SocCO')
+    tray?.setToolTip(count === null ? 'Sovo — chưa đồng bộ số tin chưa đọc' : label ? `Sovo — ${label} tin chưa đọc` : 'Sovo')
     if (process.platform === 'darwin') tray?.setTitle(label)
   }
 
@@ -61,34 +61,34 @@ function createWindowLifecycle(getWindow, showWindow) {
     if (window && !window.isDestroyed()) {
       state = normalizeWindowState({ ...state, bounds: window.getNormalBounds(), maximized: window.isMaximized() }, areas())
     }
-    try { writeWindowState(file, state) } catch { console.warn('SocCO could not save window settings') }
+    try { writeWindowState(file, state) } catch { console.warn('Sovo could not save window settings') }
   }
   function quit() { quitting = true; save(); app.quit() }
   function refreshTrayMenu() {
     tray?.setContextMenu(Menu.buildFromTemplate([
-      { label: 'Mở SocCO', click: showWindow },
+      { label: 'Mở Sovo', click: showWindow },
       { label: 'Thu nhỏ', click: () => getWindow()?.minimize() },
       { label: 'Đóng cửa sổ xuống khay', type: 'checkbox', checked: state.closeToTray === true,
         click: (item) => { state.closeToTray = item.checked; save(); refreshTrayMenu() } },
       { type: 'separator' },
-      { label: 'Thoát SocCO', click: quit },
+      { label: 'Thoát Sovo', click: quit },
     ]))
   }
   try {
     const image = nativeImage.createFromDataURL(trayIcon).resize({ width: 18, height: 18 })
     if (!image.isEmpty()) {
       tray = new Tray(image)
-      tray.setToolTip('SocCO')
+      tray.setToolTip('Sovo')
       tray.on('click', showWindow)
       tray.on('double-click', showWindow)
       refreshTrayMenu()
     }
-  } catch { console.warn('SocCO tray unavailable; close-to-tray disabled') }
+  } catch { console.warn('Sovo tray unavailable; close-to-tray disabled') }
 
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : [{ label: 'SocCO', submenu: [{ label: 'Thoát SocCO', accelerator: 'CmdOrCtrl+Q', click: quit }] }]),
+    ...(process.platform === 'darwin' ? [{ role: 'appMenu' }] : [{ label: 'Sovo', submenu: [{ label: 'Thoát Sovo', accelerator: 'CmdOrCtrl+Q', click: quit }] }]),
     { role: 'editMenu' },
-    { label: 'Cửa sổ', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { label: 'Mở SocCO', click: showWindow }, { role: 'close' }] },
+    { label: 'Cửa sổ', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { label: 'Mở Sovo', click: showWindow }, { role: 'close' }] },
   ]))
 
   function visibleBounds() {
@@ -114,10 +114,10 @@ function createWindowLifecycle(getWindow, showWindow) {
       if (quitting) return
       if (tray && state.closeToTray === null) {
         const answer = dialog.showMessageBoxSync(window, {
-          type: 'question', title: 'Đóng SocCO',
-          message: 'Thu nhỏ SocCO xuống khay để tiếp tục nhận tin và cuộc gọi?',
-          detail: 'Thoát hẳn sẽ dừng nhận tin realtime. Có thể đổi lựa chọn từ menu biểu tượng SocCO ở khay hệ thống.',
-          buttons: ['Thu nhỏ xuống khay', 'Thoát SocCO'], defaultId: 0, cancelId: 1,
+          type: 'question', title: 'Đóng Sovo',
+          message: 'Thu nhỏ Sovo xuống khay để tiếp tục nhận tin và cuộc gọi?',
+          detail: 'Thoát hẳn sẽ dừng nhận tin realtime. Có thể đổi lựa chọn từ menu biểu tượng Sovo ở khay hệ thống.',
+          buttons: ['Thu nhỏ xuống khay', 'Thoát Sovo'], defaultId: 0, cancelId: 1,
         })
         state.closeToTray = answer === 0
         save(); refreshTrayMenu()

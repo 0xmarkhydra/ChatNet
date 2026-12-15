@@ -1,8 +1,8 @@
 {
   "id": "/",
-  "name": "SocCO",
-  "short_name": "SocCO",
-  "description": "SocCO – Understand. Connect. Together. Trò chuyện, kết bạn và giao tiếp xuyên ngôn ngữ với AI.",
+  "name": "Sovo",
+  "short_name": "Sovo",
+  "description": "Sovo – Understand. Connect. Together. Trò chuyện, kết bạn và giao tiếp xuyên ngôn ngữ với AI.",
   "lang": "vi",
   "start_url": "/",
   "scope": "/",

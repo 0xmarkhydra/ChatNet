@@ -86,7 +86,7 @@ The application distinguishes local UI state, URL state, session/auth state and 
 
 ## 7. Styling and design ownership
 
-Tailwind CSS v4 utilities and SocCO semantic tokens are available. Tailwind Preflight is deliberately disabled while legacy CSS remains. Existing theme, feature CSS and source-owned shared UI components remain authoritative.
+Tailwind CSS v4 utilities and Sovo semantic tokens are available. Tailwind Preflight is deliberately disabled while legacy CSS remains. Existing theme, feature CSS and source-owned shared UI components remain authoritative.
 
 See [Design system and accessibility](DESIGN_SYSTEM_AND_ACCESSIBILITY.md) and the active engineering standards in docs/engineering/.
 

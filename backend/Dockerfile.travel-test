@@ -1,0 +1,8 @@
+FROM golang:1.23-alpine
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN gofmt -w cmd/feed/travel*.go cmd/feed/main.go internal/database/migrate.go
+RUN go test ./cmd/feed ./internal/database
+CMD ["go", "test", "-count=1", "-v", "./cmd/feed", "-run", "TestTravel"]

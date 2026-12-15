@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Session } from '../../../shared/types/session'
 import { usePrivacySettings } from './usePrivacySettings'
 
@@ -38,6 +38,46 @@ describe('privacy session isolation', () => {
       await act(async () => root.unmount())
       host.remove()
       ;(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previousAct
+    }
+  })
+
+  it('ignores an earlier save after A → B → A and starts one save per visit', async () => {
+    const previousAct = (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT
+    ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+    const host = document.createElement('div')
+    const root = createRoot(host)
+    const initial: UserPrivacy = {
+      searchableByUsername: true, searchableByName: true, searchableByEmail: false,
+      allowFriendRequests: true, showOnlineStatus: true,
+    }
+    const changed = { ...initial, showOnlineStatus: false }
+    let resolveSave!: (response: Response) => void
+    const pending = new Promise<Response>(resolve => { resolveSave = resolve })
+    const apiFetch = vi.fn((_: string, init?: RequestInit) =>
+      init?.method === 'PUT' ? pending : Promise.resolve(Response.json(initial)))
+    const setNotice = vi.fn()
+    let state!: ReturnType<typeof usePrivacySettings>
+    function Probe({ id }: { id: string }) {
+      const session = { sessionId: id, token: 'token-' + id } as Session
+      state = usePrivacySettings({ apiFetch, session, setNotice })
+      return null
+    }
+    const render = (id: string) => act(async () => root.render(<Probe id={id} />))
+    try {
+      await render('a')
+      await act(async () => {
+        void state.savePrivacy(changed)
+        void state.savePrivacy(changed)
+      })
+      expect(apiFetch.mock.calls.filter(([, init]) => init?.method === 'PUT')).toHaveLength(1)
+      await render('b')
+      await render('a')
+      await act(async () => resolveSave(Response.json(changed)))
+      expect(state.privacy).toEqual(initial)
+      expect(setNotice).not.toHaveBeenCalled()
+    } finally {
+      await act(async () => root.unmount())
+      ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = previousAct
     }
   })
 })

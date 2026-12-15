@@ -4,9 +4,19 @@ import { dirname, resolve } from 'node:path'
 import { mkdir } from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { createServer } from 'vite'
+import { createServer as createPortProbe } from 'node:net'
 
-const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
-const vite = await createServer({ root, configFile: resolve(root,'vite.config.ts'), logLevel:'error', server:{host:'127.0.0.1',port:0} })
+const targetArg = process.argv.find(arg => arg.startsWith('--target-root='))
+const root = targetArg ? resolve(targetArg.slice('--target-root='.length)) : resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const port = await new Promise((resolvePort, reject) => {
+  const probe = createPortProbe()
+  probe.once('error', reject)
+  probe.listen(0, '127.0.0.1', () => {
+    const {port: value} = probe.address()
+    probe.close(() => resolvePort(value))
+  })
+})
+const vite = await createServer({ root, configFile: resolve(root,'vite.config.ts'), logLevel:'error', server:{host:'127.0.0.1',port,strictPort:true} })
 let browser
 try {
   await vite.listen()
@@ -22,6 +32,7 @@ try {
     {id:93,type:'direct',name:'Linh Anh',otherUsername:'linhanh',otherUserId:2,
       memberCount:2,unreadCount:0,lastMessage:'Chào bạn',lastMessageAt:'2026-11-06T09:15:00Z',
       online:true,createdAt:'2026-11-01T09:30:00Z'}]
+  groups[0].hasTopics=true
   groups[0].categoryId=5
   groups[2].categoryId=5
   const friends=[
@@ -53,10 +64,16 @@ try {
   let legacySharedResponse = false
   const channelMessages=[]
   const json=data=>({status:200,headers:{'access-control-allow-origin':'*','access-control-allow-headers':'*'},contentType:'application/json',body:JSON.stringify(data)})
-  await context.route('http://localhost:8080/**',async route=>{
+  await context.route(url=>url.pathname.startsWith('/api/') || (url.hostname==='localhost' && url.port==='8080'),async route=>{
     const req=route.request();const url=new URL(req.url());const path=url.pathname;const method=req.method()
     calls.push(method+' '+path)
     if(method==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'*','access-control-allow-headers':'*'}})
+    // Match profile API contracts: highlights is an array, note is nullable.
+    if(path==='/api/stories/highlights'&&method==='GET')return route.fulfill(json([]))
+    if(path==='/api/profile/note'&&method==='GET')return route.fulfill(json({note:null}))
+    if(path==='/api/preferences'&&method==='GET')return route.fulfill(json({autoTranslate:false,targetLanguage:'vi',appLocale:'vi'}))
+    if(path==='/api/i18n/bundle'&&method==='GET')return route.fulfill(json({locale:'vi',version:'mock',messages:{},cache:'hit'}))
+    if(path.endsWith('/e2ee/status')&&method==='GET')return route.fulfill(json({mode:'legacy',epoch:0,autoEnabled:false}))
     if(path==='/api/events')return route.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:'text/event-stream',body:': ready\n\n'})
     if(path==='/api/media/presign'&&method==='POST'){
       const body=JSON.parse(req.postData()||'{}')
@@ -95,7 +112,7 @@ try {
     if(path==='/api/groups/150/join'&&method==='POST')return route.fulfill(json({conversationId:150,status:'pending'}))
     if(path==='/api/conversations/91/community'&&method==='GET')return route.fulfill(json(profile))
     if(path==='/api/conversations/91/community'&&method==='PATCH'){Object.assign(profile,JSON.parse(req.postData()||'{}'));payloads.push({...profile});return route.fulfill(json(profile))}
-    if(path==='/api/conversations/120/community'&&method==='GET')return route.fulfill(json({id:120,name:'SocCo Product Community',description:'Chia sẻ ý tưởng và sản phẩm',topic:'',rules:'',visibility:'public',memberCount:3}))
+    if(path==='/api/conversations/120/community'&&method==='GET')return route.fulfill(json({id:120,name:'Sovo Product Community',description:'Chia sẻ ý tưởng và sản phẩm',topic:'',rules:'',visibility:'public',memberCount:3}))
     if(path.endsWith('/notification-settings')&&method==='GET')return route.fulfill(json(prefs))
     if(path.endsWith('/notification-settings')&&method==='PUT'){Object.assign(prefs,JSON.parse(req.postData()||'{}'));return route.fulfill(json(prefs))}
     if(path==='/api/conversations/91/shared'&&method==='GET') {
@@ -171,7 +188,18 @@ try {
       if(body.channelId===201)channelMessages.push(message)
       return route.fulfill(json(message))
     }
-    const data=path==='/api/conversations'?groups:
+    if(path==='/api/conversations'&&method==='GET'){
+      const id=url.searchParams.get('id')
+      const type=url.searchParams.get('type')
+      const category=url.searchParams.get('category')
+      const offset=Number(url.searchParams.get('offset')||0)
+      const limit=Number(url.searchParams.get('limit')||50)
+      const rows=groups.filter(item=>(id===null||item.id===Number(id))&&(!type||item.type===type)&&(!category||item.categoryId===Number(category)))
+      return route.fulfill(json(rows.slice(offset,offset+limit)))
+    }
+    if(path==='/api/conversations/memberships'&&method==='GET')return route.fulfill(json({ids:groups.map(item=>item.id).filter(id=>id>Number(url.searchParams.get('after')||0)).sort((a,b)=>a-b),nextAfter:null}))
+    if(path==='/api/conversations/unread'&&method==='GET')return route.fulfill(json({unreadCount:groups.reduce((sum,item)=>sum+item.unreadCount,0)}))
+    const data=
       path==='/api/friends'?friends:
       path==='/api/friends/requests'||path==='/api/stories'||path==='/api/posts'||path==='/api/conversation-categories'||path==='/api/calls/current'||path==='/api/contacts'?[]:
       path==='/api/users/suggestions'||path==='/api/users/search'?friends:
@@ -202,7 +230,114 @@ try {
   const page=await context.newPage()
   const errors=[]
   page.on('pageerror',error=>errors.push(error.message))
-  await page.goto(origin,{waitUntil:'domcontentloaded'})
+  await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
+  // Exercise the currently shipped inbox/Topics navigation independently of
+  // the historical list-layout assertions below, which need a separate migration.
+  if (process.argv.includes('--current-rail')) {
+    page.setDefaultTimeout(12000)
+    const requestedViewport = process.argv.find(arg => arg.startsWith('--viewport='))
+    const widths = requestedViewport ? [Number(requestedViewport.split('=')[1])] : [1478, 768, 390]
+    assert.ok(widths.every(width => [1478,768,390].includes(width)), 'Supported test viewport')
+    for (const width of widths) {
+      await page.setViewportSize({width,height:920})
+      await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
+      console.log('Testing current group rail '+width+'px')
+      const mobile = width <= 760
+      const rail = page.locator(mobile ? '.conversation-avatar-rail' : '.desktop-conversation-rail')
+      const rows = rail.locator(mobile ? '.conversation-avatar-rail-item' : '.desktop-conversation-rail-entry')
+      const folders = rail.locator('.chat-inbox-folder-tabs')
+      await rows.filter({hasText:'Linh Anh'}).waitFor({state:'visible'})
+      await folders.locator('[data-folder-key="groups"]').click()
+      assert.equal(await folders.locator('[data-folder-key="groups"]').getAttribute('aria-pressed'),'true')
+      await rows.filter({hasText:'Team ChatNet'}).waitFor({state:'visible'})
+      assert.equal(await rows.filter({hasText:'Linh Anh'}).count(),0,'Group filter excludes direct conversations')
+      await folders.locator('[data-folder-key="all"]').click()
+      await rows.filter({hasText:'Linh Anh'}).waitFor({state:'visible'})
+      const groupRow = rows.filter({hasText:'Team ChatNet'})
+      await groupRow.locator(mobile ? '.conversation-avatar-rail-photo' : '.desktop-conversation-rail-avatar').click()
+      const pane = page.locator('.group-channel-sidebar:visible')
+      await pane.waitFor({state:'visible'})
+      console.log('  group picker opened')
+      const channel = pane.getByRole('button',{name:/Mở kênh Thiết kế giao diện/})
+      await channel.waitFor({state:'visible'})
+      // The route can remount the layout during channel loading. Read geometry
+      // atomically after the actual group route and channel picker settle.
+      await page.waitForURL(url => url.pathname === '/chat/91' || url.pathname.startsWith('/chat/91/'))
+      const before = await page.waitForFunction(() => {
+        const layout=document.querySelector('.social-chat-layout')
+        const pane=document.querySelector('.group-channel-sidebar')
+        const bounds=layout?.getBoundingClientRect()
+        const picker=pane?.getBoundingClientRect()
+        return bounds && picker && picker.width>0 && bounds.width>0 && bounds.width<=innerWidth+1
+          ? bounds.toJSON() : false
+      }, undefined, {timeout:12000})
+      assert.ok((await before.jsonValue()).width <= width+1,'Group layout fits viewport')
+      await channel.click()
+      console.log('  channel selected')
+      await page.locator('.chat-head').getByText('Thiết kế giao diện',{exact:true}).waitFor()
+      const channelMessage = page.locator('[data-message-id="47"]')
+      await channelMessage.getByText('Cập nhật bản thiết kế mới',{exact:true}).waitFor({state:'visible'})
+      assert.ok(calls.some(call=>call==='GET /api/conversations/91/channels'),'Channels loaded from group API')
+      await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+1)
+      if (!mobile) {
+        // The row keeps its full intrinsic width while the rail clips its text.
+        // Click the visible avatar, not the clipped row centre beneath the channels.
+        await rows.filter({hasText:'Linh Anh'}).locator('.desktop-conversation-rail-avatar').click()
+        await page.waitForURL(url=>url.pathname==='/chat/93')
+        const directTitle = page.locator('.chat-head').getByText('Linh Anh',{exact:true})
+        try {
+          await directTitle.waitFor({state:'visible'})
+          await page.waitForFunction(()=>{
+            const layout=document.querySelector('.social-chat-layout')
+            return layout && !layout.classList.contains('picker-exiting') &&
+              !layout.classList.contains('group-channel-workspace')
+          }, undefined, {timeout:12000})
+          const layout = await page.locator('.conversation-panel > .chat-head').evaluate(header => {
+            const bounds = header.getBoundingClientRect()
+            const title = header.querySelector('.room-copy')?.getBoundingClientRect()
+            const actions = [...header.querySelectorAll('.translate-controls button')].filter(button => button.getClientRects().length>0)
+            return { titleWidth:title?.width ?? 0, actions:actions.map(button=>{
+              const r=button.getBoundingClientRect()
+              const center=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)
+              return {label:button.getAttribute('aria-label'),width:r.width,height:r.height,inside:r.left>=bounds.left-1&&r.right<=bounds.right+1,clickable:!!center&&button.contains(center)}
+            }) }
+          })
+          assert.ok(layout.titleWidth>=40,'Direct chat title retains usable width: '+JSON.stringify(layout))
+          assert.equal(layout.actions.length,5,'All five desktop header controls remain visible')
+          assert.ok(layout.actions.every(action=>action.width>=32 && action.height>=32 && action.inside && action.clickable),'Header controls must remain usable: '+JSON.stringify(layout))
+          await page.locator('.chat-head .translate-controls').getByRole('button',{name:'Thông tin hội thoại'}).click()
+          const detailToggle=page.locator('.chat-head .translate-controls').getByRole('button',{name:'Thông tin hội thoại'})
+          await page.waitForFunction(()=>document.querySelector('.social-chat-layout')?.classList.contains('details-open'))
+          assert.equal(await detailToggle.getAttribute('aria-expanded'),'true')
+          const details=page.locator('#conversation-details-panel')
+          await details.waitFor({state:'visible'})
+          await details.getByRole('button',{name:'Đóng thông tin hội thoại'}).click()
+          await details.waitFor({state:'hidden'})
+          await page.waitForFunction(()=>!document.querySelector('.social-chat-layout')?.classList.contains('details-open'))
+          assert.equal(await detailToggle.getAttribute('aria-expanded'),'false')
+        } catch (error) {
+          console.error('Direct chat visibility diagnostic:', JSON.stringify(await page.evaluate(() => {
+            const title = [...document.querySelectorAll('.chat-head button')].find(node=>node.textContent.trim()==='Linh Anh')
+            const ancestors=[]
+            for (let node=title; node && ancestors.length<12; node=node.parentElement) {
+              const style=getComputedStyle(node)
+              ancestors.push({className:node.className,display:style.display,visibility:style.visibility,rect:node.getBoundingClientRect().toJSON()})
+            }
+            return {path:location.pathname,viewport:innerWidth,ancestors}
+          })))
+          throw error
+        }
+      } else {
+        await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
+        await rows.filter({hasText:'Linh Anh'}).waitFor({state:'visible'})
+      }
+      console.log('PASS current group rail '+width+'px: group filter, channel selection and return to direct inbox')
+    }
+    assert.deepEqual(errors,[],'No uncaught browser errors')
+    await browser.close()
+    await vite.close()
+    process.exit(0)
+  }
   if (process.env.CHATNET_DESKTOP_RAIL_SMOKE === '1') {
     const rail = page.locator('.desktop-conversation-rail')
     await rail.waitFor({state:'visible'})
@@ -543,97 +678,69 @@ try {
     process.exit(0)
   }
   assert.equal(await page.locator('.app-sidebar').getByRole('button',{name:'Nhóm & cộng đồng'}).count(),0)
-  await page.locator('.social-chat-list-filters').getByRole('button',{name:'Nhóm'}).click()
-  assert.equal(await page.locator('.social-chat-list-filters').getByRole('button',{name:'Nhóm'}).getAttribute('aria-pressed'),'true')
-
-  // Switching a direct conversation to a group must reuse the same chat frame,
-  // with the channel navigator occupying exactly the previous sidebar slot.
-  await page.locator('.social-chat-list-filters').getByRole('button',{name:'Tất cả'}).click()
+  // The shipped inbox has one persistent avatar rail and a separate channel
+  // picker; the removed conversation-list sidebar is no longer its contract.
   for (const width of [768,1024,1478]) {
     await page.setViewportSize({width,height:850})
-    await page.locator('.conversation-item').filter({hasText:'Linh Anh'}).click()
-    await page.locator('.chat-head').waitFor()
-    const before=await page.evaluate(()=>{
-      const box=selector=>document.querySelector(selector)?.getBoundingClientRect().toJSON()
-      window.__chatnetStableFrame=document.querySelector('.social-chat-layout')
-      window.__chatnetStableChat=document.querySelector('.conversation-panel')
-      return {frame:box('.social-chat-layout'),
-        sidebar:box('.conversation-sidebar'),chat:box('.conversation-panel')}
-    })
-    await page.locator('.conversation-item').filter({hasText:'Team ChatNet'}).click()
-    await page.locator('.group-channel-sidebar').getByRole('searchbox',{name:'Tìm kênh hội thoại'}).waitFor()
-    const after=await page.evaluate(()=>{
-      const box=selector=>document.querySelector(selector)?.getBoundingClientRect().toJSON()
-      return {frame:box('.social-chat-layout'),sidebar:box('.group-channel-sidebar'),
-        chat:box('.conversation-panel'),
-        sameFrame:window.__chatnetStableFrame===document.querySelector('.social-chat-layout'),
-        sameChat:window.__chatnetStableChat===document.querySelector('.conversation-panel')}
-    })
-    assert.ok(after.sameFrame && after.sameChat,'Direct → group must reuse the same frame and chat panel at '+width+'px')
-    for (const [label,a,b] of [['frame',before.frame,after.frame],
-      ['sidebar',before.sidebar,after.sidebar],['chat',before.chat,after.chat]]) {
-      assert.ok(a && b && ['x','y','width','height'].every(key=>Math.abs(a[key]-b[key])<=2),
-        label+' must retain its geometry while changing conversations at '+width+'px: '+
-        JSON.stringify({before:a,after:b}))
-    }
-    assert.equal(await page.locator('.conversation-sidebar').isVisible(),false)
-    await page.locator('.group-channel-sidebar').getByRole('button',{name:'Quay lại danh sách hội thoại'}).click()
-    assert.ok(await page.locator('.conversation-sidebar').isVisible(),
-      'Back to conversations restores the original sidebar in place at '+width+'px')
-    console.log('PASS seamless direct/group frame and sidebar geometry at '+width+'px')
+    await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
+    const rail=page.locator('.desktop-conversation-rail')
+    const rows=rail.locator('.desktop-conversation-rail-entry')
+    const folders=rail.locator('.chat-inbox-folder-tabs')
+    const direct=rows.filter({hasText:'Linh Anh'})
+    const group=rows.filter({hasText:'Team ChatNet'})
+    await direct.waitFor({state:'visible'})
+    await folders.locator('[data-folder-key="groups"]').click()
+    assert.equal(await folders.locator('[data-folder-key="groups"]').getAttribute('aria-pressed'),'true')
+    await group.waitFor({state:'visible'})
+    assert.equal(await direct.count(),0,'Groups folder excludes direct chats')
+    await folders.locator('[data-folder-key="all"]').click()
+    await direct.waitFor({state:'visible'})
+    await direct.locator('.desktop-conversation-rail-avatar').click()
+    await page.waitForURL(url=>url.pathname==='/chat/93')
+    await page.locator('.chat-head').getByText('Linh Anh',{exact:true}).waitFor()
+    await group.locator('.desktop-conversation-rail-avatar').click()
+    await page.waitForURL(url=>url.pathname==='/chat/91'||url.pathname.startsWith('/chat/91/'))
+    const picker=page.locator('.group-channel-sidebar:visible')
+    const channel=picker.getByRole('button',{name:/Mở kênh Thiết kế giao diện/})
+    await channel.waitFor({state:'visible'})
+    await channel.click()
+    await page.locator('.chat-head').getByText('Thiết kế giao diện',{exact:true}).waitFor()
+    await page.locator('[data-message-id="47"]').waitFor({state:'visible'})
+    await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+1)
+    assert.ok(await rail.isVisible(),'Group channel retains inbox rail')
+    await direct.locator('.desktop-conversation-rail-avatar').click()
+    await page.waitForURL(url=>url.pathname==='/chat/93')
+    await page.locator('.chat-head').getByText('Linh Anh',{exact:true}).waitFor()
+    await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+1)
+    console.log('PASS current direct/group navigation and viewport fit at '+width+'px')
   }
-  await page.setViewportSize({width:1478,height:850})
-  await page.locator('.social-chat-list-filters').getByRole('button',{name:'Nhóm'}).click()
 
-  await page.locator('.app-sidebar').getByRole('button',{name:'Bảng tin'}).click()
-  const communityButton=page.locator('.chatnet-appbar').getByRole('button',{name:'Cộng đồng'})
-  assert.ok(await communityButton.isVisible(),'Community icon must be in the Feed top toolbar')
-  assert.equal(await page.locator('.chatnet-appbar').getByRole('button',{name:'Tạo bài viết'}).count(),0,'Replace the top compose-post icon')
-  assert.equal(await page.locator('.social-feed-filter-options').getByRole('button',{name:'Cộng đồng'}).count(),0,'Remove the old desktop Community tab')
-  assert.equal(await page.locator('.feed-filter-tabs').getByRole('button',{name:'Cộng đồng'}).count(),0,'Remove the old mobile Community tab')
-  const topActions=await page.locator('.chatnet-appbar .appbar-actions').evaluate(root=>{
-    const community=root.querySelector('.social-feed-header-community')
-    const bell=root.querySelector('.notification-appbar')
-    if(!community||!bell)return null
-    const left=community.getBoundingClientRect(),right=bell.getBoundingClientRect()
-    return {sameRow:Math.abs(left.top-right.top)<5,communityRight:left.right,bellLeft:right.left}
-  })
-  assert.ok(topActions?.sameRow && topActions.communityRight<=topActions.bellLeft+1,
-    'Community icon must sit beside and before Notifications in the toolbar')
-  assert.ok(await page.locator('.social-feed-filter-bar').isVisible(),'Regular Feed retains the desktop filter bar')
-  await communityButton.click()
-  await page.getByRole('heading',{name:'Cộng đồng',exact:true}).waitFor()
-  assert.equal(await page.locator('.social-feed-filter-bar').count(),0,'Community page must hide the desktop post filter menu')
-  assert.equal(await page.locator('.feed-filter-tabs').count(),0,'Community page must hide mobile post filters')
-  assert.equal(await communityButton.getAttribute('aria-pressed'),'true')
-  assert.match(await page.locator('.feed-community-list').innerText(),/Team ChatNet/)
-  assert.equal(await page.locator('.cg-management').count(),0)
-  assert.equal(await page.locator('.feed-communities-workspace').count(),0)
+  // e28548e9 and 3bc5f9de moved joined communities to Feed sidebar and discovery to Explore.
   const dir=resolve(root,'output','groups-redesign')
   await mkdir(dir,{recursive:true})
-  await page.screenshot({path:resolve(dir,'feed-community-list.png'),fullPage:true})
-  for (const width of [390,768,1024,1478]) {
-    await page.setViewportSize({width,height:850})
-    assert.ok(await communityButton.isVisible(),'Community toolbar icon must remain visible at '+width+'px')
-    assert.equal(await communityButton.getAttribute('aria-pressed'),'true')
-    assert.ok(await page.locator('.feed-community-list').isVisible(),'Community list at '+width+'px')
-    assert.equal(await page.locator('.social-feed-filter-bar').count(),0,'No desktop post filter menu inside Community at '+width+'px')
-    assert.equal(await page.locator('.feed-filter-tabs').count(),0,'No mobile post filter menu inside Community at '+width+'px')
-    assert.equal(await page.locator('.feed-filter-tabs').getByRole('button',{name:'Cộng đồng'}).count(),0)
-    const state=await page.evaluate(()=>({viewport:innerWidth,width:document.documentElement.scrollWidth}))
-    assert.ok(state.width<=state.viewport+3,'Feed overflow at '+width+'px: '+JSON.stringify(state))
-    console.log('PASS Feed Community toolbar icon and list at '+width+'px')
-  }
-  await communityButton.click()
-  assert.equal(await communityButton.getAttribute('aria-pressed'),'false','Community icon toggles back to the regular Feed')
-  assert.equal(await page.locator('.feed-community-list').count(),0,'Exit Community listing on second click')
   await page.setViewportSize({width:1478,height:850})
-  assert.ok(await page.locator('.social-feed-filter-bar').isVisible(),'Regular Feed filter menu is restored after leaving Community')
-  await communityButton.click()
-  await page.getByRole('heading',{name:'Cộng đồng',exact:true}).waitFor()
-  assert.equal(await communityButton.getAttribute('aria-pressed'),'true')
-  console.log('PASS Community icon toggles between Community listing and regular Feed')
-  await page.getByRole('button',{name:'Mở cuộc trò chuyện Team ChatNet'}).click()
+  await page.goto(origin+'/feed',{waitUntil:'domcontentloaded'})
+  const joined=page.locator('.social-feed-my-communities')
+  const joinedGroup=joined.getByRole('button',{name:'Mở cộng đồng Team ChatNet',exact:true})
+  await joinedGroup.waitFor({state:'visible'})
+  assert.equal(await joined.getByRole('button',{name:'Mở cộng đồng Linh Anh',exact:true}).count(),0,'Direct chats are excluded from joined communities')
+  await page.screenshot({path:resolve(dir,'feed-community-list.png'),fullPage:true})
+  await joined.getByRole('button',{name:'Xem tất cả',exact:true}).click()
+  await page.waitForURL(url=>url.pathname==='/discover')
+  for(const width of [390,768,1024,1478]) {
+    await page.setViewportSize({width,height:850})
+    await page.locator('.explore-tabs').getByRole('button',{name:'Cộng đồng',exact:true}).click()
+    await page.locator('.explore-community-card').getByRole('heading',{name:'Cộng đồng công khai'}).waitFor()
+    await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+3)
+    console.log('PASS public community discovery at '+width+'px')
+  }
+  await page.goto(origin+'/feed',{waitUntil:'domcontentloaded'})
+  // Earlier navigation checks read channels; reset fixture for independent unread scenario.
+  channels.find(channel=>channel.id===0).unreadCount=2
+  channels.find(channel=>channel.id===202).unreadCount=3
+  groups[0].unreadCount=5
+  await joinedGroup.click()
+  await page.waitForURL(url=>url.pathname==='/chat/91'||url.pathname.startsWith('/chat/91/'))
   await page.locator('.group-chat-panel').waitFor()
   assert.ok(await page.locator('.chat-head').isVisible(),'Clicking community must open the Messages conversation')
   assert.equal(await page.locator('.group-avatar-rail').count(),0,
@@ -647,32 +754,28 @@ try {
   const designChannel=channelSidebar.getByRole('button',{name:/Mở kênh Thiết kế giao diện/})
   assert.match((await designChannel.innerText()),/3/,'Unread count of another channel must remain visible')
 
-  assert.ok(await designChannel.locator('.group-channel-sidebar-topic-row').getByText('Trao đổi về UI/UX').isVisible(),
-    'Channel topic must have its own line')
-  assert.ok(await designChannel.locator('.group-channel-sidebar-meta-row').getByText('Cập nhật bản thiết kế mới').isVisible(),
-    'Message preview must appear on a separate line below the topic')
-  assert.equal(await designChannel.locator('img').count(),0,'Channel preview is generated from topic, not uploaded photos')
-  assert.ok((await designChannel.locator('.group-channel-sidebar-avatar').innerText()).trim().length>0,
-    'Channel initials preview must be generated from its topic')
-  for(const width of [390, 768, 1478]) {
+  // 17ddb025 changed the picker to a compact two-line row with hash icon.
+  await designChannel.locator('.group-channel-sidebar-name-row').getByText('Thiết kế giao diện',{exact:true}).waitFor()
+  await designChannel.locator('.group-channel-sidebar-meta-row').getByText('Cập nhật bản thiết kế mới',{exact:true}).waitFor()
+  assert.equal(await designChannel.locator('img').count(),0,'Topic rows use a hash icon')
+  assert.equal(await designChannel.locator('.chat-topic-hash').count(),1)
+  for(const width of [390,768,1478]) {
     await page.setViewportSize({width,height:850})
-    if(width<760) {
-      await page.getByRole('button',{name:'Mở danh sách kênh hội thoại'}).click()
+    if(!(await channelSidebar.isVisible())) {
+      await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
+      const rail=page.locator(width<=760?'.conversation-avatar-rail':'.desktop-conversation-rail')
+      await rail.getByRole('button',{name:/Mở nhóm Team ChatNet/}).click()
     }
-    const order = await designChannel.evaluate(row=>{
-      const elements=['.group-channel-sidebar-name-row','.group-channel-sidebar-topic-row','.group-channel-sidebar-meta-row']
-        .map(selector=>row.querySelector(selector))
-      return elements.map(element=>element ? {top:element.getBoundingClientRect().top,
-        bottom:element.getBoundingClientRect().bottom} : null)
-    })
-    assert.ok(order.every(Boolean) && order[0].bottom<=order[1].top+2 &&
-      order[1].bottom<=order[2].top+2,
-      'Channel must show name, topic, then latest message at '+width+'px: '+JSON.stringify(order))
-    if(width<760) await channelSidebar.getByRole('button',{name:'Đóng danh sách kênh'}).click()
+    await designChannel.waitFor({state:'visible'})
+    const order=await designChannel.evaluate(row=>['.group-channel-sidebar-name-row','.group-channel-sidebar-meta-row'].map(selector=>row.querySelector(selector)?.getBoundingClientRect().toJSON()))
+    assert.ok(order.every(Boolean)&&order[0].bottom<=order[1].top+2,'Name and message preview occupy separate lines: '+JSON.stringify(order))
+    await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+3)
   }
   await page.setViewportSize({width:1478,height:850})
-  console.log('PASS channel topic and message previews occupy separate lines at all widths')
-
+  console.log('PASS compact channel name and message preview at all widths')
+  await channelSidebar.getByRole('searchbox',{name:'Tìm kênh hội thoại'}).fill('UI/UX')
+  assert.equal(await channelSidebar.locator('.group-channel-sidebar-row').count(),1,'Description remains searchable')
+  await channelSidebar.getByRole('searchbox',{name:'Tìm kênh hội thoại'}).fill('')
   await channelSidebar.getByRole('searchbox',{name:'Tìm kênh hội thoại'}).fill('thiết kế')
   assert.equal(await channelSidebar.locator('.group-channel-sidebar-row').count(),1,
     'Sidebar search must filter by channel name')
@@ -699,25 +802,45 @@ try {
   }),{...sampleMsg,id:999,channelId:202,senderId:2,text:'Tin mới từ kênh thiết kế',createdAt:design.lastMessageAt})
   await channelSidebar.locator('.group-channel-sidebar-row').filter({hasText:'Thiết kế giao diện'})
     .locator('.group-channel-unread').getByText('1').waitFor()
-  assert.equal(await designChannel.locator('.group-channel-sidebar-topic-row').innerText(),'Trao đổi về UI/UX',
-    'Incoming messages must never replace channel topics')
+  await designChannel.locator('.group-channel-sidebar-meta-row').getByText('Tin mới từ kênh thiết kế',{exact:true}).waitFor()
+  await channelSidebar.getByRole('searchbox',{name:'Tìm kênh hội thoại'}).fill('UI/UX')
+  assert.equal(await channelSidebar.locator('.group-channel-sidebar-row').count(),1,'Incoming messages do not overwrite searchable channel description')
+  await channelSidebar.getByRole('searchbox',{name:'Tìm kênh hội thoại'}).fill('')
   assert.ok(await page.locator('.messages').getByText('Chào mọi người, đây là nhóm ChatNet.').isVisible(),
     'Receiving a message in another channel must not change the current chat')
   console.log('PASS inactive-channel realtime unread badge without leaving the active channel')
   console.log('PASS light channel sidebar, channel search, independent unread badges and read acknowledgement')
 
+  // On phones the back arrow opens the picker, not the hidden hash toggle.
   for(const width of [320,390]) {
     await page.setViewportSize({width,height:850})
-    const toggle=page.getByRole('button',{name:'Mở danh sách kênh hội thoại'})
-    assert.ok(await toggle.isVisible(),'Channel drawer toggle should be visible at '+width+'px')
-    await toggle.click()
-    assert.ok(await channelSidebar.isVisible(),'Mobile/tablet channel drawer opens at '+width+'px')
-    await channelSidebar.getByRole('searchbox',{name:'Tìm kênh hội thoại'}).fill('thiết')
-    assert.equal(await channelSidebar.locator('.group-channel-sidebar-row').count(),1)
-    await channelSidebar.getByRole('button',{name:'Đóng danh sách kênh'}).click()
-    await channelSidebar.getByRole('searchbox',{name:'Tìm kênh hội thoại'}).fill('')
-    console.log('PASS compact channel drawer and search at '+width+'px')
+    // Enter a channel from the actual mobile picker before exercising its back action.
+    await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
+    await page.locator('.conversation-avatar-rail-item').filter({hasText:'Team ChatNet'}).locator('.conversation-avatar-rail-photo').click()
+    await channelSidebar.getByRole('button',{name:/Mở kênh Thảo luận chung/}).click()
+    const back=page.locator('.chat-head').getByRole('button',{name:'Quay lại danh sách kênh',exact:true})
+    await back.waitFor({state:'visible'})
+    await back.click()
+    await channelSidebar.waitFor({state:'visible'})
+    const channelSearch=channelSidebar.getByRole('searchbox',{name:'Tìm kênh hội thoại'})
+    if(await channelSearch.isVisible()) {
+      await channelSearch.fill('thiết')
+    } else {
+      const search=page.locator('.chatnet-appbar').getByRole('button',{name:'Tìm kiếm',exact:true}).filter({visible:true})
+      await search.click()
+      await page.locator('.chatnet-appbar input:visible').fill('thiết')
+    }
+    await page.waitForFunction(()=>document.querySelectorAll('.group-channel-sidebar-row').length===1)
+    await designChannel.waitFor({state:'visible'})
+    await designChannel.click()
+    await page.locator('.chat-head').getByText('Thiết kế giao diện',{exact:true}).waitFor({state:'visible'})
+    await page.waitForFunction(()=>document.documentElement.scrollWidth<=innerWidth+3)
+    console.log('PASS mobile channel back navigation and search at '+width+'px')
   }
+  await page.setViewportSize({width:1478,height:850})
+  await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
+  await page.locator('.desktop-conversation-rail-entry').filter({hasText:'Team ChatNet'}).locator('.desktop-conversation-rail-avatar').click()
+  await channelSidebar.getByRole('button',{name:/Mở kênh Thảo luận chung/}).click()
   for(const width of [768,1024,1478]) {
     await page.setViewportSize({width,height:850})
     await channelSidebar.waitFor({state:'visible'})
@@ -741,7 +864,7 @@ try {
       'Group header must not contain a channel dropdown at '+width+'px')
     assert.equal(await page.locator('.group-channel-picker').count(),0,
       'Obsolete header channel picker must be removed at '+width+'px')
-    assert.ok(await page.locator('.group-room-title').getByText('Team ChatNet').isVisible())
+    await page.locator('.chat-head .group-room-title').getByText('Thảo luận chung',{exact:true}).waitFor({state:'visible'})
     console.log('PASS group header has no channel dropdown at '+width+'px')
   }
   await page.locator('.translate-controls').getByRole('button',{name:'Thông tin hội thoại'}).click()
@@ -788,7 +911,7 @@ try {
   assert.equal(groupPhotoUpdates.length,1,'Group avatar update should be persisted')
   assert.ok(groupPhotoUpdates[0].attachment?.storageRef,'Uploaded image reference should be sent to backend')
   assert.equal(await photoModal.count(),0,'Editor closes only after successful save')
-  await channelSidebar.locator('.group-channel-sidebar-icon img').waitFor()
+  await channelSidebar.locator('.desktop-topic-header .chat-topic-group-avatar img').waitFor()
   assert.equal(await details.locator('.conversation-info-panel-avatar img').count(),1,'The group info avatar refreshes')
   await details.getByRole('button',{name:'Đổi ảnh nhóm'}).click()
   await photoModal.getByRole('button',{name:'Gỡ ảnh'}).click()
@@ -798,32 +921,52 @@ try {
   ])
   assert.equal(groupPhotoUpdates.length,2)
   assert.equal(groupPhotoUpdates[1].attachment,null,'Removing group image clears the saved reference')
-  await channelSidebar.locator('.group-channel-sidebar-icon img').waitFor({state:'detached'})
+  await channelSidebar.locator('.desktop-topic-header .chat-topic-group-avatar img').waitFor({state:'detached'})
   console.log('PASS group avatar upload, preview, remove, fallback and no channel photo editor')
 
-  for (const width of [1478, 1024, 390]) {
+  // b6859934 intentionally anchors details over the chat, including wide desktop.
+  for (const width of [1478,1024,390]) {
     await page.setViewportSize({width,height:850})
-    assert.ok(await details.isVisible(),'Conversation information sidebar stays accessible at '+width+'px')
-    const layout = await page.evaluate(() => {
-      const group = document.querySelector('.group-chat-panel')?.getBoundingClientRect()
-      const nav = document.querySelector('.group-channel-sidebar')?.getBoundingClientRect()
-      const chat = document.querySelector('.group-chat-panel .chat-head')?.getBoundingClientRect()
-      const info = document.querySelector('.conversation-info-panel.social-chat-details')?.getBoundingClientRect()
-      return { group:group?.toJSON(),nav:nav?.toJSON(),chat:chat?.toJSON(),info:info?.toJSON(),
-        width: document.documentElement.scrollWidth,viewport:innerWidth }
+    await details.waitFor({state:'visible'})
+    const measure=()=>page.evaluate(()=>{
+      const chat=document.querySelector('.group-chat-panel .chat-head')?.getBoundingClientRect()
+      const nav=document.querySelector('.group-channel-sidebar')?.getBoundingClientRect()
+      const panel=document.querySelector('#conversation-details-panel')
+      const info=panel?.getBoundingClientRect()
+      const close=panel?.querySelector('button[aria-label="Đóng thông tin hội thoại"]')
+      const button=close?.getBoundingClientRect()
+      const hit=button&&document.elementFromPoint(button.x+button.width/2,button.y+button.height/2)
+      return {chat:chat?.toJSON(),nav:nav?.toJSON(),info:info?.toJSON(),position:panel&&getComputedStyle(panel).position,closeClickable:!!hit&&!!close?.contains(hit),width:document.documentElement.scrollWidth,viewport:innerWidth}
     })
-    assert.ok(layout.info && layout.info.width>225,'Conversation information panel must have usable width: '+JSON.stringify(layout))
-    assert.ok(layout.width<=layout.viewport+3,'Info sidebar cannot cause horizontal scrolling at '+width+'px')
-    if (width >= 1420) {
-      assert.ok(layout.nav.right<=layout.chat.left+2,'Channels precede the chat: '+JSON.stringify(layout))
-      assert.ok(layout.chat.right<=layout.info.left+2,
-        'Conversation info must be on the right of the messages: '+JSON.stringify(layout))
-      assert.ok(layout.info.right<=layout.viewport+1,'Conversation info stays within viewport')
-    } else {
-      assert.ok(layout.info.right<=layout.viewport+1,
-        'Conversation info uses the existing overlay at '+width+'px: '+JSON.stringify(layout))
+    const close=details.getByRole('button',{name:'Đóng thông tin hội thoại',exact:true})
+    // Wait for responsive transition and pointer hit testing, without forcing the action.
+    try { await close.click({trial:true,timeout:5000}) } catch(error) {
+      console.error('Info close diagnostic at '+width+'px',JSON.stringify(await page.evaluate(()=>{
+        const button=document.querySelector('#conversation-details-panel .sidebar-panel-close')
+        const r=button?.getBoundingClientRect()
+        const hit=r&&document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)
+        return {button:r?.toJSON(),hit:hit?.outerHTML.slice(0,500),panel:document.querySelector('#conversation-details-panel')?.getBoundingClientRect().toJSON()}
+      })))
+      throw error
     }
-    console.log('PASS original right-side conversation info at '+width+'px')
+    const layout=await measure()
+    assert.ok(layout.info&&layout.info.width>225,'Info must have usable width: '+JSON.stringify(layout))
+    assert.ok(layout.width<=width+3,'Info must not cause horizontal overflow')
+    assert.ok(layout.info.left>=0&&layout.info.right<=width+1,'Info remains within viewport')
+    assert.ok(['absolute','fixed'].includes(layout.position),'Right-hand info is an overlay')
+    assert.ok(layout.closeClickable,'Info close button must be accessible: '+JSON.stringify(layout))
+    if(width>=1420){
+      assert.ok(layout.nav.right<=layout.chat.left+2,'Channels precede the chat')
+      assert.ok(Math.abs(layout.info.width-292)<=1,'Wide desktop overlay retains its 292px contract')
+      assert.ok(layout.info.right>=layout.chat.right-2,'Overlay anchors to the right edge of chat')
+    }
+    await details.getByRole('button',{name:'Đóng thông tin hội thoại',exact:true}).click()
+    await details.waitFor({state:'hidden'})
+    const closed=await measure()
+    assert.ok(Math.abs(closed.chat.width-layout.chat.width)<=2,'Opening details must not resize chat')
+    await page.locator('.chat-head').getByRole('button',{name:'Thông tin hội thoại',exact:true}).filter({visible:true}).click()
+    await details.waitFor({state:'visible'})
+    console.log('PASS right-side conversation info overlay and close at '+width+'px')
   }
   await page.setViewportSize({width:1478,height:850})
   await page.screenshot({path:resolve(dir,'group-channels-with-conversation-info.png'),fullPage:true})
@@ -832,7 +975,7 @@ try {
     'Closing conversation info must restore the wider chat')
   await page.locator('.translate-controls').getByRole('button',{name:'Thông tin hội thoại'}).click()
   await details.getByRole('heading',{name:'Thông tin hội thoại'}).waitFor()
-  assert.ok(await details.getByRole('button',{name:'Tùy chọn nhóm'}).isVisible(),'Original group information menu must remain')
+  await details.getByRole('button',{name:'Thành viên và quản lý nhóm',exact:true}).waitFor({state:'visible'})
   assert.ok(await details.getByRole('button',{name:/File phương tiện, liên kết/}).isVisible(),
     'Media, files and links must have one shared entry')
   await details.locator('.conversation-shared-preview-grid img').first().waitFor()
@@ -863,7 +1006,7 @@ try {
   await shared.getByText('https://example.com/group').first().waitFor()
   await shared.getByRole('button',{name:'Đóng',exact:true}).click()
   assert.equal(await shared.count(),0,'Closing shared content dismisses only the media dialog')
-  await details.getByRole('button',{name:'Tùy chọn nhóm'}).waitFor()
+  await details.getByRole('button',{name:'Thành viên và quản lý nhóm',exact:true}).waitFor()
   console.log('PASS media preview above the single shared content entry, without extra shortcuts')
   // A deployed backend may return [] for older messages with a NULL channel_id.
   // Both thumbnail and dialog must recover actual chat attachments/links.
@@ -890,29 +1033,23 @@ try {
   console.log('PASS fallback to chat history restores older image, video, file and link')
   assert.equal(await details.locator('.conversation-channel-list').count(),0,
     'Channels must stay in the left channel sidebar and not in Conversation Info')
-  for (const removed of ['Gọi thoại','Gọi video','Thông báo','Dịch AI','Ảnh & video','Tệp tin','Liên kết','Quản lý nhóm']) {
-    assert.equal(await details.getByRole('button',{name:removed,exact:true}).count(),0,
-      removed+' must not appear as a separate option in Conversation Info')
+  // Current information menu is grouped by purpose, with governance one level deeper.
+  for(const removed of ['Gọi thoại','Gọi video','Dịch AI','Ảnh & video','Tệp tin','Liên kết']){
+    assert.equal(await details.getByRole('button',{name:removed,exact:true}).count(),0,removed+' is not a duplicate info shortcut')
   }
-  for (const required of ['Tìm tin nhắn','Thành viên','Thông tin cộng đồng','Quyền quản trị',
-    'Yêu cầu tham gia','Nội quy nhóm','Nhật ký hoạt động','Tùy chọn nhóm']) {
-    assert.ok(await details.getByRole('button',{name:required,exact:true}).isVisible(),
-      required+' must be directly accessible from Conversation Info')
-  }
-  assert.ok(await details.getByRole('button',{name:'Tùy chọn nhóm'}).isVisible(),'Group options remain available')
-  console.log('PASS compact group info management links and shared media preview')
-  assert.equal(await details.getByRole('button',{name:'Tạo kênh hội thoại'}).count(),0,'Creation is inside Group options, not on the header')
-  const groupOptions=details.getByRole('button',{name:'Tùy chọn nhóm'})
-  await groupOptions.click()
-  const createTrigger=details.getByRole('button',{name:'Tạo kênh hội thoại'})
-  assert.ok(await createTrigger.isVisible(),'Only group owner can create from Conversation Info menu')
+  const groupMenu=details.locator('section.conversation-info-group-menu[aria-label="Quản lý nhóm"]')
+  await groupMenu.getByRole('button',{name:'Thành viên và quản lý nhóm',exact:true}).waitFor()
+  const createTrigger=groupMenu.getByRole('button',{name:'Tạo kênh',exact:true})
+  await createTrigger.waitFor({state:'visible'})
+  assert.equal(await page.locator('.chat-head').getByRole('button',{name:'Tạo kênh',exact:true}).count(),0,'No channel dropdown in message header')
+  console.log('PASS grouped conversation management and shared media entry')
 
   for (const width of [390, 1478]) {
     await page.setViewportSize({width,height:850})
     const styles=await details.evaluate(root=>{
-      const controls=[...root.querySelectorAll('.conversation-group-options-list > button')]
-      const standard=controls.find(element=>element.textContent?.includes('Bình chọn'))
-      const create=controls.find(element=>element.textContent?.includes('Tạo kênh hội thoại'))
+      const controls=[...root.querySelectorAll('section[aria-label="Quản lý nhóm"] > button')]
+      const standard=controls.find(element=>element.textContent?.includes('Thành viên và quản lý nhóm'))
+      const create=controls.find(element=>element.textContent?.trim()==='Tạo kênh')
       if (!standard || !create) return null
       const inspect=el=>{
         const style=getComputedStyle(el)
@@ -953,12 +1090,19 @@ try {
   await backendChannel.waitFor()
   assert.equal(await backendChannel.getAttribute('aria-current'),'page','New channel is automatically selected')
   assert.ok(calls.includes('POST /api/conversations/91/channels'))
+  // Creation changes the selected room; explicitly dismiss the right-hand overlay
+  // before testing the composer, which it can cover.
+  if(await details.isVisible()) await details.getByRole('button',{name:'Đóng thông tin hội thoại',exact:true}).click()
+  await details.waitFor({state:'hidden'})
+  await page.locator('.chat-head').getByText('Backend API',{exact:true}).waitFor({state:'visible'})
   assert.equal(await page.locator('.messages').getByText('Chào mọi người, đây là nhóm ChatNet.').count(),0,'General chat messages cannot leak into a private channel')
   await page.getByRole('textbox',{name:'Tin nhắn',exact:true}).fill('Tin nhắn trong kênh riêng')
-  await Promise.all([
-    page.waitForResponse(response=>response.url().includes('/api/conversations/91/messages')&&response.request().method()==='POST'),
-    page.getByRole('button',{name:'Gửi tin nhắn',exact:true}).click(),
-  ])
+  const send=page.getByRole('button',{name:'Gửi tin nhắn',exact:true})
+  await send.click({trial:true,timeout:5000})
+  try { await Promise.all([
+    page.waitForResponse(response=>response.url().includes('/api/conversations/91/messages')&&response.request().method()==='POST',{timeout:10000}),
+    send.click(),
+  ]) } catch(error) { console.error('Channel send diagnostic:', JSON.stringify({calls:calls.slice(-25),text:await page.locator('body').innerText().then(value=>value.slice(-1800)),errors}));throw error }
   assert.equal(payloads.find(item=>item.channelId===201)?.text,'Tin nhắn trong kênh riêng')
   await page.locator('.messages').getByText('Tin nhắn trong kênh riêng').waitFor()
   const ownAvatar=page.locator('.messages .message.channel-message.mine .chat-message-sender-avatar')
@@ -996,7 +1140,7 @@ try {
   await page.locator('.translate-controls').getByRole('button',{name:'Thông tin hội thoại'}).click()
   await channelSidebar.getByRole('button',{name:/Mở kênh Thảo luận chung/}).click()
   await page.locator('.translate-controls').getByRole('button',{name:'Thông tin hội thoại'}).click()
-  await details.getByRole('button',{name:'Thành viên',exact:true}).click()
+  await details.getByRole('button',{name:'Thành viên và quản lý nhóm',exact:true}).click()
   const sidebar=page.locator('.group-settings-sidebar')
   await sidebar.getByRole('button',{name:/Xem danh sách 3 thành viên nhóm/}).waitFor()
   assert.equal(await sidebar.locator('.group-settings-tabs').count(),0,'Original group management layout must remain unchanged')
@@ -1015,10 +1159,9 @@ try {
   for (const label of ['Thành viên','Thông tin cộng đồng','Quyền quản trị','Yêu cầu tham gia','Nội quy nhóm','Thông báo','Tệp đã chia sẻ','Nhật ký hoạt động'])
     assert.ok(await navigation.getByRole('button',{name:label,exact:true}).isVisible(),label+' must be reachable in group management')
   assert.equal(await navigation.getByRole('button',{name:'Vào trò chuyện'}).count(),0,'Remove the redundant back-to-chat menu item')
-  assert.ok(calls.includes('GET /api/conversations/91/group-settings'))
-
   await navigation.getByRole('button',{name:'Quyền quản trị',exact:true}).click()
   await sidebar.locator('.group-governance').getByText('Cho phép admin mời người và tạo link').waitFor()
+  assert.ok(calls.includes('GET /api/conversations/91/group-settings'))
   assert.equal(await sidebar.locator('.group-governance').getByText('Cho phép admin đổi tên nhóm').count(),0)
   await navigation.getByRole('button',{name:'Yêu cầu tham gia',exact:true}).click()
   await sidebar.locator('.group-governance').getByText('Chưa có yêu cầu đang chờ.').waitFor()
@@ -1046,9 +1189,7 @@ try {
     sidebar.getByRole('button',{name:'Lưu cài đặt'}).click(),
   ])
   assert.equal(prefs.messageNotifications,false)
-  await navigation.getByRole('button',{name:'Tệp đã chia sẻ',exact:true}).click()
-  await sidebar.getByRole('button',{name:'Xem kho nội dung chia sẻ'}).waitFor()
-  console.log('PASS member directory, permissions, requests, community info, rules, notifications, files and audit in group management menu')
+  console.log('PASS member directory, permissions, requests, community info, rules, notifications and audit in group management menu')
 
   for (const width of [390,768,1478]) {
     await page.setViewportSize({width,height:850})
@@ -1065,7 +1206,13 @@ try {
     await page.screenshot({path:resolve(dir,'group-management-'+width+'.png'),fullPage:true})
     console.log('PASS group management responsive '+width+'px')
   }
-  await sidebar.getByRole('button',{name:'Đóng thanh quản lý nhóm'}).click()
+  await page.setViewportSize({width:1478,height:850})
+  await navigation.getByRole('button',{name:'Tệp đã chia sẻ',exact:true}).click()
+  const groupFiles=page.getByRole('dialog',{name:'Nội dung đã chia sẻ'})
+  await groupFiles.getByText('Tài liệu nhóm.pdf',{exact:true}).waitFor()
+  await groupFiles.getByRole('button',{name:'Đóng',exact:true}).click()
+  await sidebar.waitFor({state:'hidden'})
+  console.log('PASS shared files directly from group management')
 
   await page.getByRole('textbox',{name:'Tin nhắn',exact:true}).fill('Tin nhắn mới từ nhóm')
   await Promise.all([
@@ -1083,84 +1230,82 @@ try {
   }
   members[0].role='admin'
   members[1].role='owner'
-  await page.reload({waitUntil:'domcontentloaded'})
-  await page.waitForFunction(() => document.querySelector('.group-avatar-rail') ||
-    [...document.querySelectorAll('.conversation-item')].some(el => el.textContent?.includes('Team ChatNet')))
-  if (await page.locator('.group-avatar-rail').isVisible()) {
-    const target=page.locator('.group-avatar-rail').getByRole('button',{name:/Mở nhóm Team ChatNet/})
-    if (await target.getAttribute('aria-current')!=='page') await target.click()
-  } else {
-    await page.locator('.conversation-item').getByText('Team ChatNet').first().click()
-  }
-  await page.locator('.translate-controls').getByRole('button',{name:'Thông tin hội thoại'}).click()
-  await page.locator('#conversation-details-panel').getByRole('button',{name:'Tùy chọn nhóm'}).click()
-  assert.equal(await page.locator('#conversation-details-panel').getByRole('button',{name:'Tạo kênh hội thoại'}).count(),0,
-    'Admin must not see owner-only create channel in Conversation Info')
-  assert.ok(await page.locator('#conversation-details-panel').isVisible(),
-    'Conversation information remains available on the right when requested')
-  await page.locator('#conversation-details-panel').getByRole('button',{name:'Đóng thông tin hội thoại'}).click()
-  assert.equal(await page.locator('#conversation-details-panel').count(),0,
-    'Conversation information closes when requested')
-  console.log('PASS only the group owner can see the create-channel action')
   await page.setViewportSize({width:1478,height:850})
-  await page.getByRole('button',{name:'Quay lại danh sách hội thoại'}).click()
-  assert.equal(await page.locator('.social-chat-layout.group-channel-workspace').count(),0,
-    'Back button must exit the group channel workspace')
-  assert.ok(await page.locator('.social-chat-layout > .conversation-sidebar').isVisible(),
-    'Back button must restore the conversation list')
-  console.log('PASS back navigation from group channels to regular conversation list')
-  const listRow=page.locator('.conversation-item').filter({hasText:'Team ChatNet'})
-  await page.waitForFunction(() => {
-    const row=[...document.querySelectorAll('.conversation-item')].find(el=>el.textContent.includes('Team ChatNet'))
-    return row?.querySelector('.conversation-copy b')?.textContent==='1'
-  })
-  assert.equal((await listRow.locator('.conversation-copy b').innerText()),'1',
-    'Conversation sidebar badge must match the remaining unread count from inactive channels')
-  await listRow.click()
-  await page.locator('.group-channel-sidebar').getByRole('button',{name:/Mở kênh Thiết kế giao diện/}).click()
-  await page.waitForFunction(() => !document.querySelector('.group-channel-sidebar-row.selected .group-channel-unread'))
-  await page.getByRole('button',{name:'Quay lại danh sách hội thoại'}).click()
-  await page.waitForFunction(() => {
-    const row=[...document.querySelectorAll('.conversation-item')].find(el=>el.textContent.includes('Team ChatNet'))
-    return row && !row.querySelector('.conversation-copy b')
-  })
-  assert.equal(groups[0].unreadCount,0,'Reading the remaining channel must clear the group sidebar unread')
-  console.log('PASS group sidebar unread badge decreases to zero after reading the remaining channel')
+  await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
+  const listRow=page.locator('.desktop-conversation-rail-entry').filter({hasText:'Team ChatNet'})
+  await listRow.locator('.desktop-conversation-rail-avatar').click()
+  await channelSidebar.getByRole('button',{name:/Mở kênh Thảo luận chung/}).click()
+  await page.locator('.translate-controls').getByRole('button',{name:'Thông tin hội thoại'}).click()
+  await details.getByRole('button',{name:'Thành viên và quản lý nhóm',exact:true}).waitFor()
+  assert.equal(await details.getByRole('button',{name:'Tạo kênh',exact:true}).count(),0,'Admin must not see owner-only creation in information')
+  assert.equal(await channelSidebar.locator('.chat-topic-create').count(),0,'Admin must not see owner-only creation in channel picker')
+  await details.getByRole('button',{name:'Đóng thông tin hội thoại'}).click()
+  await details.waitFor({state:'hidden'})
+  console.log('PASS only the owner sees create channel actions')
+
+  // Fresh unread scenario: previous navigation has intentionally read design.
+  channels.find(item=>item.id===202).unreadCount=1
+  groups[0].unreadCount=1
+  await page.setViewportSize({width:390,height:850})
+  await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
+  const mobileGroup=page.locator('.conversation-avatar-rail-item').filter({hasText:'Team ChatNet'})
+  // The inbox opens expanded on mobile; assert the actually visible badge.
+  const unreadBadge=mobileGroup.locator('.conversation-rail-compact-unread:visible, .conversation-avatar-rail-count:visible')
+  await unreadBadge.getByText('1',{exact:true}).waitFor()
+  await mobileGroup.locator('.conversation-avatar-rail-photo').click()
+  await channelSidebar.getByRole('button',{name:/Mở kênh Thiết kế giao diện/}).click()
+  await page.locator('.chat-head').getByText('Thiết kế giao diện',{exact:true}).waitFor({state:'visible'})
+  await page.locator('.chat-head').getByRole('button',{name:'Quay lại danh sách kênh',exact:true}).click()
+  await page.locator('.mobile-topic-header-slot').getByRole('button',{name:'Quay lại danh sách',exact:true}).click()
+  await mobileGroup.waitFor({state:'visible'})
+  await mobileGroup.locator('.conversation-rail-compact-unread, .conversation-avatar-rail-count').first().waitFor({state:'detached'})
+  assert.equal(await unreadBadge.count(),0,'No visible unread badge remains')
+  assert.equal(groups[0].unreadCount,0,'Reading remaining channel clears the group unread count')
+  console.log('PASS mobile back navigation and group unread count clears')
+  await page.setViewportSize({width:1478,height:850})
+  await page.goto(origin+'/chat',{waitUntil:'domcontentloaded'})
   channelUnreadMetricsEnabled = false
-  await listRow.click()
+  await listRow.locator('.desktop-conversation-rail-avatar').click()
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('chatnet:group-community-updated',{detail:{conversationId:91}})))
   await page.locator('.group-channel-sidebar').getByText('Số tin chưa đọc theo kênh chưa khả dụng. Cần cập nhật backend.').waitFor()
   console.log('PASS old backend without per-channel unread metadata is clearly identified instead of showing false badges')
   // Photo picker shared with both personal avatar and cover. Canceling never uploads.
   await page.locator('.app-sidebar').getByRole('button',{name:'Cá nhân'}).click()
-  await page.locator('.profile-page-avatar-action').waitFor()
-  await page.locator('.profile-page-avatar-action').click()
-  const personalPhotoModal=page.locator('.group-photo-modal')
+  const openPersonalAvatar=async()=>{
+    await page.getByRole('button',{name:'Tùy chọn ảnh đại diện',exact:true}).click()
+    await page.getByRole('menuitem',{name:'Đổi ảnh đại diện',exact:true}).click()
+    await page.getByRole('dialog',{name:'Đổi ảnh đại diện',exact:true}).waitFor()
+  }
+  await openPersonalAvatar()
+  const personalPhotoModal=page.getByRole('dialog',{name:'Đổi ảnh đại diện',exact:true})
   assert.ok(await personalPhotoModal.getByText('Đổi ảnh đại diện').isVisible())
   await personalPhotoModal.getByLabel('Tệp ảnh đại diện').setInputFiles({
     name:'oversized.png',mimeType:'image/png',buffer:Buffer.alloc(13*1024*1024,2)
   })
-  await personalPhotoModal.getByRole('alert').getByText(/vượt quá giới hạn 12 MB/).waitFor()
+  await personalPhotoModal.getByRole('alert').getByText(/vượt quá 12 MB/).waitFor()
   assert.ok(await personalPhotoModal.getByRole('button',{name:'Lưu ảnh'}).isDisabled())
   assert.equal(personalPhotoUpdates.length,0,'Oversized personal avatar must not upload')
-  await personalPhotoModal.getByRole('button',{name:'Hủy'}).click()
+  await page.keyboard.press('Escape')
+  await personalPhotoModal.waitFor({state:'hidden'})
   assert.equal(await personalPhotoModal.count(),0,'Cancel should close personal avatar editor')
   assert.equal(personalPhotoUpdates.length,0,'Cancel must never modify personal photos')
   await page.locator('.profile-page-cover-action').click()
-  assert.ok(await personalPhotoModal.getByText('Đổi ảnh bìa').isVisible())
-  assert.ok(await personalPhotoModal.locator('.group-photo-preview.cover').isVisible())
-  await personalPhotoModal.getByLabel('Tệp ảnh bìa').setInputFiles({
+  const coverModal=page.locator('.group-photo-modal')
+  await coverModal.getByText('Đổi ảnh bìa').waitFor()
+  assert.ok(await coverModal.locator('.group-photo-preview.cover').isVisible())
+  await coverModal.getByLabel('Tệp ảnh bìa').setInputFiles({
     name:'cover.png',mimeType:'image/png',
     buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==','base64')
   })
   assert.equal(personalPhotoUpdates.length,0,'Selecting a file must not upload until Save')
   await Promise.all([
     page.waitForResponse(response=>response.url().endsWith('/api/profile/media')&&response.request().method()==='PUT'),
-    personalPhotoModal.getByRole('button',{name:'Lưu ảnh'}).click()
+    coverModal.getByRole('button',{name:'Lưu ảnh'}).click()
   ])
+  await coverModal.waitFor({state:'hidden'})
   assert.equal(personalPhotoUpdates[0].kind,'cover')
   assert.ok(personalPhotoUpdates[0].attachment?.storageRef)
-  await page.locator('.profile-page-avatar-action').click()
+  await openPersonalAvatar()
   await personalPhotoModal.getByLabel('Tệp ảnh đại diện').setInputFiles({
     name:'avatar.png',mimeType:'image/png',
     buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL/nwAAAABJRU5ErkJggg==','base64')
@@ -1170,7 +1315,8 @@ try {
     personalPhotoModal.getByRole('button',{name:'Lưu ảnh'}).click()
   ])
   assert.equal(personalPhotoUpdates[1].kind,'avatar')
-  await page.locator('.profile-page-avatar-action').click()
+  await personalPhotoModal.waitFor({state:'hidden'})
+  await openPersonalAvatar()
   await personalPhotoModal.getByRole('button',{name:'Gỡ ảnh'}).click()
   await Promise.all([
     page.waitForResponse(response=>response.url().endsWith('/api/profile/media')&&response.request().method()==='PUT'),
@@ -1181,6 +1327,6 @@ try {
   console.log('PASS shared profile avatar/cover picker, oversized warning, cancel and remove')
 
   assert.deepEqual(errors,[])
-  console.log('PASS all revised Feed communities and Chat group menu checks')
+  console.log('PASS current Feed community discovery and Chat group menu checks')
   await context.close()
 } finally {await browser?.close();await vite.close()}

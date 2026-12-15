@@ -109,11 +109,12 @@ export function useOutboxDelivery({
         confirmed.id <= 0 ||
         confirmed.clientId !== item.clientId ||
         confirmed.conversationId !== item.conversationId ||
-        confirmed.senderId !== identity.user.id
+        confirmed.senderId !== identity.user.id ||
+        (!confirmed.deleted && confirmed.replyToStoryId !== item.replyToStoryId)
       )
         throw new Error("Unexpected send receipt");
       updateChatOutbox((items) =>
-        confirmChatMessage(items, item.clientId, item.conversationId),
+        confirmChatMessage(items, item.clientId, item.conversationId, confirmed.replyToStoryId, confirmed.deleted),
       );
       if (activeConversationIdRef.current === item.conversationId &&
           activeChannelIdRef.current === (item.channelId || 0)) {
@@ -143,6 +144,7 @@ export function useOutboxDelivery({
     if (!navigator.onLine || retryOutboxBusyRef.current || !sessionRef.current)
       return;
     const retryIdentity = sessionRef.current;
+    const retryLocks = sendingClientIDs.current;
     retryOutboxBusyRef.current = true;
     try {
       while (navigator.onLine && sessionRef.current === retryIdentity &&
@@ -158,7 +160,8 @@ export function useOutboxDelivery({
         if (remaining && remaining.status !== "failed") break;
       }
     } finally {
-      if (sessionRef.current === retryIdentity) retryOutboxBusyRef.current = false;
+      // Token refresh can replace the session object without replacing the visit's locks.
+      if (sendingClientIDs.current === retryLocks) retryOutboxBusyRef.current = false;
     }
   }
 

@@ -21,9 +21,11 @@ export async function getConversationEncryptionStatus(
       (body.mode !== 'legacy' && body.mode !== 'e2ee')) {
     throw new Error('Invalid encryption status response; sending blocked')
   }
-  // Never place plaintext in the local outbox while server reports auto mode.
+  // All direct chats in an E2EE-by-default environment must never place
+  // new plaintext into the legacy local outbox while MLS is pending.
   // Pre-existing plaintext history remains marked as legacy.
-  if ('autoEnabled' in body && body.autoEnabled === true) return 'pending'
+  if (body.mode === 'legacy' &&
+      'autoEnabled' in body && body.autoEnabled === true) return 'pending'
   return body.mode
 }
 
@@ -33,6 +35,7 @@ export type SendMessageInput = {
   attachments: unknown;
   clientId: string;
   channelId?: number;
+  replyToStoryId?: number;
   replyToMessageId?: number;
 };
 
@@ -45,6 +48,7 @@ export function sendMessage(request: ApiRequest, item: SendMessageInput) {
       attachments: item.attachments,
       clientId: item.clientId,
       ...(item.channelId ? { channelId: item.channelId } : {}),
+      ...(item.replyToStoryId ? { replyToStoryId: item.replyToStoryId } : {}),
       ...(item.replyToMessageId
         ? { replyToMessageId: item.replyToMessageId }
         : {}),
@@ -78,12 +82,15 @@ export type MessagePageQuery = {
   channelId: number;
   limit: number;
   before?: number;
+  after?: number;
 };
 
-export function listMessages(request: ApiRequest, query: MessagePageQuery) {
+export function listMessages(request: ApiRequest, query: MessagePageQuery, signal?: AbortSignal) {
   const before = query.before === undefined ? "" : `&before=${query.before}`;
+  const after = query.after === undefined ? "" : `&after=${query.after}`;
   return request(
-    `/api/conversations/${query.conversationId}/messages?target=${encodeURIComponent(query.target)}&channelId=${query.channelId}&limit=${query.limit}${before}`,
+    `/api/conversations/${query.conversationId}/messages?target=${encodeURIComponent(query.target)}&channelId=${query.channelId}&limit=${query.limit}${before}${after}`,
+    signal ? { signal } : undefined,
   );
 }
 

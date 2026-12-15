@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"strconv"
@@ -25,17 +27,30 @@ import (
 )
 
 type comment struct {
-	Liked             bool       `json:"liked"`
-	UpdatedAt         *time.Time `json:"updatedAt,omitempty"`
-	ID                int64      `json:"id"`
-	ParentID          *int64     `json:"parentId"`
-	Author            string     `json:"author"`
-	AuthorDisplayName string     `json:"authorDisplayName,omitempty"`
-	Content           string     `json:"content"`
-	CreatedAt         time.Time  `json:"createdAt"`
+	Attachments       []mediax.Attachment `json:"attachments,omitempty"`
+	ReplyCount        *int                `json:"replyCount,omitempty"`
+	ThreadReplyCount  *int                `json:"threadReplyCount,omitempty"`
+	Likes             int                 `json:"likes"`
+	Liked             bool                `json:"liked"`
+	UpdatedAt         *time.Time          `json:"updatedAt,omitempty"`
+	ID                int64               `json:"id"`
+	ParentID          *int64              `json:"parentId"`
+	Author            string              `json:"author"`
+	AuthorDisplayName string              `json:"authorDisplayName,omitempty"`
+	Content           string              `json:"content"`
+	CreatedAt         time.Time           `json:"createdAt"`
 }
 
 type post struct {
+	Topics            []string            `json:"topics,omitempty"`
+	Topic             string              `json:"topic,omitempty"`
+	TopicKey          string              `json:"topicKey,omitempty"`
+	CommunityID       *int64              `json:"communityId,omitempty"`
+	CommunityName     string              `json:"communityName,omitempty"`
+	CommentCount      *int                `json:"commentCount,omitempty"`
+	PublishLocation   *postLocation       `json:"publishLocation,omitempty"`
+	PhotoSource       string              `json:"photoSource,omitempty"`
+	CameraCapturedAt  *time.Time          `json:"cameraCapturedAt,omitempty"`
 	Visibility        string              `json:"visibility"`
 	Background        string              `json:"background"`
 	Saved             bool                `json:"saved"`
@@ -58,6 +73,7 @@ type post struct {
 }
 
 type story struct {
+	Music             *storyMusic        `json:"music,omitempty"`
 	ID                int64              `json:"id"`
 	Author            string             `json:"author"`
 	AuthorDisplayName string             `json:"authorDisplayName,omitempty"`
@@ -70,39 +86,17 @@ type story struct {
 
 const storyTextLimit = 200
 
-const maxFeedComments = 50
-
 type server struct {
-	db               *pgxpool.Pool
-	redis            *redis.Client
-	jwtSecret        string
-	push             *onesignalx.Client
-	storage          *objectstore.Client
-	deleteStoryMedia func(context.Context, string) error
-}
-
-type storyMediaCleanupJob struct {
-	id         int64
-	storageRef string
-}
-
-const storyMediaCleanupBatch = 50
-
-// Keep completed refs blocked beyond the 10-minute upload URL lifetime.
-const storyMediaCleanupReuseGuard = 15 * time.Minute
-
-type feedRow struct {
-	post
-	originalID int64
-	searchRank int
+	db        *pgxpool.Pool
+	redis     *redis.Client
+	jwtSecret string
+	push      *onesignalx.Client
+	storage   *objectstore.Client
+	travelGeo *travelGeography
 }
 
 func main() {
 	ctx := context.Background()
-	jwtSecret, err := config.RequiredSecret("JWT_SECRET")
-	if err != nil {
-		log.Fatal(err)
-	}
 	db, err := database.Open(ctx, config.Env("DATABASE_URL", "postgres://chatnet:chatnet@localhost:5432/chatnet?sslmode=disable"))
 	if err != nil {
 		log.Fatal(err)
@@ -120,19 +114,22 @@ func main() {
 	s := &server{
 		db:        db,
 		redis:     rdb,
-		jwtSecret: jwtSecret,
+		jwtSecret: config.Env("JWT_SECRET", "dev-secret-change-me"),
 		push:      onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 		storage:   objectstore.NewFromEnv(),
 	}
-	go s.processStoryMediaCleanup(ctx)
+	if geo, err := loadTravelGeography(config.Env("TRAVEL_BOUNDARIES_PATH", "")); err != nil {
+		log.Printf("travel geography unavailable: %v", err)
+	} else {
+		s.travelGeo = geo
+		log.Printf("travel geography loaded: %s", geo.Version)
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
 	})
-	mux.HandleFunc("GET /live", func(w http.ResponseWriter, _ *http.Request) {
-		httpx.JSON(w, http.StatusOK, map[string]string{"status": "ok", "service": "feed"})
-	})
-	mux.HandleFunc("GET /ready", s.ready)
+	mux.Handle("POST /api/posts/nearby", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.nearbyPosts)))
+	mux.Handle("GET /api/feed/topics", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listTopics)))
 	mux.Handle("GET /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.list)))
 	mux.Handle("GET /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.detailPost)))
 	mux.Handle("PATCH /api/posts/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.editPost)))
@@ -149,68 +146,43 @@ func main() {
 	mux.Handle("POST /api/posts", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.create)))
 	mux.Handle("GET /api/feed/mentions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostMentions)))
 	mux.Handle("POST /api/feed/mentions/{id}/read", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.readPostMention)))
+	for _, action := range []string{"unread", "hide"} {
+		mux.Handle("POST /api/feed/mentions/{id}/"+action, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.updateNotificationState(w, r, action, false) })))
+	}
+	mux.Handle("POST /api/feed/mentions/read-all", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { s.updateNotificationState(w, r, "read", true) })))
 	mux.Handle("POST /api/posts/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.like)))
 	mux.Handle("POST /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.react)))
 	mux.Handle("GET /api/posts/{id}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listPostReactionUsers)))
+	mux.Handle("GET /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentPage)))
 	mux.Handle("POST /api/posts/{id}/comments", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.addComment)))
+	mux.Handle("GET /api/posts/{id}/comments/{commentId}/reactions", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listCommentReactionUsers)))
 	mux.Handle("PUT /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("DELETE /api/posts/{id}/comments/{commentId}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeCommentLike)))
 	mux.Handle("GET /api/stories", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStories)))
+	mux.Handle("GET /api/stories/references", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStoryReferences)))
 	mux.Handle("POST /api/stories", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.createStory)))
 	mux.Handle("DELETE /api/stories/{id}", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.deleteStory)))
 	mux.Handle("GET /api/stories/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.getStoryLikes)))
 	mux.Handle("PUT /api/stories/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryLike)))
 	mux.Handle("DELETE /api/stories/{id}/like", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryLike)))
+	mux.Handle("PUT /api/stories/{id}/view", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.recordStoryView)))
+	mux.Handle("GET /api/stories/{id}/views", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStoryViews)))
 	mux.Handle("GET /api/stories/highlights", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.listStoryHighlights)))
 	mux.Handle("PUT /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	mux.Handle("DELETE /api/stories/{id}/highlight", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.changeStoryHighlight)))
 	s.mountMarketplace(mux)
+	s.mountTravelPassport(mux)
 
 	port := config.Env("PORT", "8083")
-	httpServer := &http.Server{
-		Addr:              ":" + port,
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
 	log.Printf("feed service listening on :%s", port)
-	log.Fatal(httpServer.ListenAndServe())
-}
-
-func (s *server) ready(w http.ResponseWriter, r *http.Request) {
-	dependencies := map[string]string{"database": "ok", "redis": "ok"}
-	dbCtx, dbCancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
-	defer dbCancel()
-	if s.db == nil || s.db.Ping(dbCtx) != nil {
-		dependencies["database"] = "unavailable"
-	}
-	redisCtx, redisCancel := context.WithTimeout(r.Context(), 500*time.Millisecond)
-	defer redisCancel()
-	if s.redis == nil || s.redis.Ping(redisCtx).Err() != nil {
-		dependencies["redis"] = "unavailable"
-	}
-	ready := dependencies["database"] == "ok" && dependencies["redis"] == "ok"
-	status, code := "ok", http.StatusOK
-	if !ready {
-		status, code = "not_ready", http.StatusServiceUnavailable
-	}
-	httpx.JSON(w, code, map[string]any{"status": status, "service": "feed", "dependencies": dependencies})
+	log.Fatal(http.ListenAndServe(":"+port, mux))
 }
 
 func (s *server) list(w http.ResponseWriter, r *http.Request) {
-	page, paged, pageErr := searchx.ParsePageRequest(r.URL.Query())
-	if pageErr != nil {
-		httpx.Error(w, http.StatusBadRequest, pageErr.Error())
-		return
-	}
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	// Backwards-compatible default; clients using load-more request bounded pages.
 	limit := 100
-	if paged {
-		limit = page.Limit + 1
-	} else if value := r.URL.Query().Get("limit"); value != "" {
+	if value := r.URL.Query().Get("limit"); value != "" {
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 1 || n > 100 {
 			httpx.Error(w, http.StatusBadRequest, "invalid limit (1-100)")
@@ -219,9 +191,6 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		limit = n
 	}
 	author := strings.TrimSpace(r.URL.Query().Get("author"))
-	if paged {
-		author = ""
-	}
 	if len(author) > 64 {
 		httpx.Error(w, 400, "invalid author")
 		return
@@ -232,22 +201,33 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid search query (max 120 characters)")
 		return
 	}
-	searchTerm := query
 	// Treat LIKE metacharacters as literal input, not as user-supplied wildcards.
 	query = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(query)
 	scope := r.URL.Query().Get("scope")
-	if scope != "" && scope != "saved" && scope != "mine" && scope != "following" {
+	if scope != "" && scope != "saved" && scope != "mine" && scope != "following" && scope != "public" {
 		httpx.Error(w, http.StatusBadRequest, "invalid scope")
 		return
 	}
 	if scope == "" {
 		scope = "all"
 	}
-	if paged {
-		scope = "all"
+	rawTopic := r.URL.Query().Get("topic")
+	topicKey := normalizeTopic(rawTopic)
+	if (rawTopic != "" && topicKey == "") || !validTopic(topicKey) {
+		httpx.Error(w, 400, "invalid topic")
+		return
+	}
+	var communityID int64
+	if value := r.URL.Query().Get("communityId"); value != "" {
+		var err error
+		communityID, err = strconv.ParseInt(value, 10, 64)
+		if err != nil || communityID < 1 {
+			httpx.Error(w, 400, "invalid community id")
+			return
+		}
 	}
 	var before int64
-	if value := r.URL.Query().Get("before"); value != "" && !paged {
+	if value := r.URL.Query().Get("before"); value != "" {
 		n, err := strconv.ParseInt(value, 10, 64)
 		if err != nil || n < 1 {
 			httpx.Error(w, http.StatusBadRequest, "invalid before cursor")
@@ -255,172 +235,83 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		}
 		before = n
 	}
-	if paged && searchTerm == "" {
-		httpx.JSON(w, http.StatusOK, map[string]any{"items": []post{}, "nextCursor": nil})
-		return
-	}
-	var cursor postSearchCursor
-	if paged && page.Cursor != "" {
-		var err error
-		cursor, err = searchx.DecodeCursor[postSearchCursor](page.Cursor)
-		if err != nil || cursor.ID <= 0 || (page.Sort == "newest" && cursor.CreatedAt.IsZero()) ||
-			(page.Sort == "relevance" && (cursor.Rank < 0 || cursor.Rank > 5)) {
-			httpx.Error(w, http.StatusBadRequest, "invalid cursor")
-			return
-		}
-	}
-	rankSQL := "0"
-	if paged {
-		rankSQL = `CASE
-			WHEN ` + searchx.FoldSQL("p.content") + `=` + searchx.FoldSQL("$7") + ` THEN 0
-			WHEN strpos(` + searchx.FoldSQL("p.content") + `,` + searchx.FoldSQL("$7") + `)=1 THEN 1
-			WHEN ` + searchx.FoldSQL("u.username") + `=` + searchx.FoldSQL("$7") + ` THEN 2
-			WHEN strpos(` + searchx.FoldSQL("u.username") + `,` + searchx.FoldSQL("$7") + `)=1 THEN 3
-			WHEN strpos(` + searchx.FoldSQL("u.display_name") + `,` + searchx.FoldSQL("$7") + `)=1 THEN 4
-			ELSE 5 END`
-	}
-	querySQL := `
+	rows, err := s.db.Query(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
-		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0),
-		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),` + rankSQL + ` AS search_rank
+		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
+		       EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2),p.community_id,COALESCE((SELECT name FROM conversations WHERE id=p.community_id),''),p.topic_name,p.topic_key,p.topic_names,p.photo_source,p.camera_captured_at
 		FROM posts p JOIN users u ON u.id=p.user_id
-		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND ` + feedAccessSQL + `
-		  AND ($4='all' OR ($4='mine' AND p.user_id=$2)
+		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[$8::text] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
+		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
 		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
 		       OR ($4='following' AND (p.user_id=$2 OR EXISTS (
 		         SELECT 1 FROM friend_connections f WHERE f.status='accepted'
 		         AND ((f.user_low=$2 AND f.user_high=p.user_id) OR (f.user_high=$2 AND f.user_low=p.user_id))
 		       ))))
-		  AND ($6='' OR ` + searchx.FoldSQL("p.content") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%'
-		       OR ` + searchx.FoldSQL("u.username") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%'
-		       OR ` + searchx.FoldSQL("u.display_name") + ` LIKE '%' || ` + searchx.FoldSQL("$6") + ` || '%')`
-	args := []any{before, claims.UserID, limit, scope, author, query}
-	if paged {
-		args = append(args, searchTerm, page.Since)
-		querySQL += ` AND p.visibility='public' AND ($8::timestamptz IS NULL OR p.created_at >= $8)`
-		if page.Cursor != "" {
-			if page.Sort == "newest" {
-				querySQL += ` AND (p.created_at,p.id)<($9::timestamptz,$10::bigint)`
-				args = append(args, cursor.CreatedAt, cursor.ID)
-			} else {
-				querySQL += ` AND (` + rankSQL + `>$9 OR (` + rankSQL + `=$9 AND p.id<$10))`
-				args = append(args, cursor.Rank, cursor.ID)
-			}
-		}
-		if page.Sort == "newest" {
-			querySQL += ` ORDER BY p.created_at DESC,p.id DESC`
-		} else {
-			querySQL += ` ORDER BY search_rank ASC,p.id DESC`
-		}
-	} else {
-		querySQL += ` ORDER BY p.id DESC`
-	}
-	querySQL += ` LIMIT $3`
-	rows, err := s.db.Query(r.Context(), querySQL, args...)
+		  AND ($6='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
+		       OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
+		       OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%')
+		ORDER BY p.id DESC LIMIT $3`, before, claims.UserID, limit, scope, author, query, communityID, topicKey)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
 	}
 	defer rows.Close()
 
+	type feedRow struct {
+		post
+		originalID int64
+	}
 	var entries []feedRow
 	for rows.Next() {
 		var p post
 		var originalID int64
-		var searchRank int
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.Saved, &searchRank) != nil {
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt) != nil {
 			continue
 		}
-		entries = append(entries, feedRow{post: p, originalID: originalID, searchRank: searchRank})
+		entries = append(entries, feedRow{post: p, originalID: originalID})
 	}
 	if rows.Err() != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
 	}
 	rows.Close()
-	hasMore := paged && len(entries) > page.Limit
-	if hasMore {
-		entries = entries[:page.Limit]
-	}
 	posts := make([]post, 0, len(entries))
-	if len(entries) == 0 {
-		if paged {
-			httpx.JSON(w, http.StatusOK, map[string]any{"items": posts, "nextCursor": nil})
-		} else {
-			httpx.JSON(w, http.StatusOK, posts)
-		}
-		return
-	}
-	ids := make([]int64, 0, len(entries))
-	originalIDs := make([]int64, 0, len(entries))
 	for _, entry := range entries {
-		ids = append(ids, entry.ID)
-		if entry.originalID != 0 {
-			originalIDs = append(originalIDs, entry.originalID)
+		p, originalID := entry.post, entry.originalID
+		if err := s.attachPostReactions(r.Context(), &p, claims.UserID); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "cannot load post reactions")
+			return
 		}
-	}
-	comments, err := s.commentsBatch(r.Context(), ids, claims.UserID)
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot load comments")
-		return
-	}
-	attachments, err := s.postAttachmentsBatch(r.Context(), append(ids, originalIDs...))
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot load attachments")
-		return
-	}
-	if err := s.attachPostReactionsBatch(r.Context(), &entries, claims.UserID); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot load post reactions")
-		return
-	}
-	if err := s.attachRepostsBatch(r.Context(), &entries, originalIDs, claims.UserID, attachments); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot load repost")
-		return
-	}
-	for _, entry := range entries {
-		p := entry.post
-		if entry.originalID != 0 && p.OriginalPost == nil {
-			continue
-		}
-		p.Comments = comments[p.ID]
-		p.Attachments = attachments[p.ID]
-		posts = append(posts, p)
-	}
-	if paged {
-		var nextCursor any
-		if hasMore && len(entries) > 0 {
-			last := entries[len(entries)-1]
-			value := postSearchCursor{Rank: last.searchRank, ID: last.ID}
-			if page.Sort == "newest" {
-				value.CreatedAt = last.CreatedAt
-			}
-			encoded, err := searchx.EncodeCursor(value)
-			if err != nil {
-				httpx.Error(w, http.StatusInternalServerError, "cannot create search cursor")
+		if r.URL.Query().Get("comments") == "preview" {
+			if err := s.attachCommentPreview(r, &p, claims.UserID); err != nil {
+				httpx.Error(w, 500, "cannot load comment preview")
 				return
 			}
-			nextCursor = encoded
+		} else {
+			p.Comments = s.comments(r, p.ID, claims.UserID)
 		}
-		httpx.JSON(w, http.StatusOK, map[string]any{"items": posts, "nextCursor": nextCursor})
-		return
+		p.Attachments = s.postAttachments(r.Context(), p.ID)
+		if err := s.attachRepost(r.Context(), &p, originalID, claims.UserID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				continue
+			}
+			httpx.Error(w, http.StatusInternalServerError, "cannot load repost")
+			return
+		}
+		posts = append(posts, p)
 	}
 	httpx.JSON(w, http.StatusOK, posts)
 }
 
-type postSearchCursor struct {
-	Rank      int       `json:"r"`
-	ID        int64     `json:"i"`
-	CreatedAt time.Time `json:"t,omitempty"`
-}
-
 func (s *server) comments(r *http.Request, postID, viewerID int64) []comment {
 	rows, err := s.db.Query(r.Context(), `
-		SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,
-		       EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2)
+		SELECT c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,c.attachments,
+		       EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2),
+		       (SELECT COUNT(*) FROM comment_likes l WHERE l.comment_id=c.id)
 		FROM comments c JOIN users u ON u.id=c.user_id
 		WHERE c.post_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		  (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
-		ORDER BY c.id ASC LIMIT $3`, postID, viewerID, maxFeedComments)
+		ORDER BY c.id ASC`, postID, viewerID)
 	if err != nil {
 		return []comment{}
 	}
@@ -429,44 +320,14 @@ func (s *server) comments(r *http.Request, postID, viewerID int64) []comment {
 	items := []comment{}
 	for rows.Next() {
 		var c comment
-		if rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Liked) == nil {
+		if rows.Scan(&c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Attachments, &c.Liked, &c.Likes) == nil {
+			for i := range c.Attachments {
+				mediax.SignAttachment(s.storage, &c.Attachments[i])
+			}
 			items = append(items, c)
 		}
 	}
 	return items
-}
-
-func (s *server) commentsBatch(ctx context.Context, postIDs []int64, viewerID int64) (map[int64][]comment, error) {
-	items := make(map[int64][]comment, len(postIDs))
-	for _, id := range postIDs {
-		items[id] = []comment{}
-	}
-	rows, err := s.db.Query(ctx, `
-		SELECT visible.post_id,visible.id,visible.parent_id,visible.username,visible.display_name,
-		       visible.content,visible.created_at,visible.updated_at,visible.liked
-		FROM (SELECT DISTINCT unnest($1::bigint[]) AS post_id) AS requested
-		JOIN LATERAL (
-			SELECT c.post_id,c.id,c.parent_id,u.username,u.display_name,c.content,c.created_at,c.updated_at,
-			       EXISTS(SELECT 1 FROM comment_likes l WHERE l.comment_id=c.id AND l.user_id=$2) AS liked
-			FROM comments c JOIN users u ON u.id=c.user_id
-			WHERE c.post_id=requested.post_id AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
-			  (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
-			ORDER BY c.id ASC LIMIT $3
-		) visible ON true
-		ORDER BY visible.post_id,visible.id`, postIDs, viewerID, maxFeedComments)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var postID int64
-		var c comment
-		if err := rows.Scan(&postID, &c.ID, &c.ParentID, &c.Author, &c.AuthorDisplayName, &c.Content, &c.CreatedAt, &c.UpdatedAt, &c.Liked); err != nil {
-			return nil, err
-		}
-		items[postID] = append(items[postID], c)
-	}
-	return items, rows.Err()
 }
 
 func (s *server) postAttachments(ctx context.Context, postID int64) []mediax.Attachment {
@@ -474,7 +335,7 @@ func (s *server) postAttachments(ctx context.Context, postID int64) []mediax.Att
 		SELECT id,storage_ref,original_name,content_type,size_bytes,kind
 		FROM post_attachments
 		WHERE post_id=$1
-		ORDER BY position,id LIMIT $2`, postID, mediax.MaxFeedAttachments)
+		ORDER BY position,id`, postID)
 	if err != nil {
 		return []mediax.Attachment{}
 	}
@@ -498,187 +359,104 @@ func (s *server) postAttachments(ctx context.Context, postID int64) []mediax.Att
 	return items
 }
 
-func (s *server) postAttachmentsBatch(ctx context.Context, postIDs []int64) (map[int64][]mediax.Attachment, error) {
-	items := make(map[int64][]mediax.Attachment, len(postIDs))
-	for _, id := range postIDs {
-		items[id] = []mediax.Attachment{}
-	}
-	if len(postIDs) == 0 {
-		return items, nil
-	}
-	rows, err := s.db.Query(ctx, `
-		SELECT visible.post_id,visible.id,visible.storage_ref,visible.original_name,visible.content_type,
-		       visible.size_bytes,visible.kind
-		FROM (SELECT DISTINCT unnest($1::bigint[]) AS post_id) AS requested
-		JOIN LATERAL (
-			SELECT a.post_id,a.id,a.storage_ref,a.original_name,a.content_type,a.size_bytes,a.kind
-			FROM post_attachments a
-			WHERE a.post_id=requested.post_id
-			ORDER BY a.position,a.id LIMIT $2
-		) visible ON true
-		ORDER BY visible.post_id,visible.id`, postIDs, mediax.MaxFeedAttachments)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var postID int64
-		var attachment mediax.Attachment
-		if err := rows.Scan(&postID, &attachment.ID, &attachment.StorageRef, &attachment.Name, &attachment.ContentType, &attachment.SizeBytes, &attachment.Kind); err != nil {
-			return nil, err
-		}
-		mediax.SignAttachment(s.storage, &attachment)
-		items[postID] = append(items[postID], attachment)
-	}
-	return items, rows.Err()
-}
-
-func (s *server) attachPostReactionsBatch(ctx context.Context, entries *[]feedRow, viewerID int64) error {
-	ids := make([]int64, 0, len(*entries))
-	for i := range *entries {
-		(*entries)[i].Reactions = []postReaction{}
-		(*entries)[i].MyReaction = ""
-		(*entries)[i].Liked = false
-		ids = append(ids, (*entries)[i].ID)
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	rows, err := s.db.Query(ctx, `
-		SELECT post_id,emoji,COUNT(*)::int,BOOL_OR(user_id=$2)
-		FROM post_likes
-		WHERE post_id=ANY($1::bigint[])
-		GROUP BY post_id,emoji
-		ORDER BY post_id,COUNT(*) DESC,emoji`, ids, viewerID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	byID := make(map[int64]*post, len(*entries))
-	for i := range *entries {
-		byID[(*entries)[i].ID] = &(*entries)[i].post
-	}
-	for rows.Next() {
-		var postID int64
-		var reaction postReaction
-		var mine bool
-		if err := rows.Scan(&postID, &reaction.Emoji, &reaction.Count, &mine); err != nil {
-			return err
-		}
-		p := byID[postID]
-		if p == nil {
-			continue
-		}
-		p.Reactions = append(p.Reactions, reaction)
-		if mine {
-			p.MyReaction = reaction.Emoji
-			p.Liked = true
-		}
-	}
-	return rows.Err()
-}
-
-func (s *server) attachRepostsBatch(ctx context.Context, entries *[]feedRow, originalIDs []int64, viewerID int64, attachments map[int64][]mediax.Attachment) error {
-	if len(originalIDs) > 0 {
-		rows, err := s.db.Query(ctx, `
-			SELECT p.id,u.username,u.display_name,p.content
-			FROM posts p JOIN users u ON u.id=p.user_id
-			WHERE p.id=ANY($1::bigint[]) AND p.repost_of IS NULL AND p.visibility<>'private' AND `+directPostAccessSQL, originalIDs, viewerID)
-		if err != nil {
-			return err
-		}
-		sources := make(map[int64]repostPreview, len(originalIDs))
-		for rows.Next() {
-			var source repostPreview
-			if err := rows.Scan(&source.ID, &source.Author, &source.AuthorDisplayName, &source.Content); err != nil {
-				rows.Close()
-				return err
-			}
-			source.Attachments = attachments[source.ID]
-			sources[source.ID] = source
-		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return err
-		}
-		rows.Close()
-		for i := range *entries {
-			if (*entries)[i].originalID == 0 {
-				continue
-			}
-			if source, ok := sources[(*entries)[i].originalID]; ok {
-				(*entries)[i].OriginalPost = &source
-			}
-		}
-	}
-
-	countIDs := make([]int64, 0, len(*entries))
-	for i := range *entries {
-		if (*entries)[i].originalID == 0 && (*entries)[i].Visibility != "private" {
-			countIDs = append(countIDs, (*entries)[i].ID)
-		}
-	}
-	if len(countIDs) == 0 {
-		return nil
-	}
-	rows, err := s.db.Query(ctx, `
-		SELECT p.repost_of,COUNT(*)::int,COALESCE(MAX(p.id) FILTER (WHERE p.user_id=$2 AND p.repost_kind='quick'),0)
-		FROM posts p
-		WHERE p.repost_of=ANY($1::bigint[]) AND `+directPostAccessSQL+`
-		GROUP BY p.repost_of`, countIDs, viewerID)
-	if err != nil {
-		return err
-	}
-	defer rows.Close()
-	counts := make(map[int64]struct {
-		count int
-		mine  int64
-	}, len(countIDs))
-	for rows.Next() {
-		var id int64
-		var value struct {
-			count int
-			mine  int64
-		}
-		if err := rows.Scan(&id, &value.count, &value.mine); err != nil {
-			return err
-		}
-		counts[id] = value
-	}
-	if err := rows.Err(); err != nil {
-		return err
-	}
-	for i := range *entries {
-		if value, ok := counts[(*entries)[i].ID]; ok && (*entries)[i].originalID == 0 {
-			(*entries)[i].RepostCount = value.count
-			(*entries)[i].MyRepostID = value.mine
-		}
-	}
-	return nil
-}
-
 func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	if !s.allowFeedWrite(w, r, "post", 12, 10*time.Minute) {
+	var receiptActorID int64
+	if claims != nil {
+		receiptActorID = claims.UserID
+	}
+	// Reject malformed keys before expensive media checks, but preserve
+	// input validation behavior in tests that supply no auth claims.
+	if len(r.Header.Values("Idempotency-Key")) > 0 {
+		if claims == nil {
+			httpx.Error(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if _, err := parseFeedCreateReceipt(r, claims.UserID, "validate-header", nil); err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if len(r.Header.Values("Idempotency-Key")) == 0 && !s.allowFeedWrite(w, r, "post", 12, 10*time.Minute) {
 		return
 	}
 	var body struct {
-		Content     string                   `json:"content"`
-		Visibility  string                   `json:"visibility"`
-		Background  string                   `json:"background"`
-		Attachments []mediax.AttachmentInput `json:"attachments"`
+		Topics           []string                 `json:"topics"`
+		Topic            string                   `json:"topic"`
+		CommunityID      *int64                   `json:"communityId"`
+		Content          string                   `json:"content"`
+		Visibility       string                   `json:"visibility"`
+		Background       string                   `json:"background"`
+		Attachments      []mediax.AttachmentInput `json:"attachments"`
+		PublishLocation  *postLocation            `json:"publishLocation"`
+		PhotoSource      string                   `json:"photoSource"`
+		CameraCapturedAt *time.Time               `json:"cameraCapturedAt"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 64<<10); err != nil {
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	receipt, receiptErr := parseFeedCreateReceipt(r, receiptActorID, "post", body)
+	if receiptErr != nil {
+		httpx.Error(w, http.StatusBadRequest, receiptErr.Error())
+		return
+	}
+	if receipt != nil {
+		createdID, replay, err := findCommittedFeedCreateReceipt(r.Context(), s.db, receipt)
+		if err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		if replay {
+			s.respondPost(w, r, createdID, claims.UserID, http.StatusCreated)
+			return
+		}
+	}
+
 	body.Content = strings.TrimSpace(body.Content)
+	if body.Topics == nil && body.Topic != "" {
+		body.Topics = []string{body.Topic}
+	}
+	topicNames, topicKeys, ok := normalizeTopics(body.Topics)
+	if !ok || (len(topicNames) > 0 && body.CommunityID != nil) {
+		httpx.Error(w, 400, "invalid topics: maximum 5 topics, 80 characters each")
+		return
+	}
+	var topicName, topicKey string
+	if len(topicNames) > 0 {
+		topicName, topicKey = topicNames[0], topicKeys[0]
+	}
 	if body.Visibility == "" {
 		body.Visibility = "public"
 	}
 	if !validVisibility(body.Visibility) || !validBackground(body.Background) {
 		httpx.Error(w, http.StatusBadRequest, "invalid post visibility or background")
 		return
+	}
+	if topicKey != "" && body.Visibility != "public" {
+		httpx.Error(w, 400, "topic posts must be public")
+		return
+	}
+	if body.CommunityID != nil {
+		if *body.CommunityID <= 0 {
+			httpx.Error(w, 400, "invalid community id")
+			return
+		}
+		body.Visibility = "private"
+	}
+	if body.PhotoSource != "" && body.PhotoSource != "camera" && body.PhotoSource != "library" {
+		httpx.Error(w, 400, "invalid photo source")
+		return
+	}
+	now := time.Now()
+	if body.Visibility == "public" || body.PhotoSource != "" {
+		if !validPostLocation(body.PublishLocation, now) {
+			httpx.Error(w, http.StatusBadRequest, publicLocationRequired)
+			return
+		}
+	}
+	if body.Visibility != "public" {
+		body.PublishLocation = nil
 	}
 	if utf8.RuneCountInString(body.Content) > 5000 {
 		httpx.Error(w, http.StatusBadRequest, "content must be <= 5000 characters")
@@ -697,6 +475,11 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	photoSource, capturedAt, validPhoto := normalizePhotoSource(body.PhotoSource, body.CameraCapturedAt, attachments, now)
+	if !validPhoto {
+		httpx.Error(w, 400, "photo source requires an image attachment")
+		return
+	}
 	if body.Content == "" && len(attachments) == 0 {
 		httpx.Error(w, http.StatusBadRequest, "post content or attachment is required")
 		return
@@ -708,20 +491,49 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer tx.Rollback(r.Context())
+	existingPostID, replay, err := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	if err != nil {
+		writeFeedReceiptError(w, err)
+		return
+	}
+	if replay {
+		// Fetch current authoritative data rather than retaining post content
+		// in an indefinite receipt after the user deletes or edits a post.
+		// Release the transaction before acquiring another pool connection.
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		s.respondPost(w, r, existingPostID, claims.UserID, http.StatusCreated)
+		return
+	}
+	if receipt != nil && !s.allowFeedWrite(w, r, "post", 12, 10*time.Minute) {
+		return
+	}
 
 	var p post
+	if body.CommunityID != nil {
+		if err := tx.QueryRow(r.Context(), `SELECT COALESCE(c.name,'') FROM conversations c JOIN conversation_members m ON m.conversation_id=c.id WHERE c.id=$1 AND c.type='group' AND m.user_id=$2 FOR SHARE OF c,m`, *body.CommunityID, claims.UserID).Scan(&p.CommunityName); err != nil {
+			httpx.Error(w, 403, "community membership required")
+			return
+		}
+		p.CommunityID = body.CommunityID
+	}
 	if err := tx.QueryRow(r.Context(), "SELECT username,display_name FROM users WHERE id=$1", claims.UserID).Scan(&p.Author, &p.AuthorDisplayName); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load post author")
 		return
 	}
+	p.Topic, p.TopicKey, p.Topics = topicName, topicKey, topicNames
 	p.Visibility = body.Visibility
 	p.Background = body.Background
+	p.PublishLocation = body.PublishLocation
 	p.Attachments = attachments
+	p.PhotoSource, p.CameraCapturedAt = photoSource, capturedAt
 	err = tx.QueryRow(r.Context(), `
-		INSERT INTO posts(user_id,content,visibility,background)
-		VALUES($1,$2,$3,$4)
+		INSERT INTO posts(user_id,content,visibility,background,publish_location,community_id,topic_name,topic_key,topic_names,topic_keys,photo_source,camera_captured_at)
+		VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 		RETURNING id,content,likes_count,created_at,updated_at`,
-		claims.UserID, body.Content, body.Visibility, body.Background,
+		claims.UserID, body.Content, body.Visibility, body.Background, body.PublishLocation, body.CommunityID, topicName, topicKey, topicNames, topicKeys, photoSource, capturedAt,
 	).Scan(&p.ID, &p.Content, &p.Likes, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create post")
@@ -750,248 +562,28 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save post mentions")
 		return
 	}
+	p.Comments = []comment{}
+	if err := finalizeFeedCreateReceipt(r.Context(), tx, receipt, p.ID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot finalize post receipt")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot save post")
 		return
 	}
 	s.pushPostMentions(p.ID, p.AuthorDisplayName, newMentions)
 
-	p.Comments = []comment{}
 	httpx.JSON(w, http.StatusCreated, p)
-}
-
-func (s *server) deleteStoryObject(ctx context.Context, storageRef string) error {
-	storageRef = strings.TrimSpace(storageRef)
-	if storageRef == "" {
-		return nil
-	}
-	if s.deleteStoryMedia != nil {
-		return s.deleteStoryMedia(ctx, storageRef)
-	}
-	if s.storage == nil || !s.storage.Configured() {
-		return errors.New("story media storage is not configured")
-	}
-	return s.storage.Delete(ctx, storageRef)
-}
-
-func (s *server) enqueueStoryMediaCleanup(ctx context.Context, tx pgx.Tx, storageRef string) error {
-	storageRef = strings.TrimSpace(storageRef)
-	if storageRef == "" {
-		return nil
-	}
-	if err := lockStoryMediaRef(ctx, tx, storageRef); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, `
-		INSERT INTO story_media_cleanup(storage_ref)
-		SELECT $1
-		WHERE NOT EXISTS (SELECT 1 FROM stories WHERE storage_ref=$1)
-		ON CONFLICT (storage_ref) DO NOTHING`, storageRef)
-	return err
-}
-
-func lockStoryMediaRef(ctx context.Context, tx pgx.Tx, storageRef string) error {
-	storageRef = strings.TrimSpace(storageRef)
-	if storageRef == "" {
-		return nil
-	}
-	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, "chatnet:story-media:"+storageRef)
-	return err
-}
-
-func reserveStoryMediaUse(ctx context.Context, tx pgx.Tx, storageRef string) (bool, error) {
-	if err := lockStoryMediaRef(ctx, tx, storageRef); err != nil {
-		return false, err
-	}
-	var cleanupPending bool
-	err := tx.QueryRow(ctx, `SELECT EXISTS (
-		SELECT 1 FROM story_media_cleanup WHERE storage_ref=$1
-	)`, storageRef).Scan(&cleanupPending)
-	return cleanupPending, err
-}
-
-func (s *server) cleanupExpiredStories(ctx context.Context) {
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		log.Printf("story expiry transaction failed: %v", err)
-		return
-	}
-	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, `
-		SELECT id,COALESCE(storage_ref,'')
-		FROM stories
-		WHERE expires_at <= NOW() AND highlight_title IS NULL
-		ORDER BY id
-		LIMIT 100
-		FOR UPDATE SKIP LOCKED`)
-	if err != nil {
-		log.Printf("story expiry scan failed: %v", err)
-		return
-	}
-	items := make([]storyMediaCleanupJob, 0, 100)
-	for rows.Next() {
-		var item storyMediaCleanupJob
-		if err := rows.Scan(&item.id, &item.storageRef); err != nil {
-			rows.Close()
-			log.Printf("story expiry scan failed: %v", err)
-			return
-		}
-		items = append(items, item)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		log.Printf("story expiry scan failed: %v", err)
-		return
-	}
-	rows.Close()
-	for _, item := range items {
-		if _, err := tx.Exec(ctx, `
-			DELETE FROM stories
-			WHERE id=$1 AND expires_at <= NOW() AND highlight_title IS NULL`, item.id); err != nil {
-			log.Printf("story expiry delete failed story=%d: %v", item.id, err)
-			return
-		}
-		if err := s.enqueueStoryMediaCleanup(ctx, tx, item.storageRef); err != nil {
-			log.Printf("story media cleanup enqueue failed story=%d: %v", item.id, err)
-			return
-		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		log.Printf("story expiry transaction commit failed: %v", err)
-	}
-}
-
-func (s *server) processStoryMediaCleanup(ctx context.Context) {
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-			sweepCtx, cancel := context.WithTimeout(ctx, 5*time.Minute)
-			s.cleanupExpiredStories(sweepCtx)
-			s.sweepStoryMediaCleanup(sweepCtx)
-			cancel()
-		}
-	}
-}
-
-func (s *server) claimStoryMediaCleanup(ctx context.Context) []storyMediaCleanupJob {
-	if s.deleteStoryMedia == nil && (s.storage == nil || !s.storage.Configured()) {
-		return nil
-	}
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		log.Printf("story media cleanup claim failed: %v", err)
-		return nil
-	}
-	defer tx.Rollback(ctx)
-	rows, err := tx.Query(ctx, `
-		UPDATE story_media_cleanup
-		SET locked_until=NOW()+INTERVAL '5 minutes'
-		WHERE id IN (
-			SELECT id FROM story_media_cleanup
-			WHERE available_at <= NOW()
-			  AND completed_at IS NULL
-			  AND (locked_until IS NULL OR locked_until < NOW())
-			ORDER BY id
-			LIMIT $1
-			FOR UPDATE SKIP LOCKED
-		)
-		RETURNING id,storage_ref`, storyMediaCleanupBatch)
-	if err != nil {
-		log.Printf("story media cleanup claim failed: %v", err)
-		return nil
-	}
-	jobs := make([]storyMediaCleanupJob, 0, storyMediaCleanupBatch)
-	for rows.Next() {
-		var job storyMediaCleanupJob
-		if err := rows.Scan(&job.id, &job.storageRef); err != nil {
-			rows.Close()
-			log.Printf("story media cleanup claim failed: %v", err)
-			return nil
-		}
-		jobs = append(jobs, job)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		log.Printf("story media cleanup claim failed: %v", err)
-		return nil
-	}
-	rows.Close()
-	if err := tx.Commit(ctx); err != nil {
-		log.Printf("story media cleanup claim commit failed: %v", err)
-		return nil
-	}
-	return jobs
-}
-
-func (s *server) retryStoryMediaCleanup(ctx context.Context, jobID int64, cause error) error {
-	_, err := s.db.Exec(ctx, `
-		UPDATE story_media_cleanup
-		SET attempts=attempts+1, available_at=NOW()+INTERVAL '5 minutes',
-		    locked_until=NULL, last_error=$2
-		WHERE id=$1`, jobID, cause.Error())
-	return err
-}
-
-func (s *server) completeStoryMediaCleanup(ctx context.Context, jobID int64) error {
-	_, err := s.db.Exec(ctx, `
-		UPDATE story_media_cleanup
-		SET completed_at=NOW(), locked_until=NULL, last_error=NULL
-		WHERE id=$1 AND completed_at IS NULL`, jobID)
-	return err
-}
-
-func (s *server) purgeCompletedStoryMediaCleanup(ctx context.Context) error {
-	_, err := s.db.Exec(ctx, `DELETE FROM story_media_cleanup
-		WHERE completed_at IS NOT NULL AND completed_at <= NOW()-($1 * INTERVAL '1 second')`, storyMediaCleanupReuseGuard.Seconds())
-	return err
-}
-
-func (s *server) sweepStoryMediaCleanup(ctx context.Context) {
-	if err := s.purgeCompletedStoryMediaCleanup(ctx); err != nil {
-		log.Printf("completed story media cleanup purge failed: %v", err)
-		return
-	}
-	for _, job := range s.claimStoryMediaCleanup(ctx) {
-		var referenced bool
-		if err := s.db.QueryRow(ctx, `SELECT EXISTS (
-			SELECT 1 FROM stories WHERE storage_ref=$1
-		)`, job.storageRef).Scan(&referenced); err != nil {
-			log.Printf("story media cleanup reference check failed job=%d: %v", job.id, err)
-			if updateErr := s.retryStoryMediaCleanup(ctx, job.id, err); updateErr != nil {
-				log.Printf("story media cleanup retry update failed job=%d: %v", job.id, updateErr)
-			}
-			continue
-		}
-		if referenced {
-			if _, err := s.db.Exec(ctx, "DELETE FROM story_media_cleanup WHERE id=$1", job.id); err != nil {
-				log.Printf("story media cleanup cancellation failed job=%d: %v", job.id, err)
-			}
-			continue
-		}
-		if err := s.deleteStoryObject(ctx, job.storageRef); err != nil {
-			log.Printf("story media cleanup failed job=%d: %v", job.id, err)
-			if updateErr := s.retryStoryMediaCleanup(ctx, job.id, err); updateErr != nil {
-				log.Printf("story media cleanup retry update failed job=%d: %v", job.id, updateErr)
-			}
-			continue
-		}
-		if err := s.completeStoryMediaCleanup(ctx, job.id); err != nil {
-			log.Printf("story media cleanup completion failed job=%d: %v", job.id, err)
-		}
-	}
 }
 
 func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	s.cleanupExpiredStories(r.Context())
+	// ponytail: rows expire eagerly on reads; add object-store lifecycle cleanup when orphan cleanup ships.
+	_, _ = s.db.Exec(r.Context(), `DELETE FROM stories WHERE expires_at <= NOW() AND highlight_title IS NULL`)
 	rows, err := s.db.Query(r.Context(), `
 		SELECT s.id,u.username,u.display_name,COALESCE(s.storage_ref,''),COALESCE(s.original_name,''),
 		       COALESCE(s.content_type,''),COALESCE(s.size_bytes,0),s.kind,
-		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at
+		       COALESCE(s.text_content,''),COALESCE(s.text_background,''),s.created_at,s.expires_at,s.music
 		FROM stories s JOIN users u ON u.id=s.user_id
 		WHERE s.expires_at > NOW()
 		  AND ($2 OR s.kind <> 'text')
@@ -1022,6 +614,7 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 			&item.Background,
 			&item.CreatedAt,
 			&item.ExpiresAt,
+			&item.Music,
 		); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot load stories")
 			return
@@ -1041,6 +634,22 @@ func (s *server) listStories(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
+	var receiptActorID int64
+	if claims != nil {
+		receiptActorID = claims.UserID
+	}
+	// Reject malformed keys before expensive media checks, but preserve
+	// input validation behavior in tests that supply no auth claims.
+	if len(r.Header.Values("Idempotency-Key")) > 0 {
+		if claims == nil {
+			httpx.Error(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if _, err := parseFeedCreateReceipt(r, claims.UserID, "validate-header", nil); err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
 	// Older PWA bundles may resend signed download URL and attachment ID received
 	// from the upload response. Accept only these known legacy response fields,
 	// but NEVER trust them: ownership and storage metadata are verified below.
@@ -1050,14 +659,44 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 			URL string `json:"url"`
 			ID  int64  `json:"id"`
 		} `json:"attachment"`
-		Text       *string `json:"text"`
-		Background *string `json:"background"`
+		Text       *string     `json:"text"`
+		Background *string     `json:"background"`
+		Music      *storyMusic `json:"music"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 8<<10); err != nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8*1024))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil || decoder.Decode(new(any)) != io.EOF {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
+	// Legacy upload response metadata is ignored by creation and must not
+	// become part of the idempotency digest (signed URLs can change).
+	if body.Attachment != nil {
+		body.Attachment.URL = ""
+		body.Attachment.ID = 0
+	}
+	receipt, receiptErr := parseFeedCreateReceipt(r, receiptActorID, "story", body)
+	if receiptErr != nil {
+		httpx.Error(w, http.StatusBadRequest, receiptErr.Error())
+		return
+	}
+	if receipt != nil {
+		createdID, replay, err := findCommittedFeedCreateReceipt(r.Context(), s.db, receipt)
+		if err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		if replay {
+			s.respondExistingStory(w, r, claims.UserID, createdID)
+			return
+		}
+	}
 	var item story
+	if !validStoryMusic(body.Music) {
+		httpx.Error(w, http.StatusBadRequest, "invalid Story music")
+		return
+	}
+	item.Music = body.Music
 	if body.Text != nil && body.Attachment == nil {
 		item.Text = strings.TrimSpace(*body.Text)
 		if item.Text == "" || utf8.RuneCountInString(item.Text) > storyTextLimit || strings.ContainsRune(item.Text, 0) {
@@ -1097,42 +736,55 @@ func (s *server) createStory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load story author")
 		return
 	}
+
+	// Keeping Story insertion and the receipt in the same transaction is
+	// required: otherwise a lost ACK could commit a Story without its receipt.
+	tx, txErr := s.db.Begin(r.Context())
+	if txErr != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot start Story transaction")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	existingStoryID, replay, receiptErr := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	if receiptErr != nil {
+		writeFeedReceiptError(w, receiptErr)
+		return
+	}
+	if replay {
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		s.respondExistingStory(w, r, claims.UserID, existingStoryID)
+		return
+	}
 	var err error
 	if a := item.Attachment; a != nil {
-		tx, err := s.db.Begin(r.Context())
-		if err != nil {
-			httpx.Error(w, http.StatusServiceUnavailable, "story service unavailable")
-			return
-		}
-		defer tx.Rollback(r.Context())
-		cleanupPending, err := reserveStoryMediaUse(r.Context(), tx, a.StorageRef)
-		if err != nil {
-			httpx.Error(w, http.StatusServiceUnavailable, "story service unavailable")
-			return
-		}
-		if cleanupPending {
-			httpx.Error(w, http.StatusBadRequest, "story media reference cannot be reused; upload a new file")
-			return
-		}
 		err = tx.QueryRow(r.Context(), `
-			INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind)
-			VALUES($1,$2,$3,$4,$5,$6)
+			INSERT INTO stories(user_id,storage_ref,original_name,content_type,size_bytes,kind,music)
+			VALUES($1,$2,$3,$4,$5,$6,$7)
 			RETURNING id,created_at,expires_at`,
-			claims.UserID, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind,
+			claims.UserID, a.StorageRef, a.Name, a.ContentType, a.SizeBytes, a.Kind, item.Music,
 		).Scan(&item.ID, &item.CreatedAt, &item.ExpiresAt)
-		if err == nil {
-			err = tx.Commit(r.Context())
-		}
 	} else {
-		err = s.db.QueryRow(r.Context(), `
-			INSERT INTO stories(user_id,kind,text_content,text_background)
-			VALUES($1,'text',$2,$3)
+		err = tx.QueryRow(r.Context(), `
+			INSERT INTO stories(user_id,kind,text_content,text_background,music)
+			VALUES($1,'text',$2,$3,$4)
 			RETURNING id,created_at,expires_at`,
-			claims.UserID, item.Text, item.Background,
+			claims.UserID, item.Text, item.Background, item.Music,
 		).Scan(&item.ID, &item.CreatedAt, &item.ExpiresAt)
 	}
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot create story")
+		return
+	}
+
+	if err := finalizeFeedCreateReceipt(r.Context(), tx, receipt, item.ID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot finalize Story receipt")
+		return
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot save Story")
 		return
 	}
 	httpx.JSON(w, http.StatusCreated, item)
@@ -1145,39 +797,13 @@ func (s *server) deleteStory(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid story id")
 		return
 	}
-	tx, err := s.db.Begin(r.Context())
-	if err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "story service unavailable")
-		return
-	}
-	defer tx.Rollback(r.Context())
-	var storageRef string
-	err = tx.QueryRow(r.Context(), `
-		SELECT COALESCE(storage_ref,'')
-		FROM stories WHERE id=$1 AND user_id=$2 FOR UPDATE`, id, claims.UserID).Scan(&storageRef)
-	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.Error(w, http.StatusNotFound, "story not found")
-		return
-	}
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot load story")
-		return
-	}
-	tag, err := tx.Exec(r.Context(), `DELETE FROM stories WHERE id=$1 AND user_id=$2`, id, claims.UserID)
+	tag, err := s.db.Exec(r.Context(), `DELETE FROM stories WHERE id=$1 AND user_id=$2`, id, claims.UserID)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot delete story")
 		return
 	}
 	if tag.RowsAffected() == 0 {
 		httpx.Error(w, http.StatusNotFound, "story not found")
-		return
-	}
-	if err := s.enqueueStoryMediaCleanup(r.Context(), tx, storageRef); err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "story cleanup unavailable")
-		return
-	}
-	if err := tx.Commit(r.Context()); err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot delete story")
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -1189,7 +815,23 @@ func (s *server) like(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
-	if !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
+	var receiptActorID int64
+	if claims != nil {
+		receiptActorID = claims.UserID
+	}
+	// Reject malformed keys before expensive media checks, but preserve
+	// input validation behavior in tests that supply no auth claims.
+	if len(r.Header.Values("Idempotency-Key")) > 0 {
+		if claims == nil {
+			httpx.Error(w, http.StatusUnauthorized, "authentication required")
+			return
+		}
+		if _, err := parseFeedCreateReceipt(r, claims.UserID, "validate-header", nil); err != nil {
+			httpx.Error(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	}
+	if len(r.Header.Values("Idempotency-Key")) == 0 && !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
 		return
 	}
 	postID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
@@ -1198,15 +840,18 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Content  string `json:"content"`
-		ParentID *int64 `json:"parentId"`
+		Content     string                   `json:"content"`
+		ParentID    *int64                   `json:"parentId"`
+		Attachments []mediax.AttachmentInput `json:"attachments"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 16<<10); err != nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16*1024))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil || decoder.Decode(new(any)) != io.EOF {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
 	body.Content = strings.TrimSpace(body.Content)
-	if body.Content == "" || utf8.RuneCountInString(body.Content) > 1000 || (body.ParentID != nil && *body.ParentID <= 0) {
+	if (body.Content == "" && len(body.Attachments) == 0) || utf8.RuneCountInString(body.Content) > 1000 || (body.ParentID != nil && *body.ParentID <= 0) {
 		httpx.Error(w, http.StatusBadRequest, "content is required and must be <= 1000 characters")
 		return
 	}
@@ -1215,9 +860,83 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusNotFound, "post not found")
 		return
 	}
-	tag, err := s.db.Exec(r.Context(), `
-		INSERT INTO comments(post_id,user_id,content,parent_id)
-		SELECT p.id,$2,$3,$4::bigint
+	receipt, receiptErr := parseFeedCreateReceipt(r, receiptActorID, "comment:"+strconv.FormatInt(postID, 10), body)
+	if receiptErr != nil {
+		httpx.Error(w, http.StatusBadRequest, receiptErr.Error())
+		return
+	}
+	if receipt != nil {
+		createdID, replay, err := findCommittedFeedCreateReceipt(r.Context(), s.db, receipt)
+		if err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		if replay {
+			// A deleted comment cannot be recreated with the same receipt.
+			var existing int64
+			err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", createdID, postID).Scan(&existing)
+			if errors.Is(err, pgx.ErrNoRows) {
+				httpx.Error(w, http.StatusGone, "original comment was deleted")
+				return
+			}
+			if err != nil {
+				httpx.Error(w, http.StatusServiceUnavailable, "cannot verify original comment")
+				return
+			}
+			s.respondPost(w, r, postID, claims.UserID, http.StatusCreated)
+			return
+		}
+	}
+	attachments, err := mediax.ValidateAttachments(r.Context(), s.storage, "feed", claims.UserID, body.Attachments, mediax.MaxFeedAttachments)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	for i := range attachments {
+		if attachments[i].Kind != "image" {
+			httpx.Error(w, http.StatusBadRequest, "comment attachment must be an image")
+			return
+		}
+		attachments[i].URL = ""
+	}
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, 500, "cannot create comment")
+		return
+	}
+	defer tx.Rollback(r.Context())
+	existingCommentID, replay, err := reserveFeedCreateReceipt(r.Context(), tx, receipt)
+	if err != nil {
+		writeFeedReceiptError(w, err)
+		return
+	}
+	if replay {
+		// GET-only authoritative representation; do not re-insert the
+		// comment or emit a second notification.
+		if err := tx.Rollback(r.Context()); err != nil {
+			writeFeedReceiptError(w, err)
+			return
+		}
+		var existing int64
+		err = s.db.QueryRow(r.Context(), "SELECT id FROM comments WHERE id=$1 AND post_id=$2", existingCommentID, postID).Scan(&existing)
+		if errors.Is(err, pgx.ErrNoRows) {
+			httpx.Error(w, http.StatusGone, "original comment was deleted")
+			return
+		}
+		if err != nil {
+			httpx.Error(w, http.StatusServiceUnavailable, "cannot verify original comment")
+			return
+		}
+		s.respondPost(w, r, postID, claims.UserID, http.StatusCreated)
+		return
+	}
+	if receipt != nil && !s.allowFeedWrite(w, r, "comment", 30, time.Minute) {
+		return
+	}
+	var commentID int64
+	err = tx.QueryRow(r.Context(), `
+		INSERT INTO comments(post_id,user_id,content,parent_id,attachments)
+		SELECT p.id,$2,$3,$4::bigint,$5::jsonb
 		FROM posts p
 		WHERE p.id=$1 AND `+feedAccessSQL+`
 		  AND p.repost_kind IS DISTINCT FROM 'quick'
@@ -1225,54 +944,54 @@ func (s *server) addComment(w http.ResponseWriter, r *http.Request) {
 		    SELECT 1 FROM comments c WHERE c.id=$4 AND c.post_id=p.id
 		    AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
 		      (b.blocker_id=$2 AND b.blocked_id=c.user_id) OR (b.blocked_id=$2 AND b.blocker_id=c.user_id))
-		  ))`, postID, claims.UserID, body.Content, body.ParentID)
+		  )) RETURNING id`, postID, claims.UserID, body.Content, body.ParentID, attachments).Scan(&commentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "post or parent comment not found")
+		return
+	}
 	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot create comment")
+		httpx.Error(w, 500, "cannot create comment")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		httpx.Error(w, http.StatusNotFound, "post or parent comment not found")
+	var ownerID int64
+	if err = tx.QueryRow(r.Context(), `SELECT user_id FROM posts WHERE id=$1`, postID).Scan(&ownerID); err != nil {
+		httpx.Error(w, 500, "cannot load post owner")
 		return
 	}
-
-	var postOwnerID int64
-	_ = s.db.QueryRow(r.Context(), `SELECT user_id FROM posts WHERE id=$1`, postID).Scan(&postOwnerID)
-	if postOwnerID > 0 && postOwnerID != claims.UserID && s.push.Configured() {
-		go func(ownerID, id int64) {
-			ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
-			defer cancel()
-
-			rows, err := s.db.Query(ctx, `
-				SELECT subscription_id::text
-				FROM push_subscriptions
-				WHERE user_id=$1
-				ORDER BY updated_at DESC`, ownerID)
-			if err != nil {
-				log.Printf("load comment push subscriptions failed: %v", err)
-				return
-			}
-			defer rows.Close()
-
-			subscriptionIDs := []string{}
-			for rows.Next() {
-				var subscriptionID string
-				if rows.Scan(&subscriptionID) == nil && subscriptionID != "" {
-					subscriptionIDs = append(subscriptionIDs, subscriptionID)
-				}
-			}
-			if len(subscriptionIDs) == 0 {
-				return
-			}
-
-			if err := s.push.SendToSubscriptions(ctx, subscriptionIDs, onesignalx.Notification{
-				Title: "ChatNet",
-				Body:  "Có người vừa bình luận bài viết của bạn.",
-				URL:   "https://chat.codelocal.cloud/?tab=feed",
-				Data:  map[string]any{"type": "post.comment", "postId": id},
-			}); err != nil {
-				log.Printf("onesignal comment notification failed: %v", err)
-			}
-		}(postOwnerID, postID)
+	recipients := map[int64]string{ownerID: "comment"}
+	if body.ParentID != nil {
+		var parentOwner int64
+		if err = tx.QueryRow(r.Context(), `SELECT user_id FROM comments WHERE id=$1 AND post_id=$2`, *body.ParentID, postID).Scan(&parentOwner); err != nil {
+			httpx.Error(w, 500, "cannot load reply owner")
+			return
+		}
+		recipients[parentOwner] = "reply"
+	}
+	pending := map[int64]string{}
+	for recipient, kind := range recipients {
+		added, err := insertPostActivity(r.Context(), tx, postID, recipient, claims.UserID, kind, commentID, &commentID)
+		if err != nil {
+			httpx.Error(w, 500, "cannot create notification")
+			return
+		}
+		if added {
+			pending[recipient] = kind
+		}
+	}
+	if err = finalizeFeedCreateReceipt(r.Context(), tx, receipt, commentID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot finalize comment receipt")
+		return
+	}
+	if err = tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, 500, "cannot save comment")
+		return
+	}
+	for recipient, kind := range pending {
+		body := "Có người vừa bình luận bài viết của bạn."
+		if kind == "reply" {
+			body = "Có người vừa trả lời bình luận của bạn."
+		}
+		s.pushPostActivity(postID, body, "post."+kind, []int64{recipient})
 	}
 
 	var p post

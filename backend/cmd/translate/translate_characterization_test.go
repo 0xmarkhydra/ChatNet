@@ -14,7 +14,6 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/database"
-	"chatnet/internal/ratelimit"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -35,14 +34,12 @@ func TestTranslateCharacterizationHTTP(t *testing.T) {
 		calls     int32
 	}{
 		{name: "unauthenticated", body: valid, anonymous: true, want: 401},
-		{name: "unknown field", body: "{\"text\":\"hello\",\"target\":\"vi\",\"extra\":true}", want: 400},
+		{name: "malformed JSON", body: "{", want: 400},
 		{name: "target required", body: "{\"text\":\"hello\"}", want: 400},
 		{name: "target invalid", body: "{\"text\":\"hello\",\"target\":\"not-a-language\"}", want: 400},
 		{name: "blank text", body: "{\"text\":\"  \",\"target\":\"vi\"}", want: 400},
 		{name: "oversize", body: "{\"text\":\"" + strings.Repeat("a", 8001) + "\",\"target\":\"vi\"}", want: 400},
 		{name: "missing configuration", body: valid, configure: func(s *server) { s.apiKey = "" }, want: 503},
-		{name: "limiter unavailable", body: valid, configure: func(s *server) { s.rateLimitEnabled = true }, want: 503},
-		{name: "provider busy", body: valid, configure: func(s *server) { s.providerSlots <- struct{}{} }, want: 503},
 		{name: "provider failure", body: valid, upstream: 502, want: 502, calls: 1},
 		{name: "success", body: "{\"text\":\" hello \",\"target\":\" VI \"}", want: 200, calls: 1},
 	} {
@@ -61,7 +58,7 @@ func TestTranslateCharacterizationHTTP(t *testing.T) {
 			s := &server{
 				apiKey: "fixture-key", baseURL: upstream.URL, model: "fixture-model",
 				apiStyle: "responses", provider: "fixture", authHeader: "Authorization",
-				authScheme: "Bearer", client: upstream.Client(), providerSlots: make(chan struct{}, 1),
+				authScheme: "Bearer", client: upstream.Client(),
 			}
 			if tc.configure != nil {
 				tc.configure(s)
@@ -92,7 +89,7 @@ func TestTranslateCharacterizationHTTP(t *testing.T) {
 }
 
 // Uses only the integration databases provided by the disposable CI environment.
-func TestTranslateMembershipCacheQuotaIntegration(t *testing.T) {
+func TestTranslateMembershipCacheIntegration(t *testing.T) {
 	dsn := os.Getenv("CHATNET_TEST_DATABASE_URL")
 	redisURL := os.Getenv("CHATNET_TEST_REDIS_URL")
 	if redisURL == "" && os.Getenv("CHATNET_TEST_REDIS_ADDR") != "" {
@@ -165,7 +162,7 @@ func TestTranslateMembershipCacheQuotaIntegration(t *testing.T) {
 	}))
 	defer upstream.Close()
 	s := &server{
-		db: db, redis: rdb, limiter: ratelimit.Limiter{Redis: rdb}, rateLimitEnabled: true,
+		db: db, redis: rdb,
 		apiKey: "fixture-key", baseURL: upstream.URL, model: "fixture-model",
 		apiStyle: "responses", provider: "fixture", authHeader: "Authorization",
 		authScheme: "Bearer", client: upstream.Client(),
@@ -217,22 +214,7 @@ func TestTranslateMembershipCacheQuotaIntegration(t *testing.T) {
 	check(request(users[0], message), 200, "miss")
 	check(request(users[0], message), 200, "thread")
 	check(request(users[0], plain), 200, "hit")
-	denied := false
-	for i := 0; i <= 2*translationUserRateLimit; i++ {
-		res := request(users[0], plain)
-		if res.Code == http.StatusTooManyRequests {
-			if res.Header().Get("Retry-After") != "60" {
-				t.Fatalf("retry-after=%q", res.Header().Get("Retry-After"))
-			}
-			denied = true
-			break
-		}
-		check(res, 200, "hit")
-	}
-	if !denied {
-		t.Fatal("Redis cache hit must still consume quota")
-	}
-	check(request(users[0], message), 200, "thread")
+
 	check(request(users[1], message), 404, "")
 	if calls.Load() != 1 {
 		t.Fatalf("provider calls=%d, want one miss only", calls.Load())

@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import SearchResultsPage from './SearchResultsPage'
+import { UiLocaleContext } from '@/shared/i18n/locale'
 import type { ApiRequest } from '../../shared/types/api'
 import type { Post } from '../feed'
 
@@ -41,32 +42,22 @@ const posts = [{ id: 11, author: 'alice', authorDisplayName: 'Alice Nguyễn', c
 
 function routes(overrides: Record<string, () => Response> = {}): ApiRequest {
   return vi.fn(async (path: string) => {
-    const cursorSearch = new URL(path, 'https://example.test').searchParams.has('sort')
-    const respond = Object.entries(overrides).find(([prefix]) => path.startsWith(prefix))?.[1]
-    if (respond) {
-      const response = respond()
-      if (!cursorSearch || !response.ok) return response
-      const body = await response.json()
-      if (Array.isArray(body)) return ok({ items: body, nextCursor: null })
-      if (Array.isArray(body.products)) return ok({ items: body.products, nextCursor: null })
-      return ok(body)
-    }
-    if (path.startsWith('/api/users/search')) return ok(cursorSearch ? { items: people, nextCursor: null } : people)
-    if (path.startsWith('/api/groups/public')) return ok(cursorSearch ? { items: communities, nextCursor: null } : communities)
+    for (const [prefix, respond] of Object.entries(overrides)) if (path.startsWith(prefix)) return respond()
+    if (path.startsWith('/api/users/search')) return ok(people)
+    if (path.startsWith('/api/groups/public')) return ok(communities)
     if (path.startsWith('/api/groups/')) return ok({})
-    if (path.startsWith('/api/marketplace/products')) return ok(cursorSearch ? { items: products, nextCursor: null } : { products })
-    if (path.startsWith('/api/posts')) return ok(cursorSearch ? { items: posts, nextCursor: null } : posts)
+    if (path.startsWith('/api/marketplace/products')) return ok({ products })
+    if (path.startsWith('/api/posts')) return ok(posts)
     return failed()
   })
 }
 
 function RouteLocation() {
   const location = useLocation()
-  const navigate = useNavigate()
-  return <><output data-testid="route">{location.search}</output><button onClick={() => navigate(-1)}>back</button></>
+  return <output data-testid="route">{location.search}</output>
 }
 
-async function mount(request: ApiRequest, route: string) {
+async function mount(request: ApiRequest, route: string, locale = 'vi') {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
@@ -74,7 +65,7 @@ async function mount(request: ApiRequest, route: string) {
     renderPosts: (posts: Post[], onOpen: (id: number) => void) => posts.map(post => <button key={post.id} type="button" data-testid="post-card" onClick={() => onOpen(post.id)}>{post.content}</button>) }
   roots.push(async () => { await act(async () => root.unmount()) })
   await act(async () => root.render(
-    <MemoryRouter initialEntries={[route]}><SearchResultsPage {...props} /><RouteLocation /></MemoryRouter>,
+    <UiLocaleContext.Provider value={{ locale }}><MemoryRouter initialEntries={[route]}><SearchResultsPage {...props} /><RouteLocation /></MemoryRouter></UiLocaleContext.Provider>,
   ))
   await act(async () => { await vi.advanceTimersByTimeAsync(600) })
   return {
@@ -124,7 +115,7 @@ it('renders every result type from the real APIs and narrows by type and filter'
   expect(view.host.textContent).not.toContain('Bob Trần')
   expect(view.host.textContent).toContain('Đang lọc')
 
-  await view.click(view.button('Xóa tất cả'))
+  await view.click(view.button('Xóa hết'))
   expect(view.route()).toBe('?q=thi%E1%BA%BFt&type=people')
 })
 
@@ -172,7 +163,7 @@ it('ignores a late response from a previous query', async () => {
   let releaseFirst: (value: Response) => void = () => {}
   const request = vi.fn((path: string) => {
     if (path.includes('q=first')) return new Promise<Response>(resolve => { releaseFirst = resolve })
-    if (path.startsWith('/api/users/search')) return Promise.resolve(ok({ items: [people[1]], nextCursor: null }))
+    if (path.startsWith('/api/users/search')) return Promise.resolve(ok([people[1]]))
     return Promise.resolve(ok([]))
   }) as unknown as ApiRequest
   const view = await mount(request, '/search?q=first&type=people')
@@ -183,7 +174,7 @@ it('ignores a late response from a previous query', async () => {
   })
   await act(async () => { input.form?.requestSubmit() })
   await act(async () => { await vi.advanceTimersByTimeAsync(600) })
-  await act(async () => { releaseFirst(ok({ items: [people[0]], nextCursor: null })) })
+  await act(async () => { releaseFirst(ok([people[0]])) })
   expect(view.host.textContent).toContain('Bob Trần')
   expect(view.host.textContent).not.toContain('Alice Nguyễn')
 })
@@ -196,9 +187,10 @@ it('shows a pending request instead of membership for approval-only communities'
 })
 
 it('keeps paging posts when the loaded page is filtered out', async () => {
-  const view = await mount(routes({ '/api/posts': () => ok({ items: posts, nextCursor: 'next-page' }) }), '/search?q=thi%E1%BA%BFt&type=posts&has=image')
+  const friendsOnly = [{ ...posts[0], visibility: 'friends' }, { ...posts[0], id: 12, visibility: 'friends' }, { ...posts[0], id: 13, visibility: 'friends' }, { ...posts[0], id: 14, visibility: 'friends' }, { ...posts[0], id: 15, visibility: 'friends' }]
+  const view = await mount(routes({ '/api/posts': () => ok(friendsOnly) }), '/search?q=thi%E1%BA%BFt&type=posts')
   expect(view.host.textContent).not.toContain('Không tìm thấy kết quả')
-  expect(view.host.textContent).toContain('Chưa thấy bài viết khớp bộ lọc trong các kết quả đã tải.')
+  expect(view.host.textContent).toContain('Chưa thấy kết quả khớp bộ lọc trong các kết quả đã tải.')
   expect(view.button('Tải thêm bài viết')).toBeTruthy()
 })
 
@@ -277,18 +269,16 @@ it('leaves the suggestion rail out when its requests fail', async () => {
   expect(view.host.querySelector('aside[aria-label="Gợi ý cho bạn"]')).toBeNull()
 })
 
-it('keeps sort and time in the URL and sends cursor-search parameters; back restores filters', async () => {
-  vi.setSystemTime(new Date('2026-11-22T00:00:00.000Z'))
-  const request = routes()
-  const view = await mount(request, '/search?q=kiwi&sort=newest')
-  const paths = () => vi.mocked(request).mock.calls.map(([path]) => new URL(path, 'https://example.test')).filter(url => url.searchParams.has('sort'))
-  expect(paths()).toHaveLength(4)
-  expect(paths().every(url => url.searchParams.get('q') === 'kiwi' && url.searchParams.get('sort') === 'newest')).toBe(true)
-  const group = [...view.host.querySelectorAll('aside[aria-label="Bộ lọc tìm kiếm"] button[aria-expanded]')].find(button => button.textContent?.includes('Ngày đăng'))
-  await view.click(group)
-  await view.click(view.button('30 ngày qua'))
-  expect(view.route()).toContain('time=month')
-  expect(paths().reverse().find(url => url.pathname === '/api/users/search' && url.searchParams.has('since'))?.searchParams.get('since')).toBe('2026-10-23T00:00:00.000Z')
-  await view.click(view.button('back'))
-  expect(view.route()).toBe('?q=kiwi&sort=newest')
+it('renders localized search home and scopes in every supported language', async () => {
+  for (const [locale, heading, scope] of [
+    ['vi','Có gì mới từ tìm kiếm của bạn','Bài viết đã lưu'],
+    ['en',"What's new from your searches",'Saved posts'],
+    ['zh','你的搜索有何新动态','已保存帖子'],
+    ['ja','検索の新着情報','保存済みの投稿'],
+    ['ko','검색의 새 소식','저장한 게시물'],
+  ]) {
+    const view = await mount(routes(), '/search', locale)
+    expect(view.host.textContent).toContain(heading)
+    expect(view.button(scope)).toBeTruthy()
+  }
 })

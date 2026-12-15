@@ -1,4 +1,6 @@
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { ProfileOverlay } from "../../profile";
+import { useNewsfeedCameraLayout } from '../hooks/useNewsfeedCameraLayout'
 import { type Post } from "../types";
 import { type SetStateAction } from "react";
 import type { Dispatch, ReactNode } from "react";
@@ -24,9 +26,14 @@ export default function FeedComposerOverlay({
   setFeedCheckInOpen,
   setFeedComposerOpen,
 }: FeedComposerOverlayProps) {
+  const trUi = useUiTranslation()
+  const mobileCamera = useNewsfeedCameraLayout()
+
   return (
       <ProfileOverlay
-          title={editingPost ? "Chỉnh sửa bài viết" : "Tạo bài viết"}
+          compactComposer
+          fullScreenBrand={mobileCamera && !editingPost}
+          title={editingPost ? trUi("feed.editPost") : trUi("feed.newPost")}
           busy={!!pendingPost || postEditBusy || mediaUploading === "feed"}
           onClose={() => {
             setFeedComposerOpen(false);

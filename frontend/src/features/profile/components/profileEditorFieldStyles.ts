@@ -1,6 +1,6 @@
 // Keep all six editor inputs visually identical. The exact desktop dimensions and
 // font weights preserve the approved editor while CSS declarations move to Tailwind.
-// SocCO tokens are used where their values match; non-token values remain explicit.
+// Sovo tokens are used where their values match; non-token values remain explicit.
 // Font utilities need ! because the pre-existing unlayered global input reset
 // sets font: inherit and font-size: 16px after Tailwind's utilities layer.
 export const profileEditorFieldClass =

@@ -1,6 +1,8 @@
+import '../styles/profile-page.css'
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { useEffect, useRef, useState } from 'react'
 import { ChevronDown, MessageCircle, UserPlus, UserMinus, UserCheck } from 'lucide-react'
-import UserAvatar, { profileAssetUrl } from '../../../shared/ui/UserAvatar'
+import UserAvatar, { profileAssetUrl, avatarTone } from '../../../shared/ui/UserAvatar'
 import { userLabel } from '../../../shared/utils/userLabel'
 import type { FriendSearchResult } from '../../contacts'
 import ProfileNote from './ProfileNote'
@@ -19,6 +21,7 @@ export type VisitorProfileData = FriendSearchResult & {
 }
 
 type Props = {
+  mobile?: boolean
   profile: VisitorProfileData
   online?: boolean
   relation: string
@@ -31,8 +34,10 @@ type Props = {
 }
 
 export default function VisitorProfileHero({
-  profile, online = false, relation, friendBusy, action, request, onMessage, onFriendAction, onRemoveFriendAction,
+  profile, mobile = false, online = false, relation, friendBusy, action, request, onMessage, onFriendAction, onRemoveFriendAction,
 }: Props) {
+  const trUi = useUiTranslation()
+
   const [menuForUserId, setMenuForUserId] = useState<number | null>(null)
   const friendMenuOpen = relation === 'accepted' && menuForUserId === profile.id
   const friendMenuRef = useRef<HTMLDivElement>(null)
@@ -48,15 +53,19 @@ export default function VisitorProfileHero({
   }, [friendMenuOpen])
 
   const displayName = userLabel(profile.displayName, profile.username)
-  return <ProfileHero displayName={displayName} username={profile.username}
-    friendCount={profile.friendCount}
+  const buttonClass = 'flex min-h-control-touch w-full min-w-0 items-center justify-center gap-ui-1 rounded-ui-md border-0 px-ui-2 text-ui-body font-bold whitespace-normal disabled:opacity-50'
+  const primary = mobile ? buttonClass + ' bg-primary text-white' : 'profile-page-primary'
+  const secondary = mobile ? buttonClass + ' bg-secondary text-foreground' : 'profile-page-secondary'
+  return <ProfileHero centered={mobile} desktopMasthead={!mobile} bio={profile.bio} fallbackCoverTone={mobile ? avatarTone(displayName) : undefined}
+    note={mobile ? <ProfileNote username={profile.username} request={request} refreshKey={relation} /> : undefined} displayName={displayName} username={profile.username} city={profile.city}
+    workplace={profile.workplace} school={profile.school} friendCount={profile.friendCount}
     coverUrl={profile.coverSet ? profileAssetUrl(profile.username, 'cover', profile.updatedAt) : undefined}
     avatar={<>
-      <UserAvatar username={profile.username} name={displayName} className="profile-page-avatar profile-hero-avatar" online={online} />
-      {online && <span className="sr-only">Đang hoạt động</span>}
-      <ProfileNote username={profile.username} request={request} refreshKey={relation} />
+      <UserAvatar username={profile.username} name={displayName} className={mobile ? "avatar profile-hero-avatar profile-visitor-mobile-avatar text-5xl font-bold [--story-ring-width:5px] [--story-ring-offset:9px]" : "profile-page-avatar profile-hero-avatar [--story-ring-width:6px] [--story-ring-offset:11px]"} online={online} />
+      {online && <span className="sr-only">{trUi("profile.active")}</span>}
+      {!mobile && <ProfileNote username={profile.username} request={request} refreshKey={relation} />}
     </>}
-    identityNotice={!profile.allowFriendRequests && relation === 'none' && <small className="profile-page-hint">Tài khoản này đang tắt nhận lời mời kết bạn.</small>}
+    identityNotice={!profile.allowFriendRequests && relation === 'none' && <small className="profile-page-hint">{trUi('profile.friendRequestsDisabled')}</small>}
     actions={<>
           {relation === 'accepted' ? (
             <div className="visitor-friend-menu" ref={friendMenuRef}
@@ -70,30 +79,29 @@ export default function VisitorProfileHero({
                 setMenuForUserId(null)
                 friendMenuTrigger.current?.focus()
               }}>
-              <button ref={friendMenuTrigger} type="button" className="profile-page-secondary"
+              <button ref={friendMenuTrigger} type="button" className={secondary}
                 aria-haspopup="menu" aria-expanded={friendMenuOpen} disabled={friendBusy === profile.id}
                 onClick={() => setMenuForUserId(current => current === profile.id ? null : profile.id)}>
-                <UserCheck size={18} aria-hidden="true" />Bạn bè<ChevronDown size={16} aria-hidden="true" />
+                <UserCheck size={18} aria-hidden="true" />{trUi("contacts.friends")}<ChevronDown size={16} aria-hidden="true" />
               </button>
               {friendMenuOpen && (
-                <div className="visitor-friend-popover" role="menu" aria-label="Tùy chọn bạn bè">
+                <div className="visitor-friend-popover" role="menu" aria-label={trUi("common.ui.friendOptions")}>
                   <button role="menuitem" type="button" disabled={friendBusy === profile.id} onClick={() => {
                     setMenuForUserId(null)
                     onRemoveFriendAction()
-                  }}><UserMinus size={18} aria-hidden="true" />Hủy kết bạn</button>
+                  }}><UserMinus size={18} aria-hidden="true" />{trUi("contacts.unfriend")}</button>
                 </div>
               )}
             </div>
           ) : (
-            <button type="button" className={relation === 'outgoing' ? 'profile-page-secondary' : 'profile-page-primary'}
+            <button type="button" className={relation === 'outgoing' ? secondary : primary}
               disabled={friendBusy === profile.id || (!profile.allowFriendRequests && relation === 'none')}
               onClick={onFriendAction}>
               {relation === 'outgoing' ? <UserMinus size={18} aria-hidden="true" /> : relation === 'incoming' ? <UserCheck size={18} aria-hidden="true" /> : <UserPlus size={18} aria-hidden="true" />}
               {action}
             </button>
           )}
-          <button type="button" className={relation === 'accepted' || relation === 'outgoing' ? 'profile-page-primary' : 'profile-page-secondary'} onClick={() => void onMessage(profile.username)}>
-            <MessageCircle size={18} aria-hidden="true" />Nhắn tin
-          </button>
+          <button type="button" className={relation === 'accepted' || relation === 'outgoing' ? primary : secondary} onClick={() => void onMessage(profile.username)}>
+            <MessageCircle size={18} aria-hidden="true" />{trUi("chat.message")}</button>
     </>} />
 }

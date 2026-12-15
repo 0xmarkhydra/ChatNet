@@ -88,8 +88,8 @@ function createNativeNotifications({ Notification, getScope, getWindow, showWind
     return new Promise((resolve) => {
       let notification
       try {
-        notification = new Notification({ title: 'SocCO',
-          body: input.kind === 'call' ? 'Bạn có cuộc gọi đến. Mở SocCO để xem và trả lời.' : 'Bạn có tin nhắn mới. Mở SocCO để xem.',
+        notification = new Notification({ title: 'Sovo',
+          body: input.kind === 'call' ? 'Bạn có cuộc gọi đến. Mở Sovo để xem và trả lời.' : 'Bạn có tin nhắn mới. Mở Sovo để xem.',
           // Main already plays the alert. Use OS toast audio only if Main sound failed.
           silent: !soundFailed,
         })

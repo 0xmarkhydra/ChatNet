@@ -68,10 +68,9 @@ async function openChat({
   let conversations: Conversation[] = [{
     id: 42, type, name: 'Chat QA', memberCount: 2, unreadCount: 0, online: true,
     createdAt: at(0), lastMessage: last?.text ?? '', lastMessageAt: last?.createdAt,
+    lastMessageSender: last?.senderDisplayName || last?.sender, lastMessageSenderId: last?.senderId,
   }]
-  const apiFetch = vi.fn(async (path: string, _init?: RequestInit) => path === '/api/events/ticket'
-    ? Response.json({ ticket: 't'.repeat(43) })
-    : new Response(null, { status: 204 }))
+  const apiFetch = vi.fn(async (_path: string, _init?: RequestInit) => new Response(null, { status: 204 }))
   const onMessageConfirmed = vi.fn()
   const options: Parameters<typeof useAppRealtime>[0] = {
     session, sessionRef: { current: session }, apiFetch,
@@ -89,7 +88,7 @@ async function openChat({
     pendingSend: { current: null }, messageReceipts: { current: new Map() },
     onCategoryAssignmentChanged: noop, onCategoriesChanged: noop,
     refreshCategoryConversations: noop, expireSession: noop,
-    checkSession: async () => true, setStatus: noop, setNotice: noop, purgeConversation: noop,
+    checkSession: async () => true, setStatus: noop, purgeConversation: noop,
     refreshConversations: asyncNoop, refreshPosts: asyncNoop, refreshStories: asyncNoop,
     refreshFriendConnections: asyncNoop, reconcileConversationMemberships: asyncNoop,
     refreshGroupMembers: asyncNoop, refreshPinnedMessages: asyncNoop, clearPinnedMessages: noop,
@@ -131,10 +130,12 @@ describe('message receipt across conversation, channel and visibility boundaries
   it('sends a direct read receipt for a visible open conversation', async () => {
     const chat = await openChat()
     try {
-      await chat.emit(message(10))
+      await chat.emit(message(10, { senderDisplayName: 'Linh Nguyễn' }))
       expect(chat.messages.map(item => item.id)).toEqual([10])
+      expect(chat.conversation.lastMessageSender).toBe('Linh Nguyễn')
+      expect(chat.conversation.lastMessageSenderId).toBe(message(10).senderId)
       expect(chat.conversation.unreadCount).toBe(0)
-      expect(chat.apiFetch.mock.calls.filter(([path]) => path === '/api/conversations/42/read')).toHaveLength(1)
+      expect(chat.apiFetch).toHaveBeenCalledExactlyOnceWith('/api/conversations/42/read', { method: 'POST' })
     } finally { await chat.close() }
   })
 
@@ -145,7 +146,7 @@ describe('message receipt across conversation, channel and visibility boundaries
       await chat.emit(message(10))
       expect(chat.messages.map(item => item.id)).toEqual([10])
       expect(chat.conversation.unreadCount).toBe(1)
-      expect(chat.apiFetch.mock.calls.filter(([path]) => path !== '/api/events/ticket')).toHaveLength(0)
+      expect(chat.apiFetch).not.toHaveBeenCalled()
     } finally { await chat.close() }
   })
 
@@ -155,7 +156,7 @@ describe('message receipt across conversation, channel and visibility boundaries
       await chat.emit(message(10, { channelId: 4 }), message(11, { channelId: 3 }))
       expect(chat.messages.map(item => item.id)).toEqual([11])
       expect(chat.conversation.unreadCount).toBe(1)
-      expect(chat.apiFetch).toHaveBeenCalledWith('/api/conversations/42/channel-read', {
+      expect(chat.apiFetch).toHaveBeenCalledExactlyOnceWith('/api/conversations/42/channel-read', {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"channelId":3}',
       })
     } finally { await chat.close() }
@@ -167,8 +168,10 @@ describe('message receipt across conversation, channel and visibility boundaries
       const incoming = message(20, { senderId: 1, sender: 'owner', clientId: 'client-20' })
       await chat.emit(incoming)
       expect(chat.onMessageConfirmed).toHaveBeenCalledExactlyOnceWith(incoming)
+      expect(chat.conversation.lastMessageSenderId).toBe(1)
+      expect(chat.conversation.lastMessageSender).toBe('owner')
       expect(chat.conversation.unreadCount).toBe(0)
-      expect(chat.apiFetch.mock.calls.filter(([path]) => path !== '/api/events/ticket')).toHaveLength(0)
+      expect(chat.apiFetch).not.toHaveBeenCalled()
     } finally { await chat.close() }
   })
 
@@ -193,9 +196,10 @@ describe('message receipt across conversation, channel and visibility boundaries
   it('does not replace a newer conversation preview with an older delayed event', async () => {
     const chat = await openChat({ initialMessages: [message(12)] })
     try {
-      await chat.emit(message(11))
+      await chat.emit(message(11, { senderId: 1, sender: 'owner' }))
       expect(chat.conversation.lastMessage).toBe('message 12')
       expect(chat.conversation.lastMessageAt).toBe(at(12))
+      expect(chat.conversation.lastMessageSenderId).toBe(message(12).senderId)
     } finally { await chat.close() }
   })
 

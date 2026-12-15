@@ -33,12 +33,12 @@ try {
 
   const rail = page.getByRole('navigation', { name: 'Các khu vực' })
   const utilities = page.getByRole('group', { name: 'Tiện ích', exact: true })
-  const capture = utilities.getByRole('button', { name: 'Chụp màn hình không kèm cửa sổ SocCO', exact: true })
+  const capture = utilities.getByRole('button', { name: 'Chụp màn hình không kèm cửa sổ Sovo', exact: true })
   await capture.waitFor({ timeout: 15000 })
   for (const label of ['Thông báo', 'Đã lưu', 'Cài đặt']) {
     assert.equal(await utilities.getByRole('button', { name: label, exact: true }).isVisible(), true)
   }
-  assert.equal(await rail.getByRole('button', { name: 'Chụp màn hình không kèm cửa sổ SocCO', exact: true }).count(), 0)
+  assert.equal(await rail.getByRole('button', { name: 'Chụp màn hình không kèm cửa sổ Sovo', exact: true }).count(), 0)
   assert.equal(await rail.getByRole('button', { name: 'Bảng tin' }).getAttribute('aria-current'), 'page')
   assert.equal(await capture.getAttribute('aria-current'), null)
   assert.match(await capture.getAttribute('title'), /Ctrl\+Alt\+A/)

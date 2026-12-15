@@ -1,19 +1,27 @@
+import ProfileTravelPlaces from './ProfileTravelPlaces'
+import ProfileCurrentTrip from './ProfileCurrentTrip'
+import { useTravelPassport } from '../hooks/useTravelPassport'
+import ProfileTravelRegions from './ProfileTravelRegions'
+import ProfileTravelCollection from './ProfileTravelCollection'
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { StoryHighlights } from '../../feed'
-import VisitorProfileHero, { type VisitorProfileData } from './VisitorProfileHero'
-import ProfileTabs from './ProfileTabs'
+import VisitorProfileHero from './VisitorProfileHero'
+import ProfileTabs, { ProfileMobileTabs } from './ProfileTabs'
+import ProfileMediaGallery from './ProfileMediaGallery'
+import { selectProfileMedia } from '../utils/profileMedia'
+import ProfileTimelineSkeleton from './ProfileTimelineSkeleton'
 import ProfileDetailsCard from './ProfileDetailsCard'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { useScopedState } from '../../../shared/hooks/useScopedState'
-import { ArrowLeft, RefreshCw, MapPin } from 'lucide-react'
+import { MapPin } from 'lucide-react'
 import { FeedPostCard } from '../../feed'
 import type { Post } from '../../feed'
 import type { FriendSearchResult } from '../../contacts'
 import '../styles/visitor-profile.css'
-import { loadVisitorProfile, loadVisitorPosts, reactToVisitorPost } from '../api/profile'
-import { useLatest } from '../../../shared/hooks/useLatest'
+import { useVisitorProfileController } from '../hooks/useVisitorProfileController'
 
 type Props = {
  username: string
+ mobile?: boolean
  friendOnline?: boolean
  request: (path: string, init?: RequestInit) => Promise<Response>
  currentUser: string
@@ -24,7 +32,6 @@ type Props = {
  onFriend: (user: FriendSearchResult) => Promise<void>
  onRemoveFriend: (user: FriendSearchResult) => Promise<void>
  onMessage: (username: string) => Promise<void>
- onClose: () => void
  onOpenOriginal?: (id: number) => void
  onShareToChat?: (url: string) => void
  onRepostChanged?: () => void
@@ -38,118 +45,19 @@ type Props = {
  onDeleted: (id: number) => void
  feedback: (message: string, kind?: 'success' | 'error' | 'warning' | 'info') => void
 }
-export default function VisitorProfile({ username, friendOnline, request, currentUser, token, targetLanguage, relationship, friendBusy, onFriend, onRemoveFriend, onMessage, onClose, onPostOpen, onOpenOriginal, onRepostChanged, onShareToChat, onReactionUsers, onUserOpen, onEditPost, taggedNames, onUpdated, updates, onDeleted, feedback }: Props) {
- const scope=JSON.stringify([username,token])
- const [profile,setProfile]=useScopedState<VisitorProfileData|null>(scope,null)
- const [posts,setPosts]=useScopedState<Post[]>(scope,[])
- const [more,setMore]=useScopedState(scope,false)
- const [loading,setLoading]=useScopedState(scope,false)
- const [error,setError]=useScopedState(scope,'')
- const [retry,setRetry]=useScopedState(scope,0)
- const [likeBusy,setLikeBusy]=useScopedState<Record<number,boolean>>(scope,{})
- const [activeTab,setActiveTab]=useScopedState(scope,'posts')
+export default function VisitorProfile({ username, mobile = false, friendOnline, request, currentUser, token, targetLanguage, relationship, friendBusy, onFriend, onRemoveFriend, onMessage, onPostOpen, onOpenOriginal, onRepostChanged, onShareToChat, onReactionUsers, onUserOpen, onEditPost, taggedNames, onUpdated, updates, onDeleted, feedback }: Props) {
+  const trUi = useUiTranslation()
+
+ const {
+  profile, relation, visiblePosts, loading, error, more, canShowTimeline,
+  scroller, tabs, visibleTab, setActiveTab, like, likePreviews, preview,
+  loadMore, update, remove, postFeedback, retryTimeline, friendAction, removeFriendAction,
+ } = useVisitorProfileController({ username, request, currentUser, token, relationship, onFriend, onRemoveFriend, onUpdated, updates, onDeleted, feedback })
+ const passport = useTravelPassport({ request, username, sessionKey: token, owner: false, enabled: Boolean(profile) && canShowTimeline && !error, revision: JSON.stringify([relation, visiblePosts.map(post => [post.id, post.visibility, post.content, post.publishLocation])]) })
  const [sidebarTop,setSidebarTop]=useState(16)
  const sidebar=useRef<HTMLElement>(null)
- const scroller=useRef<HTMLDivElement>(null)
- const alive=useRef(true)
- const latestToken=useLatest(token)
- const latestRequest=useLatest(request)
- const latestClose=useLatest(onClose)
- const paging=useRef(false)
- const sequence=useRef(0)
- const previousUpdates=useRef(updates)
- const surface=useRef<HTMLElement>(null)
- const back=useRef<HTMLButtonElement>(null)
- useEffect(()=>{
-  alive.current=true
-  const previous=document.activeElement instanceof HTMLElement?document.activeElement:null
-  back.current?.focus()
-  const escape=(event:KeyboardEvent)=>{if(event.key==='Escape' && !document.querySelector('dialog[open]'))latestClose.current()}
-  document.addEventListener('keydown',escape)
-  return ()=>{alive.current=false;sequence.current++;document.removeEventListener('keydown',escape);previous?.focus()}
- },[])
- useEffect(()=>{
-  if(previousUpdates.current===updates)return
-  previousUpdates.current=updates
-  const byId=new Map(updates.map(post=>[post.id,post]))
-  setPosts(current=>current.map(post=>byId.get(post.id)||post))
- },[updates])
- useEffect(()=>{
-  const id=++sequence.current
-  let cancelled=false
-  paging.current=false
-  setLikeBusy({})
-  setProfile(null);setPosts([]);setError('');setLoading(true);setMore(false)
-  async function load(){
-   try {
-    const response=await loadVisitorProfile(latestRequest.current, username, Boolean(retry))
-    if(!response.ok)throw new Error(response.status===404?'Không tìm thấy hồ sơ hoặc bạn không thể xem tài khoản này.':'Không tải được hồ sơ.')
-    const data=await response.json() as VisitorProfileData
-    if(cancelled||id!==sequence.current)return
-    const visibleProfile = { ...data }
-    delete visibleProfile.bio
-    delete visibleProfile.city
-    setProfile(visibleProfile)
-    const timeline=await loadVisitorPosts(latestRequest.current, data.username, undefined, Boolean(retry))
-    if(!timeline.ok)throw new Error('Không tải được dòng thời gian.')
-    const items=await timeline.json() as Post[]
-    if(cancelled||id!==sequence.current)return
-    setPosts(items);setMore(items.length===15)
-   }catch(cause){if(!cancelled&&id===sequence.current)setError(cause instanceof Error?cause.message:'Không tải được hồ sơ.')}
-   finally{if(!cancelled&&id===sequence.current)setLoading(false)}
-  }
-  void load()
-  return ()=>{cancelled=true}
- },[username,token,retry,latestRequest,setProfile,setPosts,setError,setLoading,setMore,setLikeBusy])
- async function loadMore(){
-  if(paging.current||!posts.length)return
-  const id=sequence.current
-  const sessionToken=token
-  paging.current=true;setLoading(true);setError('')
-  try{
-   const response=await loadVisitorPosts(request, username, posts[posts.length-1].id)
-   if(!response.ok)throw new Error('Không tải được bài viết cũ.')
-   const items=await response.json() as Post[]
-   if(!alive.current||id!==sequence.current||latestToken.current!==sessionToken)return
-   setPosts(current=>[...current,...items.filter(item=>!current.some(post=>post.id===item.id))]);setMore(items.length===15)
-  }catch(cause){if(alive.current&&id===sequence.current&&latestToken.current===sessionToken)setError(cause instanceof Error?cause.message:'Không tải được bài viết.')}
-  finally{if(id===sequence.current&&latestToken.current===sessionToken){paging.current=false;if(alive.current)setLoading(false)}}
- }
- function update(post:Post){setPosts(current=>current.map(item=>item.id===post.id?post:item));onUpdated(post)}
- async function like(post:Post,emoji='👍'){
-  if(likeBusy[post.id])return
-  const sessionToken=token
-  const id=sequence.current
-  setLikeBusy(current=>({...current,[post.id]:true}))
-  try{
-   const response=await reactToVisitorPost(request, post.id, emoji)
-   if(!response.ok)throw new Error('Không cập nhật được lượt thích.')
-   const updated=await response.json() as Post
-   if(alive.current&&id===sequence.current&&latestToken.current===sessionToken)update(updated)
-  }catch(cause){if(alive.current&&id===sequence.current&&latestToken.current===sessionToken)feedback(cause instanceof Error?cause.message:'Không cập nhật được lượt thích.','error')}
-  finally{if(alive.current&&id===sequence.current&&latestToken.current===sessionToken)setLikeBusy(current=>{const next={...current};delete next[post.id];return next})}
- }
- const relation=profile?relationship(profile.id):'none'
- const previousRelation=useRef<string|null>(null)
- useEffect(()=>{
-  if(!profile)return
-  const previous=previousRelation.current
-  previousRelation.current=relation
-  if(previous===null||previous===relation||(previous!=='accepted'&&relation!=='accepted'))return
-  const id=++sequence.current
-  let cancelled=false
-  setLoading(true);setError('')
-  void loadVisitorPosts(request, profile.username)
-   .then(async response=>{if(!response.ok)throw new Error('Không tải được dòng thời gian.');return await response.json() as Post[]})
-   .then(items=>{if(!cancelled&&id===sequence.current){setPosts(items);setMore(items.length===15)}})
-   .catch(cause=>{if(!cancelled&&id===sequence.current)setError(cause instanceof Error?cause.message:'Không tải được bài viết.')})
-   .finally(()=>{if(!cancelled&&id===sequence.current)setLoading(false)})
-  return ()=>{cancelled=true}
- },[relation,profile?.username])
- const action=relation==='accepted'?'Bạn bè':relation==='incoming'?'Chấp nhận kết bạn':relation==='outgoing'?'Hủy lời mời':'Kết bạn'
- const media=posts.flatMap(post=>(post.attachments||[]).filter(attachment=>(attachment.kind==='image'||attachment.kind==='video')&&Boolean(attachment.url)).map(attachment=>({...attachment,postId:post.id})))
- const tabs=[{id:'posts',label:'Bài viết'},...(media.length?[{id:'media',label:'Ảnh & video'}]:[]),...(profile?.bio||profile?.city?[{id:'about',label:'Giới thiệu'}]:[])]
- const visibleTab=tabs.some(tab=>tab.id===activeTab)?activeTab:'posts'
+ const action=trUi(relation==='incoming'?'profile.acceptFriendRequest':relation==='accepted'?'contacts.friends':relation==='outgoing'?'contacts.cancelInvitation':'contacts.addFriend')
+ const media=selectProfileMedia(visiblePosts)
  useEffect(()=>{
   const element=sidebar.current
   const viewport=scroller.current
@@ -160,69 +68,52 @@ export default function VisitorProfile({ username, friendOnline, request, curren
   observer.observe(viewport)
   measure()
   return()=>observer.disconnect()
- },[profile?.username,visibleTab])
- return <section ref={surface} onKeyDown={event=>{
-  if(event.key!=='Tab'||document.querySelector('dialog[open]'))return
-  const controls=Array.from(surface.current?.querySelectorAll<HTMLElement>('button:not(:disabled),a[href],input:not(:disabled),textarea:not(:disabled),select:not(:disabled)')||[])
-   .filter(control => control.tabIndex >= 0)
-  const first=controls[0],last=controls[controls.length-1]
-  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
-  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
- }} className="visitor-profile" role="dialog" aria-modal="true" aria-label="Trang cá nhân người dùng">
-  <header className="visitor-toolbar profile-page-toolbar"><button ref={back} type="button" onClick={onClose} aria-label="Quay lại"><ArrowLeft size={21}/></button><strong>Trang cá nhân</strong><button type="button" onClick={()=>setRetry(n=>n+1)} disabled={loading} aria-label="Tải lại hồ sơ"><RefreshCw size={19}/></button></header>
+ },[profile?.username,visibleTab,scroller])
+ return <section className={mobile ? "visitor-profile visitor-profile-mobile flex-1 min-h-0 min-w-0 font-sans text-foreground" : "visitor-profile flex-1 min-h-0 min-w-0"} aria-label={trUi("common.ui.userProfile")}>
   <div className="visitor-scroll" ref={scroller}><div className="visitor-content">
-   {loading&&!error&&<p className="visitor-empty profile-page-loading" role="status">{profile?'Đang tải bài viết…':'Đang tải hồ sơ…'}</p>}
    {profile&&<>
     <VisitorProfileHero
       profile={profile}
+      mobile={mobile}
       online={friendOnline}
       relation={relation}
       friendBusy={friendBusy}
       action={action}
       request={request}
       onMessage={onMessage}
-      onFriendAction={() => {
-        const id = sequence.current
-        const sessionToken = token
-        void onFriend(profile).catch(cause => {
-          if (alive.current && id === sequence.current && latestToken.current === sessionToken)
-            feedback(cause instanceof Error ? cause.message : 'Không cập nhật được kết bạn.', 'error')
-        })
-      }}
-      onRemoveFriendAction={() => {
-        const id = sequence.current
-        const sessionToken = token
-        void onRemoveFriend(profile).catch(cause => {
-          if (alive.current && id === sequence.current && latestToken.current === sessionToken)
-            feedback(cause instanceof Error ? cause.message : 'Không thể hủy kết bạn.', 'error')
-        })
-      }}
+      onFriendAction={friendAction}
+      onRemoveFriendAction={removeFriendAction}
     />
-    <ProfileTabs idPrefix="visitor-profile" tabs={tabs} active={visibleTab} onChange={setActiveTab} />
-    <div className="profile-page-columns">
-      <aside ref={sidebar} className="profile-page-aside" style={{'--profile-aside-top':sidebarTop+'px'} as CSSProperties}>
-        <ProfileDetailsCard username={profile.username} bio={profile.bio} city={profile.city} />
-        <StoryHighlights key={profile.username} request={request} username={profile.username} className="profile-page-about" />
-        {media.some(item=>item.kind==='image')&&<section className="profile-page-recent"><div className="profile-page-recent-heading"><h2>Ảnh</h2><button type="button" onClick={()=>setActiveTab('media')}>Xem tất cả</button></div><div className="profile-page-recent-grid">{media.filter(item=>item.kind==='image').slice(0,5).map((item,index)=><button type="button" key={item.storageRef+'-'+index} aria-label="Xem ảnh bài viết" onClick={()=>setActiveTab('media')}><img src={item.url} alt={item.name||'Ảnh bài viết'} loading="lazy"/></button>)}</div></section>}
-      </aside>
-      <section id="visitor-profile-tab-content" className="profile-page-main profile-page-panel" role="tabpanel"
-        aria-labelledby={`visitor-profile-tab-${visibleTab}`}>
-    {visibleTab==='media' && <section className="profile-page-subsection" aria-label="Ảnh và video"><h2>Ảnh & video</h2><div className="profile-page-media-grid visitor-media-grid">{media.map((item,index)=><button type="button" className="profile-page-media-item" key={item.storageRef+'-'+index} onClick={()=>{const post=posts.find(post=>post.id===item.postId);if(post)onPostOpen(post)}} aria-label={'Mở bài viết chứa '+(item.kind==='video'?'video':'ảnh')}>
-      {item.kind==='image'?<img src={item.url} alt={item.name||'Ảnh bài viết'} loading="lazy"/>:<video src={item.url} preload="metadata" aria-label={item.name||'Video bài viết'}/>}
-    </button>)}</div></section>}
-    {visibleTab==='about' && <section className="profile-page-subsection"><h2>Giới thiệu</h2>{profile.bio&&<p>{profile.bio}</p>}{profile.city&&<p><MapPin size={18} aria-hidden="true"/>Sống tại {profile.city}</p>}<small>Chỉ thông tin công khai được hiển thị.</small></section>}
-        {visibleTab==='posts' && <>
-
-      <div className="profile-page-about profile-page-timeline-heading"><h2>Bài viết</h2></div>
-    <div className="profile-page-post-feed feed zalo-feed app-mobile:-mx-3! app-mobile:w-[calc(100%+24px)]!">{posts.map(post=><FeedPostCard key={post.id} post={post} name={currentUser} onAuthorOpen={onUserOpen} onEditPost={onEditPost} taggedNames={taggedNames} apiFetch={request} syncFeedPost={update} removeFeedPost={id=>{setPosts(current=>current.filter(post=>post.id!==id));onDeleted(id)}} setNotice={feedback} token={token} translationPreferencesLoaded targetLanguage={targetLanguage} setActivePostId={(id)=>{if(id===post.id)onPostOpen(post);else onOpenOriginal?.(id)}} onRepostChanged={onRepostChanged} onShareToChat={onShareToChat} likePreviews={likeBusy} like={like} onReactionUsers={onReactionUsers}/>)}</div>
-    {!loading&&!error&&posts.length===0&&<div className="profile-page-blank"><strong>Chưa có bài viết để hiển thị</strong><p>Người này chưa đăng bài hoặc chưa chia sẻ bài viết với bạn.</p></div>}
-    {more&&<button type="button" className="profile-page-more-posts" disabled={loading} onClick={()=>void loadMore()}>Xem bài viết cũ hơn</button>}
-        </>}
+    {mobile ? <ProfileMobileTabs tabs={tabs} active={visibleTab} onChange={setActiveTab} /> : <ProfileTabs idPrefix="visitor-profile" tabs={tabs} active={visibleTab} onChange={setActiveTab} className="app-desktop:min-h-14 app-desktop:gap-0 app-desktop:px-0 app-desktop:shadow-none" />}
+    <div className={mobile ? "grid min-w-0 gap-ui-4 px-ui-4" : "profile-page-columns app-desktop:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] app-desktop:gap-ui-3"}>
+      {(!mobile || visibleTab==='posts' || visibleTab==='travel') && <aside ref={sidebar} className={mobile ? "grid min-w-0 gap-ui-6 py-ui-2" : "profile-page-aside"} style={{'--profile-aside-top':sidebarTop+'px'} as CSSProperties}>
+        <ProfileDetailsCard username={profile.username} bio={mobile ? undefined : profile.bio} city={profile.city} workplace={mobile ? profile.workplace : undefined} school={mobile ? profile.school : undefined} iconEdit={mobile} />
+        {!mobile && (visibleTab === 'travel' || visibleTab === 'posts') && <ProfileTravelCollection passport={passport} kind="badges" />}
+        <StoryHighlights key={profile.username} request={request} username={profile.username} className={mobile ? undefined : "profile-page-about"} mobileProfile={mobile} />
+        {!mobile && media.some(item=>item.attachment.kind==='image')&&<section className="profile-page-recent"><div className="profile-page-recent-heading"><h2>{trUi("common.photos")}</h2><button type="button" onClick={()=>setActiveTab('image')}>{trUi("common.seeAll")}</button></div><div className="profile-page-recent-grid">{media.filter(item=>item.attachment.kind==='image').slice(0,5).map(({postId,attachment,index})=><button type="button" key={`${postId}:${attachment.id??attachment.storageRef}:${index}`} aria-label={trUi("common.ui.viewPostPhoto")} onClick={()=>setActiveTab('image')}><img src={attachment.url} alt={attachment.name||trUi("feed.postPhoto")} loading="lazy"/></button>)}</div></section>}
+      </aside>}
+      <section id="visitor-profile-tab-content" className={mobile ? "min-w-0" : "profile-page-main profile-page-panel"} role={mobile ? "region" : "tabpanel"}
+        aria-label={mobile ? tabs.find(tab=>tab.id===visibleTab)?.label : undefined} aria-labelledby={mobile ? undefined : `visitor-profile-tab-${visibleTab}`}>
+    {(visibleTab==='travel' || visibleTab==='places') && <ProfileTravelRegions passport={passport} />}
+    {visibleTab === 'travel' && <ProfileCurrentTrip trip={passport.data?.currentTrip} />}
+    {(visibleTab === 'travel' || visibleTab === 'places') && (passport.data?.provinces != null || passport.data?.countries != null) && <ProfileTravelPlaces showMap={false} publicOnly posts={visiblePosts} busy={loading} error={''} more={more} onRetry={retryTimeline} onMore={() => void loadMore()} onOpen={onPostOpen} />}
+    {visibleTab === 'travel' && <ProfileTravelCollection passport={passport} kind="trips" />}
+    {mobile && visibleTab === 'travel' && <ProfileTravelCollection passport={passport} kind="badges" />}
+    {(visibleTab==='image'||visibleTab==='video') && <section className="profile-page-subsection" aria-label={trUi(visibleTab==="image"?"common.photos":"common.ui.video")}>{!mobile && <h2>{trUi(visibleTab==="image"?"common.photos":"common.ui.video")}</h2>}<ProfileMediaGallery className="visitor-media-grid" items={media.filter(item=>item.attachment.kind===visibleTab)} emptyText={trUi(visibleTab==="image"?"profile.noSharedPhotos":"profile.noSharedVideos")} postsBusy={loading||!canShowTimeline&&!error} onOpenPost={id=>{const post=visiblePosts.find(post=>post.id===id);if(post)onPostOpen(post)}} />{canShowTimeline&&more && <button type="button" className="profile-page-more-posts" disabled={loading} onClick={()=>void loadMore()}>{trUi('profile.loadOlderPosts')}</button>}</section>}
+    {visibleTab==='about' && <section className="profile-page-subsection"><h2>{trUi("common.about")}</h2>{profile.bio&&<p>{profile.bio}</p>}{profile.city&&<p><MapPin size={18} aria-hidden="true"/>{trUi('profile.livesInNamed', { name: profile.city })}</p>}{profile.workplace&&<p>{trUi('profile.workNamed', { name: profile.workplace })}</p>}{profile.school&&<p>{trUi('profile.schoolNamed', { name: profile.school })}</p>}<small>{trUi('profile.publicInfoOnly')}</small></section>}
+        {visibleTab==='posts' && <div className={mobile ? "contents" : "flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-border-subtle bg-card"} data-slot="profile-timeline">
+      {!mobile && <div className="flex min-h-12 items-center border-b border-border-subtle px-ui-3 py-ui-2"><h2 className="m-0 text-base font-semibold text-foreground">{trUi("feed.post")}</h2></div>}
+    {(loading||!canShowTimeline) && visiblePosts.length===0 && !error && <ProfileTimelineSkeleton />}
+    <div className={mobile ? "feed zalo-feed visitor-post-feed border-t-8 border-solid border-background border-x-0 border-b-0" : "profile-page-post-feed feed zalo-feed"}>{visiblePosts.map(post=><FeedPostCard key={post.id} layout="thread" post={preview(post)} name={currentUser} onAuthorOpen={onUserOpen} onEditPost={onEditPost} taggedNames={taggedNames} apiFetch={request} syncFeedPost={update} removeFeedPost={remove} setNotice={postFeedback} token={token} translationPreferencesLoaded targetLanguage={targetLanguage} setActivePostId={(id)=>{if(id===post.id)onPostOpen(post);else onOpenOriginal?.(id)}} onRepostChanged={onRepostChanged} onShareToChat={onShareToChat} likePreviews={likePreviews} like={like} onReactionUsers={onReactionUsers}/>)}</div>
+    {canShowTimeline&&!loading&&!error&&visiblePosts.length===0&&<div className="profile-page-blank"><strong>{trUi('profile.noVisitorPosts')}</strong><p>{trUi('profile.noVisitorPostsHint')}</p></div>}
+    {canShowTimeline&&more&&<button type="button" className="profile-page-more-posts" disabled={loading} onClick={()=>void loadMore()}>{trUi("profile.olderPosts")}</button>}
+        </div>}
       </section>
     </div>
    </>}
 
-   {error&&<div role="alert" className="visitor-empty profile-page-error"><p>{error}</p><button type="button" disabled={loading} onClick={()=>more&&posts.length?void loadMore():setRetry(n=>n+1)}>Thử lại</button></div>}
+   {!profile && loading && !error && <ProfileTimelineSkeleton />}
+   {error&&<div role="alert" className="visitor-empty profile-page-error"><p>{trUi(error)}</p><button type="button" disabled={loading} onClick={retryTimeline}>{trUi("common.retry")}</button></div>}
   </div></div>
  </section>
 }

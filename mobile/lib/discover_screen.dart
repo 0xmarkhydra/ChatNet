@@ -19,11 +19,19 @@ class DiscoverScreen extends StatefulWidget {
     required this.api,
     required this.query,
     this.onOpenConversation,
+    this.onPeopleScanned,
+    this.scanRequest = 0,
+    this.onRelationshipChanged,
+    this.onSearchScopeChanged,
   });
 
   final Api api;
   final String query;
   final ValueChanged<Json>? onOpenConversation;
+  final ValueChanged<List<Json>>? onPeopleScanned;
+  final int scanRequest;
+  final VoidCallback? onRelationshipChanged;
+  final VoidCallback? onSearchScopeChanged;
 
   @override
   State<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -31,7 +39,6 @@ class DiscoverScreen extends StatefulWidget {
 
 class _DiscoverScreenState extends State<DiscoverScreen> {
   final mapController = MapController();
-  final searchController = TextEditingController();
   List<Json> people = [];
   List<Json> places = [];
   List<Json> friends = [];
@@ -57,6 +64,20 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   double? latitude;
   double? longitude;
   String error = '';
+
+  @override
+  void didUpdateWidget(covariant DiscoverScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.scanRequest != oldWidget.scanRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || scanningPeople) return;
+        setState(() {
+          mode = _NearbyMode.people;
+        });
+        _scanPeople();
+      });
+    }
+  }
 
   Future<({double latitude, double longitude})> _position() async {
     if (widget.api.isDemo) {
@@ -161,6 +182,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         activeUntil = expires;
         active = expires == null || expires.isAfter(now);
       });
+      widget.onPeopleScanned?.call(List<Json>.of(people));
       await _loadRelationships();
     } on ApiError catch (cause) {
       if (mounted && revision == _peopleRevision) {
@@ -249,6 +271,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         activeUntil = null;
         people = [];
       });
+      widget.onPeopleScanned?.call(const []);
       _show('Đã tắt Quanh đây và xóa vị trí đã chia sẻ.');
     } catch (cause) {
       if (mounted) {
@@ -292,6 +315,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         }
         await _loadRelationships();
         if (!mounted) return;
+        widget.onRelationshipChanged?.call();
         _show(switch (relationship) {
           'incoming' => 'Đã chấp nhận lời mời kết bạn.',
           'outgoing' => 'Đã hủy lời mời kết bạn.',
@@ -324,13 +348,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   List<Json> get _visiblePeople {
-    final query =
-        (searchController.text.trim().isEmpty
-                ? widget.query
-                : searchController.text)
-            .trim()
-            .replaceFirst('@', '')
-            .toLowerCase();
+    final query = widget.query.trim().replaceFirst('@', '').toLowerCase();
     return people.where((person) {
       return query.isEmpty ||
           '${person['displayName']} ${person['username']}'
@@ -343,12 +361,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
   }
 
   List<Json> get _visiblePlaces {
-    final query =
-        (searchController.text.trim().isEmpty
-                ? widget.query
-                : searchController.text)
-            .trim()
-            .toLowerCase();
+    final query = widget.query.trim().toLowerCase();
     return places.where((place) {
       final categoryMatch = category == 'all' || place['category'] == category;
       final textMatch =
@@ -366,7 +379,6 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
     ++_peopleRevision;
     ++_placesRevision;
     mapController.dispose();
-    searchController.dispose();
     super.dispose();
   }
 
@@ -416,73 +428,45 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        _ModeButton(
-                          selected: peopleMode,
-                          icon: Icons.people_outline_rounded,
-                          label: 'Người ở gần',
-                          onTap: () => setState(() {
-                            mode = _NearbyMode.people;
-                            searchController.clear();
-                            error = '';
-                          }),
-                        ),
-                        const SizedBox(width: 18),
-                        _ModeButton(
-                          selected: !peopleMode,
-                          icon: Icons.location_on_outlined,
-                          label: 'Địa điểm',
-                          onTap: () => setState(() {
-                            mode = _NearbyMode.places;
-                            searchController.clear();
-                            error = '';
-                          }),
-                        ),
-                      ],
+                    SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          _ModeButton(
+                            selected: peopleMode,
+                            icon: Icons.people_outline_rounded,
+                            label: 'Người ở gần',
+                            onTap: () {
+                              if (mode == _NearbyMode.people) return;
+                              widget.onSearchScopeChanged?.call();
+                              setState(() {
+                                mode = _NearbyMode.people;
+                                error = '';
+                              });
+                            },
+                          ),
+                          const SizedBox(width: 18),
+                          _ModeButton(
+                            selected: !peopleMode,
+                            icon: Icons.location_on_outlined,
+                            label: 'Địa điểm',
+                            onTap: () {
+                              if (mode == _NearbyMode.places) return;
+                              widget.onSearchScopeChanged?.call();
+                              setState(() {
+                                mode = _NearbyMode.places;
+                                error = '';
+                              });
+                            },
+                          ),
+                        ],
+                      ),
                     ),
                     const Divider(height: 1),
                     const SizedBox(height: 15),
                     LayoutBuilder(
                       builder: (context, constraints) {
                         final compact = constraints.maxWidth < 520;
-                        final search = TextField(
-                          key: const ValueKey('nearby-search'),
-                          controller: searchController,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                            hintText: peopleMode
-                                ? 'Tên hoặc @username'
-                                : 'Tên địa điểm hoặc địa chỉ',
-                            prefixIcon: const Icon(
-                              Icons.search_rounded,
-                              size: 20,
-                            ),
-                            suffixIcon: searchController.text.isEmpty
-                                ? null
-                                : IconButton(
-                                    key: const ValueKey('nearby-clear-query'),
-                                    tooltip: 'Xóa tìm kiếm',
-                                    icon: const Icon(
-                                      Icons.close_rounded,
-                                      size: 18,
-                                    ),
-                                    onPressed: () =>
-                                        setState(searchController.clear),
-                                  ),
-                            contentPadding: EdgeInsets.zero,
-                            filled: true,
-                            fillColor: Colors.white,
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(color: socoLine),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(14),
-                              borderSide: const BorderSide(color: socoLine),
-                            ),
-                          ),
-                        );
                         final radius = _RadiusDropdown(
                           value: peopleMode ? peopleRadius : placeRadius,
                           values: peopleMode
@@ -527,10 +511,7 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
                         );
                         return Row(
                           children: [
-                            Expanded(
-                              child: SizedBox(height: 46, child: search),
-                            ),
-                            const SizedBox(width: 6),
+                            const Spacer(),
                             radius,
                             const SizedBox(width: 6),
                             SizedBox(width: compact ? 44 : 48, child: refresh),
@@ -610,20 +591,18 @@ class _DiscoverScreenState extends State<DiscoverScreen> {
         else if (visible.isEmpty)
           EmptyState(
             icon: Icons.people_outline_rounded,
-            title: searchController.text.trim().isEmpty
+            title: widget.query.trim().isEmpty
                 ? 'Chưa có ai ở gần'
                 : 'Không khớp tìm kiếm',
-            description: searchController.text.trim().isEmpty
+            description: widget.query.trim().isEmpty
                 ? 'Thử tăng bán kính hoặc tìm lại sau.'
                 : 'Thử tên khác hoặc xóa tìm kiếm.',
             action: FilledButton(
-              onPressed: searchController.text.trim().isEmpty
+              onPressed: widget.query.trim().isEmpty
                   ? _scanPeople
-                  : () => setState(searchController.clear),
+                  : widget.onSearchScopeChanged,
               child: Text(
-                searchController.text.trim().isEmpty
-                    ? 'Tìm lại'
-                    : 'Xóa tìm kiếm',
+                widget.query.trim().isEmpty ? 'Tìm lại' : 'Xóa tìm kiếm',
               ),
             ),
           )

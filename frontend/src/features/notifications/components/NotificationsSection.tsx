@@ -18,6 +18,7 @@ export type NotificationsSectionProps = {
   openVisitor: (username: string) => void;
   postMentions: PostMentionNotification[];
   readPostMention: (id: number) => Promise<void>;
+  manageNotification?: (id: number | null, action: 'read' | 'unread' | 'hide') => Promise<void>;
   setActiveConversationId: Dispatch<SetStateAction<number | null>>;
   setContactsScreen: Dispatch<SetStateAction<FriendsScreen>>;
   setDesktopProfileSettings: Dispatch<SetStateAction<boolean>>;
@@ -36,6 +37,7 @@ export default function NotificationsSection({
   openVisitor,
   postMentions,
   readPostMention,
+  manageNotification,
   setActiveConversationId,
   setContactsScreen,
   setDesktopProfileSettings,
@@ -48,6 +50,7 @@ export default function NotificationsSection({
             conversations={conversations}
             mentions={postMentions}
             onReadMention={(id) => void readPostMention(id)}
+            onManageMention={manageNotification}
             onOpenMention={(mention) => void openMentionPost(mention)}
             search={globalSearch}
             busyFriendIds={friendBusyIds}

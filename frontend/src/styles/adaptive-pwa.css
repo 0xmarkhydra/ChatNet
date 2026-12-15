@@ -1,10 +1,9 @@
 /*
- * Adaptive SocCo PWA.
+ * Adaptive Sovo PWA.
  * Keep the existing React screens, data and actions shared across desktop and mobile.
  * Desktop owns the rail and split chat; phone owns a bottom tab bar and one chat pane.
  */
 .social-chat-groups-link { display: none; }
-.bottom-navigation .nav-label { display: none; }
 .category-filter-mobile-icon { display: none; }
 
 @media (min-width: 761px) and (max-width: 1023px) {
@@ -25,107 +24,7 @@
     height: 100dvh;
     min-height: 0;
     overflow: hidden;
-    background: #fff;
-  }
-
-  /* Small, stable SocCo header. Searching all messages is still available
-     from its magnifier and expands without competing with the tab actions. */
-  .modern-shell.app-layout > .mobile-chat-appbar {
-    gap: 8px;
-    min-height: 62px;
-    padding: 9px max(12px, env(safe-area-inset-right)) 8px max(12px, env(safe-area-inset-left));
-    background: #fff;
-    border-bottom: 1px solid #e9edf5;
-    box-shadow: none;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-brand {
-    display: inline-flex;
-    flex: 0 0 auto;
-    align-items: center;
-    gap: 7px;
-    min-width: 0;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-brand strong {
-    display: inline-block;
-    font-size: 18px;
-    font-weight: 800;
-    color: #2358bd;
-    letter-spacing: -.35px;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor {
-    position: relative;
-    flex: 0 0 42px;
-    width: 42px;
-    min-width: 42px;
-    margin-left: auto;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search {
-    position: relative;
-    display: flex;
-    width: 42px;
-    min-width: 42px;
-    height: 42px;
-    min-height: 42px;
-    gap: 0;
-    justify-content: center;
-    padding: 0;
-    border: 0;
-    border-radius: 12px;
-    background: #f3f6fc;
-    box-shadow: none;
-    color: #285bcd;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search svg {
-    flex: 0 0 auto;
-    width: 22px;
-    height: 22px;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor:not(:focus-within) input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    min-width: 0;
-    height: 100%;
-    padding: 0;
-    opacity: 0;
-    cursor: text;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar:has(.appbar-search-anchor:focus-within) .appbar-brand,
-  .modern-shell.app-layout .mobile-chat-appbar:has(.appbar-search-anchor:focus-within) .appbar-actions {
-    display: none;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor:focus-within {
-    flex: 1 1 auto;
-    width: auto;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor:focus-within .appbar-search {
-    width: 100%;
-    justify-content: flex-start;
-    gap: 9px;
-    padding: 0 11px;
-    border: 1px solid #aec6ff;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-search-anchor:focus-within input {
-    position: static;
-    flex: 1 1 auto;
-    width: 100%;
-    height: auto;
-    opacity: 1;
-    padding: 0;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar.mobile-search-in-list .appbar-actions {
-    margin-left: auto;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-actions {
-    flex: 0 0 auto;
-    margin-left: 0;
-    gap: 1px;
-  }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-actions .appbar-icon-button {
-    width: 41px;
-    height: 42px;
-    min-width: 41px;
-    border-radius: 12px;
+    background: var(--soco-surface);
   }
 
   /* Native one-column list/detail behavior: only the selected surface occupies
@@ -139,7 +38,7 @@
     height: 100%;
     padding: 0;
     gap: 0;
-    background: #fff;
+    background: var(--soco-surface);
   }
   .modern-shell.app-layout .social-chat-layout > .conversation-sidebar {
     display: flex;
@@ -178,7 +77,7 @@
     flex: 0 0 auto;
     flex-direction: column;
     padding: 13px 14px 10px;
-    background: #fff;
+    background: var(--soco-surface);
   }
   .modern-shell.app-layout .social-chat-list-title {
     display: flex;
@@ -212,7 +111,7 @@
     border: 0;
     border-radius: 12px;
     background: #edf3ff;
-    color: #2563eb;
+    color: var(--soco-blue);
     cursor: pointer;
   }
   /* Creating a conversation remains available from the top appbar + menu. */
@@ -328,7 +227,7 @@
     padding: 0 14px;
     border: 1px solid #ebeff8;
     border-radius: 999px;
-    background: #f7f9fd;
+    background: var(--soco-surface-page);
     color: #687b9c;
     font-size: 12px;
     font-weight: 700;
@@ -338,7 +237,7 @@
   .modern-shell.app-layout .social-chat-list-filters button.is-active {
     border-color: #dce7ff;
     background: transparent;
-    color: #2563eb;
+    color: var(--soco-blue);
   }
   .modern-shell.app-layout .social-chat-list-filters .social-chat-active-pill {
     background: #eaf1ff;
@@ -422,13 +321,13 @@
     padding: 0;
     border: 1px solid #e6ecf6;
     border-radius: 999px;
-    background: #f7f9fd;
+    background: var(--soco-surface-page);
     color: #637a9f;
   }
   .modern-shell.app-layout .social-chat-list > .conversation-categories .category-filter-trigger.is-filtered {
     border-color: #dce7ff;
     background: #eaf1ff;
-    color: #2563eb;
+    color: var(--soco-blue);
   }
   .modern-shell.app-layout .social-chat-list > .conversation-categories .category-filter-tag-icon,
   .modern-shell.app-layout .social-chat-list > .conversation-categories .category-filter-trigger > span,
@@ -446,90 +345,8 @@
     padding: 8px 10px;
   }
 
-  /* Five equal destinations, aligned icons and labels, with the system safe-area. */
-  .modern-shell.app-layout .bottom-navigation {
-    position: relative;
-    z-index: 15;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 0;
-    flex: 0 0 auto;
-    width: 100%;
-    min-height: calc(60px + env(safe-area-inset-bottom));
-    margin: 0;
-    padding: 3px max(8px, env(safe-area-inset-right))
-      max(4px, env(safe-area-inset-bottom))
-      max(8px, env(safe-area-inset-left));
-    border: 0;
-    border-top: 1px solid #e8edf6;
-    border-radius: 0;
-    background: rgba(255,255,255,.97);
-    box-shadow: 0 -3px 14px rgba(31,52,92,.045);
-  }
-  .modern-shell.app-layout .bottom-navigation > button {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    width: 100%;
-    min-width: 0;
-    min-height: 52px;
-    margin: 0;
-    padding: 3px 2px;
-    border: 0;
-    border-radius: 11px;
-    background: transparent;
-    color: #67768b;
-  }
-  .modern-shell.app-layout .bottom-navigation > button.active {
-    color: #2563eb;
-    background: transparent;
-    box-shadow: none;
-  }
-  .modern-shell.app-layout .bottom-navigation .nav-icon {
-    display: grid;
-    place-items: center;
-    width: 40px;
-    min-width: 40px;
-    height: 31px;
-    min-height: 31px;
-    color: inherit;
-  }
-  .modern-shell.app-layout .bottom-navigation .nav-label {
-    display: block;
-    width: 100%;
-    min-width: 0;
-    padding: 0;
-    color: inherit;
-    font-size: clamp(10px, 2.6vw, 11px);
-    font-weight: 600;
-    line-height: 1.2;
-    text-align: center;
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: clip;
-  }
-  .modern-shell.app-layout .bottom-navigation > button.active .nav-label {
-    font-weight: 750;
-  }
-  .modern-shell.app-layout .bottom-navigation .nav-icon b {
-    top: -4px;
-    right: -9px;
-    height: 18px;
-    min-width: 18px;
-    padding-inline: 4px;
-    font-size: 9px;
-  }
-  .modern-shell.app-layout .bottom-navigation .nav-liquid-pill {
-    border: 1px solid rgba(37,99,235,.16);
-    border-radius: 15px;
-    background: rgba(37,99,235,.11);
-    box-shadow: 0 2px 9px rgba(37,99,235,.08);
-  }
-  .modern-shell.app-layout .bottom-navigation > button:focus-visible,
   .modern-shell.app-layout .social-chat-list-header button:focus-visible {
-    outline: 2px solid #2563eb;
+    outline: 2px solid var(--soco-blue);
     outline-offset: -2px;
   }
 
@@ -574,21 +391,7 @@
   .modern-shell.app-layout .communication-hub-call-actions { flex-shrink: 0; }
 }
 
-@media (max-width: 370px) {
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-brand strong { font-size: 16px; }
-  .modern-shell.app-layout .mobile-chat-appbar .appbar-actions .appbar-icon-button {
-    width: 37px;
-    min-width: 37px;
-  }
-  .modern-shell.app-layout .bottom-navigation .nav-label { font-size: 9px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .modern-shell.app-layout .bottom-navigation .nav-icon,
-  .modern-shell.app-layout .bottom-navigation > button { transition: none; transform: none; }
-}
-
-/* Feed mobile header: notifications and search share a compact action group. */
+/* Shared mobile header: page actions and search share a compact action group. */
 .appbar-mobile-controls { display: contents; }
 .appbar-mobile-search-trigger, .appbar-mobile-search-back { display: none; }
 
@@ -607,6 +410,7 @@
     display: flex;
     align-items: center;
     justify-content: flex-end;
+    margin-left: auto;
     gap: 4px;
     min-width: 0;
   }
@@ -743,29 +547,29 @@
   }
 }
 
-/* Hide both mobile chrome bars when scrolling into content; reveal on upward scroll. */
+/* The shell owns responsive chrome state; legacy feature styles cannot override
+   a route's hidden controls or the scroll transition. */
 @media (max-width: 760px) {
-  .modern-shell.app-layout > .chatnet-appbar,
-  .modern-shell.app-layout > .bottom-navigation {
-    transition: transform 230ms ease, margin 230ms ease, opacity 230ms ease;
-    will-change: transform;
+  main.app-layout[data-post-detail="true"] {
+    --bottom-nav-space: 0px;
   }
-  .modern-shell.app-layout.mobile-chrome-hidden > .chatnet-appbar:not(.mobile-section-header) {
-    transform: translateY(-100%);
-    margin-top: calc(-1 * var(--mobile-header-height, 0px));
-    opacity: 0;
+  main.app-layout[data-post-detail="true"] > :is(.chatnet-appbar, .bottom-navigation) { display: none; }
+  main.app-layout[data-post-detail="true"] > .modern-frame { padding-bottom: 0; }
+  main.app-layout.mobile-chrome-motion > :is(.chatnet-appbar, .bottom-navigation) {
+    transition-property: translate, margin-bottom;
+    transition-duration: 290ms;
+    transition-timing-function: cubic-bezier(0.215, 0.61, 0.355, 1);
+  }
+  main.app-layout.mobile-chrome-hidden > .chatnet-appbar {
+    translate: 0 -100%;
+    margin-bottom: calc(-1 * var(--mobile-header-height));
     pointer-events: none;
   }
-  .modern-shell.app-layout.mobile-chrome-hidden > .bottom-navigation {
-    transform: translateY(100%);
-    margin-bottom: calc(-1 * var(--mobile-nav-height, 0px));
-    opacity: 0;
+  main.app-layout.mobile-chrome-hidden > .bottom-navigation {
+    translate: 0 calc(100% + var(--bottom-nav-offset, 16px) + 24px);
     pointer-events: none;
   }
 }
-@media (prefers-reduced-motion: reduce) {
-  .modern-shell.app-layout > .chatnet-appbar,
-  .modern-shell.app-layout > .bottom-navigation {
-    transition: none;
-  }
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  main.app-layout.mobile-chrome-motion > :is(.chatnet-appbar, .bottom-navigation) { transition-duration: 0s; }
 }

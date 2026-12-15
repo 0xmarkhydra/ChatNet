@@ -3,23 +3,6 @@
   /* Keep the account settings navigation outside the hover-expanding app rail.
      Without this, the rail covers the settings controls on narrower desktops. */
   .modern-shell.app-layout:has(.settings-workspace-open) { padding-left: 250px; }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar,
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar::before {
-    width: 250px;
-  }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar::before {
-    box-shadow: none;
-  }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-brand-copy,
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-account-copy,
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-link > span {
-    opacity: 1;
-    visibility: visible;
-    transform: none;
-    transition-delay: 0s;
-  }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-nav { pointer-events: auto; }
-  .modern-shell.app-layout:has(.settings-workspace-open) .app-sidebar-link { width: 100%; }
   .modern-shell .profile-view.settings-workspace-open {
     box-sizing: border-box;
     display: block;
@@ -28,7 +11,7 @@
     min-height: 0;
     padding: 18px clamp(16px, 2.6vw, 38px) 32px;
     overflow: auto;
-    background: #f7f9fd;
+    background: var(--soco-surface-page);
   }
   .modern-shell .profile-view.settings-workspace-open > :not(.settings-workspace):not(.locale-picker-overlay) {
     display: none !important;
@@ -51,7 +34,7 @@
   box-sizing: border-box;
   min-width: 0;
   border-radius: 17px;
-  background: #fff;
+  background: var(--soco-surface);
 }
 .settings-workspace-menu { padding: 23px 10px 20px; }
 .settings-workspace-menu h2 {
@@ -255,7 +238,7 @@
   cursor: pointer;
 }
 .settings-workspace-cancel { background: #edf2ff; color: #3363d7; }
-.settings-workspace-save { background: #2861ea; color: #fff; }
+.settings-workspace-save { background: #2861ea; color: var(--soco-surface); }
 .settings-workspace-footer button:disabled { cursor: default; opacity: .55; }
 .settings-workspace-content { width: 100%; padding: 20px 0; }
 .settings-workspace-content .settings-card {

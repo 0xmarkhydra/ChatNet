@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuIte
 beforeEach(() => vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true))
 afterEach(() => vi.unstubAllGlobals())
 
-describe('SocCO shared UI component contracts', () => {
+describe('Sovo shared UI component contracts', () => {
   it('defaults buttons to non-submit, preserving submit and caller override', () => {
     expect(renderToStaticMarkup(<Button>Action</Button>)).toContain('type="button"')
     expect(renderToStaticMarkup(<Button type="submit">Send</Button>)).toContain('type="submit"')

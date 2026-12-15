@@ -27,10 +27,17 @@ export function createApiTransport(options: ApiTransportOptions) {
     const sessionId = session?.sessionId
     const method = (init.method || 'GET').toUpperCase()
     const write = method !== 'GET' && method !== 'HEAD'
-    // Compatibility: preserve the existing in-flight write key, NOT an idempotency guarantee.
-    const key = JSON.stringify([sessionId, path, init.method, init.body])
+    // Distinct keyed write intents must not share a response merely because their bodies match.
+    // In-flight coalescing alone is NOT an idempotency guarantee.
+    const idempotencyKey = write ? new Headers(init.headers).get('Idempotency-Key') : null
+    assertSameSession()
+    const key = JSON.stringify([session?.user.id, sessionId, path, method, init.body, idempotencyKey])
     const existing = write && mutationRequests.get(key)
-    if (existing) return (await existing).clone()
+    if (existing) {
+      const response = await existing
+      assertSameSession()
+      return response.clone()
+    }
 
     const scope = sessionId ? `${session?.user.id}:${sessionId}` : ''
     cache.setScope(scope)
@@ -49,7 +56,9 @@ export function createApiTransport(options: ApiTransportOptions) {
     }
 
     function assertSameSession() {
-      if (getSession()?.sessionId !== sessionId) throw classifyApiError(new Error('Phiên đăng nhập đã thay đổi.'))
+      const active = getSession()
+      if (active?.sessionId !== sessionId || active?.user.id !== session?.user.id)
+        throw classifyApiError(new Error('Phiên đăng nhập đã thay đổi.'))
     }
 
     async function performRequest(): Promise<Response> {
@@ -71,7 +80,7 @@ export function createApiTransport(options: ApiTransportOptions) {
         if (!write) throw classifyApiError(error)
         return legacyMutationFailure(error)
       } finally {
-        if (write && getSession()?.sessionId === sessionId) cache.invalidate(mutationTags(path))
+        if (write && getSession()?.sessionId === sessionId && getSession()?.user.id === session?.user.id) cache.invalidate(mutationTags(path))
         pendingRequests.delete(request)
       }
     }

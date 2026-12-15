@@ -136,10 +136,10 @@ export function runDesignSystemCheck() {
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const issues = runDesignSystemCheck()
   if (issues.length) {
-    console.error('FAIL: SocCO design system gate')
+    console.error('FAIL: Sovo design system gate')
     issues.forEach((issue) => console.error(' - ' + issue))
     process.exitCode = 1
   } else {
-    console.log('PASS: SocCO token contract, Tailwind policy and shared/ui CSS declarations')
+    console.log('PASS: Sovo token contract, Tailwind policy and shared/ui CSS declarations')
   }
 }

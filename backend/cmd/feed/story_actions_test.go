@@ -58,6 +58,7 @@ func TestStoryActionsIntegration(t *testing.T) {
 	mux := http.NewServeMux()
 	for pattern, handler := range map[string]http.HandlerFunc{
 		"GET /api/stories":                   s.listStories,
+		"GET /api/stories/references":        s.listStoryReferences,
 		"DELETE /api/stories/{id}":           s.deleteStory,
 		"GET /api/stories/{id}/like":         s.getStoryLikes,
 		"PUT /api/stories/{id}/like":         s.changeStoryLike,
@@ -90,13 +91,18 @@ func TestStoryActionsIntegration(t *testing.T) {
 	}
 	id, ordinaryID := create("Ghim tin"), create("Tin thường")
 	storyPath := fmt.Sprintf("/api/stories/%d", id)
+	referencePath := fmt.Sprintf("/api/stories/references?ids=%d,%d", id, ordinaryID)
+	var references []story
+	if err := json.Unmarshal(call(1, "GET", referencePath, "", 200), &references); err != nil || len(references) != 2 {
+		t.Fatalf("active references: %+v, %v", references, err)
+	}
 	likePath, highlightPath := storyPath+"/like", storyPath+"/highlight"
 	listPath := "/api/stories/highlights?username=" + names[0]
 
 	call(1, "PUT", likePath, "", 204)
 	call(1, "PUT", likePath, "", 204)
 	call(0, "PUT", likePath, "", 404)
-	if got := string(call(1, "GET", likePath, "", 200)); strings.TrimSpace(got) != `{"liked":true}` {
+	if got := string(call(1, "GET", likePath, "", 200)); strings.TrimSpace(got) != `{"liked":true,"emoji":"❤️"}` {
 		t.Fatalf("liker state: %s", got)
 	}
 	if got := string(call(2, "GET", likePath, "", 200)); strings.TrimSpace(got) != `{"liked":false}` {
@@ -105,6 +111,12 @@ func TestStoryActionsIntegration(t *testing.T) {
 	var own struct{ Likers []storyLiker }
 	if err := json.Unmarshal(call(0, "GET", likePath, "", 200), &own); err != nil || len(own.Likers) != 1 || own.Likers[0].ID != users[1] {
 		t.Fatalf("owner likes: %+v, %v", own, err)
+	}
+	call(1, "PUT", likePath, `{"emoji":"😂"}`, 204)
+	call(1, "PUT", likePath, `{"emoji":"🔥"}`, 400)
+	call(1, "PUT", likePath, `{"emoji":"😮","extra":1}`, 400)
+	if err := json.Unmarshal(call(0, "GET", likePath, "", 200), &own); err != nil || len(own.Likers) != 1 || own.Likers[0].Emoji != "😂" {
+		t.Fatalf("changed reaction should replace the heart once: %+v, %v", own, err)
 	}
 	call(1, "DELETE", likePath, "", 204)
 	call(1, "DELETE", likePath, "", 204)
@@ -118,6 +130,9 @@ func TestStoryActionsIntegration(t *testing.T) {
 	call(0, "PUT", highlightPath, `{"title":"Chuyến đi mới"}`, 204)
 	if _, err := db.Exec(ctx, "UPDATE stories SET expires_at=NOW()-INTERVAL '1 second' WHERE id=$1 OR id=$2", id, ordinaryID); err != nil {
 		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(call(1, "GET", referencePath, "", 200))); got != "[]" {
+		t.Fatalf("expired references, including highlights, must be hidden: %s", got)
 	}
 	var ordinary []story
 	if err := json.Unmarshal(call(1, "GET", "/api/stories?includeText=true", "", 200), &ordinary); err != nil {
@@ -140,10 +155,26 @@ func TestStoryActionsIntegration(t *testing.T) {
 	}
 	active := create("Xoá cả ghim")
 	activePath := fmt.Sprintf("/api/stories/%d", active)
+	activeReferencePath := fmt.Sprintf("/api/stories/references?ids=%d", active)
+	if got := strings.TrimSpace(string(call(2, "GET", activeReferencePath, "", 200))); got != "[]" {
+		t.Fatalf("blocked viewer received reference: %s", got)
+	}
+	if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", users[0], users[1]); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimSpace(string(call(1, "GET", activeReferencePath, "", 200))); got != "[]" {
+		t.Fatalf("blocked by author received reference: %s", got)
+	}
+	if _, err := db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", users[0], users[1]); err != nil {
+		t.Fatal(err)
+	}
 	call(2, "PUT", activePath+"/like", "", 404)
 	call(2, "GET", activePath+"/like", "", 404)
 	call(0, "PUT", activePath+"/highlight", `{"title":"Sẽ xoá"}`, 204)
 	call(0, "DELETE", activePath, "", 204)
+	if got := strings.TrimSpace(string(call(1, "GET", activeReferencePath, "", 200))); got != "[]" {
+		t.Fatalf("deleted story received reference: %s", got)
+	}
 	call(1, "DELETE", highlightPath, "", 404)
 	call(0, "DELETE", highlightPath, "", 204)
 	if got := string(call(1, "GET", listPath, "", 200)); strings.TrimSpace(got) != "[]" {

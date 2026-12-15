@@ -1,5 +1,5 @@
 import PostCommentsPage from "./PostCommentsPage";
-import { type Post } from "../types";
+import { type Post, type CommentSortOrder } from "../types";
 import type { ProfileMediaState } from "../../profile";
 import { type Session } from "../../../shared/types/session";
 import { type SetStateAction } from "react";
@@ -8,9 +8,11 @@ import type { Dispatch, ReactNode } from "react";
 
 export type FeedPostDetailProps = {
   activePost: Post;
+  pageMode?: boolean;
+  detailCommentId?: number;
   apiFetch: (path: string, init?: RequestInit) => Promise<Response>;
   closeFeedPostDetails: () => void;
-  commentSortOrder: "newest" | "oldest";
+  commentSortOrder: CommentSortOrder;
   friendTaggedNames: { [k: string]: string; };
   like: (post: Post, emoji?: string) => Promise<void>;
   likePreviews: Record<number, boolean>;
@@ -25,7 +27,7 @@ export type FeedPostDetailProps = {
   profileMedia: ProfileMediaState | null;
   removeFeedPost: (id: number) => void;
   session: Session;
-  setCommentSortOrder: Dispatch<SetStateAction<"newest" | "oldest">>;
+  setCommentSortOrder: Dispatch<SetStateAction<CommentSortOrder>>;
   setNotice: (message: string, kind?: ToastKind) => void;
   syncFeedPost: (updated: Post) => void;
   targetLanguage: string;
@@ -34,6 +36,8 @@ export type FeedPostDetailProps = {
 
 export default function FeedPostDetail({
   activePost,
+  pageMode,
+  detailCommentId,
   apiFetch,
   closeFeedPostDetails,
   commentSortOrder,
@@ -59,7 +63,9 @@ export default function FeedPostDetail({
 }: FeedPostDetailProps) {
   return (
       <PostCommentsPage
-            key={activePost.id}
+            key={`${activePost.id}:${detailCommentId ?? 0}`}
+            pageMode={pageMode}
+            detailCommentId={detailCommentId}
             post={activePost}
             onClose={closeFeedPostDetails}
             username={name}

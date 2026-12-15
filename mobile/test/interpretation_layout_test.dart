@@ -1,0 +1,184 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/demo.dart';
+import 'package:soco/features/interpretation/data/interpretation_languages.dart';
+import 'package:soco/features/interpretation/presentation/interpretation_screen.dart';
+
+void main() {
+  for (final size in [
+    const Size(320, 490),
+    const Size(360, 640),
+    const Size(390, 680),
+    const Size(1280, 800),
+  ]) {
+    testWidgets('interpreter layout at ${size.width} x ${size.height}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InterpretationScreen(api: DemoApi(), visible: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final mic = find.text('Bắt đầu phiên dịch');
+      final transcript = find.text('Nội dung phiên dịch');
+      expect(mic, findsOneWidget);
+      expect(transcript, findsOneWidget);
+      expect(tester.getRect(mic).bottom, lessThanOrEqualTo(size.height));
+      expect(tester.takeException(), isNull);
+      if (size.width >= 760) {
+        expect(
+          tester.getCenter(mic).dx,
+          lessThan(tester.getCenter(transcript).dx),
+        );
+      } else {
+        final micBefore = tester.getCenter(mic);
+        final scroll = find.byKey(
+          const ValueKey('interpretation-mobile-scroll'),
+        );
+        await tester.ensureVisible(transcript);
+        await tester.pumpAndSettle();
+        final transcriptRect = tester.getRect(transcript);
+        final scrollRect = tester.getRect(scroll);
+        expect(transcriptRect.top, greaterThanOrEqualTo(scrollRect.top - 1));
+        expect(transcriptRect.bottom, lessThanOrEqualTo(scrollRect.bottom + 1));
+        expect(tester.getCenter(mic), micBefore);
+        expect(tester.getCenter(mic).dy, greaterThan(transcriptRect.bottom));
+        await tester.ensureVisible(
+          find.byKey(const ValueKey('interpretation-mode-conversation')),
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(
+        find.byKey(const ValueKey('interpretation-mode-conversation')),
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+  testWidgets('language picker searches and swaps the selected pair', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: InterpretationScreen(api: DemoApi(), visible: true),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final source = find.byKey(const ValueKey('interpretation-language-source'));
+    final target = find.byKey(const ValueKey('interpretation-language-target'));
+    await tester.tap(source);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('interpretation-language-search'));
+    expect(search, findsOneWidget);
+    expect(find.text('🇺🇸'), findsWidgets);
+    expect(interpretationLiveCodes.length, 78);
+    expect(interpretationTextCodes.length, 184);
+    await tester.enterText(search, 'tieng viet');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('interpretation-language-option-en')),
+      findsNothing,
+    );
+    await tester.tap(
+      find.byKey(const ValueKey('interpretation-language-option-vi')),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: source, matching: find.text('Tiếng Việt')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: target, matching: find.text('English')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+  testWidgets(
+    'listen can choose text-only language and mode switch restores valid pair',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InterpretationScreen(api: DemoApi(), visible: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final target = find.byKey(
+        const ValueKey('interpretation-language-target'),
+      );
+      await tester.tap(
+        find.byKey(const ValueKey('interpretation-mode-listen')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('interpretation-language-search')),
+        'Esperanto',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('interpretation-language-option-eo')),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: target,
+          matching: find.text(interpretationLanguages['eo']!.$2),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const ValueKey('interpretation-mode-auto')));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: target, matching: find.text('Tiếng Việt')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+  testWidgets(
+    'short mobile screen scrolls settings and keeps microphone fixed',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InterpretationScreen(api: DemoApi(), visible: true),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+      final mic = find.text('Bắt đầu phiên dịch');
+      final before = tester.getCenter(mic);
+      final mode = find.byKey(const ValueKey('interpretation-mode-auto'));
+      final top = tester.getTopLeft(mode).dy;
+      await tester.drag(scroll, const Offset(0, -180));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(mode).dy, lessThan(top));
+      expect(tester.getCenter(mic), before);
+      await tester.drag(scroll, const Offset(0, 220));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(mode).dy, closeTo(top, 1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+}

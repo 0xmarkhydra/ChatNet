@@ -1,47 +1,72 @@
-import { useState } from "react";
+import { useRef } from "react";
+import { useLatest } from "../../../shared/hooks/useLatest";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
-import { type GroupChannel } from "../utils/groupChannels";
+import { validGroupChannels, type GroupChannel } from "../utils/groupChannels";
 import { type Message } from "../types";
 import { type GroupActivityKind } from "../components/GroupActivities";
 
+export type ChatShareTarget =
+  | { kind: 'post'; url: string }
+  | { kind: 'message'; message: Message };
+
 export type UseChatPanelStateDeps = {
-  activeConversationId: number | null;
   sessionId: string | null;
+  chatVisible: boolean;
 };
 
 export function useChatPanelState({
-  activeConversationId,
   sessionId,
+  chatVisible,
 }: UseChatPanelStateDeps) {
-  const [channelSelection, setChannelSelection] = useState<{ conversationId: number | null; channelId: number }>({ conversationId: null, channelId: 0 });
+  const [activeConversationId, setActiveConversationId] = useScopedState<number | null>(sessionId, null);
+  const activeConversationIdRef = useRef<number | null>(null);
+  const [channelSelection, setChannelSelection] = useScopedState<{ conversationId: number | null; channelId: number }>(sessionId, { conversationId: null, channelId: 0 });
   const selectedChannelId = channelSelection.conversationId === activeConversationId ? channelSelection.channelId : 0;
+  const activeChannelIdRef = useLatest(selectedChannelId);
   // UI state below belongs to one conversation (or one channel of it) and starts fresh when it changes.
-  const conversationScope = activeConversationId;
-  const channelScope = `${activeConversationId ?? 0}:${selectedChannelId}`;
+  const conversationScope = JSON.stringify([sessionId, activeConversationId]);
+  const channelScope = JSON.stringify([sessionId, activeConversationId, selectedChannelId]);
+  const conversationDialogScope = JSON.stringify([conversationScope, chatVisible]);
+  const channelDialogScope = JSON.stringify([channelScope, chatVisible]);
   const [groupMemberViewOpen, setGroupMemberViewOpen] = useScopedState(conversationScope, false);
-  const [groupChannelState, setGroupChannelState] = useState<{ conversationId: number | null; channels: GroupChannel[] }>({ conversationId: null, channels: [] });
-  const [groupChannelBusy, setGroupChannelBusy] = useState(false);
+  const [groupChannelState, setGroupChannelState] = useScopedState<{ conversationId: number | null; channels: GroupChannel[] }>(sessionId, { conversationId: null, channels: [] });
+  const [groupChannelBusy, setGroupChannelBusy] = useScopedState(conversationScope, false);
+  const groupChannels = groupChannelState.conversationId === activeConversationId
+    ? groupChannelState.channels
+    : validGroupChannels([], activeConversationId ?? 0);
   const [replyingTo, setReplyingTo] = useScopedState<Message | null>(channelScope, null);
-  const [messageActionId, setMessageActionId] = useScopedState<number | null>(channelScope, null);
-  const [messageActionMode, setMessageActionMode] = useState<'reactions' | 'actions'>('actions');
-  const [conversationActionId, setConversationActionId] = useScopedState<number | null>(conversationScope, null);
-  const [conversationMenuPosition, setConversationMenuPosition] = useState<{ x: number; y: number } | null>(null);
-  const [groupActivityCreateKind, setGroupActivityCreateKind] = useScopedState<GroupActivityKind | null>(conversationScope, null);
-  const [groupActivityViewedId, setGroupActivityViewedId] = useScopedState<number | null>(conversationScope, null);
+  const [messageActionId, setMessageActionId] = useScopedState<number | null>(channelDialogScope, null);
+  const [messageActionMode, setMessageActionMode] = useScopedState<'reactions' | 'actions'>(channelDialogScope, 'actions');
+  const [conversationActionId, setConversationActionId] = useScopedState<number | null>(conversationDialogScope, null);
+  const [conversationMenuPosition, setConversationMenuPosition] = useScopedState<{ x: number; y: number } | null>(conversationDialogScope, null);
+  const [groupActivityCreateKind, setGroupActivityCreateKind] = useScopedState<GroupActivityKind | null>(conversationDialogScope, null);
+  const [groupActivityViewedId, setGroupActivityViewedId] = useScopedState<number | null>(conversationDialogScope, null);
   const [sharedContentOpen, setSharedContentOpen] = useScopedState(channelScope, false);
   const [messageSearchOpen, setMessageSearchOpen] = useScopedState(channelScope, false);
   const [conversationDetailsOpen, setConversationDetailsOpen] = useScopedState(conversationScope, false);
   const [historyActionBusy, setHistoryActionBusy] = useScopedState(`${sessionId ?? ''}:${activeConversationId ?? ''}`, false);
 
+  const [shareTarget, setShareTarget] = useScopedState<ChatShareTarget | null>(sessionId, null);
+  function openPostShare(url: string) {
+    setShareTarget({ kind: 'post', url });
+  }
+  function openMessageForward(message: Message) {
+    setShareTarget({ kind: 'message', message });
+  }
+  function dismissShareTarget(target: ChatShareTarget) {
+    setShareTarget(current => current === target ? null : current);
+  }
+
   return {
-    channelSelection,
+    shareTarget, openPostShare, openMessageForward, dismissShareTarget,
+    activeConversationId, setActiveConversationId, activeConversationIdRef,
+    selectedChannelId, activeChannelIdRef, groupChannels,
     conversationActionId,
     conversationDetailsOpen,
     conversationMenuPosition,
     groupActivityCreateKind,
     groupActivityViewedId,
     groupChannelBusy,
-    groupChannelState,
     groupMemberViewOpen,
     historyActionBusy,
     messageActionId,

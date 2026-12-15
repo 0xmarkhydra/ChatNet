@@ -10,6 +10,7 @@ export type CallsSectionProps = {
   contactsContent: ReactNode;
   displayConversations: { name: string; categoryId?: number; pinnedAt?: string; id: number; type: "direct" | "group"; blockedByMe?: boolean; blockedByOther?: boolean; otherUserId?: number; otherUsername?: string; memberCount: number; unreadCount: number; lastMessage: string; lastMessageAt?: string; online: boolean; createdAt: string; }[];
   friendQuery: string;
+  mobileSearch?: { query: string; onQuery: (value: string) => void };
   session: Session;
   setActiveConversationId: Dispatch<SetStateAction<number | null>>;
   setContactsScreen: Dispatch<SetStateAction<FriendsScreen>>;
@@ -24,6 +25,7 @@ export default function CallsSection({
   contactsContent,
   displayConversations,
   friendQuery,
+  mobileSearch,
   session,
   setActiveConversationId,
   setContactsScreen,
@@ -35,6 +37,7 @@ export default function CallsSection({
   return (
       <CallCenter
             embedded
+            mobileSearch={mobileSearch}
             request={apiFetch}
             userId={session.user.id}
             token={session.token}

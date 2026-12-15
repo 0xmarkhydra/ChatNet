@@ -119,7 +119,9 @@ func (s *server) setCallTranslationConsent(w http.ResponseWriter, r *http.Reques
 	var body struct {
 		Allowed *bool `json:"allowed"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 4096); err != nil || body.Allowed == nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil || body.Allowed == nil || decoder.Decode(&struct{}{}) != io.EOF {
 		httpx.Error(w, http.StatusBadRequest, "invalid consent decision")
 		return
 	}
@@ -221,7 +223,9 @@ func (s *server) createCallTranslationSession(w http.ResponseWriter, r *http.Req
 		TargetLanguage string `json:"targetLanguage"`
 		SpeakerID      string `json:"speakerId"`
 	}
-	if err := httpx.DecodeJSON(w, r, &body, 4096); err != nil {
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if decoder.Decode(&body) != nil {
 		httpx.Error(w, 400, "invalid request")
 		return
 	}
@@ -271,7 +275,7 @@ func translationAllowedOrigin(r *http.Request) bool {
 	if err != nil || parsed.Host == "" {
 		return false
 	}
-	// SocCO Desktop's packaged renderer uses an isolated, secure app:// origin.
+	// Sovo Desktop's packaged renderer uses an isolated, secure app:// origin.
 	// Translation still requires an authenticated, call-scoped, one-time ticket.
 	if parsed.Scheme == "app" {
 		return parsed.Host == "soco" && parsed.User == nil && parsed.Path == "" && parsed.RawQuery == "" && parsed.Fragment == ""
@@ -486,15 +490,6 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 			_ = send(map[string]string{"type": "error", "message": "Định dạng âm thanh không hợp lệ."})
 			return
 		}
-		// Re-check speaker consent at every audio-frame boundary. The background
-		// watcher handles participant/session changes, but consent revocation must
-		// stop the next frame without waiting for its polling interval.
-		consented, consentErr := s.callTranslationConsentAllowed(ctx, ticket.CallID, ticket.SpeakerID)
-		if consentErr != nil || !consented {
-			_ = send(map[string]string{"type": "error", "message": "Người nói chưa đồng ý hoặc đã thu hồi quyền dịch."})
-			cancel()
-			return
-		}
 		_ = google.SetWriteDeadline(time.Now().Add(5 * time.Second))
 		if err := google.WriteJSON(map[string]any{"realtimeInput": map[string]any{
 			"audio": map[string]string{"data": base64.StdEncoding.EncodeToString(frame), "mimeType": "audio/pcm;rate=16000"},
@@ -506,20 +501,19 @@ func (s *server) streamCallTranslation(w http.ResponseWriter, r *http.Request) {
 }
 
 func geminiLiveSetup(target string) map[string]any {
-	return map[string]any{
-		"setup": map[string]any{
-			"model": "models/" + geminiTranslationModel,
-			"generationConfig": map[string]any{
-				"responseModalities":       []string{"AUDIO"},
-				"inputAudioTranscription":  map[string]any{},
-				"outputAudioTranscription": map[string]any{},
-				"translationConfig": map[string]any{
-					"targetLanguageCode": target,
-					"echoTargetLanguage": false,
-				},
-			},
+	return liveTranslationSetup(geminiTranslationModel, target)
+}
+
+func liveTranslationSetup(model, target string) map[string]any {
+	return map[string]any{"setup": map[string]any{
+		"model":                    "models/" + strings.TrimPrefix(model, "models/"),
+		"inputAudioTranscription":  map[string]any{},
+		"outputAudioTranscription": map[string]any{},
+		"generationConfig": map[string]any{
+			"responseModalities": []string{"AUDIO"},
+			"translationConfig":  map[string]any{"targetLanguageCode": target, "echoTargetLanguage": false},
 		},
-	}
+	}}
 }
 
 func publicGeminiLiveError(err error) string {
@@ -547,6 +541,10 @@ func safeTranslationError(err error) string {
 }
 
 func connectGeminiLive(ctx context.Context, target string) (*websocket.Conn, error) {
+	return connectGeminiLiveWithSetup(ctx, geminiLiveSetup(target))
+}
+
+func connectGeminiLiveWithSetup(ctx context.Context, setup map[string]any) (*websocket.Conn, error) {
 	apiKey := strings.TrimSpace(config.Env("GEMINI_API_KEY", ""))
 	if apiKey == "" {
 		return nil, errors.New("Gemini not configured")
@@ -571,7 +569,7 @@ func connectGeminiLive(ctx context.Context, target string) (*websocket.Conn, err
 		return nil, errors.New("Gemini Live websocket rejected connection")
 	}
 	_ = google.SetWriteDeadline(time.Now().Add(5 * time.Second))
-	if err := google.WriteJSON(geminiLiveSetup(target)); err != nil {
+	if err := google.WriteJSON(setup); err != nil {
 		google.Close()
 		return nil, errors.New("Gemini Live setup failed")
 	}

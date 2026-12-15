@@ -1,10 +1,11 @@
 class ChatNetCallAudioProcessor extends AudioWorkletProcessor {
-  constructor() {
+  constructor(options) {
     super();
     this.phase = 0;
     this.sum = 0;
     this.samples = 0;
-    this.output = new Int16Array(1600);
+    this.frameSamples = options?.processorOptions?.frameSamples === 640 ? 640 : 1600;
+    this.output = new Int16Array(this.frameSamples);
     this.offset = 0;
   }
   process(inputs, outputs) {
@@ -21,9 +22,9 @@ class ChatNetCallAudioProcessor extends AudioWorkletProcessor {
           this.sum = 0;
           this.samples = 0;
           this.phase -= 1;
-          if (this.offset === 1600) {
+          if (this.offset === this.frameSamples) {
             this.port.postMessage(this.output.buffer, [this.output.buffer]);
-            this.output = new Int16Array(1600);
+            this.output = new Int16Array(this.frameSamples);
             this.offset = 0;
           }
         }

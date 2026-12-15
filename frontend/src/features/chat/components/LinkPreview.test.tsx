@@ -44,7 +44,7 @@ describe('shared post previews in chat', () => {
     async path => {
       const request = vi.fn(async () => Response.json(post))
       await render('https://chat.codelocal.cloud' + path, request)
-      expect(request.mock.calls).toEqual([['/api/posts/15', { cache: 'no-store' }]])
+      expect(request.mock.calls).toEqual([['/api/posts/15?comments=none', { cache: 'no-store' }]])
       expect(host.textContent).toContain('Nguyễn Linh')
       expect(host.textContent).toContain(post.content)
       expect(host.querySelector('img')?.src).toBe(post.attachments[0].url)

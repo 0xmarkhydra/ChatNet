@@ -1,7 +1,14 @@
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useUiTranslation } from '@/shared/i18n/locale'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { ClipboardList, Info, PackageSearch, Plus, PlusCircle, ShoppingBag, ShoppingCart } from 'lucide-react'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { cn } from '../../../shared/lib/utils'
+import { acknowledgeCheckout, checkoutCartSignature, checkoutIntentFor, UnconfirmedCheckoutError } from '../utils/checkoutIntent'
+import { DurableMutationError, MutationNotOnlineError } from '../../../shared/lib/persistentMutationQueue'
+import { createMutationEngine } from '../../../shared/lib/mutationEngine'
+import { withCheckoutExecutionLock } from '../../../shared/lib/checkoutExecutionLock'
+import { attachCacheRevalidation, createCacheSynchronizer } from '../../../shared/lib/cacheSynchronization'
+import { loadPublicCatalogCache, savePublicCatalogCache } from '../utils/marketplaceCatalogCache'
 import { SearchField } from '../../../shared/ui/search-field'
 
 type Product = {
@@ -34,12 +41,51 @@ const rowCls = 'flex items-center justify-between gap-4 border-t border-border p
 const avatarCls = 'grid size-5.5 flex-none place-items-center rounded-full bg-(image:--soco-gradient) text-ui-caption font-bold not-italic text-white'
 const stepCls = 'size-9 cursor-pointer rounded-full border-0 bg-white text-ui-section text-primary'
 const primaryCls = 'min-h-control-touch w-full cursor-pointer rounded-ui-md border-0 bg-primary px-4.5 font-semibold text-white hover:bg-primary/90'
+type StoragePort = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+function availableStorage(value: () => Storage): StoragePort | null {
+  try {
+    const storage = value()
+    const key = 'chatnet:mutation:probe'
+    storage.setItem(key, 'ok')
+    storage.removeItem(key)
+    return storage
+  } catch { return null }
+}
+
+function checkoutStores(): { intentStore: StoragePort; journalStore: StoragePort } {
+  if (typeof window === 'undefined') throw new DurableMutationError('Browser storage is unavailable')
+  const local = availableStorage(() => window.localStorage)
+  const session = availableStorage(() => window.sessionStorage)
+  if (!local && !session) throw new DurableMutationError('Cannot securely persist a checkout before sending')
+  return { intentStore: session ?? local!, journalStore: local ?? session! }
+}
+
 const chipCls = (active: boolean) => cn('min-h-control-sm flex-none cursor-pointer rounded-full border px-3.5 text-ui-label font-semibold', active ? 'border-primary bg-secondary text-primary' : 'border-border bg-card text-foreground')
 
-export default function Marketplace({ userId, searchQuery = '', request, }: Props) {
+async function callApi<T>(request: Props['request'], path: string, init: RequestInit = {}): Promise<T> {
+  const response = await request(path, init)
+  if (!response.ok) {
+    const body = await response.json().catch(() => null)
+    throw new Error(typeof body?.error === 'string' ? body.error : 'Yêu cầu không thành công')
+  }
+  if (response.status === 204) return undefined as T
+  return response.json() as Promise<T>
+}
+
+// Keyed by account: catalog, cart, drafts and pending requests never carry over to another user.
+export default function Marketplace(props: Props) {
+  return <MarketplaceSession key={props.userId} {...props} />
+}
+
+function MarketplaceSession({ userId, searchQuery = '', request, }: Props) {
+  const trUi = useUiTranslation()
+
   const apiRef = useLatest(request)
   const revision = useRef(0)
   const readRevision = useRef(0)
+  const hasLiveCatalog = useRef(false)
+  const cacheSync = useRef<ReturnType<typeof createCacheSynchronizer<void>> | null>(null)
   const mutationFlight = useRef<{ version: number } | null>(null)
   const retryFlight = useRef<{ version: number } | null>(null)
   const [view, setView] = useState<'products' | 'cart' | 'orders' | 'sell'>('products')
@@ -50,7 +96,9 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [staleCatalog, setStaleCatalog] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [pendingCheckoutCount, setPendingCheckoutCount] = useState(0)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [title, setTitle] = useState('')
@@ -64,50 +112,106 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
   const [minPrice, setMinPrice] = useState('')
   const [maxPrice, setMaxPrice] = useState('')
 
-  async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-    const response = await apiRef.current(path, init)
-    if (!response.ok) {
-      const body = await response.json().catch(() => null)
-      throw new Error(typeof body?.error === 'string' ? body.error : 'Yêu cầu không thành công')
-    }
-    if (response.status === 204) return undefined as T
-    return response.json() as Promise<T>
+  function api<T>(path: string, init: RequestInit = {}) {
+    return callApi<T>(apiRef.current, path, init)
   }
-  async function refresh(version = revision.current) {
+  const refresh = useCallback((version: number, signal?: AbortSignal) => {
     const read = ++readRevision.current
-    const isCurrent = () => version === revision.current && read === readRevision.current
-    try {
-      const [catalog, basket, history, owned] = await Promise.all([
-        api<{ products: Product[] }>('/api/marketplace/products'),
-        api<{ items: CartItem[] }>('/api/marketplace/cart'),
-        api<{ orders: Order[] }>('/api/marketplace/orders'),
-        api<{ products: Product[] }>('/api/marketplace/products/mine'),
-      ])
+    const isCurrent = () => version === revision.current && read === readRevision.current && !signal?.aborted
+    const get = <T,>(path: string) => callApi<T>(apiRef.current, path, signal ? { signal, cache: 'no-store' } : { cache: 'no-store' })
+    return Promise.all([
+      get<{ products: Product[] }>('/api/marketplace/products'),
+      get<{ items: CartItem[] }>('/api/marketplace/cart'),
+      get<{ orders: Order[] }>('/api/marketplace/orders'),
+      get<{ products: Product[] }>('/api/marketplace/products/mine'),
+    ]).then(([catalog, basket, history, owned]) => {
       if (!isCurrent()) return
+      if (!Array.isArray(catalog.products) || !Array.isArray(basket.items) ||
+          !Array.isArray(history.orders) || !Array.isArray(owned.products))
+        throw new Error('Dữ liệu Marketplace không hợp lệ')
+      hasLiveCatalog.current = true
+      try { savePublicCatalogCache(userId, catalog.products, window.localStorage) } catch { /* optional public cache */ }
+      setStaleCatalog(false)
       setProducts(catalog.products)
       setCart(basket.items)
       setOrders(history.orders)
       setMine(owned.products)
       setLoaded(true)
       setError('')
-    } catch (e) {
-      if (isCurrent()) setError(e instanceof Error ? e.message : 'Không tải được sàn')
-    } finally {
+    }).catch((e) => {
+      if (!isCurrent()) return
+      // Only the public catalog may be recovered from disk. Never restore
+      // another account's cart, orders, drafts or mutation confirmations.
+      if (!hasLiveCatalog.current) {
+        let cached = null
+        try { cached = loadPublicCatalogCache(userId, window.localStorage) } catch { /* restricted storage */ }
+        if (cached) {
+          setProducts(cached.products)
+          setLoaded(true)
+          setStaleCatalog(true)
+        }
+      }
+      setError(e instanceof Error ? e.message : 'Không tải được sàn')
+    }).finally(() => {
       if (isCurrent()) setLoading(false)
-    }
-  }
+    })
+  }, [apiRef, userId])
   useEffect(() => {
     const requestRevision = revision
-    const version = ++requestRevision.current
-    setProducts([]); setCart([]); setOrders([]); setMine([])
-    mutationFlight.current = null
-    retryFlight.current = null
-    setView('products')
-    setTitle(''); setDescription(''); setPrice(''); setUnit(''); setStock('1')
-    setError(''); setMessage(''); setLoading(true); setLoaded(false); setBusy(false); setRefreshing(false)
-    void refresh(version)
+    void refresh(++requestRevision.current)
     return () => { ++requestRevision.current }
+  }, [refresh])
+
+  useEffect(() => {
+    let active = true
+    // Never send during hydration. Only inspect the durable, account-scoped
+    // journal so the user sees pending/unconfirmed checkouts after reload.
+    queueMicrotask(() => {
+      if (!active) return
+      try {
+        const { journalStore } = checkoutStores()
+        const engine = createMutationEngine({ accountId: userId, storage: journalStore })
+        setPendingCheckoutCount(engine.listPending().length)
+      } catch { /* Storage errors remain fail-closed at submit time. */ }
+    })
+    return () => { active = false }
   }, [userId])
+
+  useEffect(() => {
+    let active = true
+    const engine = createCacheSynchronizer<void>({
+      isCurrent: () => active,
+      isOnline: () => typeof navigator === 'undefined' || navigator.onLine !== false,
+      read: signal => refresh(revision.current, signal),
+      apply: () => {}, // refresh applies only when account + read revision still match
+    })
+    cacheSync.current = engine
+    const refreshJournal = () => {
+      if (!active) return
+      try {
+        const { journalStore } = checkoutStores()
+        const queue = createMutationEngine({ accountId: userId, storage: journalStore })
+        setPendingCheckoutCount(queue.listPending().length)
+      } catch { /* leave prior pending state; failed storage must not clear it */ }
+    }
+    const cleanup = attachCacheRevalidation({
+      events: window,
+      visibility: document,
+      storageKeyPrefix: `chatnet:mutation-queue:v1:${userId}`,
+      isOnline: () => navigator.onLine !== false,
+      isVisible: () => document.visibilityState !== 'hidden',
+      onRevalidate: reason => {
+        if (reason === 'storage') queueMicrotask(refreshJournal)
+        engine.requestRevalidation(reason)
+      },
+    })
+    return () => {
+      active = false
+      cleanup()
+      engine.dispose()
+      if (cacheSync.current === engine) cacheSync.current = null
+    }
+  }, [refresh, userId])
 
   function retryRead() {
     if (retryFlight.current) return
@@ -128,6 +232,10 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
     if (busy || mutationFlight.current) return
     const version = revision.current
     const flight = { version }
+    // A mutation supersedes any in-flight read: do not allow its older
+    // snapshot to overwrite a successful optimistic/server update.
+    ++readRevision.current
+    const releaseSync = cacheSync.current?.beginMutation()
     mutationFlight.current = flight
     const isCurrent = () => version === revision.current
     setBusy(true)
@@ -148,6 +256,7 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
         mutationFlight.current = null
         if (isCurrent()) setBusy(false)
       }
+      releaseSync?.()
     }
   }
   const searchTerm = (query.trim() || searchQuery.trim()).toLocaleLowerCase("vi-VN")
@@ -175,15 +284,47 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
     })
   }
   function checkout(sellerId: number) {
-    void execute(async (isCurrent) => {
-      const order = await api<{ id: number }>('/api/marketplace/orders', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sellerId, idempotencyKey: crypto.randomUUID().replaceAll('-', '') }),
+    void execute(async (isCurrent) => withCheckoutExecutionLock(userId, sellerId, async () => {
+      const { intentStore, journalStore } = checkoutStores()
+      const engine = createMutationEngine({
+        accountId: userId, storage: journalStore, isCurrent,
+        onChange: items => { if (isCurrent()) setPendingCheckoutCount(items.length) },
+        isOnline: () => typeof navigator === 'undefined' || navigator.onLine !== false,
       })
+      const signature = checkoutCartSignature(sellerId, cart)
+      const pending = engine.listPending().filter(item => item.sellerId === sellerId)
+      if (pending.length > 1) throw new DurableMutationError('Multiple outstanding checkout operations require review')
+      // Recover the exact same key after a full browser restart, even if the
+      // former tab's sessionStorage has been cleared.
+      if (pending[0] && pending[0].fingerprint !== signature)
+        throw new UnconfirmedCheckoutError()
+      const intent = checkoutIntentFor(userId, sellerId, cart, {
+        storage: intentStore,
+        createKey: () => pending[0]?.idempotencyKey ?? crypto.randomUUID().replaceAll('-', ''),
+      })
+      if (pending[0] && intent.key !== pending[0].idempotencyKey)
+        throw new DurableMutationError('Conflicting stored checkout keys need reconciliation')
+      engine.queueCheckout(sellerId, intent.key, intent.signature)
+      let order: { id: number }
+      try {
+        order = await engine.submitCheckoutExplicitly(intent.key, row => api<{ id: number }>('/api/marketplace/orders', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sellerId: row.sellerId, idempotencyKey: row.idempotencyKey }),
+        }))
+      } catch (error) {
+        if (error instanceof MutationNotOnlineError)
+          throw new Error(trUi('discover.checkoutQueuedOffline'))
+        // The backend may have committed before the HTTP ACK was lost.
+        // Keep the durable record and explain that success is unconfirmed.
+        throw new Error(trUi('discover.checkoutUnconfirmed'))
+      }
+      // Clear the temporary session key only after the server has confirmed
+      // and the durable journal has removed its pending record.
+      acknowledgeCheckout(intent, intentStore)
       if (!isCurrent()) return
       setView('orders')
       setMessage('Đã lưu yêu cầu #' + order.id + ' để kiểm thử. Chưa thu tiền, giữ hàng hoặc gửi đơn cho người bán.')
-    })
+    }, typeof navigator === 'undefined' ? null : navigator.locks ?? null))
   }
   function createDraft(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -218,8 +359,8 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
       <header className="flex min-h-16 flex-wrap items-center gap-3 border-b border-border-subtle bg-card px-2.5 py-2 sm:gap-4 sm:px-6">
         <h1 className="m-0! text-ui-page! font-bold tracking-[-0.3px]! text-foreground">Marketplace</h1>{/* design-debt-ignore: the global h1 rule in styles.css wins over layered utilities */}
         <div className="flex min-w-0 flex-1 flex-wrap items-center justify-end gap-3 sm:gap-4">
-        <SearchField aria-label="Tìm trong Marketplace" placeholder="Tìm sản phẩm, mô tả..." value={query} onValueChange={setQuery} className="order-last basis-full sm:order-none sm:max-w-90 sm:flex-1 sm:basis-60"/>
-        <button type="button" aria-label={`Giỏ hàng, ${cart.length} sản phẩm`} onClick={() => setView('cart')} className="relative grid size-control-touch flex-none cursor-pointer place-items-center rounded-ui-md border border-border bg-card text-primary hover:bg-secondary">
+        <SearchField aria-label={trUi("common.ui.marketSearch")} placeholder={trUi("common.ui.searchProductDescription")} value={query} onValueChange={setQuery} className="order-last basis-full sm:order-none sm:max-w-90 sm:flex-1 sm:basis-60"/>
+        <button type="button" aria-label={trUi("common.ui.cartCount", { v1: String(cart.length) })} onClick={() => setView('cart')} className="relative grid size-control-touch flex-none cursor-pointer place-items-center rounded-ui-md border border-border bg-card text-primary hover:bg-secondary">
           <ShoppingCart size={20} aria-hidden="true"/>
           {cart.length > 0 && <span aria-hidden="true" className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1 text-ui-caption font-bold text-white">{cart.length}</span>}
         </button>
@@ -229,8 +370,8 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
       <div className="flex flex-wrap items-start gap-4 px-2.5 py-3 sm:gap-6 sm:px-7 sm:py-6">
       <aside className="grid w-full min-w-0 grid-cols-[minmax(0,1fr)] gap-3.5 lg:w-70 lg:flex-none">
         <div className="grid gap-2 rounded-ui-lg border border-border bg-card p-3 sm:p-4">
-          <h2 className="hidden text-ui-subtitle font-extrabold lg:block">Chợ SocCo</h2>
-          <nav aria-label="Sàn mua bán" className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] lg:grid">
+          <h2 className="hidden text-ui-subtitle font-extrabold lg:block">Chợ Sovo</h2>
+          <nav aria-label={trUi("common.ui.marketplace")} className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] lg:grid">
             {tabs.map(({ id, label, Icon }) => (
               <button key={id} type="button" aria-pressed={view === id}
                 onClick={() => setView(id)}
@@ -242,13 +383,13 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
           </nav>
         </div>
         {view === 'products' && <div className="grid gap-3 rounded-ui-lg border border-border bg-card p-4">
-          <h2 className="text-ui-subtitle font-extrabold">Bộ lọc</h2>
+          <h2 className="text-ui-subtitle font-extrabold">{trUi("common.filter")}</h2>
           <fieldset className="m-0 grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 border-0 p-0">
-            <legend className="mb-2 p-0 text-ui-label font-bold">Khoảng giá</legend>
+            <legend className="mb-2 p-0 text-ui-label font-bold">{trUi("discover.priceRange")}</legend>
             <div className="flex items-center gap-2">
-              <input type="number" min={0} inputMode="numeric" aria-label="Giá thấp nhất" placeholder="Từ" value={minPrice} onChange={event => setMinPrice(event.target.value)} className="min-h-control-md min-w-0 flex-1 rounded-ui-md border border-border bg-card px-3 text-ui-label"/>
+              <input type="number" min={0} inputMode="numeric" aria-label={trUi("discover.minPrice")} placeholder={trUi("common.ui.from")} value={minPrice} onChange={event => setMinPrice(event.target.value)} className="min-h-control-md min-w-0 flex-1 rounded-ui-md border border-border bg-card px-3 text-ui-label"/>
               <span aria-hidden="true" className="text-muted-foreground">-</span>
-              <input type="number" min={0} inputMode="numeric" aria-label="Giá cao nhất" placeholder="Đến" value={maxPrice} onChange={event => setMaxPrice(event.target.value)} className="min-h-control-md min-w-0 flex-1 rounded-ui-md border border-border bg-card px-3 text-ui-label"/>
+              <input type="number" min={0} inputMode="numeric" aria-label={trUi("discover.maxPrice")} placeholder={trUi("common.ui.to")} value={maxPrice} onChange={event => setMaxPrice(event.target.value)} className="min-h-control-md min-w-0 flex-1 rounded-ui-md border border-border bg-card px-3 text-ui-label"/>
             </div>
           </fieldset>
         </div>}
@@ -259,6 +400,14 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
         {loading && <p role="status" aria-busy="true" className={noticeCls + ' bg-secondary text-primary'}>Đang tải dữ liệu chợ…</p>}
         {refreshing && <p role="status" aria-live="polite" aria-busy="true" className={noticeCls + ' bg-secondary text-primary'}>Đang cập nhật dữ liệu chợ…</p>}
         {busy && <p role="status" aria-live="polite" aria-busy="true" className={noticeCls + ' bg-secondary text-primary'}>Đang xử lý yêu cầu…</p>}
+        {staleCatalog && <p role="status" className={noticeCls + ' border border-amber-200 bg-amber-50 text-amber-900'}>{trUi('discover.marketplaceCachedCatalog')}</p>}
+        {pendingCheckoutCount > 0 && <div role="status" aria-live="polite" className={noticeCls + ' flex flex-wrap items-center justify-between gap-3 border border-amber-200 bg-amber-50 text-amber-900'}>
+          <span>{trUi('discover.checkoutPendingCount', { v1: String(pendingCheckoutCount) })}</span>
+          <button type="button" disabled={busy || refreshing} onClick={() => { setView('orders'); retryRead() }}
+            className="min-h-control-sm cursor-pointer rounded-ui-md border border-amber-300 bg-white px-3 text-ui-label font-medium text-amber-900 hover:bg-amber-100">
+            {trUi('discover.reviewPendingOrders')}
+          </button>
+        </div>}
         {error && <p role="alert" className={noticeCls + ' flex flex-wrap items-center gap-2 bg-red-50 text-red-800'}>{error} <button onClick={retryRead} type="button" disabled={busy} className="min-h-control-sm cursor-pointer rounded-full border border-red-300 bg-white px-3.5 font-semibold text-red-800">Thử tải dữ liệu</button></p>}
         {message && <p role="status" className={noticeCls + ' bg-green-50 text-green-800'}>{message}</p>}
 
@@ -271,26 +420,26 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
         {!loading && loaded && view === 'products' && <>
           <div className="mb-3.5 flex flex-wrap items-center justify-between gap-3 rounded-ui-lg bg-(image:--soco-gradient) px-5 py-4 text-white sm:px-6 sm:py-5">
             <div className="grid min-w-0 gap-1">
-              <h2 className="text-ui-section font-bold leading-tight sm:text-ui-page">Mua bán an tâm ngay trong SocCo</h2>
+              <h2 className="text-ui-section font-bold leading-tight sm:text-ui-page">Mua bán an tâm ngay trong Sovo</h2>
               <p className="text-ui-label opacity-90">Xem người bán và nhắn trực tiếp trước khi chốt đơn.</p>
             </div>
             <button type="button" onClick={() => setView('sell')} className="min-h-control-md flex-none cursor-pointer rounded-ui-md border-0 bg-white px-4 text-ui-body font-bold text-primary hover:bg-secondary">Bắt đầu bán hàng</button>
           </div>
           <div className="mb-3.5 flex items-center justify-between gap-3">
-            <div role="group" aria-label="Sắp xếp sản phẩm" className="flex gap-2 overflow-x-auto p-0.5 [scrollbar-width:none]">
+            <div role="group" aria-label={trUi("common.ui.sortProducts")} className="flex gap-2 overflow-x-auto p-0.5 [scrollbar-width:none]">
               {sortOptions.map(option => <button key={option.id} type="button" aria-pressed={sort === option.id}
                 onClick={() => setSort(option.id)} className={chipCls(sort === option.id)}>{option.label}</button>)}
               <button type="button" aria-pressed={onlyInStock} onClick={() => setOnlyInStock(value => !value)}
                 className={chipCls(onlyInStock)}>Còn hàng ({inStockCount})</button>
             </div>
-            <small className="hidden flex-none text-muted-foreground sm:block">{shownProducts.length} sản phẩm</small>
+            <small className="hidden flex-none text-muted-foreground sm:block">{shownProducts.length}{trUi("common.ui.productLower")}</small>
           </div>
           <div className={gridCls}>
             {shownProducts.length === 0 && <p className={emptyCls + ' col-span-full'}><PackageSearch size={32} aria-hidden="true"/>{searchTerm ? 'Không tìm thấy sản phẩm phù hợp.' : onlyInStock && visibleProducts.length > 0 ? 'Không có sản phẩm còn hàng.' : (minValue !== null || maxValue !== null) && visibleProducts.length > 0 ? 'Không có sản phẩm trong khoảng giá này.' : 'Chưa có sản phẩm được đăng.'}</p>}
             {shownProducts.map(p => <article key={p.id} className="flex flex-col overflow-hidden rounded-ui-lg border border-border bg-card transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-lg hover:shadow-primary/10 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
               <div className="relative grid aspect-square place-items-center" style={{ '--hue': 232 + (p.id * 37) % 70, background: 'linear-gradient(135deg,hsl(var(--hue) 85% 94%),hsl(calc(var(--hue) + 30) 80% 84%))' } as CSSProperties}>
                 <span aria-hidden="true" className="text-4xl font-extrabold text-primary/70 sm:text-5xl">{p.title.trim().charAt(0).toLocaleUpperCase('vi-VN') || '?'}</span>
-                {p.stock === 0 && <em className="absolute left-2.5 top-2.5 rounded-full bg-foreground px-2.5 py-1 text-ui-caption font-bold not-italic text-white">Hết hàng</em>}
+                {p.stock === 0 && <em className="absolute left-2.5 top-2.5 rounded-full bg-foreground px-2.5 py-1 text-ui-caption font-bold not-italic text-white">{trUi("discover.outOfStock")}</em>}
                 {p.stock > 0 && p.stock <= 3 && <em className="absolute left-2.5 top-2.5 rounded-full bg-white px-2.5 py-1 text-ui-caption font-bold not-italic text-amber-700">Chỉ còn {p.stock}</em>}
               </div>
               <div className="grid min-w-0 flex-1 content-start gap-1 px-2.5 pb-1.5 pt-2.5 sm:px-3.5 sm:pt-3">
@@ -301,7 +450,7 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
               </div>
               <button type="button" disabled={busy || p.stock === 0 || p.sellerId === userId} onClick={() => updateCart(p.id, 1)}
                 className="mx-2.5 mb-2.5 mt-1.5 min-h-control-md cursor-pointer rounded-ui-md border-0 bg-primary text-ui-body font-semibold text-white hover:bg-primary/90 disabled:bg-secondary disabled:text-primary sm:mx-3.5 sm:mb-3.5">
-                {p.sellerId === userId ? 'Sản phẩm của bạn' : p.stock === 0 ? 'Hết hàng' : 'Thêm vào giỏ'}
+                {p.sellerId === userId ? 'Sản phẩm của bạn' : p.stock === 0 ? trUi("discover.outOfStock") : 'Thêm vào giỏ'}
               </button>
             </article>)}
           </div>
@@ -319,9 +468,9 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
               {items.map(item => <div key={item.id} className={rowCls}>
                 <div className="grid min-w-0 gap-1"><strong>{item.title}</strong><small className="text-muted-foreground">{showMoney(item.priceAmount, item.priceUnit)} · Còn {item.stock}</small></div>
                 <div className="flex items-center gap-1 rounded-full bg-secondary p-0.75">
-                  <button disabled={busy} type="button" aria-label={`Giảm số lượng ${item.title}`} onClick={() => updateCart(item.id, item.quantity - 1)} className={stepCls}>−</button>
+                  <button disabled={busy} type="button" aria-label={trUi("common.ui.decreaseQuantity", { v1: String(item.title) })} onClick={() => updateCart(item.id, item.quantity - 1)} className={stepCls}>−</button>
                   <span className="min-w-7 text-center font-bold">{item.quantity}</span>
-                  <button disabled={busy || item.quantity >= item.stock || item.quantity >= 99} type="button" aria-label={`Tăng số lượng ${item.title}`} onClick={() => updateCart(item.id, item.quantity + 1)} className={stepCls}>＋</button>
+                  <button disabled={busy || item.quantity >= item.stock || item.quantity >= 99} type="button" aria-label={trUi("common.ui.increaseQuantity", { v1: String(item.title) })} onClick={() => updateCart(item.id, item.quantity + 1)} className={stepCls}>＋</button>
                 </div>
               </div>)}
               {valid ? <p className="flex items-center justify-between text-ui-body">Tạm tính <b className="text-ui-section text-primary">{showMoney(total, items[0].priceUnit)}</b></p>
@@ -348,7 +497,7 @@ export default function Marketplace({ userId, searchQuery = '', request, }: Prop
           <p className="text-ui-label text-muted-foreground"><strong>Trợ lý AI đăng bán sẽ được tích hợp ở bước tiếp theo.</strong> Đây là biểu mẫu dự phòng để tạo bản nháp, chưa phải AI.</p>
           <form onSubmit={createDraft} className="grid gap-3 [&_label]:grid [&_label]:content-start [&_label]:gap-1.5 [&_label]:text-ui-label [&_label]:font-semibold [&_input]:min-h-control-touch [&_input]:w-full [&_input]:rounded-ui-md [&_input]:border [&_input]:border-border [&_input]:bg-card [&_input]:px-3 [&_input]:font-[inherit] [&_textarea]:min-h-24 [&_textarea]:w-full [&_textarea]:resize-y [&_textarea]:rounded-ui-md [&_textarea]:border [&_textarea]:border-border [&_textarea]:bg-card [&_textarea]:p-3 [&_textarea]:font-[inherit]">
             <label>Tên sản phẩm<input required minLength={2} maxLength={160} value={title} onChange={event => setTitle(event.target.value)}/></label>
-            <label>Mô tả<textarea maxLength={4000} value={description} onChange={event => setDescription(event.target.value)}/></label>
+            <label>{trUi("common.description")}<textarea maxLength={4000} value={description} onChange={event => setDescription(event.target.value)}/></label>
             <div className="grid gap-3 sm:grid-cols-3">
               <label>Giá niêm yết<input type="number" min={1} required step={1} value={price} onChange={event => setPrice(event.target.value)}/></label>
               <label>Đơn vị giá hiển thị — không phải phương thức thanh toán<input required maxLength={16} value={unit} onChange={event => setUnit(event.target.value)}/></label>

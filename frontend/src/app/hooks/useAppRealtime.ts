@@ -10,7 +10,6 @@ import { canMarkConversationRead } from '../../features/chat/utils/conversationR
 import { clearPendingSend, loadPendingSend } from '../../features/chat/lib/chatPersistence'
 import type { Message, MessageDraft } from '../../features/chat/types'
 import { parseRealtimeEvent } from './parseRealtimeEvent'
-import { requestSseTicketWithRetry } from '../../shared/lib/sseTicket'
 import type { IncomingMessageSound } from '../../features/notifications/lib/incomingSound'
 import type { AppDataContext } from '../../shared/types/api'
 import type { Tab } from '../../shared/types/navigation'
@@ -18,7 +17,7 @@ import type { useConversationData } from '../../features/chat/hooks/useConversat
 import type { useFeedData } from '../../features/feed/hooks/useFeedData'
 import type { useContactData } from '../../features/contacts/hooks/useContactData'
 
-type Options = AppDataContext &
+type Options = Omit<AppDataContext, 'setNotice'> &
   Pick<ReturnType<typeof useConversationData>,
     'refreshConversations' | 'reconcileConversationMemberships' | 'revokedConversationIds' |
     'membershipSnapshot' | 'membershipEventSequence' | 'membershipSyncSequence' | 'setConversations'> &
@@ -63,7 +62,6 @@ export function useAppRealtime({
   sessionRef,
   apiFetch,
   setStatus,
-  setNotice,
   refreshConversations,
   refreshPosts,
   refreshStories,
@@ -103,7 +101,6 @@ export function useAppRealtime({
     checkSession,
     apiFetch,
     setStatus,
-    setNotice,
     refreshConversations,
     refreshPosts,
     refreshStories,
@@ -113,24 +110,47 @@ export function useAppRealtime({
     refreshGroupMembers,
     refreshPinnedMessages,
     clearPinnedMessages,
-    onMessageConfirmed
+    setMessages,
+    setTranslations,
+    setMessageDrafts,
+    setOutgoingMessage,
+    setConversations,
+    onMessageConfirmed,
   })
+  const sessionId = session?.sessionId
+  const token = session?.token
 
   useEffect(() => {
-    if (!session?.token || sessionRef.current?.sessionId !== session.sessionId) return
+    if (!token || !sessionId || sessionRef.current?.sessionId !== sessionId) return
 
     void handlers.current.refreshConversations()
     void handlers.current.refreshPosts()
     void handlers.current.refreshStories()
 
     let active = true
+    const isCurrent = () => active && sessionRef.current?.sessionId === sessionId &&
+      sessionRef.current.token === token
+    // Only join an in-flight scan of the same membership revision. Reconnect
+    // and privacy invalidation must start fresh, even if a scan is pending.
+    let membershipCheck: { revision: number; sequence: number } | null = null
+    const refreshMembership = (force = false) => {
+      if (!isCurrent()) return
+      const revision = membershipEventSequence.current
+      if (!force && membershipCheck?.revision === revision &&
+          membershipCheck.sequence === membershipSyncSequence.current) return
+      const request = Promise.resolve(handlers.current.reconcileConversationMemberships())
+      const check = { revision, sequence: membershipSyncSequence.current }
+      membershipCheck = check
+      const finish = () => { if (membershipCheck === check) membershipCheck = null }
+      void request.then(finish, finish)
+    }
     let hasOpened = false
     let hadConnectionError = false
     let lastSSECheckAt = 0
     // EventSource can replay the last delivery after reconnecting. Keep a bounded
     // per-session window so one message ID can never increment unread twice.
-    if (replayWindow.current?.sessionId !== session.sessionId)
-      replayWindow.current = { sessionId: session.sessionId, ids: new Set() }
+    if (replayWindow.current?.sessionId !== sessionId)
+      replayWindow.current = { sessionId: sessionId, ids: new Set() }
     const seenMessageIds = replayWindow.current.ids
     let lastFriendPollAt = 0
     const pollFriendsIfStale = () => {
@@ -139,20 +159,11 @@ export function useAppRealtime({
       lastFriendPollAt = now
       void handlers.current.refreshFriendConnections()
     }
-    let events: EventSource | null = null
-    let ticketRequest: AbortController | null = null
-    let reconnectAttempt = 0
-    let stableConnectionTimer = 0
-    const bindEvents = (ticket: string) => {
-      const source = new EventSource(`${API}/api/events?ticket=${encodeURIComponent(ticket)}`)
-      events = source
-      source.onopen = () => {
-      if (!active || sessionRef.current !== session || events !== source) return
-      window.clearTimeout(stableConnectionTimer)
-      stableConnectionTimer = window.setTimeout(() => {
-        stableConnectionTimer = 0
-        reconnectAttempt = 0
-      }, 60_000)
+    const events = new EventSource(
+      `${API}/api/events?token=${encodeURIComponent(token)}`,
+    )
+    events.onopen = () => {
+      if (!isCurrent()) return
       const reconnected = hasOpened || hadConnectionError
       hasOpened = true
       hadConnectionError = false
@@ -161,34 +172,28 @@ export function useAppRealtime({
       // EventSource can silently miss messages while disconnected. Refresh the
       // active conversation only on a genuine reopen, not the initial connect.
       if (reconnected) window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', {
-        detail: { sessionId: session.sessionId },
+        detail: { sessionId: sessionId },
       }))
       lastFriendPollAt = Date.now()
       void handlers.current.refreshFriendConnections()
-      void handlers.current.reconcileConversationMemberships()
+      refreshMembership(true)
+    }
+    events.onerror = () => {
+      if (!isCurrent()) return
+      hadConnectionError = true
+      handlers.current.setStatus('Đang kết nối lại...')
+      if (Date.now() - lastSSECheckAt < 30_000) return
+      lastSSECheckAt = Date.now()
+      if (document.visibilityState === 'visible' && sessionRef.current?.sessionId === sessionId) {
+        void handlers.current.checkSession().catch(() => undefined)
       }
-      source.onerror = () => {
-        if (!active || sessionRef.current !== session || events !== source) return
-        window.clearTimeout(stableConnectionTimer)
-        stableConnectionTimer = 0
-        hadConnectionError = true
-        handlers.current.setStatus('Đang kết nối lại...')
-        source.close()
-        events = null
-        const backoffMs = Math.min(1000 * 2 ** Math.min(reconnectAttempt, 5), 30_000)
-        reconnectAttempt += 1
-        requestConnection(backoffMs)
-        if (Date.now() - lastSSECheckAt < 30_000) return
-        lastSSECheckAt = Date.now()
-        if (document.visibilityState === 'visible' && sessionRef.current?.sessionId === session.sessionId) {
-          void handlers.current.checkSession().catch(() => undefined)
-        }
-      }
-      source.addEventListener('session-revoked', () => {
-      if (active && sessionRef.current?.sessionId === session.sessionId) handlers.current.expireSession()
-      })
-      source.addEventListener('update', (event) => {
-      if (!active || sessionRef.current?.sessionId !== session.sessionId) return
+    }
+    events.addEventListener('session-revoked', () => {
+      if (isCurrent()) handlers.current.expireSession()
+    })
+    events.addEventListener('update', (event) => {
+      const connectedSession = sessionRef.current
+      if (!connectedSession || !isCurrent()) return
       const update = parseRealtimeEvent((event as MessageEvent).data)
       if (!update) return
       if (update.type === 'message' && update.message) {
@@ -200,12 +205,15 @@ export function useAppRealtime({
         }
         seenMessageIds.add(id)
       }
-      if (['message', 'conversation.read', 'conversation.created', 'conversation.removed', 'privacy.updated'].includes(update.type)) refreshDesktopUnread()
-      if (update.type === 'privacy.updated' || update.type === 'conversation.removed') clearDesktopNotifications(session.sessionId)
+      if (['message', 'message.updated', 'conversation.read', 'conversation.created', 'conversation.removed', 'conversation.updated', 'privacy.updated'].includes(update.type)) {
+        refreshDesktopUnread()
+        window.dispatchEvent(new Event('chatnet:notification-source-changed'))
+      }
+      if (update.type === 'privacy.updated' || update.type === 'conversation.removed') clearDesktopNotifications(sessionId)
       if (update.type === 'privacy.updated') {
         // Remove potentially forbidden content immediately; refetch using current access rules.
         responseCache.current.invalidate(['messages', 'conversations', 'friends', 'feed', 'stories', 'profiles', 'notes'])
-        setMessages([])
+        handlers.current.setMessages([])
         window.dispatchEvent(new Event('chatnet:privacy-updated'))
         handlers.current.clearPinnedMessages()
         if (activeConversationIdRef.current) void handlers.current.refreshPinnedMessages(activeConversationIdRef.current)
@@ -213,7 +221,11 @@ export function useAppRealtime({
         void handlers.current.refreshFriendConnections()
         void handlers.current.refreshPosts()
         void handlers.current.refreshStories()
-        void handlers.current.reconcileConversationMemberships()
+        refreshMembership(true)
+        return
+      }
+      if (update.type === 'feed.notification.updated') {
+        window.dispatchEvent(new Event('chatnet:feed-notification-updated'))
         return
       }
       if (update.type === 'group.activity') {
@@ -245,6 +257,8 @@ export function useAppRealtime({
         return
       }
 
+      if (update.type === 'conversation.read') responseCache.current.invalidateWarm(['messages'])
+
       if (update.type === 'pins.updated') {
         if (activeConversationIdRef.current === update.conversationId) {
           void handlers.current.refreshPinnedMessages(update.conversationId)
@@ -270,13 +284,13 @@ export function useAppRealtime({
         update.type === 'conversation.read' &&
         update.readerId &&
         update.lastReadMessageId &&
-        update.readerId !== session.user.id
+        update.readerId !== connectedSession.user.id
       ) {
         if (activeConversationIdRef.current === update.conversationId) {
-          setMessages((current) =>
+          handlers.current.setMessages((current) =>
             current.map((message) => {
               if (
-                message.senderId !== session.user.id ||
+                message.senderId !== connectedSession.user.id ||
                 message.id > (update.lastReadMessageId || 0)
               ) return message
               const readers = message.readByUserIds || []
@@ -296,7 +310,7 @@ export function useAppRealtime({
           window.dispatchEvent(new CustomEvent('chatnet:group-channel-event',{detail:{type:'updated',message:changed}}))
         messageChanges.current.add(changed.id)
         if ((changed.channelId || 0) === activeChannelIdRef.current && activeConversationIdRef.current === update.conversationId) {
-          setMessages((current) => {
+          handlers.current.setMessages((current) => {
             const item = current.find((message) => message.id === changed.id)
             return mergeById(current, {
               ...changed,
@@ -305,7 +319,7 @@ export function useAppRealtime({
               reactions: changed.reactions || [],
             }).sort((a, b) => a.id - b.id)
           })
-          setTranslations((current) => {
+          handlers.current.setTranslations((current) => {
             const next = { ...current }
             delete next[changed.id]
             return next
@@ -328,25 +342,25 @@ export function useAppRealtime({
         // in the background, independent of Windows toast delivery.
         if (!isDesktopBuild) {
           const sound = messageSound.current
-          sound?.onIncoming(incoming, session.user.id, messageSoundEnabledRef.current)
+          sound?.onIncoming(incoming, connectedSession.user.id, messageSoundEnabledRef.current)
           if (import.meta.env.DEV) {
             const diagnostic = sound?.getDiagnostic()
             console.info('[ChatNet incoming sound]', {
               result: diagnostic?.result ?? 'audio-not-initialized',
               audioState: diagnostic?.audioState ?? 'not-initialized',
               enabled: messageSoundEnabledRef.current,
-              fromAnotherAccount: incoming.senderId !== session.user.id,
+              fromAnotherAccount: incoming.senderId !== connectedSession.user.id,
             })
           }
         }
-        notifyDesktopMessage(session, incoming)
+        notifyDesktopMessage(connectedSession, incoming)
         messageChanges.current.add(incoming.id)
-        if (incoming.senderId === session.user.id && incoming.clientId) {
+        if (incoming.senderId === connectedSession.user.id && incoming.clientId) {
           handlers.current.onMessageConfirmed(incoming)
-          const recovered = loadPendingSend(session.user.id, session.sessionId)
+          const recovered = loadPendingSend(connectedSession.user.id, sessionId)
           if (recovered?.clientId === incoming.clientId && recovered.conversationId === incoming.conversationId) {
-            clearPendingSend(session.user.id, incoming.clientId)
-            if (!incoming.channelId) setMessageDrafts((current) => {
+            clearPendingSend(connectedSession.user.id, incoming.clientId)
+            if (!incoming.channelId) handlers.current.setMessageDrafts((current) => {
               const existing = current[incoming.conversationId]
               if (!existing || existing.text.trim() !== incoming.text || existing.attachments.length > 0) return current
               const next = { ...current }
@@ -358,7 +372,7 @@ export function useAppRealtime({
             const confirmed = pendingSend.current
             pendingSend.current = null
             // A late SSE receipt also resolves an ambiguous HTTP send. Keep any newer draft.
-            setMessageDrafts((current) => {
+            handlers.current.setMessageDrafts((current) => {
               if (current[confirmed.conversationId] !== confirmed.draft) return current
               const next = { ...current }
               delete next[confirmed.conversationId]
@@ -366,11 +380,11 @@ export function useAppRealtime({
             })
           }
           if (messageReceipts.current.has(incoming.clientId)) messageReceipts.current.set(incoming.clientId, incoming)
-          setOutgoingMessage((current) => current?.clientId === incoming.clientId ? null : current)
+          handlers.current.setOutgoingMessage((current) => current?.clientId === incoming.clientId ? null : current)
         }
         const currentId = activeConversationIdRef.current
 
-        setConversations((current) => {
+        handlers.current.setConversations((current) => {
           const existing = current.find((item) => item.id === update.conversationId)
           if (!existing) return current
           const incomingTime = Date.parse(incoming.createdAt)
@@ -383,10 +397,12 @@ export function useAppRealtime({
                   ...item,
                   ...(advancePreview ? {
                     lastMessage: incoming.text || attachmentLabel(incoming.attachments),
+                    lastMessageSender: incoming.senderDisplayName?.trim() || incoming.sender,
+                    lastMessageSenderId: incoming.senderId,
                     lastMessageAt: incoming.createdAt,
                   } : {}),
                   unreadCount:
-                    incoming.senderId !== session.user.id &&
+                    incoming.senderId !== connectedSession.user.id &&
                       (!canMarkConversationRead(currentId, item.id, tabRef.current, document.visibilityState, !isDesktopBuild || document.hasFocus()) ||
                         (activeConversationTypeRef.current === 'group' && activeChannelIdRef.current !== (incoming.channelId || 0)))
                       ? item.unreadCount + 1
@@ -403,12 +419,12 @@ export function useAppRealtime({
         handlers.current.refreshCategoryConversations()
 
         if ((incoming.channelId || 0) === activeChannelIdRef.current && currentId === update.conversationId) {
-          setMessages((current) =>
+          handlers.current.setMessages((current) =>
             current.some((item) => item.id === incoming.id)
               ? current
               : [...current, incoming].sort((a, b) => a.id - b.id),
           )
-          if (incoming.senderId !== session.user.id &&
+          if (incoming.senderId !== connectedSession.user.id &&
               canMarkConversationRead(currentId, update.conversationId, tabRef.current, document.visibilityState, !isDesktopBuild || document.hasFocus())) {
             const group = activeConversationTypeRef.current === 'group'
             void handlers.current.apiFetch(group
@@ -418,50 +434,34 @@ export function useAppRealtime({
                   body: JSON.stringify({ channelId: activeChannelIdRef.current }) }
               : { method: 'POST' })
               .then(response => {
-                if (active && sessionRef.current?.sessionId === session.sessionId && response.ok && group)
+                if (isCurrent() && response.ok && group)
                   window.dispatchEvent(new CustomEvent('chatnet:channel-read',{detail:{
                     conversationId:update.conversationId, channelId:incoming.channelId || 0,
                   }}))
               })
               .catch(() => {
-                if (active && sessionRef.current?.sessionId === session.sessionId) handlers.current.setStatus('Đang kết nối lại...')
+                if (isCurrent()) handlers.current.setStatus('Đang kết nối lại...')
               })
           }
         }
       }
-      })
-    }
-    const requestConnection = (initialDelayMs = 0) => {
-      if (!active || ticketRequest) return
-      const controller = new AbortController()
-      ticketRequest = controller
-      void requestSseTicketWithRetry(handlers.current.apiFetch, controller.signal, initialDelayMs)
-        .then(ticket => { if (active && sessionRef.current === session) bindEvents(ticket) })
-        .catch(() => {
-          if (!active) return
-          handlers.current.setStatus('Đang kết nối lại...')
-          handlers.current.setNotice('Không thể kết nối thông báo trực tiếp. Tải lại trang để thử lại.', 'error')
-          void handlers.current.checkSession().catch(() => undefined)
-        })
-        .finally(() => { if (ticketRequest === controller) ticketRequest = null })
-    }
-    requestConnection()
+    })
 
     const refreshTimer = window.setInterval(() => {
-      if (!active || sessionRef.current?.sessionId !== session.sessionId || document.visibilityState !== 'visible') return
+      if (!isCurrent() || document.visibilityState !== 'visible') return
       void handlers.current.refreshConversations()
       pollFriendsIfStale()
       handlers.current.refreshCategoryConversations()
     }, 20000)
     const membershipTimer = window.setInterval(() => {
-      if (!active || sessionRef.current?.sessionId !== session.sessionId) return
-      void handlers.current.reconcileConversationMemberships()
+      if (!isCurrent()) return
+      refreshMembership()
     }, 90000)
     const checkMembership = () => {
-      if (active && sessionRef.current?.sessionId === session.sessionId) void handlers.current.reconcileConversationMemberships()
+      refreshMembership()
     }
     const checkVisibleMembership = () => {
-      if (active && sessionRef.current?.sessionId === session.sessionId && document.visibilityState === 'visible') {
+      if (isCurrent() && document.visibilityState === 'visible') {
         checkMembership()
         void handlers.current.refreshConversations()
         handlers.current.refreshCategoryConversations()
@@ -470,17 +470,21 @@ export function useAppRealtime({
     }
     window.addEventListener('online', checkMembership)
     document.addEventListener('visibilitychange', checkVisibleMembership)
+    const syncSequence = membershipSyncSequence
     return () => {
       active = false
-      events?.close()
-      ticketRequest?.abort()
-      window.clearTimeout(stableConnectionTimer)
+      events.close()
       window.clearInterval(refreshTimer)
       window.clearInterval(membershipTimer)
       window.removeEventListener('online', checkMembership)
       document.removeEventListener('visibilitychange', checkVisibleMembership)
-      membershipSyncSequence.current += 1
+      syncSequence.current += 1
     }
-  }, [session?.token, session?.sessionId, handlers, sessionRef])
+  }, [
+    sessionId, token, handlers, sessionRef, activeConversationIdRef, activeChannelIdRef,
+    activeConversationTypeRef, membershipEventSequence, membershipSnapshot, membershipSyncSequence,
+    messageChanges, messageReceipts, messageSound, messageSoundEnabledRef, pendingSend,
+    responseCache, revokedConversationIds, tabRef,
+  ])
 
 }

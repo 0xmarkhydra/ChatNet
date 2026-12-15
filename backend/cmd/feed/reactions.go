@@ -83,8 +83,8 @@ func (s *server) changePostReaction(w http.ResponseWriter, r *http.Request, emoj
 		return
 	}
 	defer tx.Rollback(r.Context())
-	var lockedID int64
-	if err := tx.QueryRow(r.Context(), `SELECT p.id FROM posts p WHERE p.id=$1 AND p.repost_kind IS DISTINCT FROM 'quick' AND `+feedAccessSQL+` FOR UPDATE OF p`, id, claims.UserID).Scan(&lockedID); err != nil {
+	var lockedID, ownerID int64
+	if err := tx.QueryRow(r.Context(), `SELECT p.id,p.user_id FROM posts p WHERE p.id=$1 AND p.repost_kind IS DISTINCT FROM 'quick' AND `+feedAccessSQL+` FOR UPDATE OF p`, id, claims.UserID).Scan(&lockedID, &ownerID); err != nil {
 		httpx.Error(w, 404, "post not found")
 		return
 	}
@@ -115,9 +115,24 @@ func (s *server) changePostReaction(w http.ResponseWriter, r *http.Request, emoj
 			return
 		}
 	}
+	notify := false
+	if delta == 1 {
+		notify, err = insertPostActivity(r.Context(), tx, id, ownerID, claims.UserID, "reaction", id, nil)
+	} else if delta == -1 {
+		_, err = tx.Exec(r.Context(), `DELETE FROM activity_notifications WHERE user_id=$1 AND actor_id=$2 AND kind='reaction' AND event_id=$3`, ownerID, claims.UserID, id)
+	}
+	if err != nil {
+		httpx.Error(w, 500, "cannot update reaction notification")
+		return
+	}
 	if err := tx.Commit(r.Context()); err != nil {
 		httpx.Error(w, 500, "cannot commit reaction")
 		return
+	}
+	if notify {
+		s.pushPostActivity(id, "Có người đã bày tỏ cảm xúc về bài viết của bạn.", "post.reaction", []int64{ownerID})
+	} else if delta == -1 && ownerID != claims.UserID {
+		s.publishFeedNotificationUpdate(r.Context(), []int64{ownerID})
 	}
 	s.respondPost(w, r, id, claims.UserID, http.StatusOK)
 }

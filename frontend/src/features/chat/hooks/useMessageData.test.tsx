@@ -48,12 +48,12 @@ function setup() {
   const activeConversationIdRef = { current: 42 as number | null }
   const activeChannelIdRef = { current: 0 }
   let current!: ReturnType<typeof useMessageData>
-  function Probe({ session, channelId, jump }: {
-    session: Session; channelId: number; jump?: { conversationId: number; messageId: number; revision: number }
+  function Probe({ session, channelId, jump, conversationId }: {
+    session: Session; channelId: number; conversationId: number; jump?: { conversationId: number; messageId: number; revision: number }
   }) {
     current = useMessageData({
       session, sessionRef, apiFetch: request, setNotice: notice,
-      activeConversationId: 42, activeConversationIdRef, activeChannelId: channelId,
+      activeConversationId: conversationId, activeConversationIdRef, activeChannelId: channelId,
       activeChannelIdRef, activeConversationType: 'direct',
       translationPreferencesLoaded: true, targetLanguage: 'vi',
       setTranslations: vi.fn(), resetMessageChanges: vi.fn(),
@@ -67,11 +67,11 @@ function setup() {
   return {
     host, jobs, notice, purgeConversation, request, setConversations, tabRef,
     get current() { return current },
-    async render(session: Session, channelId = 0, jump?: { conversationId: number; messageId: number; revision: number }) {
+    async render(session: Session, channelId = 0, jump?: { conversationId: number; messageId: number; revision: number }, conversationId = 42) {
       sessionRef.current = session
-      activeConversationIdRef.current = 42
+      activeConversationIdRef.current = conversationId
       activeChannelIdRef.current = channelId
-      await act(async () => root.render(<Probe session={session} channelId={channelId} jump={jump} />))
+      await act(async () => root.render(<Probe session={session} channelId={channelId} jump={jump} conversationId={conversationId} />))
     },
     async respond(index: number, messages: Message[]) {
       await act(async () => {
@@ -84,6 +84,96 @@ function setup() {
 }
 
 describe('chat message pagination visit isolation', () => {
+  it('cancels superseded foreground loads during fast channel switching', async () => {
+    const app = setup()
+    const session = account('A')
+    try {
+      await app.render(session, 0)
+      const firstSignal = app.request.mock.calls[0][1]?.signal
+      await app.render(session, 1)
+      const secondSignal = app.request.mock.calls[1][1]?.signal
+      await app.render(session, 2)
+      expect(firstSignal?.aborted).toBe(true)
+      expect(secondSignal?.aborted).toBe(true)
+      expect(app.request.mock.calls[2][1]?.signal?.aborted).toBe(false)
+      await app.respond(2, [message(30, 42, 2)])
+      await act(async () => app.jobs[0].reject(new Error('cancelled')))
+      await act(async () => app.jobs[1].reject(new Error('cancelled')))
+      expect(app.current.messages.map(item => item.id)).toEqual([30])
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
+  it('only commits the latest conversation during a rapid A → B → C → A sequence', async () => {
+    const app = setup()
+    const session = account('A')
+    try {
+      await app.render(session, 0, undefined, 42)
+      await app.respond(0, [message(10, 42)])
+      await app.render(session, 0, undefined, 43)
+      await app.render(session, 0, undefined, 44)
+      await app.render(session, 0, undefined, 42)
+      expect(app.current.messages.map(item => item.id)).toEqual([10])
+      expect(app.request.mock.calls[1][1]?.signal?.aborted).toBe(true)
+      expect(app.request.mock.calls[2][1]?.signal?.aborted).toBe(true)
+      await app.respond(3, [message(11, 42)])
+      await app.respond(2, [message(99, 44)])
+      await act(async () => app.jobs[1].reject(new Error('old failure')))
+      expect(app.current.messages.map(item => item.id)).toEqual([11])
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
+  it('keeps successfully loaded history if the read receipt fails', async () => {
+    const app = setup()
+    try {
+      app.tabRef.current = 'chat'
+      await app.render(account('A'))
+      await app.respond(0, [message(10)])
+      expect(app.jobs).toHaveLength(2)
+      await act(async () => app.jobs[1].reject(new Error('receipt failed')))
+      expect(app.current.messages.map(item => item.id)).toEqual([10])
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
+  it('keeps the unread boundary for the visit even after reconnect returns zero', async () => {
+    const app = setup()
+    const session = account('A')
+    try {
+      await app.render(session)
+      await app.respond(0, [{ ...message(10), firstUnreadMessageId: 11 }, message(11), message(12)])
+      expect(app.current.unreadMessageId).toBe(11)
+      await act(async () => window.dispatchEvent(new CustomEvent('chatnet:sse-reconnected', { detail: { sessionId: 'A' } })))
+      await app.respond(1, [{ ...message(10), firstUnreadMessageId: 0 }, message(11), message(12)])
+      expect(app.current.unreadMessageId).toBe(11)
+      await app.render(session, 1)
+      expect(app.current.unreadMessageId).toBeNull()
+      await app.respond(2, [{ ...message(20, 42, 1), firstUnreadMessageId: 20 }])
+      expect(app.current.unreadMessageId).toBe(20)
+    } finally { await app.close() }
+  })
+
+  it('loads a bounded window around the first unread when it predates the latest page', async () => {
+    const app = setup()
+    try {
+      await app.render(account('A'))
+      const recent = page(200)
+      await app.respond(0, [{ ...recent[0], firstUnreadMessageId: 50 }, ...recent.slice(1)])
+      expect(app.request.mock.calls[1]?.[0]).toContain('before=50')
+      expect(app.request.mock.calls[2]?.[0]).toContain('after=49')
+      await app.respond(1, page(30, 20))
+      await app.respond(2, page(50))
+      expect(app.current.unreadMessageId).toBe(50)
+      expect(app.current.messages.map(item => item.id)).toContain(50)
+      expect(app.current.messages.at(-1)?.id).toBe(239)
+      expect(app.current.messageGapBefore).toBe(200)
+    } finally { await app.close() }
+  })
+
   it('exposes an initial loading state, then resolves after a slow history request', async () => {
     const app = setup()
     try {
@@ -201,8 +291,11 @@ describe('chat message pagination visit isolation', () => {
       let oldPage!: Promise<void>
       await act(async () => { oldPage = app.current.loadOlderMessages() })
       expect(app.jobs).toHaveLength(2)
+      const pagingSignal = app.request.mock.calls[1]?.[1]?.signal
+      expect(pagingSignal?.aborted).toBe(false)
 
       await app.render(account('B'))
+      expect(pagingSignal?.aborted).toBe(true)
       await app.render(account('A'))
       expect(app.jobs).toHaveLength(4)
       await app.respond(3, page(101))
@@ -359,4 +452,102 @@ describe('chat message pagination visit isolation', () => {
     } finally { await app.close() }
   })
 
+})
+
+describe('chat history derived loading and error state', () => {
+  it('clears the error while retrying and reports it again when the retry fails', async () => {
+    const app = setup()
+    try {
+      await app.render(account('A'))
+      await act(async () => app.jobs[0].reject(new Error('offline')))
+      await act(async () => app.current.retryMessageHistory())
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.current.messageHistoryLoading).toBe(true)
+      await act(async () => app.jobs[1].reject(new Error('still offline')))
+      expect(app.current.messageHistoryError).toBe(true)
+      expect(app.current.messageHistoryLoading).toBe(false)
+    } finally { await app.close() }
+  })
+
+  it('stays loading until the latest retry settles, ignoring a superseded failure', async () => {
+    const app = setup()
+    try {
+      await app.render(account('A'))
+      await app.respond(0, [message(10)])
+      await act(async () => app.current.retryMessageHistory())
+      expect(app.current.messageHistoryLoading).toBe(true)
+      await act(async () => app.current.retryMessageHistory())
+      expect(app.jobs).toHaveLength(3)
+      await act(async () => app.jobs[1].reject(new Error('superseded')))
+      expect(app.current.messageHistoryLoading).toBe(true)
+      expect(app.current.messageHistoryError).toBe(false)
+      await app.respond(2, [message(11)])
+      expect(app.current.messageHistoryLoading).toBe(false)
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.notice).not.toHaveBeenCalled()
+    } finally { await app.close() }
+  })
+
+  it('does not carry a ready or error result over to a revisited channel', async () => {
+    const app = setup()
+    const session = account('A')
+    try {
+      await app.render(session, 0)
+      await act(async () => app.jobs[0].reject(new Error('offline')))
+      await app.render(session, 1)
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.current.messageHistoryLoading).toBe(true)
+      await app.respond(1, [])
+      expect(app.current.messageHistoryLoading).toBe(false)
+      await app.render(session, 0)
+      expect(app.current.messageHistoryError).toBe(false)
+      expect(app.current.messageHistoryLoading).toBe(true)
+      await app.respond(2, [])
+      expect(app.current.messageHistoryLoading).toBe(false)
+      await app.render(session, 0)
+      expect(app.jobs).toHaveLength(3)
+      expect(app.current.messageHistoryLoading).toBe(false)
+    } finally { await app.close() }
+  })
+
+  it('stays loading while the unread window is fetched, then reports its failure and recovers on retry', async () => {
+    const app = setup()
+    try {
+      await app.render(account('A'))
+      const recent = page(200)
+      await app.respond(0, [{ ...recent[0], firstUnreadMessageId: 50 }, ...recent.slice(1)])
+      expect(app.jobs).toHaveLength(3)
+      expect(app.current.messageHistoryLoading).toBe(true)
+      await app.respond(1, page(30, 20))
+      expect(app.current.messageHistoryLoading).toBe(true)
+      await act(async () => app.jobs[2].reject(new Error('offline')))
+      expect(app.current.messageHistoryLoading).toBe(false)
+      expect(app.current.messageHistoryError).toBe(true)
+
+      await act(async () => app.current.retryMessageHistory())
+      expect(app.current.messageHistoryLoading).toBe(true)
+      expect(app.current.messageHistoryError).toBe(false)
+      await app.respond(3, [message(10)])
+      expect(app.current.messageHistoryLoading).toBe(false)
+      expect(app.current.messageHistoryError).toBe(false)
+    } finally { await app.close() }
+  })
+})
+it('evicts oversized inactive history without truncating the open room or losing a small cached room', async () => {
+  const app = setup()
+  const session = account('A')
+  try {
+    await app.render(session, 0, undefined, 41)
+    await app.respond(0, [message(1, 41)])
+    await app.render(session, 0, undefined, 42)
+    await app.respond(1, page(1, 2100))
+    expect(app.current.messages).toHaveLength(2100)
+    await app.render(session, 0, undefined, 41)
+    expect(app.current.messages.map(item => item.id)).toEqual([1])
+    await app.render(session, 0, undefined, 42)
+    expect(app.current.messages).toEqual([])
+    await app.respond(3, page(2101))
+    expect(app.current.messages[0]?.id).toBe(2101)
+    expect(app.notice).not.toHaveBeenCalled()
+  } finally { await app.close() }
 })

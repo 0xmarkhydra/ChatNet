@@ -1,0 +1,1302 @@
+import 'package:flutter/material.dart';
+import 'core/widgets/mobile_subtab_bar.dart';
+
+import 'api.dart';
+import 'discover_screen.dart';
+import 'features/interpretation/presentation/interpretation_screen.dart';
+import 'localization.dart';
+import 'features/map/presentation/soco_map_view.dart';
+import 'core/widgets/mobile_page_header.dart';
+import 'theme.dart';
+import 'widgets.dart';
+import 'presentation/explore_nearby_posts.dart';
+import 'presentation/explore_topic_communities.dart';
+import './core/widgets/app_icon.dart';
+
+/// Mirrors the PWA Explore shell. The category strip is a sibling of the
+/// vertically scrollable content, never a sticky child that can be covered by
+/// a collapsing header or floating footer.
+enum ExploreCategory { all, people, posts, communities, recent, interpretation }
+
+class ExploreScreen extends StatefulWidget {
+  const ExploreScreen({
+    super.key,
+    required this.api,
+    required this.query,
+    this.visible = true,
+    this.onOpenConversation,
+    this.onViewPosts,
+    this.onOpenPost,
+    this.onSearchScopeChanged,
+    this.interpretationRequest = 0,
+    this.interpretationBottomInset = 0,
+    this.onCategoryChanged,
+    this.onBack,
+  });
+
+  final Api api;
+  final String query;
+  final bool visible;
+  final ValueChanged<Json>? onOpenConversation;
+  final VoidCallback? onViewPosts;
+  final ValueChanged<int>? onOpenPost;
+  final VoidCallback? onSearchScopeChanged;
+  final int interpretationRequest;
+  final double interpretationBottomInset;
+  final ValueChanged<ExploreCategory>? onCategoryChanged;
+  final VoidCallback? onBack;
+
+  @override
+  State<ExploreScreen> createState() => _ExploreScreenState();
+}
+
+class _ExploreScreenState extends State<ExploreScreen> {
+  ExploreCategory category = ExploreCategory.all;
+  int scanRequest = 0;
+  final topicListKey = GlobalKey<ExploreTopicCommunitiesState>();
+  final topicPreviewKey = GlobalKey<ExploreTopicCommunitiesState>();
+  List<Json> communities = [];
+  List<Json> nearbyUsers = [];
+  List<Json> suggestedUsers = [];
+  bool suggestionsLoading = true;
+  List<Json> trendingTopics = [];
+  final _compactSearch = TextEditingController();
+  String suggestionsError = '';
+
+  List<Json> get peopleItems =>
+      <int, Json>{
+            for (final user in suggestedUsers)
+              if (user['id'] is int) user['id'] as int: user,
+            for (final user in nearbyUsers)
+              if (user['id'] is int) user['id'] as int: user,
+          }.values
+          .where(
+            (user) =>
+                user['id'] != widget.api.user['id'] &&
+                _relationship(user) != 'accepted',
+          )
+          .toList();
+  List<Json> friends = [];
+  List<Json> friendRequests = [];
+  int? friendBusyId;
+  bool loading = true;
+  String error = '';
+  String notice = '';
+  String? topic;
+  int? joiningId;
+
+  List<String> get titles => <String>[
+    'Tất cả',
+    'Mọi người',
+    'Bài viết',
+    'Cộng đồng',
+    'Gần đây',
+    tr(context, 'calls.ambientTab'),
+  ];
+  static const purple = Color(0xFF4F46E5);
+  static const canvas = Color(0xFFF6F6FB);
+  static const muted = Color(0xFF5B5B7B);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.interpretationRequest > 0) {
+      category = ExploreCategory.interpretation;
+    }
+    _loadCommunities();
+    _loadRelationships();
+    _loadSuggestions();
+    _loadTrending();
+  }
+
+  @override
+  void dispose() {
+    _compactSearch.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadTrending() async {
+    try {
+      final page = object(
+        await widget.api.request('GET', '/api/feed/topics?limit=3&paged=1'),
+      );
+      if (mounted) setState(() => trendingTopics = objects(page['items']));
+    } catch (_) {
+      // Trending is optional; the section stays hidden when unavailable.
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ExploreScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.interpretationRequest != widget.interpretationRequest) {
+      category = ExploreCategory.interpretation;
+    }
+  }
+
+  Future<void> _loadSuggestions() async {
+    setState(() {
+      suggestionsLoading = true;
+      suggestionsError = '';
+    });
+    try {
+      final response = objects(
+        await widget.api.request('GET', '/api/users/suggestions'),
+      );
+      if (!mounted) return;
+      setState(
+        () => suggestedUsers = response
+            .where((user) => user['id'] is int && user['username'] is String)
+            .toList(),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() => suggestionsError = 'Không tải được gợi ý kết nối.');
+      }
+    } finally {
+      if (mounted) setState(() => suggestionsLoading = false);
+    }
+  }
+
+  Future<void> _loadRelationships() async {
+    try {
+      final responses = await Future.wait([
+        widget.api.request('GET', '/api/friends'),
+        widget.api.request('GET', '/api/friends/requests'),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        friends = objects(responses[0]);
+        friendRequests = objects(responses[1]);
+      });
+    } catch (_) {
+      // Suggestions still work when relationship data cannot be refreshed.
+    }
+  }
+
+  String _relationship(Json user) {
+    final id = user['id'];
+    if (friends.any((friend) => friend['id'] == id)) return 'accepted';
+    for (final request in friendRequests) {
+      if (request['id'] == id) {
+        return request['direction'] == 'incoming' ? 'incoming' : 'outgoing';
+      }
+    }
+    return 'none';
+  }
+
+  String _friendLabel(Json user) => switch (_relationship(user)) {
+    'accepted' => 'Nhắn tin',
+    'incoming' => 'Chấp nhận',
+    'outgoing' => 'Hủy lời mời',
+    _ => 'Kết bạn',
+  };
+
+  Future<void> _friend(Json user) async {
+    final id = (user['id'] as num?)?.toInt();
+    if (id == null || friendBusyId != null) return;
+    final relation = _relationship(user);
+    setState(() => friendBusyId = id);
+    try {
+      if (relation == 'accepted') {
+        final result = object(
+          await widget.api.request('POST', '/api/conversations/direct', {
+            'username': user['username'],
+          }),
+        );
+        widget.onOpenConversation?.call(result);
+      } else {
+        if (relation == 'incoming') {
+          await widget.api.request('POST', '/api/friends/$id/accept');
+        } else if (relation == 'outgoing') {
+          await widget.api.request(
+            'DELETE',
+            '/api/friends/$id?direction=outgoing',
+          );
+        } else {
+          await widget.api.request('POST', '/api/friends/$id');
+        }
+        await _loadRelationships();
+      }
+    } catch (cause) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Không thể cập nhật kết bạn: $cause')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => friendBusyId = null);
+    }
+  }
+
+  Future<void> _loadCommunities() async {
+    if (mounted) {
+      setState(() {
+        loading = true;
+        error = '';
+      });
+    }
+    try {
+      final response = objects(
+        await widget.api.request('GET', '/api/groups/public?limit=30&q='),
+      );
+      if (!mounted) return;
+      setState(() {
+        communities = response
+            .where(
+              (e) =>
+                  e['id'] is num &&
+                  e['name'] is String &&
+                  e['visibility'] == 'public',
+            )
+            .toList();
+        loading = false;
+      });
+    } catch (cause) {
+      if (mounted) {
+        setState(() {
+          error = 'Không tải được cộng đồng công khai: $cause';
+          loading = false;
+        });
+      }
+    }
+  }
+
+  Future<void> _join(Json group) async {
+    final id = (group['id'] as num?)?.toInt();
+    if (id == null || joiningId != null) return;
+    setState(() {
+      joiningId = id;
+      notice = '';
+    });
+    try {
+      final result = object(
+        await widget.api.request('POST', '/api/groups/$id/join'),
+      );
+      if (!mounted) return;
+      setState(() {
+        communities.removeWhere((entry) => entry['id'] == id);
+        notice = result['status'] == 'member'
+            ? 'Đã tham gia cộng đồng.'
+            : 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.';
+      });
+    } catch (cause) {
+      if (mounted) {
+        setState(() => notice = 'Không tham gia được cộng đồng: $cause');
+      }
+    } finally {
+      if (mounted) setState(() => joiningId = null);
+    }
+  }
+
+  void _select(ExploreCategory next) {
+    if (category == next) return;
+    widget.onSearchScopeChanged?.call();
+    setState(() => category = next);
+    widget.onCategoryChanged?.call(next);
+  }
+
+  void _scanNearby() {
+    if (category != ExploreCategory.recent) widget.onSearchScopeChanged?.call();
+    setState(() {
+      category = ExploreCategory.recent;
+      scanRequest++;
+    });
+    widget.onCategoryChanged?.call(ExploreCategory.recent);
+  }
+
+  Widget _tabs() {
+    if (MediaQuery.sizeOf(context).width <= 760) {
+      return ColoredBox(
+        color: Colors.white,
+        child: MobileSubtabBar(
+          key: const ValueKey('explore-fixed-tabs'),
+          scrollKey: const ValueKey('explore-horizontal-tabs'),
+          labels: titles,
+          tabKeys: [
+            for (final view in ExploreCategory.values)
+              ValueKey('explore-tab-${view.name}'),
+          ],
+          selectedIndex: category.index,
+          onSelected: (index) => _select(ExploreCategory.values[index]),
+        ),
+      );
+    }
+    return Container(
+      key: const ValueKey('explore-fixed-tabs'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(16, 8, 0, 10),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        border: Border(bottom: BorderSide(color: Color(0xFFE3E3F0))),
+        boxShadow: [
+          BoxShadow(
+            color: Color(0x0A18274B),
+            blurRadius: 8,
+            offset: Offset(0, 3),
+          ),
+        ],
+      ),
+      child: SizedBox(
+        height: 44,
+        child: ListView.separated(
+          key: const ValueKey('explore-horizontal-tabs'),
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(right: 16),
+          itemCount: titles.length,
+          separatorBuilder: (_, _) => const SizedBox(width: 10),
+          itemBuilder: (context, index) {
+            final selected = category.index == index;
+            return Semantics(
+              button: true,
+              selected: selected,
+              child: InkWell(
+                key: ValueKey(
+                  'explore-tab-${ExploreCategory.values[index].name}',
+                ),
+                onTap: () => _select(ExploreCategory.values[index]),
+                borderRadius: BorderRadius.circular(24),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  decoration: BoxDecoration(
+                    color: selected ? purple : Colors.white,
+                    border: Border.all(
+                      color: selected ? purple : const Color(0xFFE3E3F0),
+                    ),
+                    borderRadius: BorderRadius.circular(24),
+                  ),
+                  child: Text(
+                    titles[index],
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: selected ? Colors.white : const Color(0xFF19233C),
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _scroll(String view, List<Widget> sections) {
+    final list = ListView(
+      key: ValueKey('explore-scroll-$view'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
+      children: [
+        for (var i = 0; i < sections.length; i++) ...[
+          if (i > 0) const SizedBox(height: 20),
+          sections[i],
+        ],
+      ],
+    );
+    if (view != 'all' && view != 'communities') return list;
+    return RefreshIndicator(
+      onRefresh: () async {
+        await (view == 'all' ? topicPreviewKey : topicListKey).currentState
+            ?.refresh();
+      },
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (notification) {
+          if (view == 'communities' &&
+              notification.depth == 0 &&
+              notification is ScrollUpdateNotification &&
+              (notification.scrollDelta ?? 0) > 0 &&
+              notification.metrics.extentAfter < 180) {
+            topicListKey.currentState?.loadNext();
+          }
+          return false;
+        },
+        child: list,
+      ),
+    );
+  }
+
+  Widget _section({required String heading, required Widget child}) => Material(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(18),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            heading,
+            style: const TextStyle(
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+              color: Color(0xFF19233C),
+            ),
+          ),
+          const SizedBox(height: 14),
+          child,
+        ],
+      ),
+    ),
+  );
+
+  Widget _link(String label, VoidCallback onTap, {bool primary = false}) =>
+      SizedBox(
+        width: double.infinity,
+        child: OutlinedButton(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            minimumSize: const Size(0, 44),
+            foregroundColor: primary ? Colors.white : purple,
+            backgroundColor: primary ? purple : Colors.white,
+            side: BorderSide(color: primary ? purple : const Color(0xFFE3E3F0)),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+          child: Text(label, textAlign: TextAlign.center),
+        ),
+      );
+
+  Widget _hero() => Container(
+    key: const ValueKey('explore-feature'),
+    decoration: BoxDecoration(
+      color: const Color(0xFF3730A3),
+      borderRadius: BorderRadius.circular(20),
+    ),
+    padding: const EdgeInsets.all(24),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text(
+          'Hôm nay bạn muốn khám phá gì?',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 24,
+            height: 1.2,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          tr(context, 'explore.intro'),
+          style: TextStyle(color: Color(0xFFEAE9FF), fontSize: 14),
+        ),
+        const SizedBox(height: 20),
+        _link('Tìm người gần đây', _scanNearby, primary: true),
+        const SizedBox(height: 10),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final width = constraints.maxWidth < 320
+                ? constraints.maxWidth
+                : (constraints.maxWidth - 8) / 2;
+            return Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                SizedBox(
+                  width: width,
+                  child: _link(
+                    'Tham gia cộng đồng',
+                    () => _select(ExploreCategory.communities),
+                  ),
+                ),
+                SizedBox(
+                  width: width,
+                  child: _link(
+                    'Xem bài viết mới',
+                    () => _select(ExploreCategory.posts),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ],
+    ),
+  );
+
+  Widget _people({bool preview = false}) {
+    if (suggestionsLoading && peopleItems.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (suggestionsError.isNotEmpty && peopleItems.isEmpty) {
+      return _section(
+        heading: 'Người nên kết nối',
+        child: Column(
+          children: [
+            Text(suggestionsError),
+            _link('Thử lại', _loadSuggestions),
+          ],
+        ),
+      );
+    }
+    if (peopleItems.isEmpty) {
+      return _section(
+        heading: 'Người nên kết nối',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Chưa có gợi ý kết nối',
+              style: TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Hãy quét ở mục Gần đây để tìm thêm bạn bè.',
+              style: TextStyle(color: muted),
+            ),
+            const SizedBox(height: 12),
+            _link('Khám phá gần đây', () => _select(ExploreCategory.recent)),
+          ],
+        ),
+      );
+    }
+    final query = widget.query.trim().toLowerCase();
+    final users = peopleItems
+        .where(
+          (user) =>
+              query.isEmpty ||
+              '${user['displayName']} ${user['username']}'
+                  .toLowerCase()
+                  .contains(query),
+        )
+        .toList();
+    return _section(
+      heading: 'Người nên kết nối',
+      child: Column(
+        children: [
+          for (final user in (preview ? users.take(3) : users))
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: UserAvatar(
+                name:
+                    user['displayName']?.toString() ??
+                    user['username']?.toString() ??
+                    '',
+                username: user['username']?.toString(),
+                online: user['online'] == true,
+                fetchProfileImage: !widget.api.isDemo,
+              ),
+              title: Text(
+                user['displayName']?.toString() ??
+                    user['username']?.toString() ??
+                    '',
+              ),
+              subtitle: Text('@${user['username']}'),
+              trailing: TextButton(
+                onPressed: friendBusyId != null ? null : () => _friend(user),
+                child: friendBusyId == user['id']
+                    ? const SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(_friendLabel(user)),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _communityList() {
+    if (loading) {
+      return const Center(
+        child: Padding(
+          padding: EdgeInsets.all(20),
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+    if (error.isNotEmpty) {
+      return Column(
+        children: [
+          Text(error, style: const TextStyle(color: muted)),
+          const SizedBox(height: 10),
+          _link('Thử lại', _loadCommunities),
+        ],
+      );
+    }
+    if (communities.isEmpty) {
+      return const Text(
+        'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
+        style: TextStyle(color: muted),
+      );
+    }
+    final topics = communities
+        .map((g) => (g['topic']?.toString() ?? '').trim())
+        .where((s) => s.isNotEmpty)
+        .toSet()
+        .toList();
+    final groups = communities
+        .where(
+          (g) =>
+              (topic == null || g['topic']?.toString().trim() == topic) &&
+              "${g['name'] ?? ''} ${g['topic'] ?? ''} ${g['description'] ?? ''}"
+                  .toLowerCase()
+                  .contains(widget.query.trim().toLowerCase()),
+        )
+        .toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (notice.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(notice, style: const TextStyle(color: purple)),
+          ),
+        if (topics.isNotEmpty) ...[
+          SizedBox(
+            height: 42,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                ChoiceChip(
+                  label: const Text('Tất cả'),
+                  selected: topic == null,
+                  onSelected: (_) {
+                    if (topic == null) return;
+                    widget.onSearchScopeChanged?.call();
+                    setState(() => topic = null);
+                  },
+                ),
+                const SizedBox(width: 8),
+                for (final option in topics) ...[
+                  ChoiceChip(
+                    label: Text(option),
+                    selected: topic == option,
+                    onSelected: (_) {
+                      widget.onSearchScopeChanged?.call();
+                      setState(() => topic = topic == option ? null : option);
+                    },
+                  ),
+                  const SizedBox(width: 8),
+                ],
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        for (final group in groups)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                border: Border.all(color: const Color(0xFFE3E3F0)),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      CircleAvatar(
+                        backgroundColor: const Color(0xFFEDEBFF),
+                        child: Text(
+                          (group['name'] as String).trim().isEmpty
+                              ? '?'
+                              : (group['name'] as String)
+                                    .trim()
+                                    .characters
+                                    .first
+                                    .toUpperCase(),
+                          style: const TextStyle(
+                            color: purple,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          group['name'].toString(),
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if ((group['description']?.toString() ?? '').isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      group['description'].toString(),
+                      style: const TextStyle(color: muted),
+                    ),
+                  ],
+                  const SizedBox(height: 8),
+                  Text(
+                    '${group['memberCount'] ?? 0} thành viên',
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
+                  const SizedBox(height: 8),
+                  _link(
+                    joiningId == group['id'] ? 'Đang xử lý…' : 'Tham gia',
+                    () => _join(group),
+                    primary: true,
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _nearYou() => _section(
+    heading: 'Gần bạn',
+    child: Column(
+      children: [
+        const Text(
+          'Bật quét để thấy người đang ở trong bán kính bạn chọn.',
+          style: TextStyle(color: muted),
+        ),
+        const SizedBox(height: 12),
+        const Icon(Icons.radar_rounded, color: purple, size: 68),
+        const SizedBox(height: 12),
+        _link('Quét người gần đây', _scanNearby),
+      ],
+    ),
+  );
+
+  Widget _shortcuts() => _section(
+    heading: 'Khám phá nhanh',
+    child: Column(
+      children: [
+        for (final item in [
+          (
+            ExploreCategory.people,
+            'Mọi người',
+            'Kết nối mới',
+            Icons.person_add_alt_1_outlined,
+          ),
+          (
+            ExploreCategory.posts,
+            'Bài viết',
+            'Công khai quanh bạn',
+            Icons.article_outlined,
+          ),
+          (
+            ExploreCategory.communities,
+            'Cộng đồng',
+            'Nhóm cùng sở thích',
+            Icons.groups_outlined,
+          ),
+          (
+            ExploreCategory.recent,
+            'Gần đây',
+            'Người xung quanh',
+            Icons.location_on_outlined,
+          ),
+          (
+            ExploreCategory.interpretation,
+            tr(context, 'calls.ambientTab'),
+            tr(context, 'calls.ambientTitle'),
+            Icons.translate_rounded,
+          ),
+        ])
+          ListTile(
+            key: ValueKey('explore-shortcut-${item.$1.name}'),
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(item.$4, color: purple),
+            title: Text(item.$2),
+            subtitle: Text(item.$3),
+            trailing: const Icon(Icons.arrow_forward, size: 16),
+            onTap: () => _select(item.$1),
+          ),
+      ],
+    ),
+  );
+
+  Widget _bodyFor(ExploreCategory view) => switch (view) {
+    ExploreCategory.all =>
+      MediaQuery.sizeOf(context).width <= 760
+          ? _compactAll()
+          : _scroll('all', [
+              _hero(),
+              _shortcuts(),
+              if (!loading &&
+                  communities.isEmpty &&
+                  peopleItems.isEmpty &&
+                  !suggestionsLoading &&
+                  suggestionsError.isEmpty)
+                _section(
+                  heading: 'Bắt đầu khám phá Sovo',
+                  child: Column(
+                    children: [
+                      _link('Quét người gần đây', _scanNearby),
+                      const SizedBox(height: 8),
+                      _link(
+                        'Xem cộng đồng',
+                        () => _select(ExploreCategory.communities),
+                      ),
+                    ],
+                  ),
+                ),
+              _section(
+                heading: 'Cộng đồng chủ đề',
+                child: ExploreTopicCommunities(
+                  key: topicPreviewKey,
+                  api: widget.api,
+                  query: widget.query,
+                  enabled: category == ExploreCategory.all,
+                  preview: true,
+                  onOpenPost: widget.onOpenPost,
+                ),
+              ),
+              if (communities.isNotEmpty || loading || error.isNotEmpty)
+                _section(heading: 'Nhóm chat', child: _communityList()),
+              ExploreNearbyPosts(
+                key: const ValueKey('explore-posts-preview'),
+                api: widget.api,
+                query: widget.query,
+                preview: true,
+                onViewAll: () => _select(ExploreCategory.posts),
+                onOpenPost: widget.onOpenPost,
+              ),
+              if (peopleItems.isNotEmpty ||
+                  suggestionsLoading ||
+                  suggestionsError.isNotEmpty)
+                _people(preview: true),
+              _nearYou(),
+              _section(
+                heading: 'Mẹo kết nối',
+                child: const Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('• Hoàn thiện hồ sơ để mọi người dễ nhận ra bạn.'),
+                    Text('• Quét gần đây để tìm kết nối mới.'),
+                    Text('• Tham gia cộng đồng cùng sở thích.'),
+                  ],
+                ),
+              ),
+            ]),
+    ExploreCategory.people => _scroll('people', [_people()]),
+    ExploreCategory.posts => _scroll('posts', [
+      ExploreNearbyPosts(
+        key: const ValueKey('explore-posts-full'),
+        api: widget.api,
+        query: widget.query,
+        preview: false,
+        onViewAll: () {},
+        onOpenPost: widget.onOpenPost,
+      ),
+    ]),
+    ExploreCategory.communities => _scroll('communities', [
+      _section(
+        heading: 'Cộng đồng chủ đề',
+        child: ExploreTopicCommunities(
+          key: topicListKey,
+          api: widget.api,
+          query: widget.query,
+          enabled: category == ExploreCategory.communities,
+          onOpenPost: widget.onOpenPost,
+        ),
+      ),
+      _section(heading: 'Nhóm chat', child: _communityList()),
+    ]),
+    ExploreCategory.interpretation =>
+      category == ExploreCategory.interpretation
+          ? Padding(
+              padding: EdgeInsets.only(
+                bottom: widget.interpretationBottomInset,
+              ),
+              child: InterpretationScreen(
+                api: widget.api,
+                visible: widget.visible,
+              ),
+            )
+          : const SizedBox.shrink(),
+    ExploreCategory.recent => DiscoverScreen(
+      key: const ValueKey('explore-nearby-scanner'),
+      api: widget.api,
+      query: widget.query,
+      onSearchScopeChanged: widget.onSearchScopeChanged,
+      onOpenConversation: widget.onOpenConversation,
+      scanRequest: scanRequest,
+      onRelationshipChanged: _loadRelationships,
+      onPeopleScanned: (users) {
+        if (mounted) setState(() => nearbyUsers = users);
+        _loadRelationships();
+      },
+    ),
+  };
+
+  static String _count(num value) => value >= 1000
+      ? '${(value / 1000).toStringAsFixed(value >= 10000 ? 0 : 1)}K'
+      : '$value';
+
+  void _openMap() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => Scaffold(
+          body: SocoMapView(
+            api: widget.api,
+            onBack: () => Navigator.of(routeContext).pop(),
+            onOpenList: () {
+              Navigator.of(routeContext).pop();
+              _select(ExploreCategory.recent);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _compactHeader() => MobilePageHeader(
+    title: tr(context, 'explore.title'),
+    leading: _roundButton(
+      LucideIcons.arrowLeft,
+      'Quay lại',
+      widget.onBack ?? () {},
+      key: const ValueKey('explore-back'),
+    ),
+    actions: [
+      _roundButton(
+        LucideIcons.mapPin,
+        'Gần đây',
+        _openMap,
+        key: const ValueKey('explore-map'),
+      ),
+    ],
+  );
+
+  Widget _roundButton(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    Key? key,
+  }) => IconButton(
+    key: key,
+    tooltip: label,
+    onPressed: onTap,
+    style: MobilePageHeader.actionStyle,
+    icon: AppIcon(icon, size: 20, color: socoBlue),
+  );
+
+  Widget _compactSectionTitle(
+    String title,
+    String action,
+    VoidCallback onTap,
+  ) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            title,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: socoText,
+            ),
+          ),
+        ),
+        InkWell(
+          onTap: onTap,
+          child: Text(
+            action,
+            style: const TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: socoBlue,
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  BoxDecoration get _card => BoxDecoration(
+    color: Colors.white,
+    borderRadius: BorderRadius.circular(20),
+    border: Border.all(color: const Color(0xFFEDF1F7)),
+  );
+
+  Widget _personRow(Json user) {
+    final relation = _relationship(user);
+    final busy = friendBusyId == user['id'];
+    final filled = relation == 'none' || relation == 'incoming';
+    final name = user['displayName']?.toString() ?? '';
+    final username = user['username']?.toString() ?? '';
+    final mutual = (user['mutualFriends'] as num?)?.toInt();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
+        children: [
+          UserAvatar(
+            name: name.isEmpty ? username : name,
+            username: username,
+            size: 46,
+            online: user['online'] == true,
+            fetchProfileImage: !widget.api.isDemo,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  username,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w800,
+                    color: socoText,
+                  ),
+                ),
+                Text(
+                  mutual != null && mutual > 0
+                      ? '$name · $mutual bạn chung'
+                      : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 12.5, color: socoMuted),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          SizedBox(
+            height: 38,
+            child: Material(
+              color: filled ? socoBlue : Colors.white,
+              shape: StadiumBorder(
+                side: BorderSide(
+                  color: filled ? socoBlue : const Color(0xFFD5DDF0),
+                ),
+              ),
+              child: InkWell(
+                key: ValueKey('explore-person-${user['id']}'),
+                customBorder: const StadiumBorder(),
+                onTap: friendBusyId != null ? null : () => _friend(user),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Center(
+                    child: busy
+                        ? SizedBox.square(
+                            dimension: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: filled ? Colors.white : socoBlue,
+                            ),
+                          )
+                        : Text(
+                            _friendLabel(user),
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w800,
+                              color: filled ? Colors.white : socoBlue,
+                            ),
+                          ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _topicRow(int index, Json topic) {
+    final posts = (topic['postCount'] as num?) ?? 0;
+    final name = topic['name']?.toString() ?? '';
+    return InkWell(
+      key: ValueKey('explore-topic-$index'),
+      onTap: () => _select(ExploreCategory.communities),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${index + 1} · Thịnh hành',
+                    style: const TextStyle(fontSize: 11.5, color: socoMuted),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    name.startsWith('#') ? name : '#$name',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w800,
+                      color: socoText,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${_count(posts)} bài viết',
+                    style: const TextStyle(fontSize: 12.5, color: socoMuted),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(14),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [Color(0xFFDDE7FF), Color(0xFFEADFFF)],
+                ),
+              ),
+              child: const AppIcon(LucideIcons.hash, color: socoBlue),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _compactAll() {
+    final needle = _compactSearch.text.trim().toLowerCase();
+    final people = peopleItems
+        .where(
+          (user) =>
+              needle.isEmpty ||
+              '${user['displayName']} ${user['username']}'
+                  .toLowerCase()
+                  .contains(needle),
+        )
+        .take(4)
+        .toList();
+    final topics = trendingTopics
+        .where(
+          (topic) =>
+              needle.isEmpty ||
+              '${topic['name']}'.toLowerCase().contains(needle),
+        )
+        .toList();
+    return ListView(
+      key: const ValueKey('explore-compact-all'),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
+      children: [
+        TextField(
+          key: const ValueKey('explore-compact-search'),
+          controller: _compactSearch,
+          onChanged: (_) => setState(() {}),
+          style: const TextStyle(fontSize: 15),
+          decoration: InputDecoration(
+            hintText: tr(context, 'explore.searchHint'),
+            hintStyle: const TextStyle(color: socoMuted, fontSize: 14.5),
+            prefixIcon: const AppIcon(LucideIcons.search, color: socoMuted),
+            suffixIcon: const AppIcon(
+              LucideIcons.slidersHorizontal,
+              color: socoMuted,
+            ),
+            filled: true,
+            fillColor: Colors.white,
+            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: const BorderSide(color: Color(0xFFEDF1F7)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(18),
+              borderSide: const BorderSide(color: socoBlue),
+            ),
+          ),
+        ),
+        _compactSectionTitle(
+          'Người quen có thể bạn biết',
+          'Xem tất cả',
+          () => _select(ExploreCategory.people),
+        ),
+        if (suggestionsLoading && people.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(24),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (people.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: _card,
+            child: Text(
+              tr(context, 'explore.noSuggestions'),
+              style: TextStyle(color: socoMuted),
+            ),
+          )
+        else
+          Container(
+            decoration: _card,
+            child: Column(
+              children: [
+                for (var i = 0; i < people.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, color: Color(0xFFEDF1F7)),
+                  _personRow(people[i]),
+                ],
+              ],
+            ),
+          ),
+        if (topics.isNotEmpty) ...[
+          _compactSectionTitle(
+            'Chủ đề thịnh hành',
+            'Xem thêm',
+            () => _select(ExploreCategory.communities),
+          ),
+          Container(
+            decoration: _card,
+            child: Column(
+              children: [
+                for (var i = 0; i < topics.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, color: Color(0xFFEDF1F7)),
+                  _topicRow(i, topics[i]),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final compact = MediaQuery.sizeOf(context).width <= 760;
+    return ColoredBox(
+      color: compact ? const Color(0xFFF5F8FF) : canvas,
+      child: Column(
+        children: [
+          if (compact) _compactHeader(),
+          if (!compact || category != ExploreCategory.all) _tabs(),
+          // Keep the Nearby scanner mounted when switching categories so an
+          // active geolocation scan and its results are not discarded.
+          Expanded(
+            child: GestureDetector(
+              onHorizontalDragEnd: MediaQuery.sizeOf(context).width <= 760
+                  ? (details) => MobileSubtabBar.selectAdjacent(
+                      index: category.index,
+                      count: ExploreCategory.values.length,
+                      velocity: details.primaryVelocity ?? 0,
+                      onSelected: (index) =>
+                          _select(ExploreCategory.values[index]),
+                    )
+                  : null,
+              child: IndexedStack(
+                index: category.index,
+                children: [
+                  for (final view in ExploreCategory.values)
+                    TickerMode(
+                      enabled: widget.visible && category == view,
+                      child: _bodyFor(view),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

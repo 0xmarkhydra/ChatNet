@@ -7,11 +7,13 @@ export type ExploreCommunitiesState = ReturnType<typeof useExploreCommunities>
 export type DiscoverSectionProps = {
   request: ApiRequest
   sessionId: string
+  interpretation?: { accountId: number; initialTarget: string }
   actOnFriend: (friend: FriendSearchResult | FriendConnection, decline?: boolean) => Promise<void>
-  findNearby: () => Promise<void>
+  findNearby: () => Promise<void | string>
   friendActionBusy: number | null
   friendRelationship: (userId: number) => 'accepted' | 'incoming' | 'outgoing' | 'none'
   globalSearch: string
+  scopedHeaderSearch?: boolean
   nearbyBusy: boolean
   nearbyRadiusKm: number
   nearbyResultRadiusKm: number

@@ -20,15 +20,22 @@ void main() {
     final api = DemoApi();
     await openProfile(tester, api);
     expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
-    for (final section in ['posts', 'media', 'about', 'friends']) {
+    expect(
+      tester.getSize(find.byKey(const ValueKey('profile-cover'))).height,
+      250,
+    );
+    expect(
+      tester.getSize(find.byKey(const ValueKey('profile-avatar-wrap'))),
+      const Size(180, 180),
+    );
+    for (final section in ['posts', 'image', 'video']) {
       expect(find.byKey(ValueKey('profile-tab-$section')), findsOneWidget);
     }
-    await tester.tap(find.byKey(const ValueKey('profile-tab-about')));
+    expect(find.byKey(const ValueKey('profile-tab-about')), findsNothing);
+    expect(find.byKey(const ValueKey('profile-tab-friends')), findsNothing);
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
-    expect(find.text('Giới thiệu'), findsWidgets);
     expect(find.text('@minhanh'), findsWidgets);
-    await tester.tap(find.byKey(const ValueKey('profile-tab-friends')));
-    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('profile-friend-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('profile-open-contacts')), findsOneWidget);
   });
@@ -55,7 +62,8 @@ void main() {
     });
     await openProfile(tester, api);
     expect(find.byKey(const ValueKey('profile-post-200')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('profile-tab-media')));
+    await tester.ensureVisible(find.byKey(const ValueKey('profile-tab-image')));
+    await tester.tap(find.byKey(const ValueKey('profile-tab-image')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('profile-media-grid')), findsOneWidget);
   });
@@ -65,12 +73,18 @@ void main() {
   ) async {
     final api = DemoApi();
     await openProfile(tester, api);
-    await tester.tap(find.byKey(const ValueKey('profile-tab-friends')));
+    await tester.pump(const Duration(milliseconds: 500));
     await tester.pumpAndSettle();
     final open = find.byKey(const ValueKey('profile-open-contacts'));
     await tester.ensureVisible(open);
+    await tester.pumpAndSettle();
+    expect(open.hitTestable(), findsOneWidget);
     await tester.tap(open);
     await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('profile-timeline')).hitTestable(),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
   });
 }

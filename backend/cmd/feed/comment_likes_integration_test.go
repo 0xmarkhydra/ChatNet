@@ -88,20 +88,22 @@ func TestCommentLikesIntegration(t *testing.T) {
 		}
 		return result
 	}
-	assertLiked := func(p post, want bool) {
+	assertLiked := func(p post, want bool, count int) {
 		t.Helper()
-		if len(p.Comments) != 1 || p.Comments[0].ID != commentID || p.Comments[0].Liked != want {
-			t.Fatalf("expected liked=%t for comment: %+v", want, p.Comments)
+		if len(p.Comments) != 1 || p.Comments[0].ID != commentID || p.Comments[0].Liked != want || p.Comments[0].Likes != count {
+			t.Fatalf("expected liked=%t count=%d for comment: %+v", want, count, p.Comments)
 		}
 	}
 
-	assertLiked(request(1, http.MethodPut, postID, 200), true)
-	assertLiked(request(1, http.MethodPut, postID, 200), true)
-	assertLiked(request(1, http.MethodGet, postID, 200), true)
-	assertLiked(request(0, http.MethodGet, postID, 200), false)
-	assertLiked(request(1, http.MethodDelete, postID, 200), false)
-	assertLiked(request(1, http.MethodDelete, postID, 200), false)
-	assertLiked(request(1, http.MethodGet, postID, 200), false)
+	assertLiked(request(1, http.MethodPut, postID, 200), true, 1)
+	assertLiked(request(1, http.MethodPut, postID, 200), true, 1)
+	assertLiked(request(1, http.MethodGet, postID, 200), true, 1)
+	assertLiked(request(0, http.MethodGet, postID, 200), false, 1)
+	assertLiked(request(0, http.MethodPut, postID, 200), true, 2)
+	assertLiked(request(0, http.MethodDelete, postID, 200), false, 1)
+	assertLiked(request(1, http.MethodDelete, postID, 200), false, 0)
+	assertLiked(request(1, http.MethodDelete, postID, 200), false, 0)
+	assertLiked(request(1, http.MethodGet, postID, 200), false, 0)
 	request(1, http.MethodPut, postID+1, 404)
 
 	if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[2], ids[1]); err != nil {

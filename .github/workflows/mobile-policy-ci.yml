@@ -1,0 +1,35 @@
+name: Mobile engineering policy
+
+on:
+  pull_request:
+    branches: [main, dev]
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mobile-policy:
+    name: Mobile policy / no new debt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Test policy rules
+        run: node --test scripts/mobile-policy-check.test.mjs
+      - name: Reject new Mobile policy violations
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/mobile-policy-check.mjs "$BASE_SHA"
+      - name: Check direct pushes
+        if: github.event_name == 'push' && github.event.before != '0000000000000000000000000000000000000000'
+        env:
+          BASE_SHA: ${{ github.event.before }}
+        run: node scripts/mobile-policy-check.mjs "$BASE_SHA"

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { Link, MemoryRouter, useLocation } from "react-router-dom";
 import AppLayout from "../src/app/layouts/AppLayout";
+import { PostMediaRouteProvider } from "../src/features/feed/components/PostMediaRouteProvider";
 import { AppRouteTree } from "../src/app/router/RouteTree";
 
 vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
@@ -53,7 +54,7 @@ it("retains the same Header/Sidebar/session shell through feature routes and cal
 
   act(() => root.render(
     <MemoryRouter initialEntries={["/feed"]}>
-      <AppRouteTree><Shell /></AppRouteTree>
+      <PostMediaRouteProvider><AppRouteTree><Shell /></AppRouteTree></PostMediaRouteProvider>
       <nav>
         <Link to="/chat/123">Chat</Link>
         <Link to="/contacts/calls">Contacts & Calls</Link>
@@ -74,7 +75,8 @@ it("retains the same Header/Sidebar/session shell through feature routes and cal
     expect(container.querySelector('[data-testid="location"]')?.textContent).toBe(pathname);
     expect(container.querySelector(".modern-frame")?.getAttribute("data-route-page")).toBe(page);
     expect(container.querySelector('[data-testid="feature"]')?.textContent).toBe(page);
-    expect(container.querySelector('[data-testid="header"]')).toBe(header);
+    // Post detail owns its header; the shared header is intentionally absent there.
+    expect(container.querySelector('[data-testid="header"]')).toBe(pathname === "/feed/posts/42" ? null : header);
     expect(container.querySelector('[data-testid="sidebar"]')).toBe(sidebar);
     expect(container.querySelector('[data-testid="call-overlay"]')).toBe(callOverlay);
     expect(container.querySelector('[data-testid="persistent-draft"]')).toBe(draft);
@@ -111,7 +113,7 @@ it("keeps the persistent shell visible for invalid deep links", () => {
   }
   act(() => root.render(
     <MemoryRouter initialEntries={["/chat/0"]}>
-      <AppRouteTree><Shell /></AppRouteTree>
+      <PostMediaRouteProvider><AppRouteTree><Shell /></AppRouteTree></PostMediaRouteProvider>
     </MemoryRouter>,
   ));
   expect(container.querySelector("header")?.textContent).toBe("Header");

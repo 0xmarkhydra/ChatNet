@@ -1,9 +1,14 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'api.dart';
 import 'theme.dart';
+import 'core/theme/dark_mode.dart';
+import 'core/widgets/soco_story_ring.dart';
+import 'state/app_providers.dart' show AvatarStoryStatus;
+import './core/widgets/app_icon.dart';
 
 enum SocoIconType {
   search,
@@ -25,10 +30,16 @@ enum SocoIconType {
 }
 
 class SocoIcon extends StatelessWidget {
-  const SocoIcon(this.type, {super.key, this.size = 24});
+  const SocoIcon(
+    this.type, {
+    super.key,
+    this.size = 24,
+    this.strokeWidth = 1.9,
+  });
 
   final SocoIconType type;
   final double size;
+  final double strokeWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -38,6 +49,7 @@ class SocoIcon extends StatelessWidget {
         painter: _SocoIconPainter(
           type,
           IconTheme.of(context).color ?? socoMuted,
+          strokeWidth,
         ),
       ),
     );
@@ -45,10 +57,11 @@ class SocoIcon extends StatelessWidget {
 }
 
 class _SocoIconPainter extends CustomPainter {
-  const _SocoIconPainter(this.type, this.color);
+  const _SocoIconPainter(this.type, this.color, this.strokeWidth);
 
   final SocoIconType type;
   final Color color;
+  final double strokeWidth;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -57,7 +70,7 @@ class _SocoIconPainter extends CustomPainter {
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.9
+      ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     switch (type) {
@@ -268,7 +281,9 @@ class _SocoIconPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SocoIconPainter oldDelegate) =>
-      oldDelegate.type != type || oldDelegate.color != color;
+      oldDelegate.type != type ||
+      oldDelegate.color != color ||
+      oldDelegate.strokeWidth != strokeWidth;
 }
 
 class SocoLogo extends StatelessWidget {
@@ -279,7 +294,7 @@ class SocoLogo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'SocCO',
+      label: 'Sovo',
       image: true,
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -293,73 +308,17 @@ class SocoLogo extends StatelessWidget {
             ),
           ],
         ),
-        child: SizedBox.square(
-          dimension: size,
-          child: CustomPaint(painter: _LogoPainter()),
+        child: Padding(
+          padding: EdgeInsets.all(size * .1),
+          child: SvgPicture.asset(
+            'assets/soco-mark.svg',
+            width: size * .8,
+            height: size * .8,
+          ),
         ),
       ),
     );
   }
-}
-
-class _LogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = size.width * .18
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round
-      ..shader = const LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Color(0xFF126DF7),
-          Color(0xFF0988F5),
-          Color(0xFF8B5CF6),
-          Color(0xFFEF4DBB),
-          Color(0xFFFF9F0E),
-        ],
-      ).createShader(Offset.zero & size);
-    final path = Path()
-      ..moveTo(size.width * .74, size.height * .25)
-      ..cubicTo(
-        size.width * .63,
-        size.height * .16,
-        size.width * .39,
-        size.height * .15,
-        size.width * .29,
-        size.height * .25,
-      )
-      ..cubicTo(
-        size.width * .16,
-        size.height * .40,
-        size.width * .31,
-        size.height * .53,
-        size.width * .51,
-        size.height * .52,
-      )
-      ..cubicTo(
-        size.width * .78,
-        size.height * .52,
-        size.width * .79,
-        size.height * .73,
-        size.width * .59,
-        size.height * .79,
-      )
-      ..cubicTo(
-        size.width * .42,
-        size.height * .84,
-        size.width * .27,
-        size.height * .75,
-        size.width * .18,
-        size.height * .67,
-      );
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
 class GradientText extends StatelessWidget {
@@ -388,8 +347,10 @@ class UserAvatar extends StatelessWidget {
     this.imageUrl,
     this.username,
     this.fetchProfileImage = true,
-    this.circular = false,
-  });
+    bool? circular,
+    this.showShadow = true,
+    this.storyStatus = AvatarStoryStatus.none,
+  }) : circular = circular ?? !group;
 
   final String name;
   final double size;
@@ -399,26 +360,31 @@ class UserAvatar extends StatelessWidget {
   final String? username;
   final bool fetchProfileImage;
   final bool circular;
+  final bool showShadow;
+  final AvatarStoryStatus storyStatus;
 
   @override
   Widget build(BuildContext context) {
-    final account = username ?? name;
-    final resolvedImageUrl =
-        imageUrl ??
-        (fetchProfileImage &&
-                !group &&
-                RegExp(
-                  r'^[a-zA-Z0-9][a-zA-Z0-9_.-]{1,30}[a-zA-Z0-9]$',
-                ).hasMatch(account)
-            ? profileAssetUrl(account, 'avatar')
-            : null);
-    final initials = name
+    final resolvedImageUrl = avatarImageUrl(
+      name: name,
+      username: username,
+      imageUrl: imageUrl,
+      group: group,
+      fetchProfileImage: fetchProfileImage,
+    );
+    final words = name
         .trim()
         .split(RegExp(r'\s+'))
         .where((part) => part.isNotEmpty)
-        .take(2)
-        .map((part) => part.characters.first.toUpperCase())
-        .join();
+        .toList();
+    final initials = group
+        ? ''
+        : words.isEmpty
+        ? '?'
+        : words.length == 1
+        ? words.first.characters.take(2).join().toUpperCase()
+        : '${words.first.characters.first}${words.last.characters.first}'
+              .toUpperCase();
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -429,7 +395,9 @@ class UserAvatar extends StatelessWidget {
               decoration: BoxDecoration(
                 gradient: group
                     ? const LinearGradient(
-                        colors: [Color(0xFFEDE8FF), Color(0xFFD9E8FF)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [Color(0xFF2563EB), Color(0xFF7C4DEB)],
                       )
                     : const LinearGradient(
                         colors: [Color(0xFFE5F6FF), Color(0xFFEADFFF)],
@@ -439,41 +407,70 @@ class UserAvatar extends StatelessWidget {
                     ? null
                     : BorderRadius.circular(size * .34),
                 border: Border.all(color: Colors.white, width: 2),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x1A2F55B7),
-                    blurRadius: 14,
-                    offset: Offset(0, 5),
-                  ),
-                ],
+                boxShadow: showShadow
+                    ? const [
+                        BoxShadow(
+                          color: Color(0x1A2F55B7),
+                          blurRadius: 14,
+                          offset: Offset(0, 5),
+                        ),
+                      ]
+                    : const [],
               ),
               child: resolvedImageUrl == null
-                  ? Center(
-                      child: Text(
-                        initials.isEmpty ? '?' : initials,
-                        style: TextStyle(
-                          color: group
-                              ? const Color(0xFF7650DC)
-                              : const Color(0xFF3556E8),
-                          fontSize: size * .32,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    )
-                  : ClipRRect(
-                      borderRadius: circular
-                          ? BorderRadius.circular(size)
-                          : BorderRadius.circular(size * .32),
-                      child: Image.network(
-                        resolvedImageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, _, _) => Center(
-                          child: Text(
-                            initials,
-                            style: TextStyle(
-                              color: socoBlue,
-                              fontSize: size * .32,
-                              fontWeight: FontWeight.w800,
+                  ? group
+                        ? Center(
+                            child: AppIcon(
+                              LucideIcons.users,
+                              color: Colors.white,
+                              size: size * .52,
+                            ),
+                          )
+                        : Center(
+                            child: Text(
+                              initials.isEmpty ? '?' : initials,
+                              style: TextStyle(
+                                color: group
+                                    ? const Color(0xFF7650DC)
+                                    : const Color(0xFF3556E8),
+                                fontSize: size * .32,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          )
+                  : DarkImageGuard(
+                      child: ClipRRect(
+                        borderRadius: circular
+                            ? BorderRadius.circular(size)
+                            : BorderRadius.circular(size * .32),
+                        child: Image.network(
+                          resolvedImageUrl,
+                          fit: BoxFit.cover,
+                          // Profile assets redirect to signed object-storage URLs.
+                          // Use the browser image element first, just like React.
+                          webHtmlElementStrategy: WebHtmlElementStrategy.prefer,
+                          gaplessPlayback: false,
+                          frameBuilder: (_, child, frame, synchronous) =>
+                              frame != null || synchronous
+                              ? child
+                              : Center(
+                                  child: Text(
+                                    initials,
+                                    style: TextStyle(
+                                      color: socoBlue,
+                                      fontSize: size * .32,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                          errorBuilder: (_, _, _) => Center(
+                            child: Text(
+                              initials,
+                              style: TextStyle(
+                                color: socoBlue,
+                                fontSize: size * .32,
+                                fontWeight: FontWeight.w800,
+                              ),
                             ),
                           ),
                         ),
@@ -481,6 +478,42 @@ class UserAvatar extends StatelessWidget {
                     ),
             ),
           ),
+          if (!group && storyStatus == AvatarStoryStatus.unseen)
+            Positioned(
+              top: -5,
+              bottom: -5,
+              left: -5,
+              right: -5,
+              child: IgnorePointer(
+                child: SocoStoryRing(
+                  key: const ValueKey('avatar-story-unseen'),
+                  size: size + 10,
+                  thickness: .062,
+                  child: const SizedBox.shrink(),
+                ),
+              ),
+            ),
+          if (!group && storyStatus == AvatarStoryStatus.seen)
+            Positioned(
+              top: -3,
+              bottom: -3,
+              left: -3,
+              right: -3,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  key: ValueKey('avatar-story-${storyStatus.name}'),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(
+                      circular ? size : size * .34 + 3,
+                    ),
+                    border: Border.all(
+                      width: 2,
+                      color: const Color(0x8091A0B4),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (online)
             Positioned(
               right: -1,

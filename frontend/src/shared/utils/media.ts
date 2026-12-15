@@ -6,6 +6,8 @@ export type MediaAttachment = {
   contentType: string
   kind: 'image' | 'video' | 'audio' | 'file'
   url?: string
+  /** Local feed-camera draft metadata; never serialized as an attachment. */
+  feedCameraCapturedAt?: string
 }
 
 /** Only trusted upload input fields are accepted by strict Go JSON decoders.

@@ -18,7 +18,7 @@ void main() {
       final rooms = [
         {
           'id': 1,
-          'name': 'SocCO Design Team',
+          'name': 'Sovo Design Team',
           'type': 'group',
           'unreadCount': 0,
           'lastMessageAt': '2026-11-17T14:00:00Z',
@@ -238,8 +238,12 @@ void main() {
       final finish = tester.getCenter(indicator).dx;
       expect(selected, SocoTab.feed);
       expect(mid, greaterThan(start));
+      // The gentle glide must never overshoot the destination.
       expect(mid, lessThan(finish));
-      expect(finish, greaterThan(start));
+      final feed = tester.getRect(find.byKey(const ValueKey('nav-feed')));
+      final pill = tester.getRect(indicator);
+      expect(pill.center.dx, closeTo(feed.center.dx, .5));
+      expect(pill.width, closeTo(48, .5));
       expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     },
   );
