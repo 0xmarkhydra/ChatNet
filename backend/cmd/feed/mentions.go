@@ -17,18 +17,26 @@ import (
 
 var mentionUsernamePattern = regexp.MustCompile(`^[a-zA-Z0-9_.-]{1,64}$`)
 
+func cutMentionLine(content string) (line, rest string) {
+	line, rest, hasLF := strings.Cut(content, "\n")
+	if hasLF {
+		// Match normalization of CRLF, leaving standalone CR untouched.
+		line = strings.TrimSuffix(line, "\r")
+	}
+	return line, rest
+}
+
 // Only the explicit, serialized tag line at the start of a post produces
 // notifications. Ordinary @mentions in the body are not implicit tags.
 func taggedUsernames(content string) []string {
-	lines := strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n")
-	offset := 0
-	if len(lines) > 0 && strings.HasPrefix(lines[0], "📍 ") {
-		offset = 1
+	line, rest := cutMentionLine(content)
+	if strings.HasPrefix(line, "\U0001F4CD ") {
+		line, _ = cutMentionLine(rest)
 	}
-	if offset >= len(lines) || !strings.HasPrefix(lines[offset], "👥 Cùng với ") {
+	raw, ok := strings.CutPrefix(line, "\U0001F465 C\u00f9ng v\u1edbi ")
+	if !ok {
 		return nil
 	}
-	raw := strings.TrimPrefix(lines[offset], "👥 Cùng với ")
 	items := strings.Split(raw, ",")
 	if len(items) == 0 || len(items) > 10 {
 		return nil
