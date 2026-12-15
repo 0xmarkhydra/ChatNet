@@ -81,8 +81,10 @@ async function requireSuccess(response: Response) {
   return response
 }
 
-export async function readTravelTrips(request: ProfileRequest, username: string, signal: AbortSignal, after?: string) {
+export async function readTravelTrips(request: ProfileRequest, username: string, signal: AbortSignal, after?: string, filters?: { q?: string; year?: number }) {
   const query = new URLSearchParams({ limit: '20' })
+  if (filters?.q) query.set('q', filters.q)
+  if (filters?.year) query.set('year', String(filters.year))
   if (after) query.set('after', after)
   const response = await requireSuccess(await request('/api/feed/travel/passports/' + encodeURIComponent(username) + '/trips?' + query, { signal, cache: 'no-store' }))
   const raw: unknown = await response.json()

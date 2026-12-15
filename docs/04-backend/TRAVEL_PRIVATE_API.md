@@ -7,11 +7,13 @@ All routes require the existing authenticated session. The server derives the ow
 | Method | Route | Request / response |
 | --- | --- | --- |
 | GET | /api/feed/travel/me/notes | Optional `limit` (default 20, max 100) and opaque URL-encoded `after`. Returns `{notes: Note[], nextCursor: string \| null}`, newest created first. |
+| GET | /api/feed/travel/me/notes/{id} | Owner-scoped canonical note or 404, used for read-only recovery. |
 | PUT | /api/feed/travel/me/notes/{id} | Nonzero client-generated UUID; body `{content: string}`; returns canonical Note (200). |
 | DELETE | /api/feed/travel/me/notes/{id} | Nonzero UUID; 204, including already absent. |
 | GET | /api/feed/travel/me/wishes | Returns `{codes: string[]}`. |
 | PUT | /api/feed/travel/me/wishes/{code} | Two-character country or current Vietnamese province code; no request body; 204. |
 | DELETE | /api/feed/travel/me/wishes/{code} | Same code validation; 204, including already absent. |
+| PUT | /api/feed/travel/me/import/{id} | Explicit legacy import, UUID receipt; body `{notes: [{id, content}], codes: string[]}`; 204. Maximum 100 notes and 300 codes. Exact replay returns 204 without changing data; conflicting receipt or note ID returns 409. |
 
 Note = `{id: string, content: string, createdAt: string, updatedAt: string}`. Timestamps are server-generated RFC3339 dates. Content is trimmed, must contain 1–2000 Unicode characters, permits line breaks and tabs, and rejects other control characters. Invalid IDs, codes, cursors and payloads return 400. Requests are rate limited using the existing feed limiter (60 reads and 30 mutations per user per minute across these endpoints); database failures return 503.
 
@@ -19,7 +21,9 @@ Note = `{id: string, content: string, createdAt: string, updatedAt: string}`. Ti
 
 - Generate a UUID once per new note, persist it across retries and use the same ID on edits. Do not infer success from an ambiguous timeout; re-read server data. Repeated identical PUTs preserve the note's timestamps. Competing edits currently use last committed write; the client should serialize per-note mutations.
 - Set desired wish state with PUT or DELETE, never a toggle endpoint. A wish is not evidence of a completed visit.
-- Existing `travel:notes:<username>` and `travel:wish:<username>` browser data have no automatic server migration in this backend change. Before retiring local storage, implement an explicit, retry-safe authenticated import and clear legacy data only after server acknowledgement. Notes and wishes must remain private and scoped to the active session. Do not automatically overwrite existing server notes.
+- The Web client offers explicit import of `travel:notes:<username>` and `travel:wish:<username>` only for the matching active account. Before sending, it records a stable import UUID, note UUIDs and the exact legacy snapshots in a private recovery journal. The database commits the receipt and new notes/wishes atomically. Existing server notes are not overwritten; exact replay never resurrects deleted data. Clear only acknowledged, unchanged snapshots. Oversized/invalid legacy data or concurrently changed snapshots remain intact for manual resolution. No automatic upload or replay.
+- The client uses an account-scoped recovery journal and origin-wide Web Locks. Ambiguous normal writes require an explicit read-only check or discarding the recovery record; import is retried only explicitly using its original receipt ID. The journal is not a general offline mutation queue. Browsers without storage locks disable new writes.
+- Deploy the additive backend migration and routes before the new Web client. Reload/re-entry reads the canonical server data on any signed-in device; no realtime cross-device push or Flutter parity is added here.
 - Reuse existing post, trip and passport APIs for the remaining journey sections. Use the new search and annual endpoints below for complete server-side history.
 - No production database migration has been run by this task.
 

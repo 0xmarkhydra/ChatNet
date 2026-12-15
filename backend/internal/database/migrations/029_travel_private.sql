@@ -1,4 +1,11 @@
 -- Private journey content is never included in public passport summaries.
+CREATE TABLE IF NOT EXISTS travel_import_receipts (
+    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id UUID NOT NULL,
+    payload_hash BYTEA NOT NULL CHECK (octet_length(payload_hash) = 32),
+    PRIMARY KEY (user_id, id)
+);
+
 CREATE TABLE IF NOT EXISTS travel_notes (
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     id UUID NOT NULL,

@@ -52,7 +52,7 @@ func TestTravelPrivateValidation(t *testing.T) {
 
 func TestTravelPrivateUnauthenticated(t *testing.T) {
 	s := &server{}
-	for _, h := range []http.HandlerFunc{s.listTravelNotes, s.putTravelNote, s.deleteTravelNote, s.listTravelWishes, s.changeTravelWish, s.listTravelCheckins, s.travelAnnual} {
+	for _, h := range []http.HandlerFunc{s.listTravelNotes, s.putTravelNote, s.deleteTravelNote, s.listTravelWishes, s.changeTravelWish, s.listTravelCheckins, s.travelAnnual, s.getTravelNote, s.importTravelLocal} {
 		w := httptest.NewRecorder()
 		h(w, httptest.NewRequest("GET", "/", nil))
 		if w.Code != 401 || w.Header().Get("Cache-Control") != "no-store" {
@@ -93,6 +93,8 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	s := &server{db: db}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/feed/travel/me/notes", s.listTravelNotes)
+	mux.HandleFunc("GET /api/feed/travel/me/notes/{id}", s.getTravelNote)
+	mux.HandleFunc("PUT /api/feed/travel/me/import/{id}", s.importTravelLocal)
 	mux.HandleFunc("PUT /api/feed/travel/me/notes/{id}", s.putTravelNote)
 	mux.HandleFunc("DELETE /api/feed/travel/me/notes/{id}", s.deleteTravelNote)
 	mux.HandleFunc("GET /api/feed/travel/me/wishes", s.listTravelWishes)
@@ -217,4 +219,30 @@ func TestTravelPrivateIntegration(t *testing.T) {
 		t.Fatal("trip search filter failed")
 	}
 	request(1, "GET", trips+"?q=ha+noi&year=2026", "", 404)
+	// Atomic legacy import uses a stable receipt; replay must never overwrite
+	// edited notes or resurrect notes/wishes deleted since the first commit.
+	importPath := "/api/feed/travel/me/import/" + uuid.NewString()
+	importedID := uuid.NewString()
+	importedPath := notes + "/" + importedID
+	body := fmt.Sprintf(`{"notes":[{"id":%q,"content":"legacy note"}],"codes":["04","JP"]}`, importedID)
+	request(0, "PUT", importPath, body, 204)
+	request(0, "GET", importedPath, "", 200)
+	request(1, "GET", importedPath, "", 404)
+	request(0, "PUT", importedPath, `{"content":"edited note"}`, 200)
+	request(0, "DELETE", wishes+"/04", "", 204)
+	request(0, "PUT", importPath, body, 204)
+	if w := request(0, "GET", importedPath, "", 200); !strings.Contains(w.Body.String(), "edited note") {
+		t.Fatal("import overwrote edited note")
+	}
+	request(0, "DELETE", importedPath, "", 204)
+	request(0, "PUT", importPath, body, 204)
+	request(0, "GET", importedPath, "", 404)
+	if w := request(0, "GET", wishes, "", 200); strings.Contains(w.Body.String(), `"04"`) {
+		t.Fatal("import resurrected deleted wish")
+	}
+	request(0, "PUT", importPath, `{"notes":[],"codes":["01"]}`, 409)
+	request(0, "PUT", "/api/feed/travel/me/import/"+uuid.NewString(), `{"notes":[],"codes":["ZZ"]}`, 400)
+	request(1, "PUT", importPath, body, 204)
+	request(1, "GET", importedPath, "", 200)
+	request(0, "GET", importedPath, "", 404)
 }

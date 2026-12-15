@@ -3,43 +3,33 @@ import { NotebookPen, Trash2 } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogTitle, DialogContent } from '@/shared/ui/dialog'
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { localValues } from './JourneyPlaces'
+import type { TravelPrivateState } from '../hooks/useTravelPrivate'
+import { validNoteText } from '../api/travelPrivate'
 
 export default function JourneyNotes({
-  username,
+  privateData,
   compact = false,
   onShow,
 }: {
-  username: string
+  privateData: TravelPrivateState
   compact?: boolean
   onShow?: () => void
 }) {
   const t = useUiTranslation()
-  const key = 'travel:notes:' + username
-  const [entries, setEntries] = useState(() => localValues(key))
-  const [index, setIndex] = useState<number | null>(null)
+  const entries = privateData.notes
+  const [editing, setEditing] = useState<{ id: string; existing: boolean } | null>(null)
   const [draft, setDraft] = useState('')
-  const [error, setError] = useState(false)
   const [remove, setRemove] = useState(false)
   function edit(i: number) {
-    setDraft(entries[i] ?? '')
-    setIndex(i)
+    const note = entries[i]
+    setDraft(note?.content ?? '')
+    setEditing({ id: note?.id ?? crypto.randomUUID(), existing: !!note })
     setRemove(false)
-    setError(false)
   }
-  function save() {
-    if (index == null) return
-    const next = [...entries]
-    if (remove) next.splice(index, 1)
-    else if (index < 0) next.unshift(draft.trim())
-    else next[index] = draft.trim()
-    try {
-      localStorage.setItem(key, JSON.stringify(next))
-      setEntries(next)
-      setIndex(null)
-    } catch {
-      setError(true)
-    }
+  async function save() {
+    if (!editing) return
+    const saved = await privateData.mutate(remove ? { kind: 'delete', id: editing.id } : { kind: 'note', id: editing.id, content: draft.trim() })
+    if (saved) setEditing(null)
   }
   return (
     <section className="grid min-w-0 content-start gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-4">
@@ -56,19 +46,19 @@ export default function JourneyNotes({
           ) : (
             <strong>{t('profile.travelNotes')}</strong>
           )}
-          <div className="text-ui-caption text-muted-foreground">{t('profile.travelLocal')}</div>
+          <div className="text-ui-caption text-muted-foreground">{t('profile.passportPrivate')}</div>
         </div>
         {(!compact || entries.length > 0) && (
-          <Button size="sm" variant={compact ? 'secondary' : 'default'} onClick={() => edit(-1)}>
+          <Button size="sm" variant={compact ? 'secondary' : 'default'} disabled={!privateData.writable} onClick={() => edit(-1)}>
             <NotebookPen />
             {t('profile.travelWrite')}
           </Button>
         )}
       </div>
-      {compact && !entries.length && (
+      {compact && !privateData.loading && !privateData.error && !entries.length && (
         <button
           type="button"
-          onClick={() => edit(-1)}
+          disabled={!privateData.writable} onClick={() => edit(-1)}
           className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-3 rounded-ui-lg border border-dashed border-primary/30 bg-accent/50 text-ui-label text-primary hover:bg-accent"
         >
           <NotebookPen size={28} />
@@ -78,39 +68,42 @@ export default function JourneyNotes({
       {(compact ? entries.slice(0, 2) : entries).map((note, i) => (
         <button
           type="button"
-          key={i}
+          key={note.id}
+          disabled={!privateData.writable}
           onClick={() => edit(i)}
           className="cursor-pointer rounded-ui-lg border-0 bg-warning/10 p-4 text-start text-ui-body whitespace-pre-wrap text-foreground hover:bg-warning/20"
         >
-          <span className="line-clamp-3 wrap-anywhere">{note}</span>
+          <span className="line-clamp-3 wrap-anywhere">{note.content}</span>
         </button>
       ))}
+      {privateData.loading && <p role="status">{t('common.loading')}</p>}
+      {!compact && privateData.cursor && <Button variant="outline" disabled={privateData.loading || privateData.busy || !!privateData.pending} onClick={() => void privateData.more()}>{t('profile.loadOlderPosts')}</Button>}
       <Dialog
-        open={index != null}
+        open={editing != null}
         onOpenChange={(v) => {
-          if (!v) setIndex(null)
+          if (!v && !privateData.busy) setEditing(null)
         }}
       >
         <DialogContent>
           <DialogTitle>{t(remove ? 'profile.travelRemoveAsk' : 'profile.travelWrite')}</DialogTitle>
           <textarea
             aria-label={t('profile.travelJournal')}
-            readOnly={remove}
+            readOnly={remove || privateData.busy || !!privateData.pending}
             className="min-h-48 w-full rounded-ui-lg border border-solid border-border-subtle bg-background p-3 text-foreground"
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
           />
           <span className="text-ui-caption text-muted-foreground">
-            {t(error ? 'profile.travelSaveError' : 'profile.travelLocal')}
+            {t(privateData.error ? 'profile.travelSaveError' : privateData.busy ? 'common.saving' : 'profile.passportPrivate')}
           </span>
           <div className="flex justify-end gap-2">
-            {index != null && index >= 0 && !remove && (
-              <Button variant="ghost" onClick={() => setRemove(true)}>
+            {editing?.existing && !remove && (
+              <Button variant="ghost" disabled={!privateData.writable} onClick={() => setRemove(true)}>
                 <Trash2 />
                 {t('profile.travelRemove')}
               </Button>
             )}
-            <Button disabled={!remove && !draft.trim()} onClick={save}>
+            <Button disabled={!privateData.writable || (!remove && !validNoteText(draft))} onClick={() => void save()}>
               {t(remove ? 'profile.travelRemove' : 'profile.travelSave')}
             </Button>
           </div>
