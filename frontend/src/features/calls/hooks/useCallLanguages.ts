@@ -13,15 +13,17 @@ function supportedCode(languages: string[], requested: string) {
   return languages.find(language => language.toLowerCase() === code)
 }
 
+type LanguageSelection = { value: string; preference?: { code: string; persisted: boolean } }
+
 export function useCallLanguages(request: CallRequest, sourceLanguage: string, targetLanguage: string) {
-  const [selection, setSelection] = useState(() => {
-    const preferred = localStorage.getItem('chatnet.call.target-language.v1') || targetLanguage
-    return { value: languageAlias(preferred), preferred }
+  const [selection, setSelection] = useState<LanguageSelection>(() => {
+    const stored = localStorage.getItem('chatnet.call.target-language.v1')
+    const code = stored || targetLanguage
+    return { value: languageAlias(code), preference: { code, persisted: Boolean(stored) } }
   })
   const setCallTargetLanguage = useCallback((next: SetStateAction<string>) => {
     setSelection(current => ({
       value: typeof next === 'function' ? next(current.value) : next,
-      preferred: '',
     }))
   }, [])
   const [availableLanguages, setAvailableLanguages] = useState<string[]>([])
@@ -36,12 +38,17 @@ export function useCallLanguages(request: CallRequest, sourceLanguage: string, t
         setAvailableLanguages(languages)
         setSelection(current => {
           const latest = targetLanguageRef.current
-          const value = (current.preferred && supportedCode(languages, current.preferred)) ||
+          // A saved choice may outlive a settings change; an initial default may not.
+          const preference = current.preference
+          const initialExact = preference && (preference.persisted || preference.code.toLowerCase() === latest.toLowerCase())
+            ? supportedCode(languages, preference.code)
+            : undefined
+          const value = initialExact ||
             supportedCode(languages, current.value) ||
             supportedCode(languages, latest) ||
             supportedCode(languages, languageAlias(latest)) ||
             supportedCode(languages, latest.split('-')[0]) || 'en'
-          return { value, preferred: '' }
+          return { value }
         })
       }
     }).catch(() => undefined)

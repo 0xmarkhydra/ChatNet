@@ -81,8 +81,32 @@ describe('call language async selection', () => {
     const probe = setup()
     try {
       await probe.render('en')
-      await probe.resolve(['zh-Hans', 'zh-Hant', 'pt-BR', 'pt-PT', 'en'])
+      await probe.render('fr')
+      await probe.resolve(['zh-Hans', 'zh-Hant', 'pt-BR', 'pt-PT', 'fr', 'en'])
       expect(probe.current?.callTargetLanguage).toBe(expected)
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it('uses the latest setting over an unsupported initial selection with no saved preference', async () => {
+    const probe = setup()
+    try {
+      await probe.render('zh-Hant')
+      await probe.render('fr')
+      await probe.resolve(['zh-Hant', 'fr', 'en'])
+      expect(probe.current?.callTargetLanguage).toBe('fr')
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it('uses the exact supported initial setting when it has not changed', async () => {
+    const probe = setup()
+    try {
+      await probe.render('zh-Hant')
+      await probe.resolve(['zh-Hans', 'zh-Hant', 'en'])
+      expect(probe.current?.callTargetLanguage).toBe('zh-Hant')
     } finally {
       await probe.close()
     }
