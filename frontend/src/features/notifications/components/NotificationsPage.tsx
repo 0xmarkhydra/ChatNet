@@ -1,5 +1,5 @@
 import { useUiTranslation, useUiLocale } from '@/shared/i18n/locale'
-import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import { useSession } from '../../../shared/context/SessionContext'
 import { AtSign, Bell, Check, MessageCircle, Settings, UserRoundPlus, Users, X } from 'lucide-react'
@@ -29,6 +29,8 @@ type Props = {
   onSettings: () => void
 }
 
+const filters = [['all', 'common.all'], ['unread', 'notifications.unread'], ['mentions', 'notifications.mentions']] as const
+
 const displayDate = (input: string, locale: string) => {
   if (!input) return ''
   const date = new Date(input)
@@ -43,6 +45,8 @@ export default function NotificationsPage({
   const locale = useUiLocale()
 
   const [filter, setFilter] = useState<NotificationFilter>('all')
+  const filtersId = useId()
+  const panelId = filtersId + '-results'
   const { hostRef: filtersPillSetHost, activeRef: filtersPillSetActive, pillRef: filtersPillSetPill } = useSlidingPill<HTMLDivElement>(filter)
   const { session } = useSession()
   const sessionId = session.sessionId
@@ -107,12 +111,27 @@ export default function NotificationsPage({
         </div>
         <div ref={filtersPillSetHost} className="np-filters sliding-pill-host" role="tablist" aria-label={trUi("common.ui.filterNotifications")}>
           <span ref={filtersPillSetPill} className="sliding-pill notifications-active-pill" aria-hidden="true" />
-          {([['all','common.all'], ['unread','notifications.unread'], ['mentions','notifications.mentions']] as const)
-            .map(([key, label]) => <button ref={filter === key ? filtersPillSetActive : undefined} type="button" role="tab" key={key}
-              className={filter === key ? 'active' : ''} aria-selected={filter === key}
-              onClick={() => setFilter(key)} >{trUi(label)}</button>)}
+          {filters.map(([key, label], index) => <button ref={filter === key ? filtersPillSetActive : undefined} type="button" role="tab" key={key}
+            id={filtersId + '-' + key} aria-controls={panelId} tabIndex={filter === key ? 0 : -1}
+            className={filter === key ? 'active' : ''} aria-selected={filter === key}
+            onClick={() => setFilter(key)}
+            onKeyDown={event => {
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+              const count = filters.length
+              const next = event.key === 'Home' ? 0
+                : event.key === 'End' ? count - 1
+                : event.key === 'ArrowLeft' ? (index + count - 1) % count
+                : event.key === 'ArrowRight' ? (index + 1) % count
+                : -1
+              if (next < 0) return
+              event.preventDefault()
+              setFilter(filters[next][0])
+              event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>(':scope > button[role="tab"]')[next]?.focus()
+            }}>{trUi(label)}</button>)}
         </div>
-        <div className="np-notification-list" ref={notificationList}>
+        {/* A single filtered collection keeps its list and scroll position as the active label changes. */}
+        <div className="np-notification-list" ref={notificationList} role="tabpanel" id={panelId}
+          aria-labelledby={filtersId + '-' + filter} tabIndex={filtered.length ? undefined : 0}>
           {grouped.map(({day, groups}) => <Fragment key={day}>
             {day && <h3 className="text-ui-caption font-semibold text-muted-foreground px-3 pt-2">{displayDate(day, locale)}</h3>}
             {groups.map(group => <div key={group[0].key} className="min-w-0">

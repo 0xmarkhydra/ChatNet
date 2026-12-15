@@ -152,3 +152,68 @@ describe('live notification entry motion', () => {
     expect(animated).not.toHaveBeenCalled()
   })
 })
+
+describe('notification filter keyboard navigation', () => {
+  it('gives the selected filter the tab stop and applies the same filters with keys and clicks', () => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    document.body.append(host)
+    try {
+      render([mention(1), { ...mention(2), readAt: '2026-11-13' }], '', 'en')
+      const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tablist"] [role="tab"]'))
+      expect(tabs.map(tab => tab.textContent)).toEqual(['All', 'Unread', 'Mentions'])
+      const list = host.querySelector<HTMLElement>('.np-notification-list')!
+      const ids = () => Array.from(list.querySelectorAll<HTMLElement>('[data-notification-key]'), row => row.dataset.notificationKey)
+      function expectActive(index: number) {
+        expect(tabs.map(tab => tab.tabIndex)).toEqual(tabs.map((_, i) => i === index ? 0 : -1))
+        expect(tabs.map(tab => tab.getAttribute('aria-selected'))).toEqual(tabs.map((_, i) => String(i === index)))
+        expect(list.getAttribute('role')).toBe('tabpanel')
+        expect(list.getAttribute('aria-labelledby')).toBe(tabs[index].id)
+        expect(tabs.every(tab => document.getElementById(tab.getAttribute('aria-controls') || '') === list)).toBe(true)
+        expect(host.querySelector('.np-notification-list')).toBe(list)
+      }
+      function press(key: string, target = document.activeElement, options: KeyboardEventInit = {}) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...options })
+        act(() => target?.dispatchEvent(event))
+        return event.defaultPrevented
+      }
+
+      expectActive(0)
+      tabs[0].focus()
+      expect(press('ArrowRight')).toBe(true)
+      expect(document.activeElement).toBe(tabs[1])
+      expectActive(1)
+      const unreadIds = ids()
+      expect(unreadIds).toEqual(['mention:1'])
+
+      expect(press('ArrowDown')).toBe(false)
+      expect(press('ArrowUp')).toBe(false)
+      expect(press('ArrowLeft', document.activeElement, { altKey: true })).toBe(false)
+      expect(press('ArrowLeft', list)).toBe(false)
+      expect(document.activeElement).toBe(tabs[1])
+      expectActive(1)
+
+      expect(press('Home')).toBe(true)
+      expect(document.activeElement).toBe(tabs[0])
+      expectActive(0)
+      expect(ids()).toHaveLength(2)
+
+      expect(press('ArrowLeft')).toBe(true)
+      expect(document.activeElement).toBe(tabs[2])
+      expectActive(2)
+      expect(press('ArrowRight')).toBe(true)
+      expect(document.activeElement).toBe(tabs[0])
+      expectActive(0)
+
+      expect(press('End')).toBe(true)
+      expect(document.activeElement).toBe(tabs[2])
+      expectActive(2)
+      act(() => tabs[1].click())
+      expectActive(1)
+      expect(ids()).toEqual(unreadIds)
+    } finally {
+      act(() => root.render(null))
+      host.remove()
+      vi.unstubAllGlobals()
+    }
+  })
+})
