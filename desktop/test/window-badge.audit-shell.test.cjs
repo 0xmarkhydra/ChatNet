@@ -11,7 +11,7 @@ const lifecyclePath = resolve(__dirname, '../src/window-lifecycle.cjs')
 const requireLifecycleDependency = createRequire(lifecyclePath)
 const trayLogo = requireLifecycleDependency('./tray-icon.cjs')
 
-function badgeHarness(platform = 'win32') {
+function badgeHarness(platform = 'win32', initialDisplays) {
   const overlayCalls = []
   const flashes = []
   const events = new Map()
@@ -21,9 +21,19 @@ function badgeHarness(platform = 'win32') {
   const dockBadges = []
   const trayTitles = []
   const display = { id: 1, workArea: { x: 0, y: 0, width: 1440, height: 900 } }
+  let displaySnapshot = initialDisplays ?? { primary: display, all: [display] }
+  let primaryCalls = 0
+  const screenEvents = new Map()
+  const workAreas = []
+  const restoredBounds = []
+  const windowState = requireLifecycleDependency('./window-state.cjs')
   const electron = {
     app: { getPath: () => '/unused-electron-user-data', on() {}, dock: platform === 'darwin' ? { setBadge: label => dockBadges.push(label) } : undefined },
-    screen: { getPrimaryDisplay: () => display, getAllDisplays: () => [display], on() {} },
+    screen: {
+      getPrimaryDisplay() { primaryCalls++; return displaySnapshot.primary },
+      getAllDisplays: () => displaySnapshot.all,
+      on(event, listener) { screenEvents.set(event, listener) },
+    },
     Menu: { buildFromTemplate: items => items, setApplicationMenu() {} },
     Tray: class {
       constructor(icon) { trayIcons.push(icon) }
@@ -40,10 +50,15 @@ function badgeHarness(platform = 'win32') {
   function image(source) {
     return { source, resize: () => image(source), isEmpty: () => false }
   }
+  const captureAreas = areas => workAreas.push(Array.from(areas))
+  const fakeWindowState = {
+    readWindowState(_path, areas) { captureAreas(areas); return {} },
+    normalizeWindowState(state, areas) { captureAreas(areas); return windowState.normalizeWindowState(state, areas) },
+  }
   const module = { exports: {} }
   runInNewContext(readFileSync(lifecyclePath, 'utf8'), {
     module,
-    require: id => id === 'electron' ? electron : id === './window-state.cjs' ? { readWindowState: () => ({}) } : requireLifecycleDependency(id),
+    require: id => id === 'electron' ? electron : id === './window-state.cjs' ? fakeWindowState : requireLifecycleDependency(id),
     process: { platform },
   }, { filename: lifecyclePath })
   const window = {
@@ -51,11 +66,17 @@ function badgeHarness(platform = 'win32') {
     isFocused: () => state.focused,
     isVisible: () => state.visible,
     isMinimized: () => state.minimized,
+    isMaximized: () => false,
+    getNormalBounds: () => null,
+    setBounds: bounds => restoredBounds.push(bounds),
     flashFrame(flag) { flashes.push(flag) },
     on(event, listener) { events.set(event, listener) },
     setOverlayIcon(icon, description) { overlayCalls.push({ icon, description }) },
   }
-  return { ...module.exports.createWindowLifecycle(() => window, () => {}), overlayCalls, tooltips, trayIcons, dockBadges, trayTitles, state, window, events, flashes }
+  return { ...module.exports.createWindowLifecycle(() => window, () => {}), overlayCalls, tooltips, trayIcons, dockBadges, trayTitles, state, window, events, flashes,
+    workAreas, restoredBounds, primaryCalls: () => primaryCalls, screenEvents,
+    setDisplaySnapshot: next => { displaySnapshot = next },
+  }
 }
 
 test('Windows taskbar badge caps the unread label and clears on zero or unavailable', () => {
@@ -166,4 +187,22 @@ test('every count uses the same round silhouette with a smooth transparent edge'
       assert.equal(alpha(single, x, y), alpha(capped, x, y))
     }
   }
+})
+
+test('window bounds use one primary display snapshot per enumeration and refresh on hotplug', () => {
+  const primary = { id: 1, workArea: { x: 0, y: 0, width: 1440, height: 900 } }
+  const secondary = { id: 2, workArea: { x: 1440, y: 0, width: 1600, height: 1000 } }
+  const replacement = { id: 3, workArea: { x: 3040, y: 0, width: 1600, height: 1000 } }
+  const lifecycle = badgeHarness('win32', { primary, all: [secondary, primary] })
+
+  assert.equal(lifecycle.primaryCalls(), 1)
+  assert.deepEqual(lifecycle.workAreas, [[primary.workArea, secondary.workArea]])
+  assert.deepEqual(lifecycle.visibleBounds(), { x: 100, y: 50, width: 1240, height: 800 })
+  assert.equal(lifecycle.primaryCalls(), 2)
+
+  lifecycle.setDisplaySnapshot({ primary: secondary, all: [replacement, secondary] })
+  lifecycle.screenEvents.get('display-removed')()
+  assert.equal(lifecycle.primaryCalls(), 3)
+  assert.deepEqual(lifecycle.workAreas[2], [secondary.workArea, replacement.workArea])
+  assert.deepEqual(lifecycle.restoredBounds, [{ x: 1620, y: 100, width: 1240, height: 800 }])
 })
