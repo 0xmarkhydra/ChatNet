@@ -37,3 +37,39 @@ it("prefers canonical route and waits for routed comment detail while preserving
     expect(post.likes).toBe(3);
   } finally { act(() => root.unmount()); vi.clearAllMocks(); vi.unstubAllGlobals(); }
 });
+
+it("keeps untouched feed and profile collections and the active post stable across unrelated reaction updates", () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const root = createRoot(document.createElement("div"));
+  const posts = Array.from({ length: 200 }, (_, i) => ({ id: i + 1, liked: false, likes: 3 } as Post));
+  const profilePosts = [{ id: 7, liked: false, likes: 3, content: "profile" } as Post];
+  const initial: Parameters<typeof useFeedPostSurface>[0] = {
+    posts, profilePosts, likePreviews: { 7: true }, tab: "feed", pathname: "/feed/posts/7",
+    search: "", activePostId: 7, detailCommentId: null, routedPost: null, savedPosts: [], searchPosts: [], followingPosts: [],
+  };
+  let result!: ReturnType<typeof useFeedPostSurface>;
+  function Probe({ previews }: { previews: typeof initial.likePreviews }) {
+    result = useFeedPostSurface({ ...initial, likePreviews: previews });
+    return null;
+  }
+  const render = (previews: typeof initial.likePreviews) => act(() => root.render(<Probe previews={previews} />));
+  try {
+    render({});
+    expect(result.visiblePosts).toBe(posts);
+    expect(result.visibleProfilePosts).toBe(profilePosts);
+    const base = result.activePost;
+    for (let i = 1; i <= 20; i++) render({ [1000 + i]: true });
+    expect(result.visiblePosts).toBe(posts);
+    expect(result.visibleProfilePosts).toBe(profilePosts);
+    expect(result.activePost).toBe(base);
+    render({ 7: true });
+    const optimistic = result.activePost;
+    expect(optimistic).toMatchObject({ liked: true, likes: 4, content: "profile" });
+    for (let i = 1; i <= 20; i++) render({ 7: true, [1000 + i]: true });
+    expect(result.activePost).toBe(optimistic);
+    render({});
+    expect(result.activePost).toBe(base);
+    expect(result.visiblePosts).toBe(posts);
+    expect(posts[6].likes).toBe(3);
+  } finally { act(() => root.unmount()); vi.clearAllMocks(); vi.unstubAllGlobals(); }
+});

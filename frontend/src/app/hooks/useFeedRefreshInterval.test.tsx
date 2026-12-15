@@ -76,24 +76,25 @@ describe("useFeedRefreshInterval", () => {
 
     try {
       act(() => root.render(<Probe enabled sessionId="A" sessionToken="t-A" />));
-      expect(posts).toHaveBeenCalledTimes(1);
+      expect(posts).not.toHaveBeenCalled();
+      expect(stories).not.toHaveBeenCalled();
       await act(async () => { await Promise.resolve(); });
       act(() => vi.advanceTimersByTime(12_000));
-      expect(posts).toHaveBeenCalledTimes(1);
+      expect(posts).not.toHaveBeenCalled();
       visible = true;
       act(() => document.dispatchEvent(new Event("visibilitychange")));
-      expect(posts).toHaveBeenCalledTimes(2);
+      expect(posts).toHaveBeenCalledTimes(1);
       await act(async () => { await Promise.resolve(); });
       act(() => vi.advanceTimersByTime(12_000));
-      expect(posts).toHaveBeenCalledTimes(3);
+      expect(posts).toHaveBeenCalledTimes(2);
       await act(async () => { await Promise.resolve(); });
       act(() => root.render(<Probe enabled sessionId="B" sessionToken="t-B" />));
-      expect(posts).toHaveBeenCalledTimes(4);
+      expect(posts).toHaveBeenCalledTimes(3);
       act(() => root.render(<Probe enabled={false} sessionId="B" sessionToken="t-B" />));
       act(() => vi.advanceTimersByTime(24_000));
       act(() => document.dispatchEvent(new Event("visibilitychange")));
-      expect(posts).toHaveBeenCalledTimes(4);
-      expect(stories).toHaveBeenCalledTimes(4);
+      expect(posts).toHaveBeenCalledTimes(3);
+      expect(stories).toHaveBeenCalledTimes(3);
     } finally {
       act(() => root.unmount());
       host.remove();
@@ -241,8 +242,8 @@ describe("useFeedRefreshInterval", () => {
       act(() => root.render(<Probe />));
       await act(async () => { await Promise.resolve(); });
       act(() => window.dispatchEvent(new Event("online")));
-      expect(posts).toHaveBeenCalledTimes(1);
-      expect(stories).toHaveBeenCalledTimes(1);
+      expect(posts).not.toHaveBeenCalled();
+      expect(stories).not.toHaveBeenCalled();
     } finally {
       act(() => root.unmount());
       host.remove();
@@ -329,4 +330,34 @@ describe("useFeedRefreshInterval", () => {
       host.remove();
     }
   });
+});
+it("does not queue another refresh when only periodic ticks overlap a slow request", async () => {
+  vi.useFakeTimers();
+  (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+  vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+  let finishPosts!: () => void;
+  let finishStories!: () => void;
+  const posts = vi.fn(() => new Promise<void>(resolve => { finishPosts = resolve; }));
+  const stories = vi.fn(() => new Promise<void>(resolve => { finishStories = resolve; }));
+  const root = createRoot(document.createElement("div"));
+  function Probe() {
+    useFeedRefreshInterval({ enabled: true, sessionId: "A", sessionToken: "token-A", refreshPosts: posts, refreshStories: stories });
+    return null;
+  }
+  try {
+    act(() => root.render(<Probe />));
+    act(() => vi.advanceTimersByTime(36_000));
+    expect(posts).toHaveBeenCalledTimes(1);
+    expect(stories).toHaveBeenCalledTimes(1);
+    await act(async () => { finishPosts(); finishStories(); });
+    expect(posts).toHaveBeenCalledTimes(1);
+    expect(stories).toHaveBeenCalledTimes(1);
+    act(() => vi.advanceTimersByTime(12_000));
+    expect(posts).toHaveBeenCalledTimes(2);
+    expect(stories).toHaveBeenCalledTimes(2);
+    act(() => window.dispatchEvent(new Event("online")));
+    await act(async () => { finishPosts(); finishStories(); });
+    expect(posts).toHaveBeenCalledTimes(3);
+    expect(stories).toHaveBeenCalledTimes(3);
+  } finally { act(() => root.unmount()); }
 });
