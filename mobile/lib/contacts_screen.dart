@@ -742,7 +742,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   ),
             actions: [
               PopupMenuButton<int>(
-                tooltip: tr(context, 'ui.add'),
+                tooltip: tr(context, 'contacts.sections'),
                 offset: const Offset(0, 46),
                 color: Colors.white,
                 surfaceTintColor: Colors.transparent,
@@ -763,7 +763,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               ),
               IconButton(
                 key: const ValueKey('contacts-add-friend'),
-                tooltip: tr(context, 'ui.add'),
+                tooltip: tr(context, 'contacts.startChat'),
                 onPressed: widget.onAddFriend,
                 style: MobilePageHeader.actionStyle,
                 icon: const AppIcon(

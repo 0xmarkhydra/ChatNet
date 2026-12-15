@@ -183,6 +183,36 @@ void main() {
     expect(byKey('friend-row-4'), findsNothing);
   });
 
+  testWidgets('compact Contacts actions open sections and the chat chooser', (
+    tester,
+  ) async {
+    await openContacts(tester, DemoApi());
+    tester.view.physicalSize = const Size(320, 844);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    final sections = find.byTooltip('Các mục danh bạ');
+    final startChat = find.byTooltip('Bắt đầu trò chuyện');
+    expect(sections.hitTestable(), findsOneWidget);
+    expect(startChat.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(sections);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Nhóm chat'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Quay lại'), findsOneWidget);
+
+    await tester.tap(startChat);
+    await tester.pumpAndSettle();
+    // Finish the delayed DemoApi refresh triggered by switching to Chat.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, 'Chat riêng'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Tạo nhóm'), findsOneWidget);
+  });
+
   testWidgets('mobile contacts keeps compact rows and search controls', (
     tester,
   ) async {
