@@ -1,3 +1,4 @@
+import PlaceSuggestions from './PlaceSuggestions'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { checkInDisplayName, formatMapCheckIn } from '../utils/publicPostLocation'
@@ -32,6 +33,8 @@ function SubmissionWaitHint() {
 
 type Props = {
   name: string
+  postPlace?: Post['place']
+  setPostPlace?: (place: Post['place']) => void
   postTopic?: string[] | null
   setPostTopic?: (value: string[] | null) => void
   popup?: boolean
@@ -71,7 +74,7 @@ type Props = {
 
 export default function PostComposer({
   name, popup = false, cameraFirst = false, editingPost, editBusy = false, displayName, submitError,
-  postTopic = null, setPostTopic,
+  postTopic = null, setPostTopic, postPlace, setPostPlace,
   checkInOpen = false, checkInLocation = '', setCheckInLocation, setCheckInOpen,
   createPost, postComposerRef, postBackground, pendingPost, postText, setPostText,
   taggableFriends, taggedFriends, setTaggedFriends, feelingId, setFeelingId,
@@ -173,17 +176,21 @@ export default function PostComposer({
           <span className="smart-checkin-heading flex items-center justify-between gap-2">
             <strong className="inline-flex items-center gap-1.5"><MapPin size={16} aria-hidden="true" />{trUi("common.ui.tagLocation")}</strong>
             <button type="button" aria-label={trUi("common.ui.removeCheckin")} disabled={isPosting}
-              onClick={() => { setCheckInOpen?.(false); setCheckInLocation(''); setActiveTool(null) }}><X size={17} aria-hidden="true" /></button>
+              onClick={() => { setCheckInOpen?.(false); setCheckInLocation(''); setPostPlace?.(undefined); setActiveTool(null) }}><X size={17} aria-hidden="true" /></button>
           </span>
           {publicCheckIn ? <input type="text" aria-label={trUi("common.ui.checkinPlace")} value={checkInDisplayName(checkInLocation)} maxLength={120}
-            onChange={event => setCheckInLocation(event.target.value)}
+            onChange={event => { setPostPlace?.(undefined); setCheckInLocation(event.target.value) }}
             placeholder={trUi("common.ui.placeName")} disabled={isPosting} required /> :
-            <Suspense fallback={<small>{trUi("discover.loadingMap")}</small>}><PostMapPicker value={checkInLocation} disabled={isPosting} onConfirm={pin => { setCheckInLocation(formatMapCheckIn(pin)); setActiveTool(null) }} /></Suspense>}
+            <Suspense fallback={<small>{trUi("discover.loadingMap")}</small>}><PostMapPicker value={checkInLocation} disabled={isPosting} onConfirm={pin => { setPostPlace?.(undefined); setCheckInLocation(formatMapCheckIn(pin)); setActiveTool(null) }} /></Suspense>}
+          {publicCheckIn && setPostPlace && (postPlace && postPlace.name === checkInLocation
+            ? <small className="text-primary">{trUi('discover.placeLinked')}</small>
+            : <PlaceSuggestions key={checkInLocation} query={checkInLocation} disabled={isPosting}
+                onSelect={place => { setCheckInLocation(place.name); setPostPlace(place) }} />)}
           <small>{publicCheckIn ? trUi("feed.publicGpsHint") : trUi("feed.privateGpsHint")}</small>
           {location && <span className="flex min-w-0 max-w-full items-start gap-1 text-xs font-medium text-neutral-600"><MapPin size={14} className="mt-1 shrink-0 text-neutral-500" aria-hidden="true" /><span className="min-w-0 rounded-md bg-neutral-100 px-1.5 py-0.5 line-clamp-2 [overflow-wrap:anywhere]" title={checkInDisplayName(location)}>{checkInDisplayName(location)}</span></span>}
         </div>
       )}
-      {activeTool !== 'checkin' && location && <div className="flex min-w-0 max-w-full items-center gap-2 text-sm"><MapPin size={15} className="shrink-0 text-neutral-500" aria-hidden="true" /><span className="min-w-0 max-w-full rounded-md bg-neutral-100 px-1.5 py-0.5 text-neutral-600 line-clamp-2 [overflow-wrap:anywhere]" title={checkInDisplayName(location)}>{checkInDisplayName(location)}</span><button type="button" className="shrink-0" disabled={isPosting} aria-label={trUi("common.ui.removeLocation")} onClick={() => { setCheckInLocation?.(''); setCheckInOpen?.(false) }}><X size={16} /></button></div>}
+      {activeTool !== 'checkin' && location && <div className="flex min-w-0 max-w-full items-center gap-2 text-sm"><MapPin size={15} className="shrink-0 text-neutral-500" aria-hidden="true" /><span className="min-w-0 max-w-full rounded-md bg-neutral-100 px-1.5 py-0.5 text-neutral-600 line-clamp-2 [overflow-wrap:anywhere]" title={checkInDisplayName(location)}>{checkInDisplayName(location)}</span><button type="button" className="shrink-0" disabled={isPosting} aria-label={trUi("common.ui.removeLocation")} onClick={() => { setCheckInLocation?.(''); setPostPlace?.(undefined); setCheckInOpen?.(false) }}><X size={16} /></button></div>}
       {activeTool === 'tag' && (tagPickerOpen || taggedFriends.length > 0) && (
         <PostTagPicker
           tagPickerOpen={tagPickerOpen}

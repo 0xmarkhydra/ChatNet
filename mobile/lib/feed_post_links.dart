@@ -121,6 +121,17 @@ bool _trustedDiscoverRoute(Uri uri) {
               uri.port == 443));
 }
 
+String? placeFromSharedUri(Uri uri) {
+  if (!_trustedDiscoverRoute(uri) || uri.queryParameters['tab'] != 'places') {
+    return null;
+  }
+  final ids = uri.queryParametersAll['place'];
+  if (ids == null || ids.length != 1) return null;
+  return RegExp(r'^(vn-[0-9]{2}|wd-Q[0-9]{1,20})$').hasMatch(ids.single)
+      ? ids.single
+      : null;
+}
+
 String? topicFromSharedUri(Uri uri) {
   if (!_trustedDiscoverRoute(uri) || uri.queryParameters['tab'] != 'topics') {
     return null;

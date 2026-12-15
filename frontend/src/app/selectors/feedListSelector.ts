@@ -15,6 +15,7 @@ export function selectDisplayedFeedPosts(args: {
 }): Post[] {
   const { searchActive, searchPosts, savedPosts, followingPosts, visiblePosts, filter, likePreviews } = args;
 
+  if (filter === "nearby") return [];
   if (searchActive) return applyPostLikePreviews(searchPosts, likePreviews);
   if (filter === "saved") return applyPostLikePreviews(savedPosts, likePreviews);
   if (filter === "following") return applyPostLikePreviews(followingPosts, likePreviews);

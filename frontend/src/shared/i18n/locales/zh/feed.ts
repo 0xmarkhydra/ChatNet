@@ -1,4 +1,5 @@
 export default {
+  "feed.nearby": "附近",
   "feed.storyReplyInputLabel": "回复 {name} 的快拍",
   "feed.storyReplyPreparing": "正在准备发送…",
   "feed.storyReplyRetryDraft": "未发送 · 点击发送重试",

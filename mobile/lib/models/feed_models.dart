@@ -169,6 +169,7 @@ class FeedPost {
     this.reactions,
     this.attachments,
     this.visibility,
+    this.place,
     this.publishLocation,
     this.background,
     this.updatedAt,
@@ -199,6 +200,7 @@ class FeedPost {
   final List<FeedReaction>? reactions;
   final List<MediaAttachment>? attachments;
   final PostVisibility? visibility;
+  final JsonMap? place;
   final JsonMap? publishLocation;
   final String? background;
   final String? updatedAt;
@@ -234,6 +236,7 @@ class FeedPost {
       PostVisibility.values,
       (value) => value.name,
     ),
+    place: json['place'] == null ? null : jsonMap(json['place']),
     publishLocation: json['publishLocation'] == null
         ? null
         : jsonMap(json['publishLocation']),
@@ -310,6 +313,7 @@ class FeedPost {
     visibility: identical(visibility, absent)
         ? this.visibility
         : visibility as PostVisibility?,
+    place: place,
     publishLocation: identical(publishLocation, absent)
         ? this.publishLocation
         : publishLocation as JsonMap?,
@@ -350,6 +354,7 @@ class FeedPost {
     if (attachments != null)
       'attachments': attachments!.map((item) => item.toJson()).toList(),
     if (visibility != null) 'visibility': visibility!.name,
+    if (place != null) 'place': place,
     if (publishLocation != null) 'publishLocation': publishLocation,
     if (background != null) 'background': background,
     if (updatedAt != null) 'updatedAt': updatedAt,

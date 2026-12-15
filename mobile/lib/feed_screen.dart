@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
+import 'features/discover/presentation/place_page.dart';
 import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
@@ -95,6 +96,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   String postVisibility = 'public';
   String postBackground = '';
   String checkInLocation = '';
+  Json? selectedPlace;
   String feelingLine = '';
   List<String> taggedUsernames = [];
   bool loading = true;
@@ -749,6 +751,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       return false;
     }
     final visibility = topics == null ? postVisibility : 'public';
+    final place = selectedPlace;
+    final placeId = visibility == 'public' && place != null && place['name'] == checkInLocation
+        ? place['id'] : null;
     final payloadAttachments = List<Json>.of(attachments);
     final background = postBackground;
     setState(() => posting = true);
@@ -764,6 +769,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           'visibility': visibility,
           'background': background,
           'topics': ?topics,
+          'placeId': ?placeId,
           'publishLocation': ?location,
         }),
       );
@@ -779,6 +785,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         attachments = [];
         postBackground = '';
         checkInLocation = '';
+        selectedPlace = null;
         feelingLine = '';
         taggedUsernames = [];
       });
@@ -980,6 +987,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         api: widget.api,
         initialPost: post,
         onOpenTopic: _openDiscovery,
+        onOpenPlacePost: (id) => _openOriginalPost({'id': id}),
         onUpdate: _applyUpdatedPost,
         onReaction: (emoji, onPatch) =>
             _like(_latestReactionPost(post), emoji: emoji, onPatch: onPatch),
@@ -1475,6 +1483,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         return;
       case 'edit':
         var editCheckIn = namedPostCheckIn(post);
+        String? editPlaceId;
         final rawContent = post['content']?.toString() ?? '';
         final editor = TextEditingController(
           text: editCheckIn.isEmpty
@@ -1564,6 +1573,25 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ),
                       ],
                     ),
+                    if (visibility == 'public')
+                      Wrap(children: [
+                        TextButton.icon(
+                          icon: const AppIcon(LucideIcons.mapPin),
+                          label: Text(editCheckIn.isEmpty ? tr(ctx,'discover.places') : editCheckIn),
+                          onPressed: busy ? null : () async {
+                            final place = await pickPlace(ctx, widget.api);
+                            if (ctx.mounted && place != null) {
+                              setSheetState(() {
+                                editCheckIn = place['name'] as String;
+                                editPlaceId = place['id'] as String;
+                              });
+                            }
+                          },
+                        ),
+                        if (editCheckIn.isNotEmpty)
+                          IconButton(tooltip: tr(ctx,'ui.delete'), icon: const AppIcon(LucideIcons.x),
+                            onPressed: busy ? null : () => setSheetState(() {editCheckIn = ''; editPlaceId = ''; })),
+                      ]),
                     if (visibility != 'public')
                       OutlinedButton.icon(
                         onPressed: busy
@@ -1574,7 +1602,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   editCheckIn,
                                 );
                                 if (result != null && ctx.mounted) {
-                                  setSheetState(() => editCheckIn = result);
+                                  setSheetState(() { editCheckIn = result; editPlaceId = ''; });
                                 }
                               },
                         icon: const Icon(Icons.location_on_outlined),
@@ -1616,6 +1644,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       'visibility': visibility,
                                       'background': background,
                                       'publishLocation': ?location,
+                                      if (visibility == 'public' && editPlaceId != null) 'placeId': editPlaceId,
                                     },
                                   ),
                                 );
@@ -1759,25 +1788,37 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (postTopic == null && postVisibility != 'public') {
       final result = await choosePostMapLocation(context, checkInLocation);
       if (result != null && mounted) {
-        setState(() => checkInLocation = result);
+        setState(() { checkInLocation = result; selectedPlace = null; });
         refreshSheet(() {});
       }
       return;
     }
     var locationName = checkInDisplayName(checkInLocation);
+    Json? choice = selectedPlace;
     final location = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Gắn thẻ vị trí'),
+        title: Text(tr(ctx, 'discover.places')),
+        scrollable: true,
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextFormField(
               initialValue: locationName,
-              onChanged: (value) => locationName = value,
+              onChanged: (value) { locationName = value; choice = null; },
               autofocus: true,
               maxLength: 120,
               decoration: const InputDecoration(hintText: 'Nhập tên địa điểm'),
+            ),
+            TextButton.icon(
+              icon: const AppIcon(LucideIcons.mapPin),
+              label: Text(tr(ctx, 'discover.placeQuery')),
+              onPressed: () async {
+                final place = await pickPlace(ctx, widget.api);
+                if (!ctx.mounted || place == null) return;
+                choice = place;
+                Navigator.pop(ctx, place['name']);
+              },
             ),
             Text(
               (postTopic != null || postVisibility == 'public')
@@ -1803,7 +1844,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       ),
     );
     if (location != null && mounted) {
-      setState(() => checkInLocation = location);
+      setState(() {
+        checkInLocation = location;
+        selectedPlace = location.isEmpty ? null : choice;
+      });
       refreshSheet(() {});
     }
   }
@@ -2286,7 +2330,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   onDeleted: !enabled
                                       ? null
                                       : () {
-                                          setState(() => checkInLocation = '');
+                                          setState(() { checkInLocation = ''; selectedPlace = null; });
                                           refreshSheet(() {});
                                         },
                                 ),
@@ -2787,6 +2831,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                PostPlaceLink(api: widget.api, post: post,
+                  onOpenPost: (id) => _openOriginalPost({'id': id})),
                 TopicLinks(post: post, onOpen: _openDiscovery),
                 if (post['communityName'] != null)
                   Padding(

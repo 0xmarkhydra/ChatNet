@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
+import 'features/discover/presentation/place_page.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
@@ -761,6 +762,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ),
   );
 
+  Widget _placeEntry() => ListTile(
+    leading: const AppIcon(LucideIcons.mapPin),
+    title: Text(tr(context, 'discover.places')),
+    subtitle: Text(tr(context, 'discover.placeHint')),
+    trailing: const AppIcon(LucideIcons.chevronRight),
+    onTap: () => openPlaces(context, widget.api, widget.onOpenPost),
+  );
+
   Widget _shortcuts() => _section(
     heading: 'Khám phá nhanh',
     child: Column(
@@ -817,6 +826,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           : _scroll('all', [
               _hero(),
               _shortcuts(),
+              _placeEntry(),
               if (!loading &&
                   communities.isEmpty &&
                   peopleItems.isEmpty &&
@@ -1203,6 +1213,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       key: const ValueKey('explore-compact-all'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
       children: [
+        _placeEntry(),
         TextField(
           key: const ValueKey('explore-compact-search'),
           controller: _compactSearch,

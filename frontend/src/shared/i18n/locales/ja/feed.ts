@@ -1,4 +1,5 @@
 export default {
+  "feed.nearby": "近く",
   "feed.storyReplyInputLabel": "{name}のストーリーに返信",
   "feed.storyReplyPreparing": "送信準備中…",
   "feed.storyReplyRetryDraft": "未送信 · 送信ボタンで再試行",

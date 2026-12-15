@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import ExplorePage from './ExplorePage'
+import ExplorePosts from './ExplorePosts'
 import { UiLocaleContext } from '@/shared/i18n/locale'
 import { getCurrentPositionSmart } from '../lib/geolocation'
 
@@ -364,6 +365,25 @@ it('only searches after consent and shows public posts within the selected radiu
   expect(document.querySelector('[role="menu"]')).toBeNull()
   expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body)).radiusKm).toBe(10)
   expect(view.host.textContent).toContain('Ngoài bán kính')
+})
+
+it('loads the fixed 10 km feed on open and excludes posts beyond its radius', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  roots.push(async () => { await act(async () => root.unmount()) })
+  const request = vi.fn(async (_path: string, _init?: RequestInit) => ({
+    ok: true, json: async () => ({ posts: [
+      { id: 1, author: 'linh', content: 'Inside radius', visibility: 'public', distanceMeters: 9900 },
+      { id: 2, author: 'linh', content: 'Outside radius', visibility: 'public', distanceMeters: 10001 },
+    ], nextCursor: null })
+  }) as Response)
+  await act(async () => root.render(<MemoryRouter><ExplorePosts request={request} preview={false} onViewAll={() => {}} fixedRadiusKm={10} /></MemoryRouter>))
+  expect(request.mock.calls[0]?.[0]).toBe('/api/posts/nearby')
+  expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body)).radiusKm).toBe(10)
+  expect(host.textContent).toContain('Inside radius')
+  expect(host.textContent).not.toContain('Outside radius')
+  expect(host.querySelector('button[aria-label="Bán kính bài viết"]')).toBeNull()
 })
 
 it('paginates nearby posts by distance and id and retries without duplication', async () => {

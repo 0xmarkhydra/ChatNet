@@ -1,3 +1,5 @@
+import { Link, useInRouterContext } from 'react-router-dom'
+import { placeUrl } from '@/shared/api/places'
 import { MapPin } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { useUiTranslation } from '@/shared/i18n/locale'
@@ -6,10 +8,16 @@ import { postLocationTags } from '../utils/publicPostLocation'
 
 export default function PostLocationTag({ post, className = '' }: { post: Post; className?: string }) {
   const t = useUiTranslation()
-  const tags = postLocationTags(post)
-  if (!tags.length) return null
+  const routed = useInRouterContext()
+  const place = post.visibility === 'public' && !post.communityId ? post.place : undefined
+  const tags = postLocationTags(post).filter(tag => !place || tag.usesGps)
+  const chip = place && <span className="inline-flex min-h-7 items-center gap-1 rounded-full bg-secondary px-2 text-xs font-medium text-primary hover:underline"><MapPin size={14} aria-hidden="true" />{place.name}</span>
+  if (!place && !tags.length) return null
   return (
     <div className={cn("flex w-full min-w-0 flex-wrap items-center gap-1.5", className)}>
+      {place && (routed
+        ? <Link to={placeUrl(place.id)} onClick={event => event.stopPropagation()}>{chip}</Link>
+        : <a href={placeUrl(place.id)}>{chip}</a>)}
       {tags.map(tag => {
         const label = tag.label || t('feed.approximateLocation')
         const source = t(tag.usesGps ? 'feed.deviceLocation' : 'feed.selectedCheckIn')

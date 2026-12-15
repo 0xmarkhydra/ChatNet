@@ -11,6 +11,7 @@ it("preserves composer visibility precedence, refs, check-in and upload controls
       setFeedCheckInLocation: vi.fn(), setFeedCheckInOpen: vi.fn(), feedComposerOpen: true,
     },
     draft: {
+      postPlace: { id: "vn-01", name: "Hà Nội" }, setPostPlace: vi.fn(),
       createPost: vi.fn(), editingPost: null, postBackground: "", postText: "draft", setPostText: vi.fn(),
       postAttachments: [], setPostAttachments: vi.fn(), showPostBackgrounds: false, setShowPostBackgrounds: vi.fn(),
       setPostVisibility: vi.fn(), postTopic: null, setPostTopic: vi.fn(), setPostBackground: vi.fn(),
