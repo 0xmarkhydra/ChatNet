@@ -197,6 +197,54 @@ describe('PWA install prompt lifecycle', () => {
     }
   })
 
+  it('suppresses instructions on a separate click while a native prompt is pending', async () => {
+    const probe = setup()
+    const choice = deferred<{ outcome: 'dismissed' }>()
+    try {
+      await probe.render(user('A'))
+      await probe.offerInstallPrompt(installEvent(choice.promise))
+      let operation!: Promise<void>
+      await act(async () => { operation = probe.actions.installApp() })
+      expect(probe.installPrompt).toBeNull()
+
+      await act(async () => probe.actions.installApp())
+      expect(probe.setters.setNotice).not.toHaveBeenCalled()
+
+      // A newly offered event can be used even while the earlier choice is pending.
+      const replacement = installEvent(Promise.resolve({ outcome: 'dismissed' }))
+      await probe.offerInstallPrompt(replacement)
+      await act(async () => probe.actions.installApp())
+      expect(replacement.prompt).toHaveBeenCalledOnce()
+      await act(async () => probe.actions.installApp())
+      expect(probe.setters.setNotice).not.toHaveBeenCalled()
+
+      await act(async () => { choice.resolve({ outcome: 'dismissed' }); await operation })
+      await act(async () => probe.actions.installApp())
+      expect(probe.setters.setNotice).toHaveBeenCalledOnce()
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it('lets a new visit request instructions while an old visit has a pending prompt', async () => {
+    const probe = setup()
+    const choice = deferred<{ outcome: 'dismissed' }>()
+    try {
+      await probe.render(user('A'))
+      await probe.offerInstallPrompt(installEvent(choice.promise))
+      let operation!: Promise<void>
+      await act(async () => { operation = probe.actions.installApp() })
+      await probe.render(user('B'))
+      expect(probe.installPrompt).toBeNull()
+      await act(async () => probe.actions.installApp())
+      expect(probe.setters.setNotice).toHaveBeenCalledOnce()
+      await act(async () => { choice.resolve({ outcome: 'dismissed' }); await operation })
+      expect(probe.setters.setNotice).toHaveBeenCalledOnce()
+    } finally {
+      await probe.close()
+    }
+  })
+
   it('preserves a newer event when an earlier event finishes accepted', async () => {
     const probe = setup()
     const choice = deferred<{ outcome: 'accepted' }>()
