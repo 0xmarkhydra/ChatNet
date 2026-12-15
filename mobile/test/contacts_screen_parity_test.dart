@@ -206,6 +206,9 @@ void main() {
 
     await tester.tap(startChat);
     await tester.pumpAndSettle();
+    // Finish the delayed DemoApi refresh triggered by switching to Chat.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     expect(find.widgetWithText(ListTile, 'Chat riêng'), findsOneWidget);
     expect(find.widgetWithText(ListTile, 'Tạo nhóm'), findsOneWidget);
   });
