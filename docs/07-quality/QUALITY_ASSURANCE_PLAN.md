@@ -1,11 +1,11 @@
 ---
 document_id: QA-PLAN-001
 title: ChatNet Quality Assurance Plan
-version: 1.0.1
+version: 1.0.2
 status: Draft
 owner: Quality Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: IEEE 730-2026; ISO/IEC/IEEE 12207:2026
 ---
 
@@ -96,7 +96,12 @@ A green TypeScript build alone is not an exit criterion.
 
 This documentation workstream did not execute product tests, browser tests, native builds, database migrations or hosted CI. Those results remain NOT RUN for this workstream. Existing historical test reports retain their original dates and baselines.
 
+## 9. Changes in regression scope
+
+Use commit-pinned QA inputs: [travel privacy](../../backend/cmd/feed/travel_privacy_integration_test.go), [realtime reconnect](../../frontend/src/app/hooks/useAppRealtime.reconnect.test.tsx), [Flutter invitation/presence interactions](../../mobile/test/contacts_screen_parity_test.dart), and [Flutter Web CI](../../.github/workflows/flutter-web-ci.yml). Identify whether each run is a fixture, integration test or device acceptance; do not merge these evidence classes. The scope excludes features introduced only on unmerged branches.
+
 ## Lịch sử thay đổi
 
 - 1.0.1 (2026-11-19) — Dẫn tới hồ sơ kiểm thử ở mục 6.
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.2 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.
