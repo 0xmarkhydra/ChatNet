@@ -2,6 +2,7 @@ package main
 
 import (
 	"net/http/httptest"
+	"strings"
 	"testing"
 )
 
@@ -87,5 +88,52 @@ func TestInterpretationAudioEvents(t *testing.T) {
 	}
 	if got := interpretationEvents(raw, "en", "vi"); len(got) != 0 {
 		t.Fatalf("legacy text events changed: %+v", got)
+	}
+}
+
+// interpretationLanguageMatchesLegacy is the pre-refactor matcher for parity.
+func interpretationLanguageMatchesLegacy(code, expected string) bool {
+	if code == "" {
+		return false
+	}
+	a, b := interpretationLanguage(code), interpretationLanguage(expected)
+	if a != "" && a == b {
+		return true
+	}
+	// Providers may emit regional tags for a base language. Do not conflate
+	// separately selected Chinese scripts or Portuguese variants.
+	return !strings.Contains(expected, "-") && strings.EqualFold(strings.Split(code, "-")[0], expected)
+}
+
+func TestInterpretationLanguageMatchParity(t *testing.T) {
+	values := []string{
+		"", "en", "EN", " en ", "en-us", "EN-US", "en-us-extra", "en-", "-en", "en--us",
+		"vi", "vi-vn", "fil", "tl", "no", "nb", "zh", "zh-hans", "zh-hant",
+		"pt", "pt-br", "pt-pt", "und", "unrecognized-tag",
+	}
+	for _, code := range values {
+		for _, expected := range values {
+			want := interpretationLanguageMatchesLegacy(code, expected)
+			if got := interpretationLanguageMatches(code, expected); got != want {
+				t.Fatalf("match(%q, %q) = %t; legacy %t", code, expected, got, want)
+			}
+		}
+	}
+}
+
+func BenchmarkInterpretationLanguageMatch(b *testing.B) {
+	for _, tc := range []struct{ name, code, expected string }{
+		{"knownAlias", "tl", "fil"},
+		{"lowercaseRegionalFallback", "en-us", "en"},
+		{"multipleSubtags", "en-us-extra", "en"},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				if !interpretationLanguageMatches(tc.code, tc.expected) {
+					b.Fatal("fixture should match")
+				}
+			}
+		})
 	}
 }
