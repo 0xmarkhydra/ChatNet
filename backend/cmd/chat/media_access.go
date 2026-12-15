@@ -16,7 +16,6 @@ import (
 
 	"chatnet/internal/config"
 	"chatnet/internal/httpx"
-	"chatnet/internal/mediax"
 )
 
 // This is a per-viewer app capability, NOT a raw S3 URL. Authorization is
@@ -144,15 +143,6 @@ func (s *server) signChatAttachments(message *message, viewerID int64) {
 		item.URL = ""
 		if item.ID > 0 {
 			item.URL = s.mediaTicket(item.ID, viewerID)
-		}
-	}
-}
-
-func (s *server) signChatAttachmentList(items []mediax.Attachment, viewerID int64) {
-	for i := range items {
-		items[i].URL = ""
-		if items[i].ID > 0 {
-			items[i].URL = s.mediaTicket(items[i].ID, viewerID)
 		}
 	}
 }
