@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { InstallPromptEvent } from '../../pwa'
 import type { Session } from '../../../shared/types/session'
 import { usePushSettings, type UsePushSettingsDeps } from './usePushSettings'
 
@@ -32,8 +33,20 @@ const user = (id: string): Session => ({
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>(r => { resolve = r })
-  return { promise, resolve }
+  let reject!: (reason: unknown) => void
+  const promise = new Promise<T>((res, rej) => { resolve = res; reject = rej })
+  return { promise, resolve, reject }
+}
+
+function installEvent(userChoice: InstallPromptEvent['userChoice']) {
+  let prompted = false
+  return Object.assign(new Event('beforeinstallprompt'), {
+    userChoice,
+    prompt: vi.fn(async () => {
+      if (prompted) throw new DOMException('Prompt already used', 'InvalidStateError')
+      prompted = true
+    }),
+  })
 }
 
 function setup() {
@@ -47,13 +60,15 @@ function setup() {
     setPushPrompt: vi.fn(), setPushInitFailed: vi.fn(),
   }
   let actions: ReturnType<typeof usePushSettings>
+  let promptState: [InstallPromptEvent | null, UsePushSettingsDeps['setInstallPrompt']]
   function Probe({ session }: { session: Session }) {
+    promptState = useState<InstallPromptEvent | null>(null)
     actions = usePushSettings({
-      apiFetch: vi.fn(), installPrompt: null, isStandalone: false,
+      apiFetch: vi.fn(), installPrompt: promptState[0], isStandalone: false,
       messageSound: { current: null }, messageSoundEnabledRef: { current: true },
       pushAppId: 'test-app', pushBusy: false, pushConfigured: true,
       pushEnabled: false, pushInitFailed: false, session,
-      setInstallPrompt: vi.fn(), setMessageSoundEnabled: vi.fn(),
+      setInstallPrompt: promptState[1], setMessageSoundEnabled: vi.fn(),
       ...setters,
     } as UsePushSettingsDeps)
     return null
@@ -62,6 +77,8 @@ function setup() {
   return {
     setters,
     get actions() { return actions! },
+    get installPrompt() { return promptState[0] },
+    async offerInstallPrompt(event: InstallPromptEvent) { await act(async () => promptState[1](event)) },
     async render(session: Session) { await act(async () => root.render(<Probe session={session} />)) },
     async close() {
       await act(async () => root.unmount())
@@ -152,4 +169,95 @@ describe('push notification async session isolation', () => {
     }
   })
 
+})
+
+describe('PWA install prompt lifecycle', () => {
+  it('prompts in the click, consumes a dismissed event and ignores a rapid second click', async () => {
+    const probe = setup()
+    const choice = deferred<{ outcome: 'dismissed' }>()
+    const event = installEvent(choice.promise)
+    try {
+      await probe.render(user('A'))
+      await probe.offerInstallPrompt(event)
+      let operation!: Promise<void>
+      await act(async () => {
+        operation = probe.actions.installApp()
+        expect(event.prompt).toHaveBeenCalledOnce()
+        await probe.actions.installApp()
+      })
+      expect(probe.installPrompt).toBeNull()
+      expect(event.prompt).toHaveBeenCalledOnce()
+      await act(async () => { choice.resolve({ outcome: 'dismissed' }); await operation })
+      expect(probe.setters.setNotice).not.toHaveBeenCalled()
+      await act(async () => probe.actions.installApp())
+      expect(probe.setters.setNotice).toHaveBeenCalledOnce()
+      expect(event.prompt).toHaveBeenCalledOnce()
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it('preserves a newer event when an earlier event finishes accepted', async () => {
+    const probe = setup()
+    const choice = deferred<{ outcome: 'accepted' }>()
+    const oldEvent = installEvent(choice.promise)
+    const newEvent = installEvent(Promise.resolve({ outcome: 'accepted' }))
+    try {
+      await probe.render(user('A'))
+      await probe.offerInstallPrompt(oldEvent)
+      let operation!: Promise<void>
+      await act(async () => { operation = probe.actions.installApp() })
+      await probe.offerInstallPrompt(newEvent)
+      await act(async () => { choice.resolve({ outcome: 'accepted' }); await operation })
+      expect(probe.installPrompt).toBe(newEvent)
+      await act(async () => probe.actions.installApp())
+      expect(newEvent.prompt).toHaveBeenCalledOnce()
+      expect(probe.installPrompt).toBeNull()
+      expect(probe.setters.setNotice).not.toHaveBeenCalled()
+    } finally {
+      await probe.close()
+    }
+  })
+
+  it('falls back to the platform install instructions after a rejected prompt', async () => {
+    const probe = setup()
+    const userAgent = vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('iPhone')
+    try {
+      await probe.render(user('A'))
+      await act(async () => probe.actions.installApp())
+      expect(probe.setters.setNotice.mock.calls[0]?.[0]).toContain('iPhone')
+      const event = installEvent(Promise.resolve({ outcome: 'dismissed' }))
+      event.prompt.mockRejectedValueOnce(new DOMException('Prompt unavailable', 'InvalidStateError'))
+      await probe.offerInstallPrompt(event)
+      await act(async () => probe.actions.installApp())
+      expect(probe.installPrompt).toBeNull()
+      expect(probe.setters.setNotice.mock.calls[1]).toEqual(probe.setters.setNotice.mock.calls[0])
+    } finally {
+      userAgent.mockRestore()
+      await probe.close()
+    }
+  })
+
+  it.each(['account', 'route', 'unmount'])('does not show a rejection notice after %s changes', async (change) => {
+    const probe = setup()
+    const prompt = deferred<void>()
+    const event = installEvent(Promise.resolve({ outcome: 'dismissed' }))
+    event.prompt.mockReturnValueOnce(prompt.promise)
+    const originalUrl = window.location.href
+    let closed = false
+    try {
+      await probe.render(user('A'))
+      await probe.offerInstallPrompt(event)
+      let operation!: Promise<void>
+      await act(async () => { operation = probe.actions.installApp() })
+      if (change === 'account') await probe.render(user('B'))
+      if (change === 'route') window.history.replaceState(null, '', '/feed')
+      if (change === 'unmount') { await probe.close(); closed = true }
+      await act(async () => { prompt.reject(new Error('Prompt unavailable')); await operation })
+      expect(probe.setters.setNotice).not.toHaveBeenCalled()
+    } finally {
+      window.history.replaceState(null, '', originalUrl)
+      if (!closed) await probe.close()
+    }
+  })
 })
