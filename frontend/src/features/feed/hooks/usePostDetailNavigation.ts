@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import type { Post } from "../types";
 import type { FeedComment } from "../components/FeedDiscussion";
 import { useScopedState } from "../../../shared/hooks/useScopedState";
+import { postDetailClosePlan, postDetailOpenContext } from "../utils/postDetailNavigation";
 
 export function usePostDetailNavigation({
   sessionId, setActivePostId, resolveAuthor,
@@ -20,28 +21,18 @@ export function usePostDetailNavigation({
     if (!Number.isSafeInteger(id) || id <= 0) return;
     setActivePostId(null);
     if (feedPostIdFromPath(location.pathname) === id) return;
-    const params = new URLSearchParams((location.pathname === "/" || location.pathname === "/feed") ? location.search : "");
-    params.delete("post");
-    params.delete("tab");
-    navigate({ pathname: feedPostPath(id, username ?? resolveAuthor?.(id)), search: params.size ? "?" + params : "" }, { state: { threadReturnTo: new URLSearchParams(location.search).has('post') ? undefined : location.pathname + location.search + location.hash, threadPushed: !new URLSearchParams(location.search).has('post') } });
+    const { search, state } = postDetailOpenContext(location);
+    navigate({ pathname: feedPostPath(id, username ?? resolveAuthor?.(id)), search }, { state });
   }
 
   function closeDetails(mode: 'back' | 'replace') {
     setFocusedThread(null);
     setActivePostId(null);
-    const params = new URLSearchParams(location.search);
-    params.delete("post");
-    params.delete("tab");
-    const isPostPath = feedPostIdFromPath(location.pathname) !== null;
-    if (isPostPath && params.get("ref") === "share") params.delete("ref");
-    if (isPostPath || new URLSearchParams(location.search).has("post")) {
-      const source = location.state?.threadReturnTo;
-      const validSource = typeof source === 'string' && source.startsWith('/') && !source.startsWith('//') && !/[\\\u0000-\u001f\u007f]/.test(source);
-      const returnTo = validSource ? source : `/${params.size ? `?${params}` : ""}${location.hash}`;
-      if (mode === 'back' && validSource && location.state?.threadPushed === true) navigate(-1);
-      else navigate(returnTo, { replace: true });
-      return returnTo;
-    }
+    const plan = postDetailClosePlan(location, mode);
+    if (!plan) return;
+    if (plan.goBack) navigate(-1);
+    else navigate(plan.returnTo, { replace: true });
+    return plan.returnTo;
   }
 
   function openFeedCommentThread(postId: number, rootId?: number) {
