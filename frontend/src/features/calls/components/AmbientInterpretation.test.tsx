@@ -38,6 +38,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   while (cleanup.length) cleanup.pop()?.()
+  vi.useRealTimers()
   localStorage.clear()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
@@ -62,7 +63,8 @@ function mount(request = vi.fn(async () => ({ ok: true, json: async () => ({ tra
   return { host, request, click, render }
 }
 
-it('starts only on explicit action, ignores partial speech, translates final speech and stops', async () => {
+it('starts only on explicit action, waits before previewing partial speech, translates final speech and stops', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const app = mount()
   expect(app.request).not.toHaveBeenCalled()
   app.click('Lắng nghe')
@@ -124,6 +126,7 @@ it('translates conversation turns in both directions without changing the langua
 })
 
 it('shows interim speech and does not translate the same final result twice', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   const app = mount()
   app.click('Lắng nghe')
   app.click('Bắt đầu nghe')
@@ -134,7 +137,26 @@ it('shows interim speech and does not translate the same final result twice', as
   await act(async () => recognition.emit('Hello'))
   await act(async () => recognition.emit('Hello'))
   expect(app.request).toHaveBeenCalledOnce()
+  expect(app.request).toHaveBeenCalledWith('/api/translate', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ text: 'Hello', target: 'vi' }),
+  }))
   expect(app.host.textContent).not.toContain('Hello so far')
+})
+
+it('queues one speculative translation at the interim debounce boundary', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  const app = mount()
+  app.click('Lắng nghe')
+  app.click('Bắt đầu nghe')
+  await act(async () => FakeRecognition.latest.emit('Hello so far', false))
+
+  await act(async () => { await vi.advanceTimersByTimeAsync(249) })
+  expect(app.request).not.toHaveBeenCalled()
+  await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+  expect(app.request).toHaveBeenCalledOnce()
+  expect(app.request).toHaveBeenCalledWith('/api/translate', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ text: 'Hello so far', target: 'vi' }),
+  }))
 })
 
 it('stores text only on explicit save and restores saved history', async () => {
