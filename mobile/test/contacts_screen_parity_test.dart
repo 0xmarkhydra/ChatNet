@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
@@ -23,7 +24,56 @@ class PresenceDemo extends DemoApi {
   Stream<void> events() => eventsController.stream;
 }
 
+class InvitationDemo extends DemoApi {
+  final reply = Completer<dynamic>();
+  int calls = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (method != 'GET' && path.startsWith('/api/friends/5')) {
+      calls++;
+      return reply.future;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  for (final accept in [true, false]) {
+    for (final success in [true, false]) {
+      testWidgets('pending invitation accept=$accept success=$success', (
+        tester,
+      ) async {
+        final api = InvitationDemo();
+        await openContacts(tester, api);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
+        await tester.pumpAndSettle();
+        final action = find.text(accept ? 'Chấp nhận' : 'Từ chối');
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await tester.pump();
+        expect(action, findsNothing);
+        expect(api.calls, 1);
+        if (success) {
+          api.reply.complete(<String, dynamic>{});
+        } else {
+          api.reply.completeError(const ApiError('Offline'));
+        }
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(action, success ? findsNothing : findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('contacts-tab-0')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('friend-row-5')),
+          accept && success ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+  }
+
   testWidgets(
     'long invitation list builds on demand and reaches the last row',
     (tester) async {
