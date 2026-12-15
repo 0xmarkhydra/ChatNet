@@ -1,10 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"net"
 	"net/url"
 	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 func TestLinkPreviewURLSafety(t *testing.T) {
@@ -72,5 +74,57 @@ func TestParseLinkPreviewFallback(t *testing.T) {
 	got := parseLinkPreview(strings.NewReader(`<head><title> Trang đơn giản </title><meta name="description" content="Nội dung"></head>`), page)
 	if got.Title != "Trang đơn giản" || got.Description != "Nội dung" {
 		t.Errorf("expected HTML title/description fallback, got: %+v", got)
+	}
+}
+
+// clippedPreviewTextLegacy is the previous implementation for output parity.
+func clippedPreviewTextLegacy(text string, maxRunes int) string {
+	text = strings.Join(strings.Fields(text), " ")
+	if utf8.RuneCountInString(text) <= maxRunes {
+		return text
+	}
+	return string([]rune(text)[:maxRunes]) + "…"
+}
+
+func TestClippedPreviewTextParity(t *testing.T) {
+	inputs := []string{
+		"", "  \t\n", " exact  boundary ", "e\u0301 and \U0001f30d",
+		"one\u00a0two\r\nthree\t", "\xff\xfeA", "first\xff\xff second",
+		"\xef\xbf\xbd already replaced", "valid\xff\xfe \U0001f30d",
+		strings.Repeat("ascii ", 1000), strings.Repeat("\U0001f30d\u0301 ", 500),
+	}
+	limits := []int{-2, -1, 0, 1, 2, 3, 5, 70, 180, 360}
+	invoke := func(f func(string, int) string, in string, limit int) (out, failure string) {
+		defer func() {
+			if p := recover(); p != nil {
+				failure = fmt.Sprint(p)
+			}
+		}()
+		return f(in, limit), ""
+	}
+	for _, in := range inputs {
+		for _, limit := range append(limits, utf8.RuneCountInString(strings.Join(strings.Fields(in), " "))) {
+			got, gotPanic := invoke(clippedPreviewText, in, limit)
+			want, wantPanic := invoke(clippedPreviewTextLegacy, in, limit)
+			if got != want || gotPanic != wantPanic {
+				t.Fatalf("limit %d (%d input bytes): got %q / %q, want %q / %q", limit, len(in), got, gotPanic, want, wantPanic)
+			}
+		}
+	}
+}
+
+func BenchmarkClippedPreviewText(b *testing.B) {
+	for _, tc := range []struct{ name, text string }{
+		{"shortASCII", "  A short link title  "},
+		{"longASCIIWord", strings.Repeat("a", 8192)},
+		{"longASCIIWords", strings.Repeat("preview paragraph ", 440)},
+		{"longMultibyte", strings.Repeat("Cafe\u0301 \U0001f30d ", 840)},
+	} {
+		b.Run(tc.name, func(b *testing.B) {
+			b.ReportAllocs()
+			for i := 0; i < b.N; i++ {
+				clippedPreviewText(tc.text, 180)
+			}
+		})
 	}
 }
