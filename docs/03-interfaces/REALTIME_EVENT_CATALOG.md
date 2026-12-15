@@ -1,11 +1,11 @@
 ---
 document_id: EVT-CAT-001
 title: ChatNet Realtime Event Catalog
-version: 1.0.0
+version: 1.1.1
 status: Draft
 owner: Backend Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "RFC 9110"
 ---
 
@@ -25,15 +25,32 @@ The Chat service exposes GET /api/events. The handler sets Content-Type to text/
 
 The table indexes source-emitted `type` values carried in the SSE `update` event. The `type` value is not the SSE event name. Push-only payloads such as `friend.request` and `group.member.added` are not included here.
 
-| Origin | Internal type values | Source and recipient scope |
-|---|---|---|
-| Chat messages | `message`, `message.updated`, `conversation.read` | [Chat handlers and stream](../../backend/cmd/chat/main.go). Recipient filters and, for message payloads, membership and personalization are applied by the emitting/serving code. |
-| Chat conversations | `conversation.created`, `conversation.updated`, `conversation.removed` | [Creation](../../backend/cmd/chat/main.go), [group membership](../../backend/cmd/chat/groups.go), [channels](../../backend/cmd/chat/group_channels.go). Invalidation goes to recipients chosen by each mutation, including the removed member for the removal event. |
-| Personal organization and group activity | `pins.updated`, `category.updated`, `group.activity` | [Pins](../../backend/cmd/chat/pins.go), [categories](../../backend/cmd/chat/categories.go), [activities](../../backend/cmd/chat/group_activities.go). Category updates are per account. Other recipients depend on the emitter and stream guards. |
-| Social graph and privacy | `friend.updated`, `privacy.updated` | [Friends](../../backend/cmd/chat/friends.go) and [block/report handlers](../../backend/cmd/chat/moderation.go) publish to affected users. `conversationId` may be zero. |
-| Call signaling | `call.created`, `call.updated`, `call.ended`, `call.e2ee.key-request`, `call.e2ee.updated` | [Call publishers](../../backend/cmd/call/main.go) use the same per-user channel. Recipient scope is chosen by the Call emitter. Payload has `callId` and may include `call`. This is signaling, not LiveKit media or the translation WebSocket. |
+| Giá trị type trong SSE update | Nguồn phát |
+|---|---|
+| call.created | [call/main.go](../../backend/cmd/call/main.go) |
+| call.e2ee.key-request | [call/main.go](../../backend/cmd/call/main.go) |
+| call.e2ee.updated | [call/main.go](../../backend/cmd/call/main.go) |
+| call.ended | [call/main.go](../../backend/cmd/call/main.go) |
+| call.updated | [call/main.go](../../backend/cmd/call/main.go), [call/revocations.go](../../backend/cmd/call/revocations.go) |
+| category.updated | [chat/categories.go](../../backend/cmd/chat/categories.go) |
+| conversation.created | [chat/main.go](../../backend/cmd/chat/main.go) |
+| conversation.read | [chat/main.go](../../backend/cmd/chat/main.go), [chat/read_state.go](../../backend/cmd/chat/read_state.go) |
+| conversation.removed | [chat/groups.go](../../backend/cmd/chat/groups.go) |
+| conversation.updated | [chat/chat_wallpaper.go](../../backend/cmd/chat/chat_wallpaper.go), [chat/communities.go](../../backend/cmd/chat/communities.go), [chat/group_avatars.go](../../backend/cmd/chat/group_avatars.go), [chat/group_channel_settings.go](../../backend/cmd/chat/group_channel_settings.go), [chat/group_channels.go](../../backend/cmd/chat/group_channels.go), [chat/group_governance.go](../../backend/cmd/chat/group_governance.go), [chat/groups.go](../../backend/cmd/chat/groups.go), [chat/main.go](../../backend/cmd/chat/main.go), [chat/pins.go](../../backend/cmd/chat/pins.go), [chat/read_state.go](../../backend/cmd/chat/read_state.go) |
+| feed.notification.updated | [chat/group_activities.go](../../backend/cmd/chat/group_activities.go), [feed/mentions.go](../../backend/cmd/feed/mentions.go) |
+| friend.updated | [chat/friends.go](../../backend/cmd/chat/friends.go), [chat/moderation.go](../../backend/cmd/chat/moderation.go) |
+| group.activity | [chat/group_activities.go](../../backend/cmd/chat/group_activities.go) |
+| message | [chat/main.go](../../backend/cmd/chat/main.go), [chat/scheduled_messages_worker.go](../../backend/cmd/chat/scheduled_messages_worker.go) |
+| message.updated | [chat/main.go](../../backend/cmd/chat/main.go) |
+| pins.updated | [chat/main.go](../../backend/cmd/chat/main.go), [chat/pins.go](../../backend/cmd/chat/pins.go) |
+| presence.changed | [chat/presence.go](../../backend/cmd/chat/presence.go) |
+| privacy.updated | [chat/moderation.go](../../backend/cmd/chat/moderation.go) |
+
+Presence thay đổi theo lease per-stream; chỉ bạn bè đã chấp nhận, không bị block mới nhận invalidation nếu người phát bật hiển thị online. payload presence.changed chỉ có type, không mang user ID hoặc conversationId. feed.notification.updated dùng conversationId = 0; client đọc lại nguồn thông báo.
 
 The server may personalize message payloads for the receiving user before writing the generic SSE update event. Do not assume that every client receives identical message content or attachment visibility.
+
+Trong [AsyncAPI](realtime.asyncapi.json), frame `update` có `presence.changed` chỉ chấp nhận trường `type`. Các giá trị đã quan sát khác bắt buộc có `conversationId`. Với giá trị `type` mới chưa nằm trong danh mục, schema không yêu cầu mã hội thoại; việc schema chấp nhận không chứng minh client đã xử lý tính năng đó.
 
 ## 3. Session lifecycle event
 
@@ -69,8 +86,11 @@ The following require further source extraction and tests:
 - duplicate delivery and missed-event recovery;
 - behavior for multiple active devices and revoked sessions.
 
-[AsyncAPI 3.1.0](realtime.asyncapi.json) mô tả envelope tối thiểu của `update` gồm trường Call được xác nhận ở baseline và payload rỗng của `session-revoked`, không thay thế kiểm thử tương thích. Handler `events` trong [Chat service](../../backend/cmd/chat/main.go) gửi SSE comment lúc kết nối và ping sau khoảng 20 giây trên tick 5 giây. Presence TTL là 45 giây. Stream đóng khi không thể kiểm tra phiên, nhưng trường hợp lỗi hệ thống không phát `session-revoked`.
+[AsyncAPI 3.1.0](realtime.asyncapi.json) mô tả envelope tối thiểu của `update` gồm trường Call được xác nhận ở baseline và payload rỗng của `session-revoked`, không thay thế kiểm thử tương thích. Handler `events` trong [Chat service](../../backend/cmd/chat/main.go) gửi SSE comment lúc kết nối và ping sau khoảng 20 giây trên tick 5 giây. Presence TTL là 45 giây. Các kết nối của cùng người dùng giữ lease riêng; việc đóng một stream không đồng nghĩa offline. Stream đóng khi không thể kiểm tra phiên, nhưng trường hợp lỗi hệ thống không phát `session-revoked`.
 
 ## Lịch sử thay đổi
 
+- 1.1.1 (2026-12-15) — Làm rõ quy tắc payload cho presence, loại đã quan sát và loại chưa biết.
+
+- 1.1.0 (2026-12-15) — Bổ sung sự kiện presence và Feed, quy tắc SSE và nguồn phát.
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.

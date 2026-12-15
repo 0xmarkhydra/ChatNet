@@ -1,11 +1,11 @@
 ---
 document_id: SEC-ID-001
 title: Identity, Privacy and Blocking Security Policy
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Security and Identity Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -75,6 +75,11 @@ For each pair A/B, test A blocks B and B blocks A. Include:
 
 Run tests against isolated PostgreSQL and Redis. Use a real LiveKit environment for token and participant revocation claims.
 
+## Travel visibility and presence
+
+[Passport summary](../../backend/cmd/feed/travel_passport.go) applies both directions of blocking and the owner's visibility. The default `counts` setting is not public trip-detail access. The [trips endpoint](../../backend/cmd/feed/travel_routes.go) returns only shared records to eligible non-owners and denies that listing unless visibility is `details`. Private notes and wishlist are not part of this baseline. [Chat presence](../../backend/cmd/chat/presence.go) publishes an invalidation, not a full presence record; clients must refetch permitted contact state.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

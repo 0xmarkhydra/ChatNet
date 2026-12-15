@@ -1,11 +1,11 @@
 ---
 document_id: BE-FEED-001
 title: Social Feed, Stories and Moderation
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Social Platform Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -42,7 +42,7 @@ Post visibility and moderation decisions must be enforced in service handlers. A
 
 ## 5. Stories
 
-Stories are persisted in the stories table with user ownership and media metadata. The current source has list/create/delete routes. Baseline chỉ có Story ảnh/video. Text Story, đăng lại bài và thích bình luận được xác nhận ở [commit đối chiếu mới hơn](../00-governance/BASELINE_AND_CHANGE_CONTROL.md#21-chênh-lệch-với-checkout-phát-triển), không thuộc SHA tài liệu này. Cần đối chiếu TTL, xử lý hết hạn và retention trực tiếp trước khi cam kết SLA.
+Stories include photo, video and text stories, with optional music metadata. In addition to list/create/delete, the service exposes references, likes, views and highlights. The active list excludes expired stories and opportunistically removes expired, non-highlighted entries. Highlights have a separate list with visibility checks. Do not equate feed expiry with object-storage retention. Sources: [Story handlers](../../backend/cmd/feed/main.go), [views](../../backend/cmd/feed/story_views.go), [highlights](../../backend/cmd/feed/story_highlights.go), [music validation](../../backend/cmd/feed/story_music.go).
 
 ## 6. Moderation
 
@@ -60,6 +60,14 @@ Relevant test files include Feed main, manage, moderation, mentions, reactions, 
 
 See [Test catalog](../07-quality/TEST_CATALOG.md) for verification grouping.
 
+## Topics and new write contracts
+
+- [Topics source](../../backend/cmd/feed/topics.go): `GET /api/feed/topics` aggregates public non-community posts visible to the viewer. Discovery requires two distinct visible authors; `suggest=1` permits one. The endpoint accepts `q`, `limit` (1–100; default 10), `offset` (0–1,000,000), and `paged=1` for `items`, `hasMore` and `nextOffset` instead of an array. A post accepts at most five submitted topic labels; labels are cleaned, normalized and deduplicated. Topics are not Chat group membership.
+- [Feed router](../../backend/cmd/feed/main.go), [reposts](../../backend/cmd/feed/reposts.go), [comment pages](../../backend/cmd/feed/comment_pages.go), and [activity notifications](../../backend/cmd/feed/activity_notifications.go) cover nearby/content discovery, reposts, comment paging and activity notification state.
+- [Create receipt code](../../backend/cmd/feed/idempotency.go) and [receipt DDL](../../backend/internal/database/migrations/027_feed_create_receipts.sql) record idempotency for eligible write paths; consult the specific handler before retrying an ambiguous mutation.
+- Travel Passport is a separate [Feed surface](TRAVEL_PASSPORT.md).
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.

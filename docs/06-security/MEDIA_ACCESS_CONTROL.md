@@ -1,11 +1,11 @@
 ---
 document_id: SEC-MEDIA-001
 title: ChatNet Media Access Control and Revocation
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Security and Backend Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -66,6 +66,11 @@ Revocation is bounded:
 
 The distributed-media proposal does not authorize deleting production S3/R2 objects. Object deletion requires a separately approved retention policy, recovery evidence, audit record and owner decision. Do not infer physical deletion from removal of a database row.
 
+## Baseline evidence and delivery paths
+
+Read [media authorization](../../backend/cmd/chat/media_access.go), the [bounded upload relay](../../backend/cmd/chat/media_upload_relay.go) and [authorization integration tests](../../backend/cmd/chat/media_access_integration_test.go) together. Direct object-store upload and backend relay are alternative delivery paths; switching paths is not a change to viewer read authorization. Deployment verification must distinguish fresh application-authorized reads from transfer already in progress and object-store URLs already issued.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.
