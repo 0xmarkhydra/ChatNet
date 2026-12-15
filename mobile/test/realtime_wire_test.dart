@@ -2,16 +2,19 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:dio/dio.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:soco/api.dart';
 
 class _EventClient extends http.BaseClient {
-  _EventClient(this.wire, {required this.disconnect});
+  _EventClient(this.wire, {required this.disconnect, this.status = 200});
 
   final String wire;
   final bool disconnect;
+  final int status;
   final requests = <http.BaseRequest>[];
   final closed = Completer<void>();
 
@@ -26,7 +29,7 @@ class _EventClient extends http.BaseClient {
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     requests.add(request);
-    return http.StreamedResponse(_frames(), 200);
+    return http.StreamedResponse(_frames(), status);
   }
 
   @override
@@ -34,6 +37,7 @@ class _EventClient extends http.BaseClient {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   final fixture =
       jsonDecode(File('../testdata/sse/phase1.json').readAsStringSync())
           as Map<String, dynamic>;
@@ -54,6 +58,107 @@ void main() {
     expect(client.requests, hasLength(1));
     expect(client.closed.isCompleted, isTrue);
   });
+  test(
+    'refreshes after a rejected SSE handshake and reconnects with the new token',
+    () async {
+      FlutterSecureStorage.setMockInitialValues({});
+      const oldToken = 'fixture-expired-token';
+      const newToken = 'fixture-refreshed-token';
+      const refreshToken = 'fixture-refresh-token';
+      final refreshedSession = {
+        'token': newToken,
+        'refreshToken': 'fixture-rotated-refresh-token',
+        'user': {'id': 1},
+      };
+      final refreshRequests = <RequestOptions>[];
+      final refreshStarted = Completer<void>();
+      final releaseRefresh = Completer<void>();
+      final dio = Dio()
+        ..interceptors.add(
+          InterceptorsWrapper(
+            onRequest: (request, handler) async {
+              refreshRequests.add(request);
+              if (!refreshStarted.isCompleted) refreshStarted.complete();
+              await releaseRefresh.future;
+              handler.resolve(
+                Response<String>(
+                  requestOptions: request,
+                  statusCode: 200,
+                  data: jsonEncode(refreshedSession),
+                ),
+              );
+            },
+          ),
+        );
+      final api = Api(
+        dio: dio,
+        client: MockClient((_) async {
+          fail('A wire fixture must never issue a real HTTP request.');
+        }),
+      );
+      api.session = {'token': oldToken, 'refreshToken': refreshToken};
+
+      final rejected = _EventClient(
+        'data: {"type":"ignored"}\n\n',
+        disconnect: false,
+        status: 401,
+      );
+      final accepted = _EventClient('', disconnect: false);
+      var connections = 0;
+      final received = <String>[];
+      final sub = http.runWithClient(
+        () => api
+            .events()
+            .take(1)
+            .listen(
+              (_) => received.add(api.lastRealtimeEvent['type'] as String),
+            ),
+        () => switch (++connections) {
+          1 => rejected,
+          2 => accepted,
+          _ => throw StateError('unexpected retry in SSE fixture'),
+        },
+      );
+      final done = sub.asFuture<void>();
+      const deadline = Duration(seconds: 12);
+      try {
+        await refreshStarted.future.timeout(deadline);
+        expect(rejected.requests.single.url.path, '/api/events');
+        expect(
+          rejected.requests.single.headers['Authorization'],
+          'Bearer $oldToken',
+        );
+        expect(rejected.requests.single.headers['Accept'], 'text/event-stream');
+        expect(refreshRequests.single.method, 'POST');
+        expect(refreshRequests.single.uri.path, '/api/auth/refresh');
+        expect(jsonDecode(refreshRequests.single.data as String), {
+          'refreshToken': refreshToken,
+        });
+        expect(received, isEmpty);
+        expect(accepted.requests, isEmpty);
+        releaseRefresh.complete();
+
+        await rejected.closed.future.timeout(deadline);
+        await done.timeout(deadline);
+        await accepted.closed.future.timeout(deadline);
+        expect(connections, 2);
+        expect(refreshRequests, hasLength(1));
+        expect(accepted.requests.single.url.path, '/api/events');
+        expect(
+          accepted.requests.single.headers['Authorization'],
+          'Bearer $newToken',
+        );
+        expect(accepted.requests.single.headers['Accept'], 'text/event-stream');
+        expect(received, ['reconnect']);
+        expect(api.session, refreshedSession);
+      } finally {
+        if (!releaseRefresh.isCompleted) releaseRefresh.complete();
+        api.dispose();
+        await sub.cancel().timeout(deadline);
+      }
+    },
+  );
+
   for (final entry in (fixture['cases'] as List).cast<Map<String, dynamic>>()) {
     test('observes SSE wire case ${entry['id']}', () async {
       final api = Api(
