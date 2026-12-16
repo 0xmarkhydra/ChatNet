@@ -1,3 +1,5 @@
+import { communityPath } from '@/shared/utils/communityPath'
+import { Link } from 'react-router-dom'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { UsersRound } from 'lucide-react'
 import type { ExploreCommunitiesState } from '../types'
@@ -20,7 +22,7 @@ type Props = {
 
 export default function CommunitySuggestions({ communities, items, joinedItems, onOpenJoined, title: customTitle, onViewAll }: Props) {
   const trUi = useUiTranslation()
-  const title = customTitle ?? trUi('common.ui.activeCommunities')
+  const title = customTitle ?? trUi(joinedItems ? 'feed.yourCommunities' : 'common.ui.activeCommunities')
 
   if (joinedItems) return <section className="social-feed-side-card social-feed-my-communities" aria-label={title}>
     <header><h2>{title}</h2>{onViewAll && <button type="button" onClick={onViewAll}>{trUi("common.seeAll")}</button>}</header>
@@ -55,19 +57,22 @@ export default function CommunitySuggestions({ communities, items, joinedItems, 
       <div className="explore-empty-copy"><strong>{trUi('discover.noSuggestedCommunities')}</strong><p>{trUi('discover.noMatchingCommunities')}</p></div>
     </div>}
     {visibleItems.length > 0 && <div className="explore-community-grid">
-      {visibleItems.map((community, index) => <article key={community.id} className="explore-community-card min-h-56 shadow-ui-sm">
+      {visibleItems.map((community, index) => <article key={community.id} className="explore-community-card relative min-h-56 shadow-ui-sm">
         <img alt="" loading="lazy" className="explore-community-strip min-w-0 object-cover" src={covers[index % covers.length]} />
         <div className={'explore-community-icon explore-card-tone-' + index % 4} aria-hidden="true">
           {community.name.trim().charAt(0).toLocaleUpperCase('vi-VN') || <UsersRound size={23} />}
         </div>
         <div className="explore-community-copy">
-          <h3>{community.name}</h3>
+          <h3><Link className="after:absolute after:inset-0 hover:underline" to={communityPath(community.id)}>{community.name}</Link></h3>
           {community.description && <p>{community.description}</p>}
           {typeof community.memberCount === 'number' && <small>{trUi("common.countMembers", { count: community.memberCount })}</small>}
         </div>
-        <button type="button" disabled={communities.joiningId !== null} onClick={() => void communities.join(community.id)}>
+        {community.role || community.pending ?
+          <Link className="relative inline-flex min-h-10 items-center text-sm font-semibold text-primary" to={communityPath(community.id)}>
+            {trUi(community.role ? 'discover.joined' : 'discover.joinPending')}
+          </Link> : <button type="button" className="relative" disabled={communities.joiningId !== null} onClick={() => void communities.join(community.id)}>
           {communities.joiningId === community.id ? trUi("common.processing") : trUi('discover.join')}
-        </button>
+        </button>}
       </article>)}
     </div>}
   </section>

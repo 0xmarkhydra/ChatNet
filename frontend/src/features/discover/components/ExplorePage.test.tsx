@@ -595,3 +595,19 @@ it('requests the shared Live Interpretation modal without replacing Explore', as
   expect(view.props.findNearby).not.toHaveBeenCalled()
   expect(view.host.querySelector('#ambient-interpretation-title')).toBeNull()
 })
+
+it('keeps the community tab active for group links and paginates public groups', async () => {
+  const group = (id: number) => ({ id, name: 'Board ' + id, memberCount: 2, visibility: 'public' })
+  const request = vi.fn(async (path: string) => ok(path.includes('before=2') ? [group(1)] :
+    Array.from({ length: 30 }, (_, index) => group(31 - index))))
+  const view = mount(request, '/discover?tab=communities')
+  await view.render()
+  await act(async () => view.button('Tải thêm')?.click())
+  expect(view.host.querySelectorAll('.explore-community-card')).toHaveLength(31)
+  const link = view.host.querySelectorAll<HTMLAnchorElement>('.explore-community-copy h3 a')[30]
+  expect(link.getAttribute('href')).toBe('/discover?tab=communities&community=1')
+  await act(async () => { link.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })) })
+  expect(view.route()).toBe('/discover?tab=communities&community=1')
+  await act(async () => view.button('Mọi người')?.click())
+  expect(view.route()).toBe('/discover?tab=people')
+})

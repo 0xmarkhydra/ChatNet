@@ -1,10 +1,11 @@
-import type { Dispatch, SetStateAction } from 'react'
+import type { Dispatch, SetStateAction, ReactNode } from 'react'
 import type { FriendSearchResult, FriendConnection } from '../contacts'
 import type { ApiRequest } from '../../shared/types/api'
 import type { useExploreCommunities } from './hooks/useExploreCommunities'
 
 export type ExploreCommunitiesState = ReturnType<typeof useExploreCommunities>
 export type DiscoverSectionProps = {
+  renderCommunities?: (id: number | undefined, search: string, suggestions: ReactNode) => ReactNode
   request: ApiRequest
   sessionId: string
   interpretation?: { accountId: number; initialTarget: string }

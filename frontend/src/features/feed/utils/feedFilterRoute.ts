@@ -12,6 +12,7 @@ export function feedFilterFromSearch(search: string): FeedFilter {
 /** Preserve unrelated query parameters such as a deep-linked post ID. */
 export function feedFilterSearch(search: string, filter: FeedFilter): string {
   const params = new URLSearchParams(search);
+  params.delete("community");
   params.set("feed", filter);
   return `?${params.toString()}`;
 }

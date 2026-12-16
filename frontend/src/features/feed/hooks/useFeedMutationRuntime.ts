@@ -43,7 +43,10 @@ export function useFeedMutationRuntime({ data, ui, profile, tab, profileTimeline
     profilePosts, setProfileHasMore, setProfilePosts, setProfilePostsBusy, setProfilePostsError,
   });
   const composer = usePostComposer({ ...ui, ...context, feedRevisionRef: feedRevision, setPosts, setProfilePosts, setProfileComposerOpen: profile.setProfileComposerOpen, syncFeedPost, tab });
-  const caches = { patchRoutedPost, actionLocks: context.actionLocks, feedRevisionRef: feedRevision, followingFeed, postSearch, setPosts, setProfilePosts, setSavedPosts };
+  const caches = { patchRoutedPost: (id: number, update: (post: Post) => Post) => {
+    patchRoutedPost(id, update);
+    ui.setCommunityPosts(current => current.length ? current.map(post => post.id === id ? update(post) : post) : current);
+  }, actionLocks: context.actionLocks, feedRevisionRef: feedRevision, followingFeed, postSearch, setPosts, setProfilePosts, setSavedPosts };
   const reactions = usePostReactions({ ...caches, refreshPosts, setLikePreviews: ui.setLikePreviews });
   const comments = usePostComments({ ...caches, name: context.name, setPendingComments: ui.setPendingComments, syncFeedPost });
   const navigation = usePostDetailNavigation({

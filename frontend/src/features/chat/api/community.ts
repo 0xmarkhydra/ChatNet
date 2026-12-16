@@ -76,3 +76,13 @@ export function listPublicGroups(request: ApiRequest, query: string, signal: Abo
 export function joinPublicGroup(request: ApiRequest, groupId: number) {
   return request("/api/groups/" + groupId + "/join", { method: "POST" });
 }
+
+export function loadCommunityBoard(request: ApiRequest, id: number, signal: AbortSignal) {
+  return request(`/api/conversations/${id}/community?preview=1`, { signal, cache: 'no-store' })
+}
+
+export function listCommunityBoards(request: ApiRequest, scope: 'joined' | 'public', query: string, before: number, signal: AbortSignal) {
+  const params = new URLSearchParams({ q: query, limit: '20' })
+  if (before) params.set('before', String(before))
+  return request(`/api/groups/${scope}?${params}`, { signal, cache: 'no-store' })
+}

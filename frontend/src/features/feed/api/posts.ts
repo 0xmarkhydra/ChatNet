@@ -52,6 +52,7 @@ export function listMyPosts(
 export function submitPost(
   request: ApiRequest,
   input: {
+    communityId?: number;
     content: string;
     attachments: MediaAttachment[];
     visibility: PostVisibility;
@@ -68,6 +69,7 @@ export function submitPost(
     method: "POST",
     headers: { "Content-Type": "application/json", ...(idempotencyKey !== undefined ? { "Idempotency-Key": idempotencyKey } : {}) },
     body: JSON.stringify({
+      communityId: input.communityId,
       content: input.content,
       attachments: input.attachments.map(attachmentRequestBody),
       topics: input.topics,
@@ -118,4 +120,18 @@ export function publishRepost(request: ApiRequest, id: number, kind: "quick" | "
 
 export function undoRepost(request: ApiRequest, id: number) {
   return request(`/api/posts/${id}/repost`, { method: "DELETE" });
+}
+
+export function listBoardPosts(request: ApiRequest, id: number, oldest: boolean, before: number, signal: AbortSignal) {
+  const params = new URLSearchParams({ communityId: String(id), limit: '15', comments: 'preview' })
+  if (oldest) params.set('order', 'oldest')
+  if (before) params.set('before', String(before))
+  return request('/api/posts?' + params, { signal, cache: 'no-store' })
+}
+
+export function reportCommunity(request: ApiRequest, targetId: number, reason: string) {
+  return request('/api/feed/reports', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ targetType: 'community', targetId, reason }),
+  })
 }
