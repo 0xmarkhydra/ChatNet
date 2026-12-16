@@ -13,7 +13,8 @@ import PostAudiencePicker from './PostAudiencePicker'
 import PostDestinationPicker from './PostDestinationPicker'
 import PostTopicPicker from './PostTopicPicker'
 import PostComposerToolbar, { type ComposerTool } from './PostComposerToolbar'
-import type { Dispatch, SetStateAction, RefObject, FormEvent } from 'react'
+import type { ClipboardEvent, Dispatch, SetStateAction, RefObject, FormEvent } from 'react'
+import { filesFromClipboard } from '@/shared/utils/clipboardFiles'
 import type { Post } from '../types'
 import type { MediaAttachment } from '../../../shared/utils/media'
 import { Button } from '@/shared/ui/button'
@@ -120,6 +121,13 @@ export default function PostComposer({
     feelingId, attachmentCount: postAttachments.length, topics: postTopic,
   })
   const isPosting = !!pendingPost || editBusy || mediaUploading === 'feed'
+  const pasteImages = (event: ClipboardEvent<HTMLFormElement>) => {
+    if (event.defaultPrevented || isPosting || editingPost || mediaUploading) return
+    const images = filesFromClipboard(event.clipboardData).filter(file => file.type.startsWith('image/'))
+    if (!images.length) return
+    event.preventDefault()
+    void addFeedFiles(images)
+  }
   const publicCheckIn = !editingPost?.communityId && (postTopic !== null || postVisibility === 'public')
   const submitting = !!pendingPost || editBusy
   const submitDisabled = isPosting || !!mediaUploading || overLimit || invalidTopics || missingLocation || !hasContent
@@ -141,7 +149,7 @@ export default function PostComposer({
   if (cameraVisible) return <NewsfeedCamera onWrite={() => setCameraOpen(false)} onSelect={(files, capturedAt) => { setCameraOpen(false); void addFeedFiles(files, capturedAt) }} />
 
   return (
-    <form className={`smart-post-composer flex min-w-0 flex-col gap-3 bg-card ${popup ? 'post-composer-popup max-h-[min(78dvh,48rem)] min-h-0 p-4 sm:p-5' : 'rounded-xl border border-border p-3'}`} onSubmit={event => { if (submitDisabled) { event.preventDefault(); return } createPost(event) }}>
+    <form className={`smart-post-composer flex min-w-0 flex-col gap-3 bg-card ${popup ? 'post-composer-popup max-h-[min(78dvh,48rem)] min-h-0 p-4 sm:p-5' : 'rounded-xl border border-border p-3'}`} onPaste={pasteImages} onSubmit={event => { if (submitDisabled) { event.preventDefault(); return } createPost(event) }}>
       <div data-slot={popup ? 'post-composer-scroll' : undefined} className={popup ? 'flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-y-contain' : 'contents'}>
       <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
         <UserAvatar username={name} name={userLabel(displayName, name)} className="size-10 shrink-0 self-avatar" />
