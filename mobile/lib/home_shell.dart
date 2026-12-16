@@ -167,6 +167,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   int createFolderRequest = 0;
   int chatHomeRequest = 0;
   int createPostRequest = 0;
+  int createStoryRequest = 0;
+  int openStoryRequest = 0;
+  String? requestedStoryAuthor;
   int openPostRequest = 0;
   int? requestedPostId;
   int newFriendRequest = 0;
@@ -245,6 +248,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 
   SocoTab _discoverFrom = SocoTab.chat;
+
+  void _createStory() {
+    _select(SocoTab.feed.index);
+    setState(() => createStoryRequest++);
+  }
 
   void _select(int index) {
     final destination = SocoTab.values[index];
@@ -376,7 +384,17 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             folderMenuRequest: folderMenuRequest,
             createFolderRequest: createFolderRequest,
             mobileChromeHidden: _chromeHidden && !_mobileSearchOpen,
-            onOpenStories: compact ? () => _select(SocoTab.feed.index) : null,
+            onOpenStories: compact
+                ? (author) {
+                    _select(SocoTab.feed.index);
+                    setState(() {
+                      requestedStoryAuthor = author;
+                      openStoryRequest++;
+                    });
+                  }
+                : null,
+            onCreateStory: _createStory,
+            onOpenPost: _openFeedPost,
             mobileInboxHeaderBuilder: compact
                 ? (restorePicker) =>
                       _inboxHeader(onRestorePicker: restorePicker)
@@ -440,6 +458,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             connectionSearchRequest: connectionSearchRequest,
             onSearchScopeChanged: _resetSearchScope,
             onSearchRequested: compact ? _openMobileSearch : null,
+            onCreateStory: _createStory,
             onScanQr: () => _showQr(initialScan: true),
             onShowQr: () => _showQr(),
             onOpenSettings: () {
@@ -457,6 +476,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             api: widget.api,
             query: tab == SocoTab.feed ? search : '',
             createRequest: createPostRequest,
+            createStoryRequest: createStoryRequest,
+            openStoryRequest: openStoryRequest,
+            openStoryAuthor: requestedStoryAuthor,
+            isVisible: () => tab == SocoTab.feed,
             showCommunities: feedCommunitiesOpen,
             onToggleCommunities: _toggleCommunities,
             openPostId: requestedPostId,

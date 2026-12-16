@@ -1290,7 +1290,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       child: Column(
         children: [
           if (compact) _compactHeader(),
-          if (!compact || category != ExploreCategory.all) _tabs(),
+          _tabs(),
           // Keep the Nearby scanner mounted when switching categories so an
           // active geolocation scan and its results are not discarded.
           Expanded(

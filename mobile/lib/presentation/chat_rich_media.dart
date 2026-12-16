@@ -209,7 +209,7 @@ class ComposerPanelTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-    child: Row(
+    child: Wrap(
       children: [
         for (final tab in const [
           ('emoji', 'Emoji'),

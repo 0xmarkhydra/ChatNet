@@ -54,7 +54,7 @@ void main() {
     await tester.pumpAndSettle();
 
     final categoryStrip = find.byKey(const ValueKey('explore-fixed-tabs'));
-    final scrollArea = find.byKey(const ValueKey('explore-scroll-all'));
+    final scrollArea = find.byKey(const ValueKey('explore-compact-all'));
     expect(categoryStrip, findsOneWidget);
     expect(scrollArea, findsOneWidget);
     expect(find.byKey(const ValueKey('explore-tab-all')), findsOneWidget);
@@ -62,6 +62,15 @@ void main() {
     final before = tester.getTopLeft(categoryStrip).dy;
     await tester.drag(scrollArea, const Offset(0, -450));
     await tester.pumpAndSettle();
+    expect(
+      tester
+          .state<ScrollableState>(
+            find.descendant(of: scrollArea, matching: find.byType(Scrollable)),
+          )
+          .position
+          .pixels,
+      greaterThan(0),
+    );
     expect(
       tester.getTopLeft(categoryStrip).dy,
       before,

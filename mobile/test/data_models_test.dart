@@ -108,6 +108,13 @@ void main() {
       'kind': 'image',
     });
     expect(preview.storageRef, isNull);
+    expect(preview.toJson(), {
+      'name': 'Sample',
+      'url': 'https://example.com/public',
+      'kind': 'image',
+      'sizeBytes': 0,
+      'contentType': '',
+    });
     expect(() => preview.toUploadRequestJson(), throwsFormatException);
     expect(() => Conversation.fromJson({'id': 'wrong'}), throwsFormatException);
     expect(
@@ -163,6 +170,39 @@ void main() {
     expect(Story.fromJson(story.toJson()).attachment?.kind, MediaKind.image);
   });
 
+  test('story music survives feed decoding, copying and serialization', () {
+    final json = <String, dynamic>{
+      'id': 1,
+      'author': 'linh',
+      'text': 'Hello',
+      'createdAt': stamp,
+      'expiresAt': stamp,
+      'music': {
+        'provider': 'jamendo',
+        'trackId': '123',
+        'title': 'A song',
+        'artist': 'An artist',
+        'start': 3,
+        'duration': 12,
+        'futureField': 'kept',
+      },
+    };
+    final story = Story.fromJson(json);
+    expect(story.toJson()['music'], json['music']);
+    expect(story.copyWith(text: 'Hi').toJson()['music'], json['music']);
+    expect(story.copyWith(music: null).toJson(), isNot(contains('music')));
+    final withoutMusic = Map<String, dynamic>.from(json)..remove('music');
+    expect(Story.fromJson(withoutMusic).toJson(), isNot(contains('music')));
+    expect(
+      Story.fromJson({...json, 'music': null}).toJson(),
+      isNot(contains('music')),
+    );
+    expect(
+      () => Story.fromJson({...json, 'music': 'bad'}),
+      throwsFormatException,
+    );
+  });
+
   test('feed pagination and comment metadata survive DTO round trip', () {
     final comment = <String, dynamic>{
       'id': 3,
@@ -177,6 +217,9 @@ void main() {
       'attachments': [
         {
           'name': 'reply.png',
+          'storageRef': 'comments/reply.png',
+          'sizeBytes': 33,
+          'contentType': 'image/png',
           'kind': 'image',
           'url': 'https://example.com/reply.png',
         },
@@ -220,6 +263,33 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test(
+    'feed capture metadata survives decoding, copying, and serialization',
+    () {
+      final post = FeedPost.fromJson({
+        'id': 7,
+        'author': 'linh',
+        'content': 'Photo',
+        'likes': 0,
+        'liked': false,
+        'comments': [],
+        'createdAt': '2026-12-04T09:00:00Z',
+        'photoSource': 'camera',
+        'cameraCapturedAt': '2026-12-04T08:59:45Z',
+      });
+      expect(post.toJson()['photoSource'], 'camera');
+      expect(post.toJson()['cameraCapturedAt'], '2026-12-04T08:59:45Z');
+      expect(post.copyWith(likes: 1).toJson()['photoSource'], 'camera');
+      expect(
+        post.copyWith(likes: 1).toJson()['cameraCapturedAt'],
+        '2026-12-04T08:59:45Z',
+      );
+      final cleared = post.copyWith(photoSource: null, cameraCapturedAt: null);
+      expect(cleared.toJson(), isNot(contains('photoSource')));
+      expect(cleared.toJson(), isNot(contains('cameraCapturedAt')));
+    },
+  );
 
   test('friend, group channel and identity preserve types', () {
     final friend = FriendConnection.fromJson({

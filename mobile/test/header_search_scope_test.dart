@@ -35,6 +35,31 @@ Future<void> search(WidgetTester tester, String value) async {
 }
 
 void main() {
+  testWidgets('header and community searches both filter the list', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = SearchDemoApi();
+    await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
+    await tap(tester, 'nav-feed');
+    await tap(tester, 'feed-communities-toggle');
+    await tester.enterText(key('feed-communities-search'), 'design');
+    await tester.pumpAndSettle();
+    expect(key('feed-community-1'), findsOneWidget);
+    await search(tester, 'missing');
+    expect(key('feed-community-1'), findsNothing);
+    await tester.enterText(key('shell-global-search'), 'sovo');
+    await tester.pumpAndSettle();
+    expect(key('feed-community-1'), findsOneWidget);
+    await tester.enterText(key('feed-communities-search'), 'missing');
+    await tester.pumpAndSettle();
+    expect(key('feed-community-1'), findsNothing);
+    expect(api.queries, isEmpty);
+  });
+
   testWidgets(
     'community search does not send post searches and clears on back',
     (tester) async {
@@ -47,7 +72,7 @@ void main() {
       await tap(tester, 'nav-feed');
       await tap(tester, 'feed-communities-toggle');
       expect(key('feed-community-1'), findsOneWidget);
-      expect(key('feed-communities-search'), findsNothing);
+      expect(key('feed-communities-search'), findsOneWidget);
       await search(tester, 'not a community');
       expect(key('feed-community-1'), findsNothing);
       expect(api.queries, isEmpty);

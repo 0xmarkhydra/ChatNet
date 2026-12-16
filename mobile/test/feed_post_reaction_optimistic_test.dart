@@ -83,6 +83,7 @@ void main() {
       expect(api.toggles, 1);
       expect(tester.widget<TextButton>(like).onPressed, isNull);
       api.response.completeError(const ApiError('offline'));
+      await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
       expect(icon().selected, isFalse);
       expect(
@@ -91,6 +92,7 @@ void main() {
       );
       expect(api.toggles, 1);
       expect(api.reads, 1);
+      expect(tester.widget<TextButton>(like).onPressed, isNotNull);
     },
   );
 }

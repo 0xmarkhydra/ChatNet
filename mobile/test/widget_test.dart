@@ -356,7 +356,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     await tester.longPress(find.textContaining('Bản dịch minh họa.'));
     await tester.pumpAndSettle();

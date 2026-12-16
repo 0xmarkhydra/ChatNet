@@ -168,6 +168,8 @@ class FeedPost {
     this.myReaction,
     this.reactions,
     this.attachments,
+    this.photoSource,
+    this.cameraCapturedAt,
     this.visibility,
     this.publishLocation,
     this.background,
@@ -196,6 +198,8 @@ class FeedPost {
   final String? myReaction;
   final List<FeedReaction>? reactions;
   final List<MediaAttachment>? attachments;
+  final String? photoSource;
+  final String? cameraCapturedAt;
   final PostVisibility? visibility;
   final JsonMap? publishLocation;
   final String? background;
@@ -224,6 +228,8 @@ class FeedPost {
     myReaction: optionalField<String>(json, 'myReaction'),
     reactions: optionalObjects(json, 'reactions', FeedReaction.fromJson),
     attachments: optionalObjects(json, 'attachments', MediaAttachment.fromJson),
+    photoSource: optionalField<String>(json, 'photoSource'),
+    cameraCapturedAt: optionalField<String>(json, 'cameraCapturedAt'),
     visibility: optionalEnumField(
       json,
       'visibility',
@@ -262,6 +268,8 @@ class FeedPost {
     Object? myReaction = absent,
     Object? reactions = absent,
     Object? attachments = absent,
+    Object? photoSource = absent,
+    Object? cameraCapturedAt = absent,
     Object? visibility = absent,
     Object? publishLocation = absent,
     Object? background = absent,
@@ -299,6 +307,12 @@ class FeedPost {
     attachments: identical(attachments, absent)
         ? this.attachments
         : attachments as List<MediaAttachment>?,
+    photoSource: identical(photoSource, absent)
+        ? this.photoSource
+        : photoSource as String?,
+    cameraCapturedAt: identical(cameraCapturedAt, absent)
+        ? this.cameraCapturedAt
+        : cameraCapturedAt as String?,
     visibility: identical(visibility, absent)
         ? this.visibility
         : visibility as PostVisibility?,
@@ -341,6 +355,8 @@ class FeedPost {
       'reactions': reactions!.map((item) => item.toJson()).toList(),
     if (attachments != null)
       'attachments': attachments!.map((item) => item.toJson()).toList(),
+    if (photoSource != null) 'photoSource': photoSource,
+    if (cameraCapturedAt != null) 'cameraCapturedAt': cameraCapturedAt,
     if (visibility != null) 'visibility': visibility!.name,
     if (publishLocation != null) 'publishLocation': publishLocation,
     if (background != null) 'background': background,
@@ -368,6 +384,7 @@ class Story {
     this.text,
     this.background,
     this.authorDisplayName,
+    this.music,
   });
 
   final int id;
@@ -378,6 +395,7 @@ class Story {
   final String createdAt;
   final String expiresAt;
   final String? authorDisplayName;
+  final JsonMap? music;
 
   factory Story.fromJson(JsonMap json) => Story(
     id: requiredField<int>(json, 'id'),
@@ -390,6 +408,7 @@ class Story {
     createdAt: requiredField<String>(json, 'createdAt'),
     expiresAt: requiredField<String>(json, 'expiresAt'),
     authorDisplayName: optionalField<String>(json, 'authorDisplayName'),
+    music: json['music'] == null ? null : jsonMap(json['music']),
   );
 
   Story copyWith({
@@ -401,6 +420,7 @@ class Story {
     String? createdAt,
     String? expiresAt,
     Object? authorDisplayName = absent,
+    Object? music = absent,
   }) => Story(
     id: id ?? this.id,
     author: author ?? this.author,
@@ -416,6 +436,7 @@ class Story {
     authorDisplayName: identical(authorDisplayName, absent)
         ? this.authorDisplayName
         : authorDisplayName as String?,
+    music: identical(music, absent) ? this.music : music as JsonMap?,
   );
 
   JsonMap toJson() => {
@@ -427,5 +448,6 @@ class Story {
     'createdAt': createdAt,
     'expiresAt': expiresAt,
     if (authorDisplayName != null) 'authorDisplayName': authorDisplayName,
+    if (music != null) 'music': music,
   };
 }

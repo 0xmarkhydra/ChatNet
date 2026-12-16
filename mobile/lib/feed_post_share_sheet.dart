@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
 import 'api.dart';
+import 'data/chat_local_state.dart';
 import 'feed_post_links.dart';
+import 'localization.dart';
 import 'theme.dart';
 import './core/widgets/app_icon.dart';
 
@@ -31,7 +33,28 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   String view = 'options';
   String error = '';
   bool busy = false;
+  // ponytail: IDs last only for this sheet; use a durable outbox across restarts.
+  final clientIds = <int, String>{};
   List<Json> conversations = [];
+  late final int sheetGeneration;
+
+  @override
+  void initState() {
+    super.initState();
+    sheetGeneration = widget.api.generation;
+  }
+
+  bool _sessionCurrent() {
+    if (!mounted) return false;
+    if (sheetGeneration == widget.api.generation) return true;
+    setState(() {
+      conversations = [];
+      view = 'options';
+      busy = false;
+      error = tr(context, 'feed.shareUnsafe');
+    });
+    return false;
+  }
 
   int get id => (widget.post['id'] as num).toInt();
   bool get repostable =>
@@ -45,10 +68,10 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   Uri get link {
     final original = widget.post['originalPost'];
     final target = widget.post['repostKind'] == 'quick' && original is Map
-        ? (original['id'] as num).toInt()
+        ? (original['id'] is num ? (original['id'] as num).toInt() : id)
         : id;
     final author = widget.post['repostKind'] == 'quick' && original is Map
-        ? original['author']
+        ? original['author'] ?? widget.post['author']
         : widget.post['author'];
     return postShareUri(target, username: author is String ? author : null);
   }
@@ -68,7 +91,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   }
 
   Future<void> _repost(String kind) async {
-    if (busy || !repostable) return;
+    if (busy || !repostable || !_sessionCurrent()) return;
     final text = quoteController.text.trim();
     if (kind == 'quote' && (text.isEmpty || text.runes.length > 5000)) return;
     setState(() {
@@ -92,8 +115,9 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
               'content': kind == 'quote' ? text : '',
             });
       final result = object(await updated);
+      if (!_sessionCurrent()) return;
       await widget.onRepostChanged(result);
-      if (!mounted) return;
+      if (!_sessionCurrent()) return;
       _notice(
         kind == 'undo'
             ? 'Đã bỏ đăng lại.'
@@ -103,7 +127,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
       );
       Navigator.of(context).pop();
     } catch (cause) {
-      if (mounted) {
+      if (_sessionCurrent()) {
         setState(() => error = 'Không thể cập nhật đăng lại: $cause');
       }
     } finally {
@@ -112,10 +136,14 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   }
 
   Future<void> _copyLink() async {
-    await Clipboard.setData(ClipboardData(text: link.toString()));
-    if (!mounted) return;
-    _notice('Đã sao chép liên kết bài viết.');
-    Navigator.of(context).pop();
+    try {
+      await Clipboard.setData(ClipboardData(text: link.toString()));
+      if (!mounted) return;
+      _notice(tr(context, 'feed.linkCopied'));
+      Navigator.of(context).pop();
+    } catch (_) {
+      if (mounted) setState(() => error = tr(context, 'feed.linkCopyFailed'));
+    }
   }
 
   Future<void> _nativeShare() async {
@@ -135,7 +163,7 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
   }
 
   Future<void> _openChatPicker() async {
-    if (busy) return;
+    if (busy || !_sessionCurrent()) return;
     setState(() {
       busy = true;
       error = '';
@@ -144,38 +172,87 @@ class _FeedPostShareSheetState extends State<FeedPostShareSheet> {
       final items = objects(
         await widget.api.request('GET', '/api/conversations?limit=100'),
       );
-      if (!mounted) return;
+      if (!_sessionCurrent()) return;
       setState(() {
         conversations = items;
         view = 'chat';
       });
     } catch (cause) {
-      if (mounted) setState(() => error = 'Không tải được hội thoại: $cause');
+      if (_sessionCurrent())
+        setState(() => error = 'Không tải được hội thoại: $cause');
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
   Future<void> _sendChat(Json room) async {
-    if (busy) return;
+    if (busy || !_sessionCurrent()) return;
+    final roomId = room['id'];
+    final generation = widget.api.generation;
     setState(() {
       busy = true;
       error = '';
     });
     try {
-      await widget.api
-          .request('POST', '/api/conversations/${room['id']}/messages', {
-            'clientId': DateTime.now().microsecondsSinceEpoch.toString(),
+      if (roomId is! int ||
+          roomId <= 0 ||
+          room['blockedByMe'] == true ||
+          room['blockedByOther'] == true) {
+        throw const FormatException();
+      }
+      final status = object(
+        await widget.api.request(
+          'GET',
+          '/api/conversations/$roomId/e2ee/status',
+        ),
+      );
+      if (!_sessionCurrent()) return;
+      if (status['mode'] != 'legacy' ||
+          (status.containsKey('autoEnabled') &&
+              status['autoEnabled'] != false)) {
+        throw const FormatException();
+      }
+    } catch (_) {
+      if (_sessionCurrent()) {
+        setState(() {
+          error = tr(context, 'feed.shareUnsafe');
+          busy = false;
+        });
+      }
+      return;
+    }
+    try {
+      final clientId = clientIds.putIfAbsent(
+        roomId,
+        ChatLocalState.clientId,
+      );
+      final receipt = await widget.api
+          .request('POST', '/api/conversations/$roomId/messages', {
+            'clientId': clientId,
             'text': link.toString(),
             if (room['type'] == 'group') 'channelId': 0,
           });
-      if (!mounted) return;
+      if (!_sessionCurrent()) return;
+      if (receipt is! Map ||
+          receipt['id'] is! int ||
+          receipt['id'] <= 0 ||
+          receipt['conversationId'] != roomId ||
+          receipt['clientId'] != clientId ||
+          receipt['text'] != link.toString()) {
+        throw const FormatException();
+      }
       _notice('Đã gửi liên kết bài viết vào hội thoại.');
       Navigator.of(context).pop();
-    } catch (cause) {
-      if (mounted) setState(() => error = 'Chưa gửi được liên kết: $cause');
+    } catch (_) {
+      if (_sessionCurrent()) {
+        setState(() {
+          error = tr(context, 'feed.shareUnconfirmed');
+        });
+      }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && generation == widget.api.generation) {
+        setState(() => busy = false);
+      }
     }
   }
 

@@ -16,25 +16,27 @@ void main() {
       ProviderScope(
         overrides: [apiProvider.overrideWithValue(api)],
         child: MaterialApp(
-        home: FeedPostDetail(
-          api: api,
-          initialPost: {
-            'id': 1,
-            'author': 'alex',
-            'content': 'Hello',
-            'likes': 0,
-            'commentCount': 42,
-            'comments': [],
-            if (quick) 'repostKind': 'quick',
-          },
-          onUpdate: (_) {},
-          onShare: (_) async {},
-          onPostAction: (_, _) async {},
-          onCommentAction: (_, _, _) async => null,
-        ),
+          home: FeedPostDetail(
+            api: api,
+            initialPost: {
+              'id': 1,
+              'author': 'alex',
+              'content': 'Hello',
+              'likes': 0,
+              'commentCount': 42,
+              'comments': [],
+              if (quick) 'repostKind': 'quick',
+            },
+            onUpdate: (_) {},
+            onShare: (_) async {},
+            onPostAction: (_, _) async {},
+            onCommentAction: (_, _, _) async => null,
+          ),
         ),
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
   }
 

@@ -115,7 +115,7 @@ class ChatLocalState {
     );
     if (!current ||
         status['mode'] != 'legacy' ||
-        status['autoEnabled'] == true) {
+        (status.containsKey('autoEnabled') && status['autoEnabled'] != false)) {
       throw const ApiError('Story reply encryption not verified.', 409);
     }
   }

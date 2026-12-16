@@ -8,16 +8,23 @@ import '../../../core/widgets/app_icon.dart';
 
 /// 01 Inbox stories strip: "Đăng tin" plus one avatar per author with a story.
 class InboxStoriesStrip extends ConsumerWidget {
-  const InboxStoriesStrip({super.key, required this.onOpen});
+  const InboxStoriesStrip({
+    super.key,
+    required this.onOpen,
+    required this.onCreate,
+  });
 
-  final VoidCallback onOpen;
+  final ValueChanged<String> onOpen;
+  final VoidCallback onCreate;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stories = ref.watch(storiesProvider).value ?? const [];
     final statuses = ref.watch(avatarStoryStatusesProvider);
     final authors = <String, String>{};
+    final now = DateTime.now();
     for (final story in stories) {
+      if (DateTime.tryParse(story.expiresAt)?.isAfter(now) != true) continue;
       authors.putIfAbsent(
         story.author,
         () => story.authorDisplayName ?? story.author,
@@ -32,6 +39,7 @@ class InboxStoriesStrip extends ConsumerWidget {
         children: [
           _tile(
             key: const ValueKey('inbox-story-add'),
+            onTap: onCreate,
             label: 'Đăng tin',
             child: Container(
               width: 52,
@@ -48,6 +56,7 @@ class InboxStoriesStrip extends ConsumerWidget {
           for (final entry in authors.entries)
             _tile(
               key: ValueKey('inbox-story-${entry.key}'),
+              onTap: () => onOpen(entry.key),
               label: entry.value,
               child: UserAvatar(
                 name: entry.value,
@@ -67,9 +76,10 @@ class InboxStoriesStrip extends ConsumerWidget {
     required Key key,
     required String label,
     required Widget child,
+    VoidCallback? onTap,
   }) => InkWell(
     key: key,
-    onTap: onOpen,
+    onTap: onTap,
     borderRadius: BorderRadius.circular(12),
     child: SizedBox(
       width: 74,

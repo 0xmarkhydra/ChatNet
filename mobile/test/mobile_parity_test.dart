@@ -1,12 +1,17 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
+import 'package:soco/chat_mention_text.dart';
+import 'package:soco/chat_mentions.dart';
+import 'package:soco/localization.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/core/widgets/app_outline_button.dart';
+import 'package:soco/presentation/mobile_header_search.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show ShadInput;
 
 Future<void> openMobile(WidgetTester tester, DemoApi api) async {
@@ -18,7 +23,7 @@ Future<void> openMobile(WidgetTester tester, DemoApi api) async {
 }
 
 Future<void> openDirectChat(WidgetTester tester) async {
-  await tester.tap(find.text('Linh Nguyễn').first);
+  await tester.tap(find.byKey(const ValueKey('rail-room-2')));
   await tester.pumpAndSettle();
 }
 
@@ -60,51 +65,321 @@ class RetryDemoApi extends RealtimeDemoApi {
 }
 
 void main() {
-  testWidgets('group inbox lists all topics on one ellipsized line', (tester) async {
+  testWidgets('chat link accessibility follows the interface language', (
+    tester,
+  ) async {
+    for (final (locale, label, profile) in [
+      ('vi', 'Mở liên kết', 'Xem hồ sơ'),
+      ('en', 'Open link', 'View profile'),
+      ('zh', '打开链接', '查看个人资料'),
+      ('ja', 'リンクを開く', 'プロフィールを見る'),
+      ('ko', '링크 열기', '프로필 보기'),
+    ]) {
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: locale,
+          messages: const {},
+          child: MaterialApp(
+            home: Scaffold(
+              body: ChatMentionText(
+                text: 'https://example.com @alice',
+                members: const [
+                  MentionCandidate(username: 'alice', displayName: 'Alice'),
+                ],
+                style: const TextStyle(),
+                onMemberTap: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == '$label https://example.com',
+        ),
+        findsOneWidget,
+        reason: locale,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is Semantics &&
+              widget.properties.label == '$profile @alice',
+        ),
+        findsOneWidget,
+        reason: locale,
+      );
+    }
+  });
+
+  testWidgets('chat links preserve punctuation and open bare domains', (
+    tester,
+  ) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final launched = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'launch') {
+        launched.add((call.arguments as Map)['url'] as String);
+        return true;
+      }
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    final opened = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ChatMentionText(
+            text:
+                'Xem https://chat.codelocal.cloud/feed/posts/1). Và example.com/path! Email a@example.org',
+            members: const [],
+            style: const TextStyle(),
+            onOpenPost: opened.add,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('https://chat.codelocal.cloud/feed/posts/1'));
+    await tester.tap(find.text('example.com/path'));
+    await tester.pump();
+    expect(opened, [1]);
+    expect(launched, ['https://example.com/path']);
+    expect(find.textContaining(').'), findsWidgets);
+    expect(find.text('example.org'), findsNothing);
+  });
+
+  testWidgets('external and specific post links keep their destination', (
+    tester,
+  ) async {
+    const channel = MethodChannel('plugins.flutter.io/url_launcher');
+    final launched = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      if (call.method == 'launch') {
+        launched.add((call.arguments as Map)['url'] as String);
+        return true;
+      }
+      return null;
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    final opened = <int>[];
+    for (final url in [
+      'https://example.com/feed/posts/1',
+      'https://chat.codelocal.cloud/feed/posts/c1-2',
+      'https://chat.codelocal.cloud/feed/posts/1/media',
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ChatMentionText(
+              text: url,
+              members: const [],
+              style: const TextStyle(),
+              onOpenPost: opened.add,
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text(url));
+      await tester.pump();
+    }
+    expect(opened, isEmpty);
+    expect(launched, [
+      'https://example.com/feed/posts/1',
+      'https://chat.codelocal.cloud/feed/posts/c1-2',
+      'https://chat.codelocal.cloud/feed/posts/1/media',
+    ]);
+  });
+
+  testWidgets('shared post links open the post inside the app', (tester) async {
+    final api = DemoApi()..preferences['autoTranslate'] = false;
+    const url = 'https://chat.codelocal.cloud/feed/posts/1?ref=share';
+    api.messages[2]!.add(api.message(21, 2, 2, 'Linh Nguyễn', url));
+    await openMobile(tester, api);
+    await openDirectChat(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(url));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const PageStorageKey('post-detail-content')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Một góc làm việc'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('creating a direct chat accepts a username', (tester) async {
+    final api = DemoApi();
+    await openMobile(tester, api);
+    await tester.tap(find.byKey(const ValueKey('nav-chat')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mobile-chat-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('quick-create')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chat riêng'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '@hoangnam');
+    await tester.tap(find.text('Tạo'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
+    expect(api.rooms.any((room) => room['otherUserId'] == 4), isTrue);
+    expect(find.text('Hoàng Nam'), findsWidgets);
+  });
+
+  testWidgets('editing a message preserves its updated text', (tester) async {
+    final api = DemoApi()..preferences['autoTranslate'] = false;
+    api.messages[2]!.add(api.message(21, 2, 1, 'Minh Anh', 'Tin cũ'));
+    await openMobile(tester, api);
+    await openDirectChat(tester);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sửa'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(find.byType(TextField).last).controller!.text,
+      'Tin cũ',
+    );
+    await tester.enterText(find.byType(TextField).last, 'Tin đã sửa');
+    await tester.tap(find.text('Lưu'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
+    expect(api.messages[2]!.last['text'], 'Tin đã sửa');
+    expect(find.text('Tin đã sửa'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('group inbox lists all topics on one ellipsized line', (
+    tester,
+  ) async {
     final api = DemoApi();
     api.channels[1]!.addAll([
       {'id': 6, 'name': 'Công việc'},
       {'id': 7, 'name': 'Một tên topic rất dài cần được rút gọn'},
     ]);
     await openMobile(tester, api);
-    final topic = tester.widget<Text>(find.byKey(const ValueKey('rail-topic-1')));
-    expect(topic.data, 'Thảo luận chung, Thiết kế UI, Công việc, Một tên topic rất dài cần được rút gọn');
+    final topic = tester.widget<Text>(
+      find.byKey(const ValueKey('rail-topic-1')),
+    );
+    expect(
+      topic.data,
+      'Thảo luận chung, Thiết kế UI, Công việc, Một tên topic rất dài cần được rút gọn',
+    );
     expect(topic.maxLines, 1);
     expect(topic.overflow, TextOverflow.ellipsis);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a new group opens a normal chat until its owner creates a topic', (tester) async {
-    final api = DemoApi();
-    final room = object(await api.request('POST', '/api/conversations/groups', {
-      'name': 'Nhóm mới không topic',
-      'usernames': <String>[],
-    }));
-    final id = (room['id'] as num).toInt();
-    expect(room['hasTopics'], isFalse);
-    await openMobile(tester, api);
-    await tester.tap(find.byKey(ValueKey('rail-room-$id')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
-    expect(find.text('Nhóm mới không topic'), findsOneWidget);
-    expect(find.text('Thảo luận chung'), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
-    await tester.pumpAndSettle();
-    final create = find.text('Tạo kênh');
-    await tester.ensureVisible(create);
-    await tester.tap(create);
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const ValueKey('channel-create-name')), 'Công việc');
-    await tester.tap(find.text('Tạo kênh').last);
-    await tester.pumpAndSettle();
-    expect(api.channels[id]!.where((item) => item['id'] != 0).single['name'], 'Công việc');
-    expect(find.text('Công việc'), findsWidgets);
-    await tester.tap(find.byTooltip('Quay lại'));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
-    expect(find.text('Thảo luận chung'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'a new group opens a normal chat until its owner creates a topic',
+    (tester) async {
+      final api = DemoApi();
+      final pendingRoom = api.request('POST', '/api/conversations/groups', {
+        'name': 'Nhóm mới không topic',
+        'usernames': <String>[],
+      });
+      await tester.pump(const Duration(milliseconds: 160));
+      final room = object(await pendingRoom);
+      final id = (room['id'] as num).toInt();
+      expect(room['hasTopics'], isFalse);
+      await openMobile(tester, api);
+      await tester.tap(find.byKey(ValueKey('rail-room-$id')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
+      expect(find.text('Nhóm mới không topic'), findsOneWidget);
+      expect(find.text('Thảo luận chung'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      final create = find.text('Tạo kênh');
+      await tester.ensureVisible(create);
+      await tester.pumpAndSettle();
+      await tester.tap(create);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('channel-create-name')),
+        'Công việc',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('channel-create-topic')),
+        'Dự án',
+      );
+      await tester.tap(find.text('Tạo kênh').last);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      expect(
+        api.channels[id]!.where((item) => item['id'] != 0).single['name'],
+        'Công việc',
+      );
+      expect(
+        api.channels[id]!
+            .where((item) => item['id'] != 0)
+            .single['description'],
+        'Dự án',
+      );
+      expect(find.text('Công việc'), findsWidgets);
+      await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      final rename = find.text('Đổi tên kênh');
+      await tester.ensureVisible(rename);
+      await tester.pumpAndSettle();
+      await tester.tap(rename);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, 'Kế hoạch');
+      await tester.tap(find.text('Lưu').last);
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      expect(
+        api.channels[id]!.where((item) => item['id'] != 0).single['name'],
+        'Kế hoạch',
+      );
+      expect(
+        api.channels[id]!
+            .where((item) => item['id'] != 0)
+            .single['description'],
+        'Dự án',
+      );
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('mobile-channel-picker')),
+        findsOneWidget,
+      );
+      expect(find.text('Thảo luận chung'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'realtime ignores unrelated events and does not repeat read acknowledgements in hidden chat',
@@ -211,14 +486,16 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Gửi tin nhắn'));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      expect(find.text('Đang gửi'), findsOneWidget);
       expect(api.messages[2]!.length, before + 1);
       api.loseResponse = false;
       api.emit({'type': 'reconnect'});
       await tester.pump();
       for (
         var i = 0;
-        i < 12 && find.text('Chờ kết nối').evaluate().isNotEmpty;
+        i < 12 && find.text('Đang gửi').evaluate().isNotEmpty;
         i++
       ) {
         await tester.pump(const Duration(milliseconds: 250));
@@ -226,7 +503,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsNothing);
+      expect(find.text('Đang gửi'), findsNothing);
       expect(api.attempts.length, 2);
       expect(api.attempts.toSet().length, 1);
       expect(api.messages[2]!.length, before + 1);
@@ -407,7 +684,10 @@ void main() {
     await openMobile(tester, api);
     await openDirectChat(tester);
 
-    await tester.tap(find.byTooltip('Tìm tin nhắn'));
+    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tìm tin nhắn'));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('conversation-message-search')),
@@ -428,7 +708,7 @@ void main() {
     expect(searchParameters['channelId'], '0');
     expect(find.byKey(const ValueKey('bottom-navigation')), findsNothing);
 
-    await tester.tap(find.byTooltip('Đóng tìm kiếm'));
+    await tester.tap(find.byType(MobileSearchAction));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('conversation-message-search')),
@@ -502,7 +782,9 @@ void main() {
       expect(tester.getSize(directRow), directSize);
 
       expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
-      await tester.tapAt(tester.getTopLeft(groupRow) + Offset(35, expandedRowSize.height / 2));
+      await tester.tapAt(
+        tester.getTopLeft(groupRow) + Offset(35, expandedRowSize.height / 2),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       final inFlightRail = railVisibleWidth();
@@ -519,7 +801,10 @@ void main() {
       expect(find.byKey(const ValueKey('mobile-chat-menu')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('header-search-open')));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byKey(const ValueKey('shell-global-search')), 'Linh');
+      await tester.enterText(
+        find.byKey(const ValueKey('shell-global-search')),
+        'Linh',
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('rail-room-1')), findsNothing);
       expect(find.byKey(const ValueKey('mobile-channel-search')), findsNothing);
@@ -573,7 +858,9 @@ void main() {
           .width;
       expect(seam(), closeTo(70, 1));
       final other = find.byKey(const ValueKey('rail-room-4'));
-      await tester.tapAt(tester.getTopLeft(other) + Offset(35, tester.getSize(other).height / 2));
+      await tester.tapAt(
+        tester.getTopLeft(other) + Offset(35, tester.getSize(other).height / 2),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       expect(seam(), greaterThan(70));
@@ -586,12 +873,18 @@ void main() {
       expect(find.text('Thiết kế UI'), findsNothing);
       // Direct users use the same outgoing slide before chat replaces the picker.
       final direct = find.byKey(const ValueKey('rail-room-2'));
-      await tester.tapAt(tester.getTopLeft(direct) + Offset(35, tester.getSize(direct).height / 2));
+      await tester.tapAt(
+        tester.getTopLeft(direct) +
+            Offset(35, tester.getSize(direct).height / 2),
+      );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       expect(seam(), greaterThan(70));
       expect(seam(), lessThan(390));
-      expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('mobile-channel-picker')),
+        findsOneWidget,
+      );
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
       expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
@@ -655,7 +948,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('@hoangnam').last);
     await tester.pumpAndSettle();
-    expect(find.text('Nhắn tin'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Nhắn tin'), findsOneWidget);
   });
 
   testWidgets('older groups remain reachable beyond the first PWA page', (
@@ -724,6 +1017,30 @@ void main() {
     await tester.longPress(find.byKey(const ValueKey('rail-room-1')));
     await tester.pumpAndSettle();
     expect(find.text('Bật thông báo hội thoại'), findsOneWidget);
+  });
+
+  testWidgets('contacts search fits a narrow screen', (tester) async {
+    final api = DemoApi();
+    for (final friend in api.friends) {
+      friend['online'] = false;
+    }
+    await openMobile(tester, api);
+    tester.view.physicalSize = const Size(320, 844);
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contacts-search-open')), findsOneWidget);
+  });
+
+  testWidgets('online contacts fit their labels', (tester) async {
+    final api = DemoApi();
+    await openMobile(tester, api);
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Thêm tin'), findsOneWidget);
   });
 
   testWidgets('friends plus opens incoming friend invitations', (tester) async {
@@ -871,7 +1188,10 @@ void main() {
       );
       await tester.tap(commentAction);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+      expect(
+        find.byKey(const PageStorageKey('post-detail-content')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('post-detail-like')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-detail-share')), findsOneWidget);
       expect(
@@ -908,13 +1228,26 @@ void main() {
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Bình luận').first);
+    final commentAction = find.byKey(const ValueKey('feed-post-comment-1'));
+    await tester.scrollUntilVisible(
+      commentAction,
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bình luận').first);
+    await tester.tap(commentAction);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('post-detail-author')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(
+      find.byKey(const PageStorageKey('post-detail-content')),
+      findsNothing,
+    );
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
@@ -932,15 +1265,28 @@ void main() {
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Bình luận').first);
+    final commentAction = find.byKey(const ValueKey('feed-post-comment-1'));
+    await tester.scrollUntilVisible(
+      commentAction,
+      150,
+      scrollable: find
+          .descendant(
+            of: find.byType(CustomScrollView).first,
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bình luận').first);
+    await tester.tap(commentAction);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Alex Chen').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Alex Chen').last);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(
+      find.byKey(const PageStorageKey('post-detail-content')),
+      findsNothing,
+    );
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
@@ -953,6 +1299,8 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsNothing);
     // The demo message endpoint resolves on a 160ms timer. Let that request
     // finish before disposing the Chat widget or fake_async reports a leak.
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 250));
     await tester.pumpAndSettle();
   });
@@ -978,7 +1326,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(visitorPost);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+    expect(
+      find.byKey(const PageStorageKey('post-detail-content')),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey('close-post-detail')));
     await tester.pumpAndSettle();
     expect(

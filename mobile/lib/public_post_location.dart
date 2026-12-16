@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'localization.dart';
+
 const publicPostLocationNotice =
     'Khi đăng công khai, vị trí tốt nhất từ GPS hoặc mạng sẽ được chia sẻ. Nếu chưa đạt 10 m, tên khu vực có thể thiếu chính xác; sai số được lưu kèm vị trí. Tọa độ được gửi đến BigDataCloud để lấy tên khu vực. Chọn Bạn bè hoặc Chỉ mình tôi nếu không muốn chia sẻ.';
 
@@ -117,7 +119,7 @@ String locationPlaceName(Map<dynamic, dynamic> data, num accuracy) {
     final value = data[key];
     if (value is String && value.trim().isNotEmpty) names.add(value.trim());
   }
-  return String.fromCharCodes(names.take(2).join(', ').runes.take(160));
+  return String.fromCharCodes(names.join(', ').runes.take(160));
 }
 
 Future<Map<String, dynamic>> resolvePublishPlace(
@@ -200,15 +202,8 @@ String namedPostCheckIn(Map<String, dynamic> post) {
 
 String postContentWithoutLocation(Map<String, dynamic> post) {
   final content = post['content']?.toString() ?? '';
-  // Preserve an explicitly entered extra check-in on a GPS-tagged public post.
   final checkIn = namedPostCheckIn(post);
   if (checkIn.isEmpty) return content;
-  if (post['visibility'] == 'public' && post['publishLocation'] is Map) {
-    return content.replaceFirst(
-      '📍 $checkIn',
-      '📍 ${checkInDisplayName(checkIn)}',
-    );
-  }
   return content.replaceAll('\r\n', '\n').split('\n').skip(1).join('\n').trim();
 }
 
@@ -219,36 +214,114 @@ class PublicPostLocationLink extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final location = post['publishLocation'];
-    String label, query, tooltip;
-    if (post['visibility'] != 'public' || location is! Map) {
-      final value = namedPostCheckIn(post);
-      label = checkInDisplayName(value);
-      if (label.isEmpty) return const SizedBox.shrink();
-      query = checkInMapQuery(value);
-      tooltip = parseMapCheckIn(value) == null
-          ? 'Mở bản đồ theo tên địa điểm'
-          : 'Mở vị trí đã ghim trên bản đồ';
-    } else {
+    String? gpsLabel, gpsQuery;
+    if (post['visibility'] == 'public' && location is Map) {
       final latitude = location['latitude'];
       final longitude = location['longitude'];
       final accuracy = location['accuracy'];
-      if (latitude is! num ||
-          longitude is! num ||
-          accuracy is! num ||
-          !latitude.isFinite ||
-          !longitude.isFinite ||
-          !accuracy.isFinite) {
-        return const SizedBox.shrink();
+      if (latitude is num &&
+          longitude is num &&
+          accuracy is num &&
+          latitude.isFinite &&
+          longitude.isFinite &&
+          accuracy.isFinite &&
+          latitude.abs() <= 90 &&
+          longitude.abs() <= 180 &&
+          accuracy > 0 &&
+          accuracy <= 20040000) {
+        final name = location['placeName'];
+        final area = name is String ? name.trim() : '';
+        final precision = accuracy > 50000
+            ? 0
+            : accuracy > 10000
+            ? 1
+            : 2;
+        gpsLabel = area.isEmpty
+            ? tr(context, 'feed.approximateLocation')
+            : area;
+        gpsQuery = area.isEmpty
+            ? '${latitude.toStringAsFixed(precision)},${longitude.toStringAsFixed(precision)}'
+            : area;
       }
-      final name = location['placeName'];
-      label = name is String && name.trim().isNotEmpty
-          ? name.trim()
-          : '${latitude.toStringAsFixed(6)}, ${longitude.toStringAsFixed(6)}';
-      query = '$latitude,$longitude';
-      tooltip = 'Sai số ±${accuracy.ceil()} m · Mở bản đồ';
     }
+    final checkIn = namedPostCheckIn(post);
+    if (gpsQuery == null && checkIn.isEmpty) return const SizedBox.shrink();
 
     final theme = Theme.of(context);
+    Widget locationLink(String label, String query, bool usesGps, Key key) {
+      final source = tr(
+        context,
+        usesGps ? 'feed.deviceLocation' : 'feed.selectedCheckIn',
+      );
+      final description =
+          '${tr(context, 'feed.openLocationMap')}: $source · $label';
+      return Tooltip(
+        message: description,
+        child: Semantics(
+          link: true,
+          label: description,
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              borderRadius: BorderRadius.circular(6),
+              key: key,
+              onTap: () => launchUrl(
+                Uri.https('www.google.com', '/maps/search/', {
+                  'api': '1',
+                  'query': query,
+                }),
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Ink(
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (!usesGps)
+                            Flexible(
+                              child: Text(
+                                '${tr(context, 'feed.checkInShort')} · ',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall,
+                              ),
+                            ),
+                          Flexible(
+                            child: Text(
+                              label,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: Colors.grey.shade700,
+                                fontWeight: FontWeight.w500,
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.only(top: 3),
       child: Row(
@@ -265,41 +338,29 @@ class PublicPostLocationLink extends StatelessWidget {
           ),
           const SizedBox(width: 4),
           Flexible(
-            child: Tooltip(
-              message: '$label · $tooltip',
-              child: Semantics(
-                link: true,
-                child: Material(
-                  color: Colors.grey.shade100,
-                  borderRadius: BorderRadius.circular(6),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(6),
-                    key: const ValueKey('post-location-name-link'),
-                    onTap: () => launchUrl(
-                      Uri.https('www.google.com', '/maps/search/', {
-                        'api': '1',
-                        'query': query,
-                      }),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 2,
-                      ),
-                      child: Text(
-                        label,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: Colors.grey.shade700,
-                          fontWeight: FontWeight.w500,
-                          height: 1.3,
-                        ),
-                      ),
+            child: Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (gpsLabel != null && gpsQuery != null)
+                  locationLink(
+                    gpsLabel,
+                    gpsQuery,
+                    true,
+                    const ValueKey('post-location-name-link'),
+                  ),
+                if (checkIn.isNotEmpty)
+                  locationLink(
+                    checkInDisplayName(checkIn),
+                    checkInMapQuery(checkIn),
+                    false,
+                    ValueKey(
+                      gpsQuery == null
+                          ? 'post-location-name-link'
+                          : 'post-location-checkin-link',
                     ),
                   ),
-                ),
-              ),
+              ],
             ),
           ),
         ],

@@ -71,6 +71,31 @@ class NearbyPostsDemoApi extends DemoApi {
 }
 
 void main() {
+  testWidgets('compact Explore opens interpretation from its category bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExploreScreen(api: DemoApi(), query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
+    await tester.ensureVisible(tab);
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ambient-interpretation-screen')),
+      findsOneWidget,
+    );
+    expect(find.text('Dừng nghe'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
   testWidgets(
     'Explore interpretation opens without starting the microphone and unmounts on tab change',
     (tester) async {

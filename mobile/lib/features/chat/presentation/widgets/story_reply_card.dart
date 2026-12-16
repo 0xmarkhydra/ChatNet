@@ -44,6 +44,13 @@ class StoryReplyCard extends StatelessWidget {
     final video = attachment is Map && attachment['kind'] == 'video';
     final text = story?['text'];
     final canOpen = story != null && preview != null;
+    final displayName = story?['authorDisplayName'];
+    final username = story?['author'];
+    final title = displayName is String && displayName.trim().isNotEmpty
+        ? displayName.trim()
+        : username is String && username.trim().isNotEmpty
+        ? username.trim()
+        : tr(context, 'chat.storyReplyTitle');
     final label = tr(
       context,
       canOpen
@@ -70,10 +77,14 @@ class StoryReplyCard extends StatelessWidget {
               size: SocoTokens.iconLg,
             ),
           const SizedBox(height: SocoTokens.space1),
-          Text(
-            video ? tr(context, 'chat.storyReplyVideo') : label,
-            style: style,
-            textAlign: TextAlign.center,
+          Flexible(
+            child: SingleChildScrollView(
+              child: Text(
+                video ? tr(context, 'chat.storyReplyVideo') : label,
+                style: style,
+                textAlign: TextAlign.center,
+              ),
+            ),
           ),
         ],
       ),
@@ -92,7 +103,7 @@ class StoryReplyCard extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Semantics(
           button: canOpen,
-          label: label,
+          label: canOpen ? '$label: $title' : label,
           child: InkWell(
             key: ValueKey('story-reply-thumbnail-$storyId'),
             onTap: canOpen
@@ -164,12 +175,17 @@ class StoryReplyCard extends StatelessWidget {
               const SizedBox(width: SocoTokens.space1),
               Flexible(
                 child: Text(
-                  tr(
-                    context,
-                    mine
-                        ? 'chat.storyReplyOutgoing'
-                        : 'chat.storyReplyIncoming',
-                  ),
+                  mine && story != null
+                      ? tr(
+                          context,
+                          'chat.storyReplyOutgoingNamed',
+                        ).replaceAll('{name}', title)
+                      : tr(
+                          context,
+                          mine
+                              ? 'chat.storyReplyOutgoing'
+                              : 'chat.storyReplyIncoming',
+                        ),
                   style: style,
                 ),
               ),

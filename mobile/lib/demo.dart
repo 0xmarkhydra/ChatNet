@@ -689,6 +689,18 @@ class DemoApi extends Api {
         room.addAll(data);
         return room;
       }
+      if (parts.length == 5 &&
+          parts[3] == 'e2ee' &&
+          parts[4] == 'status' &&
+          method == 'GET') {
+        return {
+          'mode': 'legacy',
+          'epoch': 0,
+          'pilotEnabled': false,
+          'autoEnabled': false,
+          'legacyHistory': (messages[id] ?? []).isNotEmpty,
+        };
+      }
       if (parts[3] == 'category' && method == 'PUT') {
         room['categoryId'] = data['categoryId'];
         return {'conversationId': id, 'categoryId': room['categoryId']};

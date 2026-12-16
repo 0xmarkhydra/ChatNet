@@ -13,6 +13,8 @@ import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'features/feed/presentation/widgets/story_card_stack.dart';
+import 'features/story/story.dart';
+import 'localization.dart';
 import 'widgets.dart';
 
 class FeedStoryViewer extends StatefulWidget {
@@ -28,11 +30,13 @@ class FeedStoryViewer extends StatefulWidget {
     this.highlightMode = false,
     this.referenceMode = false,
     this.validateReference,
+    this.createVideoController,
   });
   final Api api;
   final bool highlightMode;
   final bool referenceMode;
   final Future<bool> Function()? validateReference;
+  final VideoPlayerController Function(Uri)? createVideoController;
   final List<Json> stories;
   final int initialIndex;
   final ValueChanged<int> onSeen;
@@ -72,6 +76,8 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   double motionFrom = 0, motionTo = 0;
   bool horizontalMotion = false;
   Stopwatch? playbackClock;
+  final _musicSource = StoryMusicSource();
+  StoryAudioController? _storyAudio;
   bool busy = false, menuOpen = false;
   String emoji = '', error = '';
   final reply = TextEditingController();
@@ -98,8 +104,30 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       ? object(story['attachment'])
       : <String, dynamic>{};
   bool get isVideo => media['kind'] == 'video';
+  ({String id, double start, double duration})? get _music {
+    final value = story['music'];
+    if (value is! Map || value['provider'] != 'jamendo') return null;
+    final id = value['trackId'];
+    final start = value['start'];
+    final duration = value['duration'];
+    if (id is! String ||
+        !RegExp(r'^\d{1,20}$').hasMatch(id) ||
+        start is! num ||
+        !start.isFinite ||
+        start < 0 ||
+        duration is! num ||
+        !duration.isFinite ||
+        duration < 1 ||
+        duration > 300 ||
+        start + duration > 86400) {
+      return null;
+    }
+    return (id: id, start: start.toDouble(), duration: duration.toDouble());
+  }
+
   bool get hasAudio =>
-      isVideo && media['hasAudio'] != false && story['hasAudio'] != false;
+      _music != null ||
+      (isVideo && media['hasAudio'] != false && story['hasAudio'] != false);
   bool get stopped =>
       paused ||
       holding ||
@@ -237,6 +265,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   }
 
   void _playback() {
+    if (!stopped && !muted && mediaReady) _prepareStoryMusic();
     if (stopped) {
       playbackClock?.stop();
       timer?.cancel();
@@ -245,7 +274,17 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       playbackClock?.start();
       if (!isVideo && timer == null) {
         final attempt = revision;
-        final duration = media.isEmpty ? 15000 : 5000;
+        final music = story['music'];
+        final musicDuration = music is Map ? music['duration'] : null;
+        final duration =
+            musicDuration is num &&
+                musicDuration.isFinite &&
+                musicDuration >= 5 &&
+                musicDuration <= 15
+            ? musicDuration * 1000
+            : media.isEmpty
+            ? 15000
+            : 7000;
         timer = Timer.periodic(const Duration(milliseconds: 32), (_) {
           if (!mounted || stopped || attempt != revision) return;
           progress.value =
@@ -253,10 +292,12 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                 0.0,
                 1.0,
               );
+          _syncStoryAudio();
           if (progress.value >= 1) _move(1);
         });
       }
     }
+    _syncStoryAudio();
     final v = video;
     if (mediaReady && v != null && v.value.isInitialized) {
       final shouldPlay = !stopped;
@@ -273,9 +314,11 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final reactionAttempt = ++reactionRevision;
     timer?.cancel();
     timer = null;
+    final previousAudio = _storyAudio;
+    _storyAudio = null;
+    if (previousAudio != null) unawaited(previousAudio.dispose());
     final old = video;
     video = null;
-    muted = true;
     changingVolume = false;
     if (old != null) {
       old.removeListener(_videoProgress);
@@ -337,13 +380,15 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         failed = true;
         return;
       }
-      final v = VideoPlayerController.networkUrl(uri);
+      final v =
+          widget.createVideoController?.call(uri) ??
+          VideoPlayerController.networkUrl(uri);
       video = v;
       unawaited(
         (() async {
           await v.initialize();
           if (!mounted || attempt != revision || video != v) return;
-          await v.setVolume(0);
+          await v.setVolume(muted ? 0 : 1);
         })().then<void>(
           (_) {
             if (!mounted || attempt != revision || video != v) return;
@@ -379,6 +424,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       1.0,
     );
     if (next != progress.value) progress.value = next;
+    _syncStoryAudio();
     if (v.isCompleted && !stopped) {
       final attempt = revision;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -841,6 +887,10 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     replyFocus.dispose();
     reply.dispose();
     revision++;
+    final audio = _storyAudio;
+    _storyAudio = null;
+    if (audio != null) unawaited(audio.dispose());
+    _musicSource.dispose();
     timer?.cancel();
     reactionTimer?.cancel();
     noticeTimer?.cancel();
@@ -948,22 +998,81 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     ),
   );
 
+  void _syncStoryAudio() {
+    final videoValue = video?.value;
+    _storyAudio?.update(
+      playing:
+          !stopped &&
+          !muted &&
+          (!isVideo ||
+              (videoValue != null &&
+                  videoValue.isPlaying &&
+                  !videoValue.isBuffering &&
+                  !videoValue.isCompleted)),
+      elapsed: isVideo
+          ? video?.value.position ?? Duration.zero
+          : playbackClock?.elapsed ?? Duration.zero,
+    );
+  }
+
+  void _prepareStoryMusic({bool retry = false}) {
+    final music = _music;
+    if (music == null) return;
+    if (!_musicSource.configured) {
+      final message = tr(context, 'story.musicUnavailable');
+      if (error != message) setState(() => error = message);
+      return;
+    }
+    if (_storyAudio != null && (!retry || !_storyAudio!.failed)) return;
+    final old = _storyAudio;
+    if (old != null) unawaited(old.dispose());
+    final attempt = revision;
+    final controller = StoryAudioController(
+      source: _musicSource,
+      trackId: music.id,
+      start: music.start,
+      duration: music.duration,
+      onError: () {
+        if (!mounted || attempt != revision) return;
+        setState(() => error = tr(context, 'story.musicUnavailable'));
+      },
+    );
+    _storyAudio = controller;
+    unawaited(controller.prepare());
+  }
+
   Future<void> _toggleVolume() async {
     final v = video;
-    if (!hasAudio || v == null || !mediaReady || changingVolume || closing) {
+    if (!hasAudio || !mediaReady || changingVolume || closing) {
       return;
+    }
+    final music = _music;
+    if (muted && music != null && !_musicSource.configured) {
+      setState(() => error = tr(context, 'story.musicUnavailable'));
+      if (!isVideo ||
+          media['hasAudio'] == false ||
+          story['hasAudio'] == false) {
+        return;
+      }
     }
     final attempt = revision;
     final previous = muted;
+    final retry = _storyAudio?.failed == true;
     setState(() {
-      muted = !muted;
+      muted = retry ? false : !muted;
       changingVolume = true;
+      if (retry && error == tr(context, 'story.musicUnavailable')) error = '';
     });
+    if (!muted) _prepareStoryMusic(retry: true);
+    _syncStoryAudio();
     try {
-      await v.setVolume(muted ? 0 : 1);
+      if (v != null && v.value.isInitialized) {
+        await v.setVolume(muted ? 0 : 1);
+      }
     } catch (_) {
       if (mounted && attempt == revision && video == v) {
         setState(() => muted = previous);
+        _syncStoryAudio();
       }
     } finally {
       if (mounted && attempt == revision && video == v) {
@@ -1071,11 +1180,22 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           if (hasAudio)
             IconButton(
               key: const ValueKey('story-toggle-sound'),
-              tooltip: muted ? 'Bật âm thanh' : 'Tắt âm thanh',
+              tooltip: tr(
+                context,
+                _storyAudio?.failed == true
+                    ? 'ui.retry'
+                    : muted
+                    ? 'story.unmute'
+                    : 'story.mute',
+              ),
               color: Colors.white,
               style: IconButton.styleFrom(backgroundColor: Colors.transparent),
               onPressed: mediaReady && !changingVolume ? _toggleVolume : null,
-              icon: AppIcon(muted ? LucideIcons.volumeX : LucideIcons.volume2),
+              icon: AppIcon(
+                muted || _storyAudio?.failed == true
+                    ? LucideIcons.volumeX
+                    : LucideIcons.volume2,
+              ),
             ),
           PopupMenuButton<String>(
             key: const ValueKey('story-owner-menu'),

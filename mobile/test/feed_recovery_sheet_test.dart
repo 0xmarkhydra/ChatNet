@@ -114,7 +114,8 @@ void main() {
       ),
     );
     await tester.tap(find.byKey(const ValueKey('feed-recovery-discard-$key')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(discards, 0);
     await tester.tap(find.text('Hủy thao tác').last);
     await tester.pumpAndSettle();

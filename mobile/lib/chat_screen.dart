@@ -68,6 +68,8 @@ class ChatScreen extends ConsumerStatefulWidget {
     this.onSearchScopeChanged,
     this.onTopicPickerChanged,
     this.onOpenStories,
+    this.onCreateStory,
+    this.onOpenPost,
   });
 
   final Api api;
@@ -85,7 +87,9 @@ class ChatScreen extends ConsumerStatefulWidget {
   final VoidCallback? onSearchRequested;
   final VoidCallback? onSearchScopeChanged;
   final ValueChanged<bool>? onTopicPickerChanged;
-  final VoidCallback? onOpenStories;
+  final ValueChanged<String>? onOpenStories;
+  final VoidCallback? onCreateStory;
+  final ValueChanged<int>? onOpenPost;
   final ValueChanged<int>? onUnreadChanged;
 
   /// Forward only the visible inbox/channel scrollers to the shared chrome.
@@ -2424,13 +2428,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _edit(Json message) async {
-    final controller = TextEditingController(text: message['text']?.toString());
+    var draft = message['text']?.toString() ?? '';
     final text = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sửa tin nhắn'),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: draft,
+          onChanged: (value) => draft = value,
           autofocus: true,
           maxLength: 4000,
           minLines: 1,
@@ -2442,13 +2447,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             child: const Text('Hủy'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            onPressed: () => Navigator.pop(context, draft.trim()),
             child: const Text('Lưu'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (text == null || text.isEmpty || text == message['text']) return;
     try {
       final updated = object(
@@ -2799,13 +2803,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _newDirect() async {
-    final controller = TextEditingController();
+    var draft = '';
     final username = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Tạo chat riêng'),
         content: TextField(
-          controller: controller,
+          onChanged: (value) => draft = value,
           autofocus: true,
           decoration: const InputDecoration(
             labelText: 'Username',
@@ -2818,13 +2822,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             child: const Text('Hủy'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            onPressed: () => Navigator.pop(context, draft.trim()),
             child: const Text('Tạo'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (username == null || username.isEmpty) return;
     try {
       final room = object(
@@ -3410,15 +3413,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final roomId = (room['id'] as num?)?.toInt();
     if (roomId == null || channelId == null || channelId == 0) return;
     final name = field == 'name';
-    final controller = TextEditingController(
-      text: channel[field]?.toString() ?? '',
-    );
+    var draft = channel[field]?.toString() ?? '';
     final value = await showDialog<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(name ? 'Đổi tên kênh' : 'Sửa chủ đề kênh'),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: draft,
+          onChanged: (value) => draft = value,
           autofocus: true,
           maxLength: name ? 80 : 500,
           decoration: InputDecoration(
@@ -3431,14 +3433,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             child: const Text('Hủy'),
           ),
           FilledButton(
-            onPressed: () =>
-                Navigator.pop(dialogContext, controller.text.trim()),
+            onPressed: () => Navigator.pop(dialogContext, draft.trim()),
             child: const Text('Lưu'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (value == null ||
         (name && value.isEmpty) ||
         value == channel[field]?.toString()) {
@@ -3720,8 +3720,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _createGroupChannel(Json room) async {
     final roomId = (room['id'] as num?)?.toInt();
     if (roomId == null) return;
-    final name = TextEditingController();
-    final topic = TextEditingController();
+    var name = '';
+    var topic = '';
     final details = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -3731,14 +3731,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           children: [
             TextField(
               key: const ValueKey('channel-create-name'),
-              controller: name,
+              onChanged: (value) => name = value,
               autofocus: true,
               maxLength: 80,
               decoration: const InputDecoration(labelText: 'Tên kênh'),
             ),
             TextField(
               key: const ValueKey('channel-create-topic'),
-              controller: topic,
+              onChanged: (value) => topic = value,
               maxLength: 500,
               decoration: const InputDecoration(labelText: 'Chủ đề kênh'),
             ),
@@ -3751,10 +3751,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
           FilledButton(
             onPressed: () {
-              if (name.text.trim().isEmpty) return;
+              if (name.trim().isEmpty) return;
               Navigator.pop(dialogContext, {
-                'name': name.text.trim(),
-                'description': topic.text.trim(),
+                'name': name.trim(),
+                'description': topic.trim(),
               });
             },
             child: const Text('Tạo kênh'),
@@ -3762,8 +3762,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ],
       ),
     );
-    name.dispose();
-    topic.dispose();
     if (details == null || !mounted || !_isGroupSurface(roomId)) return;
     try {
       final created = object(
@@ -4328,8 +4326,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 else if (widget.mobileInboxHeaderBuilder != null) ...[
                   _mobileInboxHeaderSlot(),
                   if (widget.onOpenStories != null &&
+                      widget.onCreateStory != null &&
                       !widget.mobileChromeHidden)
-                    InboxStoriesStrip(onOpen: widget.onOpenStories!),
+                    InboxStoriesStrip(
+                      onOpen: widget.onOpenStories!,
+                      onCreate: widget.onCreateStory!,
+                    ),
                 ],
                 Expanded(
                   child: MobileAvatarChannelSplit(
@@ -6339,6 +6341,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   : message['text']?.toString() ?? '',
               members: mentionMembers,
               onMemberTap: _showMentionProfile,
+              onOpenPost: widget.onOpenPost,
               style: TextStyle(
                 color: mine && !deleted ? Colors.white : socoText,
                 fontStyle: deleted ? FontStyle.italic : FontStyle.normal,
@@ -7128,10 +7131,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             builder: (context, _) {
               final typing =
                   compact &&
-                  (messageController.text.isNotEmpty ||
-                      (messageFocus.hasFocus &&
-                          (MediaQuery.viewInsetsOf(context).bottom > 0 ||
-                              _keyboardVisible)));
+                  messageFocus.hasFocus &&
+                  (MediaQuery.viewInsetsOf(context).bottom > 0 ||
+                      _keyboardVisible);
               final actionsShown = !typing;
               final disabled = uploading || conversationBlocked || !localReady;
               final duration = MediaQuery.disableAnimationsOf(context)
@@ -7148,6 +7150,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 visualDensity: VisualDensity.standard,
                 shape: const CircleBorder(),
               );
+              final actions = !actionsShown
+                  ? const SizedBox.shrink()
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: const ValueKey('composer-quick-media'),
+                          tooltip: 'Đính kèm ảnh hoặc video',
+                          style: actionStyle,
+                          onPressed: disabled
+                              ? null
+                              : () => _pickAttachment(mediaOnly: true),
+                          icon: const AppIcon(LucideIcons.images, size: 21),
+                        ),
+                        IconButton(
+                          key: const ValueKey('composer-file-action'),
+                          tooltip: tr(context, 'ui.attachFile'),
+                          style: actionStyle,
+                          onPressed: disabled ? null : _pickAttachment,
+                          icon: const AppIcon(LucideIcons.paperclip, size: 21),
+                        ),
+                        IconButton(
+                          key: const ValueKey('composer-voice-action'),
+                          tooltip: _voiceTooltip(),
+                          style: actionStyle,
+                          onPressed: disabled ? null : _recordVoice,
+                          icon: const AppIcon(LucideIcons.mic, size: 21),
+                        ),
+                      ],
+                    );
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -7172,47 +7204,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             child: const AppIcon(LucideIcons.plus, size: 24),
                           ),
                   ),
-                  AnimatedSize(
-                    duration: duration,
-                    curve: Curves.easeInOutCubic,
-                    alignment: Alignment.centerLeft,
-                    child: !actionsShown
-                        ? const SizedBox.shrink()
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                key: const ValueKey('composer-quick-media'),
-                                tooltip: 'Đính kèm ảnh hoặc video',
-                                style: actionStyle,
-                                onPressed: disabled
-                                    ? null
-                                    : () => _pickAttachment(mediaOnly: true),
-                                icon: const AppIcon(
-                                  LucideIcons.images,
-                                  size: 21,
-                                ),
-                              ),
-                              IconButton(
-                                key: const ValueKey('composer-file-action'),
-                                tooltip: tr(context, 'ui.attachFile'),
-                                style: actionStyle,
-                                onPressed: disabled ? null : _pickAttachment,
-                                icon: const AppIcon(
-                                  LucideIcons.paperclip,
-                                  size: 21,
-                                ),
-                              ),
-                              IconButton(
-                                key: const ValueKey('composer-voice-action'),
-                                tooltip: _voiceTooltip(),
-                                style: actionStyle,
-                                onPressed: disabled ? null : _recordVoice,
-                                icon: const AppIcon(LucideIcons.mic, size: 21),
-                              ),
-                            ],
-                          ),
-                  ),
+                  if (duration == Duration.zero)
+                    actions
+                  else
+                    AnimatedSize(
+                      duration: duration,
+                      curve: Curves.easeInOutCubic,
+                      alignment: Alignment.centerLeft,
+                      child: actions,
+                    ),
                   const SizedBox(width: SocoTokens.space1),
                   Expanded(
                     child: TextField(

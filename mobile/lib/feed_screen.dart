@@ -37,6 +37,10 @@ class FeedScreen extends ConsumerStatefulWidget {
     required this.api,
     required this.query,
     this.createRequest = 0,
+    this.createStoryRequest = 0,
+    this.openStoryRequest = 0,
+    this.openStoryAuthor,
+    this.isVisible,
     this.openPostRequest = 0,
     this.openPostId,
     this.showCommunities = false,
@@ -48,6 +52,10 @@ class FeedScreen extends ConsumerStatefulWidget {
   final Api api;
   final String query;
   final int createRequest;
+  final int createStoryRequest;
+  final int openStoryRequest;
+  final String? openStoryAuthor;
+  final bool Function()? isVisible;
   final int openPostRequest;
   final int? openPostId;
   final bool showCommunities;
@@ -61,6 +69,7 @@ class FeedScreen extends ConsumerStatefulWidget {
 
 class _FeedScreenState extends ConsumerState<FeedScreen> {
   final postController = TextEditingController();
+  final communitySearchController = TextEditingController();
   final _postTranslationCache = <(String, String), Future<String>>{};
   final postFocusNode = FocusNode();
   List<Json> posts = [];
@@ -106,6 +115,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   void initState() {
     super.initState();
     _load();
+    if (widget.createStoryRequest > 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _createStory();
+      });
+    }
+    if (widget.openStoryRequest > 0) _openInboxStory();
     if (_searchActive) _schedulePostSearch();
     if (widget.openPostRequest > 0 && widget.openPostId != null) {
       final id = widget.openPostId;
@@ -128,7 +143,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         if (mounted) _openComposer();
       });
     }
+    if (widget.createStoryRequest != oldWidget.createStoryRequest) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _createStory();
+      });
+    }
+    if (widget.openStoryRequest != oldWidget.openStoryRequest) {
+      _openInboxStory();
+    }
     if (!widget.showCommunities && oldWidget.showCommunities) {
+      communitySearchController.clear();
       communityRevision++;
       activeCommunity = null;
       communityPosts = [];
@@ -217,6 +241,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final id = room['id'];
     final before = append ? '&before=${communityPosts.last['id']}' : '';
     setState(() {
+      if (!append) communitySearchController.clear();
       activeCommunity = room;
       communityPostsBusy = true;
       communityPostsError = '';
@@ -261,20 +286,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _communitiesPanel() {
-    final query = widget.query.trim().toLowerCase();
+    final query = communitySearchController.text.trim().toLowerCase();
+    final headerQuery = widget.query.trim().toLowerCase();
     final visible =
-        communities
-            .where(
-              (room) => (room['name']?.toString() ?? '').toLowerCase().contains(
-                query,
-              ),
-            )
-            .toList()
-          ..sort(
-            (a, b) => (a['name']?.toString() ?? '').compareTo(
-              b['name']?.toString() ?? '',
-            ),
-          );
+        communities.where((room) {
+          final name = (room['name']?.toString() ?? '').toLowerCase();
+          return name.contains(query) && name.contains(headerQuery);
+        }).toList()..sort(
+          (a, b) => (a['name']?.toString() ?? '').compareTo(
+            b['name']?.toString() ?? '',
+          ),
+        );
     return Container(
       margin: const EdgeInsets.all(12),
       padding: const EdgeInsets.all(13),
@@ -315,6 +337,17 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             style: TextStyle(fontSize: 13, color: socoMuted),
           ),
           const SizedBox(height: 10),
+          TextField(
+            key: const ValueKey('feed-communities-search'),
+            controller: communitySearchController,
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              labelText: tr(context, 'feed.findCommunity'),
+              prefixIcon: const AppIcon(LucideIcons.search),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          const SizedBox(height: 10),
           if (loadingCommunities) const LinearProgressIndicator(),
           if (communityError.isNotEmpty)
             Padding(
@@ -328,7 +361,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             Padding(
               padding: const EdgeInsets.all(14),
               child: Text(
-                query.isEmpty
+                query.isEmpty && headerQuery.isEmpty
                     ? 'Bạn chưa tham gia cộng đồng nào.'
                     : 'Không tìm thấy cộng đồng phù hợp.',
               ),
@@ -886,14 +919,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     await _openVisitor(profileName);
   }
 
-  List<List<Json>> _storyGroups(Set<int> seen) {
+  List<List<Json>> _storyGroups(Set<int> seen, {List<Json>? source}) {
     final byAuthor = <String, List<Json>>{};
     int time(Json story) =>
         DateTime.tryParse(
           story['createdAt']?.toString() ?? '',
         )?.millisecondsSinceEpoch ??
         0;
-    for (final story in stories) {
+    for (final story in source ?? stories) {
       (byAuthor[story['author']?.toString() ?? ''] ??= []).add(story);
     }
     final groups = byAuthor.values.toList();
@@ -968,9 +1001,56 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     );
   }
 
-  void _showStory(Json story) {
+  Future<void> _openInboxStory() async {
+    final request = widget.openStoryRequest;
+    final author = widget.openStoryAuthor;
+    if (author == null) return;
+    try {
+      final source = (await ref.read(storiesProvider.future))
+          .where(
+            (story) =>
+                DateTime.tryParse(story.expiresAt)?.isAfter(DateTime.now()) ==
+                true,
+          )
+          .map((story) => story.toJson())
+          .toList();
+      if (!mounted ||
+          widget.openStoryRequest != request ||
+          widget.isVisible?.call() == false) {
+        return;
+      }
+      final seen = ref.read(seenStoriesProvider).value ?? const <int>{};
+      final groups = _storyGroups(
+        seen,
+        source: source,
+      ).where((group) => group.first['author'] == author);
+      if (groups.isEmpty) {
+        _show(tr(context, 'chat.storyReplyUnavailable'));
+        return;
+      }
+      final group = groups.first;
+      _showStory(
+        group.firstWhere(
+          (story) => !seen.contains(story['id']),
+          orElse: () => group.first,
+        ),
+        source: source,
+      );
+    } catch (_) {
+      if (mounted &&
+          widget.openStoryRequest == request &&
+          widget.isVisible?.call() != false) {
+        _show(tr(context, 'chat.storyReplyUnavailable'));
+      }
+    }
+  }
+
+  void _showStory(Json story, {List<Json>? source}) {
     final seen = ref.read(seenStoriesProvider).value ?? const <int>{};
-    final snapshot = _storyGroups(seen).expand((group) => group).toList();
+    final snapshot = _storyGroups(
+      seen,
+      source: source,
+    ).expand((group) => group).toList();
     final index = snapshot.indexWhere((item) => item['id'] == story['id']);
     if (index < 0) return;
     showDialog<void>(
@@ -2041,14 +2121,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               () => _chooseFeeling(refreshSheet),
                               active: feelingLine.isNotEmpty,
                             ),
-                            option(LucideIcons.palette, 'Nền chữ', () {
-                              setState(
-                                () => postBackground = postBackground.isEmpty
-                                    ? 'violet'
-                                    : '',
-                              );
-                              refreshSheet(() {});
-                            }, active: postBackground.isNotEmpty),
+                            option(
+                              LucideIcons.palette,
+                              'Nền chữ',
+                              () {
+                                setState(
+                                  () => postBackground = postBackground.isEmpty
+                                      ? 'violet'
+                                      : '',
+                                );
+                                refreshSheet(() {});
+                              },
+                              active: postBackground.isNotEmpty,
+                            ),
                           ],
                         ),
                       ),
@@ -2342,6 +2427,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     _searchDebounce?.cancel();
     _searchRevision++;
     postController.dispose();
+    communitySearchController.dispose();
     postFocusNode.dispose();
     super.dispose();
   }
@@ -2656,7 +2742,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             time: _feedRelativeTime(
                               post['createdAt'],
                             ).replaceFirst(' trước', ''),
-                            visibility: post['visibility']?.toString(),
+                            post: post,
                             onAuthorTap: () =>
                                 _openVisitor(post['author']?.toString() ?? ''),
                             onTimeTap: () => _openPostDetail(post),
