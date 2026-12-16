@@ -1,4 +1,4 @@
-import { MapPinned, ArrowUpRight, Images, Film, ImageOff } from 'lucide-react'
+import { MapPinned, ArrowUpRight, Images, Film, ImageOff, LayoutGrid, List } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import type { Post } from '../../feed'
@@ -29,6 +29,8 @@ function MemoryGallery({ entries, compact, busy, error, onOpen }: MemoryGalleryP
   const locale = useUiLocale()
   const [filter, setFilter] = useState<'all' | 'image' | 'video'>('all')
   const [place, setPlace] = useState('')
+  const [listView, setListView] = useState(false)
+  const showList = !compact && listView
   const [selected, setSelected] = useState<string | null>(null)
 
   const media = entries.flatMap(({ post, label, media: attachments }) =>
@@ -71,17 +73,18 @@ function MemoryGallery({ entries, compact, busy, error, onOpen }: MemoryGalleryP
           <option value="">{t('profile.travelFilterAll')} · {t('profile.travelPlaces')}</option>
           {places.map(label => <option key={label} value={label}>{label}</option>)}
         </select>
+        <Button size="icon" variant={showList ? 'secondary' : 'outline'} aria-label={t('profile.previewChangeLayout')} title={t('profile.previewChangeLayout')} aria-pressed={showList} onClick={() => setListView(value => !value)}>{showList ? <LayoutGrid/> : <List/>}</Button>
       </div>
     )}
     {visible.length > 0 && (
-      <div className={compact ? 'grid grid-flow-col auto-cols-fr gap-2.5' : 'grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4'}>
+      <div className={compact ? 'grid grid-flow-col auto-cols-fr gap-2.5' : showList ? 'grid gap-2' : 'grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4'}>
         {(compact ? visible.slice(0, 3) : visible).map(({ key, post, label, item }) => {
-          const single = compact && visible.length === 1
+          const single = showList || (compact && visible.length === 1)
           return <article key={key} className="relative min-w-0 overflow-hidden rounded-ui-md bg-muted">
             <button type="button" aria-label={t('common.ui.viewMedia') + ' · ' + label}
               onClick={() => setSelected(key)}
-              className={`group relative w-full ${single ? 'flex h-36 items-center gap-4 pe-3 text-start' : compact ? 'block h-36 sm:h-44' : 'block aspect-[4/5]'} min-w-0 overflow-hidden rounded-ui-md border-0 bg-muted p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary`}>
-              <span className={single ? 'relative h-full w-2/5 shrink-0' : 'block size-full'}>
+              className={`group relative w-full ${single ? 'flex h-28 items-center gap-3 pe-14 text-start sm:h-36' : compact ? 'block h-36 sm:h-44' : 'block aspect-[4/5]'} min-w-0 overflow-hidden rounded-ui-md border-0 bg-muted p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-primary`}>
+              <span className={single ? 'relative h-full w-[35%] max-w-48 shrink-0' : 'block size-full'}>
                 <MemoryThumbnail url={item.url} kind={item.kind === 'video' ? 'video' : 'image'} label={label} />
               </span>
               {single ? (

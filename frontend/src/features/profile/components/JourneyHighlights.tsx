@@ -1,7 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { CalendarDays, MapPinned, ChevronLeft, ChevronRight, Globe2, Images, MapPin, Pause, Play, Route } from 'lucide-react'
+import { CalendarDays, MapPinned, ChevronLeft, ChevronRight, Globe2, Images, MapPin, Pause, Play, Route, Share2, Copy } from 'lucide-react'
 import { useUiTranslation, useUiLocale, formatUiNumber, formatUiDate } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/shared/ui/dialog'
 import type { Post } from '../../feed'
 import { checkInEntries } from '../utils/travelEntries'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
@@ -160,6 +161,8 @@ export default function JourneyHighlights({
     locale = useUiLocale(),
     data = passport.data
   const [selected, setSelected] = useState('')
+  const [shareOpen, setShareOpen] = useState(false)
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'done' | 'error'>('idle')
   const entries = checkInEntries(posts)
   const events = journeyEvents(passport, locale)
   const trips = annual ? tripPages?.trips ?? [] : data?.trips ?? []
@@ -220,6 +223,21 @@ export default function JourneyHighlights({
     ],
   ] as const
   const checkinCount = annualData?.status === 'ready' ? serverYear?.checkinsCount ?? 0 : null
+  // Share only aggregate counts after explicit preview and confirmation.
+  // Never include account identifiers, private notes, photos or location details.
+  const summary = [t('profile.travelYear') + ' ' + year,
+    ...stats.filter(([, , value]) => value != null).map(([, label, value]) => t(label) + ': ' + formatUiNumber(value!, locale)),
+    ...(checkinCount == null ? [] : [t('profile.previewCheckIns') + ': ' + formatUiNumber(checkinCount, locale)]),
+  ].join('\n')
+  const canShare = annual && !!year && annualData?.status === 'ready'
+  async function copyRecap() {
+    try {
+      await navigator.clipboard.writeText(summary)
+      setCopyStatus('done')
+    } catch {
+      setCopyStatus('error')
+    }
+  }
   return (
     <div
       className={
@@ -233,6 +251,7 @@ export default function JourneyHighlights({
           <div className="grid min-w-0 gap-2"><span className="flex items-center gap-2 text-ui-label font-medium text-primary"><CalendarDays size={18}/>{t('profile.travelYear')}</span>
             {year && <strong className="text-4xl font-bold tabular-nums text-foreground">{formatUiNumber(Number(year), locale, { useGrouping: false })}</strong>}
             <span className="text-ui-caption text-muted-foreground">{t('profile.travelYearHint')}</span></div>
+          <div className="flex flex-wrap items-center gap-2">
           {years.length > 0 && (
             <select
               className="min-h-control-touch rounded-ui-md border border-solid border-border bg-card px-4 text-foreground"
@@ -245,8 +264,20 @@ export default function JourneyHighlights({
               ))}
             </select>
           )}
+          <Button variant="outline" disabled={!canShare} onClick={() => { setCopyStatus('idle'); setShareOpen(true) }}><Share2/>{t('profile.previewShare')}</Button>
+          </div>
         </div>
       )}
+      {annual && <Dialog open={shareOpen && canShare} onOpenChange={setShareOpen}>
+        <DialogContent>
+          <DialogTitle>{t('profile.previewShare')} · {t('profile.travelYear')}</DialogTitle>
+          <DialogDescription>{t('common.preview')}</DialogDescription>
+          <textarea readOnly aria-label={t('profile.travelYear')} value={summary} className="min-h-48 w-full rounded-ui-md border border-border-subtle bg-background p-3 text-ui-body text-foreground"/>
+          <Button onClick={() => void copyRecap()}><Copy/>{t('profile.previewCopyRecap')}</Button>
+          {copyStatus === 'done' && <p role="status" className="m-0 text-success">{t('common.success')}</p>}
+          {copyStatus === 'error' && <p role="alert" className="m-0 text-destructive">{t('profile.tripWriteFailed')}</p>}
+        </DialogContent>
+      </Dialog>}
       <div className="relative flex flex-1 flex-col [&>div:first-child]:rounded-b-none">
         <Reel key={year} slides={photos.length ? photos : fallback} annual={annual} onOpen={onOpen} />
         {mapAction && <div className="absolute end-4 top-4">{mapAction}</div>}

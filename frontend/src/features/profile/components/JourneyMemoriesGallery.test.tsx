@@ -53,6 +53,19 @@ describe('Journey memories gallery', () => {
     } finally { view.cleanup() }
   })
 
+  it('switches between grid and list without losing the media selection', () => {
+    const view = mount([makePost(1, 'Hanoi'), makePost(2, 'Hoi An')])
+    try {
+      const toggle = () => view.host.querySelector<HTMLButtonElement>('button[aria-label="'+t('profile.previewChangeLayout')+'"]')!
+      expect(toggle().getAttribute('aria-pressed')).toBe('false')
+      view.click(t('profile.previewChangeLayout'))
+      expect(toggle().getAttribute('aria-pressed')).toBe('true')
+      expect(view.host.querySelectorAll('article')).toHaveLength(2)
+      view.click(t('common.ui.viewMedia') + ' · Hanoi')
+      expect(document.querySelector('[role="dialog"] img')?.getAttribute('src')).toContain('photo-1.jpg')
+    } finally { view.cleanup() }
+  })
+
   it('filters locations and closes the viewer if the selected public post becomes private', () => {
     const first = makePost(1, 'Hanoi'), second = makePost(2, 'Hoi An')
     const view = mount([first, second], true)

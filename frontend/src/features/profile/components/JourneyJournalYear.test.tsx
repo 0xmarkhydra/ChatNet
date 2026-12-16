@@ -60,6 +60,15 @@ describe('journey journal and annual summary', () => {
       const select = host.querySelector('select')!
       act(() => { select.value = '2025'; select.dispatchEvent(new Event('change', { bubbles: true })) })
       expect(checkins()?.textContent).toBe('13')
+      const share = [...host.querySelectorAll('button')].find(b => b.textContent === t('profile.previewShare'))
+      expect(share).toBeDefined()
+      act(() => share!.click())
+      const recap = document.querySelector<HTMLTextAreaElement>('[role="dialog"] textarea')!
+      expect(recap.value).toContain('2025')
+      expect(recap.value).toContain('13')
+      expect(recap.value).not.toContain('2026')
+      expect(recap.value).not.toContain('Hanoi journal')
+      expect(recap.readOnly).toBe(true)
     } finally { act(() => root.unmount()); host.remove() }
   })
 })
