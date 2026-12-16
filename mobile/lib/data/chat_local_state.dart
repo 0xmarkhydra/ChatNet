@@ -25,7 +25,10 @@ class ChatLocalState {
   final storyReplyInFlight = <int>{};
   final outbox = <Json>[];
   Future<void> _writes = Future.value();
-  bool get current => api.generation == generation && api.session != null;
+  bool get current =>
+      api.generation == generation &&
+      api.session != null &&
+      api.chatStateStorageKey == key;
   static String scope(dynamic room, int channel) => '$room:$channel';
   static String clientId() {
     final random = Random.secure();

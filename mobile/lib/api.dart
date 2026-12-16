@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, ValueNotifier, debugPrint;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
@@ -159,6 +160,14 @@ class Api {
   bool _isDisposed = false;
   bool _terminalRevoked = false;
   final sessionRevocations = ValueNotifier<int>(0);
+  final _legacyChatScopeUpgrades = ValueNotifier<int>(0);
+  ValueListenable<int> get legacyChatScopeUpgrades => _legacyChatScopeUpgrades;
+  // Reconcile the first promoted transport connection without an outbox kick.
+  ({int generation, String scope})? _pendingLegacyScopeReconnect;
+  Json? _legacyScopeReconnect;
+
+  bool isLegacyScopeReconnect(Json event) =>
+      identical(event, _legacyScopeReconnect);
 
   static final _credentialStores = Expando<SessionCredentialStore>();
   late final _credentials = _credentialStores[storage] ??=
@@ -449,7 +458,12 @@ class Api {
         SessionCredentialStore.credentialKey,
         jsonEncode(result),
       );
-      if (epoch == generation) session = result;
+      if (epoch != generation) return;
+      session = result;
+      if (legacyAccount != null && scope == null && nextScope != null) {
+        _pendingLegacyScopeReconnect = (generation: epoch, scope: nextScope);
+        _legacyChatScopeUpgrades.value++;
+      }
     });
   }
 
@@ -1008,7 +1022,19 @@ class Api {
         } else if (response.statusCode == 200) {
           immediateRetry = true;
           final revocationFrame = SessionRevocationFrame();
-          lastRealtimeEvent = const {'type': 'reconnect'};
+          final pending = _pendingLegacyScopeReconnect;
+          if (pending != null &&
+              pending.generation == eventGeneration &&
+              pending.scope == scope) {
+            _pendingLegacyScopeReconnect = null;
+            final reconnect = Map<String, dynamic>.unmodifiable({
+              'type': 'reconnect',
+            });
+            _legacyScopeReconnect = reconnect;
+            lastRealtimeEvent = reconnect;
+          } else {
+            lastRealtimeEvent = const {'type': 'reconnect'};
+          }
           yield null; // Reconcile on every connect: server has no replay cursor.
           await for (final line
               in response.stream
@@ -1051,6 +1077,7 @@ class Api {
     generation++;
     session = null;
     _closeEventClient();
+    _legacyChatScopeUpgrades.dispose();
     sessionRevocations.dispose();
     client.close();
     dio.close(force: true);

@@ -137,6 +137,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed);
   late ChatLocalState localChat;
   bool localReady = false;
+  bool _legacyRebindPending = false;
+  bool _legacyRebindLoading = false;
+  // The text can remain visible, but implicit lifecycle saves cannot claim it.
+  bool _preserveUnboundComposer = false;
+  bool _persistEditsAfterLegacyRebind = false;
+  final _legacyRebindEdits = <String, Json?>{};
   StreamSubscription<Json?>? outboxChanges;
   Timer? draftTimer, retryTimer, reconcileTimer;
   bool reconciling = false;
@@ -152,23 +158,37 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       )
       .toList();
 
-  void _captureDraft() {
+  void _captureDraft({bool explicitEdit = false}) {
     final key = draftScope;
-    if (key == null) return;
-    if (messageController.text.isEmpty &&
-        pendingAttachments.isEmpty &&
-        replyingTo == null) {
+    if (key == null || _preserveUnboundComposer) return;
+    if (_legacyRebindPending && !explicitEdit) return;
+    final draft =
+        messageController.text.isEmpty &&
+            pendingAttachments.isEmpty &&
+            replyingTo == null
+        ? null
+        : <String, dynamic>{
+            'text': messageController.text,
+            'attachments': pendingAttachments.map((item) => {...item}).toList(),
+            'reply': replyingTo,
+          };
+    if (_legacyRebindPending) {
+      _legacyRebindEdits[key] = draft;
+      return;
+    }
+    _applyDraft(key, draft);
+  }
+
+  void _applyDraft(String key, Json? draft) {
+    if (draft == null) {
       localChat.drafts.remove(key);
     } else {
-      localChat.drafts[key] = {
-        'text': messageController.text,
-        'attachments': pendingAttachments.map((item) => {...item}).toList(),
-        'reply': replyingTo,
-      };
+      localChat.drafts[key] = draft;
     }
   }
 
   void _restoreDraft(Json room, int channel) {
+    _preserveUnboundComposer = _legacyRebindPending;
     final draft = localChat.drafts[ChatLocalState.scope(room['id'], channel)];
     final text = draft?['text']?.toString() ?? '';
     messageController.value = TextEditingValue(
@@ -180,28 +200,66 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   void _saveDraftSoon() {
-    _captureDraft();
+    _preserveUnboundComposer = false;
+    _captureDraft(explicitEdit: true);
     draftTimer?.cancel();
-    if (!localReady || widget.api.isDemo) return;
+    if (_legacyRebindPending || !localReady || widget.api.isDemo) return;
     draftTimer = Timer(const Duration(milliseconds: 350), () {
       unawaited(_persistDraft());
     });
   }
 
   Future<void> _persistDraft() async {
+    final state = localChat;
+    if (_legacyRebindPending || _preserveUnboundComposer || !state.current) {
+      return;
+    }
+    await _persistScopedDrafts(state);
+  }
+
+  Future<void> _persistScopedDrafts(ChatLocalState state) async {
     try {
-      await localChat.persist();
+      await state.persist();
     } catch (_) {
-      if (mounted) _show('Không lưu được bản nháp trên thiết bị.');
+      if (mounted && identical(state, localChat) && state.current) {
+        _show('Không lưu được bản nháp trên thiết bị.');
+      }
     }
   }
 
-  Future<void> _initLocal() async {
+  void _onLegacyChatScopeReady() {
+    if (!mounted || localChat.key != null) return;
+    final api = widget.api;
+    if (!identical(api, localChat.api) ||
+        api.generation != localChat.generation ||
+        api.chatStateStorageKey == null) {
+      return;
+    }
+    draftTimer?.cancel();
+    localChat = ChatLocalState.shared(api);
+    _legacyRebindPending = true;
+    _preserveUnboundComposer = true;
+    _persistEditsAfterLegacyRebind = true;
+    _restorePromotedScope();
+  }
+
+  void _restorePromotedScope() {
+    if (!_legacyRebindPending || _legacyRebindLoading || !localChat.current) {
+      return;
+    }
+    final state = localChat;
+    _legacyRebindLoading = true;
+    unawaited(_initLocal(preserveComposer: true).whenComplete(() {
+      if (mounted && identical(state, localChat)) _legacyRebindLoading = false;
+    }));
+  }
+
+  Future<void> _initLocal({bool preserveComposer = false}) async {
     final state = localChat;
     await outboxChanges?.cancel();
     if (!mounted || !identical(state, localChat)) return;
     outboxChanges = state.changes.stream.listen((result) {
-      if (!mounted || !identical(state, localChat)) return;
+      if (!mounted || !identical(state, localChat) || !state.current) return;
       setState(() {
         if (result != null &&
             active?['id'] == result['conversationId'] &&
@@ -221,10 +279,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     try {
       await state.restore();
     } catch (_) {
-      if (mounted) _show('Không khôi phục được bản nháp hoặc hàng đợi.');
+      if (mounted && identical(state, localChat) && state.current) {
+        _show('Không khôi phục được bản nháp hoặc hàng đợi.');
+      }
       return;
     }
     if (!mounted || !identical(state, localChat) || !state.current) return;
+    if (preserveComposer) {
+      final hasExplicitEdits = _legacyRebindEdits.isNotEmpty;
+      setState(() {
+        localReady = true;
+        _legacyRebindPending = false;
+        _legacyRebindEdits.forEach(_applyDraft);
+        _legacyRebindEdits.clear();
+      });
+      if (hasExplicitEdits) unawaited(_persistScopedDrafts(state));
+      return;
+    }
     setState(() {
       localReady = true;
       if (active != null &&
@@ -464,6 +535,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     localChat = ChatLocalState.shared(widget.api);
+    widget.api.legacyChatScopeUpgrades.addListener(_onLegacyChatScopeReady);
     unawaited(_initLocal());
     if (!widget.api.isDemo) {
       retryTimer = Timer.periodic(const Duration(seconds: 5), (_) {
@@ -487,6 +559,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void didUpdateWidget(covariant ChatScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.api, widget.api)) {
+      oldWidget.api.legacyChatScopeUpgrades.removeListener(
+        _onLegacyChatScopeReady,
+      );
+      widget.api.legacyChatScopeUpgrades.addListener(_onLegacyChatScopeReady);
+      draftTimer?.cancel();
+      _legacyRebindPending = false;
+      _legacyRebindLoading = false;
+      _preserveUnboundComposer = false;
+      _persistEditsAfterLegacyRebind = false;
+      _legacyRebindEdits.clear();
       recentHistory.clear();
       _invalidateFriendSnapshot();
       _pendingReactions.clear();
@@ -720,7 +802,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void _queueRealtime(Json event) {
     if (!mounted) return;
     final type = event['type'];
-    if (type == 'reconnect') unawaited(_drainOutbox());
+    if (type == 'reconnect') {
+      _restorePromotedScope();
+      if (!widget.api.isLegacyScopeReconnect(event)) {
+        unawaited(_drainOutbox());
+      }
+    }
     if (![
       'reconnect',
       'message',
@@ -2350,7 +2437,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _drainOutbox() async {
-    if (!mounted || !localReady || !appForeground) return;
+    if (!mounted || !localReady || _legacyRebindPending || !appForeground) {
+      return;
+    }
     try {
       await localChat.drain(foreground: () => mounted && appForeground);
     } catch (_) {
@@ -4486,12 +4575,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    widget.api.legacyChatScopeUpgrades.removeListener(_onLegacyChatScopeReady);
     unawaited(outboxChanges?.cancel());
     draftTimer?.cancel();
     retryTimer?.cancel();
     reconcileTimer?.cancel();
     _captureDraft();
-    if (localReady && localChat.current) {
+    if (localReady &&
+        !_legacyRebindPending &&
+        !_preserveUnboundComposer &&
+        localChat.current) {
       unawaited(localChat.persist().catchError((Object _) {}));
     }
     searchDebounce?.cancel();
@@ -7644,7 +7737,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             setState(() => _composerToolsExpanded = false);
                           }
                         },
-                        onChanged: (_) => setState(() {}),
+                        onChanged: (_) {
+                          if (_persistEditsAfterLegacyRebind) _saveDraftSoon();
+                          setState(() {});
+                        },
                         decoration: InputDecoration(
                           hintText: compact
                               ? _compactComposerHint()
