@@ -6,15 +6,10 @@ CREATE TABLE IF NOT EXISTS travel_import_receipts (
     PRIMARY KEY (user_id, id)
 );
 
-CREATE TABLE IF NOT EXISTS travel_notes (
-    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    id UUID NOT NULL,
-    content TEXT NOT NULL CHECK (char_length(btrim(content)) BETWEEN 1 AND 2000),
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-    PRIMARY KEY (user_id, id)
-);
-CREATE INDEX IF NOT EXISTS idx_travel_notes_page ON travel_notes(user_id, created_at DESC, id DESC);
+-- Reuse the journal table introduced by migration 033.
+ALTER TABLE travel_journal_notes ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+ALTER TABLE travel_journal_notes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+CREATE INDEX IF NOT EXISTS idx_travel_notes_page ON travel_journal_notes(user_id, created_at DESC, id DESC);
 
 CREATE TABLE IF NOT EXISTS travel_wishes (
     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

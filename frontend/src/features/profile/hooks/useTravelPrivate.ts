@@ -23,6 +23,7 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
   const [error, setError] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [revision, setRevision] = useState(0)
+  const [importRevision, setImportRevision] = useState(0)
   const [recovery] = useState(() => {
     if (!identity) return null
     try {
@@ -143,7 +144,7 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
               if (intent.kind === 'note' && note) setState(old => ({ ...old, notes: old.notes.some(n => n.id === note.id) ? old.notes.map(n => n.id === note.id ? note : n) : [note, ...old.notes] }))
               if (intent.kind === 'delete') setState(old => ({ ...old, notes: old.notes.filter(n => n.id !== intent.id) }))
               if (intent.kind === 'wish') setState(old => ({ ...old, wishes: intent.saved ? [...new Set([...old.wishes, intent.code])] : old.wishes.filter(v => v !== intent.code) }))
-              if (intent.kind === 'import') { setLoading(true); setRevision(v => v + 1) }
+              if (intent.kind === 'import') { setLoading(true); setRevision(v => v + 1); setImportRevision(v => v + 1) }
             },
             rollback: () => setState(state),
           })
@@ -186,6 +187,6 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
       })
     } catch { setError(true) }
   }
-  return { ...(identity ? state : empty), loading: !!identity && loading, busy: !!identity && busy, error: !!identity && error, conflict: !!identity && conflict, pending: identity ? pending : null, legacy: !!identity && legacy, storageUnavailable: !!identity && !recovery, writable: !!identity && !!recovery && !loading && !busy && !pending && !error, retry, more, mutate, importLocal, verify: () => pending ? mutate(pending, true) : Promise.resolve(false), discard }
+  return { ...(identity ? state : empty), importRevision, loading: !!identity && loading, busy: !!identity && busy, error: !!identity && error, conflict: !!identity && conflict, pending: identity ? pending : null, legacy: !!identity && legacy, storageUnavailable: !!identity && !recovery, writable: !!identity && !!recovery && !loading && !busy && !pending && !error, retry, more, mutate, importLocal, verify: () => pending ? mutate(pending, true) : Promise.resolve(false), discard }
 }
 export type TravelPrivateState = ReturnType<typeof useTravelPrivate>

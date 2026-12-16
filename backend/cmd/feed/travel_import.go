@@ -97,7 +97,7 @@ func (s *server) importTravelLocal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i, note := range input.Notes {
-		tag, err = tx.Exec(ctx, `INSERT INTO travel_notes(user_id,id,content,created_at,updated_at) VALUES($1,$2::uuid,$3,NOW()-($4::int*interval '1 microsecond'),NOW()-($4::int*interval '1 microsecond')) ON CONFLICT DO NOTHING`, userID, note.ID, note.Content, i)
+		tag, err = tx.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared,created_at,updated_at) VALUES($1,$2::uuid,(NOW() AT TIME ZONE 'UTC')::date,$3,false,NOW()-($4::int*interval '1 microsecond'),NOW()-($4::int*interval '1 microsecond')) ON CONFLICT DO NOTHING`, userID, note.ID, note.Content, i)
 		if err != nil {
 			httpx.Error(w, 503, "travel import unavailable")
 			return
@@ -132,14 +132,19 @@ func (s *server) getTravelNote(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	var note travelNote
-	err = s.db.QueryRow(ctx, `SELECT id::text,content,created_at,updated_at FROM travel_notes WHERE user_id=$1 AND id=$2::uuid`, userID, id.String()).Scan(&note.ID, &note.Content, &note.CreatedAt, &note.UpdatedAt)
+	var note privateTravelNote
+	var shared bool
+	err = s.db.QueryRow(ctx, `SELECT id::text,note,created_at,updated_at,shared FROM travel_journal_notes WHERE user_id=$1 AND id=$2::uuid`, userID, id.String()).Scan(&note.ID, &note.Content, &note.CreatedAt, &note.UpdatedAt, &shared)
 	if errors.Is(err, pgx.ErrNoRows) {
 		httpx.Error(w, 404, "travel note not found")
 		return
 	}
 	if err != nil {
 		httpx.Error(w, 503, "travel note unavailable")
+		return
+	}
+	if shared {
+		httpx.Error(w, 409, "travel note is now shared")
 		return
 	}
 	httpx.JSON(w, 200, note)

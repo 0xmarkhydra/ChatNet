@@ -19,10 +19,10 @@ describe('desktop Feed header tabs', () => {
     act(() => root.render(<HeaderFeedTabs filter="following" onChange={onChange} />))
     const tabs = Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]'))
     expect(host.querySelector('[role="tablist"]')?.getAttribute('aria-label')).toBe('Lọc bảng tin')
-    expect(tabs.map(tab => tab.textContent)).toEqual(['Dành cho bạn', 'Đang theo dõi', 'Mới nhất'])
+    expect(tabs.map(tab => tab.textContent)).toEqual(['Dành cho bạn', 'Đang theo dõi', 'Gần đây'])
     expect(tabs.map(tab => tab.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false'])
     act(() => tabs[2].click())
-    expect(onChange).toHaveBeenCalledWith('latest')
+    expect(onChange).toHaveBeenCalledWith('nearby')
   })
 
   it('updates all shared tabs across five locales without changing selection', () => {
@@ -31,11 +31,11 @@ describe('desktop Feed header tabs', () => {
     cleanups.push(() => { act(() => root.unmount()) })
     const onChange = vi.fn()
     for (const [locale, ...labels] of [
-      ['vi', 'Dành cho bạn', 'Đang theo dõi', 'Mới nhất'],
-      ['en', 'For you', 'Following', 'Newest'],
-      ['zh', '为你推荐', '正在关注', '最新'],
-      ['ja', 'おすすめ', 'フォロー中', '最新'],
-      ['ko', '추천', '팔로잉', '최신'],
+      ['vi', 'Dành cho bạn', 'Đang theo dõi', 'Gần đây'],
+      ['en', 'For you', 'Following', 'Nearby'],
+      ['zh', '为你推荐', '正在关注', '附近'],
+      ['ja', 'おすすめ', 'フォロー中', '近く'],
+      ['ko', '추천', '팔로잉', '내 주변'],
     ]) {
       act(() => root.render(<UiLocaleContext.Provider value={{ locale }}><HeaderFeedTabs filter="following" onChange={onChange} /></UiLocaleContext.Provider>))
       expect(Array.from(host.querySelectorAll('[role="tab"]'), el => el.textContent)).toEqual(labels)

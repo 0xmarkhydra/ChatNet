@@ -1,3 +1,4 @@
+import type { PlaceLabel } from '@/shared/api/places'
 import type { MediaAttachment } from '../../shared/utils/media'
 
 export type CommentSortOrder = 'newest' | 'oldest' | 'engagement'
@@ -24,6 +25,9 @@ export type PublishLocation = { latitude: number; longitude: number; accuracy: n
 export type CommunityDestination = { id: number; name: string }
 
 export type Post = {
+  place?: PlaceLabel
+  recommendationOrder?: number
+  recommendationScore?: number
   topics?: string[]
   topic?: string
   topicKey?: string

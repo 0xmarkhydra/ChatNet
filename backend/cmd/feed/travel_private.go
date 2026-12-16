@@ -19,7 +19,7 @@ import (
 	"golang.org/x/text/language"
 )
 
-type travelNote struct {
+type privateTravelNote struct {
 	ID        string    `json:"id"`
 	Content   string    `json:"content"`
 	CreatedAt time.Time `json:"createdAt"`
@@ -93,17 +93,17 @@ func (s *server) listTravelNotes(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	rows, err := s.db.Query(ctx, `SELECT id::text,content,created_at,updated_at FROM travel_notes
-		WHERE user_id=$1 AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
+	rows, err := s.db.Query(ctx, `SELECT id::text,note,created_at,updated_at FROM travel_journal_notes
+		WHERE user_id=$1 AND NOT shared AND ($2::timestamptz IS NULL OR (created_at,id)<($2::timestamptz,$3::uuid))
 		ORDER BY created_at DESC,id DESC LIMIT $4`, userID, before, cursor, limit+1)
 	if err != nil {
 		httpx.Error(w, 503, "travel notes unavailable")
 		return
 	}
 	defer rows.Close()
-	notes := []travelNote{}
+	notes := []privateTravelNote{}
 	for rows.Next() {
-		var note travelNote
+		var note privateTravelNote
 		if err := rows.Scan(&note.ID, &note.Content, &note.CreatedAt, &note.UpdatedAt); err != nil {
 			httpx.Error(w, 503, "travel notes unavailable")
 			return
@@ -150,11 +150,11 @@ func (s *server) putTravelNote(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	note := travelNote{ID: id.String()}
+	note := privateTravelNote{ID: id.String()}
 	version := r.URL.Query().Get("version")
 	if version == "new" {
-		err = s.db.QueryRow(ctx, `INSERT INTO travel_notes(user_id,id,content) VALUES($1,$2::uuid,$3)
-			ON CONFLICT(user_id,id) DO NOTHING RETURNING content,created_at,updated_at`, userID, note.ID, body.Content).
+		err = s.db.QueryRow(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared) VALUES($1,$2::uuid,(NOW() AT TIME ZONE 'UTC')::date,$3,false)
+			ON CONFLICT(user_id,id) DO NOTHING RETURNING note,created_at,updated_at`, userID, note.ID, body.Content).
 			Scan(&note.Content, &note.CreatedAt, &note.UpdatedAt)
 	} else {
 		at, parseErr := time.Parse(time.RFC3339Nano, version)
@@ -162,10 +162,10 @@ func (s *server) putTravelNote(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 400, "note version required")
 			return
 		}
-		err = s.db.QueryRow(ctx, `UPDATE travel_notes SET content=$3,
-			updated_at=CASE WHEN content=$3 THEN updated_at ELSE GREATEST(updated_at+interval '1 microsecond',clock_timestamp()) END
-			WHERE user_id=$1 AND id=$2::uuid AND updated_at=$4
-			RETURNING content,created_at,updated_at`, userID, note.ID, body.Content, at).
+		err = s.db.QueryRow(ctx, `UPDATE travel_journal_notes SET note=$3,
+			updated_at=CASE WHEN note=$3 THEN updated_at ELSE GREATEST(updated_at+interval '1 microsecond',clock_timestamp()) END
+			WHERE user_id=$1 AND id=$2::uuid AND NOT shared AND updated_at=$4
+			RETURNING note,created_at,updated_at`, userID, note.ID, body.Content, at).
 			Scan(&note.Content, &note.CreatedAt, &note.UpdatedAt)
 	}
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -196,14 +196,14 @@ func (s *server) deleteTravelNote(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "note version required")
 		return
 	}
-	tag, err := s.db.Exec(ctx, `DELETE FROM travel_notes WHERE user_id=$1 AND id=$2::uuid AND updated_at=$3`, userID, id.String(), at)
+	tag, err := s.db.Exec(ctx, `DELETE FROM travel_journal_notes WHERE user_id=$1 AND id=$2::uuid AND NOT shared AND updated_at=$3`, userID, id.String(), at)
 	if err != nil {
 		httpx.Error(w, 503, "travel note unavailable")
 		return
 	}
 	if tag.RowsAffected() == 0 {
 		var exists bool
-		err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM travel_notes WHERE user_id=$1 AND id=$2::uuid)`, userID, id.String()).Scan(&exists)
+		err = s.db.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM travel_journal_notes WHERE user_id=$1 AND id=$2::uuid)`, userID, id.String()).Scan(&exists)
 		if err != nil {
 			httpx.Error(w, 503, "travel note unavailable")
 			return

@@ -111,3 +111,38 @@ FeedPostLink? feedPostLinkFromUri(Uri uri) {
 }
 
 int? postIdFromSharedUri(Uri uri) => feedPostLinkFromUri(uri)?.postId;
+
+bool _trustedDiscoverRoute(Uri uri) {
+  return uri.path == '/discover' &&
+      ((!uri.hasAuthority && !uri.hasScheme) ||
+          (uri.scheme == 'https' &&
+              uri.host == _publicHost &&
+              uri.userInfo.isEmpty &&
+              uri.port == 443));
+}
+
+String? placeFromSharedUri(Uri uri) {
+  if (!_trustedDiscoverRoute(uri) || uri.queryParameters['tab'] != 'places') {
+    return null;
+  }
+  final ids = uri.queryParametersAll['place'];
+  if (ids == null || ids.length != 1) return null;
+  return RegExp(r'^(vn-[0-9]{2}|wd-Q[0-9]{1,20})$').hasMatch(ids.single)
+      ? ids.single
+      : null;
+}
+
+String? topicFromSharedUri(Uri uri) {
+  if (!_trustedDiscoverRoute(uri) || uri.queryParameters['tab'] != 'topics') {
+    return null;
+  }
+  final values = uri.queryParametersAll['topic'];
+  if (values == null || values.length != 1) return null;
+  final name = values.single.trim();
+  if (name.isEmpty ||
+      name.runes.length > 80 ||
+      name.contains(RegExp(r'[\x00-\x1f]'))) {
+    return null;
+  }
+  return name;
+}

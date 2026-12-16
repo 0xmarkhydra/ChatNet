@@ -93,6 +93,9 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	s := &server{db: db}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /api/feed/travel/me/notes", s.listTravelNotes)
+	mux.HandleFunc("GET /api/feed/travel/passports/{username}/journal", s.travelNotes)
+	mux.HandleFunc("PUT /api/feed/travel/me/journal/{id}", s.travelNoteWrite)
+	mux.HandleFunc("DELETE /api/feed/travel/me/journal/{id}", s.travelNoteWrite)
 	mux.HandleFunc("GET /api/feed/travel/me/notes/{id}", s.getTravelNote)
 	mux.HandleFunc("PUT /api/feed/travel/me/import/{id}", s.importTravelLocal)
 	mux.HandleFunc("PUT /api/feed/travel/me/notes/{id}", s.putTravelNote)
@@ -121,7 +124,7 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	path := notes + "/" + id
 	versionOf := func(w *httptest.ResponseRecorder) string {
 		t.Helper()
-		var n travelNote
+		var n privateTravelNote
 		if err := json.Unmarshal(w.Body.Bytes(), &n); err != nil || n.UpdatedAt.IsZero() {
 			t.Fatalf("invalid note version: %v", err)
 		}
@@ -149,7 +152,7 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	request(0, "GET", notes+"?limit=101", "", 400)
 	request(0, "GET", notes+"?after=bad", "", 400)
 	type page struct {
-		Notes      []travelNote
+		Notes      []privateTravelNote
 		NextCursor *string
 	}
 	var p page
@@ -248,13 +251,36 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	request(0, "PUT", importPath, body, 204)
 	imported := request(0, "GET", importedPath, "", 200)
 	request(1, "GET", importedPath, "", 404)
-	edited := request(0, "PUT", importedPath+versionOf(imported), `{"content":"edited note"}`, 200)
+	journal := "/api/feed/travel/passports/" + username + "/journal"
+	canonical := "/api/feed/travel/me/journal/" + importedID
+	if !strings.Contains(request(0, "GET", journal, "", 200).Body.String(), "legacy note") {
+		t.Fatal("private import missing from canonical journal")
+	}
+	if strings.Contains(request(1, "GET", journal, "", 200).Body.String(), "legacy note") {
+		t.Fatal("private import leaked to visitor")
+	}
+	request(0, "PUT", canonical+versionOf(imported), `{"day":"2026-12-15","note":"edited note","shared":false}`, 204)
+	request(0, "PUT", canonical+versionOf(imported), `{"day":"2026-12-15","note":"stale note","shared":true}`, 409)
+	request(0, "DELETE", canonical+versionOf(imported), "", 409)
+	request(0, "PUT", importedPath+versionOf(imported), `{"content":"stale note"}`, 409)
+	edited := request(0, "GET", importedPath, "", 200)
 	request(0, "DELETE", wishes+"/04", "", 204)
 	request(0, "PUT", importPath, body, 204)
 	if w := request(0, "GET", importedPath, "", 200); !strings.Contains(w.Body.String(), "edited note") {
 		t.Fatal("import overwrote edited note")
 	}
-	request(0, "DELETE", importedPath+versionOf(edited), "", 204)
+	request(0, "PUT", canonical+versionOf(edited), `{"day":"2026-12-15","note":"edited note","shared":true}`, 204)
+	request(0, "GET", importedPath, "", 409)
+	request(0, "DELETE", importedPath+versionOf(edited), "", 409)
+	if !strings.Contains(request(1, "GET", journal, "", 200).Body.String(), "edited note") {
+		t.Fatal("explicitly shared note not visible")
+	}
+	request(0, "PUT", canonical, `{"day":"2026-12-15","note":"edited note","shared":false}`, 204)
+	if strings.Contains(request(1, "GET", journal, "", 200).Body.String(), "edited note") {
+		t.Fatal("revoked sharing leaked")
+	}
+	latest := request(0, "GET", importedPath, "", 200)
+	request(0, "DELETE", importedPath+versionOf(latest), "", 204)
 	request(0, "PUT", importPath, body, 204)
 	request(0, "GET", importedPath, "", 404)
 	if w := request(0, "GET", wishes, "", 200); strings.Contains(w.Body.String(), `"04"`) {

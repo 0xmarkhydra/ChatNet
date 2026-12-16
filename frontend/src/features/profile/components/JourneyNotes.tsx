@@ -1,114 +1,54 @@
 import { useState } from 'react'
-import { NotebookPen, Trash2 } from 'lucide-react'
+import { NotebookPen } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
-import { Dialog, DialogTitle, DialogContent } from '@/shared/ui/dialog'
-import { useUiTranslation } from '@/shared/i18n/locale'
-import type { TravelPrivateState } from '../hooks/useTravelPrivate'
-import { validNoteText } from '../api/travelPrivate'
+import { useUiTranslation, useUiLocale, formatUiDate } from '@/shared/i18n/locale'
+import { TravelRequestError } from '../api/travelPassport'
+import type { ProfileRequest } from '../api/profile'
+import { notePath, readNotes, writeTravelResource, type JournalNote } from '../api/travelResources'
+import { useTravelDraft } from '../hooks/useTravelDraft'
+import { useTravelResources, useTravelMutation } from '../hooks/useTravelResources'
+import { PageState } from './TravelResources'
 
-export default function JourneyNotes({
-  privateData,
-  compact = false,
-  onShow,
-}: {
-  privateData: TravelPrivateState
-  compact?: boolean
-  onShow?: () => void
-}) {
-  const t = useUiTranslation()
-  const entries = privateData.notes
-  const [editing, setEditing] = useState<{ id: string; existing: boolean; version: string } | null>(null)
-  const [draft, setDraft] = useState('')
-  const [remove, setRemove] = useState(false)
-  function edit(i: number) {
-    const note = entries[i]
-    setDraft(note?.content ?? '')
-    setEditing({ id: note?.id ?? crypto.randomUUID(), existing: !!note, version: note?.updatedAt ?? 'new' })
-    setRemove(false)
+const field='grid gap-1 text-ui-label font-medium'
+const input='min-h-control-touch w-full min-w-0 rounded-ui-md border border-border bg-card px-3 py-2 text-foreground'
+export default function JourneyNotes({username,request,compact=false,onShow,readOnly=false}:{
+  username:string;request:ProfileRequest;compact?:boolean;onShow?:()=>void;readOnly?:boolean
+}){
+  const t=useUiTranslation(),locale=useUiLocale()
+  const data=useTravelResources((signal,after)=>readNotes(request,username,signal,after))
+  const mutation=useTravelMutation(data.reload)
+  const [draft,setDraft,draftError]=useTravelDraft<JournalNote>('note:'+username,!readOnly)
+  const [conflict,setConflict]=useState(false)
+  const [remove,setRemove]=useState<{id:string;version:string}|null>(null)
+  const start=()=>{setConflict(false);setDraft({id:crypto.randomUUID(),day:new Date().toISOString().slice(0,10),note:'',shared:false,updatedAt:'new'})}
+  const entries=[...data.items].filter(n=>!readOnly||n.shared).sort((a,b)=>b.day.localeCompare(a.day))
+  async function writeNote(id:string, version:string, value:unknown|null, signal:AbortSignal){
+    try { await writeTravelResource(request,notePath(id,version),value,signal) }
+    catch(err){if(err instanceof TravelRequestError&&err.status===409&&!signal.aborted){setConflict(true);setRemove(null);data.reload()}throw err}
   }
-  async function save() {
-    if (!editing) return
-    const saved = await privateData.mutate(remove ? { kind: 'delete', id: editing.id, version: editing.version } : { kind: 'note', id: editing.id, content: draft.trim(), version: editing.version })
-    if (saved) setEditing(null)
+  function save(){
+    if(!draft?.updatedAt||conflict||mutation.busy)return
+    const {updatedAt,...value}=draft
+    void mutation.run(signal=>writeNote(draft.id,updatedAt,value,signal),()=>{setConflict(false);setDraft(null)})
   }
-  return (
-    <section className="grid min-w-0 content-start gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          {compact ? (
-            <button
-              type="button"
-              onClick={onShow}
-              className="cursor-pointer border-0 bg-transparent p-0 text-ui-section font-bold! text-foreground hover:text-primary"
-            >
-              {t('profile.travelJournal')}
-            </button>
-          ) : (
-            <strong>{t('profile.travelNotes')}</strong>
-          )}
-          <div className="text-ui-caption text-muted-foreground">{t('profile.passportPrivate')}</div>
-        </div>
-        {(!compact || entries.length > 0) && (
-          <Button size="sm" variant={compact ? 'secondary' : 'default'} disabled={!privateData.writable} onClick={() => edit(-1)}>
-            <NotebookPen />
-            {t('profile.travelWrite')}
-          </Button>
-        )}
-      </div>
-      {compact && !privateData.loading && !privateData.error && !entries.length && (
-        <button
-          type="button"
-          disabled={!privateData.writable} onClick={() => edit(-1)}
-          className="flex min-h-36 cursor-pointer flex-col items-center justify-center gap-3 rounded-ui-lg border border-dashed border-primary/30 bg-accent/50 text-ui-label text-primary hover:bg-accent"
-        >
-          <NotebookPen size={28} />
-          {t('profile.travelWrite')}
-        </button>
-      )}
-      {(compact ? entries.slice(0, 2) : entries).map((note, i) => (
-        <button
-          type="button"
-          key={note.id}
-          disabled={!privateData.writable}
-          onClick={() => edit(i)}
-          className="cursor-pointer rounded-ui-lg border-0 bg-warning/10 p-4 text-start text-ui-body whitespace-pre-wrap text-foreground hover:bg-warning/20"
-        >
-          <span className="line-clamp-3 wrap-anywhere">{note.content}</span>
-        </button>
-      ))}
-      {privateData.loading && <p role="status">{t('common.loading')}</p>}
-      {!compact && privateData.cursor && <Button variant="outline" disabled={privateData.loading || privateData.busy || !!privateData.pending} onClick={() => void privateData.more()}>{t('profile.loadOlderPosts')}</Button>}
-      <Dialog
-        open={editing != null}
-        onOpenChange={(v) => {
-          if (!v && !privateData.busy) setEditing(null)
-        }}
-      >
-        <DialogContent>
-          <DialogTitle>{t(remove ? 'profile.travelRemoveAsk' : 'profile.travelWrite')}</DialogTitle>
-          <textarea
-            aria-label={t('profile.travelJournal')}
-            readOnly={remove || privateData.busy || !!privateData.pending}
-            className="min-h-48 w-full rounded-ui-lg border border-solid border-border-subtle bg-background p-3 text-foreground"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          <span className="text-ui-caption text-muted-foreground">
-            {t(privateData.conflict ? 'profile.travelNoteConflict' : privateData.error ? 'profile.travelSaveError' : privateData.busy ? 'common.saving' : 'profile.passportPrivate')}
-          </span>
-          <div className="flex justify-end gap-2">
-            {editing?.existing && !remove && (
-              <Button variant="ghost" disabled={!privateData.writable} onClick={() => setRemove(true)}>
-                <Trash2 />
-                {t('profile.travelRemove')}
-              </Button>
-            )}
-            <Button disabled={!privateData.writable || (!remove && !validNoteText(draft))} onClick={() => void save()}>
-              {t(remove ? 'profile.travelRemove' : 'profile.travelSave')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-    </section>
-  )
+  return <section className="grid min-w-0 gap-3 rounded-ui-lg border border-border bg-card p-4">
+    <header className="flex flex-wrap items-center justify-between gap-2">
+      <h2 className="flex items-center gap-2 text-ui-section font-bold"><NotebookPen/>{t('profile.travelNotes')}</h2>
+      {!readOnly&&<Button disabled={mutation.busy||!!draft} onClick={start}>{t('profile.travelWrite')}</Button>}
+      {compact&&onShow&&<Button variant="ghost" onClick={onShow}>{t('profile.travelViewAll')}</Button>}
+    </header>
+    {!readOnly&&draft&&<form className="grid gap-2" onSubmit={e=>{e.preventDefault();save()}}>
+      <label className={field}>{t('profile.previewDay')}<input type="date" min="1900-01-01" max="2100-12-31" required className={input} disabled={mutation.busy} value={draft.day} onChange={e=>setDraft({...draft,day:e.target.value})}/></label>
+      <label className={field}>{t('profile.travelNotes')}<textarea required maxLength={2000} className={input+' min-h-32'} disabled={mutation.busy} value={draft.note} onChange={e=>setDraft({...draft,note:e.target.value})}/></label>
+      <label className="flex items-center gap-2"><input type="checkbox" checked={draft.shared} disabled={mutation.busy} onChange={e=>setDraft({...draft,shared:e.target.checked})}/>{t('profile.travelShareNote')}</label>
+      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={mutation.busy} onClick={()=>{setConflict(false);setDraft(null)}}>{t('common.cancel')}</Button><Button type="submit" disabled={mutation.busy||conflict||!draft.updatedAt||!draft.note.trim()}>{t('common.save')}</Button></div>
+    </form>}
+    {(conflict||(draft&&!draft.updatedAt))?<p role="alert">{t('profile.travelNoteConflict')}</p>:(mutation.error||draftError)&&<p role="alert">{t('profile.tripWriteFailed')}</p>}
+    {(compact?entries.slice(0,2):entries).map(n=><article key={n.id} className="grid gap-2 rounded-ui-md border border-border p-3">
+      <div className="flex flex-wrap justify-between gap-2 text-ui-caption text-muted-foreground"><time dateTime={n.day}>{formatUiDate(n.day,locale,{dateStyle:'medium',timeZone:'UTC'})}</time><span>{t(n.shared?'profile.travelSharedCollection':'profile.passportPrivate')}</span></div>
+      <p className="m-0 whitespace-pre-wrap wrap-anywhere">{n.note}</p>
+      {!readOnly&&<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={mutation.busy||!!draft||!n.updatedAt} onClick={()=>{setConflict(false);setDraft(n)}}>{t('common.edit')}</Button>{remove?.id===n.id?<><Button variant="outline" onClick={()=>setRemove(null)}>{t('common.cancel')}</Button><Button variant="destructive" disabled={mutation.busy||!n.updatedAt} onClick={()=>{const version=remove?.version;if(version)void mutation.run(signal=>writeNote(n.id,version,null,signal),()=>{setConflict(false);setRemove(null)})}}>{t('common.confirm')}</Button></>:<Button variant="outline" disabled={mutation.busy||!n.updatedAt} onClick={()=>{if(n.updatedAt)setRemove({id:n.id,version:n.updatedAt})}}>{t('profile.travelRemove')}</Button>}</div>}
+    </article>)}
+    <PageState data={data}/>
+  </section>
 }

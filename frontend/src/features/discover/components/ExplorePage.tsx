@@ -16,9 +16,13 @@ import '../styles/explore-page.css'
 
 const NearbyExplorer = lazy(() => import('./NearbyExplorer'))
 
-type ExploreTab = 'all' | 'people' | 'posts' | 'communities' | 'recent' | 'interpretation'
+const PlaceDiscovery = lazy(() => import('./PlaceDiscovery'))
+
+type ExploreTab = 'all' | 'places' | 'topics' | 'people' | 'posts' | 'communities' | 'recent' | 'interpretation'
 const tabs: { id: ExploreTab; title: UiCopyKey }[] = [
   { id: 'all', title: 'common.all' },
+  { id: 'topics', title: 'discover.topics' },
+  { id: 'places', title: 'discover.places' },
   { id: 'people', title: 'discover.people' },
   { id: 'posts', title: 'discover.posts' },
   { id: 'communities', title: 'discover.communities' },
@@ -66,7 +70,9 @@ function ExplorePageContent(props: DiscoverSectionProps) {
   function setTab(value: ExploreTab) {
     const next = new URLSearchParams(params)
     if (value === 'interpretation') { next.set('interpretation', '1'); setParams(next); return }
-    if (value === tab) return
+    if (value === tab && !params.has('topic') && !params.has('place')) return
+    next.delete('topic')
+    next.delete('place')
     if (value === 'all') next.delete('tab')
     else next.set('tab', value)
     setParams(next)
@@ -124,6 +130,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
     { title: 'discover.communities', desc: 'discover.similarGroups', icon: UsersRound, onClick: () => setTab('communities') },
     { title: 'discover.recent', desc: 'discover.peopleAround', icon: MapPin, onClick: () => setTab('recent') },
     { title: 'calls.ambientTab', desc: 'calls.ambientTitle', icon: Languages, onClick: () => setTab('interpretation') },
+    { title: 'discover.places', desc: 'discover.placeHint', icon: MapPin, onClick: () => setTab('places') },
   ]
 
   // Keep navigation outside the scrolling pane on Web and PWA.
@@ -184,6 +191,11 @@ function ExplorePageContent(props: DiscoverSectionProps) {
       </Suspense>
     </ErrorBoundary> : <div className={tab === 'all' ? 'explore-content-layout' : 'explore-content-layout explore-content-layout-single'}>
       <div className="explore-main-column">
+        {tab === 'places' && <ErrorBoundary fallback={retry => <AsyncSectionFallback title={trUi('discover.places')} onRetry={retry} />}>
+          <Suspense fallback={<p role="status">{trUi('common.loadingDots')}</p>}>
+            <PlaceDiscovery key={props.sessionId} request={props.request} placeId={params.get('place')} search={props.scopedHeaderSearch ? props.globalSearch : ''} />
+          </Suspense>
+        </ErrorBoundary>}
         {isEmptyAll && <section className="explore-get-started" aria-labelledby="explore-get-started-title">
           <h2 id="explore-get-started-title">{trUi('discover.getStarted')}</h2>
           <p>{trUi('discover.twoSteps')}</p>
@@ -203,7 +215,13 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           </div>
           <p className="explore-empty-community">{trUi('discover.noPublicCommunities')}</p>
         </section>}
-        {(tab === 'communities' || (tab === 'all' && (communities.status !== 'ready' || filteredCommunities.length > 0))) && <TopicCommunities request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : ''} preview={tab === 'all'} />}
+        {(tab === 'topics' || tab === 'all') && <TopicCommunities key={params.get('topic') || ''} request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : ''} preview={tab === 'all'} initialTopic={tab === 'topics' ? params.get('topic') || undefined : undefined} onSelectTopic={(name, replace = false) => {
+          const next = new URLSearchParams(params)
+          next.set('tab', 'topics')
+          if (name) next.set('topic', name)
+          else next.delete('topic')
+          setParams(next, { replace })
+        }} />}
         {showCommunities && <CommunitySuggestions communities={communities} items={filteredCommunities}
           title={trUi("feed.chatGroups")}
           onViewAll={tab === 'all' && communities.items.length > 0 ? () => setTab('communities') : undefined} />}

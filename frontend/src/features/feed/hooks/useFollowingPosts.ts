@@ -132,10 +132,14 @@ export function useFollowingPosts({
   }
 
   return {
-    refresh: () => {
-      // Keep cached content visible during revalidation, but replace it with
-      // the authoritative first page once the server responds.
-      setState(previous => ({ ...previous, loaded: false, error: '' }))
+    refresh: (clear = false) => {
+      // A preference change can revoke eligibility, including while this tab is hidden.
+      ++revision.current
+      pagingAbort.current?.abort()
+      loadedScope.current = null
+      setState(previous => clear ? empty(sessionId) : {
+        ...previous, loading: true, loadingMore: false, error: '',
+      })
       setRefreshVersion(value => value + 1)
     },
     syncPost,

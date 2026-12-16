@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../api.dart';
+import '../localization.dart';
+import '../core/widgets/app_icon.dart';
 
 class PostTopicPicker extends StatefulWidget {
   const PostTopicPicker({
@@ -36,7 +38,6 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
   @override
   void initState() {
     super.initState();
-    search();
   }
 
   @override
@@ -46,8 +47,7 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
       timer?.cancel();
       revision++;
       loading = false;
-    } else if (oldWidget.disabled || oldWidget.selected.length >= 5) {
-      search();
+      suggestions = [];
     }
   }
 
@@ -84,11 +84,17 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
         widget.selected.length >= 5 ||
         value.isEmpty ||
         value.runes.length > 80 ||
-        contains(value))
+        contains(value)) {
       return;
+    }
     widget.onChanged([...widget.selected, value]);
     controller.clear();
-    search();
+    timer?.cancel();
+    revision++;
+    setState(() {
+      suggestions = [];
+      loading = false;
+    });
   }
 
   @override
@@ -107,6 +113,7 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
         .toList();
     final canCreate =
         term.isNotEmpty &&
+        term.runes.length <= 80 &&
         !contains(term) &&
         !available.any(
           (item) => key(item['name']?.toString() ?? '') == key(term),
@@ -135,43 +142,54 @@ class _PostTopicPickerState extends State<PostTopicPicker> {
           TextField(
             controller: controller,
             maxLength: 80,
-            decoration: const InputDecoration(
-              prefixIcon: Icon(Icons.tag),
-              hintText: 'Nhập chủ đề, ví dụ Flutter',
+            onTap: search,
+            decoration: InputDecoration(
+              border: const UnderlineInputBorder(),
+              prefixIcon: const AppIcon(LucideIcons.hash),
+              hintText: tr(context, 'feed.topicPlaceholder'),
               counterText: '',
             ),
             onChanged: (_) => search(),
             onSubmitted: add,
             textInputAction: TextInputAction.done,
           ),
-          if (loading) const LinearProgressIndicator(),
-          if (available.isNotEmpty || canCreate)
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 200),
+          if (loading || available.isNotEmpty || canCreate)
+            SizedBox(
+              height: 48,
               child: ListView(
-                shrinkWrap: true,
+                scrollDirection: Axis.horizontal,
                 children: [
-                  for (final item in available)
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.tag),
-                      title: Text(item['name']?.toString() ?? ''),
-                      trailing: const Icon(Icons.add),
-                      onTap: () => add(item['name']?.toString() ?? ''),
+                  if (loading)
+                    const Center(
+                      child: SizedBox.square(
+                        dimension: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
                     ),
-                  if (canCreate)
-                    ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.add),
-                      title: Text('Tạo chủ đề “$term”'),
-                      onTap: () => add(term),
+                  for (final item in available)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ActionChip(
+                        label: Text('# ${item['name']}'),
+                        onPressed: () => add(item['name'].toString()),
+                      ),
+                    ),
+                  if (!loading && canCreate)
+                    ActionChip(
+                      label: Text(
+                        tr(
+                          context,
+                          'feed.topicCreate',
+                        ).replaceAll('{name}', term),
+                      ),
+                      onPressed: () => add(term),
                     ),
                 ],
               ),
             ),
         ],
         Text(
-          '${widget.selected.length}/5 chủ đề · Bài viết theo chủ đề là công khai.',
+          "${tr(context, 'feed.topicSelectionCount').replaceAll('{count}', widget.selected.length.toString())} · ${tr(context, 'feed.topicHint')}",
           style: Theme.of(context).textTheme.bodySmall,
         ),
       ],

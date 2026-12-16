@@ -34,6 +34,15 @@ it('debounces suggestions, selects multiple topics, avoids duplicates and allows
   expect(apiFetch).toHaveBeenCalledTimes(1)
   expect(apiFetch.mock.calls[0][0]).toContain('q=flu')
   function button(text: string) { return [...host.querySelectorAll('button')].find(b => b.textContent?.trim() === text)! }
+  await act(async () => button('Flutter').focus())
+  expect(button('Flutter')).toBeDefined()
+  await act(async () => {
+    button('Flutter').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  })
+  expect(button('Flutter')).toBeUndefined()
+  expect(document.activeElement).toBe(input)
+  await act(async () => input.click())
+  await act(async () => vi.advanceTimersByTimeAsync(300))
   await act(async () => button('Flutter').click())
   await act(async () => vi.advanceTimersByTimeAsync(300))
   expect(button('Flutter')).toBeUndefined()
