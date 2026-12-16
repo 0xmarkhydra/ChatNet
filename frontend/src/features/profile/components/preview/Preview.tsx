@@ -1009,7 +1009,7 @@ export default function Preview() {
     }
   }
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f5f7fb] text-[15px] text-foreground dark:bg-background">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f5f7fb] text-profile-detail text-foreground dark:bg-background">
       <header className="border-0 border-b border-solid border-border-subtle bg-card">
         <div className="mx-auto flex min-h-[68px] max-w-[1500px] flex-wrap items-center gap-3 px-3 py-2 sm:gap-[22px] sm:px-[27px]">
           <button
