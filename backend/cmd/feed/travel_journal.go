@@ -116,6 +116,9 @@ func (s *server) travelNoteWrite(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if tag.RowsAffected() > 0 {
+			s.publishTravelUpdate(r.Context(), travelScopeJournal, c.UserID)
+		}
 		w.WriteHeader(204)
 		return
 	}
@@ -152,6 +155,7 @@ func (s *server) travelNoteWrite(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 409, "travel note version conflict")
 		return
 	}
+	s.publishTravelUpdate(r.Context(), travelScopeJournal, c.UserID)
 	w.WriteHeader(204)
 }
 func (s *server) linkTravelRecap(w http.ResponseWriter, r *http.Request, tx pgx.Tx, uid int64, raw string, postID int64, community *int64) bool {
@@ -275,10 +279,14 @@ func (s *server) travelMemberWrite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "DELETE" {
-		_, err := s.db.Exec(r.Context(), `DELETE FROM travel_trip_members m USING users u WHERE m.member_id=u.id AND u.username=$1 AND m.user_id=$2 AND m.trip_id=$3`, name, c.UserID, id)
-		if err != nil {
+		var member int64
+		err := s.db.QueryRow(r.Context(), `DELETE FROM travel_trip_members m USING users u WHERE m.member_id=u.id AND u.username=$1 AND m.user_id=$2 AND m.trip_id=$3 RETURNING m.member_id`, name, c.UserID, id).Scan(&member)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			travelWriteError(w, err)
 			return
+		}
+		if err == nil {
+			s.publishTravelUpdate(r.Context(), travelScopeResources, c.UserID, member)
 		}
 		w.WriteHeader(204)
 		return
@@ -319,9 +327,17 @@ func (s *server) travelMemberWrite(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	var member int64
+	if err = tx.QueryRow(ctx, `SELECT m.member_id FROM travel_trip_members m JOIN users u ON u.id=m.member_id WHERE u.username=$1 AND m.user_id=$2 AND m.trip_id=$3`, name, c.UserID, id).Scan(&member); err != nil {
+		travelWriteError(w, err)
+		return
+	}
 	if err = tx.Commit(ctx); err != nil {
 		travelWriteError(w, err)
 		return
+	}
+	if tag.RowsAffected() > 0 {
+		s.publishTravelUpdate(r.Context(), travelScopeResources, c.UserID, member)
 	}
 	w.WriteHeader(204)
 }
@@ -375,14 +391,18 @@ func (s *server) travelInvitationWrite(w http.ResponseWriter, r *http.Request) {
 	if r.Method == "DELETE" {
 		stmt = `DELETE FROM travel_trip_members m USING users u WHERE m.user_id=u.id AND u.username=$1 AND m.member_id=$2 AND m.trip_id=$3`
 	}
-	tag, err := s.db.Exec(r.Context(), stmt, name, c.UserID, id)
-	if err != nil {
+	var owner int64
+	err := s.db.QueryRow(r.Context(), stmt+" RETURNING m.user_id", name, c.UserID, id).Scan(&owner)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		travelWriteError(w, err)
 		return
 	}
-	if tag.RowsAffected() == 0 && r.Method != "DELETE" {
+	if errors.Is(err, pgx.ErrNoRows) && r.Method != "DELETE" {
 		httpx.Error(w, 404, "invitation unavailable")
 		return
+	}
+	if err == nil {
+		s.publishTravelUpdate(r.Context(), travelScopeResources, c.UserID, owner)
 	}
 	w.WriteHeader(204)
 }
@@ -525,5 +545,6 @@ func (s *server) travelSharedStageWrite(w http.ResponseWriter, r *http.Request) 
 		travelWriteError(w, err)
 		return
 	}
+	s.publishTravelStageUpdate(r.Context(), owner, id)
 	w.WriteHeader(204)
 }

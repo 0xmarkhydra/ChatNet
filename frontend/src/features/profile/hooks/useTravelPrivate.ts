@@ -1,6 +1,7 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { SessionContext } from '@/shared/context/SessionContext'
 import { useLatest } from '@/shared/hooks/useLatest'
+import { useTravelInvalidation } from './useTravelInvalidation'
 import { createSessionMutationEngine } from '@/shared/lib/mutationEngine'
 import type { ProfileRequest } from '../api/profile'
 import { isDefinitiveTravelFailure } from '../api/travelMutation'
@@ -64,6 +65,7 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
     if (active.current || busy || !current()) return
     setLoading(true); setError(false); setConflict(false); setRevision(v => v + 1)
   }
+  useTravelInvalidation(!!identity, loading || busy || !!pending || conflict, ['journal', 'wishes', 'private'], retry)
   async function more() {
     if (!state.cursor || active.current || !current() || busy) return
     const controller = new AbortController()

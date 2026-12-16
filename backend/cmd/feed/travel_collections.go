@@ -133,10 +133,13 @@ func (s *server) travelCollectionWrite(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if r.Method == "DELETE" {
-		_, err := s.db.Exec(ctx, `DELETE FROM travel_collections WHERE user_id=$1 AND id=$2`, claims.UserID, id)
+		tag, err := s.db.Exec(ctx, `DELETE FROM travel_collections WHERE user_id=$1 AND id=$2`, claims.UserID, id)
 		if err != nil {
 			travelWriteError(w, err)
 			return
+		}
+		if tag.RowsAffected() > 0 {
+			s.publishTravelUpdate(r.Context(), travelScopeResources, claims.UserID)
 		}
 		w.WriteHeader(204)
 		return
@@ -157,6 +160,7 @@ func (s *server) travelCollectionWrite(w http.ResponseWriter, r *http.Request) {
 		travelWriteError(w, err)
 		return
 	}
+	s.publishTravelUpdate(r.Context(), travelScopeResources, claims.UserID)
 	httpx.JSON(w, 200, c)
 }
 
@@ -258,10 +262,13 @@ func (s *server) travelCollectionItemWrite(w http.ResponseWriter, r *http.Reques
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if r.Method == "DELETE" {
-		_, err := s.db.Exec(ctx, `DELETE FROM travel_collection_items WHERE user_id=$1 AND collection_id=$2 AND id=$3`, claims.UserID, id, item)
+		tag, err := s.db.Exec(ctx, `DELETE FROM travel_collection_items WHERE user_id=$1 AND collection_id=$2 AND id=$3`, claims.UserID, id, item)
 		if err != nil {
 			travelWriteError(w, err)
 			return
+		}
+		if tag.RowsAffected() > 0 {
+			s.publishTravelUpdate(r.Context(), travelScopeResources, claims.UserID)
 		}
 		w.WriteHeader(204)
 		return
@@ -287,6 +294,7 @@ func (s *server) travelCollectionItemWrite(w http.ResponseWriter, r *http.Reques
 		httpx.Error(w, 404, "travel resource not found")
 		return
 	}
+	s.publishTravelUpdate(r.Context(), travelScopeResources, claims.UserID)
 	w.WriteHeader(204)
 }
 
@@ -367,10 +375,13 @@ func (s *server) travelStageWrite(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	if r.Method == "DELETE" {
-		_, err := s.db.Exec(ctx, `DELETE FROM travel_trip_stages WHERE user_id=$1 AND trip_id=$2 AND id=$3`, claims.UserID, id, item)
+		tag, err := s.db.Exec(ctx, `DELETE FROM travel_trip_stages WHERE user_id=$1 AND trip_id=$2 AND id=$3`, claims.UserID, id, item)
 		if err != nil {
 			travelWriteError(w, err)
 			return
+		}
+		if tag.RowsAffected() > 0 {
+			s.publishTravelStageUpdate(r.Context(), claims.UserID, id)
 		}
 		w.WriteHeader(204)
 		return
@@ -418,5 +429,6 @@ func (s *server) travelStageWrite(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 404, "travel resource or trip date not found")
 		return
 	}
+	s.publishTravelStageUpdate(r.Context(), claims.UserID, id)
 	w.WriteHeader(204)
 }
