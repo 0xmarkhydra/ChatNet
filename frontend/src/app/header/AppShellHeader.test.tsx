@@ -37,7 +37,7 @@ it("preserves feed tabs, search placement, account variant and caller actions ac
     expect(host.querySelector(".appbar-feed-mobile input")).not.toBeNull();
     expect(host.querySelector(".appbar-feed-desktop [aria-selected=true]")?.textContent).toBe("Đang theo dõi");
     act(() => host.querySelectorAll<HTMLButtonElement>('[role="tab"]')[2].click());
-    expect(onChange).toHaveBeenCalledWith("latest");
+    expect(onChange).toHaveBeenCalledWith("nearby");
     act(() => host.querySelector<HTMLButtonElement>(".social-feed-header-community")?.click());
     expect(onToggleCommunities).toHaveBeenCalledOnce();
     expect(host.querySelector(".social-feed-header-account.app-header-account-desktop-only")).toBeNull();

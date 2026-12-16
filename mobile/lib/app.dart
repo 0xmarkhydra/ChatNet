@@ -14,6 +14,7 @@ import 'auth_screen.dart';
 import 'demo.dart';
 import 'home_shell.dart';
 import 'feed_post_links.dart';
+import 'features/discover/presentation/place_page.dart';
 import 'features/feed/presentation/widgets/topic_links.dart';
 import 'language_picker.dart';
 import 'localization.dart';
@@ -152,6 +153,20 @@ class _SocoAppState extends State<SocoApp> {
             final uri = Uri.tryParse(settings.name ?? '');
             final topic = uri == null ? null : topicFromSharedUri(uri);
             if (api.session == null) return null;
+            final place = uri == null ? null : placeFromSharedUri(uri);
+            if (place != null) {
+              final route = MaterialPageRoute<int>(
+                settings: settings,
+                builder: (_) => PlacePage(api: api, initialId: place),
+              );
+              final account = api.user['id'];
+              route.popped.then((id) {
+                if (id != null && mounted && api.user['id'] == account) {
+                  _shell.currentState?.openFeedPost(id);
+                }
+              });
+              return route;
+            }
             if (topic == null) return null;
             return MaterialPageRoute<void>(
               settings: settings,

@@ -39,7 +39,8 @@ export type FeedSectionProps = {
   conversationLoadingMore: boolean;
   conversations: Conversation[];
   feedCommunitiesOpen: boolean;
-  feedFilter: "all" | "following" | "latest" | "saved";
+  feedFilter: "all" | "following" | "nearby" | "saved";
+  nearbyPosts?: ReactNode;
   feedInfiniteScrollRef: RefObject<HTMLDivElement | null>;
   feedLoadingMore: boolean;
   feedInitialLoading: boolean;
@@ -77,7 +78,7 @@ export type FeedSectionProps = {
   setChatListFilter: Dispatch<SetStateAction<"all" | "unread" | "groups">>;
   setFeedCheckInOpen: Dispatch<SetStateAction<boolean>>;
   setFeedComposerOpen: Dispatch<SetStateAction<boolean>>;
-  setFeedFilter: Dispatch<SetStateAction<"all" | "following" | "latest" | "saved">>;
+  setFeedFilter: Dispatch<SetStateAction<"all" | "following" | "nearby" | "saved">>;
   setPosts: Dispatch<SetStateAction<Post[]>>;
   setSavedPosts: Dispatch<SetStateAction<Post[]>>;
   setStories: Dispatch<SetStateAction<Story[]>>;
@@ -101,6 +102,7 @@ export default function FeedSection({
   conversations,
   feedCommunitiesOpen,
   feedFilter,
+  nearbyPosts,
   feedInfiniteScrollRef,
   feedLoadingMore,
   feedInitialLoading,
@@ -298,6 +300,8 @@ export default function FeedSection({
                       loadingMore={conversationLoadingMore}
                       onLoadMore={() => void loadMoreConversations()}
                     />
+                  ) : feedFilter === "nearby" ? (
+                    <div className="min-w-0 p-ui-3">{nearbyPosts}</div>
                   ) : (<>
                   {pendingPost && <FeedPendingPost post={pendingPost} />}
 

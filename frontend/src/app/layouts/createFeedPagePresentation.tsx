@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import FeedSection from "../../features/feed/components/FeedSection";
 import FeedPostDetail from "../../features/feed/components/FeedPostDetail";
+import ExplorePosts from "../../features/discover/components/ExplorePosts";
 import CommunitySuggestions from "../../features/discover/components/CommunitySuggestions";
 import { createFeedSectionBindings } from "../../features/feed/components/createFeedSectionBindings";
 import type { createFeedSurfacePresentation } from "../../features/feed/components/createFeedSurfacePresentation";
@@ -89,6 +90,7 @@ export function createFeedPagePresentation(o: Options) {
         conversations={conversations}
         normalizedSearch={o.feedQuery.trim().toLocaleLowerCase("vi-VN")}
         communityCard={communityCard}
+        nearbyPosts={ui.feedFilter === "nearby" ? <ExplorePosts key={o.detail.session.sessionId} request={o.detail.apiFetch} preview={false} onViewAll={() => {}} query={o.feedQuery} fixedRadiusKm={10} /> : null}
         renderPosts={presentation.renderPosts}
         searchedPosts={selectDisplayedFeedPosts({ searchActive: data.feedSearchActive, searchPosts: data.postSearch.posts, savedPosts: data.savedPosts, followingPosts: data.followingFeed.posts, visiblePosts, filter: ui.feedFilter, likePreviews: ui.likePreviews })}
       />

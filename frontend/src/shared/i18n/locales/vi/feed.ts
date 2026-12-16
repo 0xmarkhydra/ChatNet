@@ -1,4 +1,5 @@
 export default {
+  "feed.nearby": "Gần đây",
   "feed.storyReplyInputLabel": "Trả lời Story của {name}",
   "feed.storyReplyPreparing": "Đang chuẩn bị gửi…",
   "feed.storyReplyRetryDraft": "Chưa gửi được · Nhấn gửi để thử lại",

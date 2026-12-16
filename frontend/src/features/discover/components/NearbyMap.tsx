@@ -8,9 +8,10 @@ import type { NearbyPlace } from '../lib/nearbyPlaces'
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl)
 
-export default function NearbyMap({ location, places, selected, onSelect, onShowList }: {
+export default function NearbyMap({ location, places, selected, onSelect, onShowList, catalog = false }: {
   location: { latitude: number; longitude: number }
-  places: NearbyPlace[]
+  catalog?: boolean
+  places: Pick<NearbyPlace, 'id' | 'latitude' | 'longitude' | 'name'>[]
   selected: string | null
   onSelect: (id: string) => void
   onShowList: () => void
@@ -44,14 +45,19 @@ export default function NearbyMap({ location, places, selected, onSelect, onShow
     resize.observe(container.current)
     instance.on('error', () => { if (!disposed && !instance.isStyleLoaded()) { setFailed(true); setReady(false) } })
     instance.on('load', () => { if (!disposed) { setFailed(false); setReady(true) } })
-    new maplibregl.Marker({ color: '#2464ba' }).setLngLat([location.longitude, location.latitude]).addTo(instance)
+    if (!catalog) new maplibregl.Marker({ color: '#2464ba' }).setLngLat([location.longitude, location.latitude]).addTo(instance)
     return () => { disposed = true; resize.disconnect(); instance.remove(); map.current = null }
-  }, [location.latitude, location.longitude, attempt])
+  }, [location.latitude, location.longitude, attempt, catalog])
 
   useEffect(() => {
     if (!map.current) return
     const instance = map.current
     const buttons = markerButtons.current
+    if (catalog && places.length) {
+      const bounds = new maplibregl.LngLatBounds()
+      for (const item of places) bounds.extend([item.longitude, item.latitude])
+      instance.fitBounds(bounds, {padding: 42, maxZoom: 14, duration: 0})
+    }
     const markers = places.map((place, index) => {
       const button = document.createElement('button')
       button.className = 'nearby-place-marker'
@@ -68,7 +74,7 @@ export default function NearbyMap({ location, places, selected, onSelect, onShow
       markers.forEach((marker) => marker.remove())
       buttons.clear()
     }
-  }, [places, location.latitude, location.longitude, attempt])
+  }, [places, location.latitude, location.longitude, attempt, catalog])
 
   useEffect(() => {
     for (const [id, button] of markerButtons.current) {
@@ -82,9 +88,9 @@ export default function NearbyMap({ location, places, selected, onSelect, onShow
 
   return <div className="nearby-map">
     <div ref={container} className="nearby-map-canvas" />
-    {failed && <div className="nearby-map-error" role="alert">Không tải được bản đồ. Bạn có thể xem danh sách địa điểm.<button type="button" onClick={onShowList}>{trUi("discover.listView")}</button><button type="button" onClick={() => { setFailed(false); setAttempt((value) => value + 1) }}>{trUi("common.retry")}</button></div>}
+    {failed && <div className="nearby-map-error" role="alert">{trUi('discover.placeMapError')} <button type="button" onClick={onShowList}>{trUi("discover.listView")}</button><button type="button" onClick={() => { setFailed(false); setAttempt((value) => value + 1) }}>{trUi("common.retry")}</button></div>}
     <div className="nearby-map-controls">
-      <button type="button" disabled={failed || !ready} title={trUi("discover.myLocation")} aria-label={trUi("discover.myLocation")} onClick={() => map.current?.easeTo({ center: [location.longitude, location.latitude], zoom: 14 })}><LocateFixed size={20} /></button>
+      {!catalog && <button type="button" disabled={failed || !ready} title={trUi("discover.myLocation")} aria-label={trUi("discover.myLocation")} onClick={() => map.current?.easeTo({ center: [location.longitude, location.latitude], zoom: 14 })}><LocateFixed size={20} /></button>}
       <button type="button" disabled={failed || !ready} title={trUi("discover.zoomIn")} aria-label={trUi("discover.zoomIn")} onClick={() => map.current?.zoomIn()}><Plus size={20} /></button>
       <button type="button" disabled={failed || !ready} title={trUi("discover.zoomOut")} aria-label={trUi("discover.zoomOut")} onClick={() => map.current?.zoomOut()}><Minus size={20} /></button>
     </div>

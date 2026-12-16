@@ -7,7 +7,7 @@ import { pickViewProps } from "../../../shared/utils/pickViewProps";
 type PresenterProps = ComponentProps<typeof createPostComposerPresenter>;
 type ComposerProps = PresenterProps["props"];
 type Ui = Pick<ReturnType<typeof useFeedUiState>, "postComposerRef" | "feedAlbumInputRef" | "pendingPost" | "feedCheckInOpen" | "feedCheckInLocation" | "setFeedCheckInLocation" | "setFeedCheckInOpen" | "feedComposerOpen">;
-const draftFields = ["createPost", "editingPost", "postBackground", "postText", "setPostText", "postAttachments", "setPostAttachments", "showPostBackgrounds", "setShowPostBackgrounds", "setPostVisibility", "postTopic", "setPostTopic", "setPostBackground"] as const;
+const draftFields = ["createPost", "editingPost", "postBackground", "postText", "setPostText", "postAttachments", "setPostAttachments", "showPostBackgrounds", "setShowPostBackgrounds", "setPostVisibility", "postTopic", "setPostTopic", "postPlace", "setPostPlace", "setPostBackground"] as const;
 type Draft = Pick<ReturnType<typeof useFeedMutationRuntime>, typeof draftFields[number] | "postEditBusy" | "postTaggedFriends" | "setPostTaggedFriends" | "postFeelingId" | "setPostFeelingId" | "postVisibility" | "postSubmitError">;
 
 /** Feed and profile share one composer contract and its visibility rules. */
