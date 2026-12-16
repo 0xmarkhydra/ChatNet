@@ -63,6 +63,14 @@ describe('Feed route filters', () => {
     expect(app.output()).toBe('following|/feed?feed=following')
   })
 
+  it('exits a group on filter selection and restores its link on Back', () => {
+    const app = mount('/?community=14')
+    app.click('Nearby')
+    expect(app.output()).toBe('nearby|/?feed=nearby')
+    app.click('Back')
+    expect(app.output()).toBe('all|/?community=14')
+  })
+
   it('writes an explicit all filter when selected', () => {
     const app = mount('/feed')
     app.click('All')

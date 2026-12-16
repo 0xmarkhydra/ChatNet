@@ -1,3 +1,5 @@
+import { communityPath } from '@/shared/utils/communityPath'
+import { Link } from 'react-router-dom'
 import { useUiTranslation, useUiLocale, formatUiRelativeTime } from '@/shared/i18n/locale'
 import PostTopicLinks from './PostTopicLinks'
 import PostLocationTag from './PostLocationTag'
@@ -61,7 +63,7 @@ export function PostCardHeader({
             {hasLocation && classicDate}
           </div>
           <PostTopicLinks post={post} />
-          {post.communityName && <span className="block text-sm font-medium text-muted-foreground">{trUi('feed.community')} · {post.communityName}</span>}
+          {post.communityId && post.communityName && <Link to={communityPath(post.communityId)} className="block text-sm font-medium text-muted-foreground hover:text-primary hover:underline" onClick={event => event.stopPropagation()}>{trUi('feed.community')} · {post.communityName}</Link>}
           {post.repostKind && <span className="block text-sm text-muted-foreground">{trUi(post.repostKind === 'quick' ? 'feed.reposted' : 'feed.quoted')}</span>}
           {!hasLocation && classicDate}
         </div>
