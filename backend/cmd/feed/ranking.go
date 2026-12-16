@@ -1,29 +1,68 @@
 package main
 
 import (
+	"fmt"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
 const freshFeedWindow = 24 * time.Hour
 
-// Each chronological page owns a disjoint range of order keys. Assign those
-// keys by relevance, leaving the wire order and before cursor unchanged.
-// Later pages cannot displace a card the reader has already passed.
-func assignRecommendationOrder(posts []post) {
-	assignRecommendationOrderAt(posts, time.Now())
+// The ranked endpoint uses a stable time boundary and an opaque keyset cursor.
+// Priority is selected before LIMIT, while IDs remain the pagination keys
+// within each priority group.
+type rankedFeedCursor struct {
+	at       time.Time
+	priority int
+	id       int64
 }
 
-func assignRecommendationOrderAt(posts []post, now time.Time) {
-	if len(posts) == 0 || posts[0].RecommendationScore == nil {
-		return
+type rankedFeedPage struct {
+	Posts      []post `json:"posts"`
+	NextCursor string `json:"nextCursor,omitempty"`
+}
+
+func (c rankedFeedCursor) encode() string {
+	return fmt.Sprintf("%d:%d:%d", c.at.UnixMilli(), c.priority, c.id)
+}
+
+func parseRankedFeedCursor(raw string, now time.Time) (rankedFeedCursor, error) {
+	if raw == "" {
+		return rankedFeedCursor{at: now.UTC().Truncate(time.Millisecond)}, nil
 	}
-	cutoff := now.Add(-freshFeedWindow)
-	fresh := func(p post) bool { return p.viewerFriend && !p.CreatedAt.Before(cutoff) }
+	parts := strings.Split(raw, ":")
+	if len(parts) != 3 {
+		return rankedFeedCursor{}, fmt.Errorf("invalid ranked feed cursor")
+	}
+	ms, e1 := strconv.ParseInt(parts[0], 10, 64)
+	priority, e2 := strconv.Atoi(parts[1])
+	id, e3 := strconv.ParseInt(parts[2], 10, 64)
+	at := time.UnixMilli(ms).UTC()
+	if e1 != nil || e2 != nil || e3 != nil || id <= 0 ||
+		(priority != 0 && priority != 1) || at.After(now) || at.Before(now.Add(-7*24*time.Hour)) {
+		return rankedFeedCursor{}, fmt.Errorf("invalid or expired ranked feed cursor")
+	}
+	return rankedFeedCursor{at: at, priority: priority, id: id}, nil
+}
+
+func freshFriendAt(p post, now time.Time) bool {
+	return p.viewerFriend && !p.CreatedAt.Before(now.Add(-freshFeedWindow)) && !p.CreatedAt.After(now)
+}
+
+func rankedFeedIndices(posts []post, now time.Time) []int {
 	order := make([]int, len(posts))
 	for i := range posts {
 		order[i] = i
 	}
+	score := func(p post) int {
+		if p.RecommendationScore == nil {
+			return 0
+		}
+		return *p.RecommendationScore
+	}
+	fresh := func(p post) bool { return freshFriendAt(p, now) }
 	sort.SliceStable(order, func(i, j int) bool {
 		a, b := posts[order[i]], posts[order[j]]
 		if fresh(a) != fresh(b) {
@@ -35,10 +74,10 @@ func assignRecommendationOrderAt(posts []post, now time.Time) {
 			}
 			return a.ID > b.ID
 		}
-		return *a.RecommendationScore > *b.RecommendationScore
+		return score(a) > score(b)
 	})
 	for i := range order {
-		// Apply author diversity only outside the prioritized fresh-friend group.
+		// Keep author diversity outside the recent-friend priority group.
 		if i > 0 && !fresh(posts[order[i]]) && !fresh(posts[order[i-1]]) && posts[order[i]].Author == posts[order[i-1]].Author {
 			for j := i + 1; j < len(order); j++ {
 				if posts[order[j]].Author != posts[order[i-1]].Author {
@@ -49,6 +88,29 @@ func assignRecommendationOrderAt(posts []post, now time.Time) {
 				}
 			}
 		}
-		posts[order[i]].RecommendationOrder = posts[i].ID
 	}
+	return order
+}
+
+// Legacy clients keep chronological wire order and receive server rank slots.
+func assignRecommendationOrder(posts []post) {
+	assignRecommendationOrderAt(posts, time.Now())
+}
+
+func assignRecommendationOrderAt(posts []post, now time.Time) {
+	if len(posts) == 0 || posts[0].RecommendationScore == nil {
+		return
+	}
+	for i, index := range rankedFeedIndices(posts, now) {
+		posts[index].RecommendationOrder = posts[i].ID
+	}
+}
+
+// New clients receive the final ranked order directly, not rank inputs.
+func rankFeedPage(posts []post, now time.Time) []post {
+	ranked := make([]post, 0, len(posts))
+	for _, index := range rankedFeedIndices(posts, now) {
+		ranked = append(ranked, posts[index])
+	}
+	return ranked
 }
