@@ -1,5 +1,6 @@
 import { resetFeedCollectionsOnLogout, resetFeedPagingOnLogout } from "../utils/feedLogoutReset";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useLatest } from "../../../shared/hooks/useLatest";
 import { feedCommentIdFromPath, feedPostIdFromPath } from "../../../shared/utils/feedPostPath";
 import type { Tab } from "../../../shared/types/navigation";
 import type { FeedFilter } from "../utils/feedFilterRoute";
@@ -48,6 +49,16 @@ export function useFeedDataRuntime({ tab, routeLocation, feedQuery, feedFilter, 
     enabled: tab === "feed" && feedFilter === "following",
     request: apiFetch,
   });
+  const preferenceChanged = useLatest(() => {
+    if (!session) return;
+    void data.refreshPosts({ replace: true });
+    followingFeed.refresh(true);
+  });
+  useEffect(() => {
+    const update = () => preferenceChanged.current();
+    window.addEventListener('sovo:topic-preferences-changed',update);
+    return () => window.removeEventListener('sovo:topic-preferences-changed',update);
+  }, [preferenceChanged]);
   const { feedSearchActive, postSearch, feedInitialLoading, feedLoadingMore, feedPagingError, feedInfiniteScrollRef } =
     useFeedPagingOrchestration({
       tab,

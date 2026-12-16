@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'state/app_providers.dart';
+import 'features/feed/presentation/widgets/topic_links.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
@@ -60,6 +61,7 @@ class FeedPostDetail extends ConsumerStatefulWidget {
     super.key,
     required this.api,
     required this.initialPost,
+    this.onOpenTopic,
     required this.onUpdate,
     this.onReaction,
     required this.onShare,
@@ -69,6 +71,7 @@ class FeedPostDetail extends ConsumerStatefulWidget {
 
   final Api api;
   final Json initialPost;
+  final ValueChanged<String>? onOpenTopic;
   final ValueChanged<Json> onUpdate;
   final Future<void> Function(String emoji, ValueChanged<Json> onPatch)?
   onReaction;
@@ -1137,6 +1140,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       onAuthorTap: () => _visit(author),
                       authorKey: const ValueKey('post-detail-author'),
                     ),
+                    if (widget.onOpenTopic != null)
+                      TopicLinks(post: post, onOpen: widget.onOpenTopic!),
                     PublicPostLocationLink(post: post),
                   ],
                 ),

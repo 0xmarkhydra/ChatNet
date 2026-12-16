@@ -22,5 +22,12 @@ export function selectDisplayedFeedPosts(args: {
     return [...visiblePosts].sort((a, b) =>
       Date.parse(b.createdAt) - Date.parse(a.createdAt) || b.id - a.id);
   }
-  return visiblePosts;
+  // Server-assigned slots preserve page order even if a later page scores higher.
+  if (visiblePosts.some(post => post.recommendationOrder !== undefined)) {
+    return [...visiblePosts].sort((a, b) =>
+      (b.recommendationOrder ?? b.id) - (a.recommendationOrder ?? a.id) || b.id - a.id)
+  }
+  // Compatibility with servers that only return a score.
+  if (!visiblePosts.some(post => typeof post.recommendationScore === 'number')) return visiblePosts;
+  return [...visiblePosts].sort((a, b) => (b.recommendationScore ?? 0) - (a.recommendationScore ?? 0) || b.id - a.id);
 }

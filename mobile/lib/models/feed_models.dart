@@ -177,6 +177,8 @@ class FeedPost {
     this.originalPost,
     this.repostCount,
     this.myRepostId,
+    this.recommendationScore,
+    this.recommendationOrder,
     this.topics,
     this.topic,
     this.topicKey,
@@ -205,6 +207,8 @@ class FeedPost {
   final JsonMap? originalPost;
   final int? repostCount;
   final int? myRepostId;
+  final int? recommendationScore;
+  final int? recommendationOrder;
   final List<String>? topics;
   final String? topic;
   final String? topicKey;
@@ -242,6 +246,8 @@ class FeedPost {
         : jsonMap(json['originalPost']),
     repostCount: optionalField<int>(json, 'repostCount'),
     myRepostId: optionalField<int>(json, 'myRepostId'),
+    recommendationScore: optionalField<int>(json, 'recommendationScore'),
+    recommendationOrder: optionalField<int>(json, 'recommendationOrder'),
     topics: (json['topics'] as List?)?.whereType<String>().toList(),
     topic: optionalField<String>(json, 'topic'),
     topicKey: optionalField<String>(json, 'topicKey'),
@@ -273,6 +279,8 @@ class FeedPost {
     Object? myRepostId = absent,
   }) => FeedPost(
     id: id ?? this.id,
+    recommendationScore: recommendationScore,
+    recommendationOrder: recommendationOrder,
     topics: topics,
     topic: topic,
     topicKey: topicKey,
@@ -350,6 +358,8 @@ class FeedPost {
     if (originalPost != null) 'originalPost': originalPost,
     if (repostCount != null) 'repostCount': repostCount,
     if (myRepostId != null) 'myRepostId': myRepostId,
+    if (recommendationScore != null) 'recommendationScore': recommendationScore,
+    if (recommendationOrder != null) 'recommendationOrder': recommendationOrder,
     if (topics != null) 'topics': topics,
     if (topic != null) 'topic': topic,
     if (topicKey != null) 'topicKey': topicKey,
