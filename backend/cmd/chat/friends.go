@@ -11,6 +11,7 @@ import (
 	"chatnet/internal/httpx"
 	"chatnet/internal/onesignalx"
 	"github.com/jackc/pgx/v5"
+	"github.com/redis/go-redis/v9"
 )
 
 type friendConnection struct {
@@ -71,6 +72,27 @@ func (s *server) friendConnectionFor(ctx context.Context, userID, otherID int64)
 	return item, nil
 }
 
+const friendPresenceBatchSize = 128
+
+func (s *server) fillListedFriendPresence(ctx context.Context, items []friendConnection, eligible []int) {
+	for start := 0; start < len(eligible) && ctx.Err() == nil; start += friendPresenceBatchSize {
+		indices := eligible[start:min(start+friendPresenceBatchSize, len(eligible))]
+		pipe := s.redis.Pipeline()
+		commands := make([]*redis.IntCmd, len(indices))
+		for i, idx := range indices {
+			commands[i] = pipe.Exists(ctx, presenceKey(items[idx].ID))
+		}
+		_, err := pipe.Exec(ctx)
+		var replyErr redis.Error
+		if ctx.Err() != nil || (err != nil && !errors.As(err, &replyErr)) {
+			continue
+		}
+		for i, cmd := range commands {
+			items[indices[i]].Online = cmd.Err() == nil && cmd.Val() > 0
+		}
+	}
+}
+
 func (s *server) listFriends(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	rows, err := s.db.Query(r.Context(), `
@@ -90,6 +112,7 @@ func (s *server) listFriends(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	items := []friendConnection{}
+	var eligible []int
 	for rows.Next() {
 		var item friendConnection
 		var showOnline bool
@@ -97,9 +120,13 @@ func (s *server) listFriends(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		item.Status = "accepted"
-		item.Online = !item.BlockedByMe && !item.BlockedByOther && showOnline && s.redis.Exists(r.Context(), presenceKey(item.ID)).Val() > 0
+		if !item.BlockedByMe && !item.BlockedByOther && showOnline {
+			eligible = append(eligible, len(items))
+		}
 		items = append(items, item)
 	}
+	rows.Close()
+	s.fillListedFriendPresence(r.Context(), items, eligible)
 	httpx.JSON(w, http.StatusOK, items)
 }
 
@@ -125,6 +152,7 @@ func (s *server) listFriendRequests(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	items := []friendConnection{}
+	var eligible []int
 	for rows.Next() {
 		var item friendConnection
 		var requestedBy int64
@@ -140,7 +168,9 @@ func (s *server) listFriendRequests(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		item.Status = "pending"
-		item.Online = showOnline && s.redis.Exists(r.Context(), presenceKey(item.ID)).Val() > 0
+		if showOnline {
+			eligible = append(eligible, len(items))
+		}
 		if requestedBy == claims.UserID {
 			item.Direction = "outgoing"
 		} else {
@@ -148,6 +178,8 @@ func (s *server) listFriendRequests(w http.ResponseWriter, r *http.Request) {
 		}
 		items = append(items, item)
 	}
+	rows.Close()
+	s.fillListedFriendPresence(r.Context(), items, eligible)
 	httpx.JSON(w, http.StatusOK, items)
 }
 

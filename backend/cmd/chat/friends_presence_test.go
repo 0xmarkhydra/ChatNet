@@ -21,24 +21,25 @@ import (
 // charges or retries. AcquiredConns is meaningful here because no other
 // request shares this dedicated one-connection PostgreSQL pool.
 type friendPresenceProbe struct {
-	pool      *pgxpool.Pool
-	keys      []string
-	acquired  []int32
-	failedKey string
-	pipelines int
+	pool          *pgxpool.Pool
+	standalone    int
+	batches       [][]string
+	acquired      []int32
+	failedKey     string
+	failTransport bool
 }
+
+type friendPresenceReplyError struct{}
+
+func (friendPresenceReplyError) Error() string { return "fixture Redis reply error" }
+func (friendPresenceReplyError) RedisError()   {}
 
 func (p *friendPresenceProbe) DialHook(next redis.DialHook) redis.DialHook { return next }
 
 func (p *friendPresenceProbe) ProcessHook(next redis.ProcessHook) redis.ProcessHook {
 	return func(ctx context.Context, cmd redis.Cmder) error {
 		if cmd.Name() == "exists" {
-			key := fmt.Sprint(cmd.Args()[1])
-			p.keys = append(p.keys, key)
-			p.acquired = append(p.acquired, p.pool.Stat().AcquiredConns())
-			if key == p.failedKey {
-				return context.DeadlineExceeded
-			}
+			p.standalone++
 		}
 		return next(ctx, cmd)
 	}
@@ -46,13 +47,30 @@ func (p *friendPresenceProbe) ProcessHook(next redis.ProcessHook) redis.ProcessH
 
 func (p *friendPresenceProbe) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessPipelineHook {
 	return func(ctx context.Context, commands []redis.Cmder) error {
+		var keys []string
 		for _, cmd := range commands {
 			if cmd.Name() == "exists" {
-				p.pipelines++
-				break
+				keys = append(keys, fmt.Sprint(cmd.Args()[1]))
 			}
 		}
-		return next(ctx, commands)
+		if len(keys) != 0 {
+			p.batches = append(p.batches, keys)
+			p.acquired = append(p.acquired, p.pool.Stat().AcquiredConns())
+		}
+		if err := next(ctx, commands); err != nil {
+			return err
+		}
+		if p.failTransport {
+			return context.DeadlineExceeded
+		}
+		for _, cmd := range commands {
+			if cmd.Name() == "exists" && fmt.Sprint(cmd.Args()[1]) == p.failedKey {
+				err := friendPresenceReplyError{}
+				cmd.SetErr(err)
+				return err
+			}
+		}
+		return nil
 	}
 }
 
@@ -157,12 +175,12 @@ func TestFriendPresenceListCharacterizationIntegration(t *testing.T) {
 	s := &server{db: db, redis: rdb}
 	probe := &friendPresenceProbe{pool: db, failedKey: presenceKey(ids[1])}
 	rdb.AddHook(probe)
-	token, err := authx.Sign("fixture", viewer, base+"_viewer", base+"_viewer")
-	if err != nil {
-		t.Fatal(err)
-	}
-	load := func(path string, handler http.HandlerFunc) []friendConnection {
+	loadFor := func(userID int64, path string, handler http.HandlerFunc) []friendConnection {
 		t.Helper()
+		token, err := authx.Sign("fixture", userID, base+"_viewer", base+"_viewer")
+		if err != nil {
+			t.Fatal(err)
+		}
 		r := httptest.NewRequest(http.MethodGet, path, nil).WithContext(ctx)
 		r.Header.Set("Authorization", "Bearer "+token)
 		w := httptest.NewRecorder()
@@ -175,6 +193,10 @@ func TestFriendPresenceListCharacterizationIntegration(t *testing.T) {
 			t.Fatal(err)
 		}
 		return items
+	}
+
+	load := func(path string, handler http.HandlerFunc) []friendConnection {
+		return loadFor(viewer, path, handler)
 	}
 
 	type row struct {
@@ -211,12 +233,72 @@ func TestFriendPresenceListCharacterizationIntegration(t *testing.T) {
 		t.Fatalf("pending request rows = %+v, want %+v", requests, want)
 	}
 
-	wantKeys := []string{presenceKey(ids[0]), presenceKey(ids[1]), presenceKey(ids[2]), presenceKey(ids[6]), presenceKey(ids[7])}
-	if !reflect.DeepEqual(probe.keys, wantKeys) || probe.pipelines != 0 {
-		t.Fatalf("eligible EXISTS keys = %v, pipelines = %d; want %v, 0", probe.keys, probe.pipelines, wantKeys)
+	wantBatches := [][]string{
+		{presenceKey(ids[0]), presenceKey(ids[1]), presenceKey(ids[2])},
+		{presenceKey(ids[6]), presenceKey(ids[7])},
 	}
-	if !reflect.DeepEqual(probe.acquired, []int32{1, 1, 1, 1, 1}) || db.Stat().AcquiredConns() != 0 {
+	if !reflect.DeepEqual(probe.batches, wantBatches) || probe.standalone != 0 {
+		t.Fatalf("eligible EXISTS batches = %v, standalone = %d; want %v, 0", probe.batches, probe.standalone, wantBatches)
+	}
+	if !reflect.DeepEqual(probe.acquired, []int32{0, 0}) || db.Stat().AcquiredConns() != 0 {
 		t.Fatalf("borrowed PostgreSQL connections during lookups = %v, after handlers = %d", probe.acquired, db.Stat().AcquiredConns())
 	}
-	t.Logf("eligible EXISTS=%d (3 friends + 2 requests), pipeline batches=0, PostgreSQL held for every lookup", len(probe.keys))
+	t.Log("eligible EXISTS=5 (3 friends + 2 requests), pipeline batches=2, standalone=0, PostgreSQL released before Redis")
+
+	t.Run("transport error fails closed without changing rows", func(t *testing.T) {
+		probe.failTransport = true
+		defer func() { probe.failTransport = false }()
+		before := len(probe.batches)
+		want := append([]row(nil), friends...)
+		for i := range want {
+			want[i].online = false
+		}
+		if got := project(load("/", s.listFriends), "accepted"); !reflect.DeepEqual(got, want) {
+			t.Fatalf("transport error changed rows: got %+v, want %+v", got, want)
+		}
+		if len(probe.batches) != before+1 || probe.standalone != 0 || probe.acquired[before] != 0 {
+			t.Fatal("transport error invoked a fallback or kept a PostgreSQL lease")
+		}
+	})
+
+	t.Run("empty eligible set does not call Redis", func(t *testing.T) {
+		noConnections := makeUser("no_connections", true)
+		before := len(probe.batches)
+		for _, handler := range []http.HandlerFunc{s.listFriends, s.listFriendRequests} {
+			got := loadFor(noConnections, "/", handler)
+			if got == nil || len(got) != 0 {
+				t.Fatalf("empty list is not an empty JSON array: %+v", got)
+			}
+		}
+		blocked := project(loadFor(ids[4], "/", s.listFriends), "accepted")
+		if want := []row{{id: viewer, blockedByOther: true}}; !reflect.DeepEqual(blocked, want) {
+			t.Fatalf("all-ineligible nonempty list = %+v, want %+v", blocked, want)
+		}
+		if len(probe.batches) != before || probe.standalone != 0 {
+			t.Fatal("empty eligible set invoked Redis")
+		}
+	})
+
+	t.Run("batch is bounded across the cap and preserves the last result", func(t *testing.T) {
+		items := make([]friendConnection, friendPresenceBatchSize+1)
+		eligible := make([]int, len(items))
+		for i := range items {
+			eligible[i] = i
+			items[i].ID = ids[0]
+			if i%2 == 1 {
+				items[i].ID = ids[2]
+			}
+		}
+		before := len(probe.batches)
+		s.fillListedFriendPresence(ctx, items, eligible)
+		batches := probe.batches[before:]
+		if len(batches) != 2 || len(batches[0]) != friendPresenceBatchSize || len(batches[1]) != 1 {
+			t.Fatalf("unexpected cap+1 batch sizes: %v", batches)
+		}
+		for i, item := range items {
+			if item.Online != (i%2 == 0) {
+				t.Fatalf("presence row %d = %t", i, item.Online)
+			}
+		}
+	})
 }
