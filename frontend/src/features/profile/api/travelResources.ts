@@ -7,7 +7,7 @@ export type Collection = { id: string; title: string; shared: boolean }
 export type TravelReference = { placeId: string | null; postId: number | null }
 export type CollectionItem = TravelReference & { id: string; placeName?: string }
 export type TripStage = CollectionItem & { day: string; note: string; photos?: MediaAttachment[]; version?: number }
-export type JournalNote = {id:string; day:string; note:string; shared:boolean}
+export type JournalNote = {id:string; day:string; note:string; shared:boolean; updatedAt?:string}
 export type TripMember = {username:string; accepted:boolean}
 export type TripInvitation = {id:string; owner:string; title:string; accepted:boolean}
 export type TravelPage<T> = { items: T[]; nextCursor: string | null }
@@ -57,10 +57,10 @@ export async function readTravelChoices(request: ProfileRequest, signal: AbortSi
   const posts = raw.filter((v): v is { id: number; content: string } => object(v) && Number.isSafeInteger(v.id) && typeof v.content === 'string')
   return { places: [...places].sort((a, b) => Number(b.saved) - Number(a.saved)), posts }
 }
-export const notePath = (id:string) => root + '/me/journal/' + encodeURIComponent(id)
+export const notePath = (id:string, version:string) => root + '/me/journal/' + encodeURIComponent(id) + '?' + new URLSearchParams({version})
 export const readNotes = (request:ProfileRequest, username:string, signal:AbortSignal, after?:string) =>
   page(request, root+'/passports/'+encodeURIComponent(username)+'/journal', 'notes',
-    (v:unknown):v is JournalNote => object(v)&&typeof v.id==='string'&&typeof v.day==='string'&&typeof v.note==='string'&&typeof v.shared==='boolean',signal,after)
+    (v:unknown):v is JournalNote => object(v)&&typeof v.id==='string'&&typeof v.day==='string'&&typeof v.note==='string'&&typeof v.shared==='boolean'&&(v.updatedAt===undefined||(typeof v.updatedAt==='string'&&Number.isFinite(Date.parse(v.updatedAt)))),signal,after)
 export const tripRoot = (id:string) => root+'/me/trips/'+encodeURIComponent(id)
 export const sharedStagePath = (owner:string,id:string) => root+'/shared/'+encodeURIComponent(owner)+'/'+encodeURIComponent(id)+'/stages'
 export const invitationPath = (owner:string,id:string) => root+'/me/invitations/'+encodeURIComponent(owner)+'/'+encodeURIComponent(id)

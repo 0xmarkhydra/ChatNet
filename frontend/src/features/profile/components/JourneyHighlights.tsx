@@ -132,6 +132,7 @@ type Props = {
   posts: Post[]
   onOpen: (post: Post) => void
   annual?: boolean
+  annualData?: ReturnType<typeof import('../hooks/useTravelInsights').useTravelAnnual>
   tripPages?: ReturnType<typeof useTravelTripPages>
   more: boolean
   busy: boolean
@@ -146,6 +147,7 @@ export default function JourneyHighlights({
   posts,
   onOpen,
   annual = false,
+  annualData,
   tripPages,
   more,
   busy,
@@ -163,7 +165,7 @@ export default function JourneyHighlights({
   const trips = annual ? tripPages?.trips ?? [] : data?.trips ?? []
   const years = [
     ...new Set(
-      [...entries.map((e) => e.date), ...events.map((v) => v.firstVisitedAt), ...trips.map((v) => v.startDate)]
+      [...entries.map((e) => e.date), ...events.map((v) => v.firstVisitedAt), ...trips.map((v) => v.startDate), ...(annualData?.years.map(v => String(v.year) + '-01-01') ?? [])]
         .filter((v) => Number.isFinite(Date.parse(v)))
         .map((v) => v.slice(0, 4)),
     ),
@@ -171,6 +173,7 @@ export default function JourneyHighlights({
     .sort()
     .reverse()
   const year = annual ? (years.includes(selected) ? selected : (years[0] ?? '')) : ''
+  const serverYear = annualData?.years.find(v => String(v.year) === year)
   const visible = entries.filter((e) => e.date.startsWith(year))
   const visits = events.filter((e) => e.firstVisitedAt.startsWith(year))
   const routes = trips.filter((e) => e.startDate.startsWith(year))
@@ -190,28 +193,28 @@ export default function JourneyHighlights({
     [
       Globe2,
       annual ? 'profile.travelFirstCountries' : 'profile.visitedCountries',
-      annual && data?.countries ? visits.filter((v) => v.world).length : data?.countriesCount,
+      annual ? (data?.countries && data.geographyStatus === 'ready' ? visits.filter((v) => v.world).length : null) : data?.countriesCount,
       'places',
       'text-success bg-success/10',
     ],
     [
       MapPin,
       annual ? 'profile.travelFirstProvinces' : 'profile.visitedProvinces',
-      annual && data?.provinces ? visits.filter((v) => !v.world).length : data?.provincesVisited,
+      annual ? (data?.provinces && data.geographyStatus === 'ready' ? visits.filter((v) => !v.world).length : null) : data?.provincesVisited,
       'places',
       'text-primary bg-accent',
     ],
     [
       Route,
       'profile.travelTrips',
-      annual ? (tripPages?.trips.length || (!tripPages?.busy && !tripPages?.error) ? routes.length : null) : data?.tripsCount,
+      annual ? (annualData?.status === 'ready' ? serverYear?.tripsCount ?? 0 : null) : data?.tripsCount,
       'trips',
       'text-warning bg-warning/10',
     ],
     [
       Images,
       'profile.travelMemories',
-      error || busy ? null : visible.reduce((n, e) => n + e.media.length, 0),
+      annual ? (annualData?.status === 'ready' ? serverYear?.memoriesCount ?? 0 : null) : error || busy ? null : visible.reduce((n, e) => n + e.media.length, 0),
       'memories',
       'text-info bg-info/10',
     ],
@@ -265,7 +268,7 @@ export default function JourneyHighlights({
                     / {formatUiNumber(data.provincesTotal, locale)}
                   </span>
                 )}
-                {((tab === 'memories' && more) || (annual && tab === 'trips' && tripPages?.cursor)) && value != null ? ' +' : ''}
+                {!annual && tab === 'memories' && more && value != null ? ' +' : ''}
               </strong>
               <span className="block wrap-anywhere text-ui-caption text-muted-foreground">{t(label)}</span>
             </span>
@@ -289,6 +292,8 @@ export default function JourneyHighlights({
           ))}
         </div>
       )}
+      {annual && annualData?.status === 'error' && <Button variant="outline" onClick={annualData.retry}>{t('common.retry')}</Button>}
+      {annual && annualData?.status === 'loading' && <p role="status">{t('common.loading')}</p>}
       {annual && tripPages && (tripPages.busy || tripPages.error || tripPages.cursor) && (
         <Button disabled={tripPages.busy} variant="outline" onClick={tripPages.error && !tripPages.cursor ? tripPages.retry : () => void tripPages.more()}>
           {t(tripPages.busy ? 'common.loading' : tripPages.error ? 'common.retry' : 'profile.loadMoreTrips')}

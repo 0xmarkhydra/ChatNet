@@ -3,6 +3,7 @@ import { Bookmark, ChevronLeft, ChevronRight, Globe2, MapPin } from 'lucide-reac
 import { Button } from '@/shared/ui/button'
 import { useUiLocale, useUiTranslation, formatUiDate } from '@/shared/i18n/locale'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
+import type { TravelPrivateState } from '../hooks/useTravelPrivate'
 import { journeyEvents } from './JourneyHighlights'
 import TravelCover from './TravelCover'
 import ProfileTravelRegions from './ProfileTravelRegions'
@@ -29,21 +30,19 @@ export function matches(value: string, query: string) {
 }
 export default function JourneyPlaces({
   passport,
-  username,
+  privateData,
   search,
   onCheckIn,
 }: {
   passport: TravelPassportState
-  username: string
+  privateData: TravelPrivateState
   search: string
   onCheckIn: () => void
 }) {
   const t = useUiTranslation(),
     locale = useUiLocale(),
     rail = useRef<HTMLDivElement>(null)
-  const storage = 'travel:wish:' + username
-  const [saved, setSaved] = useState(() => localValues(storage))
-  const [error, setError] = useState(false)
+  const saved = privateData.wishes
   const [region, setRegion] = useState(0),
     [filter, setFilter] = useState(search ? 2 : 0)
   const visits = journeyEvents(passport, locale)
@@ -64,14 +63,7 @@ export default function JourneyPlaces({
       matches(v.label, search),
   )
   function toggle(code: string) {
-    const next = saved.includes(code) ? saved.filter((v) => v !== code) : [...saved, code]
-    try {
-      localStorage.setItem(storage, JSON.stringify(next))
-      setSaved(next)
-      setError(false)
-    } catch {
-      setError(true)
-    }
+    void privateData.mutate({ kind: 'wish', code, saved: !saved.includes(code) })
   }
   const scroll = (d: number) =>
     rail.current?.scrollBy({
@@ -137,8 +129,8 @@ export default function JourneyPlaces({
           </Button>
         </div>
       </div>
-      {error && <p role="alert">{t('profile.travelSaveError')}</p>}
-      <small className="text-muted-foreground">{t('profile.travelWish')} � {t('profile.travelLocal')}</small>
+      {privateData.loading && <p role="status">{t('common.loading')}</p>}
+      <small className="text-muted-foreground">{t('profile.travelWish')} · {t('profile.passportPrivate')}</small>
       <div
         key={region + ':' + filter + ':' + search}
         ref={rail}
@@ -169,6 +161,7 @@ export default function JourneyPlaces({
                     className="absolute end-3 top-3 rounded-full text-primary"
                     aria-label={t('profile.travelWish') + ' · ' + label}
                     aria-pressed={savedHere}
+                    disabled={!privateData.writable}
                     onClick={() => toggle(code)}
                   >
                     <Bookmark className={cn(savedHere && 'fill-current')} />
@@ -189,7 +182,7 @@ export default function JourneyPlaces({
           )
         })}
       </div>
-      {!shown.length && (
+      {!shown.length && !privateData.loading && !privateData.error && (
         <div className="grid justify-items-center gap-2 rounded-ui-xl bg-card p-6">
           <span>{t('profile.travelNoResults')}</span>
           <Button

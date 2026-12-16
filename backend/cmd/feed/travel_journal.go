@@ -8,6 +8,7 @@ import (
 	"errors"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"net/http"
 	"strings"
 	"time"
@@ -15,10 +16,11 @@ import (
 )
 
 type travelNote struct {
-	ID     string `json:"id"`
-	Day    string `json:"day"`
-	Note   string `json:"note"`
-	Shared bool   `json:"shared"`
+	ID        string `json:"id"`
+	Day       string `json:"day"`
+	Note      string `json:"note"`
+	Shared    bool   `json:"shared"`
+	UpdatedAt string `json:"updatedAt,omitempty"`
 }
 
 func (s *server) travelNotes(w http.ResponseWriter, r *http.Request) {
@@ -37,7 +39,7 @@ func (s *server) travelNotes(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	rows, err := s.db.Query(ctx, `SELECT n.id::text,n.day::text,n.note,n.shared FROM travel_journal_notes n JOIN users u ON u.id=n.user_id
+	rows, err := s.db.Query(ctx, `SELECT n.id::text,n.day::text,n.note,n.shared,n.updated_at FROM travel_journal_notes n JOIN users u ON u.id=n.user_id
  WHERE u.username=$1 AND (n.user_id=$2 OR n.shared) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))
  AND ($3::uuid IS NULL OR n.id>$3) ORDER BY n.id LIMIT 51`, strings.ToLower(r.PathValue("username")), c.UserID, after)
 	if err != nil {
@@ -48,10 +50,12 @@ func (s *server) travelNotes(w http.ResponseWriter, r *http.Request) {
 	notes := []travelNote{}
 	for rows.Next() {
 		var n travelNote
-		if err = rows.Scan(&n.ID, &n.Day, &n.Note, &n.Shared); err != nil {
+		var updatedAt time.Time
+		if err = rows.Scan(&n.ID, &n.Day, &n.Note, &n.Shared, &updatedAt); err != nil {
 			travelWriteError(w, err)
 			return
 		}
+		n.UpdatedAt = updatedAt.UTC().Format(time.RFC3339Nano)
 		notes = append(notes, n)
 	}
 	if err = rows.Err(); err != nil {
@@ -81,11 +85,36 @@ func (s *server) travelNoteWrite(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
+	version := r.URL.Query().Get("version")
+	var expected *time.Time
+	if version != "" && version != "new" {
+		at, err := time.Parse(time.RFC3339Nano, version)
+		if err != nil {
+			httpx.Error(w, 400, "invalid note version")
+			return
+		}
+		expected = &at
+	}
 	if r.Method == "DELETE" {
-		_, err := s.db.Exec(ctx, "DELETE FROM travel_journal_notes WHERE user_id=$1 AND id=$2", c.UserID, id)
+		if version == "new" {
+			httpx.Error(w, 400, "invalid note version")
+			return
+		}
+		tag, err := s.db.Exec(ctx, "DELETE FROM travel_journal_notes WHERE user_id=$1 AND id=$2 AND ($3::timestamptz IS NULL OR updated_at=$3)", c.UserID, id, expected)
 		if err != nil {
 			travelWriteError(w, err)
 			return
+		}
+		if tag.RowsAffected() == 0 && expected != nil {
+			var exists bool
+			if err := s.db.QueryRow(ctx, "SELECT EXISTS(SELECT 1 FROM travel_journal_notes WHERE user_id=$1 AND id=$2)", c.UserID, id).Scan(&exists); err != nil {
+				travelWriteError(w, err)
+				return
+			}
+			if exists {
+				httpx.Error(w, 409, "travel note version conflict")
+				return
+			}
 		}
 		w.WriteHeader(204)
 		return
@@ -100,10 +129,27 @@ func (s *server) travelNoteWrite(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid note")
 		return
 	}
-	_, err = s.db.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT(user_id,id) DO UPDATE SET day=EXCLUDED.day,note=EXCLUDED.note,shared=EXCLUDED.shared`, c.UserID, id, n.Day, n.Note, n.Shared)
+	var tag pgconn.CommandTag
+	if expected != nil {
+		tag, err = s.db.Exec(ctx, `UPDATE travel_journal_notes SET day=$3,note=$4,shared=$5,
+ updated_at=CASE WHEN (day,note,shared)=($3::date,$4,$5) THEN updated_at ELSE GREATEST(updated_at+interval '1 microsecond',clock_timestamp()) END
+ WHERE user_id=$1 AND id=$2 AND updated_at=$6`, c.UserID, id, n.Day, n.Note, n.Shared, expected)
+	} else if version == "new" {
+		tag, err = s.db.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared) VALUES($1,$2,$3,$4,$5)
+ ON CONFLICT(user_id,id) DO NOTHING`, c.UserID, id, n.Day, n.Note, n.Shared)
+	} else {
+		// Existing clients on main may omit the version. Preserve their contract,
+		// while advancing the version so conditional writes detect their edits.
+		tag, err = s.db.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared) VALUES($1,$2,$3,$4,$5)
+ ON CONFLICT(user_id,id) DO UPDATE SET day=EXCLUDED.day,note=EXCLUDED.note,shared=EXCLUDED.shared,
+ updated_at=CASE WHEN (travel_journal_notes.day,travel_journal_notes.note,travel_journal_notes.shared)=(EXCLUDED.day,EXCLUDED.note,EXCLUDED.shared) THEN travel_journal_notes.updated_at ELSE GREATEST(travel_journal_notes.updated_at+interval '1 microsecond',clock_timestamp()) END`, c.UserID, id, n.Day, n.Note, n.Shared)
+	}
 	if err != nil {
 		travelWriteError(w, err)
+		return
+	}
+	if tag.RowsAffected() == 0 {
+		httpx.Error(w, 409, "travel note version conflict")
 		return
 	}
 	w.WriteHeader(204)
