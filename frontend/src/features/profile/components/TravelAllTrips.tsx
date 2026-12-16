@@ -36,7 +36,32 @@ export default function TravelAllTrips({request,username,sessionKey,passport,upl
   {cursor&&<Button variant="outline" disabled={busy} onClick={()=>void more()}>{t('profile.loadMoreTrips')}</Button>}
   <TripInvitations request={request}/>
   <Dialog open={Boolean(selected)} onOpenChange={open=>{if(!open)setSelectedId(null)}}>
-   {selected&&<DialogContent className="max-h-[90dvh] overflow-y-auto"><DialogTitle>{selected.title}</DialogTitle><DialogDescription>{selected.destination}</DialogDescription><TravelCover destination={selected.destination} className="block aspect-[2/1] w-full rounded-ui-lg"/><div className="grid gap-3"><span className="flex items-center gap-2 text-ui-body"><MapPin size={18}/>{selected.destination}</span><span className="flex items-center gap-2 text-ui-body"><CalendarDays size={18}/>{date(selected.startDate)} – {date(selected.endDate)}</span><span className="flex items-center gap-2 text-ui-body"><Plane size={18}/>{t(filters.find(([id])=>id===status(selected))![1])}</span>{selected.lookingForCompanion&&<p className="m-0 text-ui-label text-primary">{t('profile.travelCompanion')}</p>}<p className="m-0 text-ui-caption text-muted-foreground">{t(selected.shared?'profile.tripShared':'profile.passportPrivate')}</p></div><TripStages key={selected.id} request={request} trip={selected} username={username} upload={upload}/><TripRecaps key={'recap:'+selected.id} request={request} trip={selected} username={username}/><TripMembers key={'members:'+selected.id} request={request} trip={selected}/></DialogContent>}
+   {selected && <DialogContent className="max-h-[90dvh] w-[calc(100%-1.5rem)] max-w-5xl gap-4 overflow-y-auto p-4 sm:p-6">
+    <DialogTitle className="sr-only">{selected.title}</DialogTitle>
+    <DialogDescription className="sr-only">{selected.destination}</DialogDescription>
+    <header className="grid overflow-hidden rounded-ui-xl border border-border-subtle bg-card sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
+      <TravelCover destination={selected.destination} className="aspect-[2/1] size-full min-h-32 sm:aspect-auto" />
+      <div className="grid min-w-0 content-center gap-3 p-4 sm:p-6">
+        <span className="flex items-center gap-2 text-ui-label font-medium text-primary"><Plane size={18}/>{t(filters.find(([id])=>id===status(selected))![1])}</span>
+        <h2 className="m-0 wrap-anywhere text-ui-display font-bold">{selected.title}</h2>
+        <span className="flex items-start gap-2 text-ui-body"><MapPin size={18} className="shrink-0"/>{selected.destination}</span>
+        <div className="grid gap-2 border-t border-dashed border-border-subtle pt-3">
+          <span className="flex items-center gap-2 text-ui-label"><CalendarDays size={18} className="shrink-0"/>{date(selected.startDate)} – {date(selected.endDate)}</span>
+          <span className="text-ui-caption text-muted-foreground">{t(selected.shared?'profile.tripShared':'profile.passportPrivate')}</span>
+          {selected.lookingForCompanion && <span className="text-ui-label text-primary">{t('profile.travelCompanion')}</span>}
+        </div>
+      </div>
+    </header>
+    <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+      <div className="min-w-0 rounded-ui-lg border border-border-subtle bg-card p-3 sm:p-4">
+        <TripStages key={selected.id} request={request} trip={selected} username={username} upload={upload}/>
+      </div>
+      <aside className="grid min-w-0 gap-4 rounded-ui-lg border border-border-subtle bg-card p-3 sm:p-4">
+        <TripMembers key={'members:'+selected.id} request={request} trip={selected}/>
+        <TripRecaps key={'recap:'+selected.id} request={request} trip={selected} username={username}/>
+      </aside>
+    </div>
+   </DialogContent>}
   </Dialog>
  </section>
 }

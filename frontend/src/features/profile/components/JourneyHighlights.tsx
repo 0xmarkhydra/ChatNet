@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { CalendarDays, ChevronLeft, ChevronRight, Globe2, Images, MapPin, Pause, Play, Route } from 'lucide-react'
+import { CalendarDays, MapPinned, ChevronLeft, ChevronRight, Globe2, Images, MapPin, Pause, Play, Route } from 'lucide-react'
 import { useUiTranslation, useUiLocale, formatUiNumber, formatUiDate } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 import type { Post } from '../../feed'
@@ -176,8 +176,8 @@ export default function JourneyHighlights({
   const serverYear = annualData?.years.find(v => String(v.year) === year)
   const visible = entries.filter((e) => e.date.startsWith(year))
   const visits = events.filter((e) => e.firstVisitedAt.startsWith(year))
-  const routes = trips.filter((e) => e.startDate.startsWith(year))
-  const photos = visible.flatMap((e) =>
+  const routes = trips.filter((e) => e.startDate.startsWith(year) && Number.isFinite(Date.parse(e.startDate)))
+  const photos = visible.filter(e => Number.isFinite(Date.parse(e.date))).flatMap((e) =>
     e.media
       .filter((a) => a.kind === 'image')
       .map((a) => ({ label: e.label, date: e.date, url: a.url!, post: e.post })),
@@ -219,6 +219,7 @@ export default function JourneyHighlights({
       'text-info bg-info/10',
     ],
   ] as const
+  const checkinCount = annualData?.status === 'ready' ? serverYear?.checkinsCount ?? 0 : null
   return (
     <div
       className={
@@ -228,8 +229,10 @@ export default function JourneyHighlights({
       }
     >
       {annual && (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-ui-caption text-muted-foreground">{t('profile.travelYearHint')}</span>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-ui-xl border border-border-subtle bg-card p-4 sm:p-5">
+          <div className="grid min-w-0 gap-2"><span className="flex items-center gap-2 text-ui-label font-medium text-primary"><CalendarDays size={18}/>{t('profile.travelYear')}</span>
+            {year && <strong className="text-4xl font-bold tabular-nums text-foreground">{formatUiNumber(Number(year), locale, { useGrouping: false })}</strong>}
+            <span className="text-ui-caption text-muted-foreground">{t('profile.travelYearHint')}</span></div>
           {years.length > 0 && (
             <select
               className="min-h-control-touch rounded-ui-md border border-solid border-border bg-card px-4 text-foreground"
@@ -248,7 +251,7 @@ export default function JourneyHighlights({
         <Reel key={year} slides={photos.length ? photos : fallback} annual={annual} onOpen={onOpen} />
         {mapAction && <div className="absolute end-4 top-4">{mapAction}</div>}
       </div>
-      <div className="grid grid-cols-2 gap-1 p-2 @min-[860px]:grid-cols-4">
+      <div className={annual ? "grid grid-cols-2 gap-2 rounded-ui-xl border border-border-subtle bg-card p-3 @min-[860px]:grid-cols-4" : "grid grid-cols-2 gap-1 p-2 @min-[860px]:grid-cols-4"}>
         {stats.map(([Icon, label, value, tab, tone]) => (
           <button
             type="button"
@@ -276,7 +279,13 @@ export default function JourneyHighlights({
         ))}
       </div>
       {annual && (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <section className="grid min-w-0 gap-3 rounded-ui-xl border border-border-subtle bg-card p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3"><span className="grid size-11 shrink-0 place-items-center rounded-ui-lg bg-accent text-primary"><MapPinned size={22}/></span><div className="grid min-w-0 gap-1"><strong className="text-ui-section">{checkinCount == null ? '—' : formatUiNumber(checkinCount, locale)}</strong><span className="text-ui-caption text-muted-foreground">{t('profile.travelCheckIn')}</span></div></div>
+            <Button variant="outline" onClick={() => go('memories')}>{t('profile.travelViewAll')}</Button>
+          </div>
+          {routes.length > 0 && <h3 className="m-0 border-t border-border-subtle pt-3 text-ui-section font-semibold">{t('profile.travelTrips')}</h3>}
+          <div className="grid gap-2 sm:grid-cols-2">
           {routes.map((trip) => (
             <Button
               key={trip.id}
@@ -290,7 +299,8 @@ export default function JourneyHighlights({
               </span>
             </Button>
           ))}
-        </div>
+          </div>
+        </section>
       )}
       {annual && annualData?.status === 'error' && <Button variant="outline" onClick={annualData.retry}>{t('common.retry')}</Button>}
       {annual && annualData?.status === 'loading' && <p role="status">{t('common.loading')}</p>}
