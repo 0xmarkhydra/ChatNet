@@ -5,7 +5,7 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import type { ApiRequest } from '@/shared/types/api'
 import { cn } from '@/shared/lib/utils'
 import { usePlaceCatalog } from '../hooks/usePlaceCatalog'
-import { placeCover } from '../lib/placeCovers'
+import { PlaceCoverImage, PlaceCoverCredit } from './PlaceCover'
 
 const kinds = { province: Landmark, area: Compass, poi: MapPin }
 const labels = { province: 'discover.province', area: 'discover.area', poi: 'discover.poi' } as const
@@ -48,9 +48,9 @@ export default function DestinationSpotlight({ request, onSeeAll }: Props) {
     {items.length > 0 && <div className="grid grid-cols-2 gap-ui-3 @lg:grid-cols-3">
       {items.map(item => {
         const Icon = kinds[item.kind]
-        return <Link key={item.id} to={placeUrl(item.id)}
+        return <div key={item.id} className="grid min-w-0 content-start gap-1"><Link to={placeUrl(item.id)}
           className="group relative isolate flex min-h-32 flex-col justify-end overflow-hidden rounded-ui-lg bg-foreground p-ui-3 text-primary-foreground no-underline shadow-ui-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <img src={placeCover(item.id)} alt="" loading="lazy" className="absolute inset-0 -z-20 size-full object-cover motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-[1.05]" />
+          <PlaceCoverImage id={item.id} className="-z-20" />
           <span aria-hidden="true" className="absolute inset-0 -z-10 bg-linear-to-t from-foreground via-foreground/45 to-transparent" />
           <span className="mb-1 inline-flex w-fit items-center gap-1 rounded-full bg-card/95 px-ui-2 py-0.5 text-ui-caption font-semibold text-primary">
             <Icon size={12} aria-hidden="true" />{trUi(labels[item.kind])}
@@ -61,6 +61,8 @@ export default function DestinationSpotlight({ request, onSeeAll }: Props) {
             <ArrowRight size={14} />
           </span>
         </Link>
+          <PlaceCoverCredit id={item.id}/>
+        </div>
       })}
     </div>}
   </section>
