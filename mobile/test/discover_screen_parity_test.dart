@@ -70,6 +70,26 @@ class NearbyPostsDemoApi extends DemoApi {
   }
 }
 
+Future<void> openCompactExploreInterpretation(WidgetTester tester) async {
+  final all = find.byKey(const ValueKey('explore-compact-all'));
+  final tabs = find.byKey(const ValueKey('explore-fixed-tabs'));
+  expect(all, findsOneWidget);
+  expect(tabs, findsNothing);
+
+  await tester.fling(all, const Offset(-220, 0), 1000);
+  await tester.pumpAndSettle();
+  expect(all, findsNothing);
+  expect(tabs, findsOneWidget);
+
+  final interpretation = find.byKey(
+    const ValueKey('explore-tab-interpretation'),
+  );
+  await tester.ensureVisible(interpretation);
+  await tester.pumpAndSettle();
+  await tester.tap(interpretation);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'Explore interpretation opens without starting the microphone and unmounts on tab change',
@@ -89,10 +109,7 @@ void main() {
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsNothing,
       );
-      final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
-      await tester.ensureVisible(tab);
-      await tester.tap(tab);
-      await tester.pumpAndSettle();
+      await openCompactExploreInterpretation(tester);
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsOneWidget,
@@ -121,7 +138,7 @@ void main() {
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsNothing,
       );
-      expect(find.byKey(const ValueKey('explore-feature')), findsOneWidget);
+      expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -138,12 +155,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('explore-feature')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
     expect(tester.takeException(), isNull);
-    final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
-    await tester.ensureVisible(tab);
-    await tester.tap(tab);
-    await tester.pumpAndSettle();
+    await openCompactExploreInterpretation(tester);
     expect(
       find.byKey(const ValueKey('ambient-interpretation-screen')),
       findsOneWidget,
