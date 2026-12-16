@@ -16,6 +16,7 @@
 @custom-variant story-narrow (@media (max-width: 720px));
 
 @theme inline {
+  --container-feed-column: 700px;
   --text-chat-badge: 10px;
   --text-reaction-glyph: 32px;
   --text-reaction-glyph-desktop: 40px;
