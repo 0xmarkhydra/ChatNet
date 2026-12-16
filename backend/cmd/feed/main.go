@@ -616,6 +616,9 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushPostMentions(p.ID, p.AuthorDisplayName, newMentions)
+	if body.CommunityID == nil {
+		s.publishTravelUpdate(r.Context(), travelScopePosts, claims.UserID)
+	}
 
 	httpx.JSON(w, http.StatusCreated, p)
 }

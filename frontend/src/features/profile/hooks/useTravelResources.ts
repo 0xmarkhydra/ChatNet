@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLatest } from '@/shared/hooks/useLatest'
+import { useTravelInvalidation } from './useTravelInvalidation'
 import { TravelRequestError } from '../api/travelPassport'
 import type { TravelPage } from '../api/travelResources'
 
@@ -7,7 +8,7 @@ export const travelOfflinePrefix=(username:string)=>'sovo:travel:offline:v1:'+en
 export function clearTravelOffline(username:string){
  try{const prefix=travelOfflinePrefix(username);for(let i=localStorage.length-1;i>=0;i--){const key=localStorage.key(i);if(key?.startsWith(prefix))localStorage.removeItem(key)}}catch{/* storage unavailable */}
 }
-export function useTravelResources<T extends { id: string }>(load: (signal: AbortSignal, after?: string) => Promise<TravelPage<T>>, offlineKey?:string) {
+export function useTravelResources<T extends { id: string }>(load: (signal: AbortSignal, after?: string) => Promise<TravelPage<T>>, offlineKey?:string, resource: 'journal' | 'resources' = 'resources') {
   const loader = useLatest(load)
   const [data, setData] = useState<TravelPage<T> | null>(null)
   const [error, setError] = useState(false)
@@ -15,10 +16,24 @@ export function useTravelResources<T extends { id: string }>(load: (signal: Abor
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
   const controller = useRef<AbortController | null>(null)
+  const loadedCount = useLatest(data?.items.length ?? 0)
   useEffect(() => {
     const abort = new AbortController()
     controller.current = abort
-    void loader.current(abort.signal).then(page => {
+    const refreshPages = async () => {
+      const target = loadedCount.current
+      let page = await loader.current(abort.signal)
+      const cursors = new Set<string>()
+      while (!abort.signal.aborted && page.items.length < target && page.nextCursor && !cursors.has(page.nextCursor)) {
+        const after = page.nextCursor
+        cursors.add(after)
+        const next = await loader.current(abort.signal, after)
+        const items = [...new Map([...page.items, ...next.items].map(v => [v.id, v])).values()]
+        page = { items, nextCursor: items.length === page.items.length || next.nextCursor === after ? null : next.nextCursor }
+      }
+      return page
+    }
+    void refreshPages().then(page => {
       if (!abort.signal.aborted) { setData(page); setError(false);setOffline(false)
         if(offlineKey)try{localStorage.setItem(offlineKey,JSON.stringify({items:page.items.slice(0,100),nextCursor:null}))}catch{/* offline copy unavailable */}
       }
@@ -29,8 +44,9 @@ export function useTravelResources<T extends { id: string }>(load: (signal: Abor
       if (!abort.signal.aborted) { controller.current = null; setBusy(false) }
     })
     return () => { controller.current?.abort() }
-  }, [loader, revision, offlineKey])
+  }, [loader, loadedCount, revision, offlineKey])
   function reload() { setError(false); setBusy(true); setRevision(n => n + 1) }
+  useTravelInvalidation(true, (!data && !error) || busy, resource === 'journal' ? ['journal', 'private'] : ['resources', 'trips', 'posts'], reload)
   async function more() {
     if (!data?.nextCursor || controller.current) return
     const after = data.nextCursor

@@ -27,6 +27,14 @@ describe("feed list selection", () => {
     expect(following[0]?.liked).toBe(true);
   });
 
+  it("selects nearby posts through the standard feed with optimistic likes and preserves distance order", () => {
+    const nearbyPosts = [post(8, "2026-11-08"), post(7, "2026-11-07")];
+    const result = selectDisplayedFeedPosts({ ...args, filter: "nearby", searchActive: true, nearbyPosts, likePreviews: { 8: true } });
+    expect(result.map(p => p.id)).toEqual([8, 7]);
+    expect(result[0]).toMatchObject({ liked: true, likes: 3 });
+    expect(nearbyPosts[0].liked).toBe(false);
+  });
+
   it("previews saved posts with the same immutable count semantics as Feed and Search", () => {
     const savedPost = post(4, "2026-11-04", false, 8);
     const preview = selectDisplayedFeedPosts({ ...args, filter: "saved", savedPosts: [savedPost], likePreviews: { 4: true } });

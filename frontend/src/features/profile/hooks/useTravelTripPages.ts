@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLatest } from '@/shared/hooks/useLatest'
+import { useTravelInvalidation } from './useTravelInvalidation'
 import { useScopedState } from '@/shared/hooks/useScopedState'
 import { readTravelTrips, type TravelTrip } from '../api/travelPassport'
 import type { ProfileRequest } from '../api/profile'
@@ -34,6 +35,7 @@ export function useTravelTripPages(request: ProfileRequest, username: string, se
     setState(initial)
     setRevision(v => v + 1)
   }
+  useTravelInvalidation(!!scope, state.status === 'loading', ['trips'], retry)
   async function more() {
     if (!scope || !state.cursor || active.current) return
     const controller = new AbortController()

@@ -11,7 +11,7 @@ const FeedSectionFields = {
   ],
   data: [
     "posts", "setPosts", "setSavedPosts", "stories", "setStories", "refreshPosts", "loadMorePosts",
-    "loadSavedPosts", "followingFeed", "feedSearchActive", "postSearch", "feedInitialLoading",
+    "loadSavedPosts", "followingFeed", "nearbyFeed", "feedSearchActive", "postSearch", "feedInitialLoading",
     "feedLoadingMore", "feedPagingError", "feedInfiniteScrollRef",
   ],
   mutations: [

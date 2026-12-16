@@ -117,6 +117,7 @@ func (s *server) importTravelLocal(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "travel import unavailable")
 		return
 	}
+	s.publishTravelUpdate(r.Context(), travelScopePrivate, userID)
 	w.WriteHeader(204)
 }
 
