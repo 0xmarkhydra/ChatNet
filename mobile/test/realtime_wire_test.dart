@@ -161,6 +161,7 @@ void main() {
 
   for (final entry in (fixture['cases'] as List).cast<Map<String, dynamic>>()) {
     test('observes SSE wire case ${entry['id']}', () async {
+      FlutterSecureStorage.setMockInitialValues({});
       final api = Api(
         client: MockClient((_) async {
           fail('A wire fixture must never issue a real HTTP request.');
@@ -171,10 +172,12 @@ void main() {
       final clients = <_EventClient>[];
       final firstConnection = Completer<_EventClient>();
       final secondConnectionClosed = Completer<void>();
+      final streamDone = Completer<void>();
       final received = <String>[];
       final sub = http.runWithClient(
         () => api.events().listen(
           (_) => received.add(api.lastRealtimeEvent['type'] as String),
+          onDone: streamDone.complete,
         ),
         () {
           final client = _EventClient(
@@ -204,13 +207,17 @@ void main() {
         expect(request.headers['Authorization'], 'Bearer fixture-token');
         expect(request.headers['Accept'], 'text/event-stream');
         expect(received, ['reconnect', ...observed['updateTypes'] as List]);
-        expect(
-          received.where((type) => type == 'session-revoked').length,
-          observed['revoked'],
-        );
-        expect(api.session, same(session));
-        expect(api.generation, 0);
+        final revocations = observed['revoked'] as int;
+        expect(api.sessionRevocations.value, revocations);
+        expect(api.generation, revocations);
         expect(first.closed.isCompleted, isTrue);
+        if (revocations != 0) {
+          await streamDone.future.timeout(const Duration(seconds: 10));
+          expect(api.session, isNull);
+          expect(clients, hasLength(1));
+        } else {
+          expect(api.session, same(session));
+        }
 
         if (entry['finish'] == 'disconnect') {
           expect(clients, hasLength(1));

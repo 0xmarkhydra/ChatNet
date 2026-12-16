@@ -131,10 +131,10 @@
         },
         "flutter": {
           "updateTypes": [],
-          "revoked": 0
+          "revoked": 1
         }
       },
-      "target": "BLOCKED: agree on session-scoped expiry and data/cache effects before changing behavior."
+      "target": "A complete named frame revokes its active session; it is not an ordinary update."
     }
   ]
 }
