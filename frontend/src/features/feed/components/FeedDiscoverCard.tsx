@@ -18,7 +18,7 @@ export default function FeedDiscoverCard() {
         {trUi('feed.openDiscover')}<ArrowRight size={14} aria-hidden="true" />
       </Link>
     </h2>
-    <ul className="grid list-none gap-ui-1">
+    <ul className="m-0 grid list-none gap-ui-1 p-0">
       {shortcuts.map(({ to, label, hint, icon: Icon, tone }) => <li key={to}>
         <Link to={to} className="flex min-h-control-touch min-w-0 items-center gap-ui-2 rounded-ui-md p-1.5 text-foreground no-underline hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring">
           <span className={`grid size-9 shrink-0 place-items-center rounded-ui-sm ${tone}`} aria-hidden="true"><Icon size={17} /></span>

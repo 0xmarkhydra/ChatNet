@@ -28,6 +28,7 @@ it('shows actionable connection suggestions without the unused feed sections', a
     expect(host.querySelector('aside nav')?.getAttribute('aria-label')).toBe('Khám phá')
     expect([...host.querySelectorAll('aside nav a')].map(link => link.getAttribute('href')))
       .toEqual(['/discover', '/discover?tab=places', '/discover?tab=topics', '/discover?tab=posts'])
+    expect(host.querySelector('aside nav ul')?.classList.contains('p-0')).toBe(true)
     expect(host.textContent).toContain('Linh')
     expect(host.querySelector('input[aria-label="Tìm bài viết hoặc tác giả"]')?.getAttribute('value')).toBe('')
     expect(host.querySelector('[data-slot="search-field"] input[data-slot="search-field-input"]')).not.toBeNull()

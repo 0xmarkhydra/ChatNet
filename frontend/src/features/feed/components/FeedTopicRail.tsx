@@ -31,20 +31,17 @@ export default function FeedTopicRail({ request }: { request: ApiRequest }) {
         {trUi('common.seeAll')}<ArrowRight size={14} aria-hidden="true" />
       </Link>
     </div>
-    <ul className="flex min-w-0 snap-x snap-mandatory list-none gap-ui-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
-      {topics.map((topic, index) => {
+    <ul className="m-0 flex min-w-0 list-none flex-wrap gap-1.5 p-0">
+      {topics.map(topic => {
         const stats = trUi('feed.topicStats', {
           posts: formatUiNumber(topic.postCount, locale),
           authors: formatUiNumber(topic.authorCount, locale),
         })
-        return <li key={topic.key} className="shrink-0 snap-start">
+        return <li key={topic.key} className="min-w-0">
           <Link to={'/discover?' + new URLSearchParams({ tab: 'topics', topic: topic.key })} title={stats}
-            className="group flex min-h-control-touch max-w-64 items-center gap-ui-2 whitespace-nowrap rounded-full border border-border bg-secondary/60 py-1 pl-1 pr-ui-3 text-ui-label text-foreground no-underline transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none">
-            <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-full bg-card text-ui-caption font-bold tabular-nums text-primary shadow-ui-sm">
-              {index + 1}
-            </span>
-            <span className="min-w-0 truncate font-semibold"># {topic.name}</span>
-            {topic.postCount > 0 && <span aria-hidden="true" className="shrink-0 text-ui-caption tabular-nums text-muted-foreground">· {formatUiNumber(topic.postCount, locale)}</span>}
+            className="group inline-flex max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border border-border bg-secondary/60 py-1 pl-2.5 pr-2 text-ui-caption text-foreground no-underline transition-colors hover:border-primary/40 hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none">
+            <span className="min-w-0 max-w-44 truncate font-semibold text-ui-label"># {topic.name}</span>
+            {topic.postCount > 0 && <span aria-hidden="true" className="shrink-0 tabular-nums text-muted-foreground">· {formatUiNumber(topic.postCount, locale)}</span>}
             <span className="sr-only">{stats}</span>
           </Link>
         </li>

@@ -33,6 +33,13 @@ it('links real trending topics to Discover and hides muted ones', async () => {
   expect(view.host.textContent).not.toContain('Chủ đề đã ẩn')
   const links = [...view.host.querySelectorAll('a')].map(link => link.getAttribute('href'))
   expect(links).toEqual(['/discover?tab=topics', '/discover?tab=topics&topic=da-nang'])
+  const strip = view.host.querySelector('ul')!
+  expect(strip.classList.contains('flex-wrap')).toBe(true)
+  expect(strip.classList.contains('overflow-x-auto')).toBe(false)
+  expect(strip.classList.contains('p-0')).toBe(true)
+  const chip = view.host.querySelector('ul a')!
+  expect(chip.classList.contains('whitespace-nowrap')).toBe(true)
+  expect(chip.querySelector('.wrap-anywhere')).toBeNull()
 })
 
 it('renders nothing without topics and stays retryable on failure', async () => {
