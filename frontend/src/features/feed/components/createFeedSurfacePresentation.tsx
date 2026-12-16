@@ -78,5 +78,5 @@ export function createFeedSurfacePresentation(o: Options) {
     renderDiscussion: post => renderPostDiscussion(post, openVisitor, false, acceptedCommentFriends, rootId => openFeedCommentThread(post.id, rootId)),
     onReactionUsers,
   });
-  return { openPostDetailProfile, renderPostDiscussion, refreshAfterRepost, renderPosts, friendTaggedNames };
+  return { uploadMediaFiles: o.uploadMediaFiles, openPostDetailProfile, renderPostDiscussion, refreshAfterRepost, renderPosts, friendTaggedNames };
 }

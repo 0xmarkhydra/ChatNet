@@ -236,6 +236,11 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	oldest := r.URL.Query().Get("order") == "oldest"
+	if oldest && communityID == 0 {
+		httpx.Error(w, 400, "oldest order requires a community")
+		return
+	}
 	var before int64
 	if value := r.URL.Query().Get("before"); value != "" {
 		n, err := strconv.ParseInt(value, 10, 64)
@@ -291,7 +296,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		CROSS JOIN LATERAL (SELECT CASE WHEN $9::boolean AND p.created_at BETWEEN $10::timestamptz - INTERVAL '24 hours' AND $10::timestamptz
 		  AND p.user_id<>$2 AND EXISTS (SELECT 1 FROM friend_connections f WHERE f.status='accepted' AND f.user_low=LEAST(p.user_id,$2) AND f.user_high=GREATEST(p.user_id,$2))
 		  THEN 1 ELSE 0 END AS priority) feed_rank
-		WHERE ((NOT $9::boolean AND ($1::bigint=0 OR p.id<$1))
+		WHERE ((NOT $9::boolean AND ($1::bigint=0 OR (NOT $12::boolean AND p.id<$1) OR ($12::boolean AND p.id>$1)))
 		  OR ($9::boolean AND p.created_at <= $10::timestamptz AND ($1::bigint=0 OR (feed_rank.priority,p.id)<($11::int,$1::bigint)))) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$8),$8::text)] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
 		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
 		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
@@ -309,7 +314,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		  AND ($6='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%')
-		ORDER BY feed_rank.priority DESC, p.id DESC LIMIT $3`, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority)
+		ORDER BY feed_rank.priority DESC, CASE WHEN $12::boolean THEN p.id END ASC, p.id DESC LIMIT $3`, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority, oldest)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return

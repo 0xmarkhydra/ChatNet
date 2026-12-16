@@ -4,6 +4,8 @@ import type { ApiRequest } from '../../../shared/types/api'
 export type ExplorePerson = { id: number; username: string; displayName: string; online: boolean; reason?: string }
 
 export type PublicCommunity = {
+  role?: 'owner' | 'admin' | 'member'
+  pending?: boolean
   id: number
   name: string
   description: string
@@ -24,8 +26,8 @@ export function exploreHttpError(response: Response, message: string) {
   return new Error(message + ' ' + detail + ' (' + status + ')')
 }
 
-export function listExploreCommunities(request: ApiRequest, signal: AbortSignal) {
-  return request('/api/groups/public?limit=30&q=', { signal })
+export function listExploreCommunities(request: ApiRequest, signal: AbortSignal, before?: number) {
+  return request('/api/groups/public?limit=30&q=' + (before ? '&before=' + before : ''), { signal })
 }
 
 export function joinExploreCommunity(request: ApiRequest, id: number) {

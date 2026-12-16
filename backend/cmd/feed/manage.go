@@ -379,7 +379,7 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.Reason = strings.TrimSpace(b.Reason)
-	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story") ||
+	if b.TargetID < 1 || (b.TargetType != "post" && b.TargetType != "comment" && b.TargetType != "story" && b.TargetType != "community") ||
 		utf8.RuneCountInString(b.Reason) < 5 || utf8.RuneCountInString(b.Reason) > 500 {
 		httpx.Error(w, 400, "invalid report")
 		return
@@ -387,6 +387,13 @@ func (s *server) reportFeed(w http.ResponseWriter, r *http.Request) {
 	var allowed bool
 	var err error
 	switch b.TargetType {
+	case "community":
+		err = s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM conversations g
+			WHERE g.id=$1 AND g.type='group' AND (
+				EXISTS(SELECT 1 FROM conversation_members m WHERE m.conversation_id=g.id AND m.user_id=$2)
+				OR (g.group_visibility='public' AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+					(b.blocker_id=$2 AND b.blocked_id=g.created_by) OR (b.blocked_id=$2 AND b.blocker_id=g.created_by)))
+			))`, b.TargetID, c.UserID).Scan(&allowed)
 	case "post":
 		allowed = s.canReadPost(r.Context(), b.TargetID, c.UserID)
 	case "comment":

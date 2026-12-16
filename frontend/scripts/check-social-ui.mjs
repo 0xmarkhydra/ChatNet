@@ -364,6 +364,14 @@ try {
     if (path === '/api/users/nearby') return json({ users: [], expiresAt: new Date().toISOString() })
     return json({})
   })
+  if (process.argv.includes('--community-only')) {
+    const { checkCommunity } = await import('./check-community-board.mjs')
+    await checkCommunity({ page, origin, fixturePost, errors })
+    await browser.close()
+    browser = null
+    server.kill()
+    process.exit(0)
+  }
   if (process.argv.includes('--story-reply-only')) {
     await page.goto(origin + '/feed', { waitUntil: 'domcontentloaded' })
     await page.getByRole('button', { name: 'Xem Story của Minh Anh' }).first().click()

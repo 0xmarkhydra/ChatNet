@@ -125,6 +125,9 @@ var topicAliasesSQL string
 //go:embed migrations/029_topic_domain.sql
 var topicDomainSQL string
 
+//go:embed migrations/035_community_reports.sql
+var communityReportsSQL string
+
 func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	if pool == nil {
 		return fmt.Errorf("postgres pool is nil")
@@ -255,6 +258,9 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, travelPrivateSQL); err != nil {
 		return fmt.Errorf("apply private travel migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, communityReportsSQL); err != nil {
+		return fmt.Errorf("apply community reports migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
