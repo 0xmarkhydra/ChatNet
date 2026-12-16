@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bookmark, Plus, Route } from 'lucide-react'
+import { Bookmark, CalendarDays, MapPin, Plus, Route } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { placeUrl } from '@/shared/api/places'
 import { feedPostPath } from '@/shared/utils/feedPostPath'
-import { useUiTranslation } from '@/shared/i18n/locale'
+import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { useLatest } from '@/shared/hooks/useLatest'
 import type { ProfileRequest } from '../api/profile'
 import type { TravelTrip } from '../api/travelPassport'
@@ -138,19 +138,31 @@ export function TravelCollections({ request, username, readOnly = false }: { req
   </section>
 }
 export function TripStages({ request, trip, username, upload }: { request: ProfileRequest; trip: TravelTrip; username:string; upload?:(files:File[])=>Promise<MediaAttachment[]> }) {
-  const t = useUiTranslation()
+  const t = useUiTranslation(), locale = useUiLocale()
+  const [selectedDay, setSelectedDay] = useState('')
   const path = stagePath(trip.id)
   const data = useTravelResources((signal, after) => readStages(request, trip.id, signal, after))
   const mutation = useTravelMutation(data.reload)
+  const days = [...new Set([trip.startDate, ...data.items.map(item => item.day)])].sort()
+  const effectiveDay = days.includes(selectedDay) ? selectedDay : ''
+  const dayLabel = (day: string) => formatUiDate(day, locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const dayNumber = (day: string) => Math.round((Date.parse(day) - Date.parse(trip.startDate)) / 86400000) + 1
+  const visibleDays = effectiveDay ? [effectiveDay] : days
   const [draft, setDraft, draftError] = useTravelDraft<TripStage>('stage:'+username+':'+trip.id)
   const [uploadBusy,setUploadBusy]=useState(false)
   const [uploadError,setUploadError]=useState(false)
   return <section className="grid gap-3">
     <header className="flex flex-wrap items-center justify-between gap-2">
       <h3 className="flex items-center gap-2 text-ui-section font-bold"><Route/>{t('profile.previewItinerary')}</h3>
-      <Button disabled={mutation.busy || !!draft} onClick={() => setDraft({ ...emptyReference, id: crypto.randomUUID(), day: trip.startDate, note: '' })}><Plus/>{t('profile.travelAddStage')}</Button>
+      <Button disabled={mutation.busy || !!draft} onClick={() => setDraft({ ...emptyReference, id: crypto.randomUUID(), day: effectiveDay || trip.startDate, note: '' })}><Plus/>{t('profile.travelAddStage')}</Button>
     </header>
-    <p className="text-ui-caption text-muted-foreground">{t('profile.travelStagePrivacy')}</p>
+    <p className="m-0 text-ui-caption text-muted-foreground">{t('profile.travelStagePrivacy')}</p>
+    <nav aria-label={t('profile.previewItinerary')} className="flex min-w-0 gap-2 overflow-x-auto pb-2 snap-x">
+      <Button size="sm" variant={effectiveDay ? 'outline' : 'secondary'} aria-pressed={!effectiveDay} className="shrink-0" onClick={() => setSelectedDay('')}>{t('profile.travelFilterAll')}</Button>
+      {days.map(day => <Button key={day} size="sm" variant={effectiveDay === day ? 'secondary' : 'outline'} aria-pressed={effectiveDay === day} className="h-auto shrink-0 snap-start flex-col items-start gap-1 py-2" onClick={() => setSelectedDay(day)}>
+        <span>{t('profile.previewDay')} {formatUiNumber(dayNumber(day), locale)}</span><span className="text-ui-caption text-muted-foreground">{dayLabel(day)}</span>
+      </Button>)}
+    </nav>
     {draft && <form className="grid gap-2 rounded-ui-md border border-border p-3" onSubmit={e => {
       e.preventDefault()
       const { id, day, note, placeId, postId, photos,version } = draft
@@ -166,12 +178,28 @@ export function TripStages({ request, trip, username, upload }: { request: Profi
       <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={mutation.busy||uploadBusy} onClick={() => setDraft(null)}>{t('common.cancel')}</Button><Button type="submit" disabled={mutation.busy || uploadBusy || !(draft.note.trim() || draft.placeId || draft.postId || draft.photos?.length)}>{t('common.save')}</Button></div>
     </form>}
     {mutation.error && <p role="alert">{t('profile.tripWriteFailed')}</p>}
-    {[...data.items].sort((a, b) => a.day.localeCompare(b.day) || a.id.localeCompare(b.id)).map(item => <article key={item.id} className="grid gap-2 rounded-ui-md border border-border p-3">
-      <time dateTime={item.day} className="text-ui-label font-semibold">{item.day}</time>
-      <p className="whitespace-pre-wrap wrap-anywhere">{item.note}</p><ReferenceLinks item={item}/>
-      <div className="flex flex-wrap gap-2">{item.photos?.map(photo=>photo.url&&<img key={photo.storageRef} src={photo.url} alt={photo.name} loading="lazy" className="size-24 rounded-ui-md object-cover"/>)}</div>
-      <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={mutation.busy || !!draft} onClick={() => setDraft(item)}>{t('common.edit')}</Button><DeleteAction disabled={mutation.busy} onDelete={() => void mutation.run(signal => writeTravelResource(request, path + '/' + item.id, null, signal))}/></div>
-    </article>)}
+    {visibleDays.map(day => {
+      const stages = data.items.filter(item => item.day === day).sort((a, b) => a.id.localeCompare(b.id))
+      if (!stages.length && !effectiveDay) return null
+      return <section key={day} className="grid min-w-0 gap-3">
+        <h4 className="m-0 flex flex-wrap items-center gap-2 text-ui-label font-semibold"><CalendarDays size={18} className="text-primary"/>{t('profile.previewDay')} {formatUiNumber(dayNumber(day), locale)} <span className="text-muted-foreground">· {dayLabel(day)}</span></h4>
+        {stages.length === 0 && !data.loading && !data.error && data.items.length > 0 && <p className="m-0 text-ui-caption text-muted-foreground">{t('profile.travelNoResults')}</p>}
+        <ol className="m-0 grid min-w-0 list-none gap-0 p-0">
+          {stages.map((item, index) => <li key={item.id} className="relative grid min-w-0 grid-cols-[2rem_minmax(0,1fr)] gap-2">
+            <div className="relative flex justify-center">
+              {index < stages.length - 1 && <span aria-hidden="true" className="absolute top-8 bottom-0 border-s border-dashed border-primary/40"/>}
+              <span aria-hidden="true" className="relative grid size-8 place-items-center rounded-full bg-accent text-primary"><MapPin size={16}/></span>
+            </div>
+            <article className="mb-3 grid min-w-0 gap-3 rounded-ui-md border border-border-subtle bg-background p-3">
+              {item.note && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ui-body">{item.note}</p>}
+              <ReferenceLinks item={item}/>
+              {!!item.photos?.some(photo => photo.url) && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{item.photos.map(photo => photo.url && <img key={photo.storageRef} src={photo.url} alt={photo.name} loading="lazy" decoding="async" className="aspect-[4/3] w-full rounded-ui-md object-cover"/>)}</div>}
+              <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={mutation.busy || !!draft} onClick={() => setDraft(item)}>{t('common.edit')}</Button><DeleteAction disabled={mutation.busy} onDelete={() => void mutation.run(signal => writeTravelResource(request, path + '/' + item.id, null, signal))}/></div>
+            </article>
+          </li>)}
+        </ol>
+      </section>
+    })}
     <PageState data={data}/>
   </section>
 }

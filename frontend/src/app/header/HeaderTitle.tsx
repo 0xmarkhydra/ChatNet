@@ -1,4 +1,5 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
+import HeaderHeading from '@/shared/ui/HeaderHeading'
 import type { Tab } from "../../shared/types/navigation";
 import type { GroupWorkspaceMode } from "../../features/chat/components/CommunityGroupsPage";
 import type { DesktopSection } from "./headerContext";
@@ -71,9 +72,6 @@ export default function HeaderTitle(p: HeaderTitleProps) {
     (p.tab === "chat" && p.desktopSection === "groups" && p.groupWorkspaceMode !== "list") ||
     (p.tab === "profile" && (p.profileEditing || p.profileSettings));
   return (
-    <div className="app-page-heading">
-      <strong>{heading}</strong>
-      {showSubtitle && <small>{p.searchResults ? trUi('app.searchSubtitle') : subtitle[p.tab]}</small>}
-    </div>
+    <HeaderHeading title={heading} subtitle={showSubtitle ? (p.searchResults ? trUi('app.searchSubtitle') : subtitle[p.tab]) : undefined} />
   );
 }
