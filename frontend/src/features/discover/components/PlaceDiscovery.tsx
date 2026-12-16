@@ -1,14 +1,15 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, Bookmark, Check, Compass, Landmark, List, LocateFixed, Map as MapIcon, MapPin, Search } from 'lucide-react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, Bookmark, Check, Compass, Landmark, List, LocateFixed, Map as MapIcon, MapPin, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
-import { placeUrl, requestPlaces, type Place } from '@/shared/api/places'
-import { useUiTranslation } from '@/shared/i18n/locale'
+import { placeUrl, type Place } from '@/shared/api/places'
+import { useUiTranslation, useUiLocale, formatUiNumber } from '@/shared/i18n/locale'
 import { cn } from '@/shared/lib/utils'
-import { useLatest } from '@/shared/hooks/useLatest'
 import { useScopedState } from '@/shared/hooks/useScopedState'
 import type { ApiRequest } from '@/shared/types/api'
 import { getCurrentPositionSmart } from '../lib/geolocation'
 import { distanceKm } from '../lib/nearbyPlaces'
+import { placeCover } from '../lib/placeCovers'
+import { usePlaceCatalog } from '../hooks/usePlaceCatalog'
 import PlacePosts from './PlacePosts'
 
 const NearbyMap = lazy(() => import('./NearbyMap'))
@@ -17,27 +18,6 @@ const tones = { province: 'bg-secondary text-primary', area: 'bg-composer-media/
 const kinds = {province: Landmark, area: Compass, poi: MapPin}
 const labels = {province:'discover.province', area:'discover.area', poi:'discover.poi'} as const
 type Location = {latitude:number; longitude:number}
-type Catalog = {items:Place[]; error?:boolean}
-
-function usePlaces(request: ApiRequest, query: string, enabled: boolean) {
-  const api = useLatest(request)
-  const [retry, setRetry] = useState(0)
-  const [data, setData] = useScopedState<Catalog | null>(JSON.stringify([query, enabled, retry]), null)
-  useEffect(() => {
-    if (!enabled) return
-    const abort = new AbortController()
-    const timer = window.setTimeout(async () => {
-      try {
-        const items = await requestPlaces(api.current, query, abort.signal)
-        if (!abort.signal.aborted) setData({items})
-      } catch {
-        if (!abort.signal.aborted) setData({items:[], error:true})
-      }
-    }, query ? 250 : 0)
-    return () => { abort.abort(); clearTimeout(timer) }
-  }, [api, query, enabled, retry, setData])
-  return {data, retry: () => setRetry(v => v + 1)}
-}
 
 function Attribution({place}: {place?: Place}) {
   return <small className="text-xs text-muted-foreground">
@@ -48,6 +28,7 @@ function Attribution({place}: {place?: Place}) {
 
 export default function PlaceDiscovery({request, placeId, search}: {request:ApiRequest; placeId:string|null; search:string}) {
   const t = useUiTranslation()
+  const locale = useUiLocale()
   const [text, setText] = useScopedState(search, search)
   const [province, setProvince] = useState('')
   const [onlySaved, setOnlySaved] = useState(false)
@@ -60,18 +41,21 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
   const [busy, setBusy] = useState('')
   const [failed, setFailed] = useState('')
   const lock = useRef(false)
-  const all = usePlaces(request, '', true)
+  const all = usePlaceCatalog(request, '', true)
   const query = text.trim().slice(0,100)
-  const matching = usePlaces(request, query, !!query && !placeId)
+  const matching = usePlaceCatalog(request, query, !!query && !placeId)
   const result = query && !placeId ? matching : all
   const places = result.data?.items
+  const distance = useMemo(() => {
+    if (!position) return null
+    return (p: Place) => distanceKm(position.latitude, position.longitude, p.latitude, p.longitude)
+  }, [position])
   const visible = useMemo(() => {
     const filtered = (places ?? []).filter(p => (!province || p.provinceCode === province) &&
       (!onlySaved || (saves[p.id] ?? p.saved)))
-    if (!position) return filtered
-    const km = (p: Place) => distanceKm(position.latitude,position.longitude,p.latitude,p.longitude)
-    return filtered.filter(p => km(p) <= radius).sort((a,b) => km(a)-km(b))
-  }, [places, province, onlySaved, saves, radius, position])
+    if (!distance) return filtered
+    return filtered.filter(p => distance(p) <= radius).sort((a,b) => distance(a)-distance(b))
+  }, [places, province, onlySaved, saves, radius, distance])
   async function locate() {
     if (position) { setPosition(null); return }
     if (locating) return
@@ -98,22 +82,41 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
   function saveButton(p:Place, full=false) {
     const saved = saves[p.id] ?? p.saved
     const title = t(saved ? 'discover.unsavePlace' : 'discover.savePlace')
-    return <button type="button" className={control} aria-label={title + ' · ' + p.name} title={title}
+    return <button type="button" className={cn(control, 'shadow-ui-sm')} aria-label={title + ' · ' + p.name} title={title}
       disabled={!!busy} aria-pressed={saved} onClick={() => void toggle(p)}>
       {saved ? <Check size={17}/> : <Bookmark size={17}/>}{full && title}
     </button>
   }
   function card(p:Place) {
     const Icon = kinds[p.kind]
-    return <article key={p.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-ui-lg border border-solid border-border bg-card p-ui-3 shadow-ui-sm hover:border-primary/40">
-      <Link id={'place-' + p.id} to={placeUrl(p.id)} className="flex min-w-0 flex-1 items-center gap-3 text-foreground no-underline hover:text-primary">
-        <span className={cn("grid size-control-touch shrink-0 place-items-center rounded-ui-md", tones[p.kind])}><Icon size={20} aria-hidden="true"/></span>
-        <span className="min-w-0"><strong className="block wrap-anywhere">{p.name}</strong>
-          <small className="text-muted-foreground">{t(labels[p.kind])}{p.kind !== 'province' && ' · ' + p.province}</small>
+    const km = distance?.(p)
+    return <article key={p.id} className="group relative isolate flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-border bg-card shadow-ui-sm transition-shadow hover:shadow-ui-md">
+      <div className="relative isolate h-32 min-w-0 overflow-hidden bg-muted">
+        <Link id={'place-' + p.id} to={placeUrl(p.id)} className="block size-full text-inherit no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <img src={placeCover(p.id)} alt="" loading="lazy" className="size-full object-cover motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-[1.04]" />
+          <span aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-foreground/85 via-foreground/25 to-transparent" />
+          <span className={cn('absolute left-ui-3 top-ui-3 inline-flex items-center gap-1 rounded-full px-ui-2 py-1 text-ui-caption font-semibold shadow-ui-sm', tones[p.kind])}>
+            <Icon size={13} aria-hidden="true" />{t(labels[p.kind])}
+          </span>
+          <span className="absolute inset-x-ui-3 bottom-ui-2 grid gap-0.5 text-primary-foreground">
+            <strong className="wrap-anywhere text-ui-subtitle leading-tight">{p.name}</strong>
+            <small className="text-ui-caption text-primary-foreground/85">{p.kind === 'province' ? 'VN' : p.province}</small>
+          </span>
+        </Link>
+        <div className="absolute right-ui-2 top-ui-2">{saveButton(p)}</div>
+      </div>
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-ui-2 p-ui-3">
+        <span className="inline-flex min-w-0 items-center gap-1 text-ui-caption text-muted-foreground">
+          <MapPin size={14} aria-hidden="true" />
+          {km === undefined
+            ? <>{t(labels[p.kind])}{p.kind !== 'province' && ' · ' + p.province}</>
+            : t('discover.placeDistanceKm', { count: formatUiNumber(km, locale, { maximumFractionDigits: 1 }) })}
         </span>
-      </Link>
-      {saveButton(p)}
-      {failed === p.id && <small className="w-full text-destructive" role="alert">{t('discover.placeFailure')}</small>}
+        <Link to={placeUrl(p.id)} className="inline-flex min-h-control-touch items-center gap-1 rounded-ui-md px-ui-2 text-ui-label font-semibold text-primary no-underline hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring">
+          {t('discover.openPlace')} <ArrowRight size={15} aria-hidden="true" />
+        </Link>
+      </div>
+      {failed === p.id && <small className="px-ui-3 pb-ui-2 text-destructive" role="alert">{t('discover.placeFailure')}</small>}
     </article>
   }
   const error = <button type="button" className={control} onClick={result.retry}>{t('discover.placeFailure')} · {t('common.retry')}</button>
@@ -171,7 +174,7 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
     {!result.data ? loading : result.data.error ? error : !visible.length ? empty : <>
       {map && <Suspense fallback={loading}><NearbyMap catalog location={visible[0]} places={visible} selected={null}
         onSelect={id => document.getElementById('place-' + id)?.focus()} onShowList={() => setMap(false)}/></Suspense>}
-      <div className="grid min-w-0 gap-3 md:grid-cols-2">{visible.map(card)}</div>
+      <div className="grid min-w-0 gap-3 sm:grid-cols-2">{visible.map(card)}</div>
     </>}
     <Attribution/>
   </section>

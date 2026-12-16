@@ -9,6 +9,7 @@ import { useExploreCommunities } from '../hooks/useExploreCommunities'
 import CommunitySuggestions from './CommunitySuggestions'
 import TopicCommunities from './TopicCommunities'
 import ExplorePosts from './ExplorePosts'
+import DestinationSpotlight from './DestinationSpotlight'
 import { useExplorePeople } from '../hooks/useExplorePeople'
 import UserAvatar from '../../../shared/ui/UserAvatar'
 import { Button } from '../../../shared/ui/button'
@@ -237,6 +238,7 @@ function ExplorePageContent(props: DiscoverSectionProps) {
           </div>
           <p className="explore-empty-community">{trUi('discover.noPublicCommunities')}</p>
         </section>}
+        {tab === 'all' && <DestinationSpotlight request={props.request} onSeeAll={() => setTab('places')} />}
         {(tab === 'topics' || tab === 'all') && <TopicCommunities key={params.get('topic') || ''} request={props.request} query={props.scopedHeaderSearch ? props.globalSearch : ''} preview={tab === 'all'} initialTopic={tab === 'topics' ? params.get('topic') || undefined : undefined} onSelectTopic={(name, replace = false) => {
           const next = new URLSearchParams(params)
           next.set('tab', 'topics')
