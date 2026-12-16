@@ -180,9 +180,10 @@ class Api {
     return base.resolve(path);
   }
 
-  Future<void> restore() {
+  Future<void> restore() async {
     final epoch = generation;
-    return _credentials.serial(() async {
+    Json? restored;
+    await _credentials.serial(() async {
       if (generation != epoch || _isDisposed || _terminalRevoked) return;
       final raw = await _credentials.read(SessionCredentialStore.credentialKey);
       if (raw == null || generation != epoch || _isDisposed) return;
@@ -195,13 +196,29 @@ class Api {
           debugPrint('Unable to verify saved session state.');
           return;
         }
-        if (generation == epoch && !_isDisposed) session = saved;
+        if (generation == epoch && !_isDisposed) {
+          session = saved;
+          restored = saved;
+        }
       } on FormatException {
         if (generation == epoch && !_isDisposed) {
           await _credentials.delete(SessionCredentialStore.credentialKey);
         }
       }
     });
+    if (generation != epoch ||
+        _isDisposed ||
+        !identical(session, restored) ||
+        _legacyAccount(restored) == null) {
+      return;
+    }
+    try {
+      // Outside the credential lock: refresh serializes its own commit.
+      await _refreshCurrent(deadline: const Duration(seconds: 2));
+    } on Object {
+      // Leave a transiently unavailable legacy credential intact for the
+      // normal protected-request refresh path. Verified denial revokes it.
+    }
   }
 
   void _validateSession(Json value) {
@@ -254,18 +271,55 @@ class Api {
 
   String? get chatStateStorageKey => isDemo ? null : _chatStorageKey(session);
 
-  String? _chatStorageKey(Json? value) {
-    if (value == null) return null;
+  Json? _accessClaims(Object? token) {
+    if (token is! String) return null;
     try {
-      final token = value['token'] as String;
-      final claims = object(
+      return object(
         jsonDecode(
           utf8.decode(
             base64Url.decode(base64Url.normalize(token.split('.')[1])),
           ),
         ),
       );
-      final sid = claims['sid'];
+    } on Object {
+      return null;
+    }
+  }
+
+  static final _legacyRefreshToken = RegExp(r'^[A-Za-z0-9_-]{43}$');
+  static final _sessionId = RegExp(
+    r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$',
+  );
+
+  // The pre-SID writer stored a signed account JWT and an opaque refresh token.
+  // Read the claims only to recognize that shape, not to authorize a session.
+  int? _legacyAccount(Json? value) {
+    final owner = value?['user'];
+    final token = value?['token'];
+    final refresh = value?['refreshToken'];
+    if (owner is! Map ||
+        token is! String ||
+        token.split('.').length != 3 ||
+        refresh is! String ||
+        !_legacyRefreshToken.hasMatch(refresh)) {
+      return null;
+    }
+    final account = owner['id'];
+    final claims = _accessClaims(token);
+    if (account is! int ||
+        account <= 0 ||
+        claims == null ||
+        claims['uid'] != account ||
+        claims.containsKey('sid')) {
+      return null;
+    }
+    return account;
+  }
+
+  String? _chatStorageKey(Json? value) {
+    if (value == null) return null;
+    try {
+      final sid = _accessClaims(value['token'])?['sid'];
       final userId = object(value['user'])['id'];
       if (userId is! int || sid is! String || sid.isEmpty) return null;
       return 'soco.chat.$userId.$sid';
@@ -336,34 +390,59 @@ class Api {
     }
   }
 
-  Future<void> refreshToken() {
+  Future<void> refreshToken() => _refreshCurrent();
+
+  Future<void> _refreshCurrent({Duration? deadline}) {
     final epoch = generation;
     final inflight = _refreshing;
     if (_refreshEpoch == epoch && inflight != null) return inflight;
     _refreshEpoch = epoch;
-    return _refreshing = _refresh(epoch).whenComplete(() {
+    return _refreshing = _refresh(epoch, deadline).whenComplete(() {
       if (_refreshEpoch == epoch) _refreshing = null;
     });
   }
 
-  Future<void> _refresh(int epoch) async {
+  Future<void> _refresh(int epoch, Duration? deadline) async {
     final refresh = session?['refreshToken'];
+    final account = user['id'];
+    final legacyAccount = _legacyAccount(session);
     final scope = chatStateStorageKey;
     if (refresh == null) throw const ApiError('Cần đăng nhập lại.', 401);
     final Json result;
     try {
+      final response = _send('POST', '/api/auth/refresh', {
+        'refreshToken': refresh,
+      });
       result = object(
-        await _send('POST', '/api/auth/refresh', {'refreshToken': refresh}),
+        await (deadline == null ? response : response.timeout(deadline)),
       );
     } on _ConfirmedRefreshDenial {
       await _revokeSession(epoch);
       rethrow;
     }
     _validateSession(result);
-    if (scope != null && _chatStorageKey(result) != scope) {
+    final nextScope = isDemo ? null : _chatStorageKey(result);
+    if ((account is int &&
+            account > 0 &&
+            object(result['user'])['id'] != account) ||
+        (scope != null && nextScope != scope)) {
       throw const FormatException('Refresh returned a different session.');
     }
+    if (legacyAccount != null) {
+      final claims = _accessClaims(result['token']);
+      final sid = claims?['sid'];
+      if (claims?['uid'] != legacyAccount ||
+          sid is! String ||
+          !_sessionId.hasMatch(sid) ||
+          nextScope == null) {
+        throw const FormatException('Refresh returned a different session.');
+      }
+    }
     await _credentials.serial(() async {
+      if (epoch != generation) throw const ApiError('Phiên đã thay đổi.');
+      if (legacyAccount != null && await _credentials.isRevoked(nextScope)) {
+        throw const FormatException('Refresh returned a different session.');
+      }
       if (epoch != generation) throw const ApiError('Phiên đã thay đổi.');
       await _credentials.write(
         SessionCredentialStore.credentialKey,
@@ -901,7 +980,6 @@ class Api {
 
   Stream<void> events() async* {
     final eventGeneration = generation;
-    final scope = chatStateStorageKey;
     final subscription = ++_eventSubscription;
     bool current() =>
         session != null &&
@@ -913,6 +991,7 @@ class Api {
       final streamClient = _eventClientFactory();
       _eventClient = streamClient;
       try {
+        final scope = chatStateStorageKey;
         final req = http.Request('GET', uri('/api/events'));
         req.followRedirects = false;
         req.headers['Authorization'] = 'Bearer ${session!['token']}';
