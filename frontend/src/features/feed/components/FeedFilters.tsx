@@ -3,7 +3,7 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import type { Dispatch, SetStateAction } from 'react'
 import { RefreshCw } from 'lucide-react'
 
-type FeedFilter = 'all' | 'following' | 'latest' | 'saved'
+type FeedFilter = 'all' | 'following' | 'nearby' | 'saved'
 
 export type FeedFiltersProps = {
   isProfileDesktop: boolean
@@ -35,7 +35,7 @@ export default function FeedFilters({
         <button type="button" aria-pressed={filter === 'following'} onClick={() => chooseFilter('following')}>
           Đang theo dõi
         </button>
-        <button type="button" aria-pressed={filter === 'latest'} onClick={() => chooseFilter('latest')}>{trUi("common.newest")}</button>
+        <button type="button" aria-pressed={filter === 'nearby'} onClick={() => chooseFilter('nearby')}>{trUi("feed.nearby")}</button>
         {filter === 'saved' && <button type="button" aria-pressed={true}>{trUi("common.saved")}</button>}
       </div>
       <button className="social-feed-refresh" type="button" onClick={onRefresh}>
@@ -48,7 +48,8 @@ export default function FeedFilters({
       <div ref={onHostMount} className="feed-filter-tabs sliding-pill-host" role="group" aria-label={trUi("feed.feedFilter")}>
         <span ref={onPillMount} className="sliding-pill feed-filter-active-pill" aria-hidden="true" />
         <button ref={filter === 'all' ? onActiveMount : undefined} type="button"
-          aria-pressed={filter === 'all'} onClick={() => chooseFilter('all')}>{trUi("common.newest")}</button>
+          aria-pressed={filter === 'all'} onClick={() => chooseFilter('all')}>{trUi("feed.forYou")}</button>
+        <button ref={filter === 'nearby' ? onActiveMount : undefined} type="button" aria-pressed={filter === 'nearby'} onClick={() => chooseFilter('nearby')}>{trUi("feed.nearby")}</button>
         <button ref={filter === 'saved' ? onActiveMount : undefined} type="button"
           aria-pressed={filter === 'saved'} onClick={() => chooseFilter('saved')}>{trUi("common.saved")}</button>
       </div>

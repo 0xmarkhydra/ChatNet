@@ -90,7 +90,7 @@ export function createFeedPagePresentation(o: Options) {
         normalizedSearch={o.feedQuery.trim().toLocaleLowerCase("vi-VN")}
         communityCard={communityCard}
         renderPosts={presentation.renderPosts}
-        searchedPosts={selectDisplayedFeedPosts({ searchActive: data.feedSearchActive, searchPosts: data.postSearch.posts, savedPosts: data.savedPosts, followingPosts: data.followingFeed.posts, visiblePosts, filter: ui.feedFilter, likePreviews: ui.likePreviews })}
+        searchedPosts={selectDisplayedFeedPosts({ searchActive: data.feedSearchActive, searchPosts: data.postSearch.posts, savedPosts: data.savedPosts, followingPosts: data.followingFeed.posts, nearbyPosts: data.nearbyFeed?.posts, visiblePosts, filter: ui.feedFilter, likePreviews: ui.likePreviews })}
       />
     </>,
   };

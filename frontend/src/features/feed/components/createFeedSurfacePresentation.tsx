@@ -13,6 +13,7 @@ type Card = Parameters<typeof createFeedPostListPresenter>[0]["card"];
 type Options = {
   ui: Pick<ReturnType<typeof useFeedUiState>, "commentSortOrder" | "pendingComments" | "commentEditors" | "setCommentEditors" | "likePreviews" | "feedFilter">;
   data: Pick<ReturnType<typeof useFeedDataRuntime>, "refreshPosts" | "feedSearchActive"> & {
+    nearbyFeed?: Pick<ReturnType<typeof useFeedDataRuntime>["nearbyFeed"], "refresh">;
     followingFeed: Pick<ReturnType<typeof useFeedDataRuntime>["followingFeed"], "refresh">;
     postSearch: Pick<ReturnType<typeof useFeedDataRuntime>["postSearch"], "retry">;
   };
@@ -65,6 +66,7 @@ export function createFeedSurfacePresentation(o: Options) {
   function refreshAfterRepost() {
     void data.refreshPosts();
     if (ui.feedFilter === 'following') data.followingFeed.refresh();
+    if (ui.feedFilter === 'nearby') data.nearbyFeed?.refresh();
     if (data.feedSearchActive) data.postSearch.retry();
     if (profileTimelineVisible) void loadProfilePosts(false, true);
   }

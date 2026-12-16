@@ -323,7 +323,7 @@ export default function AuthedApp({
   });
   const {
     posts, setPosts, savedPosts, stories, storyLoadState, setStories, refreshPosts, refreshStories, detailCommentId,
-    routedPost, followingFeed, postSearch,
+    routedPost, followingFeed, nearbyFeed, postSearch,
   } = feedData;
 
   const { mentions: postMentions, readPostMention, manageNotification, openMentionPost } = usePostMentions({
@@ -357,7 +357,7 @@ export default function AuthedApp({
 
   const feedPostSurface = useFeedPostSurface({
     posts, profilePosts, likePreviews, tab, pathname: routeLocation.pathname, search: routeLocation.search,
-    activePostId, detailCommentId, routedPost, savedPosts, searchPosts: postSearch.posts, followingPosts: followingFeed.posts,
+    activePostId, detailCommentId, routedPost, savedPosts, searchPosts: postSearch.posts, followingPosts: feedFilter === "nearby" ? nearbyFeed.posts : followingFeed.posts,
   });
   const { visiblePosts, visibleProfilePosts, feedRoutePostId } = feedPostSurface;
 

@@ -1,4 +1,5 @@
 export default {
+  "feed.nearby": "Nearby",
   "feed.storyReplyInputLabel": "Reply to {name}'s story",
   "feed.storyReplyPreparing": "Preparing reply…",
   "feed.storyReplyRetryDraft": "Not sent · Tap send to retry",
