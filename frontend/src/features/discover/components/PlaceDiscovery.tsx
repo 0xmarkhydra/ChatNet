@@ -3,6 +3,7 @@ import { ArrowLeft, Bookmark, Check, Compass, Landmark, List, LocateFixed, Map a
 import { Link } from 'react-router-dom'
 import { placeUrl, requestPlaces, type Place } from '@/shared/api/places'
 import { useUiTranslation } from '@/shared/i18n/locale'
+import { cn } from '@/shared/lib/utils'
 import { useLatest } from '@/shared/hooks/useLatest'
 import { useScopedState } from '@/shared/hooks/useScopedState'
 import type { ApiRequest } from '@/shared/types/api'
@@ -11,7 +12,8 @@ import { distanceKm } from '../lib/nearbyPlaces'
 import PlacePosts from './PlacePosts'
 
 const NearbyMap = lazy(() => import('./NearbyMap'))
-const control = 'inline-flex min-h-control-touch items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-secondary aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-60'
+const control = 'inline-flex max-w-full flex-wrap border-solid min-h-control-touch items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-secondary aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-60'
+const tones = { province: 'bg-secondary text-primary', area: 'bg-composer-media/10 text-composer-media', poi: 'bg-composer-location/10 text-composer-location' }
 const kinds = {province: Landmark, area: Compass, poi: MapPin}
 const labels = {province:'discover.province', area:'discover.area', poi:'discover.poi'} as const
 type Location = {latitude:number; longitude:number}
@@ -103,9 +105,9 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
   }
   function card(p:Place) {
     const Icon = kinds[p.kind]
-    return <article key={p.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
-      <Link id={'place-' + p.id} to={placeUrl(p.id)} className="flex min-w-0 flex-1 items-center gap-3 text-foreground hover:text-primary">
-        <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary"><Icon size={20}/></span>
+    return <article key={p.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-ui-lg border border-solid border-border bg-card p-ui-3 shadow-ui-sm hover:border-primary/40">
+      <Link id={'place-' + p.id} to={placeUrl(p.id)} className="flex min-w-0 flex-1 items-center gap-3 text-foreground no-underline hover:text-primary">
+        <span className={cn("grid size-control-touch shrink-0 place-items-center rounded-ui-md", tones[p.kind])}><Icon size={20} aria-hidden="true"/></span>
         <span className="min-w-0"><strong className="block wrap-anywhere">{p.name}</strong>
           <small className="text-muted-foreground">{t(labels[p.kind])}{p.kind !== 'province' && ' · ' + p.province}</small>
         </span>
@@ -149,7 +151,7 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
       </div>
       <label className="flex min-w-0 items-center gap-2 rounded-xl bg-muted px-3 focus-within:ring-2 focus-within:ring-primary">
         <Search size={18} className="shrink-0 text-muted-foreground"/>
-        <input type="search" className="min-h-control-touch min-w-0 flex-1 bg-transparent text-base outline-none" maxLength={100} value={text}
+        <input type="search" className="min-h-control-touch min-w-0 flex-1 border-0 bg-transparent text-base outline-none" maxLength={100} value={text}
           aria-label={t('discover.placeQuery')} placeholder={t('discover.placeQuery')} onChange={e => setText(e.target.value)}/>
       </label>
       <div className="flex flex-wrap gap-2">
