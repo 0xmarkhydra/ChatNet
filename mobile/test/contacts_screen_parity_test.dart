@@ -289,6 +289,9 @@ void main() {
 
   testWidgets('friend profile opens a centered PWA dialog', (tester) async {
     await openContacts(tester, DemoApi());
+    // Advance the demo reads for friends, invitations and metadata.
+    await tester.pump(const Duration(milliseconds: 3 * 160));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('friend-row-2')));
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
@@ -374,6 +377,9 @@ void main() {
     'tap friend opens icon-only contact profile, never jumps to chat',
     (tester) async {
       await openContacts(tester, DemoApi());
+      // Advance the demo reads for friends, invitations and metadata.
+      await tester.pump(const Duration(milliseconds: 3 * 160));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('friend-row-2')));
       await tester.pumpAndSettle();
       expect(find.text('Thông tin bạn bè'), findsWidgets);
