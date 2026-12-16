@@ -135,6 +135,9 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
+    // Finish demo channel prefetch and story reads started by the shell.
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('web-appbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
@@ -451,6 +454,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Thông báo'));
+    await tester.pumpAndSettle();
+    // Finish the three demo activity reads started by the sheet.
+    await tester.pump(const Duration(milliseconds: 160));
     await tester.pumpAndSettle();
 
     // The PWA-aligned notification sheet now shows real activity rather than
