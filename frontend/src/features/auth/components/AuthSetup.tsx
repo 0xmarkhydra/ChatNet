@@ -78,7 +78,7 @@ export default function AuthSetup({ locale, onLocaleChange, onComplete }: { loca
             {APP_LOCALES.map(value => (
               <label key={value} className={locale === value ? 'is-selected' : ''}>
                 <span><strong>{APP_LOCALE_LABELS[value]}</strong></span>
-                <input type="radio" name="setup-language" value={value} checked={locale === value} onChange={() => onLocaleChange(value)} />
+                <input type="radio" className="focus:ring-3 focus:ring-[rgb(37_99_235/0.07)]" name="setup-language" value={value} checked={locale === value} onChange={() => onLocaleChange(value)} />
               </label>
             ))}
           </div>

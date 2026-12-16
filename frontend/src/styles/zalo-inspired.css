@@ -2692,7 +2692,6 @@ body { background: #e9ecef; }
 .auth-tabs button { min-height: 44px; font-weight: 600; }
 .auth-tabs button.active { box-shadow: 0 1px 3px #0000000a, 0 3px 8px #0000000a; }
 .auth-card input { min-height: 48px; background: rgba(255, 255, 255, .8); font-size: 16px; }
-.auth-card input:focus { border-color: #dbe2ec; box-shadow: none; }
 .auth-secondary, .translate-btn, .post-more { min-height: 44px; }
 .post-more { min-width: 44px; }
 /* Notification is an overlay, never a full-width row that steals the app viewport. */

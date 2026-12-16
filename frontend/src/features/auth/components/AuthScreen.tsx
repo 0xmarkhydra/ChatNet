@@ -27,6 +27,9 @@ import AuthSetup from './AuthSetup'
 
 type Props = ReturnType<typeof useAuthFlow>
 
+// Border and focus ring live here, not in legacy CSS, so aria-invalid can override them.
+const fieldInputClass = 'border border-[rgb(226_232_240/0.9)] focus:border-[rgb(59_130_246)] focus:ring-3 focus:ring-[rgb(59_130_246/0.15)] aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/12'
+
 export default function AuthScreen({
   authMode, setAuthMode, loginMethod, setLoginMethod, registerStep,
   authEmail, setAuthEmail, authPassword, setAuthPassword, rememberEmail, setRememberEmail,
@@ -185,7 +188,7 @@ export default function AuthScreen({
 
       </aside>
 
-      <section className={`auth-content${showFieldErrors ? ' lg:min-h-0! lg:overflow-x-hidden! lg:overflow-y-auto! lg:[@media(max-height:820px)]:items-start!' : ''}`} aria-label={isSetup ? trUi("auth.setup") : isOTP ? trUi("auth.verifyEmail") : trUi("auth.signInAndUp")}>
+      <section className={`auth-content items-center${showFieldErrors ? ' overflow-x-hidden overflow-y-auto lg:min-h-0 lg:[@media(max-height:820px)]:items-start' : ' overflow-hidden'}`} aria-label={isSetup ? trUi("auth.setup") : isOTP ? trUi("auth.verifyEmail") : trUi("auth.signInAndUp")}>
         {isSetup ? (
           <AuthSetup locale={mobileLocale} onLocaleChange={next => { setMobileLocale(next); saveAppLocalePreference(next) }} onComplete={finishSetup} />
         ) : isOTP ? (
@@ -223,7 +226,7 @@ export default function AuthScreen({
             <p className="auth-otp-safety"><ShieldCheck size={14} />{trUi("auth.otpSafety")}</p>
           </form>
         ) : (
-          <form className={`auth-card auth-login-card auth-login-card--${authMode}${showFieldErrors ? ' lg:[@media(max-height:820px)]:mx-auto!' : ''}`} noValidate onSubmit={handleSubmit}>
+          <form className={`auth-card auth-login-card auth-login-card--${authMode}${showFieldErrors ? ' lg:[@media(max-height:820px)]:mx-auto' : ''}`} noValidate onSubmit={handleSubmit}>
             <div className="auth-form-intro">
               <h2>{authMode === 'login' ? trUi("auth.welcome") : trUi("auth.createSocco")}</h2>
               <p>{authMode === 'login' ? trUi("auth.discoverCommunity") : trUi("auth.connectEmail")}</p>
@@ -233,7 +236,7 @@ export default function AuthScreen({
               <button type="button" className={authMode === 'register' ? 'active' : ''} disabled={authLoading} onClick={() => switchMode('register')}>{trUi("auth.createAccount")}</button>
             </div>
             <label className="auth-field" htmlFor="auth-email">Email
-              <input id="auth-email" className="aria-invalid:border-destructive! aria-invalid:ring-3! aria-invalid:ring-destructive/12!" type="email" value={authEmail}
+              <input id="auth-email" className={fieldInputClass} type="email" value={authEmail}
                 onChange={(event) => setAuthEmail(event.target.value)} placeholder="name@example.com"
                 autoComplete="email" maxLength={254} required aria-invalid={showEmailError || undefined}
                 aria-describedby={showEmailError ? 'auth-email-error' : undefined} />
@@ -245,7 +248,7 @@ export default function AuthScreen({
                 <div className="auth-field">
                   <label htmlFor="auth-password">{trUi("auth.password")}</label>
                   <span className="auth-password-wrap">
-                    <input id="auth-password" className="aria-invalid:border-destructive! aria-invalid:ring-3! aria-invalid:ring-destructive/12!" type={showPassword ? 'text' : 'password'}
+                    <input id="auth-password" className={fieldInputClass} type={showPassword ? 'text' : 'password'}
                       value={authPassword} onChange={(event) => setAuthPassword(event.target.value)}
                       autoComplete="current-password" placeholder={trUi("auth.passwordPlaceholder")} required aria-invalid={showPasswordError || undefined}
                       aria-describedby={showPasswordError ? 'auth-password-error' : undefined} />
@@ -258,7 +261,7 @@ export default function AuthScreen({
                 </div>
                 <div className="auth-login-options">
                   <label className="auth-remember">
-                    <input type="checkbox" checked={rememberEmail} onChange={(event) => setRememberEmail(event.target.checked)} />
+                    <input type="checkbox" className="focus:ring-3 focus:ring-[rgb(37_99_235/0.07)]" checked={rememberEmail} onChange={(event) => setRememberEmail(event.target.checked)} />
                     <span>{trUi("auth.rememberEmail")}</span>
                   </label>
                   <button type="button" onClick={() => { setValidationAttempted(false); setLoginMethod('otp'); resetRegistration() }}>{trUi("auth.forgotPassword")}</button>
