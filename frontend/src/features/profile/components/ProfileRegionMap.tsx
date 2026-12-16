@@ -142,7 +142,7 @@ export function regionCenter(path: string): [number, number] | null {
 type ExplorePoint = { code: string; label: string; date: string; center: [number, number] | null }
 export function MapSources({external}:{external:boolean}) {
   const t=useUiTranslation()
-  return <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 px-0.5 text-[10px] leading-4 text-muted-foreground">
+  return <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5 px-0.5 text-ui-micro leading-4 text-muted-foreground">
     {external&&<><a href="https://openfreemap.org/" target="_blank" rel="noreferrer" className="text-inherit no-underline hover:underline">OpenFreeMap</a>
     <span aria-hidden="true">·</span>
     <a href="https://openmaptiles.org/" target="_blank" rel="noreferrer" className="text-inherit no-underline hover:underline">© OpenMapTiles</a>
@@ -255,8 +255,9 @@ export default function ProfileRegionMap({ data, catalog, layout }: { data: Trav
   const date = selectedDate && !Number.isNaN(selectedDate.getTime()) ? formatUiDate(selectedDate, locale, { dateStyle: 'medium', timeZone: 'UTC' }) : null
   if (visits == null) return <p className="m-0 rounded-ui-lg bg-muted p-ui-4 text-ui-body text-muted-foreground">{t('profile.travelMapUnavailable')}</p>
 
+  // Keep this font-size token outside cn, which would merge it with the text color.
   const modes = <div className="inline-grid box-border grid-cols-2 items-stretch gap-0.5 rounded-full border border-solid border-border-subtle bg-card p-[3px] shadow-ui-sm" role="group" aria-label={t('profile.footprint')}>
-    {(['vietnam', 'world'] as const).map(item => <button type="button" key={item} className={cn('box-border inline-flex h-7 min-w-0 items-center justify-center whitespace-nowrap rounded-full border-0 px-3 py-0 text-[12px] font-semibold leading-none transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',active === item ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground')} aria-pressed={active === item} disabled={(item === 'vietnam' ? data.provinces : data.countries) == null} onClick={() => { setMode(item); setSelected(null); setZoom(1) }}>{t(item === 'vietnam' ? 'profile.travelMapVietnam' : 'profile.travelMapWorld')}</button>)}
+    {(['vietnam', 'world'] as const).map(item => <button type="button" key={item} className={'text-ui-caption ' + cn('box-border inline-flex h-7 min-w-0 items-center justify-center whitespace-nowrap rounded-full border-0 px-3 py-0 font-semibold leading-none transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-primary disabled:cursor-not-allowed disabled:opacity-50',active === item ? 'bg-primary text-primary-foreground' : 'bg-transparent text-muted-foreground hover:bg-muted hover:text-foreground')} aria-pressed={active === item} disabled={(item === 'vietnam' ? data.provinces : data.countries) == null} onClick={() => { setMode(item); setSelected(null); setZoom(1) }}>{t(item === 'vietnam' ? 'profile.travelMapVietnam' : 'profile.travelMapWorld')}</button>)}
   </div>
   const box = (active === 'vietnam' ? boundaries.vietnamViewBox : '0 0 360 180').split(' ').map(Number)
   const [x, y, w, h] = box
