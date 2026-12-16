@@ -91,6 +91,16 @@ void main() {
       );
       expect(api.toggles, 1);
       expect(api.reads, 1);
+      // Let the single delayed reconciliation finish after checking rollback.
+      await tester.pump(const Duration(milliseconds: 160));
+      await tester.pumpAndSettle();
+      expect(icon().selected, isFalse);
+      expect(
+        find.descendant(of: like, matching: find.text('2')),
+        findsOneWidget,
+      );
+      expect(api.toggles, 1);
+      expect(api.reads, 1);
     },
   );
 }

@@ -36,6 +36,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // Demo preferences finish on the fake clock, even without another frame.
+    await tester.pump(const Duration(milliseconds: 160));
+    await tester.pumpAndSettle();
   }
 
   testWidgets('thread shows total comment count and heart reaction', (
