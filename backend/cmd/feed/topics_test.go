@@ -264,6 +264,34 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 			t.Fatal("overlapping ranked pages")
 		}
 	}
+
+	// A fresh friend outside the newest chronological page must still be first.
+	exec("UPDATE posts SET created_at=now()-INTERVAL '2 days' WHERE user_id=ANY($1)", ids)
+	exec("INSERT INTO friend_connections(user_low,user_high,requested_by,status) VALUES(LEAST($1::bigint,$2::bigint),GREATEST($1::bigint,$2::bigint),$1,'accepted') ON CONFLICT(user_low,user_high) DO UPDATE SET status='accepted'", ids[0], ids[2])
+	var friendPost int64
+	if err := db.QueryRow(ctx, "INSERT INTO posts(user_id,content,visibility,created_at) VALUES($1,'recent friend','public',now()-INTERVAL '1 minute') RETURNING id", ids[0]).Scan(&friendPost); err != nil {
+		t.Fatal(err)
+	}
+	exec("INSERT INTO posts(user_id,content,visibility,created_at) SELECT $1,'new stranger','public',now()-INTERVAL '1 second' FROM generate_series(1,16)", ids[1])
+	var ranked rankedFeedPage
+	if err := json.Unmarshal(request(2, "GET", "/api/posts?ranked=1&limit=15", "", 200), &ranked); err != nil || len(ranked.Posts) != 15 || ranked.Posts[0].ID != friendPost || ranked.NextCursor == "" {
+		t.Fatalf("friend must be ranked before limit: %v %+v", err, ranked)
+	}
+	seen := map[int64]bool{}
+	for _, p := range ranked.Posts {
+		seen[p.ID] = true
+	}
+	var more rankedFeedPage
+	if err := json.Unmarshal(request(2, "GET", "/api/posts?ranked=1&limit=15&cursor="+url.QueryEscape(ranked.NextCursor), "", 200), &more); err != nil || len(more.Posts) == 0 {
+		t.Fatalf("ranked page two: %v %+v", err, more)
+	}
+	for _, p := range more.Posts {
+		if seen[p.ID] {
+			t.Fatalf("ranked cursor repeated post %d", p.ID)
+		}
+	}
+	request(2, "GET", "/api/posts?ranked=1&cursor=invalid", "", 400)
+
 }
 
 func TestRankedFeedDiversity(t *testing.T) {
