@@ -11,13 +11,16 @@ class ChatRepository {
     int limit = 25,
     int offset = 0,
   }) async {
-    final items = objects(
-      await api.request(
-        'GET',
-        '/api/conversations?limit=$limit&offset=$offset',
-      ),
-    );
+    final items = await conversationRows(limit: limit, offset: offset);
     return List.unmodifiable(items.map(Conversation.fromJson));
+  }
+
+  /// Inbox rows retain UI metadata not represented by the strict DTO.
+  Future<List<Json>> conversationRows({int limit = 25, int? offset}) async {
+    final page = offset == null ? '' : '&offset=$offset';
+    return objects(
+      await api.request('GET', '/api/conversations?limit=$limit$page'),
+    );
   }
 
   Future<List<ChatMessage>> messages(

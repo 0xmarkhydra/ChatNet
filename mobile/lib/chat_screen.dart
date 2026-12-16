@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
 import 'data/chat_local_state.dart';
+import 'data/chatnet_repositories.dart';
 import 'features/chat/data/story_reply_reference_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
 import 'features/chat/presentation/widgets/story_reply_card.dart';
@@ -573,20 +574,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Future<void> _refresh() async {
     try {
-      final data = objects(
-        await widget.api.request('GET', '/api/conversations?limit=25'),
-      );
+      final data = await ChatRepository(widget.api).conversationRows();
       if (!mounted) return;
       setState(() {
-        data.sort(compareConversationRows);
-        final freshIds = data.map((item) => item['id']).toSet();
-        final merged = [
-          ...data,
-          for (final item in conversations)
-            if (!freshIds.contains(item['id'])) item,
-        ];
-        merged.sort(compareConversationRows);
-        conversations = merged;
+        conversations = mergeInboxRefresh(conversations, data);
         if (conversationOffset <= data.length) {
           hasMoreConversations = data.length == 25;
         }
@@ -664,22 +655,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     conversationLoadingMore = true;
     if (mounted) setState(() {});
     try {
-      final page = objects(
-        await widget.api.request(
-          'GET',
-          '/api/conversations?limit=25&offset=$conversationOffset',
-        ),
+      final page = await ChatRepository(widget.api).conversationRows(
+        offset: conversationOffset,
       );
       if (!mounted) return;
       setState(() {
         conversationOffset += page.length;
         hasMoreConversations = page.length == 25;
-        final ids = conversations.map((item) => item['id']).toSet();
-        conversations = [
-          ...conversations,
-          for (final item in page)
-            if (!ids.contains(item['id'])) item,
-        ]..sort(compareConversationRows);
+        conversations = appendInboxPage(conversations, page);
       });
     } catch (error) {
       _show('Không tải thêm được hội thoại: $error');
