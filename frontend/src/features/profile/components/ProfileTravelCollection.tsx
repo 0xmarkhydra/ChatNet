@@ -28,7 +28,7 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
     return badge ? [{ code, ...badge }] : []
   })
   const trips = tripsOverride ?? data?.trips
-  const gridClass=list?'grid grid-cols-1 gap-3':compact?'grid grid-cols-1 @min-[350px]:grid-cols-2 @min-[530px]:grid-cols-3 gap-2.5':tripGrid
+  const gridClass=list?'grid grid-cols-1 gap-3':compact?'grid grid-cols-1 @collection-pair:grid-cols-2 @collection-trio:grid-cols-3 gap-2.5':tripGrid
   const available = badges ? data?.badges != null : trips != null
   const formatDate = (day: string) => {
     const date = new Date(day + 'T00:00:00Z')
@@ -53,7 +53,7 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
     return <section className="min-w-0 rounded-ui-lg border border-solid border-border-subtle bg-card p-1.5 shadow-ui-sm">
       <Dialog>
         <DialogTrigger asChild>
-          <button type="button" className="relative isolate flex w-full min-h-[68px] items-center gap-3 overflow-hidden rounded-ui-md border-0 bg-linear-to-r from-sky-50 to-blue-100 p-2.5 text-start text-foreground cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-primary dark:from-sky-950 dark:to-blue-950">
+          <button type="button" className="relative isolate flex w-full min-h-17 items-center gap-3 overflow-hidden rounded-ui-md border-0 bg-linear-to-r from-sky-50 to-blue-100 p-2.5 text-start text-foreground cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-primary dark:from-sky-950 dark:to-blue-950">
             <span aria-hidden="true" className="relative grid size-12 shrink-0 place-items-center text-sky-700 dark:text-sky-300">
               <Shield size={48} strokeWidth={1.25} className="absolute inset-0 fill-sky-600 text-sky-800"/>
               {first.code==='first_checkin'?<Plane size={23} className="relative text-white"/>:<first.Icon size={23} className="relative text-white"/>}
@@ -90,8 +90,8 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
         return <li key={trip.id} className={`group relative min-w-0 overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card transition-colors hover:border-primary/30 ${list?'grid grid-cols-[minmax(0,110px)_minmax(0,1fr)] sm:grid-cols-2':''}`}>
           <div className={`relative overflow-hidden bg-muted ${list?index%2?'min-h-32 sm:order-last':'min-h-32':'aspect-[16/8.5]'}`}>
             <TravelCover destination={trip.destination} className="block size-full transition-transform duration-300 group-hover:scale-[1.025] motion-reduce:transform-none"/>
-            {days&&<span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-semibold leading-tight text-slate-800">{days}</span>}
-            {trip.current&&<span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-[11px] font-medium text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-500"/>{t('profile.travelOngoingTrip')}</span>}
+            {days&&<span className="absolute left-2.5 top-2.5 rounded-full bg-white/95 px-2.5 py-1 text-ui-fine font-semibold leading-tight text-slate-800">{days}</span>}
+            {trip.current&&<span className="absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-white/95 px-2.5 py-1 text-ui-fine font-medium text-emerald-800"><span className="size-1.5 rounded-full bg-emerald-500"/>{t('profile.travelOngoingTrip')}</span>}
           </div>
           <div className={`grid min-w-0 content-start gap-1.5 px-3 py-3 ${compact?["bg-emerald-50 dark:bg-emerald-950/30","bg-orange-50 dark:bg-orange-950/30","bg-pink-50 dark:bg-pink-950/30"][index%3]:""}`}>
             <h3 className="m-0 wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{onTrip?<button type="button" className="rounded-sm border-0 bg-transparent p-0 text-start font-inherit text-foreground cursor-pointer hover:text-primary focus-visible:outline-2 focus-visible:outline-primary after:absolute after:inset-0 after:rounded-ui-md after:content-[\'\']" onClick={()=>onTrip(trip)}>{trip.title}</button>:trip.title}</h3>

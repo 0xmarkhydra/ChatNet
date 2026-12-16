@@ -300,7 +300,7 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
               >
                 <span
                   className={cn(
-                    'size-4 rounded-full border-[3px] border-solid border-white bg-primary shadow-md',
+                    'size-4 rounded-full border-3 border-solid border-white bg-primary shadow-md',
                     active && 'size-5 bg-orange-500 ring-4 ring-orange-500/25',
                   )}
                 />
@@ -330,7 +330,7 @@ export default function JourneyAtlas({ destinations }: { destinations: Destinati
             ))}
           </div>
           {mode !== 'street' && (
-            <div className="absolute end-0 bottom-0 rounded-tl-lg bg-white/95 px-2 py-1 text-[11px] text-slate-700">
+            <div className="absolute end-0 bottom-0 rounded-tl-lg bg-white/95 px-2 py-1 text-ui-fine text-slate-700">
               Natural Earth · {t('profile.atlasOffline')}
             </div>
           )}

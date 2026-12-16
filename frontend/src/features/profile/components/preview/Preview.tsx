@@ -59,7 +59,7 @@ const storyPics = ['p0', 'p1', 'p2', 'street', 'sun', 'p5']
 const destinations = ['Hà Nội', 'Vịnh Hạ Long', 'Huế', 'Hội An', 'Đà Lạt', 'Nha Trang']
 const badgeProgress = [1, 1, 1, 1, 2, 3, 4, 5]
 const controls =
-  'size-10 rounded-full! border border-solid border-white/35 bg-black/30 text-white backdrop-blur-md hover:bg-black/50 hover:text-white'
+  'size-10 data-[slot=button]:rounded-full border border-solid border-white/35 bg-black/30 text-white backdrop-blur-md hover:bg-black/50 hover:text-white'
 type Album = (typeof sample.albums)[number] & { video?: boolean }
 type Overlay = { name: string; body: ReactNode; wide?: boolean }
 export default function Preview() {
@@ -299,12 +299,12 @@ export default function Preview() {
               aria-current={page === i ? 'page' : undefined}
               onClick={() => go(i)}
               className={cn(
-                'h-11 w-full justify-start gap-4 rounded-xl px-4 text-sm! text-muted-foreground',
+                'h-11 w-full justify-start gap-4 rounded-xl px-4 text-muted-foreground',
                 page === i && 'bg-primary/10 text-primary',
               )}
             >
               <Icon className="size-5" />
-              {label}
+              <span className="text-sm">{label}</span>
             </Button>
           </div>
         )
@@ -316,7 +316,7 @@ export default function Preview() {
       <div
         className={cn(
           'relative isolate flex min-h-64 flex-col justify-between overflow-hidden bg-muted p-5 text-white',
-          annual ? 'rounded-2xl sm:h-[425px]' : 'sm:h-[386px]',
+          annual ? 'rounded-2xl sm:h-106.25' : 'sm:h-96.5',
         )}
       >
         <Art pic={storyPics[spot] ?? pictures[spot]} className="absolute inset-0 -z-20 size-full object-cover" />
@@ -345,7 +345,7 @@ export default function Preview() {
               className="grid cursor-pointer gap-2 border-0 bg-transparent p-0 text-start text-white drop-shadow-md"
               onClick={() => place(spot)}
             >
-              <strong className={annual ? 'text-4xl sm:text-5xl' : 'text-3xl sm:text-[40px]'}>{name}</strong>
+              <strong className={annual ? 'text-4xl sm:text-5xl' : 'text-3xl sm:text-preview-title'}>{name}</strong>
               <span className={cn('flex items-center gap-1 text-sm', annual && 'order-first')}>
                 <MapPin size={16} />
                 {spot < 34 ? cities[spot] : countries[spot]} ·{' '}
@@ -411,7 +411,7 @@ export default function Preview() {
     [notes.length, t('profile.travelJournal'), 4],
   ] as const
   const featured = trips[0]
-  const split = 'grid min-w-0 gap-4 @min-[840px]:grid-cols-[minmax(0,1.92fr)_minmax(0,1fr)]'
+  const split = 'grid min-w-0 gap-4 @preview-columns:grid-cols-[minmax(0,1.92fr)_minmax(0,1fr)]'
   const albumTile = (a: Album, i: number) => (
     <Photo key={i} pic={a.pic} label={a.name} video={a.video} onClick={() => media(i)} />
   )
@@ -713,7 +713,7 @@ export default function Preview() {
                     Math.round(e.currentTarget.scrollLeft / (e.currentTarget.firstElementChild!.clientWidth + 16)),
                   )
                 }
-                className="grid snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-4 overflow-x-auto pb-5 [scrollbar-color:var(--soco-blue)_transparent] @min-[570px]:auto-cols-[calc((100%-16px)/2)] @min-[860px]:auto-cols-[calc((100%-32px)/3)]"
+                className="grid snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-4 overflow-x-auto pb-5 [scrollbar-color:var(--soco-blue)_transparent] @preview-pair:auto-cols-[calc((100%-16px)/2)] @journey-wide:auto-cols-[calc((100%-32px)/3)]"
               >
                 {slots.map((i) => (
                   <div key={i} className={cn(card, 'relative snap-start overflow-hidden')}>
@@ -801,7 +801,7 @@ export default function Preview() {
               </div>
             </Row>
             {selection.length ? (
-              <div className={cn('grid gap-4', !list && 'grid-cols-2 @min-[760px]:grid-cols-3')}>
+              <div className={cn('grid gap-4', !list && 'grid-cols-2 @preview-trio:grid-cols-3')}>
                 {selection.map(({ a, i }) => albumTile(a, i))}
               </div>
             ) : (
@@ -812,7 +812,7 @@ export default function Preview() {
       }
       case 4:
         return (
-          <div className="grid items-stretch gap-4 @min-[780px]:grid-cols-[28%_minmax(0,1fr)]">
+          <div className="grid items-stretch gap-4 @preview-gallery:grid-cols-[28%_minmax(0,1fr)]">
             <div className={cn(card, 'grid min-w-0 content-start gap-2 p-3')}>
               <input
                 value={search}
@@ -822,7 +822,7 @@ export default function Preview() {
               />
               {notes.map((a, i) => matches(a.name, search) && noteRow(i))}
             </div>
-            <article className="grid content-start gap-4 overflow-hidden rounded-2xl border border-solid border-orange-100 bg-[#fff9ee] bg-[repeating-linear-gradient(transparent_0_31px,#eedfcb_32px)] p-6 text-slate-900">
+            <article className="grid content-start gap-4 overflow-hidden rounded-2xl border border-solid border-orange-100 bg-preview-paper bg-[repeating-linear-gradient(transparent_0_31px,#eedfcb_32px)] p-6 text-slate-900">
               <Row>
                 <div className="flex items-center gap-2 text-sm">
                   <CalendarDays size={16} />
@@ -848,12 +848,12 @@ export default function Preview() {
               <div className="relative my-3">
                 <Art
                   pic={note.pic}
-                  className="aspect-[2.1] w-full -rotate-1 border-[6px] border-solid border-white object-cover shadow-md"
+                  className="aspect-[2.1] w-full -rotate-1 border-6 border-solid border-white object-cover shadow-md"
                 />
                 <span className="absolute -top-3 left-2/5 h-5 w-32 -rotate-6 bg-amber-200/40" />
                 <Art
                   pic="coffee"
-                  className="absolute -bottom-2 end-0 aspect-[1.25] w-1/4 rotate-6 border-[6px] border-b-[16px] border-solid border-white object-cover shadow-lg"
+                  className="absolute -bottom-2 end-0 aspect-[1.25] w-1/4 rotate-6 border-6 border-b-16 border-solid border-white object-cover shadow-lg"
                 />
               </div>
               <p className="m-0 whitespace-pre-wrap wrap-anywhere font-[Segoe_Print,Georgia,serif] text-xl leading-8 italic">
@@ -870,7 +870,7 @@ export default function Preview() {
               change={reset}
               options={[t('profile.travelFilterAll'), t('profile.travelUnlocked'), t('profile.travelLocked')]}
             />
-            <div className="grid grid-cols-2 gap-4 @min-[780px]:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 @preview-gallery:grid-cols-4">
               {badgeNames.map((label, i) =>
                 !filter || filter === (i < 4 ? 1 : 2) ? (
                   <button
@@ -918,7 +918,7 @@ export default function Preview() {
         ) : (
           <>
             {story(true)}
-            <div className="grid grid-cols-2 gap-4 @min-[800px]:grid-cols-4">
+            <div className="grid grid-cols-2 gap-4 @preview-grid:grid-cols-4">
               {[Globe, MapPin, Route, Images].map((Icon, i) => (
                 <button
                   key={i}
@@ -1009,21 +1009,21 @@ export default function Preview() {
     }
   }
   return (
-    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-[#f5f7fb] text-profile-detail text-foreground dark:bg-background">
+    <section className="flex min-h-0 min-w-0 flex-1 flex-col bg-preview-page text-profile-detail text-foreground dark:bg-background">
       <header className="border-0 border-b border-solid border-border-subtle bg-card">
-        <div className="mx-auto flex min-h-[68px] max-w-[1500px] flex-wrap items-center gap-3 px-3 py-2 sm:gap-[22px] sm:px-[27px]">
+        <div className="mx-auto flex min-h-17 max-w-375 flex-wrap items-center gap-3 px-3 py-2 sm:gap-5.5 sm:px-6.75">
           <button
-            className="flex flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-xl! font-bold! text-foreground lg:w-[218px] lg:flex-none"
+            className="flex flex-1 cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-foreground lg:w-54.5 lg:flex-none"
             onClick={() => go(0)}
           >
             <span className="grid size-8 place-items-center rounded-lg bg-primary text-white">
               <Plane size={19} />
             </span>
-            {t('profile.travelJourney')}
+            <span className="text-xl font-bold">{t('profile.travelJourney')}</span>
           </button>
           <button
             onClick={find}
-            className="order-last flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl border-0 bg-muted px-4 text-start text-muted-foreground sm:order-none sm:max-w-[552px] sm:flex-1"
+            className="order-last flex h-11 w-full cursor-pointer items-center gap-3 rounded-xl border-0 bg-muted px-4 text-start text-muted-foreground sm:order-none sm:max-w-138 sm:flex-1"
           >
             <Search size={18} className="text-primary" />
             <span className="flex-1 truncate">{t('profile.travelSearch')}</span>
@@ -1040,7 +1040,7 @@ export default function Preview() {
         </div>
       </header>
       <div ref={pane} className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        <div className="mx-auto grid max-w-[1500px] grid-cols-1 items-start gap-[22px] px-3 py-[22px] sm:px-[27px] lg:grid-cols-[218px_minmax(0,1fr)]">
+        <div className="mx-auto grid max-w-375 grid-cols-1 items-start gap-5.5 px-3 py-5.5 sm:px-6.75 lg:grid-cols-[218px_minmax(0,1fr)]">
           <div className="grid min-w-0 gap-4 lg:sticky lg:top-5">
             <div className={cn(card, 'min-w-0 p-2.5')}>
               <button
@@ -1076,7 +1076,7 @@ export default function Preview() {
           </div>
           <div className="@container grid min-w-0 grid-cols-1 gap-4">
             <Row>
-              <h1 className="m-0 text-2xl! font-bold!">{headers[page]}</h1>
+              <h1 className="m-0"><span className="block text-2xl font-bold">{headers[page]}</span></h1>
               {action}
             </Row>
             {body()}
@@ -1095,7 +1095,7 @@ export default function Preview() {
           if (!v) setOverlay(null)
         }}
       >
-        <DialogContent className={overlay?.wide ? 'max-w-[1100px]' : 'max-w-xl'} aria-describedby={undefined}>
+        <DialogContent className={overlay?.wide ? 'max-w-275' : 'max-w-xl'} aria-describedby={undefined}>
           <DialogTitle>{overlay?.name}</DialogTitle>
           {overlay?.body}
         </DialogContent>

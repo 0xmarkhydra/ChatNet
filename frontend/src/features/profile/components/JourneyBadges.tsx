@@ -119,7 +119,7 @@ export default function JourneyBadges({ earned, open }: { earned: string[]; open
           </Button>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-3 @min-[600px]:grid-cols-3 @min-[960px]:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 @badges-trio:grid-cols-3 @journey-desktop:grid-cols-5">
         {seals.length ? seals : <p>{t('profile.travelNoResults')}</p>}
       </div>
     </div>

@@ -47,7 +47,7 @@ function Reel({ slides, onOpen, annual }: { slides: Slide[]; onOpen: (p: Post) =
       </div>
     )
   return (
-    <div className="relative isolate flex min-h-72 flex-1 flex-col justify-end overflow-hidden rounded-ui-xl bg-muted p-4 text-white sm:min-h-[345px] sm:p-6">
+    <div className="relative isolate flex min-h-72 flex-1 flex-col justify-end overflow-hidden rounded-ui-xl bg-muted p-4 text-white sm:min-h-86.25 sm:p-6">
       {slide.url && broken !== slide.url ? (
         <img
           src={slide.url}
@@ -248,7 +248,7 @@ export default function JourneyHighlights({
         <Reel key={year} slides={photos.length ? photos : fallback} annual={annual} onOpen={onOpen} />
         {mapAction && <div className="absolute end-4 top-4">{mapAction}</div>}
       </div>
-      <div className="grid grid-cols-2 gap-1 p-2 @min-[860px]:grid-cols-4">
+      <div className="grid grid-cols-2 gap-1 p-2 @journey-wide:grid-cols-4">
         {stats.map(([Icon, label, value, tab, tone]) => (
           <button
             type="button"
