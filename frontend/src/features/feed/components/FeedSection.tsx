@@ -40,7 +40,6 @@ export type FeedSectionProps = {
   conversations: Conversation[];
   feedCommunitiesOpen: boolean;
   feedFilter: "all" | "following" | "nearby" | "saved";
-  nearbyPosts?: ReactNode;
   feedInfiniteScrollRef: RefObject<HTMLDivElement | null>;
   feedLoadingMore: boolean;
   feedInitialLoading: boolean;
@@ -49,6 +48,7 @@ export type FeedSectionProps = {
   feedViewRef: RefObject<HTMLDivElement | null>;
   onScrollPosition: (top: number) => void;
   followingFeed: { refresh: () => void; syncPost: (post: Post) => void; removePost: (id: number) => void; posts: Post[]; loading: boolean; loadingMore: boolean; hasMore: boolean; error: string; loadMore: () => Promise<void>; };
+  nearbyFeed?: FeedSectionProps["followingFeed"];
   friendBusyIds: Set<number>;
   friendRequests: FriendConnection[];
   friends: FriendConnection[];
@@ -102,7 +102,6 @@ export default function FeedSection({
   conversations,
   feedCommunitiesOpen,
   feedFilter,
-  nearbyPosts,
   feedInfiniteScrollRef,
   feedLoadingMore,
   feedInitialLoading,
@@ -111,6 +110,7 @@ export default function FeedSection({
   feedViewRef,
   onScrollPosition,
   followingFeed,
+  nearbyFeed,
   friendBusyIds,
   friendRequests,
   friends,
@@ -227,6 +227,7 @@ export default function FeedSection({
                     current.filter((post) => post.id !== id),
                   );
                   postSearch.removePost(id);
+                  nearbyFeed?.removePost(id);
                   if (activePostId === id) setActivePostId(null);
                 } else if (type === "comment") {
                   void refreshPosts();
@@ -256,6 +257,7 @@ export default function FeedSection({
                       setCommunityPosts(patch);
                     }
                     followingFeed.syncPost(post);
+                    nearbyFeed?.syncPost(post);
                     postSearch.syncPost(post);
                     void refreshPosts();
                   }
@@ -300,8 +302,6 @@ export default function FeedSection({
                       loadingMore={conversationLoadingMore}
                       onLoadMore={() => void loadMoreConversations()}
                     />
-                  ) : feedFilter === "nearby" ? (
-                    <div className="min-w-0 p-ui-3">{nearbyPosts}</div>
                   ) : (<>
                   {pendingPost && <FeedPendingPost post={pendingPost} />}
 
@@ -313,7 +313,7 @@ export default function FeedSection({
                   {feedPagingError && (
                     <div role="alert" className="soco-feed-load-more">
                       <span>
-                        {feedSearchActive
+                        {feedFilter === "nearby" ? nearbyFeed?.error : feedSearchActive
                           ? postSearch.error
                           : feedFilter === "following"
                             ? followingFeed.error
@@ -322,7 +322,8 @@ export default function FeedSection({
                       <button
                         type="button"
                         onClick={() => {
-                          if (feedSearchActive) postSearch.retry();
+                          if (feedFilter === "nearby") nearbyFeed?.refresh();
+                          else if (feedSearchActive) postSearch.retry();
                           else if (feedFilter === "saved")
                             void loadSavedPosts(false, "refresh");
                           else if (feedFilter === "following")
@@ -356,7 +357,7 @@ export default function FeedSection({
                                   : trUi("common.ui.noPosts")
                           }
                           description={
-                            normalizedSearch
+                            feedFilter === "nearby" && !normalizedSearch ? trUi("discover.postsEmpty", { count: 10 }) : normalizedSearch
                               ? trUi("common.ui.tryAnotherKeyword")
                               : feedFilter === "following"
                                 ? trUi("feed.followingHint")
@@ -365,7 +366,7 @@ export default function FeedSection({
                                   : trUi("common.ui.firstMoment")
                           }
                           action={
-                            !normalizedSearch && (
+                            !normalizedSearch && feedFilter !== "nearby" && (
                               feedFilter === "following" ?
                                 <Link className="text-primary hover:underline" to="/discover?tab=topics">{trUi("feed.topicCommunities")}</Link> :
                               <SocoTextAction
