@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowLeft, Hash, MessageCircle, Heart, RefreshCw } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useUiTranslation } from '@/shared/i18n/locale'
+import { cn } from '@/shared/lib/utils'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import type { ApiRequest } from '../../../shared/types/api'
 import type { Post } from '../../feed'
@@ -9,6 +10,8 @@ import { feedPostPath } from '../../../shared/utils/feedPostPath'
 import { parsePostExtras } from '../../feed'
 import MediaAttachmentsView from '../../../shared/ui/MediaAttachmentsView'
 import UserAvatar from '../../../shared/ui/UserAvatar'
+const tones = ['bg-secondary text-primary', 'bg-composer-media/10 text-composer-media', 'bg-composer-location/10 text-composer-location']
+
 type Topic = { key: string; name: string; postCount: number; authorCount: number; category?: string; description?: string; curated?: boolean; preference?: 'follow' | 'mute' | ''; recentCount?: number }
 
 export default function TopicCommunities({ request, query = '', preview = false, initialTopic, onSelectTopic }: { request: ApiRequest; query?: string; preview?: boolean; initialTopic?: string; onSelectTopic?: (key: string | null, replace?: boolean) => void }) {
@@ -167,8 +170,8 @@ export default function TopicCommunities({ request, query = '', preview = false,
     }
   }, [loadMoreRef, refreshRef])
   if (preview && !selected && !busy && !error && items.length === 0) return null
-  return <section ref={section} className="explore-communities grid gap-3">
-    <div className="explore-section-heading"><h2>{tr('feed.topicCommunities')}</h2><button type="button" disabled={busy} aria-label={tr('feed.topicRefresh')} title={tr('feed.topicRefresh')} onClick={() => refreshRef.current()}><RefreshCw size={18} /></button>{selected && <button type="button" className="inline-flex items-center gap-1" onClick={() => selectTopic(null)}><ArrowLeft size={16} />{tr('feed.community')}</button>}</div>
+  return <section ref={section} className="explore-communities grid min-w-0 grid-cols-1 gap-3">
+    <div className="explore-section-heading flex-wrap"><h2>{tr('feed.topicCommunities')}</h2><button type="button" className="inline-grid size-control-touch place-items-center rounded-full border-0 bg-secondary text-primary hover:bg-primary/15" disabled={busy} aria-label={tr('feed.topicRefresh')} title={tr('feed.topicRefresh')} onClick={() => refreshRef.current()}><RefreshCw size={18} aria-hidden="true" /></button>{selected && <button type="button" className="inline-flex items-center gap-1" onClick={() => selectTopic(null)}><ArrowLeft size={16} />{tr('feed.community')}</button>}</div>
     {selected ? <><div className="grid gap-2 rounded-xl border border-border bg-card p-4">
       <h3 className="text-lg font-bold text-primary"># {selected.name}</h3>
       {selected.description && <p className="text-sm text-muted-foreground">{selected.description}</p>}
@@ -186,9 +189,13 @@ export default function TopicCommunities({ request, query = '', preview = false,
         {!!post.attachments?.length && <div className="explore-post-media min-w-0 max-w-full rounded-ui-md bg-muted"><MediaAttachmentsView items={post.attachments} /></div>}
         <Link to={feedPostPath(post.id, post.author)} className="flex min-w-0 flex-wrap items-center gap-3 text-sm text-muted-foreground"><Heart size={16} />{post.likes} <MessageCircle size={16} />{post.commentCount ?? post.comments.length} · {tr('discover.viewPost')}</Link>
       </article>)}
-    </> : <div className="explore-community-grid">{items.map(topic => <button key={topic.key} type="button" className="explore-community-card text-left" onClick={() => selectTopic(topic)}>
-      <span className="grid size-10 place-items-center rounded-xl bg-secondary text-primary"><Hash size={22} /></span>
-      <strong className="wrap-anywhere">{topic.name}</strong>{topic.preference === 'follow' && <small className="text-primary">{tr('feed.following')}</small>}<small className="text-muted-foreground">{tr('feed.topicStats', { posts: topic.postCount, authors: topic.authorCount })}</small>
+    </> : <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-ui-3">{items.map((topic, index) => <button key={topic.key} type="button"
+      className="explore-community-card gap-ui-2 text-left shadow-ui-sm transition-shadow hover:shadow-ui-md" onClick={() => selectTopic(topic)}>
+      <span className={cn('mt-ui-4 grid size-control-md place-items-center rounded-ui-md', tones[index % tones.length])}><Hash size={20} aria-hidden="true" /></span>
+      <strong className="wrap-anywhere text-foreground">{topic.name}</strong>
+      {topic.description && <span className="line-clamp-2 wrap-anywhere text-ui-label text-muted-foreground">{topic.description}</span>}
+      {topic.preference === 'follow' && <small className="text-primary">{tr('feed.following')}</small>}
+      <small className="mt-auto text-ui-caption text-muted-foreground">{tr('feed.topicStats', { posts: topic.postCount, authors: topic.authorCount })}</small>
     </button>)}</div>}
     <div ref={sentinel} aria-hidden="true" />
     {more && !error && <button type="button" disabled={busy} onClick={() => void load(true)}>{tr('feed.communityLoadMore')}</button>}
