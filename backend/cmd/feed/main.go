@@ -415,6 +415,7 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	}
 	var body struct {
 		PlaceID          string                   `json:"placeId,omitempty"`
+		TravelTripID     string                   `json:"travelTripId,omitempty"`
 		Topics           []string                 `json:"topics"`
 		Topic            string                   `json:"topic"`
 		CommunityID      *int64                   `json:"communityId"`
@@ -578,6 +579,11 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if body.TravelTripID != "" {
+		if !s.linkTravelRecap(w, r, tx, claims.UserID, body.TravelTripID, p.ID, body.CommunityID) {
+			return
+		}
+	}
 	for position, attachment := range attachments {
 		if _, err := tx.Exec(r.Context(), `
 			INSERT INTO post_attachments(

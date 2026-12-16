@@ -38,11 +38,14 @@ import TravelCover from './TravelCover'
 import TravelPassportBanner from './TravelPassportBanner'
 import TravelAllTrips from './TravelAllTrips'
 import TravelJournal from './TravelJournal'
+import { uploadStagePhotos } from '../api/travelResources'
+import { TravelCollections } from './TravelResources'
 
 const tabs = [
   { id: 'overview', label: 'profile.travelOverview', Icon: Compass },
   { id: 'places', label: 'profile.travelPlaces', Icon: MapIcon },
   { id: 'trips', label: 'profile.travelTrips', Icon: Route },
+  { id: 'collections', label: 'profile.travelCollections', Icon: Images },
   { id: 'memories', label: 'profile.travelMemories', Icon: Images },
   { id: 'timeline', label: 'profile.travelJournal', Icon: NotebookPen },
   { id: 'badges', label: 'profile.travelBadges', Icon: Award },
@@ -55,6 +58,7 @@ export function travelTab(value: string | null): TravelTab {
 }
 type Props = {
   onCheckIn: () => void
+  upload?: (files:File[])=>Promise<import('@/shared/utils/media').MediaAttachment[]>
   request: ProfileRequest
   username: string
   sessionKey: string
@@ -72,6 +76,7 @@ export default function TravelPassportPage({
   sessionKey,
   posts,
   onCheckIn,
+  upload,
   ...checkins
 }: Props) {
   const t = useUiTranslation(),
@@ -91,7 +96,7 @@ export default function TravelPassportPage({
   const featured = current ?? data?.trips?.[0]
   const date = (value: string) => formatUiDate(value, locale, { dateStyle: 'medium', timeZone: 'UTC' })
   const [query, setQuery] = useState('')
-  const tripPages = useTravelTripPages(request, username, sessionKey, tab === 'year' || Boolean(query.trim()))
+  const tripPages = useTravelTripPages(request, username, sessionKey, tab === 'year' || tab === 'timeline' || Boolean(query.trim()))
   const pane = useRef<HTMLDivElement>(null)
   const go = (next: TravelTab) => {
     setQuery('')
@@ -187,7 +192,9 @@ export default function TravelPassportPage({
             <h1 className={query.trim() || tab === 'passport' ? 'm-0 text-2xl! font-bold' : 'sr-only'}>
               {query.trim() ? t('profile.travelSearch') : heading}
             </h1>
-            {passport.busy && !data ? (
+            {tab === 'collections' && !query.trim() ? (
+              <TravelCollections key={sessionKey + ':' + username} request={request} username={username} />
+            ) : passport.busy && !data ? (
               <div
                 role="status"
                 aria-label={t('common.loading')}
@@ -343,7 +350,7 @@ export default function TravelPassportPage({
                               </Button>
                             }
                           />
-                          <JourneyNotes username={username} compact onShow={() => go('timeline')} />
+                          <JourneyNotes request={request} username={username} compact onShow={() => go('timeline')} />
                         </div>
                       </>
                     )}
@@ -367,15 +374,17 @@ export default function TravelPassportPage({
                       </>
                     )}
                     {tab === 'trips' && (
-                      <TravelAllTrips key={sessionKey + ':' + username} request={request} username={username} sessionKey={sessionKey} passport={passport} />
+                      <TravelAllTrips key={sessionKey + ':' + username} request={request} username={username} sessionKey={sessionKey} passport={passport} upload={upload??(files=>uploadStagePhotos(request,files))} />
                     )}
                     {tab === 'memories' && (
                       <ProfileTravelPlaces posts={posts} {...checkins} showMap={false} gallery />
                     )}
                     {tab === 'timeline' && (
                       <>
-                        <JourneyNotes key={username} username={username} />
-                        <TravelJournal passport={passport} />
+                        <JourneyNotes key={username} request={request} username={username} />
+                        <TravelJournal passport={passport} posts={posts} trips={tripPages.trips} onOpen={checkins.onOpen} />
+                        {(tripPages.busy || tripPages.error || tripPages.cursor) && <Button variant="outline" disabled={tripPages.busy} onClick={tripPages.error && !tripPages.cursor ? tripPages.retry : () => void tripPages.more()}>{t(tripPages.busy ? 'common.loading' : tripPages.error ? 'common.retry' : 'profile.loadMoreTrips')}</Button>}
+                        {(checkins.error || checkins.more) && <Button variant="outline" disabled={checkins.busy} onClick={checkins.error ? checkins.onRetry : checkins.onMore}>{t(checkins.error ? 'common.retry' : 'profile.loadOlderPosts')}</Button>}
                       </>
                     )}
                   </>
