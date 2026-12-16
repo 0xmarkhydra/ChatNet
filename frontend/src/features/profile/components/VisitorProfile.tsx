@@ -3,6 +3,8 @@ import ProfileCurrentTrip from './ProfileCurrentTrip'
 import { useTravelPassport } from '../hooks/useTravelPassport'
 import ProfileTravelRegions from './ProfileTravelRegions'
 import ProfileTravelCollection from './ProfileTravelCollection'
+import { TravelCollections } from './TravelResources'
+import JourneyNotes from './JourneyNotes'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { StoryHighlights } from '../../feed'
 import VisitorProfileHero from './VisitorProfileHero'
@@ -96,8 +98,10 @@ export default function VisitorProfile({ username, mobile = false, friendOnline,
         aria-label={mobile ? tabs.find(tab=>tab.id===visibleTab)?.label : undefined} aria-labelledby={mobile ? undefined : `visitor-profile-tab-${visibleTab}`}>
     {(visibleTab==='travel' || visibleTab==='places') && <ProfileTravelRegions passport={passport} />}
     {visibleTab === 'travel' && <ProfileCurrentTrip trip={passport.data?.currentTrip} />}
-    {(visibleTab === 'travel' || visibleTab === 'places') && (passport.data?.provinces != null || passport.data?.countries != null) && <ProfileTravelPlaces showMap={false} posts={visiblePosts} busy={loading} error={''} more={more} onRetry={retryTimeline} onMore={() => void loadMore()} onOpen={onPostOpen} />}
+    {(visibleTab === 'travel' || visibleTab === 'places') && (passport.data?.provinces != null || passport.data?.countries != null) && <ProfileTravelPlaces showMap={false} publicOnly posts={visiblePosts} busy={loading} error={''} more={more} onRetry={retryTimeline} onMore={() => void loadMore()} onOpen={onPostOpen} />}
     {visibleTab === 'travel' && <ProfileTravelCollection passport={passport} kind="trips" />}
+    {visibleTab === 'travel' && canShowTimeline && !error && <JourneyNotes key={'notes:'+token+':'+username} request={request} username={username} readOnly />}
+    {visibleTab === 'travel' && canShowTimeline && !error && <TravelCollections key={token + ':' + username} request={request} username={username} readOnly />}
     {mobile && visibleTab === 'travel' && <ProfileTravelCollection passport={passport} kind="badges" />}
     {(visibleTab==='image'||visibleTab==='video') && <section className="profile-page-subsection" aria-label={trUi(visibleTab==="image"?"common.photos":"common.ui.video")}>{!mobile && <h2>{trUi(visibleTab==="image"?"common.photos":"common.ui.video")}</h2>}<ProfileMediaGallery className="visitor-media-grid" items={media.filter(item=>item.attachment.kind===visibleTab)} emptyText={trUi(visibleTab==="image"?"profile.noSharedPhotos":"profile.noSharedVideos")} postsBusy={loading||!canShowTimeline&&!error} onOpenPost={id=>{const post=visiblePosts.find(post=>post.id===id);if(post)onPostOpen(post)}} />{canShowTimeline&&more && <button type="button" className="profile-page-more-posts" disabled={loading} onClick={()=>void loadMore()}>{trUi('profile.loadOlderPosts')}</button>}</section>}
     {visibleTab==='about' && <section className="profile-page-subsection"><h2>{trUi("common.about")}</h2>{profile.bio&&<p>{profile.bio}</p>}{profile.city&&<p><MapPin size={18} aria-hidden="true"/>{trUi('profile.livesInNamed', { name: profile.city })}</p>}{profile.workplace&&<p>{trUi('profile.workNamed', { name: profile.workplace })}</p>}{profile.school&&<p>{trUi('profile.schoolNamed', { name: profile.school })}</p>}<small>{trUi('profile.publicInfoOnly')}</small></section>}

@@ -80,10 +80,7 @@ class _InboxFoldersScreenState extends State<InboxFoldersScreen> {
   Widget build(BuildContext context) => Scaffold(
     key: const ValueKey('inbox-folders-screen'),
     backgroundColor: socoCanvas,
-    appBar: AppBar(
-      backgroundColor: socoCanvas,
-      title: Text(tr(context, 'folders.title')),
-    ),
+    appBar: AppBar(title: Text(tr(context, 'folders.title'))),
     body: loading
         ? const Center(child: CircularProgressIndicator())
         : ListView(

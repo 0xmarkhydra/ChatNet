@@ -48,7 +48,11 @@ it('distinguishes device location from selected check-in without exposing raw GP
     render({ ...post, content: '', publishLocation: { ...post.publishLocation!, placeName: undefined } })
     expect(host.textContent).toContain('Vị trí gần đúng')
     expect(host.textContent).not.toContain('21.123456')
-    render({ ...post, visibility: 'private', content: '' })
+    render({ ...post, place: {id:'vn-01', name:'Hà Nội'} })
+    expect(host.querySelector('a[href*="tab=places"]')?.getAttribute('href')).toBe('/discover?tab=places&place=vn-01')
+    expect(host.querySelector('[data-source="checkin"]')).toBeNull()
+    render({ ...post, visibility: 'private', content: '', place: {id:'vn-01',name:'Hà Nội'} })
+    expect(host.querySelector('a[href*="tab=places"]')).toBeNull()
     expect(host.querySelector('[data-slot="post-location"]')).toBeNull()
   } finally {
     act(() => root.unmount())

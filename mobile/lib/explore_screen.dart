@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
+import 'features/discover/presentation/place_page.dart';
 import 'discover_screen.dart';
 import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'localization.dart';
 import 'features/map/presentation/soco_map_view.dart';
+import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import 'presentation/explore_nearby_posts.dart';
@@ -761,6 +763,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ),
   );
 
+  Widget _placeEntry() => ListTile(
+    leading: const AppIcon(LucideIcons.mapPin),
+    title: Text(tr(context, 'discover.places')),
+    subtitle: Text(tr(context, 'discover.placeHint')),
+    trailing: const AppIcon(LucideIcons.chevronRight),
+    onTap: () => openPlaces(context, widget.api, widget.onOpenPost),
+  );
+
   Widget _shortcuts() => _section(
     heading: 'Khám phá nhanh',
     child: Column(
@@ -817,6 +827,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
           : _scroll('all', [
               _hero(),
               _shortcuts(),
+              _placeEntry(),
               if (!loading &&
                   communities.isEmpty &&
                   peopleItems.isEmpty &&
@@ -945,35 +956,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
     );
   }
 
-  Widget _compactHeader() => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-    child: Row(
-      children: [
-        _roundButton(
-          LucideIcons.arrowLeft,
-          'Quay lại',
-          widget.onBack ?? () {},
-          key: const ValueKey('explore-back'),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text(
-            tr(context, 'explore.title'),
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
-              color: socoText,
-            ),
-          ),
-        ),
-        _roundButton(
-          LucideIcons.mapPin,
-          'Gần đây',
-          _openMap,
-          key: const ValueKey('explore-map'),
-        ),
-      ],
+  Widget _compactHeader() => MobilePageHeader(
+    title: tr(context, 'explore.title'),
+    leading: _roundButton(
+      LucideIcons.arrowLeft,
+      'Quay lại',
+      widget.onBack ?? () {},
+      key: const ValueKey('explore-back'),
     ),
+    actions: [
+      _roundButton(
+        LucideIcons.mapPin,
+        'Gần đây',
+        _openMap,
+        key: const ValueKey('explore-map'),
+      ),
+    ],
   );
 
   Widget _roundButton(
@@ -981,21 +979,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
     String label,
     VoidCallback onTap, {
     Key? key,
-  }) => Material(
-    color: Colors.white,
-    shape: const CircleBorder(side: BorderSide(color: Color(0xFFEDF1F7))),
-    child: InkWell(
-      key: key,
-      customBorder: const CircleBorder(),
-      onTap: onTap,
-      child: SizedBox.square(
-        dimension: 40,
-        child: Semantics(
-          label: label,
-          child: AppIcon(icon, size: 21, color: socoBlue),
-        ),
-      ),
-    ),
+  }) => IconButton(
+    key: key,
+    tooltip: label,
+    onPressed: onTap,
+    style: MobilePageHeader.actionStyle,
+    icon: AppIcon(icon, size: 20, color: socoBlue),
   );
 
   Widget _compactSectionTitle(
@@ -1203,6 +1192,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       key: const ValueKey('explore-compact-all'),
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 130),
       children: [
+        _placeEntry(),
         TextField(
           key: const ValueKey('explore-compact-search'),
           controller: _compactSearch,

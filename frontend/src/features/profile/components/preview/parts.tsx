@@ -6,6 +6,7 @@ import { cn } from '@/shared/lib/utils'
 import sample from './sample.json'
 import JourneyAtlas from '../JourneyAtlas'
 const assets = import.meta.glob<string>('./images/*', { eager: true, query: '?url', import: 'default' })
+const landscapes = import.meta.glob<string>('/src/shared/assets/travel/*.webp', { eager: true, query: '?url', import: 'default' })
 export const date = (s: string) => s.split('-').reverse().join('/')
 export const card = 'rounded-[18px] border border-solid border-border-subtle bg-card shadow-ui-sm'
 export const field =
@@ -15,7 +16,10 @@ export function Art({ pic, className }: { pic: string; className: string }) {
     <img
       className={className}
       alt=""
-      src={pic.startsWith('data:') ? pic : assets['./images/' + pic + (pic.startsWith('seal') ? '.svg' : '.webp')]}
+      src={pic.startsWith('data:') ? pic : (
+        landscapes['/src/shared/assets/travel/' + pic + '.webp'] ??
+        assets['./images/' + pic + (pic.startsWith('seal') ? '.svg' : '.webp')]
+      )}
     />
   )
 }

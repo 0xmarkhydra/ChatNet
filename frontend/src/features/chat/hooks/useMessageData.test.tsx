@@ -533,3 +533,21 @@ describe('chat history derived loading and error state', () => {
     } finally { await app.close() }
   })
 })
+it('evicts oversized inactive history without truncating the open room or losing a small cached room', async () => {
+  const app = setup()
+  const session = account('A')
+  try {
+    await app.render(session, 0, undefined, 41)
+    await app.respond(0, [message(1, 41)])
+    await app.render(session, 0, undefined, 42)
+    await app.respond(1, page(1, 2100))
+    expect(app.current.messages).toHaveLength(2100)
+    await app.render(session, 0, undefined, 41)
+    expect(app.current.messages.map(item => item.id)).toEqual([1])
+    await app.render(session, 0, undefined, 42)
+    expect(app.current.messages).toEqual([])
+    await app.respond(3, page(2101))
+    expect(app.current.messages[0]?.id).toBe(2101)
+    expect(app.notice).not.toHaveBeenCalled()
+  } finally { await app.close() }
+})

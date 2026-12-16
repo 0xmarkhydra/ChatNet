@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client'
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { afterEach, expect, it, vi } from 'vitest'
 import ExplorePage from './ExplorePage'
+import ExplorePosts from './ExplorePosts'
 import { UiLocaleContext } from '@/shared/i18n/locale'
 import { getCurrentPositionSmart } from '../lib/geolocation'
 
@@ -55,7 +56,7 @@ const ok = (items: unknown[]) => ({ ok: true, json: async () => items }) as Resp
 it('renders truthful empty states and never fabricates featured content or hashtags', async () => {
   const view = mount(vi.fn(async () => ok([])))
   await view.render()
-  expect(view.host.textContent).toContain('Bắt đầu khám phá ChatNet')
+  expect(view.host.textContent).toContain('Bắt đầu khám phá Sovo')
   expect(view.host.textContent).toContain('Hai bước giúp bạn kết nối nhanh nhất.')
   expect(view.host.textContent).toContain('Chưa có cộng đồng công khai nào')
   expect(view.host.textContent).not.toContain('Nội dung nổi bật')
@@ -218,8 +219,11 @@ it('derives unique topic chips from loaded community data and filters without re
   expect(chips[0].getAttribute('aria-pressed')).toBe('true')
   expect(view.host.querySelectorAll('.explore-community-card:not(.explore-skeleton)')).toHaveLength(2)
   expect(view.host.textContent).not.toContain('Nhóm Sách')
-  await act(async () => chips[0].click())
-  expect(chips[0].getAttribute('aria-pressed')).toBe('false')
+  await act(async () => view.button('Cộng đồng')?.click())
+  const selected = view.host.querySelector<HTMLButtonElement>('.explore-topic-list [aria-pressed="true"]')!
+  expect(selected.textContent).toBe('Ảnh')
+  await act(async () => selected.click())
+  expect(selected.getAttribute('aria-pressed')).toBe('false')
   expect(view.host.querySelectorAll('.explore-community-card:not(.explore-skeleton)')).toHaveLength(4)
   expect(request.mock.calls.filter(([path]) => String(path).startsWith('/api/groups/public'))).toHaveLength(1)
 })
@@ -265,17 +269,21 @@ it('shows the guide only when communities and people are both empty', async () =
   expect(withCommunity.host.textContent).toContain('Nhóm thật')
 })
 
-it('hero buttons navigate to real nearby, community and post-search flows', async () => {
+it('opens destinations without asking for location and keeps nearby scanning explicit', async () => {
   const view = mount(vi.fn(async () => ok([])))
   await view.render()
-  await act(async () => view.button('Tham gia cộng đồng')?.click())
+  await act(async () => view.button('Tìm điểm đến')?.click())
+  expect(view.route()).toBe('/discover?tab=places')
+  expect(view.props.findNearby).not.toHaveBeenCalled()
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+  await act(async () => view.button('Cộng đồng')?.click())
   expect(view.route()).toBe('/discover?tab=communities')
   await act(async () => view.button('Tất cả')?.click())
-  await act(async () => view.button('Xem bài viết gần đây')?.click())
+  await act(async () => view.button('Bài viết')?.click())
   expect(view.route()).toBe('/discover?tab=posts')
   const nearby = mount(vi.fn(async () => ok([])))
   await nearby.render()
-  await act(async () => nearby.button('Tìm người gần đây')?.click())
+  await act(async () => nearby.button('Quét người gần đây')?.click())
   expect(nearby.route()).toBe('/discover?tab=recent')
   expect(nearby.props.findNearby).toHaveBeenCalledTimes(1)
 })
@@ -366,6 +374,25 @@ it('only searches after consent and shows public posts within the selected radiu
   expect(view.host.textContent).toContain('Ngoài bán kính')
 })
 
+it('loads the fixed 10 km feed on open and excludes posts beyond its radius', async () => {
+  const host = document.createElement('div')
+  document.body.append(host)
+  const root = createRoot(host)
+  roots.push(async () => { await act(async () => root.unmount()) })
+  const request = vi.fn(async (_path: string, _init?: RequestInit) => ({
+    ok: true, json: async () => ({ posts: [
+      { id: 1, author: 'linh', content: 'Inside radius', visibility: 'public', distanceMeters: 9900 },
+      { id: 2, author: 'linh', content: 'Outside radius', visibility: 'public', distanceMeters: 10001 },
+    ], nextCursor: null })
+  }) as Response)
+  await act(async () => root.render(<MemoryRouter><ExplorePosts request={request} preview={false} onViewAll={() => {}} fixedRadiusKm={10} /></MemoryRouter>))
+  expect(request.mock.calls[0]?.[0]).toBe('/api/posts/nearby')
+  expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body)).radiusKm).toBe(10)
+  expect(host.textContent).toContain('Inside radius')
+  expect(host.textContent).not.toContain('Outside radius')
+  expect(host.querySelector('button[aria-label="Bán kính bài viết"]')).toBeNull()
+})
+
 it('paginates nearby posts by distance and id and retries without duplication', async () => {
   const first = Array.from({ length: 15 }, (_, index) => ({ id: 30 - index, author: 'an', content: 'Bài ' + (30 - index), visibility: 'public', distanceMeters: 200 + index * 10 }))
   const last = { id: 15, author: 'an', content: 'Bài xa hơn', visibility: 'public', distanceMeters: 400 }
@@ -406,11 +433,12 @@ it('opens every quick shortcut and displays its dedicated content', async () => 
   const view = mount(request)
   await view.render()
   for (const [index, tab, selector] of [
-    [0, 'people', '.explore-main-column .explore-people'],
-    [1, 'posts', '[aria-labelledby="explore-posts-title"]'],
-    [2, 'communities', '.explore-main-column .explore-communities'],
-    [3, 'recent', '[aria-label="Khám phá quanh đây"]'],
-    [4, 'interpretation', '.explore-feature'],
+    [0, 'topics', '.explore-communities'],
+    [1, 'people', '.explore-main-column .explore-people'],
+    [2, 'posts', '[aria-labelledby="explore-posts-title"]'],
+    [3, 'communities', '.explore-main-column .explore-communities'],
+    [4, 'recent', '[aria-label="Khám phá quanh đây"]'],
+    [5, 'interpretation', '.explore-feature'],
   ] as const) {
     await act(async () => view.button('Tất cả')?.click())
     await act(async () => view.host.querySelectorAll<HTMLButtonElement>('.explore-shortcut-grid button')[index]?.click())
@@ -427,7 +455,7 @@ it('keeps post tab open and explains a missing nearby posts API', async () => {
     : ok([]))
   const view = mount(request)
   await view.render()
-  await act(async () => view.host.querySelectorAll<HTMLButtonElement>('.explore-shortcut-grid button')[1]?.click())
+  await act(async () => view.host.querySelectorAll<HTMLButtonElement>('.explore-shortcut-grid button')[2]?.click())
   expect(view.route()).toBe('/discover?tab=posts')
   await act(async () => view.button('Tìm bài viết gần tôi')?.click())
   expect(view.host.querySelector('[role="alert"]')?.textContent).toContain('404')
@@ -477,18 +505,36 @@ it('localizes discover banner, tabs and nearby post actions for all five languag
   const view = mount(vi.fn(async () => ok([])))
   await view.render()
   for (const [locale, heading, tab, action] of [
-    ['vi','Hôm nay bạn muốn khám phá gì?','Mọi người','Tìm bài viết gần tôi'],
-    ['en','What would you like to discover today?','People','Find posts near me'],
-    ['zh','今天想探索什么？','用户','查找我附近的帖子'],
-    ['ja','今日は何を発見しますか？','ユーザー','近くの投稿を探す'],
-    ['ko','오늘 무엇을 탐색할까요?','사람','내 주변 게시물 찾기'],
+    ['vi','Hôm nay mình đi đâu?','Mọi người','Tìm bài viết gần tôi'],
+    ['en','Where to today?','People','Find posts near me'],
+    ['zh','今天去哪儿？','用户','查找我附近的帖子'],
+    ['ja','今日はどこへ行こう？','ユーザー','近くの投稿を探す'],
+    ['ko','오늘은 어디로 떠날까요?','사람','내 주변 게시물 찾기'],
   ]) {
     await view.setLocale(locale)
     expect(view.host.querySelector('#explore-feature-title')?.textContent).toBe(heading)
+    expect(view.host.querySelector('.explore-feature-primary')?.textContent).toBe({
+      vi: 'Tìm điểm đến', en: 'Explore destinations', zh: '探索目的地', ja: '行き先を探す', ko: '여행지 찾기',
+    }[locale])
     expect(view.button(tab)).toBeTruthy()
     expect(view.button(action)).toBeTruthy()
     expect(view.props.findNearby).not.toHaveBeenCalled()
   }
+})
+
+it('brings the active category into view without losing its position on a language switch', async () => {
+  const view = mount(vi.fn(async () => ok([])))
+  await view.render()
+  const main = view.host.querySelector('main')!
+  main.scrollTop = 350
+  await act(async () => view.button('Mọi người')?.click())
+  expect(main.scrollTop).toBe(0)
+  expect(main.querySelector('header h2')?.textContent).toBe('Gặp những người bạn mới')
+  main.scrollTop = 140
+  await view.setLocale('en')
+  expect(main.scrollTop).toBe(140)
+  expect(main.querySelector('header h2')?.textContent).toBe('Meet new people')
+  expect(view.props.findNearby).not.toHaveBeenCalled()
 })
 
 it('keeps connection actions readable and preserves relationships across locale changes', async () => {

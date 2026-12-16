@@ -58,6 +58,7 @@ export function submitPost(
     background: string;
     publishLocation?: PublishLocation;
     topics?: string[];
+    placeId?: string;
     photoSource?: Post['photoSource'];
     cameraCapturedAt?: string;
   },
@@ -73,6 +74,7 @@ export function submitPost(
       visibility: input.visibility,
       background: input.background,
       publishLocation: input.publishLocation,
+      placeId: input.placeId,
       photoSource: input.photoSource,
       cameraCapturedAt: input.cameraCapturedAt,
     }),
@@ -82,7 +84,7 @@ export function submitPost(
 export function patchPost(
   request: ApiRequest,
   id: number,
-  input: { content: string; visibility: PostVisibility; background: string; publishLocation?: PublishLocation },
+  input: { content: string; visibility: PostVisibility; background: string; publishLocation?: PublishLocation; placeId?: string },
 ) {
   return request(`/api/posts/${id}`, {
     method: "PATCH",
@@ -92,6 +94,7 @@ export function patchPost(
       visibility: input.visibility,
       background: input.background,
       publishLocation: input.publishLocation,
+      placeId: input.placeId,
     }),
   });
 }

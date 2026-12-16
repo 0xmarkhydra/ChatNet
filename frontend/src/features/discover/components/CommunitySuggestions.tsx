@@ -2,6 +2,12 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { UsersRound } from 'lucide-react'
 import type { ExploreCommunitiesState } from '../types'
 import type { PublicCommunity } from '../api/explore'
+import hills from '@/shared/assets/travel/p4.webp'
+import sea from '@/shared/assets/travel/p5.webp'
+import town from '@/shared/assets/travel/yellow.webp'
+import lake from '@/shared/assets/travel/p0.webp'
+
+const covers = [hills, town, sea, lake]
 
 type Props = {
   communities?: ExploreCommunitiesState
@@ -29,7 +35,7 @@ export default function CommunitySuggestions({ communities, items, joinedItems, 
   </section>
   if (!communities) return null
   const visibleItems = items ?? communities.items
-  return <section className="explore-communities" aria-labelledby="explore-communities-title">
+  return <section className="explore-communities min-w-0" aria-labelledby="explore-communities-title">
     <div className="explore-section-heading">
       <h2 id="explore-communities-title">{title}</h2>
       {onViewAll && <button type="button" className="explore-view-all" onClick={onViewAll}>{trUi("common.seeAll")}</button>}
@@ -49,8 +55,8 @@ export default function CommunitySuggestions({ communities, items, joinedItems, 
       <div className="explore-empty-copy"><strong>{trUi('discover.noSuggestedCommunities')}</strong><p>{trUi('discover.noMatchingCommunities')}</p></div>
     </div>}
     {visibleItems.length > 0 && <div className="explore-community-grid">
-      {visibleItems.map((community, index) => <article key={community.id} className="explore-community-card">
-        <div className={'explore-community-strip explore-card-tone-' + index % 4} aria-hidden="true" />
+      {visibleItems.map((community, index) => <article key={community.id} className="explore-community-card min-h-56 shadow-ui-sm">
+        <img alt="" loading="lazy" className="explore-community-strip min-w-0 object-cover" src={covers[index % covers.length]} />
         <div className={'explore-community-icon explore-card-tone-' + index % 4} aria-hidden="true">
           {community.name.trim().charAt(0).toLocaleUpperCase('vi-VN') || <UsersRound size={23} />}
         </div>

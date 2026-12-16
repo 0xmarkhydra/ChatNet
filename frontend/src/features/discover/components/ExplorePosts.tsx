@@ -18,10 +18,11 @@ function distanceLabel(meters: number, trUi: ReturnType<typeof useUiTranslation>
   return trUi('discover.distance', { count: formatUiNumber(meters / 1000, locale, { maximumFractionDigits: 1 }) })
 }
 
-export default function ExplorePosts({ request, preview, onViewAll, query = '' }: { request: ApiRequest; preview: boolean; onViewAll: () => void; query?: string }) {
+export default function ExplorePosts({ request, preview, onViewAll, query = '', fixedRadiusKm }: { request: ApiRequest; preview: boolean; onViewAll: () => void; query?: string; fixedRadiusKm?: number }) {
   const trUi = useUiTranslation()
 
-  const [radiusKm, setRadiusKm] = useState(5)
+  const [selectedRadiusKm, setRadiusKm] = useState(5)
+  const radiusKm = fixedRadiusKm ?? selectedRadiusKm
   const [location, setLocation] = useState<ExplorePostLocation | null>(null)
   const [locating, setLocating] = useState(false)
   const [locationError, setLocationError] = useState('')
@@ -55,6 +56,14 @@ export default function ExplorePosts({ request, preview, onViewAll, query = '' }
     }
   }
 
+  const locateRef = useLatest(locate)
+  useEffect(() => {
+    if (fixedRadiusKm === undefined) return
+    let active = true
+    queueMicrotask(() => { if (active) void locateRef.current() })
+    return () => { active = false }
+  }, [fixedRadiusKm, locateRef])
+
   return <section className="mx-auto grid w-full max-w-160 min-w-0 gap-ui-3" aria-labelledby="explore-posts-title">
     <div className="grid gap-ui-3 rounded-ui-lg border border-border bg-card p-ui-4 shadow-ui-sm">
       <div className="flex flex-wrap items-center justify-between gap-ui-2">
@@ -68,7 +77,7 @@ export default function ExplorePosts({ request, preview, onViewAll, query = '' }
         {preview && location && <Button variant="ghost" size="sm" onClick={onViewAll} >{trUi('discover.allPosts')} <ArrowRight size={16} aria-hidden="true" /></Button>}
       </div>
       <div className="flex flex-wrap items-center gap-ui-2">
-        <DropdownMenu modal={false}>
+        {fixedRadiusKm !== undefined ? <span className="inline-flex items-center gap-2 text-ui-label font-semibold text-muted-foreground"><MapPin size={16} aria-hidden="true" />{radiusKm} km</span> : <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
             <Button variant="outline" disabled={locating} aria-label={trUi("common.ui.postRadius")} className="group min-h-control-touch gap-ui-2 rounded-ui-md bg-muted px-ui-3 font-normal data-[state=open]:border-primary data-[state=open]:bg-secondary">
               <SlidersHorizontal size={16} className="text-muted-foreground" aria-hidden="true" />
@@ -83,7 +92,7 @@ export default function ExplorePosts({ request, preview, onViewAll, query = '' }
               {[1, 5, 10, 25, 50].map(radius => <DropdownMenuRadioItem key={radius} value={String(radius)}>{radius} km</DropdownMenuRadioItem>)}
             </DropdownMenuRadioGroup>
           </DropdownMenuContent>
-        </DropdownMenu>
+        </DropdownMenu>}
         <Button className="min-h-control-touch flex-1" disabled={locating} onClick={() => void locate()}><LocateFixed size={17} />{trUi(location ? 'discover.updateLocation' : 'discover.findPostsNear')}</Button>
       </div>
       <p className="text-ui-caption leading-relaxed">{trUi('discover.postPrivacy')}</p>
@@ -93,7 +102,7 @@ export default function ExplorePosts({ request, preview, onViewAll, query = '' }
     {!location && !locating && !locationError && <div className="grid justify-items-center gap-ui-2 rounded-ui-lg border border-border bg-card p-ui-6 text-center">
       <span className="grid size-12 place-items-center rounded-ui-lg bg-muted text-muted-foreground"><FileText size={23} aria-hidden="true" /></span>
       <strong className="text-ui-body">{trUi('discover.nearbyShares')}</strong>
-      <p className="text-ui-label leading-relaxed">{trUi('discover.chooseRadius')}</p>
+      <p className="text-ui-label leading-relaxed">{trUi(fixedRadiusKm === undefined ? 'discover.chooseRadius' : 'discover.postPrivacy')}</p>
     </div>}
     {location && <NearbyPostResults key={revision + ':' + radiusKm} request={request} location={location} radiusKm={radiusKm} preview={preview} query={query} />}
   </section>

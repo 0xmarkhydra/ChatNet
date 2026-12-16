@@ -63,6 +63,9 @@ void main() {
         tester.widget<TextField>(key('shell-global-search')).controller!.text,
         isEmpty,
       );
+      // Let the demo contacts and invitations requests finish before teardown.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
     },
   );
 }
