@@ -312,6 +312,7 @@ func (s *server) updateTravelVisibility(w http.ResponseWriter, r *http.Request) 
 		httpx.Error(w, 503, "travel settings unavailable")
 		return
 	}
+	s.publishTravelUpdate(r.Context(), travelScopeTrips, claims.UserID)
 	httpx.JSON(w, 200, body)
 }
 func validTravelText(v string, max int) bool {
@@ -386,6 +387,7 @@ func (s *server) putTravelTrip(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "travel trip unavailable")
 		return
 	}
+	s.publishTravelTripUpdate(r.Context(), travelScopeTrips, claims.UserID, t.ID, false)
 	httpx.JSON(w, 200, t)
 }
 func (s *server) deleteTravelTrip(w http.ResponseWriter, r *http.Request) {
@@ -403,10 +405,38 @@ func (s *server) deleteTravelTrip(w http.ResponseWriter, r *http.Request) {
 	if !s.allowFeedWrite(w, r, "travel-trip", 30, time.Minute) {
 		return
 	}
-	_, err = s.db.Exec(r.Context(), `DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid`, claims.UserID, id.String())
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	tx, err := s.db.Begin(ctx)
 	if err != nil {
 		httpx.Error(w, 503, "travel trip unavailable")
 		return
 	}
+	defer tx.Rollback(ctx)
+	// Serialize with invitations and capture recipients before cascading deletion.
+	var locked int
+	err = tx.QueryRow(ctx, `SELECT 1 FROM travel_trips WHERE user_id=$1 AND id=$2::uuid FOR UPDATE`, claims.UserID, id.String()).Scan(&locked)
+	if errors.Is(err, pgx.ErrNoRows) {
+		w.WriteHeader(204)
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	recipients, err := travelTripRecipients(ctx, tx, claims.UserID, id.String(), false)
+	if err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	if _, err = tx.Exec(ctx, `DELETE FROM travel_trips WHERE user_id=$1 AND id=$2::uuid`, claims.UserID, id.String()); err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	if err = tx.Commit(ctx); err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	s.publishTravelUpdate(r.Context(), travelScopeTrips, recipients...)
 	w.WriteHeader(204)
 }

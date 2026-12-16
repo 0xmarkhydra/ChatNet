@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLatest } from '../../../shared/hooks/useLatest'
+import { useTravelInvalidation } from './useTravelInvalidation'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
 import type { ProfileRequest } from '../api/profile'
 import { readTravelCatalog, readTravelPassport, type TravelCatalog, type TravelPassport } from '../api/travelPassport'
@@ -37,6 +38,7 @@ export function useTravelPassport({ request, username, sessionKey, owner, enable
     return () => controller.abort()
   }, [scope, username, owner, retryCount, latest, setData, setCatalog, setStatus])
 
+  useTravelInvalidation(Boolean(scope) && owner, status === 'loading', ['trips', 'posts'], () => setRetryCount(v => v + 1))
   return { data: scope ? data : null, catalog: scope ? catalog : null,
     busy: Boolean(scope) && status === 'loading', error: Boolean(scope) && status === 'error',
     retry: () => setRetryCount(value => value + 1) }

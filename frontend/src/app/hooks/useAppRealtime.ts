@@ -224,6 +224,12 @@ export function useAppRealtime({
         refreshMembership(true)
         return
       }
+      if (update.type === 'travel.updated') {
+        if (update.travelScope && ['journal', 'wishes', 'private', 'trips', 'resources', 'posts'].includes(update.travelScope)) {
+          window.dispatchEvent(new CustomEvent('chatnet:travel-updated', { detail: { sessionId, scope: update.travelScope } }))
+        }
+        return
+      }
       if (update.type === 'feed.notification.updated') {
         window.dispatchEvent(new Event('chatnet:feed-notification-updated'))
         return
