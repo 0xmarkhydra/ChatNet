@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
+import { MemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
 import SocialFeedSidebar from './SocialFeedSidebar'
 
@@ -15,13 +16,19 @@ it('shows actionable connection suggestions without the unused feed sections', a
   const onSearchSubmit = vi.fn()
   try {
     await act(async () => root.render(
-      <SocialFeedSidebar username="alice" sessionId="test-session" friends={[]} friendRequests={[]}
-        friendBusyIds={new Set()} request={request} onFriend={onFriend} onViewUser={vi.fn()} onViewContacts={vi.fn()}
-        onSearchSubmit={onSearchSubmit}
-        communityCard={<section aria-label="Cộng đồng của bạn"><h2>Cộng đồng của bạn</h2></section>} />,
+      <MemoryRouter>
+        <SocialFeedSidebar username="alice" sessionId="test-session" friends={[]} friendRequests={[]}
+          friendBusyIds={new Set()} request={request} onFriend={onFriend} onViewUser={vi.fn()} onViewContacts={vi.fn()}
+          onSearchSubmit={onSearchSubmit}
+          communityCard={<section aria-label="Cộng đồng của bạn"><h2>Cộng đồng của bạn</h2></section>} />
+      </MemoryRouter>,
     ))
     expect(Array.from(host.querySelectorAll('aside section'), section => section.getAttribute('aria-label')))
       .toEqual(['Tìm kiếm trên Bảng tin', 'Gợi ý kết nối', 'Cộng đồng của bạn'])
+    expect(host.querySelector('aside nav')?.getAttribute('aria-label')).toBe('Khám phá')
+    expect([...host.querySelectorAll('aside nav a')].map(link => link.getAttribute('href')))
+      .toEqual(['/discover', '/discover?tab=places', '/discover?tab=topics', '/discover?tab=posts'])
+    expect(host.querySelector('aside nav ul')?.classList.contains('p-0')).toBe(true)
     expect(host.textContent).toContain('Linh')
     expect(host.querySelector('input[aria-label="Tìm bài viết hoặc tác giả"]')?.getAttribute('value')).toBe('')
     expect(host.querySelector('[data-slot="search-field"] input[data-slot="search-field-input"]')).not.toBeNull()

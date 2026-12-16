@@ -1,4 +1,5 @@
 import TopicOnboarding from './TopicOnboarding'
+import FeedTopicRail from './FeedTopicRail'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Link } from 'react-router-dom'
 import { Camera } from 'lucide-react'
@@ -284,6 +285,7 @@ export default function FeedSection({
                     <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} aria-label={trUi(mobileCamera ? "feed.cameraMoment" : "feed.publishShort")} className={mobileCamera ? "grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground hover:opacity-90" : "min-h-10 shrink-0 rounded-ui-md border border-border bg-card px-4 font-semibold text-foreground hover:bg-muted"}>{mobileCamera ? <Camera size={22} aria-hidden="true" /> : trUi("feed.publishShort")}</button>
                   </div>}
                   {!feedCommunitiesOpen && !hidden && feedFilter === 'all' && !feedSearchActive && <TopicOnboarding key={session.sessionId} request={apiFetch} />}
+                  {!feedCommunitiesOpen && !hidden && feedFilter === 'all' && !feedSearchActive && <FeedTopicRail key={'rail-' + session.sessionId} request={apiFetch} />}
                   {feedCommunitiesOpen ? (
                     community ? <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3">
                       <button type="button" onClick={() => setCommunity(null)} className="self-start text-sm">‹ {trUi('feed.community')}</button>

@@ -349,14 +349,17 @@ it('only searches after consent and shows public posts within the selected radiu
     { id: 43, author: 'linh', content: 'Riêng tư', visibility: 'private', distanceMeters: 100 },
     { id: 44, author: 'linh', content: 'Ngoài bán kính', visibility: 'public', distanceMeters: 6000 },
   ]
-  const request = vi.fn(async (_path: string, _init?: RequestInit) => ({ ok: true, json: async () => ({ posts, nextCursor: null }) }) as Response)
+  const request = vi.fn(async (path: string, _init?: RequestInit) => path === '/api/posts/nearby'
+    ? ({ ok: true, json: async () => ({ posts, nextCursor: null }) } as Response)
+    : ok([]))
   const view = mount(request, '/discover?tab=posts')
   await view.render()
-  expect(request).not.toHaveBeenCalled()
+  const nearbyCalls = () => request.mock.calls.filter(([path]) => String(path) === '/api/posts/nearby')
+  expect(nearbyCalls()).toHaveLength(0)
   expect(getCurrentPositionSmart).not.toHaveBeenCalled()
   await act(async () => view.button('Tìm bài viết gần tôi')?.click())
-  expect(request.mock.calls[0]?.[0]).toBe('/api/posts/nearby')
-  expect(JSON.parse(String(request.mock.calls[0]?.[1]?.body))).toMatchObject({ latitude: 21, longitude: 105, radiusKm: 5 })
+  expect(nearbyCalls()).toHaveLength(1)
+  expect(JSON.parse(String(nearbyCalls()[0]?.[1]?.body))).toMatchObject({ latitude: 21, longitude: 105, radiusKm: 5 })
   expect(view.host.textContent).toContain('Bài viết thật')
   expect(view.host.textContent).toContain('1,2 km')
   expect(view.host.textContent).not.toContain('Riêng tư')
@@ -370,8 +373,28 @@ it('only searches after consent and shows public posts within the selected radiu
   await act(async () => options.find(option => option.textContent?.trim() === '10 km')?.click())
   expect(radius.textContent).toContain('10 km')
   expect(document.querySelector('[role="menu"]')).toBeNull()
-  expect(JSON.parse(String(request.mock.calls[1]?.[1]?.body)).radiusKm).toBe(10)
+  expect(nearbyCalls()).toHaveLength(2)
+  expect(JSON.parse(String(nearbyCalls()[1]?.[1]?.body)).radiusKm).toBe(10)
   expect(view.host.textContent).toContain('Ngoài bán kính')
+})
+
+it('loads public travel stories without geolocation and paginates older ones', async () => {
+  const story = (id: number) => ({
+    id, author: 'an', authorDisplayName: 'An', content: 'Chuyến đi ' + id, visibility: 'public',
+    createdAt: '2026-01-01T00:00:00Z', likes: 3, commentCount: 2, topics: ['Đà Nẵng'],
+  })
+  const request = vi.fn(async (path: string) => path.startsWith('/api/posts?')
+    ? ok(path.includes('before=') ? [story(1)] : Array.from({ length: 10 }, (_, index) => story(10 - index)))
+    : ok([]))
+  const view = mount(request, '/discover?tab=posts')
+  await view.render()
+  expect(String(request.mock.calls[0]?.[0])).toContain('scope=public')
+  expect(getCurrentPositionSmart).not.toHaveBeenCalled()
+  expect(view.host.textContent).toContain('Chuyến đi 10')
+  expect(view.host.querySelector('a[href="/an/post/10"]')).not.toBeNull()
+  await act(async () => view.button('Tải thêm câu chuyện')?.click())
+  expect(view.host.textContent).toContain('Chuyến đi 1')
+  expect(String(request.mock.calls.at(-1)?.[0])).toContain('before=1')
 })
 
 it('loads the fixed 10 km feed on open and excludes posts beyond its radius', async () => {
@@ -398,7 +421,8 @@ it('paginates nearby posts by distance and id and retries without duplication', 
   const last = { id: 15, author: 'an', content: 'Bài xa hơn', visibility: 'public', distanceMeters: 400 }
   const cursor = { id: 16, distanceMeters: 340 }
   let attempts = 0
-  const request = vi.fn(async (_path: string, init?: RequestInit) => {
+  const request = vi.fn(async (path: string, init?: RequestInit) => {
+    if (path !== '/api/posts/nearby') return ok([])
     const body = JSON.parse(String(init?.body))
     if (body.cursor) {
       expect(body.cursor).toEqual(cursor)
@@ -450,7 +474,7 @@ it('opens every quick shortcut and displays its dedicated content', async () => 
 })
 
 it('keeps post tab open and explains a missing nearby posts API', async () => {
-  const request = vi.fn(async (path: string) => path.startsWith('/api/posts')
+  const request = vi.fn(async (path: string, _init?: RequestInit) => path === '/api/posts/nearby'
     ? ({ ok: false, status: 404 }) as Response
     : ok([]))
   const view = mount(request)
@@ -487,7 +511,9 @@ it('excludes accepted friends from both suggestion and nearby sources and update
 
 it('renders nearby post extras as separate metadata and opens media in post detail', async () => {
   const post = { id: 42, author: 'linh', content: '👥 Cùng với @an\n😌 Đang cảm thấy bình yên\nMột buổi sáng', visibility: 'public', distanceMeters: 1200, attachments: [{ kind: 'image', name: 'Ảnh núi', url: 'https://example.invalid/mountain.jpg', storageRef: 'mountain', sizeBytes: 123, contentType: 'image/jpeg' }] }
-  const request = vi.fn(async () => ({ ok: true, json: async () => ({ posts: [post], nextCursor: null }) }) as Response)
+  const request = vi.fn(async (path: string, _init?: RequestInit) => path === '/api/posts/nearby'
+    ? ({ ok: true, json: async () => ({ posts: [post], nextCursor: null }) } as Response)
+    : ok([]))
   const view = mount(request, '/discover?tab=posts')
   await view.render()
   await act(async () => view.button('Tìm bài viết gần tôi')?.click())
