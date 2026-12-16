@@ -1275,8 +1275,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
-    return ColoredBox(
+    return Material(
       color: compact ? const Color(0xFFF5F8FF) : canvas,
+      textStyle: DefaultTextStyle.of(context).style,
       child: Column(
         children: [
           if (compact) _compactHeader(),
