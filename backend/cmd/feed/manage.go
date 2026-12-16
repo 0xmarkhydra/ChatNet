@@ -204,6 +204,9 @@ func (s *server) editPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pushPostMentions(id, authorName, newMentions)
+	if communityID == nil {
+		s.publishTravelUpdate(r.Context(), travelScopePosts, c.UserID)
+	}
 	s.respondPost(w, r, id, c.UserID, 200)
 }
 func (s *server) deletePost(w http.ResponseWriter, r *http.Request) {
@@ -212,14 +215,18 @@ func (s *server) deletePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, _ := authx.ClaimsFromContext(r.Context())
-	tag, err := s.db.Exec(r.Context(), `DELETE FROM posts WHERE id=$1 AND user_id=$2`, id, c.UserID)
+	var communityID *int64
+	err := s.db.QueryRow(r.Context(), `DELETE FROM posts WHERE id=$1 AND user_id=$2 RETURNING community_id`, id, c.UserID).Scan(&communityID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "post not found")
+		return
+	}
 	if err != nil {
 		httpx.Error(w, 500, "cannot delete post")
 		return
 	}
-	if tag.RowsAffected() == 0 {
-		httpx.Error(w, 404, "post not found")
-		return
+	if communityID == nil {
+		s.publishTravelUpdate(r.Context(), travelScopePosts, c.UserID)
 	}
 	w.WriteHeader(204)
 }

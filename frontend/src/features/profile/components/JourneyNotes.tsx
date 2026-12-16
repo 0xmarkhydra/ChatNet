@@ -15,7 +15,7 @@ export default function JourneyNotes({username,request,compact=false,onShow,read
   username:string;request:ProfileRequest;compact?:boolean;onShow?:()=>void;readOnly?:boolean
 }){
   const t=useUiTranslation(),locale=useUiLocale()
-  const data=useTravelResources((signal,after)=>readNotes(request,username,signal,after))
+  const data=useTravelResources((signal,after)=>readNotes(request,username,signal,after), undefined, 'journal')
   const mutation=useTravelMutation(data.reload)
   const [draft,setDraft,draftError]=useTravelDraft<JournalNote>('note:'+username,!readOnly)
   const [conflict,setConflict]=useState(false)

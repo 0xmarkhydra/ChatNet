@@ -71,7 +71,8 @@ export type Conversation = {
 
 export type RealtimeEvent = {
   categoryId?: number | null
-  type: 'category.updated' | 'privacy.updated' | 'message' | 'message.updated' | 'pins.updated' | 'conversation.created' | 'conversation.updated' | 'conversation.removed' | 'conversation.read' | 'friend.updated' | 'group.activity' | 'feed.notification.updated'
+  type: 'category.updated' | 'privacy.updated' | 'message' | 'message.updated' | 'pins.updated' | 'conversation.created' | 'conversation.updated' | 'conversation.removed' | 'conversation.read' | 'friend.updated' | 'group.activity' | 'feed.notification.updated' | 'travel.updated'
+  travelScope?: 'journal' | 'wishes' | 'private' | 'trips' | 'resources' | 'posts'
   conversationId: number
   message?: Message
   conversation?: Conversation

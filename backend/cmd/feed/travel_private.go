@@ -176,6 +176,7 @@ func (s *server) putTravelNote(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "travel note unavailable")
 		return
 	}
+	s.publishTravelUpdate(r.Context(), travelScopeJournal, userID)
 	httpx.JSON(w, 200, note)
 }
 
@@ -212,6 +213,9 @@ func (s *server) deleteTravelNote(w http.ResponseWriter, r *http.Request) {
 			httpx.Error(w, 409, "travel note version conflict")
 			return
 		}
+	}
+	if tag.RowsAffected() > 0 {
+		s.publishTravelUpdate(r.Context(), travelScopeJournal, userID)
 	}
 	w.WriteHeader(204)
 }
@@ -262,9 +266,13 @@ func (s *server) changeTravelWish(w http.ResponseWriter, r *http.Request) {
 	if r.Method == http.MethodDelete {
 		query = `DELETE FROM travel_wishes WHERE user_id=$1 AND code=$2`
 	}
-	if _, err := s.db.Exec(ctx, query, userID, code); err != nil {
+	tag, err := s.db.Exec(ctx, query, userID, code)
+	if err != nil {
 		httpx.Error(w, 503, "travel wish unavailable")
 		return
+	}
+	if tag.RowsAffected() > 0 {
+		s.publishTravelUpdate(r.Context(), travelScopeWishes, userID)
 	}
 	w.WriteHeader(204)
 }

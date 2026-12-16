@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useLatest } from '@/shared/hooks/useLatest'
+import { useTravelInvalidation } from './useTravelInvalidation'
 import { useScopedState } from '@/shared/hooks/useScopedState'
 import type { ProfileRequest } from '../api/profile'
 import { readTravelAnnual, readTravelCheckins, type TravelCheckin, type TravelYear } from '../api/travelPrivate'
@@ -28,6 +29,7 @@ export function useTravelCheckinSearch(request: ProfileRequest, sessionKey: stri
   function retry() {
     active.current?.abort(); active.current = null; setState(emptySearch); setRevision(v => v + 1)
   }
+  useTravelInvalidation(!!scope, state.status === 'loading', ['posts'], retry)
   async function more() {
     if (!scope || !state.cursor || active.current) return
     const controller = new AbortController()
@@ -57,5 +59,6 @@ export function useTravelAnnual(request: ProfileRequest, sessionKey: string, ena
     return () => controller.abort()
   }, [scope, revision, transport, setState])
   function retry() { setState(emptyAnnual); setRevision(v => v + 1) }
+  useTravelInvalidation(!!scope, state.status === 'loading', ['trips', 'posts'], retry)
   return { ...state, retry }
 }
