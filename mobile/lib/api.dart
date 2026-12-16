@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show ValueNotifier;
+import 'package:flutter/foundation.dart' show ValueNotifier, debugPrint;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
 
+import 'core/api/session_revocation_frame.dart';
+import 'core/storage/session_credentials.dart';
 import 'data/feed_create_queue.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -79,6 +81,10 @@ class ApiError implements Exception {
   String toString() => message;
 }
 
+class _ConfirmedRefreshDenial extends ApiError {
+  const _ConfirmedRefreshDenial(String message) : super(message, 401);
+}
+
 class _FeedCreateHttpError extends ApiError implements FeedQueueHttpFailure {
   const _FeedCreateHttpError(super.message, [super.status, this.retryAfterAt]);
   @override
@@ -106,6 +112,7 @@ class Api {
   Api({
     http.Client? client,
     Dio? dio,
+    http.Client Function()? eventClientFactory,
     this.storage = const FlutterSecureStorage(),
     this.feedCreateIdempotency = const bool.fromEnvironment(
       'FEED_CREATE_IDEMPOTENCY',
@@ -114,7 +121,8 @@ class Api {
     this.feedCreatePersistence = const bool.fromEnvironment(
       'FEED_CREATE_PERSISTENCE',
     ),
-  }) : client = client ?? http.Client(),
+  }) : _eventClientFactory = eventClientFactory ?? http.Client.new,
+       client = client ?? http.Client(),
        dio =
            dio ??
            Dio(
@@ -144,6 +152,21 @@ class Api {
   Json? session;
   int generation = 0;
   Future<void>? _refreshing;
+  int? _refreshEpoch;
+  int _eventSubscription = 0;
+  http.Client? _eventClient;
+  final http.Client Function() _eventClientFactory;
+  bool _isDisposed = false;
+  bool _terminalRevoked = false;
+  final sessionRevocations = ValueNotifier<int>(0);
+
+  static final _credentialStores = Expando<SessionCredentialStore>();
+  late final _credentials = _credentialStores[storage] ??=
+      SessionCredentialStore(
+        read: (key) => storage.read(key: key),
+        write: (key, value) => storage.write(key: key, value: value),
+        delete: (key) => storage.delete(key: key),
+      );
   bool get isDemo => false;
   Json get user => object(session?['user'] ?? <String, dynamic>{});
 
@@ -157,16 +180,28 @@ class Api {
     return base.resolve(path);
   }
 
-  Future<void> restore() async {
-    final raw = await storage.read(key: 'soco.session');
-    if (raw == null) return;
-    try {
-      final saved = object(jsonDecode(raw));
-      _validateSession(saved);
-      session = saved;
-    } on FormatException {
-      await storage.delete(key: 'soco.session');
-    }
+  Future<void> restore() {
+    final epoch = generation;
+    return _credentials.serial(() async {
+      if (generation != epoch || _isDisposed || _terminalRevoked) return;
+      final raw = await _credentials.read(SessionCredentialStore.credentialKey);
+      if (raw == null || generation != epoch || _isDisposed) return;
+      try {
+        final saved = object(jsonDecode(raw));
+        _validateSession(saved);
+        try {
+          if (await _credentials.isRevoked(_chatStorageKey(saved))) return;
+        } on Object {
+          debugPrint('Unable to verify saved session state.');
+          return;
+        }
+        if (generation == epoch && !_isDisposed) session = saved;
+      } on FormatException {
+        if (generation == epoch && !_isDisposed) {
+          await _credentials.delete(SessionCredentialStore.credentialKey);
+        }
+      }
+    });
   }
 
   void _validateSession(Json value) {
@@ -181,30 +216,48 @@ class Api {
 
   Future<void> authenticate(Json value) async {
     _validateSession(value);
-    await storage.write(key: 'soco.session', value: jsonEncode(value));
-    generation++;
-    session = value;
+    await _credentials.serial(() async {
+      if (_isDisposed || await _credentials.isRevoked(_chatStorageKey(value))) {
+        throw const ApiError('Session changed.');
+      }
+      await _credentials.write(
+        SessionCredentialStore.credentialKey,
+        jsonEncode(value),
+      );
+      if (_isDisposed) throw const ApiError('Session changed.');
+      generation++;
+      _terminalRevoked = false;
+      session = value;
+    });
   }
 
   Future<void> updateUser(Json profile) async {
-    if (session == null) return;
-    final value = {
-      ...session!,
-      'user': {
-        ...user,
-        'username': profile['username'],
-        'displayName': profile['displayName'],
-      },
-      if (profile['token'] is String) 'token': profile['token'],
-    };
-    await storage.write(key: 'soco.session', value: jsonEncode(value));
-    session = value;
+    final epoch = generation;
+    await _credentials.serial(() async {
+      if (session == null || generation != epoch) return;
+      final value = {
+        ...session!,
+        'user': {
+          ...user,
+          'username': profile['username'],
+          'displayName': profile['displayName'],
+        },
+        if (profile['token'] is String) 'token': profile['token'],
+      };
+      await _credentials.write(
+        SessionCredentialStore.credentialKey,
+        jsonEncode(value),
+      );
+      if (generation == epoch) session = value;
+    });
   }
 
-  String? get chatStateStorageKey {
-    if (isDemo) return null;
+  String? get chatStateStorageKey => isDemo ? null : _chatStorageKey(session);
+
+  String? _chatStorageKey(Json? value) {
+    if (value == null) return null;
     try {
-      final token = session?['token'] as String;
+      final token = value['token'] as String;
       final claims = object(
         jsonDecode(
           utf8.decode(
@@ -213,48 +266,111 @@ class Api {
         ),
       );
       final sid = claims['sid'];
-      if (sid is! String || sid.isEmpty) return null;
-      return 'soco.chat.${user['id']}.$sid';
-    } catch (_) {
+      final userId = object(value['user'])['id'];
+      if (userId is! int || sid is! String || sid.isEmpty) return null;
+      return 'soco.chat.$userId.$sid';
+    } on Object {
       return null;
     }
   }
 
+  bool _ownsStoredCredential(String? raw, Json previous, String? scope) {
+    if (raw == null) return false;
+    try {
+      final saved = object(jsonDecode(raw));
+      if (scope != null) return _chatStorageKey(saved) == scope;
+      return saved['refreshToken'] == previous['refreshToken'];
+    } on FormatException {
+      return false;
+    }
+  }
+
   Future<void> logout() async {
+    final previous = session;
+    final epoch = generation;
     // Clear locally only after server acknowledges revocation.
     if (session != null) {
       await request('POST', '/api/auth/logout', {
         'refreshToken': session!['refreshToken'],
       });
     }
+    if (generation != epoch) return;
     final chatKey = chatStateStorageKey;
     generation++;
     session = null;
-    await storage.delete(key: 'soco.session');
-    if (chatKey != null) {
-      try {
-        await storage.delete(key: chatKey);
-      } catch (_) {
-        /* revoked session cannot restore it */
+    await _credentials.serial(() async {
+      final raw = await _credentials.read(SessionCredentialStore.credentialKey);
+      if (raw == null ||
+          (previous != null && _ownsStoredCredential(raw, previous, chatKey))) {
+        await _credentials.delete(SessionCredentialStore.credentialKey);
       }
+      if (chatKey != null) {
+        try {
+          await storage.delete(key: chatKey);
+        } on Object {
+          return;
+        }
+      }
+    });
+  }
+
+  Future<void> _revokeSession(int epoch) async {
+    final previous = session;
+    if (previous == null || generation != epoch || _isDisposed) return;
+    final scope = chatStateStorageKey;
+    generation++;
+    _terminalRevoked = true;
+    session = null;
+    final cleanup = _credentials.serial(
+      () => _credentials.invalidate(
+        scope,
+        (raw) => _ownsStoredCredential(raw, previous, scope),
+      ),
+    );
+    _closeEventClient();
+    sessionRevocations.value++;
+    try {
+      await cleanup;
+    } on Object {
+      debugPrint('Unable to durably record session revocation.');
     }
   }
 
   Future<void> refreshToken() {
-    return _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+    final epoch = generation;
+    final inflight = _refreshing;
+    if (_refreshEpoch == epoch && inflight != null) return inflight;
+    _refreshEpoch = epoch;
+    return _refreshing = _refresh(epoch).whenComplete(() {
+      if (_refreshEpoch == epoch) _refreshing = null;
+    });
   }
 
-  Future<void> _refresh() async {
-    final epoch = generation;
+  Future<void> _refresh(int epoch) async {
     final refresh = session?['refreshToken'];
+    final scope = chatStateStorageKey;
     if (refresh == null) throw const ApiError('Cần đăng nhập lại.', 401);
-    final result = object(
-      await _send('POST', '/api/auth/refresh', {'refreshToken': refresh}),
-    );
+    final Json result;
+    try {
+      result = object(
+        await _send('POST', '/api/auth/refresh', {'refreshToken': refresh}),
+      );
+    } on _ConfirmedRefreshDenial {
+      await _revokeSession(epoch);
+      rethrow;
+    }
     _validateSession(result);
-    if (epoch != generation) throw const ApiError('Phiên đã thay đổi.');
-    await storage.write(key: 'soco.session', value: jsonEncode(result));
-    if (epoch == generation) session = result;
+    if (scope != null && _chatStorageKey(result) != scope) {
+      throw const FormatException('Refresh returned a different session.');
+    }
+    await _credentials.serial(() async {
+      if (epoch != generation) throw const ApiError('Phiên đã thay đổi.');
+      await _credentials.write(
+        SessionCredentialStore.credentialKey,
+        jsonEncode(result),
+      );
+      if (epoch == generation) session = result;
+    });
   }
 
   Future<dynamic> request(String method, String path, [Json? body]) async {
@@ -537,14 +653,26 @@ class Api {
   }) async {
     // Parsing error payloads ourselves keeps status codes available to the
     // 401 refresh flow. Only the gated Feed create path may replay.
+    if (_terminalRevoked || _isDisposed) {
+      throw const ApiError('Session changed.');
+    }
+    final target = uri(path);
+    final segments = target.pathSegments;
+    final isRefresh =
+        method == 'POST' &&
+        segments.length == 3 &&
+        segments[0] == 'api' &&
+        segments[1] == 'auth' &&
+        segments[2] == 'refresh';
     try {
       final response = await dio.requestUri<String>(
-        uri(path),
+        target,
         data: serializedBody ?? (body == null ? null : jsonEncode(body)),
         options: Options(
           method: method,
           responseType: ResponseType.plain,
           validateStatus: (_) => true,
+          followRedirects: !isRefresh,
           headers: {
             'Accept': 'application/json',
             if (session != null) 'Authorization': 'Bearer ${session!['token']}',
@@ -574,6 +702,13 @@ class Api {
         data = raw.isEmpty ? null : jsonDecode(raw);
       } on FormatException {
         throw failure('Máy chủ trả dữ liệu không hợp lệ ($status).');
+      }
+      if (isRefresh &&
+          status == 401 &&
+          response.realUri == target &&
+          data is Map &&
+          data['error'] is String) {
+        throw _ConfirmedRefreshDenial(data['error'] as String);
       }
       if (status < 200 || status >= 300) {
         throw failure(
@@ -757,21 +892,42 @@ class Api {
   }
 
   Json lastRealtimeEvent = const {'type': 'reconnect'};
+
+  void _closeEventClient() {
+    final current = _eventClient;
+    _eventClient = null;
+    current?.close();
+  }
+
   Stream<void> events() async* {
     final eventGeneration = generation;
-    while (session != null && generation == eventGeneration) {
-      final streamClient = http.Client();
+    final scope = chatStateStorageKey;
+    final subscription = ++_eventSubscription;
+    bool current() =>
+        session != null &&
+        generation == eventGeneration &&
+        subscription == _eventSubscription;
+    var immediateRetry = true;
+    _closeEventClient();
+    while (current()) {
+      final streamClient = _eventClientFactory();
+      _eventClient = streamClient;
       try {
         final req = http.Request('GET', uri('/api/events'));
+        req.followRedirects = false;
         req.headers['Authorization'] = 'Bearer ${session!['token']}';
         req.headers['Accept'] = 'text/event-stream';
         final response = await streamClient
             .send(req)
             .timeout(const Duration(seconds: 30));
-        if (generation != eventGeneration || session == null) return;
-        if (response.statusCode == 401) {
+        if (!current()) return;
+        if (response.statusCode == 401 && immediateRetry) {
+          immediateRetry = false;
           await refreshToken();
+          if (current()) continue;
         } else if (response.statusCode == 200) {
+          immediateRetry = true;
+          final revocationFrame = SessionRevocationFrame();
           lastRealtimeEvent = const {'type': 'reconnect'};
           yield null; // Reconcile on every connect: server has no replay cursor.
           await for (final line
@@ -779,7 +935,13 @@ class Api {
                   .transform(utf8.decoder)
                   .transform(const LineSplitter())
                   .timeout(const Duration(seconds: 50))) {
-            if (generation != eventGeneration || session == null) return;
+            if (!current()) return;
+            if (revocationFrame.addLine(line)) {
+              if (chatStateStorageKey == scope) {
+                await _revokeSession(eventGeneration);
+              }
+              return;
+            }
             if (line.startsWith('data:')) {
               try {
                 final data = object(jsonDecode(line.substring(5).trim()));
@@ -795,15 +957,21 @@ class Api {
       } catch (_) {
         // Foreground refresh exposes failures; reconnect with bounded backoff.
       } finally {
-        streamClient.close();
+        if (identical(_eventClient, streamClient)) _closeEventClient();
       }
+      if (!current()) return;
       await Future<void>.delayed(const Duration(seconds: 5));
+      immediateRetry = true;
     }
   }
 
   void dispose() {
+    if (_isDisposed) return;
+    _isDisposed = true;
     generation++;
     session = null;
+    _closeEventClient();
+    sessionRevocations.dispose();
     client.close();
     dio.close(force: true);
   }

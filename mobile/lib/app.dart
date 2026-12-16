@@ -37,19 +37,51 @@ class _SocoAppState extends State<SocoApp> {
   Map<String, String> messages = uiSourceMessages;
   String uiLocale = 'vi';
   int localeRequest = 0;
+  Api? _revocationSource;
+  bool _reauthenticationRequired = false;
 
   @override
   void initState() {
     super.initState();
+    _watchRevocations(api);
     unawaited(loadDarkMode(api));
     if (api.session != null) unawaited(_loadLocale());
   }
 
-  void _authenticated(Api next) {
+  void _watchRevocations(Api next) {
+    _revocationSource?.sessionRevocations.removeListener(_onSessionRevoked);
+    _revocationSource = next;
+    next.sessionRevocations.addListener(_onSessionRevoked);
+  }
+
+  void _onSessionRevoked() {
+    final previous = api;
+    if (!mounted || !identical(_revocationSource, previous)) return;
+    final next = Api(storage: previous.storage);
+    _watchRevocations(next);
     ++localeRequest;
     setState(() {
       api = next;
       messages = uiSourceMessages;
+      _reauthenticationRequired = true;
+      uiLocale = 'vi';
+    });
+    scheduleMicrotask(previous.dispose);
+  }
+
+  @override
+  void dispose() {
+    _revocationSource?.sessionRevocations.removeListener(_onSessionRevoked);
+    super.dispose();
+  }
+
+  void _authenticated(Api next) {
+    ++localeRequest;
+    _watchRevocations(next);
+    setState(() {
+      api = next;
+      messages = uiSourceMessages;
+      _reauthenticationRequired = false;
       uiLocale = 'vi';
     });
     unawaited(_loadLocale());
@@ -123,6 +155,8 @@ class _SocoAppState extends State<SocoApp> {
         ++localeRequest;
         setState(() {
           api = Api();
+          _watchRevocations(api);
+          _reauthenticationRequired = false;
           messages = uiSourceMessages;
           uiLocale = 'vi';
         });
@@ -183,6 +217,7 @@ class _SocoAppState extends State<SocoApp> {
           home: api.session == null
               ? AuthScreen(
                   api: api,
+                  reauthenticationRequired: _reauthenticationRequired,
                   onAuthenticated: () => _authenticated(api),
                   onDemo: () => _authenticated(DemoApi()),
                 )
