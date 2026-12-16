@@ -2,7 +2,7 @@ import { useRef, useState, type Dispatch, type RefObject, type SetStateAction } 
 import type { AppDataContext } from '../../../shared/types/api'
 import { FEED_PAGE_SIZE, type Post } from '../types'
 import { useFeedStories } from './useFeedStories'
-import { appendUniquePosts, isCurrentFeedRefresh, mergeRefreshedPosts } from '../utils/feedRequestState'
+import { appendUniquePosts, isCurrentFeedRefresh, mergeRefreshedPosts, parseRankedFeedPage } from '../utils/feedRequestState'
 import { useLatest } from '../../../shared/hooks/useLatest'
 type Options = AppDataContext & {
   actionLocks: RefObject<Set<string>>
@@ -21,6 +21,7 @@ export function useFeedData({
   const feedLoads = useRef(0)
   const [posts, setPosts] = useState<Post[]>([])
   const postsLengthRef = useLatest(posts.length)
+  const rankedPaging = useRef<{ sessionId: string | undefined; headIds: number[]; nextCursor?: string } | null>(null)
   const [savedPosts, setSavedPosts] = useState<Post[]>([])
   const [hasMoreSavedPosts, setHasMoreSavedPosts] = useState(false)
   const [savedPostsBusy, setSavedPostsBusy] = useState(false)
@@ -35,6 +36,7 @@ export function useFeedData({
 
   async function refreshPosts(options?: { preserveOrder?: boolean; replace?: boolean }) {
     if (options?.replace) {
+      rankedPaging.current = null
       ++feedRevision.current
       setPosts([])
       setHasMorePosts(false)
@@ -48,19 +50,35 @@ export function useFeedData({
       { sessionId: sessionRef.current?.sessionId, revision: feedRevision.current, sequence: feedLoads.current },
     )
     try {
-      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&comments=preview`, options?.replace ? { cache: 'no-store' } : undefined)
+      const response = await apiFetch(`/api/posts?ranked=1&limit=${FEED_PAGE_SIZE}&comments=preview`, { cache: 'no-store' })
       if (!response.ok) {
         if (isCurrentRefresh() && (options?.replace || postsLengthRef.current === 0)) setPostsPagingError(true)
         return
       }
-      const data = (await response.json()) as Post[]
+      const page = parseRankedFeedPage(await response.json())
+      const data = page.posts
       if (!isCurrentRefresh() ||
         (!options?.replace && [...actionLocks.current].some((key) => key.startsWith('feed:')))) return
-      setPosts(current => options?.replace ? data : mergeRefreshedPosts(current, data, options?.preserveOrder === true))
-      if (postsLengthRef.current === 0) setPostsPagingError(false)
-      if (options?.replace) setHasMorePosts(data.length === FEED_PAGE_SIZE)
-      else if (data.length < FEED_PAGE_SIZE) setHasMorePosts(false)
-      else if (postsLengthRef.current === 0) setHasMorePosts(true)
+      const previous = rankedPaging.current
+      const sameSession = previous?.sessionId === sessionId && previous !== null
+      const headIds = data.map(post => post.id)
+      const preserve = !options?.replace && sameSession && postsLengthRef.current > 0 && options?.preserveOrder === true
+      const sameHead = !options?.replace && sameSession && postsLengthRef.current > 0 &&
+        previous.headIds.length === headIds.length && headIds.every((id, i) => id === previous.headIds[i])
+      if (preserve) {
+        // Keep the current cursor and order while the reader is away from the top.
+        setPosts(current => mergeRefreshedPosts(current, data, true))
+      } else if (sameHead) {
+        // Refresh the backend-ranked head, retaining any already loaded tail.
+        setPosts(current => mergeRefreshedPosts(current, data, false))
+      } else {
+        // A new ranked head invalidates the old pagination boundary.
+        ++feedRevision.current
+        rankedPaging.current = { sessionId, headIds, nextCursor: page.nextCursor }
+        setPosts(data)
+        setHasMorePosts(Boolean(page.nextCursor))
+        setPostsPagingError(false)
+      }
     } catch {
       if (!isCurrentRefresh()) return
       if (options?.replace || postsLengthRef.current === 0) setPostsPagingError(true)
@@ -69,20 +87,22 @@ export function useFeedData({
   }
 
   async function loadMorePosts() {
-    if (!session || postsPagingBusy.current || !hasMorePosts || posts.length === 0) return
+    const pageState = rankedPaging.current
+    if (!session || postsPagingBusy.current || !hasMorePosts || !pageState?.nextCursor || pageState.sessionId !== session.sessionId) return
     const sessionId = session.sessionId
     const revision = feedRevision.current
-    const before = Math.min(...posts.map((item) => item.id))
+    const cursor = pageState.nextCursor
     postsPagingBusy.current = true
     setPostsLoadingMore(true)
     setPostsPagingError(false)
     try {
-      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&before=${before}&comments=preview`)
+      const response = await apiFetch(`/api/posts?ranked=1&limit=${FEED_PAGE_SIZE}&cursor=${encodeURIComponent(cursor)}&comments=preview`, { cache: 'no-store' })
       if (!response.ok) throw new Error('Không tải thêm được bài viết')
-      const data = (await response.json()) as Post[]
-      if (sessionRef.current?.sessionId !== sessionId || revision !== feedRevision.current) return
-      setHasMorePosts(data.length === FEED_PAGE_SIZE)
-      setPosts(current => appendUniquePosts(current, data))
+      const page = parseRankedFeedPage(await response.json())
+      if (sessionRef.current?.sessionId !== sessionId || revision !== feedRevision.current || rankedPaging.current !== pageState) return
+      rankedPaging.current = { ...pageState, nextCursor: page.nextCursor }
+      setHasMorePosts(Boolean(page.nextCursor))
+      setPosts(current => appendUniquePosts(current, page.posts))
     } catch {
       if (sessionRef.current?.sessionId === sessionId && revision === feedRevision.current) {
         setPostsPagingError(true)

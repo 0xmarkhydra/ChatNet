@@ -21,6 +21,12 @@
   --text-reaction-glyph-desktop: 40px;
   --text-profile-control: 14px;
   --container-profile-page: 1024px;
+  --container-journey-notes-split: 680px;
+  --container-passport-spread: 740px;
+  --container-page-header-centered: 760px;
+  --container-passport-stamps-trio: 920px;
+  --color-passport-paper: rgb(251 244 227);
+  --color-passport-page: rgb(255 249 235);
   --container-collection-pair: 350px;
   --container-collection-trio: 530px;
   --container-places-pair: 540px;
@@ -32,6 +38,7 @@
   --container-preview-grid: 800px;
   --container-preview-columns: 840px;
   --container-journey-wide: 860px;
+  --container-badges-quad: 850px;
   --container-places-trio: 880px;
   --container-journey-desktop: 960px;
   --spacing-sidebar-row: 51px;

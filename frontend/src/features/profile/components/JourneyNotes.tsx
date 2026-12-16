@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { NotebookPen } from 'lucide-react'
+import { CalendarDays, Lock, NotebookPen, Globe2 } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
+import { SearchField } from '@/shared/ui/search-field'
 import { useUiTranslation, useUiLocale, formatUiDate } from '@/shared/i18n/locale'
 import { TravelRequestError } from '../api/travelPassport'
 import type { ProfileRequest } from '../api/profile'
@@ -19,9 +20,14 @@ export default function JourneyNotes({username,request,compact=false,onShow,read
   const mutation=useTravelMutation(data.reload)
   const [draft,setDraft,draftError]=useTravelDraft<JournalNote>('note:'+username,!readOnly)
   const [conflict,setConflict]=useState(false)
+  const [selectedId,setSelectedId]=useState<string|null>(null)
+  const [query,setQuery]=useState('')
   const [remove,setRemove]=useState<{id:string;version:string}|null>(null)
   const start=()=>{setConflict(false);setDraft({id:crypto.randomUUID(),day:new Date().toISOString().slice(0,10),note:'',shared:false,updatedAt:'new'})}
   const entries=[...data.items].filter(n=>!readOnly||n.shared).sort((a,b)=>b.day.localeCompare(a.day))
+  const filtered = entries.filter(n => !query.trim() || n.note.toLocaleLowerCase(locale).includes(query.trim().toLocaleLowerCase(locale)))
+  const selected = filtered.find(n => n.id === selectedId) ?? filtered[0]
+  const displayed = compact ? entries.slice(0,2) : selected ? [selected] : []
   async function writeNote(id:string, version:string, value:unknown|null, signal:AbortSignal){
     try { await writeTravelResource(request,notePath(id,version),value,signal) }
     catch(err){if(err instanceof TravelRequestError&&err.status===409&&!signal.aborted){setConflict(true);setRemove(null);data.reload()}throw err}
@@ -44,11 +50,21 @@ export default function JourneyNotes({username,request,compact=false,onShow,read
       <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={mutation.busy} onClick={()=>{setConflict(false);setDraft(null)}}>{t('common.cancel')}</Button><Button type="submit" disabled={mutation.busy||conflict||!draft.updatedAt||!draft.note.trim()}>{t('common.save')}</Button></div>
     </form>}
     {(conflict||(draft&&!draft.updatedAt))?<p role="alert">{t('profile.travelNoteConflict')}</p>:(mutation.error||draftError)&&<p role="alert">{t('profile.tripWriteFailed')}</p>}
-    {(compact?entries.slice(0,2):entries).map(n=><article key={n.id} className="grid gap-2 rounded-ui-md border border-border p-3">
-      <div className="flex flex-wrap justify-between gap-2 text-ui-caption text-muted-foreground"><time dateTime={n.day}>{formatUiDate(n.day,locale,{dateStyle:'medium',timeZone:'UTC'})}</time><span>{t(n.shared?'profile.travelSharedCollection':'profile.passportPrivate')}</span></div>
-      <p className="m-0 whitespace-pre-wrap wrap-anywhere">{n.note}</p>
+    {!compact && <SearchField aria-label={t('profile.travelSearch')} placeholder={t('profile.travelSearch')} value={query} onValueChange={setQuery}/>}
+    <div className={compact?'grid min-w-0 gap-3':'grid min-w-0 items-start gap-3 @journey-notes-split:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)]'}>
+    {!compact && filtered.length>0 && <div className="grid min-w-0 gap-2" aria-label={t('profile.travelNotes')}>
+      {filtered.map(n=><button type="button" key={n.id} aria-pressed={selected?.id===n.id} onClick={()=>setSelectedId(n.id)} className={`grid min-w-0 cursor-pointer gap-2 rounded-ui-md border p-3 text-start text-foreground ${selected?.id===n.id?'border-primary bg-accent':'border-border-subtle bg-card hover:bg-muted'}`}>
+        <span className="flex items-center justify-between gap-2 text-ui-caption text-muted-foreground"><time dateTime={n.day}>{formatUiDate(n.day,locale,{dateStyle:'medium',timeZone:'UTC'})}</time>{n.shared?<Globe2 size={15} aria-hidden="true"/>:<Lock size={15} aria-hidden="true"/>}</span>
+        <strong className="line-clamp-2 wrap-anywhere text-ui-body">{n.note}</strong>
+      </button>)}
+    </div>}
+    {displayed.map(n=><article key={n.id} className="grid min-w-0 content-start gap-3 rounded-ui-lg border border-border-subtle bg-background p-4">
+      <div className="flex flex-wrap justify-between gap-2 text-ui-caption text-muted-foreground"><time dateTime={n.day} className="flex items-center gap-2"><CalendarDays size={16}/>{formatUiDate(n.day,locale,{dateStyle:'long',timeZone:'UTC'})}</time><span className="flex items-center gap-1">{n.shared?<Globe2 size={14}/>:<Lock size={14}/>} {t(n.shared?'profile.travelSharedCollection':'profile.passportPrivate')}</span></div>
+      <p className={`m-0 whitespace-pre-wrap wrap-anywhere leading-relaxed ${compact?'line-clamp-3':'min-h-32'}`}>{n.note}</p>
       {!readOnly&&<div className="flex flex-wrap gap-2"><Button variant="outline" disabled={mutation.busy||!!draft||!n.updatedAt} onClick={()=>{setConflict(false);setDraft(n)}}>{t('common.edit')}</Button>{remove?.id===n.id?<><Button variant="outline" onClick={()=>setRemove(null)}>{t('common.cancel')}</Button><Button variant="destructive" disabled={mutation.busy||!n.updatedAt} onClick={()=>{const version=remove?.version;if(version)void mutation.run(signal=>writeNote(n.id,version,null,signal),()=>{setConflict(false);setRemove(null)})}}>{t('common.confirm')}</Button></>:<Button variant="outline" disabled={mutation.busy||!n.updatedAt} onClick={()=>{if(n.updatedAt)setRemove({id:n.id,version:n.updatedAt})}}>{t('profile.travelRemove')}</Button>}</div>}
     </article>)}
+    </div>
+    {!compact && entries.length>0 && !filtered.length && <p className="m-0 text-ui-label text-muted-foreground">{t('profile.travelNoResults')}</p>}
     <PageState data={data}/>
   </section>
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendUniquePosts, isCurrentFeedRefresh } from '../src/features/feed/utils/feedRequestState.ts'
+import { appendUniquePosts, isCurrentFeedRefresh, parseRankedFeedPage } from '../src/features/feed/utils/feedRequestState.ts'
 
 const post = id => ({ id, content: `post-${id}` })
 
@@ -18,4 +18,10 @@ assert.equal(isCurrentFeedRefresh(request, { ...request, revision: 5 }), false, 
 assert.equal(isCurrentFeedRefresh(request, { ...request, sessionId: 'session-b' }), false, 'response from previous session must be ignored')
 assert.equal(isCurrentFeedRefresh(request, { ...request, sessionId: undefined }), false, 'response after logout must be ignored')
 
-console.log('PASS: Feed pagination and stale request guards')
+const rankedPage = { posts: [post(3), post(20)], nextCursor: 'opaque:1:3' }
+assert.deepEqual(parseRankedFeedPage(rankedPage), rankedPage, 'server order and cursor must be retained')
+assert.deepEqual(parseRankedFeedPage({ posts: [] }), { posts: [], nextCursor: undefined })
+assert.throws(() => parseRankedFeedPage([post(3)]), /Invalid ranked feed page/)
+assert.throws(() => parseRankedFeedPage({ posts: [], nextCursor: 3 }), /Invalid ranked feed cursor/)
+
+console.log('PASS: Feed pagination, ranked response and stale request guards')

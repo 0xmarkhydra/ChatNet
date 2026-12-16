@@ -10,7 +10,6 @@ import {
   Plane,
   BookOpen,
   MapPinPlus,
-  Search,
   Award,
   CalendarDays,
   Globe2,
@@ -22,9 +21,12 @@ import JourneyPlaces, { matches } from './JourneyPlaces'
 import JourneyNotes from './JourneyNotes'
 import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import { useSearchParams } from 'react-router-dom'
-import { useUiTranslation, useUiLocale, formatUiDate } from '@/shared/i18n/locale'
+import { useUiTranslation, useUiLocale, formatUiDate, formatUiNumber } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
+import { SearchField } from '@/shared/ui/search-field'
+import PageHeader from '@/shared/ui/PageHeader'
 import ExpandableSidebar from '@/shared/ui/ExpandableSidebar'
+import UserAvatar from '@/shared/ui/UserAvatar'
 import { cn } from '@/shared/lib/utils'
 import { useTravelPassport } from '../hooks/useTravelPassport'
 import { useTravelTripPages } from '../hooks/useTravelTripPages'
@@ -40,6 +42,7 @@ import ProfileTravelCollection from './ProfileTravelCollection'
 import ProfileTravelPlaces from './ProfileTravelPlaces'
 import TravelCover from './TravelCover'
 import TravelPassportBanner from './TravelPassportBanner'
+import JourneyPassportBook from './JourneyPassportBook'
 import TravelAllTrips from './TravelAllTrips'
 import TravelJournal from './TravelJournal'
 import { uploadStagePhotos } from '../api/travelResources'
@@ -132,41 +135,37 @@ function TravelPassportBody({
   const trips = tripPages.trips
   const heading = t(tabs.find((v) => v.id === tab)!.label)
   return (
-    <main className="flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
-      <header className="border-0 border-b border-solid border-border-subtle bg-card">
-        <div className="mx-auto flex w-full max-w-355 flex-wrap items-center gap-2 px-3 py-2 sm:gap-4 sm:px-5">
-          <div className="flex flex-1 items-center gap-2 text-ui-section font-bold sm:w-45 sm:flex-none">
-            <span className="grid size-8 place-items-center rounded-ui-md bg-primary text-primary-foreground">
-              <Plane size={19} />
-            </span>
-            {t('profile.travelJourney')}
-          </div>
-          <label className="order-last flex w-full min-w-0 items-center gap-2 rounded-ui-lg bg-muted px-3 text-primary focus-within:ring-2 sm:order-none sm:max-w-xl sm:flex-1">
-            <Search size={18} />
-            <input
-              type="search"
-              aria-label={t('profile.travelSearch')}
-              placeholder={t('profile.travelSearch')}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              className="h-10 min-w-0 flex-1 border-0 bg-transparent text-ui-label text-foreground outline-none"
-            />
-          </label>
-          <Button
-            variant="ghost"
-            className="ms-auto"
-            aria-label={t('profile.travelCard')}
-            onClick={() => go('passport')}
-          >
-            <BookOpen />
-            <span className="hidden md:inline">{t('profile.travelCard')}</span>
-          </Button>
-          <Button onClick={onCheckIn}>
-            <MapPinPlus />
-            {t('profile.travelCheckIn')}
-          </Button>
-        </div>
-      </header>
+    <main className="@container flex min-h-0 min-w-0 flex-1 flex-col bg-background text-foreground">
+      <PageHeader
+        layout="centered"
+        title={t('profile.travelJourney')}
+        search={
+          <SearchField
+            aria-label={t('profile.travelSearch')}
+            placeholder={t('profile.travelSearch')}
+            value={query}
+            onValueChange={setQuery}
+          />
+        }
+        actions={
+          <>
+            <Button
+              variant="ghost"
+              size="lg"
+              className="px-2 sm:px-3"
+              aria-label={t('profile.travelCard')}
+              onClick={() => go('passport')}
+            >
+              <BookOpen aria-hidden="true" />
+              <span className="hidden sm:inline">{t('profile.travelCard')}</span>
+            </Button>
+            <Button size="lg" className="px-3 sm:px-4" onClick={onCheckIn}>
+              <MapPinPlus aria-hidden="true" />
+              {t('profile.travelCheckIn')}
+            </Button>
+          </>
+        }
+      />
       <div ref={pane} className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain [scrollbar-gutter:stable]">
         <div className="mx-auto grid w-full max-w-355 @container grid-cols-1 items-start gap-3 px-3 pt-3 pb-24 sm:px-5">
           <div className="grid min-w-0 items-start gap-3 @journey-desktop:grid-cols-[250px_minmax(0,1fr)] @journey-desktop:gap-4">
@@ -195,12 +194,17 @@ function TravelPassportBody({
           <div className="relative hidden w-sidebar-expanded @journey-desktop:sticky @journey-desktop:top-3 @journey-desktop:z-20 @journey-desktop:block">
             <ExpandableSidebar collapsible={false} label={t('profile.travelJourney')} navLabel={t('profile.travelJourney')}
               className="relative inset-auto z-20 before:rounded-ui-lg before:border before:border-border-subtle"
+              header={<div className="mb-3 flex min-w-0 items-center gap-3 border-0 border-b border-solid border-border-subtle px-2 pb-4"><UserAvatar name={username} username={username} size="lg" storyStatus="none"/><div className="min-w-0"><strong className="block text-ui-section">{t('profile.travelJourney')}</strong><span className="block truncate text-ui-caption text-muted-foreground">@{username}</span></div></div>}
+              footer={data && <div className="mt-3 grid gap-3 border-0 border-t border-solid border-border-subtle px-2 pt-3 text-ui-caption">
+                <div className="grid gap-1"><div className="flex items-center justify-between gap-1"><span>{t('profile.visitedProvinces')}</span><strong>{data.provincesVisited==null?'—':formatUiNumber(data.provincesVisited,locale)} / {data.provincesTotal==null?'—':formatUiNumber(data.provincesTotal,locale)}</strong></div>{data.provincesVisited!=null&&data.provincesTotal!=null&&data.provincesTotal>0&&<progress aria-label={t('profile.visitedProvinces')} value={data.provincesVisited} max={data.provincesTotal} className="h-2 w-full accent-primary"/>}</div>
+                <div className="flex items-center justify-between gap-1"><span>{t('profile.visitedCountries')}</span><strong>{data.countriesCount==null?'—':formatUiNumber(data.countriesCount,locale)}</strong></div>
+              </div>}
               items={tabs.filter(v => v.id !== 'passport').map(({id, label, Icon}) => ({key: id, label: t(label), Icon, active: tab === id && !query.trim(), action: () => go(id)}))} />
           </div>
           <div className="@container grid min-w-0 grid-cols-1 gap-4">
-            <h1 className={query.trim() || tab === 'passport' ? 'm-0' : 'sr-only'}>
-              <span className="block text-2xl font-bold">{query.trim() ? t('profile.travelSearch') : heading}</span>
-            </h1>
+            <h2 className={query.trim() || (tab !== 'overview' && tab !== 'badges') ? 'm-0' : 'sr-only'}>
+              <span className="block text-ui-display font-bold">{query.trim() ? t('profile.travelSearch') : heading}</span>
+            </h2>
             {tab === 'collections' && !query.trim() ? (
               <TravelCollections key={sessionKey + ':' + username} request={request} username={username} />
             ) : passport.busy && !data ? (
@@ -354,7 +358,7 @@ function TravelPassportBody({
                                 </div>
                               </button>
                             </section>
-                            <JourneyBadges earned={data.badges ?? []} open={() => go('badges')} />
+                            <JourneyBadges data={data} open={() => go('badges')} />
                           </div>
                         </div>
                         <div className="grid min-w-0 gap-4 @journey-wide:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
@@ -381,7 +385,7 @@ function TravelPassportBody({
                     {tab === 'year' && (
                       <JourneyHighlights annual passport={passport} posts={posts} {...checkins} go={go} tripPages={tripPages} annualData={annual} />
                     )}
-                    {tab === 'badges' && <JourneyBadges earned={data.badges ?? []} />}
+                    {tab === 'badges' && <JourneyBadges data={data} />}
                     {tab === 'passport' && (
                       <>
                         <TravelPassportBanner
@@ -390,6 +394,7 @@ function TravelPassportBody({
                             <ProfileTravelManager sessionKey={sessionKey} request={request} username={username} passport={passport} />
                           }
                         />
+                        <JourneyPassportBook passport={passport} username={username} onCheckIn={onCheckIn} onPlaces={() => go('places')} />
                         <ProfileTravelRegions passport={passport} layout="places" />
                         <ProfileTravelCollection passport={passport} kind="badges" />
                       </>

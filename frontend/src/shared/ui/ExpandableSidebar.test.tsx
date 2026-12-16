@@ -38,6 +38,13 @@ describe('ExpandableSidebar', () => {
       expect(label.classList.contains('group-data-[collapsible=false]/sidebar:translate-x-0')).toBe(true)
       expect(label.classList.contains('group-data-[collapsible=false]/sidebar:visible')).toBe(true)
       expect(pill.style.getPropertyValue('--sidebar-pill-w')).toBe('232px')
+      const overview = host.querySelector<HTMLButtonElement>('[aria-label="Overview"]')!
+      expect(overview.classList.contains('focus-visible:outline-offset-[-3px]')).toBe(true)
+      expect(overview.classList.contains('focus-visible:ring-0')).toBe(true)
+      expect(overview.classList.contains('focus-visible:ring-offset-0')).toBe(true)
+      expect(overview.classList.contains('focus-visible:ring-offset-2')).toBe(false)
+      act(() => overview.focus())
+      expect(document.activeElement).toBe(overview)
       act(() => host.querySelector<HTMLButtonElement>('[aria-label="Places"]')!.click())
       expect(navigate).toHaveBeenCalledWith('places')
       render('places', false)

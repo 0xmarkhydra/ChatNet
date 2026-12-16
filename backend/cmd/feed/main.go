@@ -245,6 +245,26 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		}
 		before = n
 	}
+	ranked := r.URL.Query().Get("ranked") == "1"
+	var rankCursor rankedFeedCursor
+	queryLimit := limit
+	if ranked {
+		if scope != "all" || author != "" || query != "" || communityID != 0 || topicKey != "" || before != 0 {
+			httpx.Error(w, 400, "ranked feed requires the default scope and its own cursor")
+			return
+		}
+		var err error
+		rankCursor, err = parseRankedFeedCursor(r.URL.Query().Get("cursor"), time.Now())
+		if err != nil {
+			httpx.Error(w, 400, err.Error())
+			return
+		}
+		before = rankCursor.id
+		queryLimit++
+	} else if r.URL.Query().Get("cursor") != "" {
+		httpx.Error(w, 400, "ranked cursor requires ranked=1")
+		return
+	}
 	rows, err := s.db.Query(r.Context(), `
 		SELECT p.id,u.username,u.display_name,p.content,p.likes_count,p.created_at,
 		       p.visibility,p.background,p.updated_at,COALESCE(p.repost_kind,''),COALESCE(p.repost_of,0), CASE WHEN p.visibility='public' THEN p.publish_location END,
@@ -266,9 +286,13 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
             )::int ELSE NULL END,
             CASE WHEN $4='all' AND $5='' AND $6='' AND $7::bigint=0 AND $8='' THEN
               p.user_id<>$2 AND EXISTS (SELECT 1 FROM friend_connections f WHERE f.status='accepted' AND f.user_low=LEAST(p.user_id,$2) AND f.user_high=GREATEST(p.user_id,$2))
-            ELSE FALSE END
+            ELSE FALSE END, feed_rank.priority
 		FROM posts p JOIN users u ON u.id=p.user_id
-		WHERE ($1::bigint=0 OR p.id<$1) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$8),$8::text)] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
+		CROSS JOIN LATERAL (SELECT CASE WHEN $9::boolean AND p.created_at BETWEEN $10::timestamptz - INTERVAL '24 hours' AND $10::timestamptz
+		  AND p.user_id<>$2 AND EXISTS (SELECT 1 FROM friend_connections f WHERE f.status='accepted' AND f.user_low=LEAST(p.user_id,$2) AND f.user_high=GREATEST(p.user_id,$2))
+		  THEN 1 ELSE 0 END AS priority) feed_rank
+		WHERE ((NOT $9::boolean AND ($1::bigint=0 OR p.id<$1))
+		  OR ($9::boolean AND p.created_at <= $10::timestamptz AND ($1::bigint=0 OR (feed_rank.priority,p.id)<($11::int,$1::bigint)))) AND ($5='' OR u.username=$5) AND ($7::bigint=0 OR p.community_id=$7) AND ($8='' OR (p.topic_keys @> ARRAY[COALESCE((SELECT topic_key FROM topic_aliases WHERE alias_key=$8),$8::text)] AND p.visibility='public' AND p.community_id IS NULL)) AND `+feedAccessSQL+`
 		  AND ($4='all' OR ($4='public' AND p.visibility='public') OR ($4='mine' AND p.user_id=$2)
 		       OR ($4='saved' AND EXISTS(SELECT 1 FROM saved_posts x WHERE x.post_id=p.id AND x.user_id=$2))
 		       OR ($4='following' AND (p.user_id=$2 OR EXISTS (
@@ -285,7 +309,7 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 		  AND ($6='' OR `+searchx.FoldSQL("p.content")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.username")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%'
 		       OR `+searchx.FoldSQL("u.display_name")+` LIKE '%' || `+searchx.FoldSQL("$6")+` || '%')
-		ORDER BY p.id DESC LIMIT $3`, before, claims.UserID, limit, scope, author, query, communityID, topicKey)
+		ORDER BY feed_rank.priority DESC, p.id DESC LIMIT $3`, before, claims.UserID, queryLimit, scope, author, query, communityID, topicKey, ranked, rankCursor.at, rankCursor.priority)
 	if err != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
@@ -295,22 +319,30 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 	type feedRow struct {
 		post
 		originalID int64
+		priority   int
 	}
 	var entries []feedRow
 	for rows.Next() {
 		var p post
 		var originalID int64
-		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.Place, &p.RecommendationScore, &p.viewerFriend) != nil {
+		var priority int
+		if rows.Scan(&p.ID, &p.Author, &p.AuthorDisplayName, &p.Content, &p.Likes, &p.CreatedAt, &p.Visibility, &p.Background, &p.UpdatedAt, &p.RepostKind, &originalID, &p.PublishLocation, &p.Saved, &p.CommunityID, &p.CommunityName, &p.Topic, &p.TopicKey, &p.Topics, &p.PhotoSource, &p.CameraCapturedAt, &p.Place, &p.RecommendationScore, &p.viewerFriend, &priority) != nil {
 			httpx.Error(w, 500, "cannot decode feed")
 			return
 		}
-		entries = append(entries, feedRow{post: p, originalID: originalID})
+		entries = append(entries, feedRow{post: p, originalID: originalID, priority: priority})
 	}
 	if rows.Err() != nil {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load posts")
 		return
 	}
 	rows.Close()
+	nextCursor := ""
+	if ranked && len(entries) > limit {
+		last := entries[limit-1]
+		nextCursor = (rankedFeedCursor{at: rankCursor.at, priority: last.priority, id: last.ID}).encode()
+		entries = entries[:limit]
+	}
 	posts := make([]post, 0, len(entries))
 	for _, entry := range entries {
 		p, originalID := entry.post, entry.originalID
@@ -335,6 +367,10 @@ func (s *server) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		posts = append(posts, p)
+	}
+	if ranked {
+		httpx.JSON(w, http.StatusOK, rankedFeedPage{Posts: rankFeedPage(posts, rankCursor.at), NextCursor: nextCursor})
+		return
 	}
 	assignRecommendationOrder(posts)
 	httpx.JSON(w, http.StatusOK, posts)

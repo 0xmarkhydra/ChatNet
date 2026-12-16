@@ -2850,7 +2850,7 @@ input[type="checkbox"] { accent-color: var(--chatnet-accent-ink); }
   overflow-wrap: anywhere;
 }
 
-button:where(:not([data-slot="story-card"])):focus-visible,
+button:where(:not([data-slot="story-card"], .app-sidebar-link)):focus-visible,
 a:focus-visible {
   outline: 2px solid var(--chatnet-accent-ink);
   outline-offset: 3px;

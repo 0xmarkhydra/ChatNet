@@ -1,10 +1,11 @@
-import { Award, Compass, Globe, MapPin, Mountain, Route, CalendarDays, Luggage, Plane, ChevronRight, Shield } from 'lucide-react'
+import { Award, Compass, Globe, MapPin, Mountain, Route, CalendarDays, Luggage, ChevronRight } from 'lucide-react'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation, type UiCopyKey } from '@/shared/i18n/locale'
 import type { ReactNode } from 'react'
 import type { TravelTrip } from '../api/travelPassport'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import TravelCover from './TravelCover'
+import JourneyBadgeArt from './JourneyBadgeArt'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 
 export const badgeStyles = new Map<string, { label: UiCopyKey; Icon: typeof Award; surface: string; icon: string }>([
@@ -54,10 +55,7 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
       <Dialog>
         <DialogTrigger asChild>
           <button type="button" className="relative isolate flex w-full min-h-17 items-center gap-3 overflow-hidden rounded-ui-md border-0 bg-linear-to-r from-sky-50 to-blue-100 p-2.5 text-start text-foreground cursor-pointer hover:brightness-95 focus-visible:outline-2 focus-visible:outline-primary dark:from-sky-950 dark:to-blue-950">
-            <span aria-hidden="true" className="relative grid size-12 shrink-0 place-items-center text-sky-700 dark:text-sky-300">
-              <Shield size={48} strokeWidth={1.25} className="absolute inset-0 fill-sky-600 text-sky-800"/>
-              {first.code==='first_checkin'?<Plane size={23} className="relative text-white"/>:<first.Icon size={23} className="relative text-white"/>}
-            </span>
+            <JourneyBadgeArt Icon={first.Icon} earned className="w-12"/>
             <span className="grid min-w-0 flex-1 gap-1"><strong className="wrap-anywhere text-ui-body font-bold">{t('profile.travelBadges')}</strong><span className="wrap-anywhere text-ui-caption">{t(first.label)}</span></span>
             {badgeItems.length>1&&<span className="text-ui-caption text-muted-foreground">+{formatUiNumber(badgeItems.length-1,locale)}</span>}
             <ChevronRight size={17} className="shrink-0 text-primary"/>
@@ -66,7 +64,7 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
         <DialogContent aria-describedby={undefined}>
           <DialogTitle>{t('profile.travelBadges')}</DialogTitle>
           <ul className="m-0 grid max-h-[65dvh] list-none gap-2 overflow-y-auto p-0">
-            {badgeItems.map(({code,label,Icon,surface,icon})=><li key={code} className={`flex items-center gap-3 rounded-ui-md p-3 ${surface}`}><span className={`grid size-10 shrink-0 place-items-center rounded-ui-md ${icon}`}><Icon size={20}/></span><strong className="wrap-anywhere text-ui-label">{t(label)}</strong></li>)}
+            {badgeItems.map(({code,label,Icon,surface})=><li key={code} className={`flex items-center gap-3 rounded-ui-md p-3 ${surface}`}><JourneyBadgeArt Icon={Icon} earned className="w-10"/><strong className="wrap-anywhere text-ui-label">{t(label)}</strong></li>)}
           </ul>
         </DialogContent>
       </Dialog>
@@ -80,8 +78,8 @@ export default function ProfileTravelCollection({ kind, passport, compact=false,
     </div> : passport?.error && !data ? <div role="status" className="grid justify-items-start gap-ui-3 rounded-ui-lg border border-solid border-border-subtle bg-card p-ui-4">
       <p className="m-0 text-ui-body text-muted-foreground">{t('profile.travelUnavailable')}</p><Button variant="outline" onClick={passport.retry}>{t('common.retry')}</Button>
     </div> : badges && badgeItems?.length ? <ul className={compact?'m-0 grid list-none gap-2 p-0':'m-0 grid list-none grid-cols-2 gap-ui-3 p-0'}>
-      {badgeItems.map(({ code, label, Icon, surface, icon }) => <li key={code} className={`flex min-w-0 ${compact?'items-center gap-3 bg-linear-to-r from-sky-50 to-blue-100 dark:from-sky-950 dark:to-blue-950':'flex-col items-start gap-ui-3'} rounded-ui-lg p-ui-3 ${surface}`}>
-        <span className={`grid size-control-md shrink-0 place-items-center rounded-ui-md ${icon}`}>{compact&&code==='first_checkin'?<Plane aria-hidden="true" className="size-icon-md"/>:<Icon aria-hidden="true" className="size-icon-md" /> }</span>
+      {badgeItems.map(({ code, label, Icon, surface }) => <li key={code} className={`flex min-w-0 ${compact?'items-center gap-3 bg-linear-to-r from-sky-50 to-blue-100 dark:from-sky-950 dark:to-blue-950':'flex-col items-start gap-ui-3'} rounded-ui-lg p-ui-3 ${surface}`}>
+        <JourneyBadgeArt Icon={Icon} earned className="w-14"/>
         <span className="wrap-anywhere text-ui-body font-semibold leading-tight text-foreground">{t(label)}</span>
       </li>)}
     </ul> : !badges && trips?.length ? <ul className={`${gridClass} m-0 list-none p-0`}>
