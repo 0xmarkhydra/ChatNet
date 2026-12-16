@@ -1,4 +1,11 @@
 export default {
+  "discover.placeReview": "スポットの提案を確認",
+  "discover.noSuggestions": "未確認の提案はありません。",
+  "discover.placeAlias": "検索用の別名",
+  "discover.addAlias": "別名を追加",
+  "discover.verified": "確認済みにする",
+  "discover.dismiss": "却下",
+  "discover.reviewConflict": "提案が変更されたか、別名が既に存在します。名前を確認し、一覧を更新してください。",
   "discover.places": "スポット",
   "discover.placeHint": "目的地や現地の投稿を探す",
   "discover.placeQuery": "地名、地域、都市を検索",

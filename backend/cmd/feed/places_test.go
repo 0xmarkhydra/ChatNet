@@ -91,6 +91,13 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 			}
 		}
 	}
+	var page []placeSummary
+	if err := json.Unmarshal(request(0, "GET", base+"?limit=2&offset=1", "", 200), &page); err != nil || len(page) != 2 || page[0].ID != list[1].ID || page[1].ID != list[2].ID {
+		t.Fatal("unstable place pagination", err)
+	}
+	for _, offset := range []string{"-1", "8001", "invalid"} {
+		request(0, "GET", base+"?offset="+offset, "", 400)
+	}
 	for query, want := range map[string]string{"Da Lat": "wd-Q25281", "Hanoi": "vn-01", "Sai Gon": "vn-79", "河内": "vn-01", "Da Nang": "vn-48"} {
 		if err := json.Unmarshal(request(0, "GET", base+"?q="+url.QueryEscape(query)+"&limit=1", "", 200), &list); err != nil || len(list) != 1 || list[0].ID != want {
 			t.Fatalf("%s: %+v %v", query, list, err)
@@ -122,17 +129,31 @@ func TestPlaceDiscoveryIntegration(t *testing.T) {
 	if err := json.Unmarshal(request(2, "GET", queue, "", 200), &pending); err != nil || len(pending) == 0 {
 		t.Fatal("missing feedback", err)
 	}
-	review := fmt.Sprintf("%s/%d", queue, pending[0].ID)
+	var feedbackID int64
+	if err := db.QueryRow(ctx, "SELECT id FROM place_feedback WHERE user_id=$1 AND place_id='wd-Q25281'", ids[0]).Scan(&feedbackID); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range pending {
+		if item.ID == feedbackID && item.Revision == 1 && item.Note == "Please correct the label" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("test feedback missing from queue")
+	}
+	review := fmt.Sprintf("%s/%d", queue, feedbackID)
+	request(0, "PUT", review, `{"revision":1,"decision":"verified"}`, 403)
+	request(2, "PUT", review, `{"revision":1,"decision":"alias","alias":"  "}`, 400)
 	request(0, "PUT", dest+"/feedback", `{"note":"Changed suggestion"}`, 204)
 	request(2, "PUT", review, `{"revision":1,"decision":"dismiss"}`, 409)
 	alias := fmt.Sprintf("fixture%d", time.Now().UnixNano())
+	defer db.Exec(context.Background(), "UPDATE places SET aliases=replace(aliases,$1,'') WHERE id='wd-Q25281'", " "+alias)
 	request(2, "PUT", review, fmt.Sprintf(`{"revision":2,"decision":"alias","alias":%q}`, alias), 204)
 	if !strings.Contains(string(request(1, "GET", base+"?q="+alias, "", 200)), "wd-Q25281") {
 		t.Fatal("missing approved alias")
 	}
-	if _, err := db.Exec(ctx, "UPDATE places SET aliases=replace(aliases,$1,'') WHERE id='wd-Q25281'", " "+alias); err != nil {
-		t.Fatal(err)
-	}
+	request(2, "PUT", review, `{"revision":2,"decision":"dismiss"}`, 409)
 	body := func(place, visibility string) string {
 		b, _ := json.Marshal(map[string]any{"content": "place review", "placeId": place, "visibility": visibility, "publishLocation": map[string]any{"latitude": 21, "longitude": 105, "accuracy": 10, "capturedAt": time.Now().UTC()}})
 		return string(b)

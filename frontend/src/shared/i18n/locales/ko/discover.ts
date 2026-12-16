@@ -1,4 +1,11 @@
 export default {
+  "discover.placeReview": "장소 제안 검토",
+  "discover.noSuggestions": "검토할 제안이 없습니다.",
+  "discover.placeAlias": "검색용 다른 이름",
+  "discover.addAlias": "이름 추가",
+  "discover.verified": "확인 완료",
+  "discover.dismiss": "반려",
+  "discover.reviewConflict": "제안이 변경되었거나 이미 등록된 이름입니다. 이름을 확인하고 목록을 새로 고치세요.",
   "discover.places": "장소",
   "discover.placeHint": "여행지와 현지 게시물 찾기",
   "discover.placeQuery": "장소, 지역, 도시 검색",

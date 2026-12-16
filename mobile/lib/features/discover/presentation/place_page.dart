@@ -110,18 +110,26 @@ class _PlacePageState extends State<PlacePage> {
       failed = false;
     });
     try {
-      final data = objects(
-        await api.request(
-          'GET',
-          '/api/feed/places?limit=80&q=${Uri.encodeQueryComponent(query)}',
-        ),
-      );
-      if (!mounted || generation != revision || api.user['id'] != account) {
-        return;
+      final term = Uri.encodeQueryComponent(query);
+      final data = <String, Json>{};
+      for (var offset = 0; ; offset += 80) {
+        if (offset > 8000) throw StateError('Place paging limit');
+        final next = offset == 0 ? '' : '&offset=$offset';
+        final page = objects(
+          await api.request('GET', '/api/feed/places?limit=80&q=$term$next'),
+        );
+        if (!mounted || generation != revision || api.user['id'] != account) {
+          return;
+        }
+        final size = data.length;
+        for (final p in page) {
+          data[p['id'] as String] = p;
+        }
+        if (page.length < 80 || size == data.length) break;
       }
       setState(() {
-        if (query.isEmpty) all = data;
-        items = data;
+        items = data.values.toList();
+        if (query.isEmpty) all = items;
       });
     } catch (_) {
       if (mounted && generation == revision) setState(() => failed = true);
@@ -223,19 +231,26 @@ class _PlacePageState extends State<PlacePage> {
   );
 
   Widget _list() {
+    final distances = <Json, double>{
+      if (position != null)
+        for (final p in items) p: const Distance()(position!, _point(p)),
+    };
     final visible = items
         .where(
           (p) =>
               (!saved || p['saved'] == true) &&
               (province.isEmpty || p['provinceCode'] == province) &&
-              (position == null ||
-                  const Distance()(position!, _point(p)) <= radius * 1000),
+              (position == null || distances[p]! <= radius * 1000),
         )
         .toList();
+    if (position != null) {
+      visible.sort((a, b) => distances[a]!.compareTo(distances[b]!));
+    }
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         TextField(
+          enabled: all.isNotEmpty || !loading,
           maxLength: 100,
           onChanged: _search,
           controller: searchController,
@@ -351,9 +366,15 @@ class _PlacePageState extends State<PlacePage> {
               leading: const AppIcon(LucideIcons.mapPin),
               title: Text(p['name'].toString()),
               subtitle: Text(
-                p['kind'] == 'province'
-                    ? tr(context, 'discover.province')
-                    : p['province'].toString(),
+                [
+                  p['kind'] == 'province'
+                      ? tr(context, 'discover.province')
+                      : p['province'].toString(),
+                  if (position != null)
+                    distances[p]! < 100
+                        ? '< 100 m'
+                        : '${(distances[p]! / 1000).toStringAsFixed(1)} km',
+                ].join(' · '),
               ),
               trailing: widget.picker ? null : _saveButton(p),
               onTap: () => _open(p),
@@ -375,7 +396,10 @@ class _PlacePageState extends State<PlacePage> {
         ),
       );
     }
-    final place = all.where((p) => p['id'] == selected).firstOrNull;
+    final place = [
+      ...items,
+      ...all,
+    ].where((p) => p['id'] == selected).firstOrNull;
     if (place == null) {
       return Center(child: Text(tr(context, 'discover.placeEmpty')));
     }

@@ -1,4 +1,11 @@
 export default {
+  "discover.placeReview": "审核地点建议",
+  "discover.noSuggestions": "暂无待审核的建议。",
+  "discover.placeAlias": "其他搜索名称",
+  "discover.addAlias": "添加名称",
+  "discover.verified": "标记为已核实",
+  "discover.dismiss": "忽略",
+  "discover.reviewConflict": "建议已更改或名称已存在。请检查名称并刷新列表。",
   "discover.places": "地点",
   "discover.placeHint": "查找目的地和当地帖子",
   "discover.placeQuery": "搜索地点、省或城市",

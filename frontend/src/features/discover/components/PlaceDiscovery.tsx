@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, Bookmark, Check, Compass, Landmark, List, LocateFixed, Map as MapIcon, MapPin, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { placeUrl, requestPlaces, type Place } from '@/shared/api/places'
-import { useUiTranslation } from '@/shared/i18n/locale'
+import { formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { useLatest } from '@/shared/hooks/useLatest'
 import { useScopedState } from '@/shared/hooks/useScopedState'
 import type { ApiRequest } from '@/shared/types/api'
@@ -40,13 +40,15 @@ function usePlaces(request: ApiRequest, query: string, enabled: boolean) {
 function Attribution({place}: {place?: Place}) {
   return <small className="text-xs text-muted-foreground">
     <a className="underline" rel="noreferrer" target="_blank" href="https://data.humdata.org/dataset/cod-ab-vnm">GSO · OCHA / HDX (CC BY-IGO)</a>
-    {' · '}<a className="underline" rel="noreferrer" target="_blank" href={place?.source.startsWith('Q') ? 'https://www.wikidata.org/wiki/' + place.source : 'https://www.wikidata.org/'}>Wikidata (CC0)</a>
+    {' · '}<a className="underline" rel="noreferrer" target="_blank" href={place?.source?.startsWith('Q') ? 'https://www.wikidata.org/wiki/' + place.source : 'https://www.wikidata.org/'}>Wikidata (CC0)</a>
   </small>
 }
 
 export default function PlaceDiscovery({request, placeId, search}: {request:ApiRequest; placeId:string|null; search:string}) {
   const t = useUiTranslation()
-  const [text, setText] = useScopedState(search, search)
+  const locale = useUiLocale()
+  const [localSearch, setText] = useScopedState<string | null>(search, null)
+  const text = localSearch ?? search
   const [province, setProvince] = useState('')
   const [onlySaved, setOnlySaved] = useState(false)
   const [map, setMap] = useState(false)
@@ -102,12 +104,16 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
     </button>
   }
   function card(p:Place) {
+    const km = position ? distanceKm(position.latitude,position.longitude,p.latitude,p.longitude) : null
     const Icon = kinds[p.kind]
     return <article key={p.id} className="flex min-w-0 flex-wrap items-center gap-2 rounded-xl border border-border bg-card p-3">
       <Link id={'place-' + p.id} to={placeUrl(p.id)} className="flex min-w-0 flex-1 items-center gap-3 text-foreground hover:text-primary">
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-secondary text-primary"><Icon size={20}/></span>
         <span className="min-w-0"><strong className="block wrap-anywhere">{p.name}</strong>
           <small className="text-muted-foreground">{t(labels[p.kind])}{p.kind !== 'province' && ' · ' + p.province}</small>
+          {km !== null && <small className="block text-primary">
+            {km < 0.1 ? t('discover.under100') : t('discover.distance', {count:formatUiNumber(km,locale,{maximumFractionDigits:1})})}
+          </small>}
         </span>
       </Link>
       {saveButton(p)}
@@ -160,7 +166,7 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
         <button type="button" className={control} aria-pressed={onlySaved} onClick={() => setOnlySaved(!onlySaved)}><Bookmark size={16}/>{t('discover.savedPlaces')}</button>
         <button type="button" className={control} disabled={locating} aria-pressed={!!position} onClick={() => void locate()}><LocateFixed size={16}/>{t(locating ? 'discover.locating' : 'discover.nearPlaces')}</button>
         {position && <select className={control} aria-label={t('discover.searchRadius')} value={radius} onChange={e => setRadius(Number(e.target.value))}>
-          {[5,10,25,50,100].map(n => <option key={n} value={n}>{n} km</option>)}
+          {[5,10,25,50,100].map(n => <option key={n} value={n}>{formatUiNumber(n,locale)} km</option>)}
         </select>}
       </div>
       {denied && <p role="status">{t('discover.geoOff')}</p>}

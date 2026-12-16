@@ -1,4 +1,11 @@
 export default {
+  "discover.placeReview": "Duyệt góp ý địa điểm",
+  "discover.noSuggestions": "Không có góp ý chờ duyệt.",
+  "discover.placeAlias": "Tên tìm kiếm khác",
+  "discover.addAlias": "Thêm tên",
+  "discover.verified": "Đã xác minh",
+  "discover.dismiss": "Bỏ qua",
+  "discover.reviewConflict": "Góp ý đã thay đổi hoặc tên đã tồn tại. Hãy kiểm tra lại và làm mới danh sách.",
   "discover.places": "Địa điểm",
   "discover.placeHint": "Tìm điểm đến và bài viết địa phương",
   "discover.placeQuery": "Tìm tên địa điểm, tỉnh hoặc thành phố",

@@ -76,6 +76,15 @@ func (s *server) places(w http.ResponseWriter, r *http.Request) {
 	args := r.URL.Query()
 	q := strings.Join(strings.Fields(args.Get("q")), " ")
 	region := args.Get("province")
+	offset := 0
+	if args.Has("offset") {
+		n, err := strconv.Atoi(args.Get("offset"))
+		if err != nil || n < 0 || n > 8000 {
+			httpx.Error(w, 400, "invalid place offset")
+			return
+		}
+		offset = n
+	}
 	limit := 50
 	var err error
 	if args.Has("limit") {
@@ -93,7 +102,7 @@ func (s *server) places(w http.ResponseWriter, r *http.Request) {
  AND ($1='' OR strpos(`+searchx.FoldSQL("l.name||' '||l.aliases||' '||region.name||' '||region.aliases")+`,`+searchx.FoldSQL("$1")+`)>0)
  ORDER BY CASE WHEN $1<>'' AND `+searchx.FoldSQL("l.name")+`=`+searchx.FoldSQL("$1")+` THEN 0
  WHEN $1<>'' AND strpos(`+searchx.FoldSQL("l.name||' '||l.aliases")+`,`+searchx.FoldSQL("$1")+`)>0 THEN 1
- WHEN l.kind<>'province' THEN 2 ELSE 3 END,l.name,l.id LIMIT $5`, q, claims.UserID, region, args.Get("saved") == "1", limit)
+ WHEN l.kind<>'province' THEN 2 ELSE 3 END,l.name,l.id LIMIT $5 OFFSET $6`, q, claims.UserID, region, args.Get("saved") == "1", limit, offset)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load places")
 		return

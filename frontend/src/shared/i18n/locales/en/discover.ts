@@ -1,4 +1,11 @@
 export default {
+  "discover.placeReview": "Review place suggestions",
+  "discover.noSuggestions": "No pending suggestions.",
+  "discover.placeAlias": "Alternative search name",
+  "discover.addAlias": "Add name",
+  "discover.verified": "Mark as verified",
+  "discover.dismiss": "Dismiss",
+  "discover.reviewConflict": "The suggestion changed or the name already exists. Check the name and refresh the list.",
   "discover.places": "Places",
   "discover.placeHint": "Find destinations and local posts",
   "discover.placeQuery": "Search places, provinces or cities",

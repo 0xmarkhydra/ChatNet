@@ -65,6 +65,7 @@ it('filters map and cards together using only local coordinates',async()=>{
   await click('Near me')
   await click('Map')
   expect(host.querySelectorAll('article')).toHaveLength(1)
+  expect(host.textContent).toContain('About 0.8 km')
   expect(host.querySelector('output')?.textContent).toBe(place.id)
   expect(request).toHaveBeenCalledTimes(1)
   expect(request.mock.calls[0][0]).not.toContain('11.94')
@@ -85,4 +86,27 @@ it('loads a public place page, retries the cursor and links posts and topics',as
   await act(async()=>[...host.querySelectorAll('button')].find(b=>b.textContent?.includes('Try again'))?.click())
   expect(host.querySelectorAll('article')).toHaveLength(2)
   expect(request.mock.calls.at(-1)?.[0]).toContain('before=9')
+})
+it('finds a destination beyond the first page and deduplicates overlapping results',async()=>{
+  const request=vi.fn(async(path:string)=>{
+    if(path.includes('/posts?')) return ok({items:[],hasMore:false})
+    if(path.includes('offset=80')) return ok([province,place])
+    return ok([province,...Array.from({length:79},(_,i)=>({...place,id:'other-'+i,provinceCode:'01'}))])
+  })
+  await show(request,place.id)
+  expect(host.querySelector('h2')?.textContent).toBe(place.name)
+  expect(host.querySelectorAll('a[href*="vn-68"]')).toHaveLength(1)
+  expect(request).toHaveBeenCalledTimes(3)
+})
+
+it('follows new global search terms without restoring the first term',async()=>{
+  const request=vi.fn(async (_path:string)=>ok([place,province]))
+  const render = async (search:string) => {
+    await act(async()=>root.render(<MemoryRouter><PlaceDiscovery placeId={null} search={search} request={request}/></MemoryRouter>))
+    await act(async()=>vi.advanceTimersByTimeAsync(300))
+  }
+  await render('hanoi')
+  await render('da lat')
+  expect(host.querySelector('input')?.value).toBe('da lat')
+  expect(request.mock.calls.at(-1)?.[0]).toContain('q=da+lat')
 })

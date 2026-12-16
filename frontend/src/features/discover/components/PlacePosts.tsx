@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Flag, PencilLine } from 'lucide-react'
 import type { Place } from '@/shared/api/places'
 import { useLatest } from '@/shared/hooks/useLatest'
-import { useUiTranslation } from '@/shared/i18n/locale'
+import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import type { ApiRequest } from '@/shared/types/api'
 import { feedPostPath } from '@/shared/utils/feedPostPath'
 import { parsePostExtras } from '../../feed'
@@ -46,6 +46,7 @@ function Contribution({request,place,post}:Props & {post?:Preview}) {
 
 function PublicPosts({request,place,kind}:Props & {kind:string}) {
   const t = useUiTranslation()
+  const locale = useUiLocale()
   const api = useLatest(request)
   const [posts,setPosts] = useState<Preview[]>([])
   const [before,setBefore] = useState(0)
@@ -83,7 +84,7 @@ function PublicPosts({request,place,kind}:Props & {kind:string}) {
     {posts.map(post => <article key={post.id} className="grid min-w-0 gap-2 rounded-xl border border-border bg-card p-4">
       <Link className="grid gap-2 text-foreground hover:text-primary" to={feedPostPath(post.id, post.author)}>
         <strong className="wrap-anywhere">{post.authorDisplayName || post.author}</strong>
-        <small className="text-muted-foreground">{post.placeName} · <time dateTime={post.createdAt}>{new Date(post.createdAt).toLocaleDateString()}</time></small>
+        <small className="text-muted-foreground">{post.placeName} · <time dateTime={post.createdAt}>{formatUiDate(post.createdAt, locale, {dateStyle:'medium'})}</time></small>
         <span className="line-clamp-4 whitespace-pre-wrap wrap-anywhere">{parsePostExtras(post.content).caption || t('discover.viewPost')}</span>
       </Link>
       <Contribution request={request} place={place} post={post}/>

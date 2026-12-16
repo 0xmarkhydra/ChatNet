@@ -2,6 +2,7 @@ import { useUiTranslation } from '@/shared/i18n/locale'
 import { useCallback, useEffect, useState } from 'react'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { ShieldCheck, RefreshCw } from 'lucide-react'
+import PlaceReview from './PlaceReview'
 import '../styles/feed-moderation.css'
 
 type Report = {
@@ -116,6 +117,7 @@ export default function FeedModeration({ request, onRemoved }: Props) {
           {open ? trUi("common.collapse") : 'Xem báo cáo'}
         </button>
       </div>
+      <PlaceReview request={request} onForbidden={() => setAllowed(false)} />
       {open && (
         <div className="soco-moderation-list">
           <button type="button" onClick={() => void load()} disabled={loading || busy !== null}>
