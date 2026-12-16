@@ -33,7 +33,13 @@ export function useFeedData({
   const postsPagingBusy = useRef(false)
   const { stories, setStories, refreshStories, storyLoadState } = useFeedStories({ session, sessionRef, apiFetch, setStatus, setNotice })
 
-  async function refreshPosts(options?: { preserveOrder?: boolean }) {
+  async function refreshPosts(options?: { preserveOrder?: boolean; replace?: boolean }) {
+    if (options?.replace) {
+      ++feedRevision.current
+      setPosts([])
+      setHasMorePosts(false)
+      setPostsPagingError(false)
+    }
     const revision = feedRevision.current
     const request = ++feedLoads.current
     const sessionId = session?.sessionId
@@ -42,21 +48,22 @@ export function useFeedData({
       { sessionId: sessionRef.current?.sessionId, revision: feedRevision.current, sequence: feedLoads.current },
     )
     try {
-      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&comments=preview`)
+      const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&comments=preview`, options?.replace ? { cache: 'no-store' } : undefined)
       if (!response.ok) {
-        if (isCurrentRefresh() && postsLengthRef.current === 0) setPostsPagingError(true)
+        if (isCurrentRefresh() && (options?.replace || postsLengthRef.current === 0)) setPostsPagingError(true)
         return
       }
       const data = (await response.json()) as Post[]
       if (!isCurrentRefresh() ||
-        [...actionLocks.current].some((key) => key.startsWith('feed:'))) return
-      setPosts(current => mergeRefreshedPosts(current, data, options?.preserveOrder === true))
+        (!options?.replace && [...actionLocks.current].some((key) => key.startsWith('feed:')))) return
+      setPosts(current => options?.replace ? data : mergeRefreshedPosts(current, data, options?.preserveOrder === true))
       if (postsLengthRef.current === 0) setPostsPagingError(false)
-      if (data.length < FEED_PAGE_SIZE) setHasMorePosts(false)
+      if (options?.replace) setHasMorePosts(data.length === FEED_PAGE_SIZE)
+      else if (data.length < FEED_PAGE_SIZE) setHasMorePosts(false)
       else if (postsLengthRef.current === 0) setHasMorePosts(true)
     } catch {
       if (!isCurrentRefresh()) return
-      if (postsLengthRef.current === 0) setPostsPagingError(true)
+      if (options?.replace || postsLengthRef.current === 0) setPostsPagingError(true)
       setStatus('Đang kết nối lại...')
     }
   }
@@ -64,6 +71,7 @@ export function useFeedData({
   async function loadMorePosts() {
     if (!session || postsPagingBusy.current || !hasMorePosts || posts.length === 0) return
     const sessionId = session.sessionId
+    const revision = feedRevision.current
     const before = Math.min(...posts.map((item) => item.id))
     postsPagingBusy.current = true
     setPostsLoadingMore(true)
@@ -72,11 +80,11 @@ export function useFeedData({
       const response = await apiFetch(`/api/posts?limit=${FEED_PAGE_SIZE}&before=${before}&comments=preview`)
       if (!response.ok) throw new Error('Không tải thêm được bài viết')
       const data = (await response.json()) as Post[]
-      if (sessionRef.current?.sessionId !== sessionId) return
+      if (sessionRef.current?.sessionId !== sessionId || revision !== feedRevision.current) return
       setHasMorePosts(data.length === FEED_PAGE_SIZE)
       setPosts(current => appendUniquePosts(current, data))
     } catch {
-      if (sessionRef.current?.sessionId === sessionId) {
+      if (sessionRef.current?.sessionId === sessionId && revision === feedRevision.current) {
         setPostsPagingError(true)
         setNotice('Không tải thêm được bài viết. Hãy thử lại.', 'error')
       }

@@ -1,4 +1,6 @@
+import TopicOnboarding from './TopicOnboarding'
 import { useUiTranslation } from '@/shared/i18n/locale'
+import { Link } from 'react-router-dom'
 import { Camera } from 'lucide-react'
 import { useNewsfeedCameraLayout } from '../hooks/useNewsfeedCameraLayout'
 import { useLatest } from '../../../shared/hooks/useLatest'
@@ -37,7 +39,7 @@ export type FeedSectionProps = {
   conversationLoadingMore: boolean;
   conversations: Conversation[];
   feedCommunitiesOpen: boolean;
-  feedFilter: "all" | "following" | "latest" | "saved";
+  feedFilter: "all" | "following" | "nearby" | "saved";
   feedInfiniteScrollRef: RefObject<HTMLDivElement | null>;
   feedLoadingMore: boolean;
   feedInitialLoading: boolean;
@@ -46,6 +48,7 @@ export type FeedSectionProps = {
   feedViewRef: RefObject<HTMLDivElement | null>;
   onScrollPosition: (top: number) => void;
   followingFeed: { refresh: () => void; syncPost: (post: Post) => void; removePost: (id: number) => void; posts: Post[]; loading: boolean; loadingMore: boolean; hasMore: boolean; error: string; loadMore: () => Promise<void>; };
+  nearbyFeed?: FeedSectionProps["followingFeed"];
   friendBusyIds: Set<number>;
   friendRequests: FriendConnection[];
   friends: FriendConnection[];
@@ -75,7 +78,7 @@ export type FeedSectionProps = {
   setChatListFilter: Dispatch<SetStateAction<"all" | "unread" | "groups">>;
   setFeedCheckInOpen: Dispatch<SetStateAction<boolean>>;
   setFeedComposerOpen: Dispatch<SetStateAction<boolean>>;
-  setFeedFilter: Dispatch<SetStateAction<"all" | "following" | "latest" | "saved">>;
+  setFeedFilter: Dispatch<SetStateAction<"all" | "following" | "nearby" | "saved">>;
   setPosts: Dispatch<SetStateAction<Post[]>>;
   setSavedPosts: Dispatch<SetStateAction<Post[]>>;
   setStories: Dispatch<SetStateAction<Story[]>>;
@@ -107,6 +110,7 @@ export default function FeedSection({
   feedViewRef,
   onScrollPosition,
   followingFeed,
+  nearbyFeed,
   friendBusyIds,
   friendRequests,
   friends,
@@ -223,6 +227,7 @@ export default function FeedSection({
                     current.filter((post) => post.id !== id),
                   );
                   postSearch.removePost(id);
+                  nearbyFeed?.removePost(id);
                   if (activePostId === id) setActivePostId(null);
                 } else if (type === "comment") {
                   void refreshPosts();
@@ -252,6 +257,7 @@ export default function FeedSection({
                       setCommunityPosts(patch);
                     }
                     followingFeed.syncPost(post);
+                    nearbyFeed?.syncPost(post);
                     postSearch.syncPost(post);
                     void refreshPosts();
                   }
@@ -277,6 +283,7 @@ export default function FeedSection({
                     <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} className="min-h-10 min-w-0 flex-1 border-0 bg-transparent text-left text-ui-body text-muted-foreground">{trUi(postText.trim() ? "profile.continuePost" : "feed.threadPrompt")}</button>
                     <button type="button" disabled={Boolean(pendingPost) || mediaUploading === "feed"} onClick={() => setFeedComposerOpen(true)} aria-label={trUi(mobileCamera ? "feed.cameraMoment" : "feed.publishShort")} className={mobileCamera ? "grid size-11 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground hover:opacity-90" : "min-h-10 shrink-0 rounded-ui-md border border-border bg-card px-4 font-semibold text-foreground hover:bg-muted"}>{mobileCamera ? <Camera size={22} aria-hidden="true" /> : trUi("feed.publishShort")}</button>
                   </div>}
+                  {!feedCommunitiesOpen && !hidden && feedFilter === 'all' && !feedSearchActive && <TopicOnboarding key={session.sessionId} request={apiFetch} />}
                   {feedCommunitiesOpen ? (
                     community ? <section className="flex min-w-0 flex-col gap-3 rounded-xl border border-border bg-card p-3">
                       <button type="button" onClick={() => setCommunity(null)} className="self-start text-sm">‹ {trUi('feed.community')}</button>
@@ -306,7 +313,7 @@ export default function FeedSection({
                   {feedPagingError && (
                     <div role="alert" className="soco-feed-load-more">
                       <span>
-                        {feedSearchActive
+                        {feedFilter === "nearby" ? nearbyFeed?.error : feedSearchActive
                           ? postSearch.error
                           : feedFilter === "following"
                             ? followingFeed.error
@@ -315,7 +322,8 @@ export default function FeedSection({
                       <button
                         type="button"
                         onClick={() => {
-                          if (feedSearchActive) postSearch.retry();
+                          if (feedFilter === "nearby") nearbyFeed?.refresh();
+                          else if (feedSearchActive) postSearch.retry();
                           else if (feedFilter === "saved")
                             void loadSavedPosts(false, "refresh");
                           else if (feedFilter === "following")
@@ -343,27 +351,27 @@ export default function FeedSection({
                             normalizedSearch
                               ? trUi("common.ui.noPostsFound")
                               : feedFilter === "following"
-                                ? trUi("common.ui.noFriendPosts")
+                                ? trUi("common.ui.noPosts")
                                 : feedFilter === "saved"
                                   ? trUi("common.ui.noSavedPosts")
                                   : trUi("common.ui.noPosts")
                           }
                           description={
-                            normalizedSearch
+                            feedFilter === "nearby" && !normalizedSearch ? trUi("discover.postsEmpty", { count: 10 }) : normalizedSearch
                               ? trUi("common.ui.tryAnotherKeyword")
                               : feedFilter === "following"
-                                ? trUi("common.ui.friendsSeePosts")
+                                ? trUi("feed.followingHint")
                                 : feedFilter === "saved"
                                   ? trUi("common.ui.savePostHint")
                                   : trUi("common.ui.firstMoment")
                           }
                           action={
-                            !normalizedSearch && (
+                            !normalizedSearch && feedFilter !== "nearby" && (
+                              feedFilter === "following" ?
+                                <Link className="text-primary hover:underline" to="/discover?tab=topics">{trUi("feed.topicCommunities")}</Link> :
                               <SocoTextAction
                                 onClick={() =>
-                                  feedFilter === "following"
-                                    ? switchTab("contacts")
-                                    : feedFilter === "saved"
+                                  feedFilter === "saved"
                                       ? setFeedFilter("all")
                                       : isProfileDesktop
                                         ? (setFeedCheckInOpen(false),
@@ -371,9 +379,7 @@ export default function FeedSection({
                                         : postComposerRef.current?.focus()
                                 }
                               >
-                                {feedFilter === "following"
-                                  ? trUi("contacts.findFriendsAlt")
-                                  : feedFilter === "saved"
+                                {feedFilter === "saved"
                                     ? "Quay lại Bảng tin"
                                     : trUi("feed.newPost")}
                               </SocoTextAction>

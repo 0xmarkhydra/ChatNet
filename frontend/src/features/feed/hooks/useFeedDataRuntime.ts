@@ -1,11 +1,13 @@
 import { resetFeedCollectionsOnLogout, resetFeedPagingOnLogout } from "../utils/feedLogoutReset";
-import { useCallback, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
+import { useLatest } from "../../../shared/hooks/useLatest";
 import { feedCommentIdFromPath, feedPostIdFromPath } from "../../../shared/utils/feedPostPath";
 import type { Tab } from "../../../shared/types/navigation";
 import type { FeedFilter } from "../utils/feedFilterRoute";
 import type { Post } from "../types";
 import { useFeedData } from "./useFeedData";
 import { usePostRouteLoad } from "./usePostRouteLoad";
+import { useNearbyPosts } from "./useNearbyPosts";
 import { useFollowingPosts } from "./useFollowingPosts";
 import { useFeedPagingOrchestration } from "./useFeedPagingOrchestration";
 
@@ -48,6 +50,17 @@ export function useFeedDataRuntime({ tab, routeLocation, feedQuery, feedFilter, 
     enabled: tab === "feed" && feedFilter === "following",
     request: apiFetch,
   });
+  const nearbyFeed = useNearbyPosts({ sessionId: session?.sessionId, enabled: tab === "feed" && feedFilter === "nearby", request: apiFetch, query: feedQuery });
+  const preferenceChanged = useLatest(() => {
+    if (!session) return;
+    void data.refreshPosts({ replace: true });
+    followingFeed.refresh(true);
+  });
+  useEffect(() => {
+    const update = () => preferenceChanged.current();
+    window.addEventListener('sovo:topic-preferences-changed',update);
+    return () => window.removeEventListener('sovo:topic-preferences-changed',update);
+  }, [preferenceChanged]);
   const { feedSearchActive, postSearch, feedInitialLoading, feedLoadingMore, feedPagingError, feedInfiniteScrollRef } =
     useFeedPagingOrchestration({
       tab,
@@ -56,6 +69,7 @@ export function useFeedDataRuntime({ tab, routeLocation, feedQuery, feedFilter, 
       feedFilter,
       request: apiFetch,
       followingFeed,
+      nearbyFeed,
       savedPostsLoaded,
       savedPagingError,
       savedPostsBusy,
@@ -67,5 +81,5 @@ export function useFeedDataRuntime({ tab, routeLocation, feedQuery, feedFilter, 
       loadSavedPosts,
       loadMorePosts,
     });
-  return { ...data, resetCollectionsOnLogout: () => resetFeedCollectionsOnLogout(data), resetPagingOnLogout: () => resetFeedPagingOnLogout(data), detailCommentId, patchRoutedPost, routedPost, followingFeed, feedSearchActive, postSearch, feedInitialLoading, feedLoadingMore, feedPagingError, feedInfiniteScrollRef };
+  return { ...data, resetCollectionsOnLogout: () => resetFeedCollectionsOnLogout(data), resetPagingOnLogout: () => resetFeedPagingOnLogout(data), detailCommentId, patchRoutedPost, routedPost, followingFeed, nearbyFeed, feedSearchActive, postSearch, feedInitialLoading, feedLoadingMore, feedPagingError, feedInfiniteScrollRef };
 }

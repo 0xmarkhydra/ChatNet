@@ -4,6 +4,7 @@ import { Button } from '@/shared/ui/button'
 import { SearchField } from '@/shared/ui/search-field'
 import { useUiLocale, useUiTranslation, formatUiDate, formatUiNumber } from '@/shared/i18n/locale'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
+import type { TravelPrivateState } from '../hooks/useTravelPrivate'
 import { journeyEvents } from './JourneyHighlights'
 import TravelCover from './TravelCover'
 import ProfileTravelRegions from './ProfileTravelRegions'
@@ -30,21 +31,19 @@ export function matches(value: string, query: string) {
 }
 export default function JourneyPlaces({
   passport,
-  username,
+  privateData,
   search,
   onCheckIn,
 }: {
   passport: TravelPassportState
-  username: string
+  privateData: TravelPrivateState
   search: string
   onCheckIn: () => void
 }) {
   const t = useUiTranslation(),
     locale = useUiLocale(),
     rail = useRef<HTMLDivElement>(null)
-  const storage = 'travel:wish:' + username
-  const [saved, setSaved] = useState(() => localValues(storage))
-  const [error, setError] = useState(false)
+  const saved = privateData.wishes
   const [region, setRegion] = useState(0),
     [filter, setFilter] = useState(search ? 2 : 0)
   const [localQuery, setLocalQuery] = useState('')
@@ -71,16 +70,7 @@ export default function JourneyPlaces({
   const counts = [options.filter(v=>seen.has(v.code)).length, options.filter(v=>saved.includes(v.code)&&!seen.has(v.code)).length, options.length]
   const detail = selectedCode ? list.get(selectedCode) : undefined
   function toggle(code: string) {
-    const next = saved.includes(code) ? saved.filter((v) => v !== code) : [...saved, code]
-    try {
-      localStorage.setItem(storage, JSON.stringify(next))
-      setSaved(next)
-      setError(false)
-      return true
-    } catch {
-      setError(true)
-      return false
-    }
+    return privateData.mutate({ kind: 'wish', code, saved: !saved.includes(code) })
   }
   const scroll = (d: number) =>
     rail.current?.scrollBy({
@@ -148,8 +138,8 @@ export default function JourneyPlaces({
         </div>
       </div>
       {!search && <SearchField aria-label={t('profile.travelSearch')} placeholder={t('profile.travelSearch')} value={localQuery} onValueChange={value=>{setLocalQuery(value);if(value.trim())setFilter(2)}}/>}
-      {error && <p role="alert">{t('profile.travelSaveError')}</p>}
-      <small className="text-muted-foreground">{t('profile.travelWish')} � {t('profile.travelLocal')}</small>
+      {privateData.loading && <p role="status">{t('common.loading')}</p>}
+      <small className="text-muted-foreground">{t('profile.travelWish')} · {t('profile.passportPrivate')}</small>
       <div
         key={region + ':' + filter + ':' + search + ':' + localQuery}
         ref={rail}
@@ -180,6 +170,7 @@ export default function JourneyPlaces({
                     className="absolute end-3 top-3 rounded-full text-primary"
                     aria-label={t('profile.travelWish') + ' · ' + label}
                     aria-pressed={savedHere}
+                    disabled={!privateData.writable}
                     onClick={() => toggle(code)}
                   >
                     <Bookmark className={cn(savedHere && 'fill-current')} />
@@ -204,20 +195,20 @@ export default function JourneyPlaces({
         <DialogContent><DialogTitle>{t('profile.travelWish')}</DialogTitle>
           <SearchField aria-label={t('profile.travelSearch')} placeholder={t('profile.travelSearch')} value={pickerQuery} onValueChange={setPickerQuery}/>
           <div className="grid max-h-[55dvh] gap-2 overflow-y-auto">
-            {[...list.values()].filter(v=>!seen.has(v.code)&&!saved.includes(v.code)&&matches(v.label,pickerQuery)).map(v=><Button key={v.code} variant="outline" className="justify-start" onClick={()=>{if(toggle(v.code)){setRegion(0);setFilter(1);setLocalQuery('');setPickerOpen(false)}}}><MapPin/><span className="truncate">{v.label}</span></Button>)}
+            {[...list.values()].filter(v=>!seen.has(v.code)&&!saved.includes(v.code)&&matches(v.label,pickerQuery)).map(v=><Button key={v.code} variant="outline" className="justify-start" disabled={!privateData.writable} onClick={async ()=>{if(await toggle(v.code)){setRegion(0);setFilter(1);setLocalQuery('');setPickerOpen(false)}}}><MapPin/><span className="truncate">{v.label}</span></Button>)}
           </div>
-          {error&&<p role="alert">{t('profile.travelSaveError')}</p>}
+          {privateData.error&&<p role="alert">{t('profile.travelSaveError')}</p>}
         </DialogContent>
       </Dialog>
       <Dialog open={Boolean(detail)} onOpenChange={v=>{if(!v)setSelectedCode(null)}}>
         {detail&&<DialogContent><DialogTitle>{detail.label}</DialogTitle>
-          <TravelCover className="aspect-video w-full rounded-ui-lg"/>
+          <TravelCover destination={detail.label} className="aspect-video w-full rounded-ui-lg"/>
           <p className="text-muted-foreground">{t(seen.has(detail.code)?'profile.travelVisited':saved.includes(detail.code)?'profile.travelSavedHere':'profile.travelMapNotRecorded')}</p>
-          <div className="flex flex-wrap gap-2">{!seen.has(detail.code)&&<Button variant="outline" aria-pressed={saved.includes(detail.code)} onClick={()=>toggle(detail.code)}><Bookmark/>{t('profile.travelWish')}</Button>}<Button onClick={()=>{setSelectedCode(null);onCheckIn()}}><MapPin/>{t('profile.travelCheckIn')}</Button></div>
-          {error&&<p role="alert">{t('profile.travelSaveError')}</p>}
+          <div className="flex flex-wrap gap-2">{!seen.has(detail.code)&&<Button variant="outline" aria-pressed={saved.includes(detail.code)} disabled={!privateData.writable} onClick={()=>toggle(detail.code)}><Bookmark/>{t('profile.travelWish')}</Button>}<Button onClick={()=>{setSelectedCode(null);onCheckIn()}}><MapPin/>{t('profile.travelCheckIn')}</Button></div>
+          {privateData.error&&<p role="alert">{t('profile.travelSaveError')}</p>}
         </DialogContent>}
       </Dialog>
-      {!shown.length && (
+      {!shown.length && !privateData.loading && !privateData.error && (
         <div className="grid justify-items-center gap-2 rounded-ui-xl bg-card p-6">
           <span>{t('profile.travelNoResults')}</span>
           <Button
@@ -225,6 +216,7 @@ export default function JourneyPlaces({
             onClick={() => {
               setRegion(0)
               setFilter(2)
+              setLocalQuery('')
             }}
           >
             {t('profile.travelViewAll')}

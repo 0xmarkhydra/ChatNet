@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
@@ -15,7 +18,201 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
   await tester.pumpAndSettle();
 }
 
+class PresenceDemo extends DemoApi {
+  final eventsController = StreamController<void>();
+  @override
+  Stream<void> events() => eventsController.stream;
+}
+
+class InvitationDemo extends DemoApi {
+  final reply = Completer<dynamic>();
+  int calls = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (method != 'GET' && path.startsWith('/api/friends/5')) {
+      calls++;
+      return reply.future;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  for (final accept in [true, false]) {
+    for (final success in [true, false]) {
+      testWidgets('pending invitation accept=$accept success=$success', (
+        tester,
+      ) async {
+        final api = InvitationDemo();
+        await openContacts(tester, api);
+        await tester.pump(const Duration(seconds: 1));
+        await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
+        await tester.pumpAndSettle();
+        final action = find.text(accept ? 'Chấp nhận' : 'Từ chối');
+        await tester.ensureVisible(action);
+        await tester.tap(action);
+        await tester.pump();
+        expect(action, findsNothing);
+        expect(api.calls, 1);
+        if (success) {
+          api.reply.complete(<String, dynamic>{});
+        } else {
+          api.reply.completeError(const ApiError('Offline'));
+        }
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pumpAndSettle();
+        expect(action, success ? findsNothing : findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('contacts-tab-0')));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const ValueKey('friend-row-5')),
+          accept && success ? findsOneWidget : findsNothing,
+        );
+      });
+    }
+  }
+
+  testWidgets(
+    'long invitation list builds on demand and reaches the last row',
+    (tester) async {
+      final api = DemoApi();
+      api.friends.addAll(
+        List.generate(
+          100,
+          (index) => {
+            'id': index + 100,
+            'username': 'invite$index',
+            'displayName': 'Invite $index',
+            'online': false,
+            'status': 'pending',
+            'direction': 'incoming',
+          },
+        ),
+      );
+      await openContacts(tester, api);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
+      await tester.pumpAndSettle();
+      final last = find.text('Invite 99');
+      expect(last, findsNothing);
+      final scroll = find
+          .descendant(
+            of: find.byKey(const ValueKey('friend-invitation-screen')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await tester.scrollUntilVisible(
+        last,
+        400,
+        scrollable: scroll,
+        maxScrolls: 80,
+      );
+      await tester.pumpAndSettle();
+      expect(last.hitTestable(), findsOneWidget);
+      expect(find.byKey(const ValueKey('contacts-online-all')), findsOneWidget);
+    },
+  );
+
+  testWidgets('online friends update across tabs without a manual refresh', (
+    tester,
+  ) async {
+    final api = PresenceDemo();
+    addTearDown(api.eventsController.close);
+    await openContacts(tester, api);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    final strip = find.byKey(const ValueKey('contacts-online-all'));
+    expect(strip, findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
+    await tester.pumpAndSettle();
+    for (final person in api.friends) {
+      person['online'] = false;
+    }
+    api.lastRealtimeEvent = const {'type': 'presence.changed'};
+    api.eventsController.add(null);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(strip, findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    api.friends.first['online'] = true;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contacts-online-2')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('contacts-tab-0')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('contacts-online-2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('contacts-online-3')), findsNothing);
+  });
+
+  testWidgets('invitations share online friends and open the online filter', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    api.friends.add({...api.people[2], 'status': 'accepted'});
+    await openContacts(tester, api);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+
+    Finder byKey(String name) => find.byKey(ValueKey(name));
+    void checkOnlineFriends() {
+      expect(byKey('contacts-online-2'), findsOneWidget);
+      expect(byKey('contacts-online-3'), findsOneWidget);
+      expect(byKey('contacts-online-4'), findsNothing);
+      expect(byKey('contacts-online-5'), findsNothing);
+    }
+
+    checkOnlineFriends();
+    await tester.tap(byKey('contacts-tab-2'));
+    await tester.pumpAndSettle();
+    expect(byKey('friend-invitation-screen'), findsOneWidget);
+    checkOnlineFriends();
+    await tester.tap(byKey('invitation-sent'));
+    await tester.pumpAndSettle();
+    checkOnlineFriends();
+    await tester.tap(byKey('contacts-online-all'));
+    await tester.pumpAndSettle();
+    expect(byKey('friend-invitation-screen'), findsNothing);
+    expect(byKey('friend-row-2'), findsOneWidget);
+    expect(byKey('friend-row-4'), findsNothing);
+  });
+
+  testWidgets('compact Contacts actions open sections and the chat chooser', (
+    tester,
+  ) async {
+    await openContacts(tester, DemoApi());
+    tester.view.physicalSize = const Size(320, 844);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+
+    final sections = find.byTooltip('Các mục danh bạ');
+    final startChat = find.byTooltip('Bắt đầu trò chuyện');
+    expect(sections.hitTestable(), findsOneWidget);
+    expect(startChat.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(sections);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Nhóm chat'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Quay lại'), findsOneWidget);
+
+    await tester.tap(startChat);
+    await tester.pumpAndSettle();
+    // Finish the delayed DemoApi refresh triggered by switching to Chat.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, 'Chat riêng'), findsOneWidget);
+    expect(find.widgetWithText(ListTile, 'Tạo nhóm'), findsOneWidget);
+  });
+
   testWidgets('mobile contacts keeps compact rows and search controls', (
     tester,
   ) async {

@@ -1,7 +1,7 @@
 import { MapPinned, ArrowUpRight, Images, Film, ImageOff } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
-import { parseMapCheckIn, parsePostExtras, type Post } from '../../feed'
+import type { Post } from '../../feed'
 import ProfileFootprintMap from './ProfileFootprintMap'
 import { Button } from '@/shared/ui/button'
 import TravelCover from './TravelCover'
@@ -17,6 +17,7 @@ function MemoryThumbnail({url,kind,label}:{url:string;kind:'image'|'video';label
 
 type Props = {
   showMap?: boolean
+  publicOnly?: boolean
   gallery?:boolean
   compact?:boolean
   action?:ReactNode
@@ -29,17 +30,12 @@ type Props = {
   onOpen: (post: Post) => void
 }
 
-export default function ProfileTravelPlaces({ posts, busy, error, more, onRetry, onMore, onOpen, showMap = true, gallery=false, compact=false, action }: Props) {
+export default function ProfileTravelPlaces({ posts, busy, error, more, onRetry, onMore, onOpen, showMap = true, publicOnly=false, gallery=false, compact=false, action }: Props) {
   const t = useUiTranslation()
   const locale = useUiLocale()
   const [filter,setFilter]=useState<'all'|'image'|'video'>('all')
   // Only intentional check-ins, never the publishing device's GPS location.
-  const entries = gallery ? checkInEntries(posts) : posts.flatMap(post => {
-    const location = post.content ? parsePostExtras(post.content).location : ''
-    if (!location || (gallery&&(post.repostKind||post.communityId))) return []
-    const pin = parseMapCheckIn(location)
-    return [{ post, label: pin?.name ?? location, pin }]
-  })
+  const entries = checkInEntries(posts, publicOnly)
   const pins = Array.from(new Map(entries.flatMap(({ pin }) =>
     pin ? [[`${pin.latitude},${pin.longitude}`, pin] as const] : [],
   )).values())

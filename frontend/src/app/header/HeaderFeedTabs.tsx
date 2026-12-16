@@ -10,7 +10,7 @@ type Props = {
 const tabs = [
   { value: "all", label: "common.ui.feedForYou" },
   { value: "following", label: "common.ui.feedFollowing" },
-  { value: "latest", label: "common.newest" },
+  { value: "nearby", label: "feed.nearby" },
 ] as const;
 
 /** Desktop filter tabs share Feed's existing filter state, not an independent copy. */

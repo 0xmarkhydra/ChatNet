@@ -30,8 +30,8 @@ const array = <T,>(value: unknown, valid: (item: unknown) => item is T): T[] | n
 
 export function parseTravelPassport(raw: unknown, owner: boolean): TravelPassport {
   if (!isRecord(raw) || raw.isOwner !== owner || typeof raw.catalogVersion !== 'string' ||
-    !['private', 'counts', 'details'].includes(String(raw.visibility)) ||
-    !['ready', 'partial', 'unavailable', 'limit_exceeded', 'hidden'].includes(String(raw.geographyStatus))) {
+    typeof raw.visibility !== 'string' || !['private', 'counts', 'details'].includes(raw.visibility) ||
+    typeof raw.geographyStatus !== 'string' || !['ready', 'partial', 'unavailable', 'limit_exceeded', 'hidden'].includes(raw.geographyStatus)) {
     throw new Error('Invalid travel passport')
   }
   const visibility = raw.visibility as TravelVisibility
@@ -56,7 +56,7 @@ export function parseTravelPassport(raw: unknown, owner: boolean): TravelPasspor
 
 export async function readTravelPassport(request: ProfileRequest, username: string, owner: boolean, signal: AbortSignal) {
   const response = await request('/api/feed/travel/passports/' + encodeURIComponent(username), { cache: 'no-store', signal })
-  if (!response.ok) throw new Error('Travel passport unavailable')
+  if (!response.ok) throw new TravelRequestError(response.status)
   return parseTravelPassport(await response.json(), owner)
 }
 
@@ -81,8 +81,10 @@ async function requireSuccess(response: Response) {
   return response
 }
 
-export async function readTravelTrips(request: ProfileRequest, username: string, signal: AbortSignal, after?: string) {
+export async function readTravelTrips(request: ProfileRequest, username: string, signal: AbortSignal, after?: string, filters?: { q?: string; year?: number }) {
   const query = new URLSearchParams({ limit: '20' })
+  if (filters?.q) query.set('q', filters.q)
+  if (filters?.year) query.set('year', String(filters.year))
   if (after) query.set('after', after)
   const response = await requireSuccess(await request('/api/feed/travel/passports/' + encodeURIComponent(username) + '/trips?' + query, { signal, cache: 'no-store' }))
   const raw: unknown = await response.json()
@@ -97,12 +99,18 @@ export async function saveTravelTrip(request: ProfileRequest, value: TravelTrip,
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value), signal,
   }))
   const raw: unknown = await response.json()
-  if (!trip(raw) || raw.id !== value.id) throw new Error('Invalid trip response')
+  if (!trip(raw) || raw.id !== value.id || raw.title !== value.title.trim() ||
+      raw.destination !== value.destination.trim() || raw.startDate !== value.startDate ||
+      raw.endDate !== value.endDate || raw.shared !== value.shared ||
+      (raw.current && !value.current) || (raw.lookingForCompanion && (!value.lookingForCompanion || !raw.current))) {
+    throw new Error('Invalid trip response')
+  }
   return raw
 }
 
 export async function deleteTravelTrip(request: ProfileRequest, id: string, signal: AbortSignal) {
-  await requireSuccess(await request('/api/feed/travel/me/trips/' + encodeURIComponent(id), { method: 'DELETE', signal }))
+  const response = await requireSuccess(await request('/api/feed/travel/me/trips/' + encodeURIComponent(id), { method: 'DELETE', signal }))
+  if (response.status !== 204) throw new Error('Invalid delete acknowledgement')
 }
 
 export async function saveTravelVisibility(request: ProfileRequest, visibility: TravelVisibility, signal: AbortSignal) {

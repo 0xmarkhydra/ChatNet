@@ -51,10 +51,7 @@ class ConversationDetailsScreen extends StatelessWidget {
     return Scaffold(
       key: const ValueKey('conversation-details-screen'),
       backgroundColor: socoCanvas,
-      appBar: AppBar(
-        backgroundColor: socoCanvas,
-        title: Text(tr(context, 'chat.details')),
-      ),
+      appBar: AppBar(title: Text(tr(context, 'chat.details'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
         children: [

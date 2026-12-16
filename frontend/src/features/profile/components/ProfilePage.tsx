@@ -130,7 +130,7 @@ export default function ProfilePage({
         <section className="profile-page-main" aria-label={trUi("profile.profileContent")}>
           <div id="profile-page-tab-content" role="tabpanel" aria-labelledby={`profile-page-tab-${section}`} className="profile-page-panel app-desktop:flex app-desktop:min-w-0 app-desktop:flex-col app-desktop:gap-4">
             {section === 'travel' && <div className="grid min-w-0 gap-ui-4">
-              <div className="flex justify-end"><ProfileTravelManager key={sessionKey + ":" + username} request={request} username={username} passport={passport} /></div>
+              <div className="flex justify-end"><ProfileTravelManager key={sessionKey + ":" + username} sessionKey={sessionKey} request={request} username={username} passport={passport} /></div>
               <ProfileCurrentTrip trip={passport.data?.currentTrip} />
               {inRouter&&<Link to="/travel" className="justify-self-end text-ui-label font-semibold text-primary hover:underline">{trUi('profile.travelViewJourney')}</Link>}
               <ProfileTravelRegions passport={passport} />

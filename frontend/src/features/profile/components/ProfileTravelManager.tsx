@@ -1,10 +1,15 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Settings2, Plus, Pencil, Trash2 } from 'lucide-react'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
 import type { ProfileRequest } from '../api/profile'
-import { readTravelTrips, saveTravelTrip, deleteTravelTrip, saveTravelVisibility, TravelRequestError, type TravelTrip, type TravelVisibility } from '../api/travelPassport'
+import { readTravelTrips, TravelRequestError, type TravelTrip, type TravelVisibility } from '../api/travelPassport'
+import { executeTravelMutation, verifyTravelMutation, isDefinitiveTravelFailure, type TravelMutation } from '../api/travelMutation'
+import { createTravelRecovery } from '../lib/travelRecovery'
+import { createSessionMutationEngine } from '@/shared/lib/mutationEngine'
+import { SessionContext } from '@/shared/context/SessionContext'
+import { useLatest } from '@/shared/hooks/useLatest'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 
 const field = 'grid min-w-0 gap-1 text-sm font-semibold'
@@ -12,8 +17,8 @@ const input = 'min-h-control-touch w-full min-w-0 rounded-ui-md border border-bo
 const options = ['private', 'counts', 'details'] as const
 const visibilityKeys = { private: 'profile.passportPrivate', counts: 'profile.passportCounts', details: 'profile.passportDetails' } as const
 
-function TravelManagerBody({ request, username, initialVisibility, onChanged, onBusy }: {
-  request: ProfileRequest; username: string; initialVisibility: TravelVisibility; onChanged: () => void; onBusy: (busy: boolean) => void
+function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, initialVisibility, onChanged, onBusy }: {
+  request: ProfileRequest; username: string; accountId: number; isCurrent: () => boolean; canWrite: boolean; initialVisibility: TravelVisibility; onChanged: () => void; onBusy: (busy: boolean) => void
 }) {
   const t = useUiTranslation()
   const [visibility, setVisibility] = useState(initialVisibility)
@@ -23,7 +28,19 @@ function TravelManagerBody({ request, username, initialVisibility, onChanged, on
   const [loading, setLoading] = useState(true)
   const [listError, setListError] = useState(false)
   const [error, setError] = useState<'conflict' | 'failed' | null>(null)
-  const [draft, setDraft] = useState<TravelTrip | null>(null)
+  const [recovery] = useState(() => {
+    try {
+      if (!navigator.locks) throw new Error('Travel recovery lock unavailable')
+      const journal = createTravelRecovery(window.localStorage, accountId)
+      return { journal, pending: journal.read() }
+    } catch { return { journal: null, pending: null } }
+  })
+  const [pending, setPending] = useState<TravelMutation | null>(recovery.pending)
+  const [storageFailed, setStorageFailed] = useState(!recovery.journal)
+  const [draft, setDraft] = useState<TravelTrip | null>(recovery.pending?.kind === 'save' ? recovery.pending.trip : null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const engine = useMemo(() => createSessionMutationEngine(), [])
+  const writable = useLatest(canWrite)
   const [confirmId, setConfirmId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -58,18 +75,93 @@ function TravelManagerBody({ request, username, initialVisibility, onChanged, on
     } catch { if (!controller.signal.aborted) setListError(true) }
     finally { if (!controller.signal.aborted) { list.current = null; setLoading(false) } }
   }
-  async function mutate(action: (signal: AbortSignal) => Promise<void>) {
-    if (operation.current || list.current) return
+  async function mutate(intent: TravelMutation, verifyOnly = false) {
+    const journal = recovery.journal
+    if (!journal || storageFailed || !isCurrent() || !canWrite || operation.current || list.current || (!verifyOnly && (pending || listError))) return
+    if (navigator.onLine === false) { setError('failed'); return }
     const controller = new AbortController()
+    const current = () => !controller.signal.aborted && isCurrent()
+    const guardedRequest: ProfileRequest = (path, init) => {
+      if (!current()) return Promise.reject(new Error('Travel session changed'))
+      return request(path, init)
+    }
     operation.current = controller
     setBusy(true); onBusy(true); setError(null)
     try {
-      await action(controller.signal)
-      if (!controller.signal.aborted) { onChanged(); reload() }
+      await journal.locked(async () => {
+        if (!current() || !writable.current) return
+        const stored = journal.read()
+        setPending(stored)
+        if (verifyOnly) {
+          if (!stored || JSON.stringify(stored) !== JSON.stringify(intent)) return
+        } else {
+          if (stored) return
+          journal.write(intent)
+          setPending(intent)
+        }
+        try {
+          await engine.runOptimistic('travel:' + accountId, {
+            isCurrent: current,
+            preview: () => {},
+            request: async () => {
+              if (!verifyOnly) return executeTravelMutation(guardedRequest, username, intent, controller.signal)
+              const result = await verifyTravelMutation(guardedRequest, username, intent, controller.signal)
+              if (!result) throw new Error('Travel write remains unconfirmed')
+              return result
+            },
+            commit: result => {
+              journal.write(null)
+              setPending(null)
+              if (result.kind === 'save') {
+                setTrips(previous => [result.trip, ...previous.filter(item => item.id !== result.trip.id)])
+                setDraft(previous => previous?.id === result.trip.id ? null : previous)
+              } else if (result.kind === 'delete') {
+                setTrips(previous => previous.filter(item => item.id !== result.id))
+                setConfirmId(null)
+              } else {
+                setVisibility(result.visibility); setSavedVisibility(result.visibility)
+              }
+              onChanged(); reload()
+            },
+            rollback: () => {},
+          })
+        } catch (err) {
+          if (!verifyOnly && current() && isDefinitiveTravelFailure(err)) {
+            journal.write(null); setPending(null)
+          }
+          throw err
+        }
+      })
     } catch (err) {
-      if (!controller.signal.aborted) setError(err instanceof TravelRequestError && err.status === 409 ? 'conflict' : 'failed')
+      if (current()) {
+        try { setPending(journal.read()) } catch { setStorageFailed(true) }
+        setError(err instanceof TravelRequestError && err.status === 409 ? 'conflict' : 'failed')
+      }
     } finally {
       if (!controller.signal.aborted) { operation.current = null; setBusy(false); onBusy(false) }
+    }
+  }
+  async function discardRecovery() {
+    const journal = recovery.journal
+    if (!journal || !pending || !canWrite || !isCurrent() || operation.current) return
+    const controller = new AbortController()
+    const current = () => !controller.signal.aborted && isCurrent()
+    operation.current = controller
+    setBusy(true); onBusy(true); setError(null)
+    try {
+      await journal.locked(async () => {
+        if (!current() || !writable.current) return
+        const stored = journal.read()
+        if (!stored || JSON.stringify(stored) !== JSON.stringify(pending)) { setPending(stored); return }
+        journal.write(null); setPending(null)
+        if (stored.kind === 'save') setDraft(previous => previous?.id === stored.trip.id ? null : previous)
+        setConfirmId(null)
+        onChanged(); reload()
+      })
+    } catch {
+      if (current()) setError('failed')
+    } finally {
+      if (!controller.signal.aborted) { operation.current = null; setBusy(false); onBusy(false); setConfirmDiscard(false) }
     }
   }
   function createTrip() {
@@ -80,22 +172,27 @@ function TravelManagerBody({ request, username, initialVisibility, onChanged, on
     event.preventDefault()
     if (!draft || !draft.title.trim() || !draft.destination.trim() || !draft.startDate || !draft.endDate || draft.endDate < draft.startDate || (draft.lookingForCompanion && !draft.current)) return
     const value = { ...draft, title: draft.title.trim(), destination: draft.destination.trim() }
-    void mutate(async signal => {
-      await saveTravelTrip(request, value, signal)
-      if (!signal.aborted) setDraft(null)
-    })
+    void mutate({ kind: 'save', trip: value })
   }
-  const disabled = busy || loading
+  const disabled = busy || loading || listError || Boolean(pending) || storageFailed || !canWrite
   return <div className="grid min-w-0 gap-4">
+    {storageFailed && <p role="alert" className="m-0 text-sm text-danger">{t('profile.travelRecoveryUnavailable')}</p>}
+    {pending && <section className="grid gap-2 rounded-ui-lg border border-border p-3">
+      <strong>{t('common.mutationRecovery.unconfirmed')}</strong>
+      <p className="m-0 text-sm text-muted-foreground">{t('profile.travelRecoveryHint')}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" disabled={busy || loading || storageFailed || !canWrite} onClick={() => void mutate(pending, true)}>{t('profile.travelRecoveryVerify')}</Button>
+        <Button variant="outline" disabled={busy || storageFailed || !canWrite} onClick={() => setConfirmDiscard(value => !value)}>{t('profile.travelRecoveryDiscard')}</Button>
+        {confirmDiscard && <Button variant="destructive" disabled={busy || !canWrite} onClick={() => void discardRecovery()}>{t('common.confirm')}</Button>}
+      </div>
+      {confirmDiscard && <p className="m-0 text-sm text-muted-foreground">{t('profile.travelRecoveryDiscardHint')}</p>}
+    </section>}
     <form className="grid gap-2 rounded-ui-lg border border-border p-3" onSubmit={event => {
       event.preventDefault()
-      void mutate(async signal => {
-        const result = await saveTravelVisibility(request, visibility, signal)
-        if (!signal.aborted) setSavedVisibility(result)
-      })
+      void mutate({ kind: 'visibility', visibility })
     }}>
       <label className={field}>{t('profile.passportVisibility')}
-        <select className={input} value={visibility} disabled={busy} onChange={event => setVisibility(event.target.value as TravelVisibility)}>
+        <select className={input} value={visibility} disabled={busy || Boolean(pending)} onChange={event => setVisibility(event.target.value as TravelVisibility)}>
           {options.map(option => <option key={option} value={option}>{t(visibilityKeys[option])}</option>)}
         </select>
       </label>
@@ -107,15 +204,15 @@ function TravelManagerBody({ request, username, initialVisibility, onChanged, on
       <Button variant="outline" disabled={disabled || !!draft} onClick={createTrip}><Plus size={16} aria-hidden="true" />{t('profile.addTrip')}</Button>
     </div>
     {draft && <form onSubmit={submit} className="grid gap-3 rounded-ui-lg border border-border p-3">
-      <label className={field}>{t('profile.tripTitle')}<input className={input} value={draft.title} required maxLength={120} disabled={busy} onChange={event => setDraft({ ...draft, title: event.target.value })} /></label>
-      <label className={field}>{t('profile.tripDestination')}<input className={input} value={draft.destination} required maxLength={160} disabled={busy} onChange={event => setDraft({ ...draft, destination: event.target.value })} /></label>
-      <label className={field}>{t('profile.tripStart')}<input type="date" className={input} required min="1900-01-01" max="2100-12-31" value={draft.startDate} disabled={busy} onChange={event => setDraft({ ...draft, startDate: event.target.value })} /></label>
-      <label className={field}>{t('profile.tripEnd')}<input type="date" className={input} required min={draft.startDate || "1900-01-01"} max="2100-12-31" value={draft.endDate} disabled={busy} onChange={event => setDraft({ ...draft, endDate: event.target.value })} /></label>
+      <label className={field}>{t('profile.tripTitle')}<input className={input} value={draft.title} required maxLength={120} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, title: event.target.value })} /></label>
+      <label className={field}>{t('profile.tripDestination')}<input className={input} value={draft.destination} required maxLength={160} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, destination: event.target.value })} /></label>
+      <label className={field}>{t('profile.tripStart')}<input type="date" className={input} required min="1900-01-01" max="2100-12-31" value={draft.startDate} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, startDate: event.target.value })} /></label>
+      <label className={field}>{t('profile.tripEnd')}<input type="date" className={input} required min={draft.startDate || "1900-01-01"} max="2100-12-31" value={draft.endDate} disabled={busy || Boolean(pending)} onChange={event => setDraft({ ...draft, endDate: event.target.value })} /></label>
       {(['shared', 'current', 'lookingForCompanion'] as const).map(key => <label key={key} className="flex min-h-control-touch items-center gap-2 text-sm">
-        <input type="checkbox" className="size-5 accent-primary" checked={draft[key]} disabled={busy || (key === "lookingForCompanion" && !draft.current)} onChange={event => setDraft({ ...draft, [key]: event.target.checked, ...(key === "current" && !event.target.checked ? { lookingForCompanion: false } : {}) })} />
+        <input type="checkbox" className="size-5 accent-primary" checked={draft[key]} disabled={busy || Boolean(pending) || (key === "lookingForCompanion" && !draft.current)} onChange={event => setDraft({ ...draft, [key]: event.target.checked, ...(key === "current" && !event.target.checked ? { lookingForCompanion: false } : {}) })} />
         {t(key === 'shared' ? 'profile.tripShared' : key === 'current' ? 'profile.travelCurrentTrip' : 'profile.travelCompanion')}
       </label>)}
-      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => { setDraft(null); setError(null) }}>{t('common.cancel')}</Button><Button type="submit" disabled={disabled}>{t('common.save')}</Button></div>
+      <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={busy || Boolean(pending)} onClick={() => { setDraft(null); setError(null) }}>{t('common.cancel')}</Button><Button type="submit" disabled={disabled}>{t('common.save')}</Button></div>
     </form>}
     {loading && <p role="status" aria-busy="true">{t('common.loading')}</p>}
     {listError && <div role="alert"><p>{t('profile.tripsUnavailable')}</p><Button variant="outline" disabled={busy} onClick={reload}>{t('common.retry')}</Button></div>}
@@ -123,7 +220,7 @@ function TravelManagerBody({ request, username, initialVisibility, onChanged, on
     <ul className="m-0 grid list-none gap-2 p-0">
       {trips.map(item => <li key={item.id} className="grid min-w-0 gap-2 rounded-ui-md border border-border p-3">
         <div className="min-w-0 wrap-anywhere"><strong>{item.title}</strong><p className="m-0 text-sm">{item.destination}</p><p className="m-0 text-xs text-muted-foreground">{item.shared ? t('profile.tripShared') : t('profile.passportPrivate')}</p></div>
-        {confirmId === item.id ? <div className="grid gap-2"><p className="m-0 text-sm">{t('profile.tripDeleteConfirm')}</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => setConfirmId(null)}>{t('common.cancel')}</Button><Button variant="destructive" disabled={disabled} onClick={() => void mutate(async signal => { await deleteTravelTrip(request, item.id, signal); if (!signal.aborted) setConfirmId(null) })}>{t('common.confirm')}</Button></div></div> :
+        {confirmId === item.id ? <div className="grid gap-2"><p className="m-0 text-sm">{t('profile.tripDeleteConfirm')}</p><div className="flex flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={() => setConfirmId(null)}>{t('common.cancel')}</Button><Button variant="destructive" disabled={disabled} onClick={() => void mutate({ kind: 'delete', id: item.id })}>{t('common.confirm')}</Button></div></div> :
           <div className="flex flex-wrap gap-2"><Button variant="outline" disabled={disabled || !!draft} onClick={() => { setDraft(item); setError(null) }}><Pencil size={16} aria-hidden="true" />{t('common.edit')}</Button><Button variant="outline" disabled={disabled || !!draft} onClick={() => { setConfirmId(item.id); setError(null) }}><Trash2 size={16} aria-hidden="true" />{t('profile.deleteTrip')}</Button></div>}
       </li>)}
     </ul>
@@ -132,23 +229,40 @@ function TravelManagerBody({ request, username, initialVisibility, onChanged, on
   </div>
 }
 
-export default function ProfileTravelManager({ request, username, passport }: { request?: ProfileRequest; username: string; passport: TravelPassportState }) {
+type ManagerProps = { request?: ProfileRequest; username: string; sessionKey?: string; passport: TravelPassportState }
+
+export default function ProfileTravelManager({ request, username, sessionKey, passport }: ManagerProps) {
+  const context = useContext(SessionContext)
+  if (!request || !context || !sessionKey || context.session.sessionId !== sessionKey ||
+      context.session.user.username.trim().toLowerCase() !== username.trim().toLowerCase()) return null
+  const accountId = context.session.user.id
+  const isCurrent = () => {
+    const current = context.sessionRef.current
+    return !!current && current.sessionId === sessionKey && current.user.id === accountId &&
+      current.user.username.trim().toLowerCase() === username.trim().toLowerCase()
+  }
+  return <ScopedTravelManager key={sessionKey + ':' + username} request={request} username={username} accountId={accountId} isCurrent={isCurrent} passport={passport}/>
+}
+
+function ScopedTravelManager({ request, username, accountId, isCurrent, passport }: {
+  request: ProfileRequest; username: string; accountId: number; isCurrent: () => boolean; passport: TravelPassportState
+}) {
   const t = useUiTranslation()
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
   const [initialVisibility, setInitialVisibility] = useState<TravelVisibility>('counts')
-  if (!request) return null
+  const canWrite = !!passport.data?.isOwner && !passport.busy && !passport.error
   return <Dialog open={open} onOpenChange={next => {
     if (busy) return
-    if (next && !passport.data?.isOwner) return
+    if (next && !canWrite) return
     if (next && passport.data) setInitialVisibility(passport.data.visibility)
     setOpen(next)
   }}>
-    <DialogTrigger asChild><Button variant="outline" className="min-h-control-touch rounded-full border-primary/25 bg-card px-4 text-primary hover:bg-accent cursor-pointer disabled:cursor-default" disabled={!passport.data?.isOwner}><Settings2 size={18} aria-hidden="true" />{t('profile.managePassport')}</Button></DialogTrigger>
+    <DialogTrigger asChild><Button variant="outline" className="min-h-control-touch rounded-full border-primary/25 bg-card px-4 text-primary hover:bg-accent cursor-pointer disabled:cursor-default" disabled={!canWrite}><Settings2 size={18} aria-hidden="true" />{t('profile.managePassport')}</Button></DialogTrigger>
     <DialogContent showCloseButton={!busy}>
       <DialogTitle>{t('profile.managePassport')}</DialogTitle>
       <DialogDescription>{t('profile.managePassportHint')}</DialogDescription>
-      {open && <TravelManagerBody request={request} username={username} initialVisibility={initialVisibility} onChanged={passport.retry} onBusy={setBusy} />}
+      {open && <TravelManagerBody request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={initialVisibility} onChanged={passport.retry} onBusy={setBusy} />}
     </DialogContent>
   </Dialog>
 }

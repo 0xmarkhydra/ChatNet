@@ -77,7 +77,12 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 	}
 	s := &server{db: db}
 	mux := http.NewServeMux()
+	mux.Handle("PUT /api/feed/topics/merge", authx.Middleware(secret, http.HandlerFunc(s.mergeTopic)))
 	mux.Handle("GET /api/feed/topics", authx.Middleware(secret, http.HandlerFunc(s.listTopics)))
+	mux.Handle("PUT /api/feed/topics/preference", authx.Middleware(secret, http.HandlerFunc(s.changeTopicPreference)))
+	mux.Handle("DELETE /api/feed/topics/preference", authx.Middleware(secret, http.HandlerFunc(s.changeTopicPreference)))
+	mux.Handle("GET /api/feed/topics/onboarding", authx.Middleware(secret, http.HandlerFunc(s.topicOnboarding)))
+	mux.Handle("PUT /api/feed/topics/onboarding", authx.Middleware(secret, http.HandlerFunc(s.topicOnboarding)))
 	mux.Handle("GET /api/posts", authx.Middleware(secret, http.HandlerFunc(s.list)))
 	mux.Handle("POST /api/posts", authx.Middleware(secret, http.HandlerFunc(s.create)))
 	request := func(actor int, method, path, body string, want int) []byte {
@@ -146,5 +151,126 @@ func TestTopicDiscoveryIntegration(t *testing.T) {
 	}
 	if len(result) != 1 || result[0].ID != multi.ID || len(result[0].Topics) != 2 {
 		t.Fatalf("secondary topic missing post: %+v", result)
+	}
+
+	// Following a visible Topic includes its posts even without a friend link.
+	pref := "/api/feed/topics/preference?key=" + url.QueryEscape(key)
+	request(2, "PUT", pref+"&preference=follow", "", 200)
+	if got := list(false); len(got) != 1 || got[0].Preference != "follow" {
+		t.Fatalf("follow missing: %+v", got)
+	}
+	var following []post
+	if err := json.Unmarshal(request(2, "GET", "/api/posts?scope=following&limit=100", "", 200), &following); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, item := range following {
+		if item.ID == multi.ID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("followed topic post missing from following feed")
+	}
+	request(2, "PUT", pref+"&preference=mute", "", 200)
+	var feed []post
+	if err := json.Unmarshal(request(2, "GET", "/api/posts?limit=100", "", 200), &feed); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range feed {
+		if item.ID == multi.ID {
+			t.Fatal("muted topic post leaked to feed")
+		}
+	}
+	// Muting is a preference, not access control; explicit topic navigation still works.
+	if err := json.Unmarshal(request(2, "GET", "/api/posts?scope=public&topic="+url.QueryEscape(second), "", 200), &result); err != nil || len(result) != 1 {
+		t.Fatalf("explicit topic lost after mute: %v %+v", err, result)
+	}
+	request(2, "DELETE", pref, "", 200)
+	request(2, "DELETE", pref, "", 200)
+	request(2, "PUT", "/api/feed/topics/preference?key=missing-topic-"+url.QueryEscape(key)+"&preference=follow", "", 404)
+	request(2, "PUT", "/api/feed/topics/onboarding", `{"keys":["unknown invalid topic"]}`, 400)
+	request(2, "PUT", "/api/feed/topics/onboarding", `{"keys":["du lịch"]}`, 200)
+	var onboarding struct {
+		Completed bool `json:"completed"`
+	}
+	if err := json.Unmarshal(request(2, "GET", "/api/feed/topics/onboarding", "", 200), &onboarding); err != nil || !onboarding.Completed {
+		t.Fatalf("onboarding not completed: %v %+v", err, onboarding)
+	}
+
+	// Verify legacy single-topic backfill, repeated migrations and privacy.
+	exec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, query, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count := func(want int, query string, args ...any) {
+		t.Helper()
+		var got int
+		if err := db.QueryRow(ctx, query, args...).Scan(&got); err != nil || got != want {
+			t.Fatalf("count=%d want=%d err=%v query=%s", got, want, err, query)
+		}
+	}
+	legacy := key + " legacy"
+	exec("INSERT INTO posts(user_id,content,visibility,topic_key,topic_name) VALUES($1,'old','public',$2,$2),($1,'secret','private',$2,$2)", ids[0], legacy)
+	for i := 0; i < 2; i++ {
+		if err := database.Migrate(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	count(1, "SELECT count(*) FROM post_topics WHERE topic_key=$1", legacy)
+	count(26, "SELECT count(*) FROM topics WHERE curated")
+	count(12, "SELECT count(*) FROM topic_categories")
+	exec("INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", ids[0], ids[2])
+	if got := list(false); len(got) != 0 {
+		t.Fatalf("blocked author counted: %+v", got)
+	}
+	request(2, "PUT", "/api/feed/topics/preference?key="+url.QueryEscape(second)+"&preference=follow", "", 404)
+	exec("DELETE FROM user_blocks WHERE blocker_id=$1", ids[0])
+	request(2, "PUT", pref+"&preference=mute", "", 200)
+	request(2, "PUT", "/api/feed/topics/preference?key="+url.QueryEscape("du lịch")+"&preference=follow", "", 200)
+	merge := fmt.Sprintf(`{"source":%q,"target":"du lịch"}`, key)
+	request(2, "PUT", "/api/feed/topics/merge", merge, 403)
+	exec("INSERT INTO feed_moderators(user_id) VALUES($1)", ids[2])
+	for i := 0; i < 2; i++ {
+		request(2, "PUT", "/api/feed/topics/merge", merge, 200)
+	}
+	count(1, "SELECT count(*) FROM topic_merge_audit WHERE source_key=$1", key)
+	count(0, "SELECT count(*) FROM post_topics WHERE topic_key=$1", key)
+	count(1, "SELECT count(*) FROM topic_preferences WHERE user_id=$1 AND topic_key='du lịch' AND preference='mute'", ids[2])
+	request(2, "PUT", "/api/feed/topics/onboarding", `{"keys":["du lịch"]}`, 200)
+	count(1, "SELECT count(*) FROM topic_preferences WHERE user_id=$1 AND topic_key='du lịch' AND preference='mute'", ids[2])
+	publish(0, key)
+	var alias []topicSummary
+	if err := json.Unmarshal(request(2, "GET", "/api/feed/topics?exact=1&q="+url.QueryEscape(key), "", 200), &alias); err != nil || len(alias) != 1 || alias[0].Key != "du lịch" {
+		t.Fatalf("alias: %v %+v", err, alias)
+	}
+	count(4, "SELECT count(*) FROM posts WHERE user_id=$1 AND topic_key='du lịch'", ids[0])
+	request(2, "DELETE", pref, "", 200)
+	request(1, "PUT", "/api/feed/topics/onboarding", `{"keys":[]}`, 200)
+	count(0, "SELECT count(*) FROM topic_preferences WHERE user_id=$1", ids[1])
+	var page []post
+	if err := json.Unmarshal(request(2, "GET", "/api/posts?limit=2", "", 200), &page); err != nil || len(page) != 2 || page[0].RecommendationOrder == 0 {
+		t.Fatalf("ranking: %v %+v", err, page)
+	}
+	boundary := page[1].ID
+	publish(0, key)
+	if err := json.Unmarshal(request(2, "GET", fmt.Sprintf("/api/posts?limit=2&before=%d", boundary), "", 200), &page); err != nil || len(page) != 2 {
+		t.Fatal("missing next page")
+	}
+	for _, item := range page {
+		if item.ID >= boundary || item.RecommendationOrder >= boundary {
+			t.Fatal("overlapping ranked pages")
+		}
+	}
+}
+
+func TestRankedFeedDiversity(t *testing.T) {
+	high, medium, low := 50, 40, 10
+	posts := []post{{ID: 5, Author: "a", RecommendationScore: &medium}, {ID: 4, Author: "a", RecommendationScore: &high}, {ID: 3, Author: "b", RecommendationScore: &low}}
+	assignRecommendationOrder(posts)
+	if posts[0].ID != 5 || posts[1].RecommendationOrder != 5 || posts[2].RecommendationOrder != 4 || posts[0].RecommendationOrder != 3 {
+		t.Fatal("unstable or repetitive page", posts)
 	}
 }

@@ -13,6 +13,9 @@ import 'api.dart';
 import 'auth_screen.dart';
 import 'demo.dart';
 import 'home_shell.dart';
+import 'feed_post_links.dart';
+import 'features/discover/presentation/place_page.dart';
+import 'features/feed/presentation/widgets/topic_links.dart';
 import 'language_picker.dart';
 import 'localization.dart';
 import 'theme.dart';
@@ -27,7 +30,10 @@ class SocoApp extends StatefulWidget {
 }
 
 class _SocoAppState extends State<SocoApp> {
+  // Initialize Shad before MaterialApp mounts its deeply nested web builder.
+  final _shadTheme = socoShadTheme;
   late Api api = widget.api;
+  final _shell = GlobalKey<HomeShellState>();
   Map<String, String> messages = uiSourceMessages;
   String uiLocale = 'vi';
   int localeRequest = 0;
@@ -139,10 +145,41 @@ class _SocoAppState extends State<SocoApp> {
           theme: buildSocoTheme(),
           builder: (context, child) => DarkModeScope(
             child: ShadTheme(
-              data: socoShadTheme,
+              data: _shadTheme,
               child: ShadAppBuilder(child: child),
             ),
           ),
+          onGenerateRoute: (settings) {
+            final uri = Uri.tryParse(settings.name ?? '');
+            final topic = uri == null ? null : topicFromSharedUri(uri);
+            if (api.session == null) return null;
+            final place = uri == null ? null : placeFromSharedUri(uri);
+            if (place != null) {
+              final route = MaterialPageRoute<int>(
+                settings: settings,
+                builder: (_) => PlacePage(api: api, initialId: place),
+              );
+              final account = api.user['id'];
+              route.popped.then((id) {
+                if (id != null && mounted && api.user['id'] == account) {
+                  _shell.currentState?.openFeedPost(id);
+                }
+              });
+              return route;
+            }
+            if (topic == null) return null;
+            return MaterialPageRoute<void>(
+              settings: settings,
+              builder: (routeContext) => FeedDiscoveryPage(
+                api: api,
+                topic: topic,
+                onOpenPost: (id) {
+                  Navigator.of(routeContext).pop();
+                  _shell.currentState?.openFeedPost(id);
+                },
+              ),
+            );
+          },
           home: api.session == null
               ? AuthScreen(
                   api: api,
@@ -150,6 +187,7 @@ class _SocoAppState extends State<SocoApp> {
                   onDemo: () => _authenticated(DemoApi()),
                 )
               : HomeShell(
+                  key: _shell,
                   api: api,
                   onLogout: _logout,
                   onLocaleChanged: _loadLocale,

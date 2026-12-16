@@ -1,17 +1,22 @@
 import 'package:flutter/material.dart';
+
 import '../api.dart';
+import '../localization.dart';
+import '../core/widgets/app_icon.dart';
 
 class ExploreTopicCommunities extends StatefulWidget {
   const ExploreTopicCommunities({
     super.key,
     required this.api,
     required this.query,
+    this.initialTopic,
     this.preview = false,
     this.enabled = true,
     this.onOpenPost,
   });
   final Api api;
   final String query;
+  final String? initialTopic;
   final bool preview;
   final bool enabled;
   final ValueChanged<int>? onOpenPost;
@@ -29,6 +34,105 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
   bool topicsMore = false;
 
   bool started = false;
+  bool preferenceBusy = false;
+  bool preferenceError = false;
+  bool failedAppend = false;
+  int metadataRevision = 0;
+  List<Json> related = [];
+
+  void _open(Json? topic) {
+    metadataRevision++;
+    selected = topic;
+    preferenceError = false;
+    related = [];
+    if (widget.enabled) _load();
+  }
+
+  void _reset() {
+    revision++;
+    started = false;
+    final name = widget.initialTopic;
+    _open(name == null ? null : {'key': name, 'name': name});
+  }
+
+  Future<void> _metadata(String key) async {
+    final ticket = ++metadataRevision;
+    final account = widget.api.user['id'];
+    bool active() =>
+        mounted &&
+        ticket == metadataRevision &&
+        widget.api.user['id'] == account;
+    try {
+      final items = objects(
+        await widget.api.request(
+          'GET',
+          '/api/feed/topics?exact=1&q=${Uri.encodeQueryComponent(key)}',
+        ),
+      );
+      if (!active() || items.isEmpty) return;
+      final item = items.first;
+      setState(() => selected = item);
+      final category = item['category'];
+      if (category is! String || category.isEmpty) return;
+      final others = objects(
+        await widget.api.request(
+          'GET',
+          '/api/feed/topics?limit=6&category=${Uri.encodeQueryComponent(category)}',
+        ),
+      );
+      if (!active()) return;
+      setState(
+        () => related = others
+            .where((other) => other['key'] != item['key'])
+            .take(5)
+            .toList(),
+      );
+    } catch (_) {
+      // Metadata is optional. The post list has its own retry action.
+    }
+  }
+
+  Future<void> _changePreference(String preference) async {
+    final topic = selected;
+    if (topic == null || preferenceBusy) return;
+    final key = topic['key'].toString();
+    final account = widget.api.user['id'];
+    final api = widget.api;
+    final next = topic['preference'] == preference ? '' : preference;
+    setState(() {
+      preferenceBusy = true;
+      preferenceError = false;
+    });
+    try {
+      await widget.api.request(
+        next.isEmpty ? 'DELETE' : 'PUT',
+        '/api/feed/topics/preference?key=${Uri.encodeQueryComponent(key)}${next.isEmpty ? '' : '&preference=$next'}',
+      );
+      if (api.user['id'] != account) return;
+      api.topicRevision.value++;
+      if (!mounted || api != widget.api) return;
+      setState(() {
+        if (selected?['key'] == key) {
+          selected = {...selected!, 'preference': next};
+        }
+        topics = topics
+            .map(
+              (item) =>
+                  item['key'] == key ? {...item, 'preference': next} : item,
+            )
+            .toList();
+      });
+    } catch (_) {
+      if (mounted &&
+          widget.api.user['id'] == account &&
+          selected?['key'] == key) {
+        setState(() => preferenceError = true);
+      }
+    } finally {
+      if (mounted) setState(() => preferenceBusy = false);
+    }
+  }
+
   Future<void> refresh() async {
     if (!loading && widget.enabled) await _load();
   }
@@ -45,19 +149,18 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
   @override
   void initState() {
     super.initState();
-    if (widget.enabled) _load();
+    _reset();
   }
 
   @override
   void didUpdateWidget(covariant ExploreTopicCommunities oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.query.trim() != widget.query.trim() ||
+        oldWidget.initialTopic != widget.initialTopic ||
+        oldWidget.api != widget.api ||
         oldWidget.preview != widget.preview ||
         oldWidget.api.user['id'] != widget.api.user['id']) {
-      selected = null;
-      started = false;
-      revision++;
-      if (widget.enabled) _load();
+      _reset();
     } else if (widget.enabled && !started) {
       _load();
     }
@@ -68,6 +171,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
     started = true;
     final current = ++revision;
     final topic = selected;
+    if (!append && topic != null) _metadata(topic['key'].toString());
     final before = append && posts.isNotEmpty
         ? '&before=${posts.last['id']}'
         : '';
@@ -100,17 +204,21 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
               : result;
           offset =
               (page?['nextOffset'] as num?)?.toInt() ?? offset + result.length;
-          topicsMore = page?['hasMore'] == true;
+          topicsMore = page?['hasMore'] == true && result.isNotEmpty;
         } else {
           final ids = posts.map((p) => p['id']).toSet();
-          posts = append
-              ? [...posts, ...result.where((p) => ids.add(p['id']))]
-              : result;
-          more = result.length == 15;
+          final fresh = result.where((p) => ids.add(p['id'])).toList();
+          posts = append ? [...posts, ...fresh] : fresh;
+          more = result.length == 15 && fresh.isNotEmpty;
         }
       });
     } catch (_) {
-      if (mounted && current == revision) setState(() => failed = true);
+      if (mounted && current == revision) {
+        setState(() {
+          failed = true;
+          failedAppend = append;
+        });
+      }
     } finally {
       if (mounted && current == revision) setState(() => loading = false);
     }
@@ -124,42 +232,96 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
         Align(
           alignment: Alignment.centerRight,
           child: IconButton(
-            tooltip: 'Làm mới chủ đề',
-            icon: const Icon(Icons.refresh),
+            tooltip: tr(context, 'feed.topicRefresh'),
+            icon: const AppIcon(LucideIcons.refreshCw),
             onPressed: loading ? null : refresh,
           ),
         ),
         for (final item in topics)
           ListTile(
-            leading: const CircleAvatar(child: Icon(Icons.tag)),
+            leading: const CircleAvatar(child: AppIcon(LucideIcons.hash)),
             title: Text(item['name']?.toString() ?? ''),
             subtitle: Text(
-              '${item['postCount']} bài viết · ${item['authorCount']} người đăng',
+              tr(context, 'feed.topicStats')
+                  .replaceAll('{posts}', item['postCount'].toString())
+                  .replaceAll('{authors}', item['authorCount'].toString()),
             ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              setState(() => selected = item);
-              _load();
-            },
+            trailing: const AppIcon(LucideIcons.chevronRight),
+            onTap: () => _open(item),
           ),
         if (topicsMore && !widget.preview && !failed)
           TextButton(
             onPressed: loading ? null : loadNext,
-            child: const Text('Tải thêm'),
+            child: Text(tr(context, 'feed.communityLoadMore')),
           ),
         if (!loading && !failed && topics.isEmpty)
-          const Text('Chưa có cộng đồng chủ đề phù hợp.'),
+          Text(tr(context, 'feed.topicEmpty')),
       ] else ...[
         ListTile(
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back),
-            onPressed: () {
-              setState(() => selected = null);
-              _load();
-            },
-          ),
+          leading: widget.initialTopic != null
+              ? null
+              : IconButton(
+                  icon: const AppIcon(LucideIcons.arrowLeft),
+                  onPressed: () => _open(null),
+                ),
           title: Text('# ${selected?['name']}'),
         ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              FilterChip(
+                label: Text(
+                  selected?['preference'] == 'follow'
+                      ? tr(context, 'feed.topicUnfollow')
+                      : tr(context, 'feed.topicFollow'),
+                ),
+                selected: selected?['preference'] == 'follow',
+                onSelected: preferenceBusy || selected?['postCount'] == null
+                    ? null
+                    : (_) => _changePreference('follow'),
+              ),
+              FilterChip(
+                label: Text(
+                  selected?['preference'] == 'mute'
+                      ? tr(context, 'feed.topicUnmute')
+                      : tr(context, 'feed.topicMute'),
+                ),
+                selected: selected?['preference'] == 'mute',
+                onSelected: preferenceBusy || selected?['postCount'] == null
+                    ? null
+                    : (_) => _changePreference('mute'),
+              ),
+              if (preferenceError) Text(tr(context, 'feed.topicError')),
+              if (!loading && selected?['postCount'] == null)
+                TextButton(
+                  onPressed: refresh,
+                  child: Text(tr(context, 'ui.retry')),
+                ),
+            ],
+          ),
+        ),
+        if (related.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(tr(context, 'feed.relatedTopics')),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    for (final item in related)
+                      ActionChip(
+                        label: Text('# ${item['name']}'),
+                        onPressed: () => _open(item),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
         for (final post in posts)
           ListTile(
             title: Text(
@@ -172,24 +334,24 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
               maxLines: 4,
               overflow: TextOverflow.ellipsis,
             ),
-            trailing: const Icon(Icons.chevron_right),
+            trailing: const AppIcon(LucideIcons.chevronRight),
             onTap: post['id'] is num
                 ? () => widget.onOpenPost?.call((post['id'] as num).toInt())
                 : null,
           ),
         if (!loading && !failed && posts.isEmpty)
-          const Text('Chưa có bài viết.'),
-        if (more)
+          Text(tr(context, 'feed.communityEmpty')),
+        if (more && !failed)
           TextButton(
             onPressed: loading ? null : () => _load(append: true),
-            child: const Text('Tải thêm'),
+            child: Text(tr(context, 'feed.communityLoadMore')),
           ),
       ],
       if (loading) const LinearProgressIndicator(),
       if (failed)
         TextButton(
-          onPressed: () => _load(),
-          child: const Text('Không tải được chủ đề. Thử lại'),
+          onPressed: () => _load(append: failedAppend),
+          child: Text(tr(context, 'ui.retry')),
         ),
     ],
   );
