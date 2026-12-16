@@ -431,7 +431,8 @@ class Api {
     if (legacyAccount != null) {
       final claims = _accessClaims(result['token']);
       final sid = claims?['sid'];
-      if (claims?['uid'] != legacyAccount ||
+      if (result['refreshToken'] != refresh ||
+          claims?['uid'] != legacyAccount ||
           sid is! String ||
           !_sessionId.hasMatch(sid) ||
           nextScope == null) {

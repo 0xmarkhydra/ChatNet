@@ -13,13 +13,18 @@ const _credentials = 'soco.session';
 const _fixtureRefresh = '0123456789012345678901234567890123456789012';
 const _sid = 'abd8e8e7-b2b1-4516-a58a-bea490168d84';
 
-Json _fixtureSession(int id, {int? claimUid, String? sid}) {
+Json _fixtureSession(
+  int id, {
+  int? claimUid,
+  String? sid,
+  String refreshToken = _fixtureRefresh,
+}) {
   final claims = base64Url.encode(
     utf8.encode(jsonEncode({'uid': claimUid ?? id, 'sub': '$id', 'sid': ?sid})),
   );
   return {
     'token': 'fixture-header.$claims.fixture-signature',
-    'refreshToken': _fixtureRefresh,
+    'refreshToken': refreshToken,
     'user': {'id': id},
   };
 }
@@ -184,6 +189,14 @@ void main() {
 
   for (final (label, response) in [
     ('other account', _fixtureSession(2, sid: _sid)),
+    (
+      'changed refresh credential',
+      _fixtureSession(
+        1,
+        sid: _sid,
+        refreshToken: '1123456789012345678901234567890123456789012',
+      ),
+    ),
     ('mismatched token account', _fixtureSession(1, claimUid: 2, sid: _sid)),
     ('missing scope', _fixtureSession(1)),
     ('invalid scope', _fixtureSession(1, sid: 'not-a-uuid')),
