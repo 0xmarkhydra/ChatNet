@@ -449,35 +449,16 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	body.Content = strings.TrimSpace(body.Content)
-	if body.Topics == nil && body.Topic != "" {
-		body.Topics = []string{body.Topic}
-	}
-	topicNames, topicKeys, ok := normalizeTopics(body.Topics)
-	if !ok || (len(topicNames) > 0 && body.CommunityID != nil) {
-		httpx.Error(w, 400, "invalid topics: maximum 5 topics, 80 characters each")
+	destination, err := normalizeCreatePostDestination(body.Topics, body.Topic, body.Visibility, body.Background, body.CommunityID)
+	if err != nil {
+		httpx.Error(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	body.Visibility = destination.visibility
+	topicNames, topicKeys := destination.topicNames, destination.topicKeys
 	var topicName, topicKey string
 	if len(topicNames) > 0 {
 		topicName, topicKey = topicNames[0], topicKeys[0]
-	}
-	if body.Visibility == "" {
-		body.Visibility = "public"
-	}
-	if !validVisibility(body.Visibility) || !validBackground(body.Background) {
-		httpx.Error(w, http.StatusBadRequest, "invalid post visibility or background")
-		return
-	}
-	if topicKey != "" && body.Visibility != "public" {
-		httpx.Error(w, 400, "topic posts must be public")
-		return
-	}
-	if body.CommunityID != nil {
-		if *body.CommunityID <= 0 {
-			httpx.Error(w, 400, "invalid community id")
-			return
-		}
-		body.Visibility = "private"
 	}
 	if body.PhotoSource != "" && body.PhotoSource != "camera" && body.PhotoSource != "library" {
 		httpx.Error(w, 400, "invalid photo source")
@@ -558,10 +539,11 @@ func (s *server) create(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load post author")
 		return
 	}
-	p.Place, ok = postPlace(w, r, tx, body.PlaceID, body.Visibility == "public" && body.CommunityID == nil)
+	place, ok := postPlace(w, r, tx, body.PlaceID, body.Visibility == "public" && body.CommunityID == nil)
 	if !ok {
 		return
 	}
+	p.Place = place
 	p.Topic, p.TopicKey, p.Topics = topicName, topicKey, topicNames
 	p.Visibility = body.Visibility
 	p.Background = body.Background
