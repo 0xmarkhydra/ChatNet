@@ -18,9 +18,9 @@ func TestLanguageName(t *testing.T) {
 }
 
 func TestCacheKeyChangesWithTarget(t *testing.T) {
-	s := &server{model: "test-model", provider: "partner", apiStyle: "auto"}
-	a := s.cacheKey("hello", "vi")
-	b := s.cacheKey("hello", "ja")
+	s := &openAIProvider{model: "test-model", provider: "partner", apiStyle: "auto"}
+	a := s.info().cacheKey("hello", "vi")
+	b := s.info().cacheKey("hello", "ja")
 	if a == b {
 		t.Fatal("cache key must include target language")
 	}
@@ -52,7 +52,7 @@ func TestAutoFallsBackToChatCompletions(t *testing.T) {
 			}))
 			defer upstream.Close()
 
-			s := &server{
+			s := &openAIProvider{
 				apiKey:     "test-key",
 				baseURL:    upstream.URL,
 				model:      "partner-model",
@@ -63,8 +63,7 @@ func TestAutoFallsBackToChatCompletions(t *testing.T) {
 				client:     &http.Client{Timeout: 2 * time.Second},
 			}
 
-			req := httptest.NewRequest(http.MethodPost, "/", nil)
-			value, style, err := s.callAI(req, "Hello", "vi")
+			value, style, err := completeTranslation(context.Background(), s, "Hello", "vi")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -90,7 +89,7 @@ func TestCustomAuthHeaderWithoutScheme(t *testing.T) {
 	}))
 	defer upstream.Close()
 
-	s := &server{
+	s := &openAIProvider{
 		apiKey:     "secret-value",
 		baseURL:    upstream.URL,
 		model:      "model",
@@ -99,7 +98,7 @@ func TestCustomAuthHeaderWithoutScheme(t *testing.T) {
 		client:     &http.Client{Timeout: 2 * time.Second},
 	}
 
-	_, err := s.callChatCompletions(context.Background(), "translate", "hello")
+	_, err := s.callChatCompletionsWithLimit(context.Background(), "translate", "hello", 700)
 	if err != nil {
 		t.Fatal(err)
 	}

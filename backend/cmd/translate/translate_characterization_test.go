@@ -39,7 +39,7 @@ func TestTranslateCharacterizationHTTP(t *testing.T) {
 		{name: "target invalid", body: "{\"text\":\"hello\",\"target\":\"not-a-language\"}", want: 400},
 		{name: "blank text", body: "{\"text\":\"  \",\"target\":\"vi\"}", want: 400},
 		{name: "oversize", body: "{\"text\":\"" + strings.Repeat("a", 8001) + "\",\"target\":\"vi\"}", want: 400},
-		{name: "missing configuration", body: valid, configure: func(s *server) { s.apiKey = "" }, want: 503},
+		{name: "missing configuration", body: valid, configure: func(s *server) { s.ai.apiKey = "" }, want: 503},
 		{name: "provider failure", body: valid, upstream: 502, want: 502, calls: 1},
 		{name: "success", body: "{\"text\":\" hello \",\"target\":\" VI \"}", want: 200, calls: 1},
 	} {
@@ -56,9 +56,11 @@ func TestTranslateCharacterizationHTTP(t *testing.T) {
 			}))
 			defer upstream.Close()
 			s := &server{
-				apiKey: "fixture-key", baseURL: upstream.URL, model: "fixture-model",
-				apiStyle: "responses", provider: "fixture", authHeader: "Authorization",
-				authScheme: "Bearer", client: upstream.Client(),
+				ai: openAIProvider{
+					apiKey: "fixture-key", baseURL: upstream.URL, model: "fixture-model",
+					apiStyle: "responses", provider: "fixture", authHeader: "Authorization",
+					authScheme: "Bearer", client: upstream.Client(),
+				},
 			}
 			if tc.configure != nil {
 				tc.configure(s)
@@ -163,11 +165,13 @@ func TestTranslateMembershipCacheIntegration(t *testing.T) {
 	defer upstream.Close()
 	s := &server{
 		db: db, redis: rdb,
-		apiKey: "fixture-key", baseURL: upstream.URL, model: "fixture-model",
-		apiStyle: "responses", provider: "fixture", authHeader: "Authorization",
-		authScheme: "Bearer", client: upstream.Client(),
+		ai: openAIProvider{
+			apiKey: "fixture-key", baseURL: upstream.URL, model: "fixture-model",
+			apiStyle: "responses", provider: "fixture", authHeader: "Authorization",
+			authScheme: "Bearer", client: upstream.Client(),
+		},
 	}
-	key := s.cacheKey(source, "vi")
+	key := s.ai.info().cacheKey(source, "vi")
 	t.Cleanup(func() {
 		cleanup, done := context.WithTimeout(context.Background(), 5*time.Second)
 		defer done()

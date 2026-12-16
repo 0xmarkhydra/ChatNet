@@ -49,23 +49,31 @@ func (e *aiCallError) Error() string {
 	return e.Err.Error()
 }
 
-func (s *server) callAI(r *http.Request, text, target string) (string, string, error) {
-	return s.callAIWithInstructions(r, translationInstructions(languageName(target)), text, 700)
+type openAIProvider struct {
+	apiKey, baseURL, model, apiStyle, provider, authHeader, authScheme string
+	client                                                             *http.Client
 }
 
-func (s *server) callAIWithInstructions(r *http.Request, instructions, text string, maxTokens int) (string, string, error) {
+func (s *openAIProvider) info() translationProviderInfo {
+	return translationProviderInfo{
+		name: s.provider, model: s.model, style: s.apiStyle,
+		configured: s.apiKey != "" && s.baseURL != "" && s.model != "",
+	}
+}
+
+func (s *openAIProvider) complete(ctx context.Context, instructions, text string, maxTokens int) (string, string, error) {
 	if maxTokens < 1 {
 		maxTokens = 700
 	}
 	switch s.apiStyle {
 	case "responses":
-		value, err := s.callResponsesWithLimit(r.Context(), instructions, text, maxTokens)
+		value, err := s.callResponsesWithLimit(ctx, instructions, text, maxTokens)
 		return value, "responses", err
 	case "chat_completions":
-		value, err := s.callChatCompletionsWithLimit(r.Context(), instructions, text, maxTokens)
+		value, err := s.callChatCompletionsWithLimit(ctx, instructions, text, maxTokens)
 		return value, "chat_completions", err
 	default:
-		value, err := s.callResponsesWithLimit(r.Context(), instructions, text, maxTokens)
+		value, err := s.callResponsesWithLimit(ctx, instructions, text, maxTokens)
 		if err == nil {
 			return value, "responses", nil
 		}
@@ -73,18 +81,14 @@ func (s *server) callAIWithInstructions(r *http.Request, instructions, text stri
 		var callErr *aiCallError
 		if errors.As(err, &callErr) && shouldFallbackToChatCompletions(callErr.Status) {
 			log.Printf("provider %s does not appear to support /responses (status=%d), falling back to /chat/completions", s.provider, callErr.Status)
-			value, fallbackErr := s.callChatCompletionsWithLimit(r.Context(), instructions, text, maxTokens)
+			value, fallbackErr := s.callChatCompletionsWithLimit(ctx, instructions, text, maxTokens)
 			return value, "chat_completions", fallbackErr
 		}
 		return "", "responses", err
 	}
 }
 
-func (s *server) callResponses(ctx context.Context, instructions, text string) (string, error) {
-	return s.callResponsesWithLimit(ctx, instructions, text, 700)
-}
-
-func (s *server) callResponsesWithLimit(ctx context.Context, instructions, text string, maxTokens int) (string, error) {
+func (s *openAIProvider) callResponsesWithLimit(ctx context.Context, instructions, text string, maxTokens int) (string, error) {
 	payload := map[string]any{
 		"model":             s.model,
 		"instructions":      instructions,
@@ -121,11 +125,7 @@ func (s *server) callResponsesWithLimit(ctx context.Context, instructions, text 
 	return "", &aiCallError{Status: status, Err: errors.New("AI provider returned no translated text")}
 }
 
-func (s *server) callChatCompletions(ctx context.Context, instructions, text string) (string, error) {
-	return s.callChatCompletionsWithLimit(ctx, instructions, text, 700)
-}
-
-func (s *server) callChatCompletionsWithLimit(ctx context.Context, instructions, text string, maxTokens int) (string, error) {
+func (s *openAIProvider) callChatCompletionsWithLimit(ctx context.Context, instructions, text string, maxTokens int) (string, error) {
 	payload := map[string]any{
 		"model": s.model,
 		"messages": []map[string]string{
@@ -157,7 +157,7 @@ func (s *server) callChatCompletionsWithLimit(ctx context.Context, instructions,
 	return value, nil
 }
 
-func (s *server) postJSON(ctx context.Context, endpoint string, payload any) ([]byte, int, error) {
+func (s *openAIProvider) postJSON(ctx context.Context, endpoint string, payload any) ([]byte, int, error) {
 	data, err := json.Marshal(payload)
 	if err != nil {
 		return nil, 0, err

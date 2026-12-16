@@ -151,7 +151,7 @@ func (s *server) translateUIBundle(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if s.apiKey == "" || s.baseURL == "" || s.model == "" {
+	if !s.ai.info().configured {
 		httpx.Error(w, http.StatusServiceUnavailable, "AI localization is not configured")
 		return
 	}
@@ -162,8 +162,8 @@ func (s *server) translateUIBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	raw, usedStyle, err := s.callAIWithInstructions(
-		r,
+	raw, usedStyle, err := s.ai.complete(
+		r.Context(),
 		uiBundleInstructions(body.Locale),
 		string(input),
 		5000,
