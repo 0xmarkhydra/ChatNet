@@ -42,7 +42,7 @@ describe("notification deep links", () => {
   });
 
   it("does not consume Discover's feature-owned tabs", () => {
-    for (const tab of ["all", "people", "posts", "communities", "recent"]) {
+    for (const tab of ["all", "topics", "places", "people", "posts", "communities", "recent"]) {
       expect(notificationRouteTarget({ pathname: "/discover", search: "?tab=" + tab, hash: "" })).toBeNull();
     }
     expect(notificationRouteTarget({ pathname: "/discover", search: "?tab=people&message=invalid", hash: "" })?.to)
@@ -77,11 +77,17 @@ describe("notification deep links", () => {
     }
     try {
       await act(async () => root.render(<MemoryRouter initialEntries={["/discover"]}><Shell /></MemoryRouter>));
-      for (const [index, tab, title] of [
-        [0, "people", "Mọi người"], [1, "posts", "Bài viết"], [2, "communities", "Cộng đồng"], [3, "recent", "Gần đây"],
+      for (const [tab, title] of [
+        ["topics", "Chủ đề cho bạn"], ["people", "Mọi người"], ["posts", "Bài viết"],
+        ["communities", "Cộng đồng"], ["recent", "Gần đây"], ["places", "Địa điểm"],
       ] as const) {
         await act(async () => container.querySelector<HTMLButtonElement>(".explore-tabs button")?.click());
-        await act(async () => container.querySelectorAll<HTMLButtonElement>(".explore-shortcut-grid button")[index]?.click());
+        const shortcut = tab === "places"
+          ? container.querySelector<HTMLButtonElement>(".explore-feature-primary")
+          : [...container.querySelectorAll<HTMLButtonElement>(".explore-shortcut-grid button")].find(button => button.textContent === title);
+        expect(shortcut).toBeTruthy();
+        await act(async () => shortcut?.click());
+        if (tab === "places" || tab === "recent") await act(async () => { await vi.dynamicImportSettled(); });
         expect(container.querySelector("output")?.textContent).toBe("/discover?tab=" + tab);
         expect(container.querySelector('.explore-tabs [aria-current="page"]')?.textContent).toBe(title);
         expect(container.querySelector(".explore-shortcuts")).toBeNull();

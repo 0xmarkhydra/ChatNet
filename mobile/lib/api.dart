@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueNotifier;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import 'package:dio/dio.dart';
@@ -10,6 +11,13 @@ import 'package:dio/dio.dart';
 import 'data/feed_create_queue.dart';
 
 typedef Json = Map<String, dynamic>;
+
+final _topicRevisions = Expando<ValueNotifier<int>>();
+
+extension FeedPreferenceChanges on Api {
+  ValueNotifier<int> get topicRevision =>
+      _topicRevisions[this] ??= ValueNotifier<int>(0);
+}
 
 String profileAssetUrl(String username, String kind, {dynamic version}) {
   final uri = Uri.parse(
@@ -271,6 +279,26 @@ class Api {
       if (epoch != generation) throw const ApiError('Phiên đã thay đổi.');
       // A 401 rejects the request before mutation. Never retry network failures.
       return _send(method, path, body);
+    }
+  }
+
+  /// Recap drafts own a stable UUID and immutable payload, stored in the
+  /// account-scoped editor before the first submission.
+  Future<dynamic> publishTravelRecap(Json body, String key) async {
+    if (session == null ||
+        body['travelTripId'] is! String ||
+        !RegExp(r'^[0-9a-f-]{36}$').hasMatch(key)) {
+      throw const ApiError('Invalid recap draft');
+    }
+    final epoch = generation;
+    try {
+      return await _send('POST', '/api/posts', body, idempotencyKey: key);
+    } on ApiError catch (error) {
+      if (error.status != 401 || session == null || epoch != generation)
+        rethrow;
+      await refreshToken();
+      if (epoch != generation) throw const ApiError('Phiên đã thay đổi.');
+      return _send('POST', '/api/posts', body, idempotencyKey: key);
     }
   }
 

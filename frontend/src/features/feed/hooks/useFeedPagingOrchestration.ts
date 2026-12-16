@@ -33,11 +33,12 @@ export function useFeedPagingOrchestration({
   postsPagingError, searchHasScrolled, hasMoreSavedPosts, hasMorePosts,
   loadSavedPosts, loadMorePosts,
 }: Options) {
-  const feedSearchActive = tab === "feed" && globalSearch.trim().length > 0;
+  const isNearby = feedFilter === "nearby";
+  const feedSearchActive = tab === "feed" && !isNearby && globalSearch.trim().length > 0;
   const postSearch = usePostSearch({
     query: globalSearch,
-    scope: feedFilter,
-    enabled: tab === "feed",
+    scope: feedFilter === "nearby" ? "all" : feedFilter,
+    enabled: tab === "feed" && !isNearby,
     sessionId: sessionId,
     request,
   });
@@ -75,7 +76,7 @@ export function useFeedPagingOrchestration({
     return () => window.clearTimeout(timer);
   }, [tab, feedFilter, feedSearchActive, sessionId, savedPostsLoader]);
   const feedInfiniteScrollRef = useFeedInfiniteScroll({
-    enabled: tab === "feed" && (!feedSearchActive || searchHasScrolled),
+    enabled: tab === "feed" && !isNearby && (!feedSearchActive || searchHasScrolled),
     hasMore: feedSearchActive
       ? postSearch.hasMore
       : feedFilter === "saved"

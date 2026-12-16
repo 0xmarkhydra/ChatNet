@@ -16,7 +16,7 @@ function FeedFilterProbe() {
   return <div>
     <output data-testid="state">{feedFilter}|{pathname}{search}</output>
     <button type="button" onClick={() => setFeedFilter('following')}>Follow</button>
-    <button type="button" onClick={() => setFeedFilter('latest')}>Latest</button>
+    <button type="button" onClick={() => setFeedFilter('nearby')}>Nearby</button>
     <button type="button" onClick={() => setFeedFilter('saved')}>Saved</button>
     <button type="button" onClick={() => setFeedFilter('all')}>All</button>
     <button type="button" onClick={() => navigate(-1)}>Back</button>
@@ -53,12 +53,12 @@ describe('Feed route filters', () => {
 
   it('pushes browser history on selection and restores selection on Back/Forward', () => {
     const app = mount('/feed?feed=all')
-    app.click('Latest')
-    expect(app.output()).toBe('latest|/feed?feed=latest')
+    app.click('Nearby')
+    expect(app.output()).toBe('nearby|/feed?feed=nearby')
     app.click('Follow')
     expect(app.output()).toBe('following|/feed?feed=following')
     app.click('Back')
-    expect(app.output()).toBe('latest|/feed?feed=latest')
+    expect(app.output()).toBe('nearby|/feed?feed=nearby')
     app.click('Forward')
     expect(app.output()).toBe('following|/feed?feed=following')
   })

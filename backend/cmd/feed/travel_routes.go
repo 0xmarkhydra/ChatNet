@@ -10,6 +10,7 @@ import (
 
 	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
+	"chatnet/internal/searchx"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
@@ -19,11 +20,42 @@ func (s *server) mountTravelPassport(mux *http.ServeMux) {
 		mux.Handle(pattern, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
 	}
 	mount("GET /api/feed/travel/catalog", s.travelCatalog)
+	mount("GET /api/feed/travel/passports/{username}/journal", s.travelNotes)
+	mount("PUT /api/feed/travel/me/journal/{id}", s.travelNoteWrite)
+	mount("DELETE /api/feed/travel/me/journal/{id}", s.travelNoteWrite)
+	mount("GET /api/feed/travel/me/trips/{id}/recaps", s.travelRecaps)
+	mount("GET /api/feed/travel/me/trips/{id}/members", s.travelMembers)
+	mount("PUT /api/feed/travel/me/trips/{id}/members/{username}", s.travelMemberWrite)
+	mount("DELETE /api/feed/travel/me/trips/{id}/members/{username}", s.travelMemberWrite)
+	mount("GET /api/feed/travel/me/invitations", s.travelInvitations)
+	mount("PUT /api/feed/travel/me/invitations/{username}/{id}", s.travelInvitationWrite)
+	mount("DELETE /api/feed/travel/me/invitations/{username}/{id}", s.travelInvitationWrite)
+	mount("GET /api/feed/travel/shared/{username}/{id}/stages", s.travelSharedStages)
+	mount("PUT /api/feed/travel/shared/{username}/{id}/stages/{item}", s.travelSharedStageWrite)
 	mount("GET /api/feed/travel/passports/{username}", s.travelSummary)
 	mount("GET /api/feed/travel/passports/{username}/trips", s.listTravelTrips)
 	mount("PUT /api/feed/travel/me/settings", s.updateTravelVisibility)
 	mount("PUT /api/feed/travel/me/trips/{id}", s.putTravelTrip)
 	mount("DELETE /api/feed/travel/me/trips/{id}", s.deleteTravelTrip)
+	mount("GET /api/feed/travel/me/notes", s.listTravelNotes)
+	mount("GET /api/feed/travel/me/notes/{id}", s.getTravelNote)
+	mount("PUT /api/feed/travel/me/import/{id}", s.importTravelLocal)
+	mount("PUT /api/feed/travel/me/notes/{id}", s.putTravelNote)
+	mount("DELETE /api/feed/travel/me/notes/{id}", s.deleteTravelNote)
+	mount("GET /api/feed/travel/me/wishes", s.listTravelWishes)
+	mount("PUT /api/feed/travel/me/wishes/{code}", s.changeTravelWish)
+	mount("DELETE /api/feed/travel/me/wishes/{code}", s.changeTravelWish)
+	mount("GET /api/feed/travel/me/checkins", s.listTravelCheckins)
+	mount("GET /api/feed/travel/me/annual", s.travelAnnual)
+	mount("GET /api/feed/travel/passports/{username}/collections", s.travelCollections)
+	mount("GET /api/feed/travel/passports/{username}/collections/{id}/items", s.travelCollectionItems)
+	mount("PUT /api/feed/travel/me/collections/{id}", s.travelCollectionWrite)
+	mount("DELETE /api/feed/travel/me/collections/{id}", s.travelCollectionWrite)
+	mount("PUT /api/feed/travel/me/collections/{id}/items/{item}", s.travelCollectionItemWrite)
+	mount("DELETE /api/feed/travel/me/collections/{id}/items/{item}", s.travelCollectionItemWrite)
+	mount("GET /api/feed/travel/me/trips/{id}/stages", s.travelStages)
+	mount("PUT /api/feed/travel/me/trips/{id}/stages/{item}", s.travelStageWrite)
+	mount("DELETE /api/feed/travel/me/trips/{id}/stages/{item}", s.travelStageWrite)
 }
 
 func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
@@ -36,6 +68,11 @@ func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
 	username := strings.ToLower(strings.TrimSpace(r.PathValue("username")))
 	if username == "" || len(username) > 64 {
 		httpx.Error(w, 404, "profile not found")
+		return
+	}
+	query, year, valid := travelReadFilters(r)
+	if !valid {
+		httpx.Error(w, 400, "invalid travel filters")
 		return
 	}
 	limit := 20
@@ -88,7 +125,9 @@ func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
 	rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,
  current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date,
  looking_for_companion AND current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date
- FROM travel_trips WHERE user_id=$1 AND ($2 OR shared) AND ($3::uuid IS NULL OR id>$3::uuid) ORDER BY id LIMIT $4`, userID, owner, after, limit+1)
+ FROM travel_trips WHERE user_id=$1 AND ($2 OR shared) AND ($3::uuid IS NULL OR id>$3::uuid)
+ AND ($5='' OR strpos(`+searchx.FoldSQL("title || ' ' || destination")+`,`+searchx.FoldSQL("$5")+`)>0)
+ AND ($6::int=0 OR extract(year FROM start_date)=$6) ORDER BY id LIMIT $4`, userID, owner, after, limit+1, query, year)
 	if err != nil {
 		httpx.Error(w, 503, "travel trips unavailable")
 		return

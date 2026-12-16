@@ -7,8 +7,8 @@ import type { ProfileRequest } from '../api/profile'
 type PageState = { trips: TravelTrip[]; cursor: string | null; status: 'loading' | 'ready' | 'error' }
 const initial: PageState = { trips: [], cursor: null, status: 'loading' }
 
-export function useTravelTripPages(request: ProfileRequest, username: string, sessionKey: string, enabled = true) {
-  const scope = enabled ? JSON.stringify([sessionKey, username]) : null
+export function useTravelTripPages(request: ProfileRequest, username: string, sessionKey: string, enabled = true, query = '') {
+  const scope = enabled ? JSON.stringify([sessionKey, username, query]) : null
   const [state, setState] = useScopedState(scope, initial)
   const [revision, setRevision] = useState(0)
   const active = useRef<AbortController | null>(null)
@@ -17,13 +17,17 @@ export function useTravelTripPages(request: ProfileRequest, username: string, se
     if (!scope) return
     const controller = new AbortController()
     active.current = controller
-    void readTravelTrips(transport.current, username, controller.signal).then(page => {
-      if (!controller.signal.aborted) setState({ trips: page.trips, cursor: page.nextCursor, status: 'ready' })
-    }).catch(() => {
-      if (!controller.signal.aborted) setState(old => ({ ...old, status: 'error' }))
-    }).finally(() => { if (active.current === controller) active.current = null })
-    return () => { controller.abort(); active.current?.abort(); active.current = null }
-  }, [scope, username, revision, transport, setState])
+    const load = () => {
+      void readTravelTrips(transport.current, username, controller.signal, undefined, { q: query }).then(page => {
+        if (!controller.signal.aborted) setState({ trips: page.trips, cursor: page.nextCursor, status: 'ready' })
+      }).catch(() => {
+        if (!controller.signal.aborted) setState(old => ({ ...old, status: 'error' }))
+      }).finally(() => { if (active.current === controller) active.current = null })
+    }
+    const timer = query ? window.setTimeout(load, 350) : undefined
+    if (timer === undefined) load()
+    return () => { window.clearTimeout(timer); controller.abort(); active.current?.abort(); active.current = null }
+  }, [scope, username, query, revision, transport, setState])
   function retry() {
     active.current?.abort()
     active.current = null
@@ -36,7 +40,7 @@ export function useTravelTripPages(request: ProfileRequest, username: string, se
     active.current = controller
     setState(old => ({ ...old, status: 'loading' }))
     try {
-      const page = await readTravelTrips(transport.current, username, controller.signal, state.cursor)
+      const page = await readTravelTrips(transport.current, username, controller.signal, state.cursor, { q: query })
       if (controller.signal.aborted) return
       if (page.nextCursor === state.cursor) throw new Error('Repeated travel cursor')
       setState(old => ({
