@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
 import 'package:soco/app.dart';
+import 'package:soco/features/feed/presentation/widgets/topic_links.dart';
 import 'package:soco/core/widgets/mobile_subtab_bar.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
@@ -22,7 +24,83 @@ Future<void> scrollToPostActions(WidgetTester tester) async {
   await tester.pumpAndSettle();
 }
 
+class _OfflineFollowing extends DemoApi {
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (path.startsWith('/api/posts?scope=following')) {
+      return Future.error(StateError('offline'));
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  for (final width in [320.0, 390.0]) {
+    testWidgets('nearby opens discovery at width $width with large text', (
+      tester,
+    ) async {
+      await openFeed(tester, DemoApi()..posts.clear());
+      tester.view.physicalSize = Size(width, 844);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpAndSettle();
+      final nearby = find.byKey(const ValueKey('feed-nearby'));
+      expect(
+        find.ancestor(of: nearby, matching: find.byType(MobileSubtabBar)),
+        findsNothing,
+      );
+      expect(tester.getSize(nearby).height, greaterThanOrEqualTo(44));
+      expect(nearby.hitTestable(), findsOneWidget);
+      await tester.tap(nearby);
+      await tester.pumpAndSettle();
+      expect(find.byType(FeedDiscoveryPage), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('feed-for-you')).hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('empty feed, following and search have distinct messages', (
+    tester,
+  ) async {
+    await openFeed(tester, DemoApi()..posts.clear());
+    expect(find.text('Chưa có bài viết'), findsOneWidget);
+    final following = find.byKey(const ValueKey('feed-following'));
+    await tester.ensureVisible(following);
+    await tester.tap(following);
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có bài viết từ người bạn theo dõi'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('shell-global-search')),
+      'missing',
+    );
+    await tester.pump(const Duration(milliseconds: 800));
+    await tester.pumpAndSettle();
+    expect(find.text('Không tìm thấy bài viết'), findsOneWidget);
+    expect(
+      find.text('Hãy chia sẻ khoảnh khắc đầu tiên của bạn.'),
+      findsNothing,
+    );
+  });
+
+  testWidgets('following error takes precedence over empty copy', (
+    tester,
+  ) async {
+    await openFeed(tester, _OfflineFollowing()..posts.clear());
+    final following = find.byKey(const ValueKey('feed-following'));
+    await tester.ensureVisible(following);
+    await tester.tap(following);
+    await tester.pumpAndSettle();
+    expect(find.text('Không tải được bài viết đang theo dõi.'), findsOneWidget);
+    expect(find.text('Chưa có bài viết từ người bạn theo dõi'), findsNothing);
+  });
+
   testWidgets('feed uses shared tabs and keeps the composer accessible', (
     tester,
   ) async {

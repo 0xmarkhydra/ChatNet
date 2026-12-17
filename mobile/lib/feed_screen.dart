@@ -71,6 +71,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   List<Json> attachments = [];
   List<Json> savedPosts = [];
   bool showingSaved = false;
+  bool _savedFailed = false;
   bool showingLatest = false;
   bool showingFollowing = false;
   List<Json> followingPosts = [];
@@ -480,7 +481,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   Future<void> _loadSaved({bool append = false}) async {
     if (loadingMore) return;
     if (!append) _autoPageBlocked = false;
-    setState(() => loadingMore = true);
+    setState(() {
+      loadingMore = true;
+      _savedFailed = false;
+    });
     try {
       final before = append && savedPosts.isNotEmpty
           ? '&before=${savedPosts.last['id']}'
@@ -501,7 +505,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       });
     } catch (err) {
       _autoPageBlocked = true;
-      _show(err.toString());
+      if (!mounted) return;
+      if (savedPosts.isEmpty) {
+        setState(() => _savedFailed = true);
+      } else {
+        _show(err.toString());
+      }
     } finally {
       if (mounted) setState(() => loadingMore = false);
     }
@@ -2493,6 +2502,21 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     super.dispose();
   }
 
+  Widget _emptyFeed(BuildContext context) {
+    final (title, hint) = _searchActive
+        ? ('feed.searchEmpty', 'feed.searchHint')
+        : showingSaved
+        ? ('feed.savedEmpty', 'feed.savedHint')
+        : showingFollowing
+        ? ('feed.followingEmpty', 'feed.followingHint')
+        : ('feed.empty', 'feed.emptyHint');
+    return EmptyState(
+      icon: Icons.dynamic_feed_outlined,
+      title: tr(context, title),
+      description: tr(context, hint),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) return const Center(child: CircularProgressIndicator());
@@ -2642,35 +2666,53 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     child: ColoredBox(
                       color: socoCanvas,
                       child: _feedWidth(
-                          MobileSubtabBar(
-                            labels: [
-                              tr(context, 'feed.forYou'),
-                              tr(context, 'feed.latest'),
-                              tr(context, 'feed.followingTab'),
-                              tr(context, 'feed.nearbyPosts'),
-                            ],
-                            tabKeys: const [
-                              ValueKey('feed-for-you'),
-                              ValueKey('feed-latest'),
-                              ValueKey('feed-following'),
-                              ValueKey('feed-nearby'),
-                            ],
-                            selectedIndex: showingFollowing
-                                ? 2
-                                : showingLatest
-                                ? 1
-                                : 0,
-                            onSelected: (index) {
-                              if (index == 3) {
-                                _openDiscovery();
-                                return;
-                              }
-                              _chooseFeedMode(
-                                latest: index == 1,
-                                following: index == 2,
-                              );
-                            },
+                        MobileSubtabBar(
+                          labels: [
+                            tr(context, 'feed.forYou'),
+                            tr(context, 'feed.latest'),
+                            tr(context, 'feed.followingTab'),
+                          ],
+                          tabKeys: const [
+                            ValueKey('feed-for-you'),
+                            ValueKey('feed-latest'),
+                            ValueKey('feed-following'),
+                          ],
+                          selectedIndex: showingFollowing
+                              ? 2
+                              : showingLatest
+                              ? 1
+                              : 0,
+                          onSelected: (index) => _chooseFeedMode(
+                            latest: index == 1,
+                            following: index == 2,
                           ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (!showingSaved)
+                  SliverToBoxAdapter(
+                    child: _feedWidth(
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: SocoTokens.space3,
+                        ),
+                        child: TextButton(
+                          key: const ValueKey('feed-nearby'),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(0, SocoTokens.touch),
+                          ),
+                          onPressed: _openDiscovery,
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(tr(context, 'feed.nearbyPosts')),
+                              ),
+                              const SizedBox(width: SocoTokens.space2),
+                              const AppIcon(LucideIcons.arrowRight),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -2699,7 +2741,24 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   const SliverToBoxAdapter(
                     child: Center(child: CircularProgressIndicator()),
                   )
-                else if (showingFollowing &&
+                else if (showingSaved && !_searchActive && _savedFailed)
+                  SliverToBoxAdapter(
+                    child: _feedWidth(
+                      TextButton(
+                        onPressed: () => _loadSaved(),
+                        child: Text(tr(context, 'feed.savedError')),
+                      ),
+                    ),
+                  )
+                else if (showingSaved &&
+                    !_searchActive &&
+                    loadingMore &&
+                    visible.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: Center(child: CircularProgressIndicator()),
+                  )
+                else if (!showingSaved &&
+                    showingFollowing &&
                     followingError.isNotEmpty &&
                     !_searchActive)
                   SliverToBoxAdapter(
@@ -2710,7 +2769,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       ),
                     ),
                   )
-                else if (showingFollowing &&
+                else if (!showingSaved &&
+                    showingFollowing &&
                     followingBusy &&
                     visible.isEmpty &&
                     !_searchActive)
@@ -2718,13 +2778,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     child: Center(child: CircularProgressIndicator()),
                   )
                 else if (visible.isEmpty)
-                  const SliverToBoxAdapter(
-                    child: EmptyState(
-                      icon: Icons.dynamic_feed_outlined,
-                      title: 'Chưa có bài viết',
-                      description: 'Hãy chia sẻ khoảnh khắc đầu tiên của bạn.',
-                    ),
-                  )
+                  SliverToBoxAdapter(child: _emptyFeed(context))
                 else
                   SliverList(
                     delegate: SliverChildBuilderDelegate(
