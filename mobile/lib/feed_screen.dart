@@ -17,6 +17,7 @@ import 'features/discover/presentation/place_page.dart';
 import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'core/widgets/mobile_subtab_bar.dart';
 import 'features/feed/presentation/widgets/topic_onboarding.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
@@ -2472,17 +2473,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             key: const ValueKey('feed-composer-publish'),
             onPressed: enabled ? _openComposer : null,
             style: FilledButton.styleFrom(
-              backgroundColor: const Color(0xFF0F172A),
-              foregroundColor: Colors.white,
-              minimumSize: const Size(0, 36),
-              padding: const EdgeInsets.symmetric(horizontal: 18),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              textStyle: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
-              ),
+              minimumSize: const Size(0, SocoTokens.touch),
+              padding: const EdgeInsets.symmetric(horizontal: 16),
             ),
             child: Text(tr(context, 'feed.publishShort')),
           ),
@@ -2635,50 +2627,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       children: [
                         _storyTray(),
                         _compactComposer(),
-                        if (!showingSaved)
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 12),
-                            child: Wrap(
-                              spacing: 8,
-                              children: [
-                                ChoiceChip(
-                                  label: Text(tr(context, 'feed.forYou')),
-                                  selected: !showingLatest && !showingFollowing,
-                                  onSelected: (_) => _chooseFeedMode(
-                                    latest: false,
-                                    following: false,
-                                  ),
-                                ),
-                                ChoiceChip(
-                                  label: Text(tr(context, 'feed.latest')),
-                                  selected: showingLatest && !showingFollowing,
-                                  onSelected: (_) => _chooseFeedMode(
-                                    latest: true,
-                                    following: false,
-                                  ),
-                                ),
-                                ChoiceChip(
-                                  label: Text(tr(context, 'feed.followingTab')),
-                                  selected: showingFollowing,
-                                  onSelected: (_) => _chooseFeedMode(
-                                    latest: false,
-                                    following: true,
-                                  ),
-                                ),
-                                ActionChip(
-                                  label: Text(tr(context, 'feed.nearbyPosts')),
-                                  avatar: const AppIcon(LucideIcons.mapPin, size: 16),
-                                  onPressed: () => _openDiscovery(),
-                                ),
-                              ],
-                            ),
-                          ),
-                        if (!showingSaved && !showingFollowing &&
-                            !showingLatest && !_searchActive)
-                          TopicOnboarding(
-                            key: ValueKey((widget.api, widget.api.user['id'])),
-                            api: widget.api,
-                          ),
                         if (showingSaved)
                           TextButton(
                             onPressed: () =>
@@ -2689,6 +2637,55 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     ),
                   ),
                 ),
+                if (!showingSaved)
+                  PinnedHeaderSliver(
+                    child: ColoredBox(
+                      color: socoCanvas,
+                      child: _feedWidth(
+                          MobileSubtabBar(
+                            labels: [
+                              tr(context, 'feed.forYou'),
+                              tr(context, 'feed.latest'),
+                              tr(context, 'feed.followingTab'),
+                              tr(context, 'feed.nearbyPosts'),
+                            ],
+                            tabKeys: const [
+                              ValueKey('feed-for-you'),
+                              ValueKey('feed-latest'),
+                              ValueKey('feed-following'),
+                              ValueKey('feed-nearby'),
+                            ],
+                            selectedIndex: showingFollowing
+                                ? 2
+                                : showingLatest
+                                ? 1
+                                : 0,
+                            onSelected: (index) {
+                              if (index == 3) {
+                                _openDiscovery();
+                                return;
+                              }
+                              _chooseFeedMode(
+                                latest: index == 1,
+                                following: index == 2,
+                              );
+                            },
+                          ),
+                      ),
+                    ),
+                  ),
+                if (!showingSaved &&
+                    !showingFollowing &&
+                    !showingLatest &&
+                    !_searchActive)
+                  SliverToBoxAdapter(
+                    child: _feedWidth(
+                      TopicOnboarding(
+                        key: ValueKey((widget.api, widget.api.user['id'])),
+                        api: widget.api,
+                      ),
+                    ),
+                  ),
                 if (_searchActive && _searchError.isNotEmpty)
                   SliverToBoxAdapter(
                     child: _feedWidth(

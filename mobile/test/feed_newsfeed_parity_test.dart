@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/widgets/mobile_subtab_bar.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
 import 'package:soco/models/feed_models.dart';
@@ -22,6 +23,47 @@ Future<void> scrollToPostActions(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('feed uses shared tabs and keeps the composer accessible', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    api.posts.addAll([
+      for (var id = 100; id < 120; id++) {...api.posts.first, 'id': id},
+    ]);
+    await openFeed(tester, api);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    final bar = find.ancestor(
+      of: find.byKey(const ValueKey('feed-for-you')),
+      matching: find.byType(MobileSubtabBar),
+    );
+    expect(find.byKey(const ValueKey('feed-composer-publish')), findsOneWidget);
+    expect(find.byKey(const ValueKey('feed-nearby')), findsOneWidget);
+    final forYou = find.byKey(const ValueKey('feed-for-you'));
+    final initialY = tester.getTopLeft(forYou).dy;
+    await tester.drag(forYou, const Offset(0, -360));
+    await tester.pumpAndSettle();
+    final pinnedY = tester.getTopLeft(forYou).dy;
+    expect(pinnedY, lessThan(initialY));
+    expect(forYou.hitTestable(), findsOneWidget);
+    await tester.drag(forYou, const Offset(0, -240));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(forYou).dy, closeTo(pinnedY, 1));
+    expect(forYou.hitTestable(), findsOneWidget);
+    for (final (key, index) in [
+      ('feed-latest', 1),
+      ('feed-following', 2),
+      ('feed-for-you', 0),
+    ]) {
+      final tab = find.byKey(ValueKey(key));
+      await tester.ensureVisible(tab);
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      expect(tester.widget<MobileSubtabBar>(bar).selectedIndex, index);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   test('feed transport retains PWA repost metadata and comment likes', () {
     final item = FeedPost.fromJson({
       'id': 12,
