@@ -15,12 +15,22 @@ import (
 	"unicode/utf8"
 )
 
+const maxJournalPhotos = 4
+
+func (s *server) journalPhotoLimit() int {
+	if s.storage == nil || !s.storage.Configured() {
+		return 0
+	}
+	return maxJournalPhotos
+}
+
 type travelNote struct {
-	ID        string `json:"id"`
-	Day       string `json:"day"`
-	Note      string `json:"note"`
-	Shared    bool   `json:"shared"`
-	UpdatedAt string `json:"updatedAt,omitempty"`
+	Photos    []mediax.Attachment `json:"photos"`
+	ID        string              `json:"id"`
+	Day       string              `json:"day"`
+	Note      string              `json:"note"`
+	Shared    bool                `json:"shared"`
+	UpdatedAt string              `json:"updatedAt,omitempty"`
 }
 
 func (s *server) travelNotes(w http.ResponseWriter, r *http.Request) {
@@ -39,7 +49,7 @@ func (s *server) travelNotes(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
-	rows, err := s.db.Query(ctx, `SELECT n.id::text,n.day::text,n.note,n.shared,n.updated_at FROM travel_journal_notes n JOIN users u ON u.id=n.user_id
+	rows, err := s.db.Query(ctx, `SELECT n.user_id,n.id::text,n.day::text,n.note,n.shared,n.updated_at,n.photos FROM travel_journal_notes n JOIN users u ON u.id=n.user_id
  WHERE u.username=$1 AND (n.user_id=$2 OR n.shared) AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE (b.blocker_id=$2 AND b.blocked_id=u.id) OR (b.blocker_id=u.id AND b.blocked_id=$2))
  AND ($3::uuid IS NULL OR n.id>$3) ORDER BY n.id LIMIT 51`, strings.ToLower(r.PathValue("username")), c.UserID, after)
 	if err != nil {
@@ -49,13 +59,27 @@ func (s *server) travelNotes(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 	notes := []travelNote{}
 	for rows.Next() {
+		var owner int64
 		var n travelNote
 		var updatedAt time.Time
-		if err = rows.Scan(&n.ID, &n.Day, &n.Note, &n.Shared, &updatedAt); err != nil {
+		if err = rows.Scan(&owner, &n.ID, &n.Day, &n.Note, &n.Shared, &updatedAt, &n.Photos); err != nil {
 			travelWriteError(w, err)
 			return
 		}
 		n.UpdatedAt = updatedAt.UTC().Format(time.RFC3339Nano)
+		for i := range n.Photos {
+			photo := &n.Photos[i]
+			if s.storage == nil || !s.storage.Owns(photo.StorageRef, "feed", owner) || photo.Kind != "image" {
+				httpx.Error(w, 503, "journal photo unavailable")
+				return
+			}
+			photo.URL = ""
+			mediax.SignAttachment(s.storage, photo)
+			if photo.URL == "" {
+				httpx.Error(w, 503, "journal photo unavailable")
+				return
+			}
+		}
 		notes = append(notes, n)
 	}
 	if err = rows.Err(); err != nil {
@@ -67,7 +91,7 @@ func (s *server) travelNotes(w http.ResponseWriter, r *http.Request) {
 		notes = notes[:50]
 		next = &notes[49].ID
 	}
-	httpx.JSON(w, 200, map[string]any{"notes": notes, "nextCursor": next})
+	httpx.JSON(w, 200, map[string]any{"notes": notes, "nextCursor": next, "photoLimit": s.journalPhotoLimit()})
 }
 func (s *server) travelNoteWrite(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
@@ -83,7 +107,7 @@ func (s *server) travelNoteWrite(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
 	defer cancel()
 	version := r.URL.Query().Get("version")
 	var expected *time.Time
@@ -122,8 +146,14 @@ func (s *server) travelNoteWrite(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(204)
 		return
 	}
-	var n travelNote
-	if !travelDecodeLimit(w, r, &n, 16384) {
+	var n struct {
+		ID     string                   `json:"id"`
+		Day    string                   `json:"day"`
+		Note   string                   `json:"note"`
+		Shared bool                     `json:"shared"`
+		Photos []mediax.AttachmentInput `json:"photos"`
+	}
+	if !travelDecodeLimit(w, r, &n, 32768) {
 		return
 	}
 	n.Note = strings.TrimSpace(n.Note)
@@ -132,20 +162,41 @@ func (s *server) travelNoteWrite(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 400, "invalid note")
 		return
 	}
+	// Omission preserves existing photos for older clients. An explicit [] removes them.
+	var photos any
+	if len(n.Photos) > 0 && s.journalPhotoLimit() == 0 {
+		httpx.Error(w, 503, "media storage unavailable")
+		return
+	}
+	if n.Photos != nil {
+		verified, err := mediax.ValidateAttachments(ctx, s.storage, "feed", c.UserID, n.Photos, maxJournalPhotos)
+		if err != nil {
+			httpx.Error(w, 400, "invalid journal photos")
+			return
+		}
+		for i := range verified {
+			if verified[i].Kind != "image" {
+				httpx.Error(w, 400, "only journal images allowed")
+				return
+			}
+			verified[i].URL = ""
+		}
+		photos = verified
+	}
 	var tag pgconn.CommandTag
 	if expected != nil {
-		tag, err = s.db.Exec(ctx, `UPDATE travel_journal_notes SET day=$3,note=$4,shared=$5,
- updated_at=CASE WHEN (day,note,shared)=($3::date,$4,$5) THEN updated_at ELSE GREATEST(updated_at+interval '1 microsecond',clock_timestamp()) END
- WHERE user_id=$1 AND id=$2 AND updated_at=$6`, c.UserID, id, n.Day, n.Note, n.Shared, expected)
+		tag, err = s.db.Exec(ctx, `UPDATE travel_journal_notes SET day=$3,note=$4,shared=$5,photos=COALESCE($7::jsonb,photos),
+ updated_at=CASE WHEN (day,note,shared,photos)=($3::date,$4,$5,COALESCE($7::jsonb,photos)) THEN updated_at ELSE GREATEST(updated_at+interval '1 microsecond',clock_timestamp()) END
+ WHERE user_id=$1 AND id=$2 AND updated_at=$6 AND ($7::jsonb IS NOT NULL OR shared OR NOT $5 OR photos='[]'::jsonb)`, c.UserID, id, n.Day, n.Note, n.Shared, expected, photos)
 	} else if version == "new" {
-		tag, err = s.db.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT(user_id,id) DO NOTHING`, c.UserID, id, n.Day, n.Note, n.Shared)
+		tag, err = s.db.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared,photos) VALUES($1,$2,$3,$4,$5,COALESCE($6::jsonb,'[]'::jsonb))
+ ON CONFLICT(user_id,id) DO NOTHING`, c.UserID, id, n.Day, n.Note, n.Shared, photos)
 	} else {
 		// Existing clients on main may omit the version. Preserve their contract,
 		// while advancing the version so conditional writes detect their edits.
-		tag, err = s.db.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared) VALUES($1,$2,$3,$4,$5)
- ON CONFLICT(user_id,id) DO UPDATE SET day=EXCLUDED.day,note=EXCLUDED.note,shared=EXCLUDED.shared,
- updated_at=CASE WHEN (travel_journal_notes.day,travel_journal_notes.note,travel_journal_notes.shared)=(EXCLUDED.day,EXCLUDED.note,EXCLUDED.shared) THEN travel_journal_notes.updated_at ELSE GREATEST(travel_journal_notes.updated_at+interval '1 microsecond',clock_timestamp()) END`, c.UserID, id, n.Day, n.Note, n.Shared)
+		tag, err = s.db.Exec(ctx, `INSERT INTO travel_journal_notes(user_id,id,day,note,shared,photos) VALUES($1,$2,$3,$4,$5,COALESCE($6::jsonb,'[]'::jsonb))
+ ON CONFLICT(user_id,id) DO UPDATE SET day=EXCLUDED.day,note=EXCLUDED.note,shared=EXCLUDED.shared,photos=COALESCE($6::jsonb,travel_journal_notes.photos),
+ updated_at=CASE WHEN (travel_journal_notes.day,travel_journal_notes.note,travel_journal_notes.shared,travel_journal_notes.photos)=(EXCLUDED.day,EXCLUDED.note,EXCLUDED.shared,COALESCE($6::jsonb,travel_journal_notes.photos)) THEN travel_journal_notes.updated_at ELSE GREATEST(travel_journal_notes.updated_at+interval '1 microsecond',clock_timestamp()) END WHERE $6::jsonb IS NOT NULL OR travel_journal_notes.shared OR NOT EXCLUDED.shared OR travel_journal_notes.photos='[]'::jsonb`, c.UserID, id, n.Day, n.Note, n.Shared, photos)
 	}
 	if err != nil {
 		travelWriteError(w, err)

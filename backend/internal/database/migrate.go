@@ -119,6 +119,12 @@ var travelJournalSQL string
 //go:embed migrations/034_travel_private.sql
 var travelPrivateSQL string
 
+//go:embed migrations/036_travel_memories.sql
+var travelMemoriesSQL string
+
+//go:embed migrations/037_journal_photos.sql
+var journalPhotosSQL string
+
 //go:embed migrations/030_topic_aliases.sql
 var topicAliasesSQL string
 
@@ -261,6 +267,12 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool) error {
 	}
 	if _, err = tx.Exec(ctx, communityReportsSQL); err != nil {
 		return fmt.Errorf("apply community reports migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, travelMemoriesSQL); err != nil {
+		return fmt.Errorf("apply travel memories migration: %w", err)
+	}
+	if _, err = tx.Exec(ctx, journalPhotosSQL); err != nil {
+		return fmt.Errorf("apply journal photos migration: %w", err)
 	}
 	if err = tx.Commit(ctx); err != nil {
 		return fmt.Errorf("commit migrations: %w", err)
