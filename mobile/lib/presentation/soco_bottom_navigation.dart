@@ -349,17 +349,30 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                 ),
                                 onTap: () => onSelected(_destinations[i].tab),
                                 reducedMotion: reducedMotion,
-                                child: Center(
-                                  child: AnimatedOpacity(
-                                    opacity: i == index ? 0 : 1,
-                                    duration: ms(220),
-                                    child: _navGlyph(
-                                      _destinations[i].tab,
-                                      active: false,
-                                      badge: i != index,
-                                      keyed: i != index,
+                                child: Column(
+                                  children: [
+                                    SizedBox(
+                                      height: 40,
+                                      child: Center(
+                                        child: AnimatedOpacity(
+                                          opacity: i == index ? 0 : 1,
+                                          duration: ms(220),
+                                          child: _navGlyph(
+                                            _destinations[i].tab,
+                                            active: false,
+                                            badge: i != index,
+                                            keyed: i != index,
+                                          ),
+                                        ),
+                                      ),
                                     ),
-                                  ),
+                                    Expanded(
+                                      child: _dockLabel(
+                                        tr(context, _destinations[i].label),
+                                        i == index,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -395,6 +408,27 @@ class SocoBottomNavigationBar extends StatelessWidget {
       ),
     );
   }
+
+  // Keep the label below the moving drop. The button already announces it.
+  Widget _dockLabel(String label, bool active) => ExcludeSemantics(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(1, 1, 1, 3),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          label,
+          maxLines: 1,
+          softWrap: false,
+          style: TextStyle(
+            fontSize: 11,
+            height: 1.25,
+            fontWeight: FontWeight.w600,
+            color: active ? socoBlue : _inactiveIcon,
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _navGlyph(
     SocoTab tab, {
