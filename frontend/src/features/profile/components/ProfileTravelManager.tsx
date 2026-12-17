@@ -17,7 +17,12 @@ const input = 'min-h-control-touch w-full min-w-0 rounded-ui-md border border-bo
 const options = ['private', 'counts', 'details'] as const
 const visibilityKeys = { private: 'profile.passportPrivate', counts: 'profile.passportCounts', details: 'profile.passportDetails' } as const
 
-function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, initialVisibility, onChanged, onBusy }: {
+function newTrip(): TravelTrip {
+  return { id: crypto.randomUUID(), title: '', destination: '', startDate: '', endDate: '', shared: false, current: false, lookingForCompanion: false }
+}
+
+function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, initialVisibility, onChanged, onBusy, createOnOpen }: {
+  createOnOpen?: boolean
   request: ProfileRequest; username: string; accountId: number; isCurrent: () => boolean; canWrite: boolean; initialVisibility: TravelVisibility; onChanged: () => void; onBusy: (busy: boolean) => void
 }) {
   const t = useUiTranslation()
@@ -37,7 +42,7 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
   })
   const [pending, setPending] = useState<TravelMutation | null>(recovery.pending)
   const [storageFailed, setStorageFailed] = useState(!recovery.journal)
-  const [draft, setDraft] = useState<TravelTrip | null>(recovery.pending?.kind === 'save' ? recovery.pending.trip : null)
+  const [draft, setDraft] = useState<TravelTrip | null>(() => recovery.pending?.kind === 'save' ? recovery.pending.trip : createOnOpen && !recovery.pending && recovery.journal ? newTrip() : null)
   const [confirmDiscard, setConfirmDiscard] = useState(false)
   const engine = useMemo(() => createSessionMutationEngine(), [])
   const writable = useLatest(canWrite)
@@ -166,7 +171,7 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
   }
   function createTrip() {
     setError(null); setConfirmId(null)
-    setDraft({ id: crypto.randomUUID(), title: '', destination: '', startDate: '', endDate: '', shared: false, current: false, lookingForCompanion: false })
+    setDraft(newTrip())
   }
   function submit(event: FormEvent) {
     event.preventDefault()
@@ -229,9 +234,9 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
   </div>
 }
 
-type ManagerProps = { request?: ProfileRequest; username: string; sessionKey?: string; passport: TravelPassportState }
+type ManagerProps = { createOnOpen?: boolean; request?: ProfileRequest; username: string; sessionKey?: string; passport: TravelPassportState }
 
-export default function ProfileTravelManager({ request, username, sessionKey, passport }: ManagerProps) {
+export default function ProfileTravelManager({ request, username, sessionKey, passport, createOnOpen }: ManagerProps) {
   const context = useContext(SessionContext)
   if (!request || !context || !sessionKey || context.session.sessionId !== sessionKey ||
       context.session.user.username.trim().toLowerCase() !== username.trim().toLowerCase()) return null
@@ -241,10 +246,11 @@ export default function ProfileTravelManager({ request, username, sessionKey, pa
     return !!current && current.sessionId === sessionKey && current.user.id === accountId &&
       current.user.username.trim().toLowerCase() === username.trim().toLowerCase()
   }
-  return <ScopedTravelManager key={sessionKey + ':' + username} request={request} username={username} accountId={accountId} isCurrent={isCurrent} passport={passport}/>
+  return <ScopedTravelManager createOnOpen={createOnOpen} key={sessionKey + ':' + username} request={request} username={username} accountId={accountId} isCurrent={isCurrent} passport={passport}/>
 }
 
-function ScopedTravelManager({ request, username, accountId, isCurrent, passport }: {
+function ScopedTravelManager({ request, username, accountId, isCurrent, passport, createOnOpen }: {
+  createOnOpen?: boolean
   request: ProfileRequest; username: string; accountId: number; isCurrent: () => boolean; passport: TravelPassportState
 }) {
   const t = useUiTranslation()
@@ -258,11 +264,11 @@ function ScopedTravelManager({ request, username, accountId, isCurrent, passport
     if (next && passport.data) setInitialVisibility(passport.data.visibility)
     setOpen(next)
   }}>
-    <DialogTrigger asChild><Button variant="outline" className="min-h-control-touch rounded-full border-primary/25 bg-card px-4 text-primary hover:bg-accent cursor-pointer disabled:cursor-default" disabled={!canWrite}><Settings2 size={18} aria-hidden="true" />{t('profile.managePassport')}</Button></DialogTrigger>
+    <DialogTrigger asChild>{createOnOpen ? <Button size="lg" disabled={!canWrite}><Plus/>{t('profile.previewCreateTrip')}</Button> : <Button variant="outline" className="min-h-control-touch rounded-full border-primary/25 bg-card px-4 text-primary hover:bg-accent cursor-pointer disabled:cursor-default" disabled={!canWrite}><Settings2 size={18} aria-hidden="true" />{t('profile.managePassport')}</Button>}</DialogTrigger>
     <DialogContent showCloseButton={!busy}>
-      <DialogTitle>{t('profile.managePassport')}</DialogTitle>
+      <DialogTitle>{t(createOnOpen ? 'profile.manageTrips' : 'profile.managePassport')}</DialogTitle>
       <DialogDescription>{t('profile.managePassportHint')}</DialogDescription>
-      {open && <TravelManagerBody request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={initialVisibility} onChanged={passport.retry} onBusy={setBusy} />}
+      {open && <TravelManagerBody createOnOpen={createOnOpen} request={request} username={username} accountId={accountId} isCurrent={isCurrent} canWrite={canWrite} initialVisibility={initialVisibility} onChanged={passport.retry} onBusy={setBusy} />}
     </DialogContent>
   </Dialog>
 }

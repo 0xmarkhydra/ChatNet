@@ -92,6 +92,9 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	}
 	s := &server{db: db}
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /api/feed/travel/me/memories", s.listTravelMemories)
+	mux.HandleFunc("POST /api/feed/travel/me/memories", s.saveTravelMemories)
+	mux.HandleFunc("DELETE /api/feed/travel/me/memories/{id}", s.deleteTravelMemory)
 	mux.HandleFunc("GET /api/feed/travel/me/notes", s.listTravelNotes)
 	mux.HandleFunc("GET /api/feed/travel/passports/{username}/journal", s.travelNotes)
 	mux.HandleFunc("PUT /api/feed/travel/me/journal/{id}", s.travelNoteWrite)
@@ -291,4 +294,58 @@ func TestTravelPrivateIntegration(t *testing.T) {
 	request(1, "PUT", importPath, body, 204)
 	request(1, "GET", importedPath, "", 200)
 	request(0, "GET", importedPath, "", 404)
+	t.Run("journal photos", func(t *testing.T) {
+		previous := s.storage
+		defer func() { s.storage = previous }()
+		s.storage = nil
+		if !strings.Contains(request(0, "GET", journal, "", 200).Body.String(), `"photoLimit":0`) {
+			t.Fatal("advertised unconfigured uploads")
+		}
+		path := "/api/feed/travel/me/journal/" + uuid.NewString()
+		body := fmt.Sprintf(`{"day":"2026-12-16","note":"pin [map:21.030000,105.850000]","photos":[{"storageRef":"s3://album/chatnet/feed/%d/a.jpg","name":"a.jpg"}]}`, ids[0])
+		request(0, "PUT", path+"?version=new", body, 503)
+		configureAlbumTestStore(t, s)
+		if !strings.Contains(request(0, "GET", journal, "", 200).Body.String(), `"photoLimit":4`) {
+			t.Fatal("journal photo support missing")
+		}
+		request(1, "PUT", path+"?version=new", body, 400)
+		request(0, "PUT", path+"?version=new", strings.ReplaceAll(body, "a.jpg", "b.mp4"), 400)
+		request(0, "PUT", path+"?version=new", body, 204)
+		if strings.Contains(request(1, "GET", journal, "", 200).Body.String(), "a.jpg") {
+			t.Fatal("private photos leaked")
+		}
+		var out struct{ Notes []travelNote }
+		read := func() travelNote {
+			if err := json.Unmarshal(request(0, "GET", journal, "", 200).Body.Bytes(), &out); err != nil {
+				t.Fatal(err)
+			}
+			for _, n := range out.Notes {
+				if strings.HasSuffix(path, n.ID) {
+					return n
+				}
+			}
+			t.Fatal("missing journal entry")
+			return travelNote{}
+		}
+		note := read()
+		if len(note.Photos) != 1 || note.Photos[0].URL == "" {
+			t.Fatal("missing signed photo")
+		}
+		request(0, "PUT", path, `{"day":"2026-12-16","note":"legacy edit","shared":false}`, 204)
+		if len(read().Photos) != 1 {
+			t.Fatal("legacy edit dropped photos")
+		}
+		request(0, "PUT", path, `{"day":"2026-12-16","note":"legacy edit","shared":true}`, 409)
+		version := "?version=" + url.QueryEscape(read().UpdatedAt)
+		request(0, "PUT", path+version, strings.Replace(body, "{", `{"shared":true,`, 1), 204)
+		if !strings.Contains(request(1, "GET", journal, "", 200).Body.String(), "a.jpg") {
+			t.Fatal("missing shared photo")
+		}
+		request(0, "PUT", path+version, body, 409)
+		request(0, "PUT", path+"?version="+url.QueryEscape(read().UpdatedAt), `{"day":"2026-12-16","note":"no photo","photos":[]}`, 204)
+		if len(read().Photos) != 0 {
+			t.Fatal("photos not removed")
+		}
+	})
+	t.Run("album", func(t *testing.T) { checkTravelAlbum(t, s, ids[1], request) })
 }
