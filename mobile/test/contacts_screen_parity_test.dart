@@ -111,76 +111,60 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(last.hitTestable(), findsOneWidget);
-      expect(find.byKey(const ValueKey('contacts-online-all')), findsOneWidget);
+      expect(find.byKey(const ValueKey('contacts-online-all')), findsNothing);
     },
   );
 
-  testWidgets('online friends update across tabs without a manual refresh', (
+  testWidgets('friends reorder on presence changes without a separate strip', (
     tester,
   ) async {
     final api = PresenceDemo();
     addTearDown(api.eventsController.close);
+    api.friends[0]['displayName'] = 'Zoe';
+    api.friends[1]['displayName'] = 'Amy';
     await openContacts(tester, api);
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump(const Duration(seconds: 1));
-    final strip = find.byKey(const ValueKey('contacts-online-all'));
-    expect(strip, findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
     await tester.pumpAndSettle();
-    for (final person in api.friends) {
-      person['online'] = false;
+
+    Finder byKey(String name) => find.byKey(ValueKey(name));
+    double top(int id) => tester.getTopLeft(byKey('friend-row-$id')).dy;
+    void checkHeader() {
+      expect(byKey('contacts-online-all'), findsNothing);
+      expect(byKey('contacts-online-2'), findsNothing);
+      expect(find.textContaining('Đang hoạt động ('), findsNothing);
     }
+
+    checkHeader();
+    expect(top(3), lessThan(top(2)));
+    api.friends[1]['online'] = false;
+    api.friends[1]['offlineSince'] =
+        DateTime.now().millisecondsSinceEpoch ~/ 1000 - 150;
     api.lastRealtimeEvent = const {'type': 'presence.changed'};
     api.eventsController.add(null);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
-    expect(strip, findsNothing);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    api.friends.first['online'] = true;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('contacts-online-2')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-0')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('contacts-online-2')), findsOneWidget);
-    expect(find.byKey(const ValueKey('contacts-online-3')), findsNothing);
-  });
+    expect(top(2), lessThan(top(3)));
+    expect(find.text('2 phút trước'), findsOneWidget);
 
-  testWidgets('invitations share online friends and open the online filter', (
-    tester,
-  ) async {
-    final api = DemoApi();
-    api.friends.add({...api.people[2], 'status': 'accepted'});
-    await openContacts(tester, api);
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pumpAndSettle();
-
-    Finder byKey(String name) => find.byKey(ValueKey(name));
-    void checkOnlineFriends() {
-      expect(byKey('contacts-online-2'), findsOneWidget);
-      expect(byKey('contacts-online-3'), findsOneWidget);
-      expect(byKey('contacts-online-4'), findsNothing);
-      expect(byKey('contacts-online-5'), findsNothing);
-    }
-
-    checkOnlineFriends();
     await tester.tap(byKey('contacts-tab-2'));
     await tester.pumpAndSettle();
     expect(byKey('friend-invitation-screen'), findsOneWidget);
-    checkOnlineFriends();
+    checkHeader();
     await tester.tap(byKey('invitation-sent'));
     await tester.pumpAndSettle();
-    checkOnlineFriends();
-    await tester.tap(byKey('contacts-online-all'));
+    checkHeader();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    api.friends[1]['online'] = true;
+    api.friends[1].remove('offlineSince');
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(byKey('contacts-tab-0'));
     await tester.pumpAndSettle();
-    expect(byKey('friend-invitation-screen'), findsNothing);
-    expect(byKey('friend-row-2'), findsOneWidget);
-    expect(byKey('friend-row-4'), findsNothing);
+    expect(top(3), lessThan(top(2)));
+    expect(find.text('2 phút trước'), findsNothing);
   });
 
   testWidgets('compact Contacts actions open sections and the chat chooser', (
@@ -241,6 +225,24 @@ void main() {
     await tester.pumpAndSettle();
     expect(row, findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  test('friends show online first and sort each group by name', () {
+    final people = [
+      for (final name in ['Ben', 'Zoe', 'Amy', 'Tom'])
+        <String, dynamic>{
+          'displayName': name,
+          'online': name == 'Zoe' || name == 'Tom',
+        },
+    ];
+    expect(filterFriends(people).map((f) => f['displayName']), [
+      'Tom',
+      'Zoe',
+      'Amy',
+      'Ben',
+    ]);
+    people.first['online'] = true;
+    expect(filterFriends(people).first, people.first);
   });
 
   test('online and favorite filters preserve PWA server order', () {
