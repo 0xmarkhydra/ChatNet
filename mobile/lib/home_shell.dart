@@ -640,38 +640,32 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 ),
               ),
 
+              IconButton(
+                key: const ValueKey('quick-create'),
+                style: MobilePageHeader.actionStyle,
+                tooltip: tr(context, 'chat.message'),
+                onPressed: _createChat,
+                icon: const AppIcon(
+                  LucideIcons.squarePen,
+                  size: 20,
+                  color: socoBlue,
+                ),
+              ),
               MobileHeaderMenu(
                 key: const ValueKey('mobile-chat-menu'),
-                tooltip: 'Menu hội thoại',
-                title: 'Tùy chọn hội thoại',
-
+                tooltip: tr(context, 'ui.moreOptions'),
+                title: tr(context, 'folders.title'),
                 onSelected: (action) {
                   switch (action) {
-                    case 'create':
-                      _createChat();
                     case 'folder-create':
                       setState(() => createFolderRequest++);
                     case 'folders':
                       setState(() => folderMenuRequest++);
                     case 'restore-picker':
                       onRestorePicker?.call();
-                    case 'qr':
-                      _showQr(initialScan: true);
-                    case 'notifications':
-                      _showNotifications();
-                    case 'settings':
-                      _select(SocoTab.profile.index);
-                      _resetSearchScope();
-                      setState(() => profileSettingsRequest++);
                   }
                 },
                 items: [
-                  const MobileHeaderMenuItem(
-                    'create',
-                    'Tạo mới',
-                    Icons.add_comment_outlined,
-                    key: ValueKey('quick-create'),
-                  ),
                   const MobileHeaderMenuItem(
                     'folder-create',
                     'Tạo thư mục',
@@ -690,7 +684,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                     ),
                 ],
                 triggerIcon: const AppIcon(
-                  LucideIcons.squarePen,
+                  LucideIcons.ellipsis,
                   size: 20,
                   color: socoBlue,
                 ),

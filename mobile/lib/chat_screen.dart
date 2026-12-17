@@ -236,21 +236,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     unawaited(_drainOutbox());
   }
 
-  bool _keyboardVisible = false;
-  bool _composerToolsExpanded = false;
-
-  @override
-  void didChangeMetrics() {
-    if (!mounted) return;
-    final visible = View.of(context).viewInsets.bottom > 0;
-    if (visible != _keyboardVisible) {
-      setState(() {
-        _keyboardVisible = visible;
-        if (!visible) _composerToolsExpanded = false;
-      });
-    }
-  }
-
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed && mounted) {
@@ -494,7 +479,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       _pinJumpAnchor = null;
       _pinJumpRevision++;
       _pinJumpLoading = false;
-      _composerToolsExpanded = false;
+      _composerMenuOpen = false;
       _friendSnapshotEpoch = null;
       friendConnection = null;
       friendActionBusy = false;
@@ -949,7 +934,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         generalChannel = null;
       }
       if (changedConversation) {
-        _composerToolsExpanded = false;
+        _composerMenuOpen = false;
         _clearTranslationChoices();
         messages = warm ?? [];
         hasOlderMessages = false;
@@ -1632,7 +1617,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _captureDraft();
     if (localReady) unawaited(_persistDraft());
     setState(() {
-      _composerToolsExpanded = false;
+      _composerMenuOpen = false;
       active = null;
       messageLoadGeneration++;
       pickerGroup = room;
@@ -7227,14 +7212,23 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       unawaited(_runComposerAction(action));
     }
 
+    final viewport = MediaQuery.sizeOf(context);
+    final available = viewport.height - MediaQuery.viewInsetsOf(context).bottom;
+    final compact = viewport.width <= 760;
     return Container(
       key: const ValueKey('composer-menu-panel'),
+      constraints: compact ? BoxConstraints(maxHeight: available * 0.4) : null,
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: GridView.count(
         shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
+        primary: false,
         crossAxisCount: 3,
+        mainAxisExtent: compact
+            ? SocoTokens.iconLg +
+                  SocoTokens.space4 +
+                  MediaQuery.textScalerOf(context).scale(SocoTokens.caption) * 3
+            : null,
         childAspectRatio: 1.35,
         mainAxisSpacing: SocoTokens.space2,
         crossAxisSpacing: SocoTokens.space2,
@@ -7550,19 +7544,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           if (_mentionCandidates.isNotEmpty)
             _mentionSuggestions(_mentionCandidates),
           if (_composerMenuOpen && active != null) _composerMenuPanel(active!),
-          ListenableBuilder(
-            listenable: messageFocus,
-            builder: (context, _) {
-              final typing =
-                  compact &&
-                  messageFocus.hasFocus &&
-                  (MediaQuery.viewInsetsOf(context).bottom > 0 ||
-                      _keyboardVisible);
-              final showTools = !typing || _composerToolsExpanded;
+          Builder(
+            builder: (context) {
               final disabled = uploading || conversationBlocked || !localReady;
-              final duration = MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : SocoTokens.motionNormal;
               final actionStyle = IconButton.styleFrom(
                 foregroundColor: socoBlue,
                 backgroundColor: Colors.transparent,
@@ -7580,71 +7564,48 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   children: [
                     IconButton(
                       key: const ValueKey('composer-plus-action'),
-                      tooltip: !showTools
-                          ? 'Hiện công cụ'
-                          : 'Thêm ảnh, file, emoji',
+                      tooltip: tr(context, 'ui.moreOptions'),
                       style: actionStyle,
-                      onPressed: disabled
-                          ? null
-                          : !showTools
-                          ? () => setState(() => _composerToolsExpanded = true)
-                          : () => _showComposerMenu(),
+                      onPressed: disabled ? null : () => _showComposerMenu(),
                       icon: uploading
                           ? const SizedBox.square(
                               dimension: 18,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : AppIcon(
-                              showTools
-                                  ? LucideIcons.plus
-                                  : LucideIcons.chevronRight,
-                              size: 24,
-                            ),
+                          : const AppIcon(LucideIcons.plus, size: 24),
                     ),
-                    AnimatedSize(
-                      duration: duration,
-                      curve: Curves.easeInOutCubic,
-                      alignment: Alignment.centerLeft,
-                      child: !showTools
-                          ? const SizedBox.shrink()
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  key: const ValueKey('composer-quick-media'),
-                                  tooltip: 'Đính kèm ảnh hoặc video',
-                                  style: actionStyle,
-                                  onPressed: disabled
-                                      ? null
-                                      : () => _pickAttachment(mediaOnly: true),
-                                  icon: const AppIcon(
-                                    LucideIcons.images,
-                                    size: 21,
-                                  ),
-                                ),
-                                IconButton(
-                                  key: const ValueKey('composer-file-action'),
-                                  tooltip: tr(context, 'ui.attachFile'),
-                                  style: actionStyle,
-                                  onPressed: disabled ? null : _pickAttachment,
-                                  icon: const AppIcon(
-                                    LucideIcons.paperclip,
-                                    size: 21,
-                                  ),
-                                ),
-                                IconButton(
-                                  key: const ValueKey('composer-voice-action'),
-                                  tooltip: _voiceTooltip(),
-                                  style: actionStyle,
-                                  onPressed: disabled ? null : _recordVoice,
-                                  icon: const AppIcon(
-                                    LucideIcons.mic,
-                                    size: 21,
-                                  ),
-                                ),
-                              ],
+                    if (!compact)
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            key: const ValueKey('composer-quick-media'),
+                            tooltip: 'Đính kèm ảnh hoặc video',
+                            style: actionStyle,
+                            onPressed: disabled
+                                ? null
+                                : () => _pickAttachment(mediaOnly: true),
+                            icon: const AppIcon(LucideIcons.images, size: 21),
+                          ),
+                          IconButton(
+                            key: const ValueKey('composer-file-action'),
+                            tooltip: tr(context, 'ui.attachFile'),
+                            style: actionStyle,
+                            onPressed: disabled ? null : _pickAttachment,
+                            icon: const AppIcon(
+                              LucideIcons.paperclip,
+                              size: 21,
                             ),
-                    ),
+                          ),
+                          IconButton(
+                            key: const ValueKey('composer-voice-action'),
+                            tooltip: _voiceTooltip(),
+                            style: actionStyle,
+                            onPressed: disabled ? null : _recordVoice,
+                            icon: const AppIcon(LucideIcons.mic, size: 21),
+                          ),
+                        ],
+                      ),
                     const SizedBox(width: SocoTokens.space1),
                     Expanded(
                       child: TextField(
@@ -7657,8 +7618,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         maxLength: 4000,
                         style: const TextStyle(fontSize: 15, height: 22 / 15),
                         onTap: () {
-                          if (_composerToolsExpanded) {
-                            setState(() => _composerToolsExpanded = false);
+                          if (_composerMenuOpen) {
+                            setState(() => _composerMenuOpen = false);
                           }
                         },
                         onChanged: (_) => setState(() {}),
@@ -7678,15 +7639,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             width: SocoTokens.touch,
                             height: SocoTokens.touch,
                           ),
-                          suffixIcon: IconButton(
-                            key: const ValueKey('composer-emoji-action'),
-                            tooltip: _emojiTooltip(),
-                            style: actionStyle,
-                            onPressed: disabled
-                                ? null
-                                : () => _showComposerMenu(emojiOnly: true),
-                            icon: const AppIcon(LucideIcons.smile, size: 21),
-                          ),
+                          suffixIcon: compact
+                              ? null
+                              : IconButton(
+                                  key: const ValueKey('composer-emoji-action'),
+                                  tooltip: _emojiTooltip(),
+                                  style: actionStyle,
+                                  onPressed: disabled
+                                      ? null
+                                      : () =>
+                                            _showComposerMenu(emojiOnly: true),
+                                  icon: const AppIcon(
+                                    LucideIcons.smile,
+                                    size: 21,
+                                  ),
+                                ),
                           border: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(
                               SocoTokens.radiusXl,
