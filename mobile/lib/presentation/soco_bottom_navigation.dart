@@ -692,7 +692,7 @@ class _LiquidNavPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x26FFFFFF), Color(0x12FFFFFF)],
+          colors: [Color(0xF4FFFFFF), Color(0xF0FFFFFF)],
         ).createShader(bounds),
     );
     canvas.save();
