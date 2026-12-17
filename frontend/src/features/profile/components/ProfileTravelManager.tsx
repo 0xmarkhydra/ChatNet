@@ -234,9 +234,9 @@ function TravelManagerBody({ request, username, accountId, isCurrent, canWrite, 
   </div>
 }
 
-type ManagerProps = { createOnOpen?: boolean; request?: ProfileRequest; username: string; sessionKey?: string; passport: TravelPassportState }
+type ManagerProps = { compact?:boolean; createOnOpen?: boolean; request?: ProfileRequest; username: string; sessionKey?: string; passport: TravelPassportState }
 
-export default function ProfileTravelManager({ request, username, sessionKey, passport, createOnOpen }: ManagerProps) {
+export default function ProfileTravelManager({ request, username, sessionKey, passport, createOnOpen, compact }: ManagerProps) {
   const context = useContext(SessionContext)
   if (!request || !context || !sessionKey || context.session.sessionId !== sessionKey ||
       context.session.user.username.trim().toLowerCase() !== username.trim().toLowerCase()) return null
@@ -246,10 +246,11 @@ export default function ProfileTravelManager({ request, username, sessionKey, pa
     return !!current && current.sessionId === sessionKey && current.user.id === accountId &&
       current.user.username.trim().toLowerCase() === username.trim().toLowerCase()
   }
-  return <ScopedTravelManager createOnOpen={createOnOpen} key={sessionKey + ':' + username} request={request} username={username} accountId={accountId} isCurrent={isCurrent} passport={passport}/>
+  return <ScopedTravelManager compact={compact} createOnOpen={createOnOpen} key={sessionKey + ':' + username} request={request} username={username} accountId={accountId} isCurrent={isCurrent} passport={passport}/>
 }
 
-function ScopedTravelManager({ request, username, accountId, isCurrent, passport, createOnOpen }: {
+function ScopedTravelManager({ request, username, accountId, isCurrent, passport, createOnOpen, compact }: {
+  compact?: boolean
   createOnOpen?: boolean
   request: ProfileRequest; username: string; accountId: number; isCurrent: () => boolean; passport: TravelPassportState
 }) {
@@ -264,7 +265,7 @@ function ScopedTravelManager({ request, username, accountId, isCurrent, passport
     if (next && passport.data) setInitialVisibility(passport.data.visibility)
     setOpen(next)
   }}>
-    <DialogTrigger asChild>{createOnOpen ? <Button size="lg" disabled={!canWrite}><Plus/>{t('profile.previewCreateTrip')}</Button> : <Button variant="outline" className="min-h-control-touch rounded-full border-primary/25 bg-card px-4 text-primary hover:bg-accent cursor-pointer disabled:cursor-default" disabled={!canWrite}><Settings2 size={18} aria-hidden="true" />{t('profile.managePassport')}</Button>}</DialogTrigger>
+    <DialogTrigger asChild>{createOnOpen ? <Button size="lg" disabled={!canWrite}><Plus/>{t('profile.previewCreateTrip')}</Button> : compact ? <Button type="button" variant="outline" aria-label={t("profile.journeyDisplay")} className="min-h-control-touch gap-2 px-2 md:px-4" disabled={!canWrite}><Settings2 size={17}/><span className="hidden md:inline">{t("profile.journeyDisplay")}</span></Button> : <Button variant="outline" className="min-h-control-touch rounded-full border-primary/25 bg-card px-4 text-primary hover:bg-accent cursor-pointer disabled:cursor-default" disabled={!canWrite}><Settings2 size={18} aria-hidden="true" />{t('profile.managePassport')}</Button>}</DialogTrigger>
     <DialogContent showCloseButton={!busy}>
       <DialogTitle>{t(createOnOpen ? 'profile.manageTrips' : 'profile.managePassport')}</DialogTitle>
       <DialogDescription>{t('profile.managePassportHint')}</DialogDescription>

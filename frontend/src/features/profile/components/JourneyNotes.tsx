@@ -1,3 +1,4 @@
+import JourneySlide from './JourneySlide'
 import { useRef, useState } from 'react'
 import { CalendarDays, ChevronRight, NotebookPen, Pencil, SquarePen, Trash2 } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
@@ -81,6 +82,7 @@ const input =
 export default function JourneyNotes({
   username,
   request,
+  showcase = false,
   compact = false,
   onShow,
   initialId,
@@ -88,6 +90,7 @@ export default function JourneyNotes({
 }: {
   username: string
   request: ProfileRequest
+  showcase?: boolean
   compact?: boolean
   initialId?: string
   onShow?: (id?: string) => void
@@ -227,9 +230,12 @@ export default function JourneyNotes({
             />
             <span className="grid min-w-0 flex-1 gap-1">
               <strong className="truncate text-ui-body">{item.title || item.note.split('\n')[0]}</strong>
-              <time className="text-ui-caption text-muted-foreground" dateTime={entry.day}>
-                {date(entry.day)}
-              </time>
+              <span className="flex flex-wrap items-center gap-x-2 text-ui-caption text-muted-foreground">
+                <time dateTime={entry.day}>{date(entry.day)}</time>
+                {compact && <span className="rounded-full bg-muted px-2 py-0.5 text-ui-caption">
+                  {t(entry.shared ? 'common.public' : 'profile.passportPrivate')}
+                </span>}
+              </span>
             </span>
             <ChevronRight className="shrink-0" size={18} />
           </button>
@@ -237,6 +243,18 @@ export default function JourneyNotes({
       })}
     </div>
   )
+  if (showcase && onShow) {
+    if (!entries.length && readOnly && !data.loading && !data.error) return null
+    return <section className="@container grid min-w-0 gap-3">
+      <header className="flex items-center justify-between gap-2">
+        <h2 className="m-0 text-lg font-bold tracking-tight @min-[560px]:text-[22px]">{t('profile.journeyDiary')}</h2>
+        <Button variant="ghost" type="button" className="gap-1 px-0 text-primary" onClick={()=>onShow()}>
+          {t(!entries.length&&!readOnly?'profile.travelWrite':'profile.travelViewAll')}<ChevronRight size={16}/>
+        </Button>
+      </header>
+      {entries.length?<JourneySlide entries={entries.map(unpack)} date={date} cover={illustration} open={onShow}/>:<PageState data={data}/>}
+    </section>
+  }
   if (compact)
     return (
       <section className="grid min-w-0 content-start gap-3 rounded-ui-xl border border-border-subtle bg-card p-4">
@@ -395,7 +413,7 @@ export default function JourneyNotes({
               <CalendarDays size={19} />
               <time dateTime={page.day}>{date(page.day)}</time>
               <span className="rounded-ui-md bg-accent px-2.5 py-1 text-ui-caption font-semibold text-primary">
-                {t(page.shared ? 'profile.travelSharedCollection' : 'profile.passportPrivate')}
+                {t(page.shared ? 'common.public' : 'profile.passportPrivate')}
               </span>
               {!readOnly && (
                 <div className="ms-auto flex flex-wrap items-center gap-1">
