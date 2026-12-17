@@ -42,7 +42,11 @@ extension _LiveView on _InterpretationScreenState {
           onPressed: idle && _canSwap
               ? () {
                   _clear();
-                  _update(() => (_source, _target) = (_target, _source));
+                  _update(() {
+                    final previousSource = _source;
+                    _source = _target;
+                    _target = previousSource;
+                  });
                 }
               : null,
           icon: const AppIcon(LucideIcons.arrowLeftRight, size: 18),

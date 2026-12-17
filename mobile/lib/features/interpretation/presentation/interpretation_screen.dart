@@ -139,11 +139,13 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     final target = widget.liveTarget?.toLowerCase();
     if (target != null) {
       _preferVoice = false;
-      (_source, _target) = interpretationPair(
+      final pair = interpretationPair(
         'auto',
         interpretationLanguageBase(target) == 'en' ? 'vi' : 'en',
         target,
       );
+      _source = pair.$1;
+      _target = pair.$2;
     }
     WidgetsBinding.instance.addObserver(this);
   }
