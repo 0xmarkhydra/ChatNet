@@ -765,7 +765,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 ],
                 style: MobilePageHeader.actionStyle,
                 icon: const AppIcon(
-                  Icons.explore_outlined,
+                  LucideIcons.users,
                   size: 20,
                   color: socoBlue,
                 ),
