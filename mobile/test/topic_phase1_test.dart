@@ -77,15 +77,43 @@ void main() {
     }
   });
 
+  testWidgets('closing interests on a small screen does not skip or save', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _Api();
+    await tester.pumpWidget(_screen(TopicOnboarding(api: api)));
+    await tester.pumpAndSettle();
+    final open = find.byKey(const ValueKey('feed-interests-open'));
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hiking'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(IconButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(open, findsOneWidget);
+    expect(api.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('skip never follows or refreshes, muted choices stay hidden', (
     tester,
   ) async {
     final api = _Api();
     await tester.pumpWidget(_screen(TopicOnboarding(api: api)));
     await tester.pumpAndSettle();
+    expect(find.text('Hiking'), findsNothing);
+    await tester.tap(find.text('Bạn quan tâm điều gì?'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Camping'), findsNothing);
     await tester.tap(find.text('Bỏ qua'));
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Bạn quan tâm điều gì?'), findsNothing);
     expect(api.lastBody, {'keys': []});
     expect(api.topicRevision.value, 0);
     expect(find.text('Hiking'), findsNothing);
@@ -97,6 +125,10 @@ void main() {
     final api = _Api()..reject = true;
     await tester.pumpWidget(_screen(TopicOnboarding(api: api)));
     await tester.pumpAndSettle();
+    expect(find.text('Hiking'), findsNothing);
+    await tester.tap(find.text('Bạn quan tâm điều gì?'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
     await tester.tap(find.text('Hiking'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Lưu sở thích'));
