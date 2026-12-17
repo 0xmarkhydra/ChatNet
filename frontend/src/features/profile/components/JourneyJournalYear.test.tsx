@@ -11,7 +11,7 @@ vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 afterAll(() => vi.unstubAllGlobals())
 const passport: TravelPassportState = { data: null, catalog: null, busy: false, error: false, retry() {} }
 const notes = [
-  { id: '1', day: '2026-12-02', note: 'Hanoi journal', shared: false, updatedAt: '2026-12-02T00:00:00Z' },
+  { id: '1', day: '2026-12-02', note: '# Hanoi journal\n\u{1f4cd} Hanoi [map:21.03,105.85]\n\nMorning', photos: [{kind:'image',storageRef:'sample',name:'morning.jpg',sizeBytes:5,contentType:'image/jpeg',url:'/morning.jpg'}], shared: false, updatedAt: '2026-12-02T00:00:00Z' },
   { id: '2', day: '2026-12-01', note: 'Hoi An journal', shared: true, updatedAt: '2026-12-01T00:00:00Z' },
 ]
 describe('journey journal and annual summary', () => {
@@ -26,6 +26,9 @@ describe('journey journal and annual summary', () => {
     try {
       await render()
       expect(host.querySelector('article')?.textContent).toContain('Hanoi journal')
+      expect(host.querySelector('article img')?.getAttribute('src')).toBe('/morning.jpg')
+      expect(host.querySelector('article a')?.getAttribute('href')).toContain('21.03')
+      expect(host.querySelector('article')?.textContent).not.toContain('[map:')
       const choice = [...host.querySelectorAll('button[aria-pressed]')].find(b => b.textContent?.includes('Hoi An journal'))
       expect(choice).toBeDefined()
       act(() => (choice as HTMLButtonElement).click())

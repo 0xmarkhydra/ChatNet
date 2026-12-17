@@ -71,7 +71,7 @@ function DeleteAction({ disabled, onDelete }: { disabled: boolean; onDelete: () 
   return confirm ? <div className="flex flex-wrap gap-2">
     <Button variant="outline" disabled={disabled} onClick={() => setConfirm(false)}>{t('common.cancel')}</Button>
     <Button variant="destructive" disabled={disabled} onClick={onDelete}>{t('common.confirm')}</Button>
-  </div> : <Button variant="outline" disabled={disabled} onClick={() => setConfirm(true)}>{t('profile.travelRemove')}</Button>
+  </div> : <Button variant="outline" disabled={disabled} onClick={() => setConfirm(true)}>{t('common.clear')}</Button>
 }
 function CollectionItems({ request, username, collection, readOnly, offlineEnabled }: { request: ProfileRequest; username: string; collection: Collection; readOnly: boolean;offlineEnabled:boolean }) {
   const t = useUiTranslation()
@@ -83,7 +83,7 @@ function CollectionItems({ request, username, collection, readOnly, offlineEnabl
   const setDraft=(next:CollectionItem)=>setStored(next)
   const path = ownCollectionPath(collection.id) + '/items/'
   return <div className="grid gap-3">
-    {!readOnly && <form className="grid gap-2 rounded-ui-md border border-border p-3" onSubmit={e => {
+    {!readOnly && <form className="grid gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-5" onSubmit={e => {
       e.preventDefault()
       void mutation.run(signal => writeTravelResource(request, path + draft.id, draft, signal),
         () => setDraft({ ...emptyReference, id: crypto.randomUUID() }))
@@ -109,14 +109,14 @@ export function TravelCollections({ request, username, readOnly = false }: { req
   const [draft, setDraft, draftError] = useTravelDraft<Collection>('collection:'+username, !readOnly)
   const [selected, setSelected] = useState<string | null>(null)
   const collection = data.items.find(v => v.id === selected)
-  return <section className="grid gap-3 rounded-ui-lg border border-border bg-card p-4">
+  return <section className="grid min-w-0 gap-4">
     <header className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-ui-section font-bold"><Bookmark/>{t('profile.travelCollections')}</h2>
-      {!readOnly && <Button disabled={mutation.busy || !!draft} onClick={() => setDraft({ id: crypto.randomUUID(), title: '', shared: false })}><Plus/>{t('profile.travelCreateCollection')}</Button>}
+      <h2 className="m-0 flex items-center gap-2 text-ui-display! font-bold"><Bookmark className="text-primary"/>{t('profile.travelCollections')}</h2>
+      {!readOnly && <Button size="lg" disabled={mutation.busy || !!draft} onClick={() => setDraft({ id: crypto.randomUUID(), title: '', shared: false })}><Plus/>{t('profile.travelCreateCollection')}</Button>}
     </header>
     {!readOnly&&<label className="flex items-center gap-2 text-ui-caption"><input type="checkbox" checked={offlineEnabled} onChange={e=>{const enabled=e.target.checked;try{if(enabled)localStorage.setItem(travelOfflinePrefix(username)+'enabled','1');else clearTravelOffline(username);setOfflineEnabled(enabled);data.reload()}catch{/* storage unavailable */}}}/>{t('profile.travelOffline')}</label>}
     {draftError&&<p role="alert">{t('profile.travelSaveError')}</p>}
-    {!readOnly && draft && <form className="grid gap-2 rounded-ui-md border border-border p-3" onSubmit={e => {
+    {!readOnly && draft && <form className="grid gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-4" onSubmit={e => {
       e.preventDefault()
       void mutation.run(signal => writeTravelResource(request, ownCollectionPath(draft.id), { ...draft, title: draft.title.trim() }, signal), () => setDraft(null))
     }}>
@@ -125,7 +125,12 @@ export function TravelCollections({ request, username, readOnly = false }: { req
       <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" type="button" disabled={mutation.busy} onClick={() => setDraft(null)}>{t('common.cancel')}</Button><Button type="submit" disabled={mutation.busy || !draft.title.trim()}>{t('common.save')}</Button></div>
     </form>}
     {mutation.error && <p role="alert">{t('profile.tripWriteFailed')}</p>}
-    {data.items.filter(item => !readOnly || item.shared).map(item => <article key={item.id} className="grid gap-2 rounded-ui-md border border-border p-3">
+    <div className="grid min-w-0 items-start gap-4 @min-[680px]:grid-cols-2 @min-[1080px]:grid-cols-3">
+    {data.items.filter(item => !readOnly || item.shared).map(item => <article key={item.id} className={'grid min-w-0 gap-4 rounded-ui-xl border border-solid border-border-subtle bg-card p-4 '+(selected===item.id?'col-span-full':'')}>
+      <div aria-hidden="true" className="relative isolate grid h-28 place-items-center overflow-hidden rounded-ui-lg bg-linear-to-br from-accent via-muted to-primary/20">
+        <div className="absolute h-16 w-24 -rotate-12 rounded-ui-md border-4 border-solid border-card bg-primary/25 shadow-ui-sm"/>
+        <div className="relative grid h-16 w-24 rotate-6 place-items-center rounded-ui-md border-4 border-solid border-card bg-accent text-primary shadow-ui-sm"><Bookmark size={28}/></div>
+      </div>
       <div className="flex flex-wrap items-center justify-between gap-2"><strong className="wrap-anywhere">{item.title}</strong><span className="text-ui-caption text-muted-foreground">{t(item.shared ? 'profile.travelSharedCollection' : 'profile.passportPrivate')}</span></div>
       <div className="flex flex-wrap gap-2">
         <Button variant="secondary" aria-expanded={selected === item.id} onClick={() => setSelected(selected === item.id ? null : item.id)}>{t('profile.previewDetails')}</Button>
@@ -134,6 +139,7 @@ export function TravelCollections({ request, username, readOnly = false }: { req
       </div>
       {collection?.id === item.id && <CollectionItems key={item.id} request={request} username={username} collection={item} readOnly={readOnly} offlineEnabled={offlineEnabled}/>}
     </article>)}
+    </div>
     <PageState data={data}/>
   </section>
 }
@@ -172,7 +178,7 @@ export function TripStages({ request, trip, username, upload }: { request: Profi
       <label className={field}>{t('profile.travelNotes')}<textarea className={input} maxLength={2000} value={draft.note} disabled={mutation.busy||uploadBusy} onChange={e => setDraft({ ...draft, note: e.target.value })}/></label>
       <Choices request={request} value={draft} disabled={mutation.busy||uploadBusy} onChange={v => setDraft({ ...draft, ...v })}/>
       {upload && <label className={field}>{t('profile.travelStagePhotos')}<input type="file" accept="image/*" multiple disabled={mutation.busy||uploadBusy||(draft.photos?.length??0)>=4} onChange={e=>{const files=Array.from(e.target.files??[]).slice(0,4-(draft.photos?.length??0));if(!files.length)return;setUploadBusy(true);setUploadError(false);void upload(files).then(photos=>setDraft({...draft,photos:[...(draft.photos??[]),...photos.filter(a=>a.kind==='image')].slice(0,4)})).catch(()=>setUploadError(true)).finally(()=>setUploadBusy(false))}}/></label>}
-      {draft.photos?.map((photo,i)=><div key={photo.storageRef} className="flex items-center gap-2"><span className="min-w-0 wrap-anywhere">{photo.name}</span><Button type="button" variant="outline" disabled={uploadBusy||mutation.busy} onClick={()=>setDraft({...draft,photos:draft.photos?.filter((_,j)=>j!==i)})}>{t('profile.travelRemove')}</Button></div>)}
+      {draft.photos?.map((photo,i)=><div key={photo.storageRef} className="flex items-center gap-2"><span className="min-w-0 wrap-anywhere">{photo.name}</span><Button type="button" variant="outline" disabled={uploadBusy||mutation.busy} onClick={()=>setDraft({...draft,photos:draft.photos?.filter((_,j)=>j!==i)})}>{t('common.clear')}</Button></div>)}
       {uploadError&&<p role="alert">{t('profile.tripWriteFailed')}</p>}
       {draftError&&<p role="alert">{t('profile.travelSaveError')}</p>}
       <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={mutation.busy||uploadBusy} onClick={() => setDraft(null)}>{t('common.cancel')}</Button><Button type="submit" disabled={mutation.busy || uploadBusy || !(draft.note.trim() || draft.placeId || draft.postId || draft.photos?.length)}>{t('common.save')}</Button></div>

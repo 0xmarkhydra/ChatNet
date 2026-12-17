@@ -59,6 +59,6 @@ export function useTravelAnnual(request: ProfileRequest, sessionKey: string, ena
     return () => controller.abort()
   }, [scope, revision, transport, setState])
   function retry() { setState(emptyAnnual); setRevision(v => v + 1) }
-  useTravelInvalidation(!!scope, state.status === 'loading', ['trips', 'posts'], retry)
+  useTravelInvalidation(!!scope, state.status === 'loading', ['trips', 'posts', 'resources'], retry)
   return { ...state, retry }
 }
