@@ -107,24 +107,8 @@ void main() {
         find.byKey(const ValueKey('live-interpretation-log')),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const ValueKey('live-advanced')));
-      await tester.pumpAndSettle();
-      final conversation = find.byKey(
-        const ValueKey('interpretation-mode-conversation'),
-      );
-      await tester.ensureVisible(conversation);
-      await tester.pumpAndSettle();
-      await tester.tap(conversation);
-      await tester.pumpAndSettle();
-      expect(find.text('Bạn'), findsWidgets);
-      expect(find.text('Đối phương'), findsWidgets);
-      await tester.tap(find.byTooltip('Toàn màn hình'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close).last);
-      await tester.pumpAndSettle();
-      await tester.pageBack();
-      await tester.pumpAndSettle();
+      expect(find.byTooltip('Cài đặt'), findsNothing);
+      expect(find.byKey(const ValueKey('live-advanced')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('live-close')));
       await tester.pumpAndSettle();
       expect(

@@ -65,26 +65,6 @@ extension _LiveView on _InterpretationScreenState {
           ),
         ),
         IconButton(
-          key: const ValueKey('live-advanced'),
-          tooltip: t('common.settings'),
-          onPressed: idle
-              ? () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (context) => Scaffold(
-                      appBar: AppBar(title: Text(t('calls.ambientTab'))),
-                      body: SafeArea(
-                        child: InterpretationScreen(
-                          api: widget.api,
-                          visible: true,
-                        ),
-                      ),
-                    ),
-                  ),
-                )
-              : null,
-          icon: const AppIcon(LucideIcons.settings),
-        ),
-        IconButton(
           key: const ValueKey('live-close'),
           tooltip: t('common.close'),
           onPressed: () => Navigator.of(context).pop(),

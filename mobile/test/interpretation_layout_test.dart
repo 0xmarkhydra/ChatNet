@@ -64,6 +64,7 @@ void main() {
     expect(find.text('Bắt đầu phiên dịch'), findsOneWidget);
     expect(find.text('Dừng nghe'), findsNothing);
     expect(find.byTooltip('Âm thanh bản dịch'), findsOneWidget);
+    expect(find.byIcon(LucideIcons.settings), findsNothing);
     await tester.tap(key('live-audio'));
     await tester.pumpAndSettle();
     expect(find.byIcon(LucideIcons.volumeX), findsOneWidget);
