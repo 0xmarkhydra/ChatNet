@@ -11,7 +11,7 @@ vi.mock('../api/profile', () => ({
   loadVisitorPosts: vi.fn(),
   reactToVisitorPost: vi.fn(),
 }))
-vi.mock('./VisitorProfileHero', () => ({ default: ({ profile }: { profile: { username: string } }) => <div>Hồ sơ @{profile.username}</div> }))
+vi.mock('./VisitorProfileHero', () => ({ default: ({ profile }: { profile: { username: string } }) => <div data-testid="visitor-hero">Hồ sơ @{profile.username}</div> }))
 vi.mock('../../feed/components/FeedPostCard', () => ({ default: ({ post }: { post: { id: number } }) => <div>Bài {post.id}</div> }))
 
 describe('VisitorProfile session isolation', () => {
@@ -89,9 +89,13 @@ describe('VisitorProfile data-driven sections', () => {
       expect(element.querySelector('.profile-page-hero + dl')).toBeNull()
       const journey = element.querySelector<HTMLButtonElement>('#visitor-profile-tab-travel')
       expect(journey?.textContent).toBe('Hành trình')
+      const heroBefore = element.querySelector('[data-testid=visitor-hero]')
+      expect(heroBefore).not.toBeNull()
       await act(async () => journey?.click())
+      expect(element.querySelector('[data-testid=visitor-hero]')).toBe(heroBefore)
+      expect(element.querySelector('.profile-page-aside')).toBeNull()
       expect(journey?.getAttribute('aria-selected')).toBe('true')
-      expect(element.querySelector('#visitor-profile-tab-content')?.textContent).toContain('Bản đồ dấu chân')
+      expect(element.querySelector('#visitor-profile-tab-content')?.textContent).toContain('Bộ sưu tập')
       await act(async () => element.querySelector<HTMLButtonElement>('#visitor-profile-tab-posts')?.click())
       expect(element.querySelector('#visitor-profile-tab-posts')?.getAttribute('aria-selected')).toBe('true')
       expect(element.querySelector('.profile-page-aside .profile-page-about h2')?.textContent).toBe('Thông tin cá nhân')

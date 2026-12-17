@@ -5,10 +5,10 @@ import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/shared/ui/d
 import MediaViewer from '@/shared/ui/MediaViewer'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import type { MediaAttachment } from '@/shared/utils/media'
-import { loadPostMapPicker, formatMapCheckIn, parseMapCheckIn } from '../../feed'
+import { formatMapCheckIn, parseMapCheckIn } from '@/shared/lib/mapCheckIn'
 import { FilePreview } from './TravelMemoryDialog'
 
-const MapPicker = lazy(loadPostMapPicker)
+const MapPicker = lazy(() => import('@/shared/ui/PostMapPicker'))
 
 export function JournalLocation({
   value,
