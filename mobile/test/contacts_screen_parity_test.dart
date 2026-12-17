@@ -6,6 +6,7 @@ import 'package:soco/app.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/contacts_screen.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
 
 Future<void> openContacts(WidgetTester tester, DemoApi api) async {
@@ -179,6 +180,10 @@ void main() {
     final sections = find.byTooltip('Các mục danh bạ');
     final startChat = find.byTooltip('Bắt đầu trò chuyện');
     expect(sections.hitTestable(), findsOneWidget);
+    expect(
+      find.descendant(of: sections, matching: find.byIcon(LucideIcons.users)),
+      findsOneWidget,
+    );
     expect(startChat.hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
 
