@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"chatnet/internal/authx"
@@ -18,6 +19,7 @@ type friendConnection struct {
 	Username       string    `json:"username"`
 	DisplayName    string    `json:"displayName"`
 	Online         bool      `json:"online"`
+	OfflineSince   int64     `json:"offlineSince,omitempty"`
 	Status         string    `json:"status"`
 	Direction      string    `json:"direction,omitempty"`
 	BlockedByMe    bool      `json:"blockedByMe,omitempty"`
@@ -90,6 +92,8 @@ func (s *server) listFriends(w http.ResponseWriter, r *http.Request) {
 	defer rows.Close()
 
 	items := []friendConnection{}
+	var keys []string
+	var indexes []int
 	for rows.Next() {
 		var item friendConnection
 		var showOnline bool
@@ -97,8 +101,24 @@ func (s *server) listFriends(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		item.Status = "accepted"
-		item.Online = !item.BlockedByMe && !item.BlockedByOther && showOnline && s.redis.Exists(r.Context(), presenceKey(item.ID)).Val() > 0
+		if showOnline && !item.BlockedByMe && !item.BlockedByOther {
+			key := presenceKey(item.ID)
+			keys = append(keys, key, key+":offlineSince")
+			indexes = append(indexes, len(items))
+		}
 		items = append(items, item)
+	}
+	if len(keys) > 0 {
+		// Read both keys together so a reconnect can't produce inconsistent status.
+		if values, err := s.redis.MGet(r.Context(), keys...).Result(); err == nil {
+			for i, index := range indexes {
+				item := &items[index]
+				item.Online = values[2*i] != nil
+				if raw, ok := values[2*i+1].(string); ok && !item.Online {
+					item.OfflineSince, _ = strconv.ParseInt(raw, 10, 64)
+				}
+			}
+		}
 	}
 	httpx.JSON(w, http.StatusOK, items)
 }
