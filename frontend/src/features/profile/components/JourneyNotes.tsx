@@ -15,6 +15,7 @@ import {
 } from '../api/travelResources'
 import { useTravelDraft } from '../hooks/useTravelDraft'
 import { useTravelResources, useTravelMutation } from '../hooks/useTravelResources'
+import { readTravelCache, useTravelCacheKey, writeTravelCache } from '../hooks/travelQueryCache'
 import { JournalFiles, JournalGallery, JournalLocation } from './JournalAttachments'
 import { attachmentRequestBody, type MediaAttachment } from '@/shared/utils/media'
 import { useDeviceJournalPhotos } from '../hooks/useDeviceJournalPhotos'
@@ -100,7 +101,8 @@ export default function JourneyNotes({
 }) {
   const t = useUiTranslation(),
     locale = useUiLocale()
-  const [support, setSupport] = useState<boolean>()
+  const supportKey = useTravelCacheKey(username, readOnly ? undefined : 'journal-photo-support')
+  const [support, setSupport] = useState<boolean | undefined>(() => readTravelCache<boolean>(supportKey))
   const device = useDeviceJournalPhotos(username, readOnly)
   const [files, setFiles] = useState<File[]>([])
   const [loaded, setLoaded] = useState<Set<File>>(() => new Set())
@@ -110,11 +112,12 @@ export default function JourneyNotes({
     setLoaded(new Set())
   }
   const data = useTravelResources(
-    (signal, after) => readNotes(request, username, signal, after, setSupport),
+    (signal, after) => readNotes(request, username, signal, after, value => { if (!signal.aborted) { setSupport(value); writeTravelCache(supportKey, value) } }),
     undefined,
     'journal',
+    readOnly ? undefined : { username, key: 'journal-notes' },
   )
-  const completeCount = !data.loading && !data.error && !data.offline && data.cursor === null ? data.items.length : null
+  const completeCount = !data.error && !data.offline && data.cursor === null ? data.items.length : null
   useEffect(() => { onCount?.(completeCount) }, [completeCount, onCount])
   const mutation = useTravelMutation(data.reload)
   const [draft, setDraft, draftError] = useTravelDraft<Draft>('note:' + username, !readOnly && !compact)
