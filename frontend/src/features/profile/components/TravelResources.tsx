@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bookmark, CalendarDays, MapPin, Plus, Route } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
+import { JourneyCardsSkeleton, JourneyLoading } from './JourneyLoading'
 import { placeUrl } from '@/shared/api/places'
 import { feedPostPath } from '@/shared/utils/feedPostPath'
 import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
@@ -58,7 +59,7 @@ export function ReferenceLinks({ item }: { item: CollectionItem }) {
 export function PageState({ data }: { data: ReturnType<typeof useTravelResources> }) {
   const t = useUiTranslation()
   return <>
-    {data.loading && <p role="status">{t('common.loading')}</p>}
+    {data.loading && (data.items.length === 0 ? <JourneyLoading><JourneyCardsSkeleton kind="rows" count={2}/></JourneyLoading> : <p role="status">{t('common.loading')}</p>)}
     {data.offline && <p role="status">{t('profile.travelOffline')}</p>}
     {data.error && <div role="alert"><p>{t('profile.travelUnavailable')}</p><Button variant="outline" onClick={data.reload}>{t('common.retry')}</Button></div>}
     {!data.loading && !data.error && data.items.length === 0 && <p className="text-muted-foreground">{t('profile.travelNoResults')}</p>}

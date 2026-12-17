@@ -15,6 +15,8 @@ import {
 } from 'lucide-react'
 import JourneyBadges from './JourneyBadges'
 import JourneyHighlights, { journeyEvents } from './JourneyHighlights'
+import JourneyOverview, { FootprintPlaces, groupFootprints } from './JourneyOverview'
+import { JourneyContentSkeleton, JourneyProgress, JourneyCardsSkeleton, JourneyLoading } from './JourneyLoading'
 import { useTravelAlbum } from '../hooks/useTravelAlbum'
 import { AddTravelMemory } from './TravelMemoryDialog'
 import { checkInEntries } from '../utils/travelEntries'
@@ -22,7 +24,7 @@ import JourneyPlaces, { matches } from './JourneyPlaces'
 import JourneyNotes from './JourneyNotes'
 import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import { useSearchParams } from 'react-router-dom'
-import { useUiTranslation, useUiLocale, formatUiDate, formatUiNumber } from '@/shared/i18n/locale'
+import { useUiTranslation, useUiLocale, formatUiDate } from '@/shared/i18n/locale'
 import { Button } from '@/shared/ui/button'
 import { SearchField } from '@/shared/ui/search-field'
 import PageHeader from '@/shared/ui/PageHeader'
@@ -96,6 +98,8 @@ function TravelPassportBody({
     locale = useUiLocale()
   const [params, setParams] = useSearchParams()
   const tab = travelTab(params.get('tab'))
+  const targetPlace = tab === 'places' ? params.get('place') : null
+  const [journalCount, setJournalCount] = useState<number | null>(null)
   const passport = useTravelPassport({
     request,
     username,
@@ -117,16 +121,19 @@ function TravelPassportBody({
   const searchResults = useTravelCheckinSearch(request, sessionKey, query)
   const annual = useTravelAnnual(request, sessionKey, tab === 'year' && !query.trim())
   const pane = useRef<HTMLDivElement>(null)
-  const go = (next: TravelTab) => {
+  const go = (next: TravelTab, place?: string) => {
     setQuery('')
     setParams((previous) => {
       const p = new URLSearchParams(previous)
       p.set('tab', next)
+      if (next === 'places' && place) p.set('place', place)
+      else p.delete('place')
       return p
     })
     if (pane.current) pane.current.scrollTop = 0
   }
   const entries = checkInEntries(posts)
+  const footprints = groupFootprints(posts)
   const photos = entries.flatMap(entry => {
     const url = entry.media.find(media => media.kind === 'image')?.url
     return url ? [{ label: entry.label, day: entry.date?.slice(0, 10), url }] : []
@@ -202,10 +209,7 @@ function TravelPassportBody({
             <ExpandableSidebar collapsible={false} label={t('profile.travelJourney')} navLabel={t('profile.travelJourney')}
               className="relative! inset-auto! z-20! before:rounded-ui-lg before:border before:border-border-subtle"
               header={<div className="mb-3 flex min-w-0 items-center gap-3 border-0 border-b border-solid border-border-subtle px-2 pb-4"><UserAvatar name={username} username={username} size="lg" storyStatus="none"/><div className="min-w-0"><strong className="block text-ui-section">{t('profile.travelJourney')}</strong><span className="block truncate text-ui-caption text-muted-foreground">@{username}</span></div></div>}
-              footer={data && <div className="mt-3 grid gap-3 border-0 border-t border-solid border-border-subtle px-2 pt-3 text-ui-caption">
-                <div className="grid gap-1"><div className="flex items-center justify-between gap-1"><span>{t('profile.visitedProvinces')}</span><strong>{data.provincesVisited==null?'—':formatUiNumber(data.provincesVisited,locale)} / {data.provincesTotal==null?'—':formatUiNumber(data.provincesTotal,locale)}</strong></div>{data.provincesVisited!=null&&data.provincesTotal!=null&&data.provincesTotal>0&&<progress aria-label={t('profile.visitedProvinces')} value={data.provincesVisited} max={data.provincesTotal} className="h-2 w-full accent-primary"/>}</div>
-                <div className="flex items-center justify-between gap-1"><span>{t('profile.visitedCountries')}</span><strong>{data.countriesCount==null?'—':formatUiNumber(data.countriesCount,locale)}</strong></div>
-              </div>}
+              footer={<JourneyProgress data={data ?? null} loading={passport.busy && !data} />}
               items={tabs.filter(v => v.id !== 'passport').map(({id, label, Icon}) => ({key: id, label: t(label), Icon, active: tab === id && !query.trim(), action: () => go(id)}))} />
           </div>
           <div className="@container grid min-w-0 grid-cols-1 gap-4">
@@ -224,11 +228,7 @@ function TravelPassportBody({
             {tab === 'collections' && !query.trim() ? (
               <TravelCollections key={sessionKey + ':' + username} request={request} username={username} />
             ) : passport.busy && !data ? (
-              <div
-                role="status"
-                aria-label={t('common.loading')}
-                className="h-72 rounded-ui-xl bg-muted motion-safe:animate-pulse"
-              />
+              <JourneyContentSkeleton tab={tab} />
             ) : passport.error && !data ? (
               <div role="status" className="grid justify-items-start gap-3 rounded-ui-lg bg-card p-5">
                 <p>{t('profile.travelUnavailable')}</p>
@@ -288,13 +288,13 @@ function TravelPassportBody({
                     {tab === 'overview' && (
                       <>
                         <div className="grid min-w-0 gap-4.5 @min-[760px]:grid-cols-[minmax(0,1.92fr)_minmax(272px,1fr)]">
-                          <JourneyHighlights localCount={localAlbum.items.length}
+                          <JourneyOverview places={footprints} journalCount={journalCount} localCount={localAlbum.items.length}
                             mapAction={
                               <Dialog>
                                 <DialogTrigger asChild>
                                   <Button
                                     variant="ghost"
-                                    className="rounded-full border border-solid border-white/35 bg-black/35 text-white backdrop-blur-md hover:bg-black/60 hover:text-white"
+                                    className="rounded-ui-lg border border-solid border-white/35 bg-black/35 text-white backdrop-blur-md hover:bg-black/60 hover:text-white"
                                   >
                                     <MapIcon />
                                     {t('profile.previewMap')}
@@ -392,12 +392,15 @@ function TravelPassportBody({
                               </Button>
                             }
                           />
-                          <JourneyNotes key={privateData.importRevision} request={request} username={username} compact onShow={id => { setNoteId(id); go('timeline') }} />
+                          <JourneyNotes key={privateData.importRevision} request={request} username={username} compact onCount={setJournalCount} onShow={id => { setNoteId(id); go('timeline') }} />
                         </div>
                       </>
                     )}
                     {tab === 'places' && (
-                      <JourneyPlaces coverFor={coverFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn} />
+                      <>
+                        {checkins.busy && !footprints.length ? <JourneyLoading><JourneyCardsSkeleton kind="places"/></JourneyLoading> : <FootprintPlaces places={footprints} target={targetPlace} onOpen={checkins.onOpen} more={checkins.more} />}
+                        <JourneyPlaces coverFor={coverFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn} />
+                      </>
                     )}
                     {tab === 'year' && (
                       <JourneyHighlights annual coverFor={coverFor} passport={passport} posts={posts} {...checkins} go={go} tripPages={tripPages} annualData={annual} />
