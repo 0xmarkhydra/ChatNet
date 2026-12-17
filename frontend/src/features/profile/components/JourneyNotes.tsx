@@ -1,5 +1,5 @@
 import JourneySlide from './JourneySlide'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CalendarDays, ChevronRight, NotebookPen, Pencil, SquarePen, Trash2 } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { SearchField } from '@/shared/ui/search-field'
@@ -85,6 +85,7 @@ export default function JourneyNotes({
   showcase = false,
   compact = false,
   onShow,
+  onCount,
   initialId,
   readOnly = false,
 }: {
@@ -94,6 +95,7 @@ export default function JourneyNotes({
   compact?: boolean
   initialId?: string
   onShow?: (id?: string) => void
+  onCount?: (count: number | null) => void
   readOnly?: boolean
 }) {
   const t = useUiTranslation(),
@@ -112,6 +114,8 @@ export default function JourneyNotes({
     undefined,
     'journal',
   )
+  const completeCount = !data.loading && !data.error && !data.offline && data.cursor === null ? data.items.length : null
+  useEffect(() => { onCount?.(completeCount) }, [completeCount, onCount])
   const mutation = useTravelMutation(data.reload)
   const [draft, setDraft, draftError] = useTravelDraft<Draft>('note:' + username, !readOnly && !compact)
   const [conflict, setConflict] = useState(false)

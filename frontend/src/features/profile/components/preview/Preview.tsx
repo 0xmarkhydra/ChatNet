@@ -77,6 +77,10 @@ export default function Preview() {
 
   const [params, setParams] = useSearchParams()
   const page = params.get('tab') === 'passport' ? 7 : Math.max(0, tabs.indexOf(params.get('tab') ?? 'overview'))
+  const placeParam = params.get('place')
+  const targetPlace = page === 1 && placeParam !== null && /^\d+$/.test(placeParam) && places.includes(Number(placeParam))
+    ? Number(placeParam)
+    : null
   const [trips, setTrips] = useState(sample.trips),
     [notes, setNotes] = useState(sample.notes),
     [albums, setAlbums] = useState<Album[]>(sample.albums)
@@ -88,7 +92,7 @@ export default function Preview() {
     [play, setPlay] = useState(true),
     [year, setYear] = useState('2026')
   const [zone, setZone] = useState(0),
-    [filter, setFilter] = useState(0),
+    [filter, setFilter] = useState(targetPlace !== null && !visits[targetPlace] ? 2 : 0),
     [search, setSearch] = useState(''),
     [noteId, setNote] = useState(0),
     [area, setArea] = useState(-1),
@@ -128,7 +132,7 @@ export default function Preview() {
   const [previousPage, setPreviousPage] = useState(page)
   if (previousPage !== page) {
     setPreviousPage(page)
-    setFilter(0)
+    setFilter(targetPlace !== null && !visits[targetPlace] ? 2 : 0)
     setZone(0)
     setSearch('')
     setOverlay(null)
@@ -138,12 +142,18 @@ export default function Preview() {
     setSlide(0)
   }
   useEffect(() => { pane.current?.scrollTo(0, 0) }, [page])
-  const go = (i: number) => {
+  useEffect(() => {
+    if (targetPlace === null) return
+    const node = rail.current?.querySelector<HTMLElement>('[data-place-id=place-' + targetPlace + ']')
+    node?.scrollIntoView({ behavior: 'instant', block: 'nearest', inline: 'center' })
+    node?.querySelector('button')?.focus({ preventScroll: true })
+  }, [page, targetPlace])
+  const go = (i: number, placeId?: number) => {
     setOverlay(null)
     setEditor(null)
     setSearch('')
     setZone(0)
-    setFilter(0)
+    setFilter(i === 1 && placeId !== undefined && !visits[placeId] ? 2 : 0)
     setStart(0)
     setArea(-1)
     setSlide(0)
@@ -152,6 +162,8 @@ export default function Preview() {
     setParams((prev) => {
       const q = new URLSearchParams(prev)
       q.set('tab', tabs[i] ?? 'passport')
+      if (i === 1 && placeId !== undefined) q.set('place', String(placeId))
+      else q.delete('place')
       return q
     })
     pane.current?.scrollTo(0, 0)
@@ -343,7 +355,7 @@ export default function Preview() {
           <Row>
             <button
               className="grid cursor-pointer gap-2 border-0 bg-transparent p-0 text-start text-white drop-shadow-md"
-              onClick={() => place(spot)}
+              onClick={() => (annual ? place(spot) : go(1, spot))}
             >
               <strong className={annual ? 'text-4xl sm:text-5xl' : 'text-3xl sm:text-[40px]'}>{name}</strong>
               <span className={cn('flex items-center gap-1 text-sm', annual && 'order-first')}>
@@ -716,8 +728,9 @@ export default function Preview() {
                 className="grid snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-4 overflow-x-auto pb-5 [scrollbar-color:var(--soco-blue)_transparent] @min-[570px]:auto-cols-[calc((100%-16px)/2)] @min-[860px]:auto-cols-[calc((100%-32px)/3)]"
               >
                 {slots.map((i) => (
-                  <div key={i} className={cn(card, 'relative snap-start overflow-hidden')}>
+                  <div key={i} data-place-id={'place-' + i} className={cn(card, 'relative snap-start overflow-hidden', targetPlace === i && 'border-primary')}>
                     <button
+                      aria-current={targetPlace === i ? 'location' : undefined}
                       onClick={() => place(i)}
                       className="block w-full cursor-pointer border-0 bg-transparent p-0 text-start text-foreground"
                     >
