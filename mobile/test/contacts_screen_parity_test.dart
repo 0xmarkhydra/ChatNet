@@ -197,6 +197,50 @@ void main() {
     expect(find.widgetWithText(ListTile, 'Tạo nhóm'), findsOneWidget);
   });
 
+  test('friend search preserves names, presence and filter ordering', () {
+    final offline = {
+      'displayName': 'Phương Thảo',
+      'nickname': 'Đặng',
+      'username': 'bluebird',
+      'offlineSince': 123,
+      'favorite': true,
+    };
+    final online = {
+      'displayName': 'Phu\u031bo\u031bng Tha\u0309o',
+      'online': true,
+      'favorite': true,
+    };
+    final people = [offline, online];
+    for (final query in ['dang', 'đẶNG', ' BLUEbird ']) {
+      expect(filterFriends(people, query: query).single, same(offline));
+    }
+    List<Map<String, dynamic>> search(FriendListFilter filter) =>
+        filterFriends(people, query: 'phuong thao', filter: filter);
+    expect(search(FriendListFilter.all), [online, offline]);
+    expect(search(FriendListFilter.online), [online]);
+    expect(search(FriendListFilter.favorites), people);
+    expect(offline['offlineSince'], 123);
+    expect(offline['nickname'], 'Đặng');
+    expect(offline['displayName'], 'Phương Thảo');
+  });
+
+  testWidgets('friend search shows the original Vietnamese spelling', (
+    tester,
+  ) async {
+    final api = DemoApi();
+    api.friends[0]['displayName'] = 'Phương Thảo';
+    await openContacts(tester, api);
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('shell-global-search')),
+      'phuong thao',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Phương Thảo'), findsOneWidget);
+    expect(find.byKey(const ValueKey('friend-row-3')), findsNothing);
+  });
+
   testWidgets('mobile contacts keeps compact rows and search controls', (
     tester,
   ) async {
