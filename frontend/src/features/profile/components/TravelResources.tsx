@@ -76,7 +76,7 @@ function DeleteAction({ disabled, onDelete }: { disabled: boolean; onDelete: () 
 }
 function CollectionItems({ request, username, collection, readOnly, offlineEnabled }: { request: ProfileRequest; username: string; collection: Collection; readOnly: boolean;offlineEnabled:boolean }) {
   const t = useUiTranslation()
-  const data = useTravelResources((signal, after) => readCollectionItems(request, username, collection.id, signal, after),!readOnly&&offlineEnabled?travelOfflinePrefix(username)+'items:'+collection.id:undefined)
+  const data = useTravelResources((signal, after) => readCollectionItems(request, username, collection.id, signal, after),!readOnly&&offlineEnabled?travelOfflinePrefix(username)+'items:'+collection.id:undefined, 'resources', readOnly ? undefined : { username, key: 'collection-items:' + collection.id })
   const mutation = useTravelMutation(data.reload)
   const [stored, setStored, storedError] = useTravelDraft<CollectionItem>('item:'+username+':'+collection.id,!readOnly)
   const [initial] = useState(() => ({ ...emptyReference, id: crypto.randomUUID() } as CollectionItem))
@@ -105,7 +105,7 @@ function CollectionItems({ request, username, collection, readOnly, offlineEnabl
 export function TravelCollections({ request, username, readOnly = false }: { request: ProfileRequest; username: string; readOnly?: boolean }) {
   const t = useUiTranslation()
   const [offlineEnabled,setOfflineEnabled]=useState(()=>{try{return !readOnly&&localStorage.getItem(travelOfflinePrefix(username)+'enabled')==='1'}catch{return false}})
-  const data = useTravelResources((signal, after) => readCollections(request, username, signal, after),!readOnly&&offlineEnabled?travelOfflinePrefix(username)+'collections':undefined)
+  const data = useTravelResources((signal, after) => readCollections(request, username, signal, after),!readOnly&&offlineEnabled?travelOfflinePrefix(username)+'collections':undefined, 'resources', readOnly ? undefined : { username, key: 'collections' })
   const mutation = useTravelMutation(data.reload)
   const [draft, setDraft, draftError] = useTravelDraft<Collection>('collection:'+username, !readOnly)
   const [selected, setSelected] = useState<string | null>(null)
@@ -148,7 +148,7 @@ export function TripStages({ request, trip, username, upload }: { request: Profi
   const t = useUiTranslation(), locale = useUiLocale()
   const [selectedDay, setSelectedDay] = useState('')
   const path = stagePath(trip.id)
-  const data = useTravelResources((signal, after) => readStages(request, trip.id, signal, after))
+  const data = useTravelResources((signal, after) => readStages(request, trip.id, signal, after), undefined, 'resources', { username, key: 'trip-stages:' + trip.id })
   const mutation = useTravelMutation(data.reload)
   const days = [...new Set([trip.startDate, ...data.items.map(item => item.day)])].sort()
   const effectiveDay = days.includes(selectedDay) ? selectedDay : ''

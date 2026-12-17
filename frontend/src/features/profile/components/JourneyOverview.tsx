@@ -58,7 +58,7 @@ export default function JourneyOverview({ places, passport, mapAction, localCoun
   const stats = [
     [data?.countriesCount, 'profile.previewCountries', 'places'],
     [data?.tripsCount, 'profile.travelTrips', 'trips'],
-    [busy || error ? null : checkInEntries(posts).reduce((sum, item) => sum + item.media.length, localCount), 'profile.travelMemories', 'memories'],
+    [(busy || error) && !posts.length && !localCount ? null : checkInEntries(posts).reduce((sum, item) => sum + item.media.length, localCount), 'profile.travelMemories', 'memories'],
     [journalCount, 'profile.travelJournal', 'timeline'],
   ] as const
   if (busy && !slide) return <JourneyLoading><JourneyHeroSkeleton/></JourneyLoading>
