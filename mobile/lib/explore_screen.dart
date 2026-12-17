@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
@@ -29,9 +30,7 @@ class ExploreScreen extends StatefulWidget {
     this.onViewPosts,
     this.onOpenPost,
     this.onSearchScopeChanged,
-    this.interpretationRequest = 0,
-    this.interpretationBottomInset = 0,
-    this.onCategoryChanged,
+    this.onInterpretation,
     this.onBack,
   });
 
@@ -42,9 +41,7 @@ class ExploreScreen extends StatefulWidget {
   final VoidCallback? onViewPosts;
   final ValueChanged<int>? onOpenPost;
   final VoidCallback? onSearchScopeChanged;
-  final int interpretationRequest;
-  final double interpretationBottomInset;
-  final ValueChanged<ExploreCategory>? onCategoryChanged;
+  final VoidCallback? onInterpretation;
   final VoidCallback? onBack;
 
   @override
@@ -101,9 +98,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   void initState() {
     super.initState();
-    if (widget.interpretationRequest > 0) {
-      category = ExploreCategory.interpretation;
-    }
     _loadCommunities();
     _loadRelationships();
     _loadSuggestions();
@@ -124,14 +118,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       if (mounted) setState(() => trendingTopics = objects(page['items']));
     } catch (_) {
       // Trending is optional; the section stays hidden when unavailable.
-    }
-  }
-
-  @override
-  void didUpdateWidget(covariant ExploreScreen oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.interpretationRequest != widget.interpretationRequest) {
-      category = ExploreCategory.interpretation;
     }
   }
 
@@ -291,10 +277,14 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   void _select(ExploreCategory next) {
+    if (next == ExploreCategory.interpretation) {
+      (widget.onInterpretation ??
+          () => showLiveInterpretation(context, widget.api))();
+      return;
+    }
     if (category == next) return;
     widget.onSearchScopeChanged?.call();
     setState(() => category = next);
-    widget.onCategoryChanged?.call(next);
   }
 
   void _scanNearby() {
@@ -303,7 +293,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
       category = ExploreCategory.recent;
       scanRequest++;
     });
-    widget.onCategoryChanged?.call(ExploreCategory.recent);
   }
 
   Widget _tabs() {
@@ -908,18 +897,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       ),
       _section(heading: 'Nhóm chat', child: _communityList()),
     ]),
-    ExploreCategory.interpretation =>
-      category == ExploreCategory.interpretation
-          ? Padding(
-              padding: EdgeInsets.only(
-                bottom: widget.interpretationBottomInset,
-              ),
-              child: InterpretationScreen(
-                api: widget.api,
-                visible: widget.visible,
-              ),
-            )
-          : const SizedBox.shrink(),
+    ExploreCategory.interpretation => const SizedBox.shrink(),
     ExploreCategory.recent => DiscoverScreen(
       key: const ValueKey('explore-nearby-scanner'),
       api: widget.api,
@@ -1275,12 +1253,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
   @override
   Widget build(BuildContext context) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
-    return ColoredBox(
+    return Material(
       color: compact ? const Color(0xFFF5F8FF) : canvas,
       child: Column(
         children: [
           if (compact) _compactHeader(),
-          if (!compact || category != ExploreCategory.all) _tabs(),
+          _tabs(),
           // Keep the Nearby scanner mounted when switching categories so an
           // active geolocation scan and its results are not discarded.
           Expanded(

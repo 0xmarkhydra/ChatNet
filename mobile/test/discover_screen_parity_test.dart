@@ -72,7 +72,7 @@ class NearbyPostsDemoApi extends DemoApi {
 
 void main() {
   testWidgets(
-    'Explore interpretation opens without starting the microphone and unmounts on tab change',
+    'Explore opens the live interpreter without starting the mic or changing tabs',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
@@ -103,25 +103,19 @@ void main() {
       );
       expect(find.text('Bắt đầu phiên dịch'), findsOneWidget);
       expect(find.text('Dừng nghe'), findsNothing);
-      await tester.tap(
-        find.byKey(const ValueKey('interpretation-mode-conversation')),
+      expect(
+        find.byKey(const ValueKey('live-interpretation-log')),
+        findsOneWidget,
       );
-      await tester.pumpAndSettle();
-      expect(find.text('Bạn'), findsWidgets);
-      expect(find.text('Đối phương'), findsWidgets);
-      await tester.tap(find.byTooltip('Toàn màn hình'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close).last);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('explore-tab-all')));
-      await tester.tap(find.byKey(const ValueKey('explore-tab-all')));
+      expect(find.byTooltip('Cài đặt'), findsNothing);
+      expect(find.byKey(const ValueKey('live-advanced')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('live-close')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsNothing,
       );
-      expect(find.byKey(const ValueKey('explore-feature')), findsOneWidget);
+      expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -138,7 +132,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('explore-feature')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
     expect(tester.takeException(), isNull);
     final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
     await tester.ensureVisible(tab);
