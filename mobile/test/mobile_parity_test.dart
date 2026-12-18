@@ -1043,9 +1043,13 @@ void main() {
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-3')));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is PopupMenuButton<int> && widget.tooltip == 'Thêm',
+      ),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-3')));
+    await tester.tap(find.text('Cuộc gọi'));
     await tester.pumpAndSettle();
     expect(find.text('Cuộc gọi gần đây'), findsOneWidget);
     expect(find.text('Linh Nguyễn'), findsWidgets);
