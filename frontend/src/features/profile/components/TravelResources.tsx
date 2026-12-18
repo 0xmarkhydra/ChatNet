@@ -12,6 +12,7 @@ import type { TravelTrip } from '../api/travelPassport'
 import { ownCollectionPath, stagePath, readCollections, readCollectionItems, readStages, readTravelChoices, writeTravelResource, type Collection, type CollectionItem, type TripStage, type TravelReference } from '../api/travelResources'
 import { attachmentRequestBody, type MediaAttachment } from '@/shared/utils/media'
 import { useTravelDraft } from '../hooks/useTravelDraft'
+import { TravelPhotoGrid } from './TravelMediaViewer'
 import { useTravelResources, useTravelMutation, travelOfflinePrefix, clearTravelOffline } from '../hooks/useTravelResources'
 
 const field = 'grid min-w-0 gap-1 text-ui-label font-medium'
@@ -202,7 +203,7 @@ export function TripStages({ request, trip, username, upload, initialDay }: { re
             <article className="mb-3 grid min-w-0 gap-3 rounded-ui-md border border-border-subtle bg-background p-3">
               {item.note && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ui-body">{item.note}</p>}
               <ReferenceLinks item={item}/>
-              {!!item.photos?.some(photo => photo.url) && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{item.photos.map(photo => photo.url && <img key={photo.storageRef} src={photo.url} alt={photo.name} loading="lazy" decoding="async" className="aspect-[4/3] w-full rounded-ui-md object-cover"/>)}</div>}
+              <TravelPhotoGrid modal photos={item.photos ?? []} location={item.placeName} date={item.day} className="grid grid-cols-2 gap-2 sm:grid-cols-3" imageClassName="aspect-[4/3] w-full rounded-ui-md" />
               <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={mutation.busy || !!draft} onClick={() => setDraft(item)}>{t('common.edit')}</Button><DeleteAction disabled={mutation.busy} onDelete={() => void mutation.run(signal => writeTravelResource(request, path + '/' + item.id, null, signal))}/></div>
             </article>
           </li>)}

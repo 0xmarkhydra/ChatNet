@@ -8,8 +8,8 @@ import TravelCover from './TravelCover'
 import { checkInEntries } from '../utils/travelEntries'
 import { TravelMemoryAction } from './TravelMemoryDialog'
 import type { useTravelAlbum } from '../hooks/useTravelAlbum'
-import MediaViewer from '@/shared/ui/MediaViewer'
 import { JourneyCardsSkeleton, JourneyLoading } from './JourneyLoading'
+import TravelMediaViewer from './TravelMediaViewer'
 
 function MemoryThumbnail({url,kind,label}:{url:string;kind:'image'|'video';label:string}) {
   const [failedUrl,setFailedUrl]=useState<string|null>(null)
@@ -127,7 +127,7 @@ function MemoryGallery({ localAlbum, entries, compact, busy, error, onOpen }: Me
         <p className="m-0 text-ui-label text-muted-foreground">{t(media.length ? 'profile.travelNoResults' : localAlbum ? 'profile.albumEmpty' : 'profile.travelNoMedia')}</p>
       </div>
     )}
-    {activeIndex >= 0 && <MediaViewer items={visible.map(({ item }) => item)} activeIndex={activeIndex}
+    {activeIndex >= 0 && <TravelMediaViewer items={visible.map(({ item, label, createdAt }) => ({ ...item, location: label, date: createdAt }))} activeIndex={activeIndex}
       onChange={index => setSelected(visible[index]?.key ?? null)} onClose={() => setSelected(null)} />}
   </>
 }

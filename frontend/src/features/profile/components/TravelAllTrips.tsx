@@ -10,13 +10,15 @@ import JourneyTripTicket from './JourneyTripTicket'
 import ProfileTravelCollection from './ProfileTravelCollection'
 import ProfileTravelManager from './ProfileTravelManager'
 import TravelCover from './TravelCover'
+import { TravelPhotoOpener, type TravelMedia } from './TravelMediaViewer'
 import { TripStages } from './TravelResources'
 import { TripRecaps, TripMembers, TripInvitations } from './TravelJournalExtras'
 import type { MediaAttachment } from '@/shared/utils/media'
 
 type Filter='all'|'current'|'finished'|'planned'
-export default function TravelAllTrips({request,username,sessionKey,passport,upload,coverFor}:{coverFor?:(destination:string,start:string,end:string)=>string|undefined;request:ProfileRequest;username:string;sessionKey:string;passport:TravelPassportState;upload?:(files:File[])=>Promise<MediaAttachment[]>}){
+export default function TravelAllTrips({request,username,sessionKey,passport,upload,photosFor}:{photosFor?:(destination:string,start:string,end:string)=>TravelMedia[];request:ProfileRequest;username:string;sessionKey:string;passport:TravelPassportState;upload?:(files:File[])=>Promise<MediaAttachment[]>}){
  const t=useUiTranslation(),locale=useUiLocale()
+ const coverFor=(destination:string,start:string,end:string)=>photosFor?.(destination,start,end)[0]?.url
  const [filter,setFilter]=useState<Filter>('all')
  const [selection,setSelection]=useState<{id:string;day?:string}|null>(null)
  const [editor,setEditor]=useState<'create'|'edit'|null>(null)

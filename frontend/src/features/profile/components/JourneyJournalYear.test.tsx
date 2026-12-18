@@ -1,14 +1,20 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createUiTranslator, UiLocaleContext } from '@/shared/i18n/locale'
 import JourneyNotes from './JourneyNotes'
 import JourneyHighlights from './JourneyHighlights'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-afterAll(() => vi.unstubAllGlobals())
+const originalScrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
+beforeAll(() => Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() }))
+afterAll(() => {
+  vi.unstubAllGlobals()
+  if (originalScrollTo) Object.defineProperty(HTMLElement.prototype, 'scrollTo', originalScrollTo)
+  else Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+})
 const passport: TravelPassportState = { data: null, catalog: null, busy: false, error: false, retry() {} }
 const notes = [
   { id: '1', day: '2026-12-02', note: '# Hanoi journal\n\u{1f4cd} Hanoi [map:21.03,105.85]\n\nMorning', photos: [{kind:'image',storageRef:'sample',name:'morning.jpg',sizeBytes:5,contentType:'image/jpeg',url:'/morning.jpg'}], shared: false, updatedAt: '2026-12-02T00:00:00Z' },
@@ -29,6 +35,14 @@ describe('journey journal and annual summary', () => {
       expect(host.querySelector('article img')?.getAttribute('src')).toBe('/morning.jpg')
       expect(host.querySelector('article a')?.getAttribute('href')).toContain('21.03')
       expect(host.querySelector('article')?.textContent).not.toContain('[map:')
+      const photo = host.querySelector<HTMLButtonElement>('article button[aria-label="' + createUiTranslator('en')('common.ui.viewMedia') + ' morning.jpg"]')!
+      expect(photo).not.toBeNull()
+      act(() => photo.click())
+      const viewer = document.querySelector('.media-viewer-fullscreen')!
+      expect(viewer.querySelector('[data-slot="media-caption"]')?.textContent).toContain('Hanoi')
+      expect(viewer.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-02')
+      act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
+      expect(document.querySelector('.media-viewer-fullscreen')).toBeNull()
       const choice = [...host.querySelectorAll('button[aria-pressed]')].find(b => b.textContent?.includes('Hoi An journal'))
       expect(choice).toBeDefined()
       act(() => (choice as HTMLButtonElement).click())

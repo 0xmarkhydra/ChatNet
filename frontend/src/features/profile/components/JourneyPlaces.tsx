@@ -7,6 +7,7 @@ import type { TravelPassportState } from '../hooks/useTravelPassport'
 import type { TravelPrivateState } from '../hooks/useTravelPrivate'
 import { journeyEvents } from './JourneyHighlights'
 import TravelCover from './TravelCover'
+import { TravelPhotoOpener, type TravelMedia } from './TravelMediaViewer'
 import ProfileTravelRegions from './ProfileTravelRegions'
 import { cn } from '@/shared/lib/utils'
 import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/dialog'
@@ -32,11 +33,11 @@ export function matches(value: string, query: string) {
 export default function JourneyPlaces({
   passport,
   privateData,
-  coverFor,
+  photosFor,
   search,
   onCheckIn,
 }: {
-  coverFor?: (destination:string)=>string|undefined
+  photosFor?: (destination:string)=>TravelMedia[]
   passport: TravelPassportState
   privateData: TravelPrivateState
   search: string
@@ -154,13 +155,14 @@ export default function JourneyPlaces({
         {shown.map(({ code, label, world }) => {
           const visit = seen.get(code),
             savedHere = saved.includes(code)
+          const placePhotos = photosFor?.(label) ?? []
           return (
             <article
               key={code}
               className="relative min-w-0 snap-start overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card"
             >
               <div className="relative isolate flex min-h-60 items-end p-4 text-white">
-                <TravelCover src={coverFor?.(label)} destination={label} className="absolute inset-0 -z-20 size-full" />
+                <TravelCover src={placePhotos[0]?.url} destination={label} className="absolute inset-0 -z-20 size-full" />
                 <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 to-transparent" />
                 <div>
                   <h3 className="m-0 text-xl font-bold"><button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-start text-inherit font-inherit after:absolute after:inset-0 after:content-['']" onClick={()=>setSelectedCode(code)}>{label}</button></h3>
@@ -169,6 +171,7 @@ export default function JourneyPlaces({
                     {t(world ? 'profile.travelMapWorld' : 'profile.travelMapVietnam')}
                   </span>
                 </div>
+                <TravelPhotoOpener items={placePhotos} className="absolute start-3 top-3 z-20" />
                 {!visit && (
                   <Button
                     variant="secondary"
@@ -208,7 +211,10 @@ export default function JourneyPlaces({
       </Dialog>
       <Dialog open={Boolean(detail)} onOpenChange={v=>{if(!v)setSelectedCode(null)}}>
         {detail&&<DialogContent><DialogTitle>{detail.label}</DialogTitle>
-          <TravelCover src={coverFor?.(detail.label)} destination={detail.label} className="aspect-video w-full rounded-ui-lg"/>
+          <div className="relative">
+            <TravelCover src={photosFor?.(detail.label)[0]?.url} destination={detail.label} className="aspect-video w-full rounded-ui-lg"/>
+            <TravelPhotoOpener modal items={photosFor?.(detail.label) ?? []} className="absolute inset-0 size-full" icon={false} />
+          </div>
           <p className="text-muted-foreground">{t(seen.has(detail.code)?'profile.travelVisited':saved.includes(detail.code)?'profile.travelSavedHere':'profile.travelMapNotRecorded')}</p>
           <div className="flex flex-wrap gap-2">{!seen.has(detail.code)&&<Button variant="outline" aria-pressed={saved.includes(detail.code)} disabled={!privateData.writable} onClick={()=>toggle(detail.code)}><Bookmark/>{t('profile.travelWish')}</Button>}<Button onClick={()=>{setSelectedCode(null);onCheckIn()}}><MapPin/>{t('profile.travelCheckIn')}</Button></div>
           {privateData.error&&<p role="alert">{t('profile.travelSaveError')}</p>}
