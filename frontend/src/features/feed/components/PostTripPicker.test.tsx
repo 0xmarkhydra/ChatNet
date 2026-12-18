@@ -11,7 +11,7 @@ const trips = [
 let result = trips
 let cursor: string | null = null
 const read = vi.fn((_request: unknown, _owner: string, _signal: AbortSignal, after?: string) => Promise.resolve(after ? { trips: [{ ...trips[0], id: '9', title: 'Older trip' }], nextCursor: null } : { trips: result, nextCursor: cursor }))
-vi.mock('../../profile/api/travelPassport', () => ({ readTravelTrips: (...args: Parameters<typeof read>) => read(...args) }))
+vi.mock('../../profile', () => ({ readTravelTrips: (...args: Parameters<typeof read>) => read(...args) }))
 vi.mock('@/shared/context/ApiContext', () => ({ useApi: () => ({ apiFetch: vi.fn() }) }))
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
 

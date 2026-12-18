@@ -5,7 +5,7 @@ import { useApi } from '@/shared/context/ApiContext'
 import { useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import { useLatest } from '@/shared/hooks/useLatest'
 import { profilePath } from '@/shared/utils/profilePath'
-import { readTravelTrips, type TravelTrip } from '../../profile/api/travelPassport'
+import { readTravelTrips, type TravelTrip } from '../../profile'
 import { serializeTrip } from '../utils/postTrip'
 import { formatTripDates } from '../utils/formatTripDates'
 
