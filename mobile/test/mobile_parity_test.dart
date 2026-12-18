@@ -5,6 +5,7 @@ import 'package:soco/app.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
+import 'package:soco/features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/core/widgets/app_outline_button.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show ShadInput;
@@ -951,9 +952,16 @@ void main() {
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Bình luận').first);
+    final card = find.byKey(ValueKey('feed-post-${api.posts.first['id']}'));
+    final authorLine = find.descendant(
+      of: card,
+      matching: find.byType(FeedPostAuthorLine),
+    );
+    final time = tester.widget<FeedPostAuthorLine>(authorLine).time;
+    final open = find.descendant(of: authorLine, matching: find.text(time));
+    await Scrollable.ensureVisible(tester.element(open), alignment: .5);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bình luận').first);
+    await tester.tap(open.hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('post-detail-author')));
     await tester.pumpAndSettle();
@@ -963,7 +971,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Nhắn tin'), findsOneWidget);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
   });
