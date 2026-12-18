@@ -21,10 +21,15 @@ export function useTravelPassport({ request, username, sessionKey, owner, enable
     if (!scope || !latest.current) return
     const controller = new AbortController()
     const transport = latest.current
-    setData(null); setCatalog(null); setStatus('loading')
+    // Keep the owner's current view mounted during same-scope refreshes.
+    // A trip write emits invalidations before its itinerary and invitations finish.
+    // useScopedState still clears all values immediately on account/scope changes.
+    if (!owner) { setData(null); setCatalog(null) }
+    setStatus('loading')
     void readTravelPassport(transport, username, owner, controller.signal).then(async passport => {
       if (controller.signal.aborted) return
       setData(passport)
+      setCatalog(previous => previous?.version === passport.catalogVersion ? previous : null)
       setStatus('ready')
       if (passport.provinces?.length || (owner && passport.provinces != null)) {
         try {

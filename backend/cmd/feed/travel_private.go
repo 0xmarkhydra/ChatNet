@@ -70,26 +70,9 @@ func (s *server) listTravelNotes(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	limit := 20
-	if raw := r.URL.Query().Get("limit"); raw != "" {
-		n, err := strconv.Atoi(raw)
-		if err != nil || n < 1 || n > 100 {
-			httpx.Error(w, 400, "invalid limit")
-			return
-		}
-		limit = n
-	}
-	var before *time.Time
-	var cursor *string
-	if raw := r.URL.Query().Get("after"); raw != "" {
-		at, id, valid := travelNoteCursor(raw)
-		if !valid {
-			httpx.Error(w, 400, "invalid cursor")
-			return
-		}
-		before = &at
-		value := id.String()
-		cursor = &value
+	limit, before, cursor, ok := travelPageParams(w, r)
+	if !ok {
+		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
@@ -275,4 +258,29 @@ func (s *server) changeTravelWish(w http.ResponseWriter, r *http.Request) {
 		s.publishTravelUpdate(r.Context(), travelScopeWishes, userID)
 	}
 	w.WriteHeader(204)
+}
+
+func travelPageParams(w http.ResponseWriter, r *http.Request) (int, *time.Time, *string, bool) {
+	limit := 20
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 100 {
+			httpx.Error(w, 400, "invalid limit")
+			return 0, nil, nil, false
+		}
+		limit = n
+	}
+	var before *time.Time
+	var cursor *string
+	if raw := r.URL.Query().Get("after"); raw != "" {
+		at, id, valid := travelNoteCursor(raw)
+		if !valid {
+			httpx.Error(w, 400, "invalid cursor")
+			return 0, nil, nil, false
+		}
+		before = &at
+		value := id.String()
+		cursor = &value
+	}
+	return limit, before, cursor, true
 }

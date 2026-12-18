@@ -85,6 +85,8 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/posts", s.create)
+	mux.HandleFunc("POST /api/feed/travel/me/memories", s.saveTravelMemories)
+	mux.HandleFunc("DELETE /api/feed/travel/me/memories/{id}", s.deleteTravelMemory)
 	mux.HandleFunc("PATCH /api/posts/{id}", s.editPost)
 	mux.HandleFunc("DELETE /api/posts/{id}", s.deletePost)
 	mux.HandleFunc("PUT /api/feed/travel/me/wishes/{code}", s.changeTravelWish)
@@ -113,6 +115,21 @@ func TestTravelRealtimeIntegration(t *testing.T) {
 		return w
 	}
 	const base = "/api/feed/travel/me"
+	t.Run("private album invalidates only the owner", func(t *testing.T) {
+		configureAlbumTestStore(t, s)
+		defer func() { s.storage = nil }()
+		ref := fmt.Sprintf("s3://album/chatnet/feed/%d/secret.jpg", ids[0])
+		request(0, "POST", base+"/memories", fmt.Sprintf(`{"place":"private","attachments":[{"name":"secret.jpg","storageRef":"%s"}]}`, ref), 204)
+		expect(travelScopeResources, 0)
+		var id string
+		if err := db.QueryRow(ctx, "SELECT id::text FROM travel_memories WHERE user_id=$1", ids[0]).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		request(1, "DELETE", base+"/memories/"+id, "", 204)
+		expect(travelScopeResources)
+		request(0, "DELETE", base+"/memories/"+id, "", 204)
+		expect(travelScopeResources, 0)
+	})
 	request(0, "PUT", base+"/wishes/JP", "", 204)
 	expect(travelScopeWishes, 0)
 	request(0, "PUT", base+"/wishes/JP", "", 204)

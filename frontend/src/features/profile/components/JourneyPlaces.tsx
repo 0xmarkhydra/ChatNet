@@ -32,9 +32,11 @@ export function matches(value: string, query: string) {
 export default function JourneyPlaces({
   passport,
   privateData,
+  coverFor,
   search,
   onCheckIn,
 }: {
+  coverFor?: (destination:string)=>string|undefined
   passport: TravelPassportState
   privateData: TravelPrivateState
   search: string
@@ -79,7 +81,7 @@ export default function JourneyPlaces({
     })
   return (
     <div className="grid min-w-0 gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-ui-xl border border-solid border-border-subtle bg-card p-3">
         <div className="flex flex-wrap gap-1">
           {(['profile.travelFilterAll', 'profile.travelMapVietnam', 'profile.travelAbroad'] as const).map(
             (key, j) => (
@@ -94,7 +96,8 @@ export default function JourneyPlaces({
             ),
           )}
         </div>
-        <Button variant="outline" onClick={()=>{setPickerQuery('');setPickerOpen(true)}}><Bookmark />{t('profile.travelWish')}</Button>
+        <span className="me-auto text-ui-label font-semibold text-primary">{formatUiNumber(counts[0],locale)} / {formatUiNumber(counts[2],locale)} {t('profile.previewDestinations')}</span>
+        <Button onClick={()=>{setPickerQuery('');setPickerOpen(true)}}><Bookmark />{t('profile.previewSavePlace')}</Button>
         <Dialog>
           <DialogTrigger asChild>
             <Button variant="outline">
@@ -108,13 +111,13 @@ export default function JourneyPlaces({
           </DialogContent>
         </Dialog>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-ui-lg bg-card p-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap gap-1">
           {(['profile.travelVisited', 'profile.travelWish', 'profile.travelFilterAll'] as const).map((key, j) => (
             <Button
               key={key}
               size="sm"
-              variant={filter === j ? 'default' : 'ghost'}
+              variant={filter === j ? 'secondary' : 'outline'} className={filter === j ? 'rounded-full text-primary' : 'rounded-full'}
               aria-pressed={filter === j}
               onClick={() => setFilter(j)}
             >
@@ -123,6 +126,10 @@ export default function JourneyPlaces({
             </Button>
           ))}
         </div>
+        {!search && <div className="w-full @min-[740px]:w-64"><SearchField aria-label={t('profile.previewFindDestinations')} placeholder={t('profile.previewFindDestinations')} value={localQuery} onValueChange={value=>{setLocalQuery(value);if(value.trim())setFilter(2)}}/></div>}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="m-0 text-ui-section font-bold">{t(filter===0?'profile.footprint':filter===1?'profile.travelWish':'profile.previewAllDestinations')}</h3>
         <div className="flex">
           <Button
             variant="ghost"
@@ -137,9 +144,8 @@ export default function JourneyPlaces({
           </Button>
         </div>
       </div>
-      {!search && <SearchField aria-label={t('profile.travelSearch')} placeholder={t('profile.travelSearch')} value={localQuery} onValueChange={value=>{setLocalQuery(value);if(value.trim())setFilter(2)}}/>}
       {privateData.loading && <p role="status">{t('common.loading')}</p>}
-      <small className="text-muted-foreground">{t('profile.travelWish')} · {t('profile.passportPrivate')}</small>
+      {filter === 1 && <small className="text-muted-foreground">{t('profile.travelWish')} · {t('profile.passportPrivate')}</small>}
       <div
         key={region + ':' + filter + ':' + search + ':' + localQuery}
         ref={rail}
@@ -153,11 +159,11 @@ export default function JourneyPlaces({
               key={code}
               className="relative min-w-0 snap-start overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card"
             >
-              <div className="relative isolate flex min-h-52 items-end p-4 text-white">
-                <TravelCover destination={label} className="absolute inset-0 -z-20 size-full" />
+              <div className="relative isolate flex min-h-60 items-end p-4 text-white">
+                <TravelCover src={coverFor?.(label)} destination={label} className="absolute inset-0 -z-20 size-full" />
                 <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 to-transparent" />
                 <div>
-                  <h3 className="m-0 text-xl font-bold"><button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-start text-inherit font-inherit" onClick={()=>setSelectedCode(code)}>{label}</button></h3>
+                  <h3 className="m-0 text-xl font-bold"><button type="button" className="cursor-pointer border-0 bg-transparent p-0 text-start text-inherit font-inherit after:absolute after:inset-0 after:content-['']" onClick={()=>setSelectedCode(code)}>{label}</button></h3>
                   <span className="flex items-center gap-2 text-ui-caption">
                     {world ? <Globe2 size={15} /> : <MapPin size={15} />}
                     {t(world ? 'profile.travelMapWorld' : 'profile.travelMapVietnam')}
@@ -167,7 +173,7 @@ export default function JourneyPlaces({
                   <Button
                     variant="secondary"
                     size="icon"
-                    className="absolute end-3 top-3 rounded-full text-primary"
+                    className="absolute end-3 top-3 z-10 rounded-full text-primary"
                     aria-label={t('profile.travelWish') + ' · ' + label}
                     aria-pressed={savedHere}
                     disabled={!privateData.writable}
@@ -202,7 +208,7 @@ export default function JourneyPlaces({
       </Dialog>
       <Dialog open={Boolean(detail)} onOpenChange={v=>{if(!v)setSelectedCode(null)}}>
         {detail&&<DialogContent><DialogTitle>{detail.label}</DialogTitle>
-          <TravelCover destination={detail.label} className="aspect-video w-full rounded-ui-lg"/>
+          <TravelCover src={coverFor?.(detail.label)} destination={detail.label} className="aspect-video w-full rounded-ui-lg"/>
           <p className="text-muted-foreground">{t(seen.has(detail.code)?'profile.travelVisited':saved.includes(detail.code)?'profile.travelSavedHere':'profile.travelMapNotRecorded')}</p>
           <div className="flex flex-wrap gap-2">{!seen.has(detail.code)&&<Button variant="outline" aria-pressed={saved.includes(detail.code)} disabled={!privateData.writable} onClick={()=>toggle(detail.code)}><Bookmark/>{t('profile.travelWish')}</Button>}<Button onClick={()=>{setSelectedCode(null);onCheckIn()}}><MapPin/>{t('profile.travelCheckIn')}</Button></div>
           {privateData.error&&<p role="alert">{t('profile.travelSaveError')}</p>}

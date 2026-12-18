@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act } from 'react'
+import { act, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createUiTranslator, UiLocaleContext } from '@/shared/i18n/locale'
@@ -14,14 +14,14 @@ const makePost = (id: number, place: string, visibility = 'public') => ({
     sizeBytes: 10, contentType: 'image/jpeg', url: 'https://example.test/photo-' + id + '.jpg' }],
 }) as Post
 
-function mount(posts: Post[], publicOnly = false) {
+function mount(posts: Post[], publicOnly = false, localAlbum?: ComponentProps<typeof ProfileTravelPlaces>['localAlbum']) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
   const onOpen = vi.fn()
   const render = (next: Post[]) => act(() => root.render(
     <UiLocaleContext.Provider value={{ locale: 'en' }}>
-      <ProfileTravelPlaces posts={next} gallery showMap={false} publicOnly={publicOnly}
+      <ProfileTravelPlaces localAlbum={localAlbum} posts={next} gallery showMap={false} publicOnly={publicOnly}
         busy={false} error="" more={false} onOpen={onOpen} onMore={() => {}} onRetry={() => {}} />
     </UiLocaleContext.Provider>,
   ))
@@ -36,6 +36,30 @@ function mount(posts: Post[], publicOnly = false) {
 
 describe('Journey memories gallery', () => {
   afterEach(() => vi.restoreAllMocks())
+
+  it('shows device media only in the owner gallery and never offers to open a post for it', () => {
+    const album = {
+      enabled: true, unavailable:false, loading:false, more:undefined, syncDevice:vi.fn(), saveDevice:vi.fn(), error: false, save: vi.fn(), remove: vi.fn(), reload: vi.fn(),
+      items: [{
+        key: 'private', label: 'Private destination', createdAt: '2026-12-01T08:00:00Z', post: null,
+        item: { storageRef: 'private', kind: 'image' as const, name: 'private.jpg', contentType: 'image/jpeg',
+          sizeBytes: 12, url: 'blob:local-photo' },
+      }],
+    }
+    const owner = mount([], false, album)
+    try {
+      expect(owner.host.querySelector('article img')?.getAttribute('src')).toBe('blob:local-photo')
+      expect(owner.host.innerHTML).not.toContain(t('profile.travelOpenPost'))
+      expect(owner.onOpen).not.toHaveBeenCalled()
+    } finally { owner.cleanup() }
+
+    const visitor = mount([makePost(1, 'Tokyo')], true, album)
+    try {
+      expect(visitor.host.textContent).toContain('Tokyo')
+      expect(visitor.host.textContent).not.toContain('Private destination')
+      expect(visitor.host.innerHTML).not.toContain('blob:local-photo')
+    } finally { visitor.cleanup() }
+  })
 
   it('opens the shared viewer, navigates between photos, and preserves the original post action', () => {
     const first = makePost(1, 'Hanoi'), second = makePost(2, 'Hoi An')

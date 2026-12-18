@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Bookmark, CalendarDays, MapPin, Plus, Route } from 'lucide-react'
+import { CalendarDays, MapPin, Plus, Route } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { placeUrl } from '@/shared/api/places'
 import { feedPostPath } from '@/shared/utils/feedPostPath'
@@ -8,10 +8,11 @@ import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/s
 import { useLatest } from '@/shared/hooks/useLatest'
 import type { ProfileRequest } from '../api/profile'
 import type { TravelTrip } from '../api/travelPassport'
-import { ownCollectionPath, stagePath, readCollections, readCollectionItems, readStages, readTravelChoices, writeTravelResource, type Collection, type CollectionItem, type TripStage, type TravelReference } from '../api/travelResources'
+import { stagePath, readStages, readTravelChoices, writeTravelResource, type CollectionItem, type TripStage, type TravelReference } from '../api/travelResources'
 import { attachmentRequestBody, type MediaAttachment } from '@/shared/utils/media'
 import { useTravelDraft } from '../hooks/useTravelDraft'
-import { useTravelResources, useTravelMutation, travelOfflinePrefix, clearTravelOffline } from '../hooks/useTravelResources'
+import { useTravelResources, useTravelMutation } from '../hooks/useTravelResources'
+import { TripPlaceSearch } from './TripPlannerFields'
 
 const field = 'grid min-w-0 gap-1 text-ui-label font-medium'
 const input = 'min-h-control-touch w-full min-w-0 rounded-ui-md border border-border bg-card px-3 py-2 text-foreground'
@@ -32,13 +33,9 @@ export function Choices({ request, value, onChange, disabled, placesOnly=false }
   return <div className="grid gap-2">
     {!choices && !error && <p role="status">{t('common.loading')}</p>}
     {error && <Button type="button" variant="outline" onClick={() => { setError(false); setRetry(n => n + 1) }}>{t('common.retry')}</Button>}
-    <label className={field}>{t('profile.travelPlaces')}
-      <select className={input} disabled={disabled || !choices} value={value.placeId ?? ''} onChange={e => onChange({ ...value, placeId: e.target.value || null })}>
-        <option value="">{t('profile.travelSelectPlace')}</option>
-        {value.placeId && !choices?.places.some(p => p.id === value.placeId) && <option value={value.placeId}>{value.placeId}</option>}
-        {choices?.places.map(p => <option key={p.id} value={p.id}>{p.saved ? '★ ' : ''}{p.name}</option>)}
-      </select>
-    </label>
+    <div className={field}><span>{t('profile.travelPlaces')}</span>
+      <TripPlaceSearch request={request} value={value.placeId} selectedLabel={choices?.places.find(p=>p.id===value.placeId)?.name} disabled={disabled} onSelect={place=>onChange({...value,placeId:place?.id??null})}/>
+    </div>
     {!placesOnly&&<label className={field}>{t('profile.travelSavedPosts')}
       <select className={input} disabled={disabled || !choices} value={value.postId ?? ''} onChange={e => onChange({ ...value, postId: e.target.value ? Number(e.target.value) : null })}>
         <option value="">{t('profile.travelSelectPost')}</option>
@@ -71,79 +68,17 @@ function DeleteAction({ disabled, onDelete }: { disabled: boolean; onDelete: () 
   return confirm ? <div className="flex flex-wrap gap-2">
     <Button variant="outline" disabled={disabled} onClick={() => setConfirm(false)}>{t('common.cancel')}</Button>
     <Button variant="destructive" disabled={disabled} onClick={onDelete}>{t('common.confirm')}</Button>
-  </div> : <Button variant="outline" disabled={disabled} onClick={() => setConfirm(true)}>{t('profile.travelRemove')}</Button>
+  </div> : <Button variant="outline" disabled={disabled} onClick={() => setConfirm(true)}>{t('common.clear')}</Button>
 }
-function CollectionItems({ request, username, collection, readOnly, offlineEnabled }: { request: ProfileRequest; username: string; collection: Collection; readOnly: boolean;offlineEnabled:boolean }) {
-  const t = useUiTranslation()
-  const data = useTravelResources((signal, after) => readCollectionItems(request, username, collection.id, signal, after),!readOnly&&offlineEnabled?travelOfflinePrefix(username)+'items:'+collection.id:undefined)
-  const mutation = useTravelMutation(data.reload)
-  const [stored, setStored, storedError] = useTravelDraft<CollectionItem>('item:'+username+':'+collection.id,!readOnly)
-  const [initial] = useState(() => ({ ...emptyReference, id: crypto.randomUUID() } as CollectionItem))
-  const draft=stored??initial
-  const setDraft=(next:CollectionItem)=>setStored(next)
-  const path = ownCollectionPath(collection.id) + '/items/'
-  return <div className="grid gap-3">
-    {!readOnly && <form className="grid gap-2 rounded-ui-md border border-border p-3" onSubmit={e => {
-      e.preventDefault()
-      void mutation.run(signal => writeTravelResource(request, path + draft.id, draft, signal),
-        () => setDraft({ ...emptyReference, id: crypto.randomUUID() }))
-    }}>
-      <Choices request={request} value={draft} disabled={mutation.busy} onChange={v => setDraft({
-        id: draft.id, placeId: v.placeId !== draft.placeId ? v.placeId : v.postId ? null : v.placeId,
-        postId: v.postId !== draft.postId ? v.postId : v.placeId ? null : v.postId,
-      })}/>
-      <Button type="submit" disabled={mutation.busy || (!draft.placeId && draft.postId === null)}><Plus/>{t('common.save')}</Button>
-    </form>}
-    {(mutation.error||storedError) && <p role="alert">{t('profile.tripWriteFailed')}</p>}
-    {data.items.map(item => <article key={item.id} className="flex flex-wrap items-center justify-between gap-2 rounded-ui-md border border-border p-3">
-      <ReferenceLinks item={item}/>{!readOnly && <DeleteAction disabled={mutation.busy} onDelete={() => void mutation.run(signal => writeTravelResource(request, path + item.id, null, signal))}/>}
-    </article>)}
-    <PageState data={data}/>
-  </div>
-}
-export function TravelCollections({ request, username, readOnly = false }: { request: ProfileRequest; username: string; readOnly?: boolean }) {
-  const t = useUiTranslation()
-  const [offlineEnabled,setOfflineEnabled]=useState(()=>{try{return !readOnly&&localStorage.getItem(travelOfflinePrefix(username)+'enabled')==='1'}catch{return false}})
-  const data = useTravelResources((signal, after) => readCollections(request, username, signal, after),!readOnly&&offlineEnabled?travelOfflinePrefix(username)+'collections':undefined)
-  const mutation = useTravelMutation(data.reload)
-  const [draft, setDraft, draftError] = useTravelDraft<Collection>('collection:'+username, !readOnly)
-  const [selected, setSelected] = useState<string | null>(null)
-  const collection = data.items.find(v => v.id === selected)
-  return <section className="grid gap-3 rounded-ui-lg border border-border bg-card p-4">
-    <header className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="flex items-center gap-2 text-ui-section font-bold"><Bookmark/>{t('profile.travelCollections')}</h2>
-      {!readOnly && <Button disabled={mutation.busy || !!draft} onClick={() => setDraft({ id: crypto.randomUUID(), title: '', shared: false })}><Plus/>{t('profile.travelCreateCollection')}</Button>}
-    </header>
-    {!readOnly&&<label className="flex items-center gap-2 text-ui-caption"><input type="checkbox" checked={offlineEnabled} onChange={e=>{const enabled=e.target.checked;try{if(enabled)localStorage.setItem(travelOfflinePrefix(username)+'enabled','1');else clearTravelOffline(username);setOfflineEnabled(enabled);data.reload()}catch{/* storage unavailable */}}}/>{t('profile.travelOffline')}</label>}
-    {draftError&&<p role="alert">{t('profile.travelSaveError')}</p>}
-    {!readOnly && draft && <form className="grid gap-2 rounded-ui-md border border-border p-3" onSubmit={e => {
-      e.preventDefault()
-      void mutation.run(signal => writeTravelResource(request, ownCollectionPath(draft.id), { ...draft, title: draft.title.trim() }, signal), () => setDraft(null))
-    }}>
-      <label className={field}>{t('profile.travelTitle')}<input className={input} maxLength={120} required value={draft.title} disabled={mutation.busy} onChange={e => setDraft({ ...draft, title: e.target.value })}/></label>
-      <label className="flex items-center gap-2"><input type="checkbox" checked={draft.shared} disabled={mutation.busy} onChange={e => setDraft({ ...draft, shared: e.target.checked })}/>{t('profile.travelShareCollection')}</label>
-      <div className="flex flex-wrap justify-end gap-2"><Button variant="outline" type="button" disabled={mutation.busy} onClick={() => setDraft(null)}>{t('common.cancel')}</Button><Button type="submit" disabled={mutation.busy || !draft.title.trim()}>{t('common.save')}</Button></div>
-    </form>}
-    {mutation.error && <p role="alert">{t('profile.tripWriteFailed')}</p>}
-    {data.items.filter(item => !readOnly || item.shared).map(item => <article key={item.id} className="grid gap-2 rounded-ui-md border border-border p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2"><strong className="wrap-anywhere">{item.title}</strong><span className="text-ui-caption text-muted-foreground">{t(item.shared ? 'profile.travelSharedCollection' : 'profile.passportPrivate')}</span></div>
-      <div className="flex flex-wrap gap-2">
-        <Button variant="secondary" aria-expanded={selected === item.id} onClick={() => setSelected(selected === item.id ? null : item.id)}>{t('profile.previewDetails')}</Button>
-        {!readOnly && <><Button variant="outline" disabled={mutation.busy || !!draft} onClick={() => setDraft(item)}>{t('common.edit')}</Button>
-        <DeleteAction disabled={mutation.busy} onDelete={() => void mutation.run(signal => writeTravelResource(request, ownCollectionPath(item.id), null, signal), () => { if (selected === item.id) setSelected(null) })}/></>}
-      </div>
-      {collection?.id === item.id && <CollectionItems key={item.id} request={request} username={username} collection={item} readOnly={readOnly} offlineEnabled={offlineEnabled}/>}
-    </article>)}
-    <PageState data={data}/>
-  </section>
-}
-export function TripStages({ request, trip, username, upload }: { request: ProfileRequest; trip: TravelTrip; username:string; upload?:(files:File[])=>Promise<MediaAttachment[]> }) {
+export function TripStages({ request, trip, username, upload, initialDay }: { request: ProfileRequest; trip: TravelTrip; username:string; upload?:(files:File[])=>Promise<MediaAttachment[]>; initialDay?:string }) {
   const t = useUiTranslation(), locale = useUiLocale()
-  const [selectedDay, setSelectedDay] = useState('')
+  const [selectedDay, setSelectedDay] = useState(initialDay ?? '')
   const path = stagePath(trip.id)
   const data = useTravelResources((signal, after) => readStages(request, trip.id, signal, after))
   const mutation = useTravelMutation(data.reload)
-  const days = [...new Set([trip.startDate, ...data.items.map(item => item.day)])].sort()
+  const tripDayCount = Math.floor((Date.parse(trip.endDate) - Date.parse(trip.startDate)) / 86400000) + 1
+  const calendarDays = Number.isFinite(tripDayCount) && tripDayCount > 0 && tripDayCount <= 366 ? Array.from({length: tripDayCount}, (_,index)=>new Date(Date.parse(trip.startDate)+index*86400000).toISOString().slice(0,10)) : [trip.startDate]
+  const days = [...new Set([...calendarDays, ...(initialDay ? [initialDay] : []), ...data.items.map(item => item.day)])].sort()
   const effectiveDay = days.includes(selectedDay) ? selectedDay : ''
   const dayLabel = (day: string) => formatUiDate(day, locale, { dateStyle: 'medium', timeZone: 'UTC' })
   const dayNumber = (day: string) => Math.round((Date.parse(day) - Date.parse(trip.startDate)) / 86400000) + 1
@@ -172,7 +107,7 @@ export function TripStages({ request, trip, username, upload }: { request: Profi
       <label className={field}>{t('profile.travelNotes')}<textarea className={input} maxLength={2000} value={draft.note} disabled={mutation.busy||uploadBusy} onChange={e => setDraft({ ...draft, note: e.target.value })}/></label>
       <Choices request={request} value={draft} disabled={mutation.busy||uploadBusy} onChange={v => setDraft({ ...draft, ...v })}/>
       {upload && <label className={field}>{t('profile.travelStagePhotos')}<input type="file" accept="image/*" multiple disabled={mutation.busy||uploadBusy||(draft.photos?.length??0)>=4} onChange={e=>{const files=Array.from(e.target.files??[]).slice(0,4-(draft.photos?.length??0));if(!files.length)return;setUploadBusy(true);setUploadError(false);void upload(files).then(photos=>setDraft({...draft,photos:[...(draft.photos??[]),...photos.filter(a=>a.kind==='image')].slice(0,4)})).catch(()=>setUploadError(true)).finally(()=>setUploadBusy(false))}}/></label>}
-      {draft.photos?.map((photo,i)=><div key={photo.storageRef} className="flex items-center gap-2"><span className="min-w-0 wrap-anywhere">{photo.name}</span><Button type="button" variant="outline" disabled={uploadBusy||mutation.busy} onClick={()=>setDraft({...draft,photos:draft.photos?.filter((_,j)=>j!==i)})}>{t('profile.travelRemove')}</Button></div>)}
+      {draft.photos?.map((photo,i)=><div key={photo.storageRef} className="flex items-center gap-2"><span className="min-w-0 wrap-anywhere">{photo.name}</span><Button type="button" variant="outline" disabled={uploadBusy||mutation.busy} onClick={()=>setDraft({...draft,photos:draft.photos?.filter((_,j)=>j!==i)})}>{t('common.clear')}</Button></div>)}
       {uploadError&&<p role="alert">{t('profile.tripWriteFailed')}</p>}
       {draftError&&<p role="alert">{t('profile.travelSaveError')}</p>}
       <div className="flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" disabled={mutation.busy||uploadBusy} onClick={() => setDraft(null)}>{t('common.cancel')}</Button><Button type="submit" disabled={mutation.busy || uploadBusy || !(draft.note.trim() || draft.placeId || draft.postId || draft.photos?.length)}>{t('common.save')}</Button></div>

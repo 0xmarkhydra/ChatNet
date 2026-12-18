@@ -35,13 +35,13 @@ describe('trip stage timeline', () => {
       expect(articles()[0]).toContain('First stop')
       const nav = host.querySelector('nav')!
       const buttons = [...nav.querySelectorAll('button')]
-      expect(buttons).toHaveLength(3)
-      act(() => buttons[2].click())
+      expect(buttons).toHaveLength(6)
+      act(() => buttons[3].click())
       expect(articles()).toHaveLength(2)
       expect(host.textContent).not.toContain('First stop')
       expect(host.textContent).toContain('Later stop')
       expect(host.textContent).toContain('Another stop')
-      expect(buttons[2].getAttribute('aria-pressed')).toBe('true')
+      expect(buttons[3].getAttribute('aria-pressed')).toBe('true')
       act(() => buttons[0].click())
       expect(articles()).toHaveLength(3)
       expect(host.textContent).toContain(t('common.edit'))

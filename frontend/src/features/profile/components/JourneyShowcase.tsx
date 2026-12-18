@@ -1,0 +1,244 @@
+import { lazy, Suspense, useState } from 'react'
+import { ChevronRight, Map as MapIcon, Play, Images } from 'lucide-react'
+import { formatUiDate, formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
+import { Button } from '@/shared/ui/button'
+import { Dialog, DialogContent, DialogTrigger, DialogTitle } from '@/shared/ui/dialog'
+import MediaViewer from '@/shared/ui/MediaViewer'
+import type { TravelPassport } from '../api/travelPassport'
+import type { MediaAttachment } from '@/shared/utils/media'
+import { badgeStyles } from './ProfileTravelCollection'
+import JourneyBadgeArt from './JourneyBadgeArt'
+
+import valley from '@/shared/assets/travel/p4.webp'
+import coast from '@/shared/assets/travel/p1.webp'
+import street from '@/shared/assets/travel/street.webp'
+
+const MiniMap = lazy(async () => {
+  const { default: boundaries } = await import('../assets/travel-boundaries.json')
+  return {
+    default: function MiniMapView({ visited }: { visited: Set<string> }) {
+      return (
+        <svg viewBox={boundaries.vietnamViewBox} aria-hidden="true" className="size-full">
+          {boundaries.vietnam.map((region) => (
+            <path
+              key={region.code}
+              d={region.path}
+              strokeWidth={0.045}
+              stroke="white"
+              className={visited.has(region.code) ? 'fill-primary' : 'fill-primary/25'}
+            />
+          ))}
+        </svg>
+      )
+    },
+  }
+})
+export function JourneyFootprint({ data, open }: { data: TravelPassport; open: () => void }) {
+  const t = useUiTranslation(),
+    locale = useUiLocale()
+  const visited = new Set(data.provinces?.map((v) => v.code))
+  const metrics = [
+    [data.provincesVisited, t('profile.journeyProvinces')],
+    [data.countriesCount, t('profile.journeyCountries')],
+    [data.tripsCount, t('profile.travelTrips')],
+  ] as const
+  const map = data.provinces != null
+  return (
+    <section className="relative order-1 flex min-w-0 flex-col overflow-hidden rounded-ui-xl bg-linear-to-br from-accent/50 to-accent px-4 py-3 @min-[800px]:rounded-none @min-[800px]:p-5">
+      <h2 className="m-0 hidden text-xl font-bold tracking-tight @min-[800px]:block">
+        {t('profile.journeyMarks')}
+      </h2>
+      {map && (
+        <button
+          type="button"
+          onClick={open}
+          aria-label={t('profile.footprint')}
+          className="absolute inset-y-1 end-3 flex w-12 cursor-pointer items-center justify-center border-0 bg-transparent p-0 @min-[800px]:inset-y-3 @min-[800px]:end-2 @min-[800px]:w-[23%]"
+        >
+          <Suspense fallback={null}>
+            <MiniMap visited={visited} />
+          </Suspense>
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={open}
+        className="mt-1 hidden cursor-pointer items-center gap-1.5 self-start border-0 bg-transparent p-0 text-ui-caption font-semibold text-primary hover:underline @min-[800px]:flex"
+      >
+        <MapIcon size={16} />
+        {t('profile.journeyMap')}
+      </button>
+      <div className={'flex justify-between gap-1 @min-[800px]:mt-4 ' + (map ? 'pe-[20%]' : '')}>
+        {metrics.map(
+          ([value, label]) =>
+            value != null && (
+              <span key={label} className="grid min-w-0 gap-0.5">
+                <strong className="text-xl leading-tight font-bold tabular-nums @min-[800px]:text-2xl">
+                  {formatUiNumber(value, locale)}
+                </strong>
+                <small className="text-ui-caption text-muted-foreground">{label}</small>
+              </span>
+            ),
+        )}
+      </div>
+    </section>
+  )
+}
+export function JourneyMedals({ codes }: { codes: string[] }) {
+  const t = useUiTranslation()
+  const rows = codes.flatMap((code) => {
+    const item = badgeStyles.get(code)
+    return item ? [{ code, ...item }] : []
+  })
+  if (!rows.length) return null
+  return (
+    <section className="order-4 border-t border-border-subtle pt-4 @min-[800px]:mx-5 @min-[800px]:border-0 @min-[800px]:py-5">
+      <h2 className="m-0 text-lg font-bold tracking-tight">{t('profile.journeyAwards')}</h2>
+      <div className="mt-3 grid grid-cols-3 gap-2">
+        {rows.slice(0, 3).map(({ code, label, Icon }) => (
+          <Dialog key={code}>
+            <DialogTrigger asChild>
+              <button
+                type="button"
+                className="grid min-w-0 cursor-pointer content-start justify-items-center gap-2 rounded-ui-md border-0 bg-transparent p-0 text-center text-ui-caption text-foreground hover:text-primary"
+              >
+                <JourneyBadgeArt Icon={Icon} earned className="w-16" />
+                {t(label)}
+              </button>
+            </DialogTrigger>
+            <DialogContent aria-describedby={undefined}>
+              <DialogTitle>{t(label)}</DialogTitle>
+              <JourneyBadgeArt Icon={Icon} earned className="mx-auto w-40" />
+              <div className="grid grid-cols-3 gap-3">
+                {rows.map((b) => (
+                  <div key={b.code} className="grid justify-items-center text-center text-ui-caption">
+                    <JourneyBadgeArt Icon={b.Icon} earned className="w-12" />
+                    {t(b.label)}
+                  </div>
+                ))}
+              </div>
+            </DialogContent>
+          </Dialog>
+        ))}
+      </div>
+    </section>
+  )
+}
+export function JourneyRecent({
+  data,
+  open,
+  publicView,
+  photo,
+}: {
+  data: TravelPassport
+  open: (id: string) => void
+  publicView: boolean
+  photo: (destination: string) => string | undefined
+}) {
+  const t = useUiTranslation(),
+    locale = useUiLocale()
+  if (!data.trips?.length) return null
+  return (
+    <section className="order-6 border-t border-border-subtle pt-4 @min-[800px]:mx-5 @min-[800px]:py-5">
+      <h2 className="m-0 text-lg font-bold tracking-tight">{t('profile.journeyRecent')}</h2>
+      {data.trips.slice(0, 3).map((trip, i) => (
+        <button
+          key={trip.id}
+          type="button"
+          onClick={() => open(trip.id)}
+          className="mt-4 flex w-full min-w-0 cursor-pointer items-center gap-3 border-0 bg-transparent p-0 text-start text-foreground hover:text-primary"
+        >
+          <img
+            alt=""
+            className="h-14 w-15 rounded-ui-md object-cover"
+            loading="lazy"
+            src={photo(trip.destination) || [valley, street, coast][i]}
+          />
+          <span className="grid min-w-0 flex-1 gap-1">
+            <strong className="truncate text-ui-body">{trip.title || trip.destination}</strong>
+            <small className="text-ui-caption text-muted-foreground">
+              {formatUiDate(new Date(trip.startDate + 'T00:00:00Z'), locale, {
+                month: 'short',
+                year: 'numeric',
+                day: publicView ? undefined : 'numeric',
+                timeZone: 'UTC',
+              })}
+            </small>
+          </span>
+          <ChevronRight size={18} className="text-muted-foreground" />
+        </button>
+      ))}
+    </section>
+  )
+}
+
+export function JourneyPhotos({
+  items,
+  more,
+  open,
+}: {
+  items: (MediaAttachment & { url: string })[]
+  more: boolean
+  open: () => void
+}) {
+  const [selection, setSelection] = useState<string>()
+  const t = useUiTranslation(),
+    locale = useUiLocale()
+  const index = items.findIndex((item) => item.url === selection)
+  if (!items.length) return null
+  return (
+    <section className="order-3 grid min-w-0 gap-3">
+      <div className="flex items-center justify-between">
+        <h2 className="m-0 text-lg font-bold tracking-tight @min-[800px]:text-[22px]">
+          {t('profile.travelMemories')}
+        </h2>
+        <Button type="button" variant="ghost" className="gap-1 px-0 text-primary" onClick={open}>
+          {t('profile.travelViewAll')}
+          <ChevronRight size={16} />
+        </Button>
+      </div>
+      <div className="grid grid-cols-4 gap-1.5 @min-[800px]:gap-2.5">
+        {items.slice(0, 4).map((item, i) => {
+          const extra = i === 3 && (more || items.length > 4)
+          return (
+            <button
+              key={item.url + i}
+              type="button"
+              aria-label={extra ? t('profile.travelViewAll') : item.name || t('profile.travelMemories')}
+              onClick={() => (extra ? open() : setSelection(item.url))}
+              className="relative aspect-square min-w-0 cursor-pointer overflow-hidden rounded-ui-md border-0 bg-muted p-0 @min-[800px]:aspect-[1.16]"
+            >
+              {item.kind === 'video' ? (
+                <>
+                  <video
+                    src={item.url}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className="size-full object-cover"
+                  />
+                  <Play className="absolute inset-0 m-auto text-white" />
+                </>
+              ) : (
+                <img alt="" loading="lazy" className="size-full object-cover" src={item.url} />
+              )}
+              {extra && (
+                <span className="absolute inset-0 grid place-items-center bg-slate-950/45 text-lg font-semibold text-white">
+                  {more ? <Images /> : '+' + formatUiNumber(items.length - 3, locale)}
+                </span>
+              )}
+            </button>
+          )
+        })}
+      </div>
+      {index >= 0 && (
+        <MediaViewer
+          items={items}
+          activeIndex={index}
+          onChange={(i) => setSelection(items[i]?.url)}
+          onClose={() => setSelection(undefined)}
+        />
+      )}
+    </section>
+  )
+}
