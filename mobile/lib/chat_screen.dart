@@ -15,6 +15,7 @@ import 'features/chat/models/story_reply_reference.dart';
 import 'features/chat/models/contact_card_link.dart';
 import 'features/chat/presentation/widgets/contact_card.dart';
 import 'features/chat/presentation/widgets/contact_card_picker.dart';
+import 'features/chat/presentation/widgets/message_reaction_badge.dart';
 import 'features/chat/presentation/widgets/pending_message_delivery.dart';
 import 'features/chat/presentation/widgets/story_reply_card.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
@@ -6474,11 +6475,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (reactions.isNotEmpty)
           Wrap(
             spacing: 4,
+            runSpacing: 4,
             children: [
               for (final reaction in reactions)
-                ActionChip(
-                  visualDensity: VisualDensity.compact,
-                  label: Text('${reaction['emoji']} ${reaction['count']}'),
+                MessageReactionBadge(
+                  label: '${reaction['emoji']} ${reaction['count']}',
                   onPressed: () => showReactionParticipants(
                     context,
                     api: widget.api,
