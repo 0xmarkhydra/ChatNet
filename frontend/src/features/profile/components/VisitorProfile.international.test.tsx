@@ -324,9 +324,9 @@ describe('International visitor profile', () => {
     const session: Session = { sessionId: 'history-session', token: 'session', user: { id: 123, username: 'me', displayName: 'Me', email: '' } }
     const sessionRef = { current: session }
     const router = createMemoryRouter([
-      { path: '/profile/aki', element: <VisitorProfile {...props} /> },
+      { path: '/:username/*', element: <VisitorProfile {...props} /> },
       { path: '/other', element: <div>Other page</div> },
-    ], { initialEntries: ['/profile/aki'] })
+    ], { initialEntries: ['/aki'] })
     const env = globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }
     const previous = env.IS_REACT_ACT_ENVIRONMENT
     env.IS_REACT_ACT_ENVIRONMENT = true

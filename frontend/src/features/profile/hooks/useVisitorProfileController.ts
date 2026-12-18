@@ -9,6 +9,7 @@ import { useProfileContentTabs, type ProfileContentTab } from '../components/pro
 import { loadVisitorProfile, loadVisitorPosts, type ProfileRequest } from '../api/profile'
 import { useVisitorPostReactions } from './useVisitorPostReactions'
 import { useVisitorViewHistory } from './useVisitorViewHistory'
+import { useProfileTabRoute } from './useProfileTabRoute'
 import { appendVisitorPage, changedFeedPosts, reconcileVisitorPosts, visitorPageCursor } from '../utils/profileTimeline'
 
 type Options = {
@@ -38,7 +39,7 @@ export function useVisitorProfileController({ username, request, currentUser, to
  const [loading,setLoading]=useScopedState(scope,false)
  const [error,setError]=useScopedState<UiCopyKey | ''>(scope,'')
  const [retry,setRetry]=useScopedState(scope,0)
- const [activeTab,setActiveTab]=useScopedState<ProfileContentTab>(scope,'posts')
+ const [activeTab,setActiveTab]=useProfileTabRoute(username,'travel')
  const scroller=useRef<HTMLDivElement>(null)
  const alive=useRef(true)
  const latestToken=useLatest(token)

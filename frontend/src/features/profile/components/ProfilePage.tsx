@@ -2,7 +2,8 @@ import ProfileJourney, {JourneySummary} from './ProfileJourney'
 import { useTravelPassport } from '../hooks/useTravelPassport'
 import type { ProfileRequest } from '../api/profile'
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useMemo, type ReactNode } from 'react'
+import { useProfileTabRoute } from '../hooks/useProfileTabRoute'
 import { ArrowRight, MapPin, Camera, ChevronDown, Image as ImageIcon, Mail, PencilLine, Plus, RefreshCw, Users, UserRound, Ellipsis } from 'lucide-react'
 import type { Post } from '../../feed'
 import type { FriendConnection } from '../../contacts'
@@ -73,7 +74,7 @@ export default function ProfilePage({
   const trUi = useUiTranslation()
 
   const passport = useTravelPassport({ request, username, sessionKey, owner: true, enabled: true, revision: JSON.stringify(posts.map(post => [post.id, post.visibility, post.content, post.publishLocation])) })
-  const [section, setSection] = useState<Section>('posts')
+  const [section, setSection] = useProfileTabRoute(username)
   const acceptedFriends = useMemo(() => friends.filter(friend => friend.status === 'accepted'), [friends])
   const media = useMemo(() => selectProfileMedia(posts), [posts])
   const tabs = useProfileContentTabs({ about: true, friends: true, travel: 'owner' })
@@ -81,8 +82,7 @@ export default function ProfilePage({
 
   return (
     <div className="profile-page profile-page-desktop" aria-label={trUi("profile.profile")}>
-      <ProfileHero desktopMasthead bio={bio} displayName={displayName} username={username} city={city} workplace={workplace} school={school} friendCount={acceptedFriends.length}
-        coverUrl={coverSet ? coverUrl : undefined}
+      <ProfileHero desktopMasthead bio={bio} displayName={displayName} username={username} city={city} workplace={workplace} school={school} friendCount={acceptedFriends.length}        coverUrl={coverSet ? coverUrl : undefined}
         coverAction={<button type="button" className="profile-page-cover-action" onClick={onChangeCover}
           disabled={editBusy} title={trUi("common.ui.changeCover")}><Camera size={17} aria-hidden="true" /><span>{coverSet ? trUi("profile.coverChange") : trUi('profile.addCover')}</span></button>}
         avatar={<>

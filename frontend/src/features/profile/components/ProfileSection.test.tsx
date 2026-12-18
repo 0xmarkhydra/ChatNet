@@ -5,6 +5,7 @@ import { expect, it, vi } from 'vitest'
 import type { Session } from '../../../shared/types/session'
 import type { ProfileSectionProps } from './ProfileSection'
 import ProfileSection from './ProfileSection'
+import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('./ProfileHero', () => ({ default: ({ username }: { username: string }) => <div data-testid="profile-hero">{username}</div> }))
 vi.mock('./ProfileNote', () => ({ default: () => null }))
@@ -69,7 +70,7 @@ it('loads Friends on cold /profile open at 390px, after quick profile summary', 
   } as unknown as ProfileSectionProps
 
   try {
-    await act(async () => root.render(<ProfileSection {...props} />))
+    await act(async () => root.render(<MemoryRouter><ProfileSection {...props} /></MemoryRouter>))
     expect(apiFetch).toHaveBeenCalledWith('/api/friends', expect.objectContaining({ cache: 'no-store', signal: expect.any(AbortSignal) }))
     expect(host.textContent).toContain('Friend 42')
     const hero = host.querySelector('[data-testid="profile-hero"]')!

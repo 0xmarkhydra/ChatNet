@@ -2,7 +2,7 @@ import { useLatest } from "../../shared/hooks/useLatest";
 import type { Session } from "../../shared/types/session";
 import { StoryNavigationContext } from "../../features/feed/hooks/useStoryViewerRoute";
 import { SessionContext } from "../../shared/context/SessionContext";
-import { profileUsernameFromPath, visitorUsernameForSession } from "../../shared/utils/profilePath";
+import { profileSubpathFromPath, profileUsernameFromPath, visitorUsernameForSession } from "../../shared/utils/profilePath";
 import { useContext, useCallback, type Dispatch, type SetStateAction } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import type { Tab } from "../../shared/types/navigation";
@@ -34,7 +34,7 @@ export function useAppRouteNavigation(saveSession?: (next: Session) => void) {
     if (!previous || previous.sessionId !== next.sessionId || previous.user.id !== next.user.id ||
       previous.user.username === next.user.username ||
       profileUsernameFromPath(current.pathname)?.toLowerCase() !== previous.user.username.toLowerCase()) return;
-    replace({ pathname: visitorProfilePath(next.user.username), search: current.search, hash: current.hash }, { replace: true, state: current.state });
+    replace({ pathname: visitorProfilePath(next.user.username, profileSubpathFromPath(current.pathname)), search: current.search, hash: current.hash }, { replace: true, state: current.state });
   }
   const tab = tabFromPath(location.pathname, new URLSearchParams(location.search).get("tab"));
   const setTab: Dispatch<SetStateAction<Tab>> = useCallback((next) => {
