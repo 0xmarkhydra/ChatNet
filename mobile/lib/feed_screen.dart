@@ -15,11 +15,9 @@ import 'api.dart';
 import 'feed_post_detail.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
-import 'core/widgets/app_outline_button.dart';
 import 'features/feed/presentation/widgets/feed_post_media.dart';
 import 'features/feed/models/post_reaction.dart';
 import 'features/feed/presentation/widgets/feed_post_author_line.dart';
-import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'public_post_location.dart';
 import 'post_map_picker.dart';
 import 'feed_story_create_sheet.dart';
@@ -916,14 +914,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final seen = ref.watch(seenStoriesProvider).value ?? const <int>{};
     final groups = _storyGroups(seen);
     final user = widget.api.user;
+    final labelHeight =
+        (MediaQuery.textScalerOf(context).scale(_feedStoryLabelSize) *
+                _feedStoryLabelLineHeight)
+            .ceilToDouble();
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: SizedBox(
-        height: 98,
+        height: _feedStoryFrameSize + _feedStoryLabelGap + labelHeight + 10,
         child: ListView(
           key: const PageStorageKey('feed-story-tray'),
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+          padding: const EdgeInsets.fromLTRB(16, 5, 8, 5),
           children: [
             _StoryCard(
               key: const ValueKey('story-create-card'),
@@ -2981,6 +2983,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 }
 
+const _feedStoryFrameSize = 50.0;
+const _feedStoryLabelGap = 3.0;
+const _feedStoryLabelSize = 11.0;
+const _feedStoryLabelLineHeight = 1.18;
+
 class _StoryCard extends StatelessWidget {
   const _StoryCard({
     super.key,
@@ -3006,19 +3013,19 @@ class _StoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: 12),
+      padding: const EdgeInsets.only(right: 10),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: SizedBox(
-          width: 60,
+          width: create ? 54 : _feedStoryFrameSize,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (create)
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: _feedStoryFrameSize,
+                  height: _feedStoryFrameSize,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -3033,24 +3040,30 @@ class _StoryCard extends StatelessWidget {
                       : const Icon(Icons.add, color: socoBlue, size: 24),
                 )
               else
-                UserAvatar(
-                  name: displayName,
-                  username: author,
-                  size: 56,
-                  circular: true,
-                  storyStatus: unseen
-                      ? AvatarStoryStatus.unseen
-                      : AvatarStoryStatus.seen,
-                  fetchProfileImage: !demo,
+                SizedBox.square(
+                  dimension: _feedStoryFrameSize,
+                  child: Center(
+                    child: UserAvatar(
+                      name: displayName,
+                      username: author,
+                      size: 40,
+                      circular: true,
+                      storyStatus: unseen
+                          ? AvatarStoryStatus.unseen
+                          : AvatarStoryStatus.seen,
+                      fetchProfileImage: !demo,
+                    ),
+                  ),
                 ),
-              const SizedBox(height: 5),
+              const SizedBox(height: _feedStoryLabelGap),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: _feedStoryLabelSize,
+                  height: _feedStoryLabelLineHeight,
                   fontWeight: create || unseen
                       ? FontWeight.w700
                       : FontWeight.w500,

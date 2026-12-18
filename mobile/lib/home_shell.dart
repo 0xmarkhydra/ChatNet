@@ -571,19 +571,23 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                 SocoLogo(size: compact ? 32 : 40),
                 SizedBox(width: compact ? 10 : 10),
                 if (compact)
-                  Text(
-                    switch (tab) {
-                      SocoTab.feed => 'Bảng tin',
-                      SocoTab.market => 'Chợ Sovo',
-                      SocoTab.profile => 'Cá nhân',
-                      SocoTab.discover => 'Quanh đây',
-                      _ => 'Sovo',
-                    },
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: -.4,
-                      color: Color(0xFF0F172A),
+                  Expanded(
+                    child: Text(
+                      switch (tab) {
+                        SocoTab.feed => 'Bảng tin',
+                        SocoTab.market => 'Chợ Sovo',
+                        SocoTab.profile => 'Cá nhân',
+                        SocoTab.discover => 'Quanh đây',
+                        _ => 'Sovo',
+                      },
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -.4,
+                        color: Color(0xFF0F172A),
+                      ),
                     ),
                   )
                 else
@@ -595,7 +599,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                   const SizedBox(width: 26),
                   Expanded(child: _searchField()),
                 ],
-                const Spacer(),
+                if (!compact) const Spacer(),
                 if (compact && tab == SocoTab.market)
                   ..._marketHeaderActions()
                 else
