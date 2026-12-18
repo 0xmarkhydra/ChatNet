@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/media_viewer.dart';
 import 'package:soco/localization.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_video_preview.dart';
+import 'package:soco/features/feed/presentation/widgets/feed_video_engagement_bar.dart';
 import 'package:video_player/video_player.dart';
 
 class FakeVideo extends VideoPlayerController {
@@ -92,6 +93,7 @@ void main() {
     WidgetTester tester,
     FakeVideo video, {
     ValueChanged<String?>? onResult,
+    Widget Function(ValueChanged<String>)? buildActions,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -110,11 +112,13 @@ void main() {
                         },
                         fullscreenVideo: true,
                         createVideoController: (_) => video,
-                        buildActions: (close) => TextButton(
-                          key: const ValueKey('viewer-action'),
-                          onPressed: () => close('share'),
-                          child: const Text('Action'),
-                        ),
+                        buildActions:
+                            buildActions ??
+                            (close) => TextButton(
+                              key: const ValueKey('viewer-action'),
+                              onPressed: () => close('share'),
+                              child: const Text('Action'),
+                            ),
                       ),
                     ),
                   );
@@ -205,6 +209,91 @@ void main() {
     expect(results, ['share']);
     expect(find.text('Open'), findsOneWidget);
     expect(video.disposed, isTrue);
+  });
+
+  testWidgets('FD-02 video actions keep true counts and viewer callbacks', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    final video = FakeVideo();
+    final results = <String?>[];
+    var likes = 0;
+    await openViewer(
+      tester,
+      video,
+      onResult: results.add,
+      buildActions: (close) => FeedVideoEngagementBar(
+        post: const {
+          'likes': 8,
+          'myReaction': '❤️',
+          'commentCount': 3,
+          'repostCount': 2,
+        },
+        onLike: () => likes++,
+        onAction: close,
+      ),
+    );
+    await tester.tap(find.byKey(toggle));
+    await tester.pumpAndSettle();
+    Finder action(String name) => find.byKey(ValueKey('video-action-$name'));
+    for (final name in ['like', 'comment', 'repost', 'share']) {
+      expect(action(name).hitTestable(), findsOneWidget);
+      expect(tester.getSize(action(name)).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(action(name)).height, greaterThanOrEqualTo(44));
+    }
+    for (final (name, count) in [
+      ('like', '8'),
+      ('comment', '3'),
+      ('repost', '2'),
+    ]) {
+      expect(
+        find.descendant(of: action(name), matching: find.text(count)),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(action('like'));
+    await tester.pumpAndSettle();
+    expect(likes, 1);
+    expect(results, isEmpty);
+    expect(find.byType(AttachmentView), findsOneWidget);
+    await tester.tap(action('comment'));
+    await tester.pumpAndSettle();
+    expect(results, ['comment']);
+    expect(video.disposed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('FD-02 quick repost keeps only its existing viewer actions', (
+    tester,
+  ) async {
+    final actions = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FeedVideoEngagementBar(
+            post: const {
+              'repostKind': 'quick',
+              'likes': 81,
+              'commentCount': 71,
+            },
+            onLike: null,
+            onAction: actions.add,
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('video-action-like')), findsNothing);
+    expect(find.byKey(const ValueKey('video-action-comment')), findsNothing);
+    expect(find.text('81'), findsNothing);
+    expect(find.text('71'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('video-action-repost')));
+    await tester.tap(find.byKey(const ValueKey('video-action-share')));
+    expect(actions, ['repost', 'share']);
   });
 
   testWidgets(
