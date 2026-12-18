@@ -65,7 +65,7 @@ export default function JourneyOverview({ places, passport, mapAction, localCoun
   const control = 'size-10 rounded-full border border-solid border-white/35 bg-black/30 text-white backdrop-blur-md hover:bg-black/50 hover:text-white'
   return (
     <section className="flex min-w-0 flex-col overflow-hidden rounded-ui-xl border border-solid border-border-subtle bg-card">
-      <div className="relative isolate flex min-h-64 flex-1 flex-col justify-between overflow-hidden bg-muted p-5 text-white sm:min-h-[386px] sm:p-6">
+      <div className="relative isolate flex min-h-64 flex-1 flex-col justify-between overflow-hidden bg-muted p-5 text-white sm:min-h-96 sm:p-6">
         {slide?.url && broken !== slide.url
           ? <img src={slide.url} alt="" decoding="async" className="absolute inset-0 -z-20 size-full object-cover" onError={() => setBroken(slide.url ?? '')}/>
           : <TravelCover destination={slide?.label} className="absolute inset-0 -z-20 size-full"/>}
@@ -77,7 +77,7 @@ export default function JourneyOverview({ places, passport, mapAction, localCoun
         {slide ? <div>
           <div className="flex items-end justify-between gap-3">
             <div className="grid min-w-0 gap-2">
-              <h2 className="m-0 wrap-anywhere text-3xl font-bold text-white sm:text-[40px]">{slide.label}</h2>
+              <h2 className="m-0 wrap-anywhere text-3xl font-bold text-white sm:text-4xl">{slide.label}</h2>
               <button type="button" className="flex cursor-pointer flex-wrap items-center gap-1 border-0 bg-transparent p-0 text-start text-sm text-white drop-shadow-md hover:underline"
                 onClick={() => go('places', slide.id)}>
                 <MapPin size={16}/>{country && <span>{country} · </span>}<span>{formatUiNumber(slide.count,locale)}{more ? '+' : ''} {t('profile.previewCheckIns')}</span><ChevronRight size={15}/>
@@ -93,8 +93,8 @@ export default function JourneyOverview({ places, passport, mapAction, localCoun
           </div>
         </div> : <p className="m-0 text-ui-label">{t(busy ? 'common.loading' : 'profile.travelEmpty')}</p>}
       </div>
-      <div className="grid grid-cols-2 items-center gap-y-3 py-4 @min-[550px]:grid-cols-4">
-        {stats.map(([value, label, tab],i) => <button type="button" key={label} onClick={() => go(tab)} className={cn('grid min-w-0 cursor-pointer gap-1 border-0 bg-transparent px-5 text-start text-foreground hover:text-primary', i % 2 === 1 && 'border-s border-solid border-border-subtle', i === 2 && '@min-[550px]:border-s @min-[550px]:border-solid @min-[550px]:border-border-subtle')}>
+      <div className="grid grid-cols-2 items-center gap-y-3 py-4 @xl:grid-cols-4">
+        {stats.map(([value, label, tab],i) => <button type="button" key={label} onClick={() => go(tab)} className={cn('grid min-w-0 cursor-pointer gap-1 border-0 bg-transparent px-5 text-start text-foreground hover:text-primary', i % 2 === 1 && 'border-s border-solid border-border-subtle', i === 2 && '@xl:border-s @xl:border-solid @xl:border-border-subtle')}>
           <strong className="text-2xl tabular-nums">{value == null ? '—' : formatUiNumber(value,locale)}{tab === 'memories' && more && value != null ? '+' : ''}</strong>
           <span className="text-sm text-muted-foreground">{t(label)}</span>
         </button>)}
@@ -108,11 +108,12 @@ export function FootprintPlaces({ places, target, onOpen, more }: { places: Foot
   const locale = useUiLocale()
   const rail = useRef<HTMLDivElement>(null)
   const selected = useRef<HTMLButtonElement>(null)
+  const hasTarget = places.some(place => place.id === target)
   useEffect(() => {
-    if (!target || !selected.current) return
+    if (!target || !hasTarget || !selected.current) return
     selected.current.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' })
     selected.current.focus({ preventScroll: true })
-  }, [target, places.some(place => place.id === target)])
+  }, [target, hasTarget])
   if (!places.length) return null
   return <section className="grid min-w-0 gap-3">
     <div className="flex items-center justify-between">
@@ -121,7 +122,7 @@ export function FootprintPlaces({ places, target, onOpen, more }: { places: Foot
         {[-1,1].map(direction => <Button key={direction} variant="ghost" size="icon" aria-label={t(direction < 0 ? 'profile.travelPreviousPlaces' : 'profile.travelNextPlaces')} onClick={() => rail.current?.scrollBy({ left: direction * ((rail.current.firstElementChild?.clientWidth ?? 250) + 12), behavior: 'smooth' })}>{direction < 0 ? <ChevronLeft/> : <ChevronRight/>}</Button>)}
       </div>
     </div>
-    <div ref={rail} className="grid min-w-0 snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-3 overflow-x-auto pb-3 @min-[540px]:auto-cols-[calc(50%-6px)] @min-[880px]:auto-cols-[calc((100%-24px)/3)]">
+    <div ref={rail} className="grid min-w-0 snap-x snap-mandatory auto-cols-[85%] grid-flow-col gap-3 overflow-x-auto pb-3 @xl:auto-cols-[calc(50%-6px)] @4xl:auto-cols-[calc((100%-24px)/3)]">
       {places.map(place => <button type="button" key={place.id} ref={target === place.id ? selected : undefined} aria-current={target === place.id ? 'location' : undefined} onClick={() => onOpen(place.posts[0])} className={cn('min-w-0 snap-start cursor-pointer overflow-hidden rounded-ui-xl border border-solid bg-card p-0 text-start text-foreground', target === place.id ? 'border-primary ring-2 ring-inset ring-primary' : 'border-border-subtle')}>
         <div className="relative isolate flex min-h-60 items-end p-4 text-white">
           <TravelCover src={place.url} destination={place.label} className="absolute inset-0 -z-20 size-full"/>
