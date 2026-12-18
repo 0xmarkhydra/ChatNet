@@ -538,10 +538,13 @@ const demoEnglishBundle = <String, String>{
       'Could not update notifications. Please try again.',
 };
 
-// Media controls use local translations to avoid enlarging the legacy server
+// These controls use local translations to avoid enlarging the legacy server
 // bundle, which already exceeds the backend's 160-entry limit.
-const _mediaControlMessages = <String, Map<String, String>>{
+const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'profile.appearance': 'Chế độ sáng / tối',
+    'profile.appearanceLight': 'Sáng',
+    'profile.appearanceDark': 'Tối',
     'media.play': 'Phát',
     'media.pause': 'Tạm dừng',
     'media.mute': 'Tắt âm thanh',
@@ -554,6 +557,9 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'profile.appearance': 'Light / dark mode',
+    'profile.appearanceLight': 'Light',
+    'profile.appearanceDark': 'Dark',
     'media.play': 'Play',
     'media.pause': 'Pause',
     'media.mute': 'Mute',
@@ -566,6 +572,9 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'profile.appearance': '浅色 / 深色模式',
+    'profile.appearanceLight': '浅色',
+    'profile.appearanceDark': '深色',
     'media.play': '播放',
     'media.pause': '暂停',
     'media.mute': '静音',
@@ -578,6 +587,9 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'profile.appearance': 'ライト / ダークモード',
+    'profile.appearanceLight': 'ライト',
+    'profile.appearanceDark': 'ダーク',
     'media.play': '再生',
     'media.pause': '一時停止',
     'media.mute': 'ミュート',
@@ -590,6 +602,9 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'profile.appearance': '라이트 / 다크 모드',
+    'profile.appearanceLight': '라이트',
+    'profile.appearanceDark': '다크',
     'media.play': '재생',
     'media.pause': '일시정지',
     'media.mute': '음소거',
@@ -621,8 +636,8 @@ class UiTranslations extends InheritedWidget {
   static String text(BuildContext context, String key) {
     final translations = context
         .dependOnInheritedWidgetOfExactType<UiTranslations>();
-    return _mediaControlMessages[translations?.locale ?? 'vi']?[key] ??
-        _mediaControlMessages['vi']?[key] ??
+    return _localControlMessages[translations?.locale ?? 'vi']?[key] ??
+        _localControlMessages['vi']?[key] ??
         translations?.messages[key] ??
         uiSourceMessages[key] ??
         key;
