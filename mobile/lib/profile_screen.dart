@@ -650,6 +650,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     slivers: [
                       SliverToBoxAdapter(
                         child: ProfileMasthead(
+                          compactOwner: MediaQuery.sizeOf(context).width <= 760,
                           displayName: displayName,
                           username: username,
                           fetchProfileImage: !widget.api.isDemo,
