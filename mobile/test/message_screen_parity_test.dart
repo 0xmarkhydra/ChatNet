@@ -72,8 +72,9 @@ void main() {
     (tester) async {
       final api = _DelayedSendApi();
       api.preferences['autoTranslate'] = false;
+      api.stories.clear();
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('composer-message-input'));
       final send = find.byKey(const ValueKey('composer-primary-action'));
@@ -90,6 +91,7 @@ void main() {
         findsOneWidget,
       );
       expect(tester.widget<Text>(delivery).data, 'Đang gửi');
+      expect(find.byKey(const ValueKey('chat-delivery-retry')), findsNothing);
       await tester.enterText(input, 'Optimistic two');
       await tester.pump();
       await tester.tap(send);
@@ -125,8 +127,9 @@ void main() {
       final api = _DelayedSendApi()..reject = true;
       api.firstAck.complete();
       api.preferences['autoTranslate'] = false;
+      api.stories.clear();
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('composer-message-input'));
       await tester.enterText(input, 'Retry this');
@@ -142,7 +145,13 @@ void main() {
       api.reject = false;
       final retry = find.descendant(
         of: bubble,
-        matching: find.byType(IconButton),
+        matching: find.byKey(const ValueKey('chat-delivery-retry')),
+      );
+      expect(tester.getSize(retry).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(retry).height, greaterThanOrEqualTo(44));
+      expect(
+        find.descendant(of: retry, matching: find.text('Thử lại')),
+        findsOneWidget,
       );
       await tester.tap(retry);
       await tester.pumpAndSettle();
