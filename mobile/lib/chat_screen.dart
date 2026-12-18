@@ -1957,7 +1957,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
   }
 
-  Widget _pinnedPanel() {
+  Widget _pinnedPanel(double availableHeight) {
     final pins = pinnedMessages.where((item) {
       final raw = item['message'];
       if (raw is! Map<String, dynamic>) return false;
@@ -1966,43 +1966,80 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }).toList();
     if (pins.isEmpty) return const SizedBox.shrink();
     final visible = pinnedExpanded ? pins : pins.take(1).toList();
+    final scheme = Theme.of(context).colorScheme;
+    final maxHeight = (availableHeight * .36).clamp(0.0, 223.0).toDouble();
     return Material(
-      color: const Color(0xFFF8FAFF),
-      child: Column(
-        children: [
-          for (final pin in visible)
-            ListTile(
-              dense: true,
-              leading: const Icon(
-                Icons.push_pin_rounded,
-                color: socoBlue,
-                size: 19,
-              ),
-              title: Text(
-                object(pin['message'])['text']?.toString().isNotEmpty == true
-                    ? object(pin['message'])['text'].toString()
-                    : 'Tin nhắn có tệp đính kèm',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-              trailing: IconButton(
-                tooltip: 'Bỏ ghim',
-                onPressed: pinBusy
-                    ? null
-                    : () => _toggleMessagePin(object(pin['message'])),
-                icon: const Icon(Icons.close_rounded, size: 19),
-              ),
-            ),
-          if (pins.length > 1)
-            TextButton(
-              onPressed: () => setState(() => pinnedExpanded = !pinnedExpanded),
-              child: Text(
-                pinnedExpanded
-                    ? 'Thu gọn'
-                    : 'Xem tất cả ${pins.length} tin đã ghim',
-              ),
-            ),
-        ],
+      color: scheme.surfaceContainerLow,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SingleChildScrollView(
+          key: const ValueKey('conversation-pinned-panel'),
+          primary: false,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Column(
+            children: [
+              if (pins.length > 1)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    key: const ValueKey('conversation-pins-toggle'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                    ),
+                    onPressed: () =>
+                        setState(() => pinnedExpanded = !pinnedExpanded),
+                    child: Text(
+                      pinnedExpanded
+                          ? 'Thu gọn'
+                          : 'Xem tất cả ${pins.length} tin đã ghim',
+                    ),
+                  ),
+                ),
+              for (final pin in visible)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Material(
+                    color: scheme.surface,
+                    shape: RoundedRectangleBorder(
+                      side: BorderSide(color: scheme.outlineVariant),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: ListTile(
+                      dense: true,
+                      minTileHeight: 60,
+                      contentPadding: const EdgeInsetsDirectional.only(
+                        start: 10,
+                        end: 4,
+                      ),
+                      leading: AppIcon(
+                        LucideIcons.pin,
+                        color: scheme.primary,
+                        size: 19,
+                      ),
+                      title: Text(
+                        object(pin['message'])['text']?.toString().isNotEmpty ==
+                                true
+                            ? object(pin['message'])['text'].toString()
+                            : 'Tin nhắn có tệp đính kèm',
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: IconButton(
+                        tooltip: 'Bỏ ghim',
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(44),
+                        ),
+                        onPressed: pinBusy
+                            ? null
+                            : () => _toggleMessagePin(object(pin['message'])),
+                        icon: const AppIcon(LucideIcons.x, size: 19),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -5740,7 +5777,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   (_friendRelationship != 'accepted' || friendError.isNotEmpty))
                 _friendBar(),
               if (searchingMessages) _messageSearchPanel(),
-              _pinnedPanel(),
+              _pinnedPanel(constraints.maxHeight),
               if (pinnedActivities.isNotEmpty)
                 Material(
                   color: Colors.white,
