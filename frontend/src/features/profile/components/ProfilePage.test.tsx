@@ -2,6 +2,7 @@
 import { act, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
 import { describe, expect, it, vi } from 'vitest'
+import { MemoryRouter } from 'react-router-dom'
 import ProfilePage from './ProfilePage'
 
 vi.mock('../../../shared/ui/UserAvatar', () => ({
@@ -31,7 +32,7 @@ describe('own profile navigation and composer', () => {
     const onCreateStory = vi.fn()
     const onChangeAvatar = vi.fn()
     try {
-      await act(async () => root.render(<ProfilePage
+      await act(async () => root.render(<MemoryRouter><ProfilePage
         username="trung" displayName="Trung" coverSet={false} avatarSet={false} editBusy={false}
         friends={[{ id: 2, username: 'friend', displayName: 'Bạn bè', online: true, status: 'accepted', updatedAt: '' }]} posts={[]} pendingPost={null} postsBusy={false} postsError=""
         hasMorePosts={false} postCards={null} profileNote={null}
@@ -40,7 +41,7 @@ describe('own profile navigation and composer', () => {
         onCreatePost={onCreatePost} onCreateMediaPost={() => {}} onCreateStory={onCreateStory} onCheckIn={() => {}}
         onReloadPosts={() => {}} onLoadMorePosts={() => {}}
         onViewFriend={() => {}} onOpenContacts={() => {}} onOpenPost={() => {}}
-      />))
+      /></MemoryRouter>))
       expect(host.querySelector('.profile-page-friend-tiles [data-avatar="friend"]')?.getAttribute('data-story-status')).toBe('none')
       const identityRow = host.querySelector('.profile-page-hero-bottom')
       expect(identityRow?.querySelector('.profile-page-avatar-wrap')).not.toBeNull()
@@ -138,13 +139,13 @@ it('shows post loading skeleton before empty state', async () => {
   document.body.append(host)
   const root = createRoot(host)
   try {
-    await act(async () => root.render(<ProfilePage {...defaultProps} postsBusy />))
+    await act(async () => root.render(<MemoryRouter><ProfilePage {...defaultProps} postsBusy /></MemoryRouter>))
     const loading = host.querySelector('.profile-page-main [role="status"][aria-busy="true"]')
     expect(loading).not.toBeNull()
     expect(loading?.querySelector('[aria-hidden="true"]')).not.toBeNull()
     expect(host.querySelector('.profile-page-blank')).toBeNull()
 
-    await act(async () => root.render(<ProfilePage {...defaultProps} />))
+    await act(async () => root.render(<MemoryRouter><ProfilePage {...defaultProps} /></MemoryRouter>))
     expect(host.querySelector('.profile-page-main [role="status"][aria-busy="true"]')).toBeNull()
     expect(host.querySelector('.profile-page-blank')).not.toBeNull()
   } finally {
@@ -163,14 +164,14 @@ it('shows gallery errors and retry instead of a misleading empty gallery', async
   const root = createRoot(host)
   const onReloadPosts = vi.fn()
   try {
-    await act(async () => root.render(<ProfilePage {...defaultProps} postsError="Network error" onReloadPosts={onReloadPosts} />))
+    await act(async () => root.render(<MemoryRouter><ProfilePage {...defaultProps} postsError="Network error" onReloadPosts={onReloadPosts} /></MemoryRouter>))
     await act(async () => host.querySelector<HTMLButtonElement>('#profile-page-tab-image')?.click())
     const panel = host.querySelector('#profile-page-tab-content')!
     expect(panel.querySelector('[role="alert"]')?.textContent).toContain('Network error')
     expect(panel.textContent).not.toContain('Media gallery')
     await act(async () => panel.querySelector<HTMLButtonElement>('[role="alert"] button')?.click())
     expect(onReloadPosts).toHaveBeenCalledOnce()
-    await act(async () => root.render(<ProfilePage {...defaultProps} onReloadPosts={onReloadPosts} />))
+    await act(async () => root.render(<MemoryRouter><ProfilePage {...defaultProps} onReloadPosts={onReloadPosts} /></MemoryRouter>))
     expect(panel.querySelector('[role="alert"]')).toBeNull()
     expect(panel.textContent).toContain('Media gallery')
   } finally {

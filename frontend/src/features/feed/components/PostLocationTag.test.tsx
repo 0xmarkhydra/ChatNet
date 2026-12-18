@@ -59,3 +59,19 @@ it('distinguishes device location from selected check-in without exposing raw GP
     vi.unstubAllGlobals()
   }
 })
+it('puts a note-less rating before the check-in and leaves it to the note box otherwise', () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const render = (post: Post) => act(() => root.render(<UiLocaleContext.Provider value={{ locale: 'en' }}><PostLocationTag post={post} /></UiLocaleContext.Provider>))
+  try {
+    render({ visibility: 'public', content: '📍 Cafe Giang, Hanoi\n⭐ 4.5/5\nNice' } as Post)
+    expect(host.firstElementChild?.firstElementChild?.getAttribute('data-slot')).toBe('post-rating')
+    render({ visibility: 'public', content: '⭐ 4/5' } as Post)
+    expect(host.querySelector('[data-slot="post-rating"]')).not.toBeNull()
+    render({ visibility: 'public', content: '⭐ 4/5\n💡 Go early\nNice' } as Post)
+    expect(host.innerHTML).toBe('')
+  } finally {
+    act(() => root.unmount())
+  }
+})

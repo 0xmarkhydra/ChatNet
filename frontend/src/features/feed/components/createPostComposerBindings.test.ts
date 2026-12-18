@@ -16,6 +16,7 @@ it("preserves composer visibility precedence, refs, check-in and upload controls
       postAttachments: [], setPostAttachments: vi.fn(), showPostBackgrounds: false, setShowPostBackgrounds: vi.fn(),
       setPostVisibility: vi.fn(), postTopic: null, setPostTopic: vi.fn(), setPostBackground: vi.fn(),
       postEditBusy: false, postTaggedFriends: [], setPostTaggedFriends: vi.fn(), postFeelingId: "", setPostFeelingId: vi.fn(),
+      postRating: "", setPostRating: vi.fn(), postTip: "", setPostTip: vi.fn(), postTrip: "", setPostTrip: vi.fn(),
       postVisibility: "friends", postSubmitError: "retry",
     },
     media: { addFeedFiles: vi.fn(), mediaUploading: "feed", uploadProgress: { loaded: 1, total: 2 } },

@@ -12,6 +12,8 @@ import { API } from '../../../shared/lib/config'
 import { FeedText } from './FeedDiscussion'
 import { parsePostExtras } from '../utils/postExtras'
 import PostMediaAttachments from './PostMediaAttachments'
+import PostExperienceBlock from './PostExperienceBlock'
+import PostTripBlock from './PostTripBlock'
 import { PostCardHeader, PostCardToolbar } from './PostCardSections'
 
 export type PostCardLayout = 'classic' | 'thread'
@@ -133,6 +135,8 @@ function OriginalPostCard({
               text={extras.caption} maxLines={5} onExpand={() => setActivePostId(post.id)} />
           </div>
         )}
+        <PostTripBlock trip={extras.trip} author={post.author} className={extras.caption ? '' : 'mt-2'} />
+        <PostExperienceBlock extras={extras} className={extras.caption || extras.trip ? '' : 'mt-2'} />
         {Boolean(post.attachments?.length) && (thread ? <PostMediaAttachments post={post} layout="carousel" deferVideo /> : (
           <div className="feed-media-preview">
             <PostMediaAttachments post={post} />

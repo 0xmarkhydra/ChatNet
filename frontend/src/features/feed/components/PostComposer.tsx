@@ -1,4 +1,5 @@
 import PlaceSuggestions from './PlaceSuggestions'
+import { MapAddressSearch } from '@/shared/ui/MapAddressSearch'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
 import { checkInDisplayName, formatMapCheckIn } from '../utils/publicPostLocation'
@@ -10,6 +11,9 @@ import { userLabel } from '../../../shared/utils/userLabel'
 import { POST_CONTENT_LIMIT, validatePostDraft } from '../utils/postDraftValidation'
 import PostTagPicker, { type TaggedFriend } from './PostTagPicker'
 import PostFeelingPicker from './PostFeelingPicker'
+import PostExperiencePicker from './PostExperiencePicker'
+import PostTripPicker from './PostTripPicker'
+import PostTripBlock from './PostTripBlock'
 import PostAudiencePicker from './PostAudiencePicker'
 import PostDestinationPicker from './PostDestinationPicker'
 import PostTopicPicker from './PostTopicPicker'
@@ -59,6 +63,12 @@ type Props = {
   setTaggedFriends: Dispatch<SetStateAction<TaggedFriend[]>>
   feelingId: string
   setFeelingId: (id: string) => void
+  rating?: string
+  setRating?: (rating: string) => void
+  tip?: string
+  setTip?: (tip: string) => void
+  trip?: string
+  setTrip?: (trip: string) => void
   feedAlbumInputRef: RefObject<HTMLInputElement | null>
   addFeedFiles: (files: File[], capturedAt?: string) => Promise<void>
   postAttachments: MediaAttachment[]
@@ -79,6 +89,7 @@ export default function PostComposer({
   checkInOpen = false, checkInLocation = '', setCheckInLocation, setCheckInOpen,
   createPost, postComposerRef, postBackground, pendingPost, postText, setPostText,
   taggableFriends, taggedFriends, setTaggedFriends, feelingId, setFeelingId,
+  rating = '', setRating, tip = '', setTip, trip = '', setTrip,
   feedAlbumInputRef, addFeedFiles,
   postAttachments, setPostAttachments, mediaUploading, uploadProgress, cancelUpload,
   showPostBackgrounds, setShowPostBackgrounds, postVisibility, setPostVisibility, setPostBackground,
@@ -92,10 +103,12 @@ export default function PostComposer({
   const [cameraOpen, setCameraOpen] = useState(cameraEnabled && !editingPost && !postAttachments.length && !postText.trim() && !checkInOpen)
   const [tagQuery, setTagQuery] = useState('')
   const [feelingPickerOpen, setFeelingPickerOpen] = useState(false)
+  const [tripScreenSeen, setTripScreenSeen] = useState(false)
   const [activeTool, setActiveTool] = useState<ComposerTool | null>(
     checkInOpen ? 'checkin' : showPostBackgrounds ? 'background' : null
   )
   const tagPickerOpen = activeTool === 'tag'
+  const tripScreen = popup && activeTool === 'trip'
   const cameraVisible = cameraOpen && !editingPost
   const removeAttachment = useCallback((index: number) => {
     setPostAttachments(current => current.filter((_, i) => i !== index))
@@ -107,6 +120,7 @@ export default function PostComposer({
     setShowPostBackgrounds(next === 'background')
     setFeelingPickerOpen(next === 'feeling')
     if (next === 'tag') setTagQuery('')
+    if (next === 'trip') setTripScreenSeen(true)
     if (next === 'checkin' && !checkInOpen) setCheckInOpen?.(true)
     // An unfilled check-in is only a draft panel, not a pending required field.
     // Keep an existing location when switching so the post does not lose it.
@@ -119,9 +133,10 @@ export default function PostComposer({
   const chooseMedia = useCallback(() => { selectTool('media'); feedAlbumInputRef.current?.click() }, [selectTool, feedAlbumInputRef])
   const chooseBackground = useCallback(() => { selectTool('background'); postComposerRef.current?.focus() }, [selectTool, postComposerRef])
 
-  const { location, contentLength, hasContent, missingLocation, overLimit, needsTopic, invalidTopics } = validatePostDraft({
+  const publicCheckIn = !editingPost?.communityId && (postTopic !== null || postVisibility === 'public')
+  const { location, contentLength, hasContent, missingLocation, missingPlace, overLimit, needsTopic, invalidTopics } = validatePostDraft({
     caption: postText, checkInOpen, checkInLocation, taggedUsernames: taggedFriends.map(friend => friend.username),
-    feelingId, attachmentCount: postAttachments.length, topics: postTopic,
+    feelingId, rating, tip, trip, requirePlace: publicCheckIn, attachmentCount: postAttachments.length, topics: postTopic,
   })
   const isPosting = !!pendingPost || editBusy || mediaUploading === 'feed'
   const pasteImages = (event: ClipboardEvent<HTMLFormElement>) => {
@@ -131,9 +146,8 @@ export default function PostComposer({
     event.preventDefault()
     void addFeedFiles(images)
   }
-  const publicCheckIn = !editingPost?.communityId && (postTopic !== null || postVisibility === 'public')
   const submitting = !!pendingPost || editBusy
-  const submitDisabled = isPosting || !!mediaUploading || overLimit || invalidTopics || missingLocation || !hasContent
+  const submitDisabled = isPosting || !!mediaUploading || overLimit || invalidTopics || missingLocation || missingPlace || !hasContent
   const submitLabel = editBusy ? trUi('feed.storyEditor.saving') : pendingPost ? trUi('feed.posting') : mediaUploading === 'feed' ? trUi('common.processing') : editingPost ? trUi('common.saveChanges') : trUi('feed.publishShort')
   const postAudience = editingPost?.communityId ? <span className="text-xs text-muted-foreground">{trUi('feed.community')}</span> : postTopic !== null ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Globe size={14} />{trUi('common.public')}</span> : <PostAudiencePicker value={postVisibility} disabled={isPosting} onChange={setPostVisibility} />
 
@@ -153,6 +167,7 @@ export default function PostComposer({
 
   return (
     <form className={`smart-post-composer flex min-w-0 flex-col gap-3 bg-card ${popup ? 'post-composer-popup max-h-[min(78dvh,48rem)] min-h-0 p-4 sm:p-5' : 'rounded-xl border border-border p-3'}`} onPaste={pasteImages} onSubmit={event => { if (submitDisabled) { event.preventDefault(); return } createPost(event) }}>
+      <div inert={tripScreen} className="contents">
       <div data-slot={popup ? 'post-composer-scroll' : undefined} className={popup ? 'flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto overscroll-y-contain' : 'contents'}>
       <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-3">
         <UserAvatar username={name} name={userLabel(displayName, name)} className="size-10 shrink-0 self-avatar" />
@@ -186,6 +201,11 @@ export default function PostComposer({
             <button type="button" aria-label={trUi("common.ui.removeCheckin")} disabled={isPosting}
               onClick={() => { setCheckInOpen?.(false); setCheckInLocation(''); setPostPlace?.(undefined); setActiveTool(null) }}><X size={17} aria-hidden="true" /></button>
           </span>
+          {publicCheckIn && <MapAddressSearch disabled={isPosting} onSelect={pin => {
+            const label = [pin.name, pin.address].filter(Boolean).join(', ')
+            setPostPlace?.(undefined)
+            setCheckInLocation(formatMapCheckIn({ ...pin, name: label }))
+          }} />}
           {publicCheckIn ? <input type="text" aria-label={trUi("common.ui.checkinPlace")} value={checkInDisplayName(checkInLocation)} maxLength={120}
             onChange={event => { setPostPlace?.(undefined); setCheckInLocation(event.target.value) }}
             placeholder={trUi("common.ui.placeName")} disabled={isPosting} required /> :
@@ -221,6 +241,18 @@ export default function PostComposer({
           onSelect={id => { setFeelingId(id); setFeelingPickerOpen(false) }}
         />
       )}
+      {activeTool === 'experience' && setRating && setTip && (
+        <PostExperiencePicker
+          rating={rating} tip={tip} hasLocation={Boolean(location)} placeRequired={publicCheckIn} onAddPlace={setCheckInOpen ? () => selectTool('checkin') : undefined} disabled={isPosting}
+          onRating={setRating} onTip={setTip}
+          onClear={() => { setRating(''); setTip(''); setActiveTool(null) }}
+        />
+      )}
+      {activeTool === 'trip' && setTrip && !popup && (
+        <PostTripPicker owner={name} value={trip} disabled={isPosting} onChange={setTrip}
+          onClear={() => { setTrip(''); setActiveTool(null) }} />
+      )}
+      {trip && setTrip && (popup || activeTool !== 'trip') && <PostTripBlock trip={trip} author={name} onRemove={isPosting ? undefined : () => setTrip('')} />}
       {postAttachments.length > 0 && (
         <div className="feed-pending-media">
           <MediaAttachmentsView items={postAttachments} pending={!editingPost}
@@ -258,19 +290,30 @@ export default function PostComposer({
         isPosting={isPosting} editing={!!editingPost} moreTools={moreTools}
         showPostBackgrounds={showPostBackgrounds} tagPickerOpen={tagPickerOpen} hasTags={taggedFriends.length > 0}
         feelingPickerOpen={feelingPickerOpen} hasFeeling={Boolean(feelingId)}
+        experienceOpen={activeTool === 'experience'} hasExperience={Boolean(rating || tip.trim())}
+        tripOpen={activeTool === 'trip'} hasTrip={Boolean(trip)}
         canCheckIn={Boolean(setCheckInOpen)} checkInExpanded={activeTool === 'checkin' && checkInOpen} hasLocation={!!location}
         onToggleMore={toggleMore}
         onChooseMedia={chooseMedia}
         onChooseBackground={chooseBackground}
         selectTool={selectTool}
       />
-      {(popup || postText.trim() || postAttachments.length > 0 || checkInOpen || taggedFriends.length > 0 || feelingId) && (
+      {(popup || postText.trim() || postAttachments.length > 0 || checkInOpen || taggedFriends.length > 0 || feelingId || rating || tip.trim() || trip) && (
         <div className="flex shrink-0 items-center gap-2">
           <Button type="submit" size="sm" aria-busy={isPosting} className="post-composer-submit h-control-touch px-3 text-sm sm:h-control-sm sm:px-5 disabled:bg-secondary disabled:text-muted-foreground disabled:opacity-100" disabled={submitDisabled}>{isPosting && <LoaderCircle size={16} aria-hidden="true" className="motion-safe:animate-spin" />}{submitLabel}</Button>
         </div>
       )}
       </div>
       {(submitting || (submitError && hasContent)) && <small aria-live="polite" aria-atomic="true" className="text-xs text-muted-foreground empty:hidden">{submitting ? <><span className="sr-only">{submitLabel} </span><SubmissionWaitHint /></> : trUi('feed.composerDraftHint')}</small>}
+      </div>
+      {popup && setTrip && (
+        <div inert={!tripScreen} aria-hidden={!tripScreen}
+          className={'absolute inset-0 z-10 flex min-h-0 flex-col bg-card pt-[env(safe-area-inset-top)] shadow-lg transition-[translate,visibility] duration-(--soco-motion-sheet) ease-(--soco-motion-ease) motion-reduce:transition-none ' + (tripScreen ? 'visible translate-x-0' : 'invisible translate-x-full rtl:-translate-x-full')}>
+          {tripScreenSeen && <PostTripPicker screen open={tripScreen} owner={name} value={trip} disabled={isPosting}
+            onChange={next => { setTrip(next); setActiveTool(null) }} onClear={() => { setActiveTool(null); postComposerRef.current?.focus() }} />}
+        </div>
+      )}
+
     </form>
   )
 }

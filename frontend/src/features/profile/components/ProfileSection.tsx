@@ -35,6 +35,7 @@ import { type Post } from "../../feed";
 import type { UserPrivacy, ProfileMediaState } from "../types";
 import { type Session } from "../../../shared/types/session";
 import { useState, type SetStateAction } from "react";
+import { useProfileTabRoute } from "../hooks/useProfileTabRoute";
 import type { Tab } from "../../../shared/types/navigation";
 import { UI_MESSAGES } from "../../i18n";
 import type { LanguageOption } from "../../i18n";
@@ -244,7 +245,7 @@ export default function ProfileSection({
   const [avatarPicker, setAvatarPicker] = useState<{ opener: HTMLButtonElement | null } | null>(null);
   const openAvatarPicker = (opener: HTMLButtonElement | null) => setAvatarPicker({ opener });
   const displayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
-  const [timelineView, setTimelineView] = useState<"posts" | "image" | "video" | "travel" | "about" | "friends">("posts");
+  const [timelineView, setTimelineView] = useProfileTabRoute(name);
   const mobileTabs = useProfileContentTabs({ travel: 'owner', about: true, friends: true });
   const mobileTimeline = profileTimelineOpen && !isProfileDesktop;
   const passport = useTravelPassport({ request: apiFetch, username: name, sessionKey: session.sessionId, owner: true, enabled: mobileTimeline, revision: JSON.stringify((profilePosts ?? []).map(post => [post.id, post.visibility, post.content, post.publishLocation])) });

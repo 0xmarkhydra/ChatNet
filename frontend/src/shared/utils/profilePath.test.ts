@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { profilePath, profileUsernameFromPath, visitorUsernameForSession } from "./profilePath";
+import { profilePath, profileSubpathFromPath, profileUsernameFromPath, visitorUsernameForSession } from "./profilePath";
 
 describe("canonical profile paths", () => {
   it("uses a single normalized segment for valid usernames", () => {
@@ -23,5 +23,23 @@ describe("canonical profile paths", () => {
     }
     expect(profilePath("alice smith")).toBe("/users/alice%20smith");
     expect(profileUsernameFromPath("/users/alice%20smith")).toBe("alice smith");
+  });
+});
+describe("profile sub-pages", () => {
+  it("builds and parses Facebook-style sub-paths", () => {
+    expect(profilePath("Alice", "about")).toBe("/alice/about");
+    expect(profilePath("ab", "photos")).toBe("/users/ab/photos");
+    expect(profileUsernameFromPath("/alice/settings/privacy")).toBe("alice");
+    expect(profileSubpathFromPath("/alice/settings/privacy")).toBe("settings/privacy");
+    expect(profileSubpathFromPath("/users/ab/friends")).toBe("friends");
+    expect(profileSubpathFromPath("/alice")).toBeNull();
+    expect(profileSubpathFromPath("/alice/posts")).toBe("posts");
+  });
+
+  it("rejects unknown sub-paths and reserved roots", () => {
+    expect(profileUsernameFromPath("/alice/unknown")).toBeNull();
+    expect(profileUsernameFromPath("/alice/settings/other")).toBeNull();
+    expect(profileUsernameFromPath("/settings/privacy")).toBeNull();
+    expect(profileUsernameFromPath("/chat/about")).toBeNull();
   });
 });

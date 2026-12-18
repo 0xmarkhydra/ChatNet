@@ -4,17 +4,22 @@ import { MapPin } from 'lucide-react'
 import { cn } from '@/shared/lib/utils'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import type { Post } from '../types'
+import PostRatingChip from './PostRatingChip'
+import { parsePostExtras } from '../utils/postExtras'
 import { postLocationTags } from '../utils/publicPostLocation'
 
 export default function PostLocationTag({ post, className = '' }: { post: Post; className?: string }) {
   const t = useUiTranslation()
   const routed = useInRouterContext()
+  const extras = parsePostExtras(post.content ?? '')
+  const rating = extras.tip ? '' : extras.rating
   const place = post.visibility === 'public' && !post.communityId ? post.place : undefined
   const tags = postLocationTags(post).filter(tag => !place || tag.usesGps)
   const chip = place && <span className="inline-flex min-h-7 items-center gap-1 rounded-full bg-secondary px-2 text-xs font-medium text-primary hover:underline"><MapPin size={14} aria-hidden="true" />{place.name}</span>
-  if (!place && !tags.length) return null
+  if (!rating && !place && !tags.length) return null
   return (
     <div className={cn("flex w-full min-w-0 flex-wrap items-center gap-1.5", className)}>
+      {rating && <PostRatingChip rating={rating} />}
       {place && (routed
         ? <Link to={placeUrl(place.id)} onClick={event => event.stopPropagation()}>{chip}</Link>
         : <a href={placeUrl(place.id)}>{chip}</a>)}
