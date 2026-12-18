@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, type ComponentProps } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createUiTranslator, UiLocaleContext } from '@/shared/i18n/locale'
 import type { Post } from '../../feed'
 import ProfileTravelPlaces from './ProfileTravelPlaces'
@@ -14,14 +14,14 @@ const makePost = (id: number, place: string, visibility = 'public') => ({
     sizeBytes: 10, contentType: 'image/jpeg', url: 'https://example.test/photo-' + id + '.jpg' }],
 }) as Post
 
-function mount(posts: Post[], publicOnly = false, localAlbum?: ComponentProps<typeof ProfileTravelPlaces>['localAlbum']) {
+function mount(posts: Post[], publicOnly = false, localAlbum?: ComponentProps<typeof ProfileTravelPlaces>['localAlbum'], compact = false) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
   const onOpen = vi.fn()
   const render = (next: Post[]) => act(() => root.render(
     <UiLocaleContext.Provider value={{ locale: 'en' }}>
-      <ProfileTravelPlaces localAlbum={localAlbum} posts={next} gallery showMap={false} publicOnly={publicOnly}
+      <ProfileTravelPlaces localAlbum={localAlbum} posts={next} gallery showMap={false} publicOnly={publicOnly} compact={compact}
         busy={false} error="" more={false} onOpen={onOpen} onMore={() => {}} onRetry={() => {}} />
     </UiLocaleContext.Provider>,
   ))
@@ -35,7 +35,18 @@ function mount(posts: Post[], publicOnly = false, localAlbum?: ComponentProps<ty
 }
 
 describe('Journey memories gallery', () => {
-  afterEach(() => vi.restoreAllMocks())
+  const originalScrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
+  beforeEach(() => {
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+    vi.stubGlobal('matchMedia', () => ({ matches: true }))
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
+  })
+  afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+    if (originalScrollTo) Object.defineProperty(HTMLElement.prototype, 'scrollTo', originalScrollTo)
+    else Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+  })
 
   it('shows device media only in the owner gallery and never offers to open a post for it', () => {
     const album = {
@@ -67,14 +78,69 @@ describe('Journey memories gallery', () => {
     try {
       view.click(t('common.ui.viewMedia') + ' · Hanoi')
       expect(document.querySelector('[role="dialog"] img')?.getAttribute('src')).toContain('photo-1.jpg')
+      expect(document.querySelector('[data-slot="media-caption"]')?.textContent).toContain('Hanoi')
       expect(view.onOpen).not.toHaveBeenCalled()
+      const viewport = document.querySelector('[data-slot="media-slide"]')!.parentElement!
+      Object.defineProperty(viewport, 'clientWidth', { value: 800 })
       act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })))
-      expect(document.querySelector('[role="dialog"] img')?.getAttribute('src')).toContain('photo-2.jpg')
+      expect(viewport.scrollTo).toHaveBeenCalledWith({ left: 800, behavior: 'instant' })
+      act(() => { viewport.scrollLeft = 800; viewport.dispatchEvent(new Event('scroll')) })
+      expect(document.querySelector('[data-slot="media-slide"][aria-hidden="false"] img')?.getAttribute('src')).toContain('photo-2.jpg')
+      expect(document.querySelector('[data-slot="media-caption"]')?.textContent).toContain('Hoi An')
       act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
       expect(document.querySelector('[role="dialog"]')).toBeNull()
       view.click(t('profile.travelOpenPost') + ' · Hoi An')
       expect(view.onOpen).toHaveBeenCalledWith(second)
     } finally { view.cleanup() }
+  })
+
+  it('opens recent memories in the fullscreen viewer and dismisses on a downward pull', async () => {
+    vi.useFakeTimers()
+    const previous = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() })
+    const view = mount([makePost(1, 'Hanoi'), makePost(2, 'Hoi An')], false, undefined, true)
+    try {
+      view.click(t('common.ui.viewMedia') + ' · Hoi An')
+      const dialog = document.querySelector<HTMLElement>('.media-viewer-fullscreen')!
+      expect(dialog).not.toBeNull()
+      expect(dialog.querySelector('[data-slot="media-slide"][aria-hidden="false"] img')?.getAttribute('src')).toContain('photo-2.jpg')
+      expect(dialog.querySelectorAll('[data-slot="media-slide"]')).toHaveLength(2)
+      const activeCaption = () => dialog.querySelector('[data-slot="media-caption"]')
+      expect(activeCaption()?.textContent).toContain('Hoi An')
+      expect(activeCaption()?.closest('[data-slot="media-slide"]')).toBeNull()
+      const previousArrow = dialog.querySelector('button[aria-label="' + t('common.ui.previousPhoto') + '"]')
+      expect(activeCaption()?.getAttribute('aria-hidden')).toBe('true')
+      expect(previousArrow?.classList.contains('opacity-0')).toBe(true)
+      act(() => dialog.dispatchEvent(new MouseEvent('pointermove', { bubbles: true })))
+      expect(activeCaption()?.getAttribute('aria-hidden')).toBe('false')
+      expect(previousArrow?.classList.contains('opacity-100')).toBe(true)
+      act(() => vi.advanceTimersByTime(1800))
+      expect(activeCaption()?.getAttribute('aria-hidden')).toBe('true')
+      expect(previousArrow?.classList.contains('opacity-0')).toBe(true)
+      act(() => dialog.dispatchEvent(new MouseEvent('pointermove', { bubbles: true })))
+      expect(activeCaption()?.getAttribute('aria-hidden')).toBe('false')
+      expect(activeCaption()?.querySelector('time')?.getAttribute('datetime')).toBe('2026-12-01T08:00:00Z')
+      const viewport = dialog.querySelector('[data-slot="media-slide"]')!.parentElement!
+      Object.defineProperty(viewport, 'clientWidth', { value: 800 })
+      act(() => { viewport.scrollLeft = 0; viewport.dispatchEvent(new Event('scroll')) })
+      expect(activeCaption()?.textContent).toContain('Hanoi')
+      expect(activeCaption()?.getAttribute('aria-hidden')).toBe('true')
+      act(() => vi.advanceTimersByTime(100))
+      act(() => { viewport.scrollLeft = 100; viewport.dispatchEvent(new Event('scroll')) })
+      act(() => vi.advanceTimersByTime(100))
+      expect(activeCaption()?.getAttribute('aria-hidden')).toBe('true')
+      act(() => vi.advanceTimersByTime(60))
+      expect(activeCaption()?.getAttribute('aria-hidden')).toBe('false')
+      act(() => dialog.dispatchEvent(new WheelEvent('wheel', { deltaY: -300, bubbles: true, cancelable: true })))
+      act(() => vi.advanceTimersByTime(300))
+      expect(document.querySelector('.media-viewer-fullscreen')).toBeNull()
+      expect(view.onOpen).not.toHaveBeenCalled()
+    } finally {
+      view.cleanup()
+      if (previous) Object.defineProperty(HTMLElement.prototype, 'scrollTo', previous)
+      else Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+      vi.useRealTimers()
+    }
   })
 
   it('switches between grid and list without losing the media selection', () => {

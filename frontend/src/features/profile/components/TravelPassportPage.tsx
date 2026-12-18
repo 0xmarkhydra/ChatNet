@@ -44,12 +44,13 @@ import ProfileTravelRegions from './ProfileTravelRegions'
 import ProfileTravelCollection from './ProfileTravelCollection'
 import ProfileTravelPlaces from './ProfileTravelPlaces'
 import TravelCover from './TravelCover'
+import { TravelPhotoOpener } from './TravelMediaViewer'
 import TravelPassportBanner from './TravelPassportBanner'
 import JourneyPassportBook from './JourneyPassportBook'
 import TravelAllTrips from './TravelAllTrips'
 import TravelJournal from './TravelJournal'
 import { uploadStagePhotos } from '../api/travelResources'
-import { TravelCollections } from './TravelResources'
+import TravelCollections from './TravelCollections'
 
 const tabs = [
   { id: 'overview', label: 'profile.travelOverview', Icon: Compass },
@@ -134,16 +135,17 @@ function TravelPassportBody({
   }
   const entries = checkInEntries(posts)
   const footprints = groupFootprints(posts)
-  const photos = entries.flatMap(entry => {
-    const url = entry.media.find(media => media.kind === 'image')?.url
-    return url ? [{ label: entry.label, day: entry.date?.slice(0, 10), url }] : []
-  })
-  const coverFor = (destination: string, start?: string, end?: string) =>
-    destination.trim() ? photos.find(photo =>
-      (!start || photo.day >= start.slice(0, 10)) && (!end || photo.day <= end.slice(0, 10)) &&
-      matches(photo.label, destination)
-    )?.url : undefined
-  const tripPhoto = featured && coverFor(featured.destination, featured.startDate, featured.endDate)
+  const photos = entries.flatMap(entry => entry.media.flatMap(media =>
+    media.kind === 'image' && media.url ? [{ ...media, url: media.url, location: entry.label, date: entry.date }] : []
+  ))
+  const photosFor = (destination: string, start?: string, end?: string) =>
+    destination.trim() ? photos.filter(photo =>
+      (!start || photo.date?.slice(0, 10) >= start.slice(0, 10)) && (!end || photo.date?.slice(0, 10) <= end.slice(0, 10)) &&
+      matches(photo.location, destination)
+    ) : []
+  const tripPhotos = featured ? photosFor(featured.destination, featured.startDate, featured.endDate) : []
+  const tripPhoto = tripPhotos[0]?.url
+  const coverFor = (destination: string, start?: string, end?: string) => photosFor(destination, start, end)[0]?.url
   const trips = tripPages.trips
   const heading = t(tabs.find((v) => v.id === tab)!.label)
   const ownHeading = !query.trim() && (tab === 'collections' ||
@@ -241,7 +243,7 @@ function TravelPassportBody({
                 <JourneyPrivateStatus data={privateData} />
                 {query.trim() ? (
                   <>
-                    <JourneyPlaces coverFor={coverFor}
+                    <JourneyPlaces photosFor={photosFor}
                       key="search"
                       passport={passport}
                       privateData={privateData}
@@ -327,6 +329,7 @@ function TravelPassportBody({
                                   <ArrowUpRight />
                                 </Button>
                               </div>
+                              <div className="relative flex min-w-0 flex-1 flex-col">
                               <button
                                 type="button"
                                 onClick={() => go('trips')}
@@ -373,6 +376,8 @@ function TravelPassportBody({
                                   <ArrowUpRight className="shrink-0 text-primary" size={18} />
                                 </div>
                               </button>
+                              <TravelPhotoOpener items={tripPhotos} className="absolute end-2 top-2 z-20" />
+                              </div>
                             </section>
                             <JourneyBadges data={data} open={() => go('badges')} />
                           </div>
@@ -399,11 +404,11 @@ function TravelPassportBody({
                     {tab === 'places' && (
                       <>
                         {checkins.busy && !footprints.length ? <JourneyLoading><JourneyCardsSkeleton kind="places"/></JourneyLoading> : <FootprintPlaces places={footprints} target={targetPlace} onOpen={checkins.onOpen} more={checkins.more} />}
-                        <JourneyPlaces coverFor={coverFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn} />
+                        <JourneyPlaces photosFor={photosFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn} />
                       </>
                     )}
                     {tab === 'year' && (
-                      <JourneyHighlights annual coverFor={coverFor} passport={passport} posts={posts} {...checkins} go={go} tripPages={tripPages} annualData={annual} />
+                      <JourneyHighlights annual photosFor={photosFor} passport={passport} posts={posts} {...checkins} go={go} tripPages={tripPages} annualData={annual} />
                     )}
                     {tab === 'badges' && <JourneyBadges data={data} />}
                     {tab === 'passport' && (
@@ -423,7 +428,7 @@ function TravelPassportBody({
                       </>
                     )}
                     {tab === 'trips' && (
-                      <TravelAllTrips coverFor={coverFor} key={sessionKey + ':' + username} request={request} username={username} sessionKey={sessionKey} passport={passport} upload={upload??(files=>uploadStagePhotos(request,files))} />
+                      <TravelAllTrips photosFor={photosFor} key={sessionKey + ':' + username} request={request} username={username} sessionKey={sessionKey} passport={passport} upload={upload??(files=>uploadStagePhotos(request,files))} />
                     )}
                     {tab === 'memories' && (
                       <ProfileTravelPlaces key={albumRevision} posts={posts} {...checkins} showMap={false} gallery localAlbum={localAlbum}

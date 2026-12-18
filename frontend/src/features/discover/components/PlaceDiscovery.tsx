@@ -1,5 +1,5 @@
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
-import { ArrowLeft, ArrowRight, Bookmark, Check, Compass, Landmark, List, LocateFixed, Map as MapIcon, MapPin, Search } from 'lucide-react'
+import { lazy, Suspense, useContext, useMemo, useRef, useState } from 'react'
+import { ArrowLeft, ArrowRight, Bookmark, BookmarkPlus, Check, Compass, Landmark, List, LocateFixed, Map as MapIcon, MapPin, Search } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { placeUrl, type Place } from '@/shared/api/places'
 import { useUiTranslation, useUiLocale, formatUiNumber } from '@/shared/i18n/locale'
@@ -11,6 +11,8 @@ import { distanceKm } from '../lib/nearbyPlaces'
 import { PlaceCoverImage, PlaceCoverCredit } from './PlaceCover'
 import { usePlaceCatalog } from '../hooks/usePlaceCatalog'
 import PlacePosts from './PlacePosts'
+import { SaveToCollectionDialog } from '@/features/collection-save'
+import { SessionContext } from '@/shared/context/SessionContext'
 
 const NearbyMap = lazy(() => import('./NearbyMap'))
 const control = 'inline-flex max-w-full flex-wrap border-solid min-h-control-touch items-center justify-center gap-1.5 rounded-xl border border-border bg-card px-3 text-sm font-medium text-foreground hover:bg-secondary aria-pressed:bg-primary aria-pressed:text-primary-foreground disabled:opacity-60'
@@ -29,6 +31,9 @@ function Attribution({place}: {place?: Place}) {
 export default function PlaceDiscovery({request, placeId, search}: {request:ApiRequest; placeId:string|null; search:string}) {
   const t = useUiTranslation()
   const locale = useUiLocale()
+  const session = useContext(SessionContext)
+  const [collectionTarget, setCollectionTarget] = useState<Place | null>(null)
+  const [collectionNotice, setCollectionNotice] = useState('')
   const [text, setText] = useScopedState(search, search)
   const [province, setProvince] = useState('')
   const [onlySaved, setOnlySaved] = useState(false)
@@ -87,6 +92,12 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
       {saved ? <Check size={17}/> : <Bookmark size={17}/>}{full && title}
     </button>
   }
+  function collectionButton(p: Place, full = false) {
+    return session && <button type="button" className={cn(control, 'shadow-ui-sm')} aria-label={t('profile.boardSaveTo') + ' \u00b7 ' + p.name} title={t('profile.boardSaveTo')}
+      onClick={() => { setCollectionNotice(''); setCollectionTarget(p) }}><BookmarkPlus size={17}/>{full && t('profile.boardSaveTo')}</button>
+  }
+  const collectionDialog = collectionTarget && <SaveToCollectionDialog request={request} reference={{ placeId: collectionTarget.id, postId: null }} title={collectionTarget.name}
+    onClose={() => setCollectionTarget(null)} onSaved={setCollectionNotice} />
   function card(p:Place) {
     const Icon = kinds[p.kind]
     const km = distance?.(p)
@@ -103,7 +114,7 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
             <small className="text-ui-caption text-primary-foreground/85">{p.kind === 'province' ? 'VN' : p.province}</small>
           </span>
         </Link>
-        <div className="absolute right-ui-2 top-ui-2">{saveButton(p)}</div>
+        <div className="absolute right-ui-2 top-ui-2 flex gap-1">{saveButton(p)}{collectionButton(p)}</div>
       </div>
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-ui-2 p-ui-3">
         <span className="inline-flex min-w-0 items-center gap-1 text-ui-caption text-muted-foreground">
@@ -132,7 +143,7 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
         <header className="grid gap-3 rounded-2xl border border-border bg-card p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div><small className="text-muted-foreground">{t(labels[p.kind])} · {p.kind === 'province' ? 'VN' : p.province}</small>
-              <h2 className="text-2xl font-bold">{p.name}</h2></div>{saveButton(p,true)}
+              <h2 className="text-2xl font-bold">{p.name}</h2></div><div className="flex flex-wrap gap-2">{saveButton(p,true)}{collectionButton(p,true)}</div>
           </div>
           {failed === p.id && <span role="alert">{t('discover.placeFailure')}</span>}
           <Attribution place={p}/>
@@ -143,6 +154,8 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
         </div>}
         <PlacePosts key={p.id} place={p} request={request}/>
       </>}
+      {collectionNotice && <p role="status" className="text-ui-label text-primary">{collectionNotice}</p>}
+      {collectionDialog}
     </section>
   }
   return <section className="grid min-w-0 gap-4">
@@ -178,5 +191,7 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">{visible.map(card)}</div>
     </>}
     <Attribution/>
+    {collectionNotice && <p role="status" className="text-ui-label text-primary">{collectionNotice}</p>}
+    {collectionDialog}
   </section>
 }

@@ -48,6 +48,12 @@ export async function writeTravelResource(request: ProfileRequest, path: string,
     method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value), signal,
   })
 }
+export async function readCollectionPost(request: ProfileRequest, id: number, signal: AbortSignal) {
+  const raw: unknown = await (await checked(request, '/api/posts/' + id + '?comments=none', { signal })).json()
+  if (!object(raw) || raw.id !== id || typeof raw.content !== 'string') throw Error('Invalid collection post')
+  return { ...raw, id, content: raw.content }
+}
+
 export async function readTravelChoices(request: ProfileRequest, signal: AbortSignal, placesOnly=false) {
   const [places, response] = await Promise.all([
     requestPlaces(request, '', signal),

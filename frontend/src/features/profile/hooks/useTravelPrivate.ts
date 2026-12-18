@@ -2,6 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { SessionContext } from '@/shared/context/SessionContext'
 import { useLatest } from '@/shared/hooks/useLatest'
 import { useTravelInvalidation } from './useTravelInvalidation'
+import { forgetTravelCache, readTravelCache, staleTravelCache, travelCacheFresh, useTravelCacheKey, writeTravelCache } from './travelQueryCache'
 import { createSessionMutationEngine } from '@/shared/lib/mutationEngine'
 import type { ProfileRequest } from '../api/profile'
 import { isDefinitiveTravelFailure } from '../api/travelMutation'
@@ -18,8 +19,9 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
   const current = () => !!identity && context?.sessionRef.current?.sessionId === sessionKey && context.sessionRef.current.user.id === accountId && context.sessionRef.current.user.username.toLowerCase() === username.toLowerCase()
   const transport = useLatest(request)
   const active = useRef<AbortController | null>(null)
-  const [state, setState] = useState<Data>(empty)
-  const [loading, setLoading] = useState(true)
+  const cacheKey = useTravelCacheKey(username, identity ? 'private' : undefined, sessionKey)
+  const [state, setState] = useState<Data>(() => readTravelCache<Data>(cacheKey) ?? empty)
+  const [loading, setLoading] = useState(() => !travelCacheFresh(cacheKey))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const [conflict, setConflict] = useState(false)
@@ -43,6 +45,7 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
   const isCurrent = useLatest(current)
   useEffect(() => {
     if (!identity) return
+    if (revision === 0 && travelCacheFresh(cacheKey)) { setLoading(false); return }
     const controller = new AbortController()
     active.current = controller
     const guarded: ProfileRequest = (path, init) => {
@@ -52,18 +55,19 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
     void Promise.all([readTravelNotes(guarded, controller.signal), readTravelWishes(guarded, controller.signal)])
       .then(([page, wishes]) => {
         if (!controller.signal.aborted && isCurrent.current()) {
-          setState({ notes: page.notes, wishes, cursor: page.nextCursor }); setError(false)
+          const next = { notes: page.notes, wishes, cursor: page.nextCursor }
+          setState(next); writeTravelCache(cacheKey, next); setError(false)
         }
-      }).catch(() => { if (!controller.signal.aborted && isCurrent.current()) setError(true) })
+      }).catch(error => { if (!controller.signal.aborted && isCurrent.current()) { if (error instanceof TravelRequestError && [401,403,404].includes(error.status)) { forgetTravelCache(cacheKey); setState(empty) } setError(true) } })
       .finally(() => {
         if (!controller.signal.aborted && isCurrent.current()) setLoading(false)
         if (active.current === controller) active.current = null
       })
     return () => { controller.abort(); active.current?.abort(); active.current = null }
-  }, [identity, sessionKey, accountId, revision, isCurrent, transport])
+  }, [identity, sessionKey, accountId, revision, isCurrent, transport, cacheKey])
   function retry() {
     if (active.current || busy || !current()) return
-    setLoading(true); setError(false); setConflict(false); setRevision(v => v + 1)
+    staleTravelCache(cacheKey); setLoading(true); setError(false); setConflict(false); setRevision(v => v + 1)
   }
   useTravelInvalidation(!!identity, loading || busy || !!pending || conflict, ['journal', 'wishes', 'private'], retry)
   async function more() {
@@ -79,6 +83,7 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
   }
   async function mutate(intent: PrivateIntent, verifyOnly = false): Promise<boolean> {
     if (!recovery || active.current || busy || !current() || (!verifyOnly && pending)) return false
+    forgetTravelCache(cacheKey)
     if (!verifyOnly && (intent.kind === 'note' || intent.kind === 'delete') && !intent.version) return false
     const controller = new AbortController()
     const alive = () => !controller.signal.aborted && current()

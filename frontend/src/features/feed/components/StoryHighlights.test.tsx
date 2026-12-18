@@ -69,3 +69,25 @@ it('shows an expired highlight on the profile and lets only its author remove it
     vi.unstubAllGlobals()
   }
 })
+it('offers story creation only to the owner of an empty profile', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const host = document.createElement('div')
+  const root = createRoot(host)
+  const request = vi.fn(async () => Response.json([]))
+  const create = vi.fn()
+  const render = (owner: boolean) => act(async () => {
+    root.render(<MemoryRouter><StoryHighlights key={String(owner)} username="owner" request={request} owner={owner} onCreateStory={create} /></MemoryRouter>)
+  })
+  try {
+    await render(false)
+    expect(host.querySelector('section')).toBeNull()
+    await render(true)
+    const trigger = host.querySelector('button')
+    expect(trigger?.textContent).toContain('Tạo tin')
+    await act(async () => trigger?.click())
+    expect(create).toHaveBeenCalledOnce()
+  } finally {
+    await act(async () => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})

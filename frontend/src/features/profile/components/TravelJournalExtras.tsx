@@ -9,6 +9,8 @@ import { invitationPath, publishRecap, readRecaps, readMembers, readInvitations,
 import { useTravelResources, useTravelMutation } from '../hooks/useTravelResources'
 import { useTravelDraft } from '../hooks/useTravelDraft'
 import { Choices, ReferenceLinks, PageState } from './TravelResources'
+import { TripFriendPicker } from './TripPlannerFields'
+import { TravelPhotoGrid } from './TravelMediaViewer'
 
 const input='min-h-control-touch w-full min-w-0 rounded-ui-md border border-border bg-card px-3 py-2 text-foreground'
 const field='grid min-w-0 gap-1 text-ui-label font-medium'
@@ -53,14 +55,17 @@ export function TripRecaps({request,trip,username}:{request:ProfileRequest;trip:
  </section>
 }
 export function TripMembers({request,trip}:{request:ProfileRequest;trip:TravelTrip}){
- const t=useUiTranslation(),[name,setName]=useState('')
+ const t=useUiTranslation(),[selectedFriends,setSelectedFriends]=useState<string[]>([])
  const data=useTravelResources(async signal=>({items:(await readMembers(request,trip.id,signal)).map(v=>({...v,id:v.username})),nextCursor:null}))
  const mutation=useTravelMutation(data.reload)
  const path=tripRoot(trip.id)+'/members/'
  return <section className="grid gap-3 border-t border-border pt-3">
   <h3 className="text-ui-section font-bold">{t('profile.travelMembers')}</h3><p className="text-ui-caption text-muted-foreground">{t('profile.travelInviteHint')}</p>
-  <form className="flex flex-wrap gap-2" onSubmit={e=>{e.preventDefault();void mutation.run(signal=>writeTravelResource(request,path+encodeURIComponent(name.trim()),{},signal),()=>setName(''))}}>
-   <input aria-label={t('profile.username')} placeholder={t('profile.username')} className={input+' flex-1'} maxLength={64} value={name} disabled={mutation.busy} onChange={e=>setName(e.target.value)}/><Button type="submit" disabled={mutation.busy||!name.trim()}>{t('profile.travelInvite')}</Button>
+  <form className="grid gap-2" onSubmit={e=>{e.preventDefault();void mutation.run(async signal=>{
+    for(const name of selectedFriends){await writeTravelResource(request,path+encodeURIComponent(name),{},signal);if(!signal.aborted)setSelectedFriends(prev=>prev.filter(v=>v!==name))}
+  })}}>
+   <TripFriendPicker request={request} selected={selectedFriends} onChange={setSelectedFriends} disabled={mutation.busy} excluded={data.items.map(v=>v.username)}/>
+   {selectedFriends.length>0&&<Button type="submit" disabled={mutation.busy}>{t('profile.travelInvite')} ({selectedFriends.length})</Button>}
   </form>
   {mutation.error&&<p role="alert">{t('profile.tripWriteFailed')}</p>}
   {data.items.map(v=><div key={v.id} className="flex flex-wrap items-center gap-2 rounded-ui-md border border-border p-3"><strong>{v.username}</strong><span className="flex-1 text-ui-caption">{t(v.accepted?'profile.travelAccepted':'profile.travelPending')}</span><Button variant="outline" disabled={mutation.busy} onClick={()=>void mutation.run(signal=>writeTravelResource(request,path+encodeURIComponent(v.username),null,signal))}>{t('profile.travelRevoke')}</Button></div>)}
@@ -75,7 +80,7 @@ function SharedStages({request,invite}:{request:ProfileRequest;invite:TripInvita
  return <div className="grid gap-2">
   {data.items.map(item=><article key={item.id} className="grid gap-2 rounded-ui-md border border-border p-3">
     <time dateTime={item.day}>{item.day}</time><p className="whitespace-pre-wrap wrap-anywhere">{item.note}</p><ReferenceLinks item={item}/>
-    <div className="flex flex-wrap gap-2">{item.photos?.map(photo=>photo.url&&<img key={photo.storageRef} src={photo.url} alt={photo.name} className="size-24 rounded-ui-md object-cover"/>)}</div>
+    <TravelPhotoGrid photos={item.photos ?? []} location={item.placeName} date={item.day} className="flex flex-wrap gap-2" imageClassName="size-24 rounded-ui-md" />
     <Button variant="outline" disabled={mutation.busy||!!draft} onClick={()=>setDraft(item)}>{t('common.edit')}</Button>
   </article>)}
   {draft&&<form className="grid gap-2" onSubmit={e=>{e.preventDefault();void mutation.run(signal=>writeTravelResource(request,sharedStagePath(invite.owner,invite.id)+'/'+draft.id,{day:draft.day,note:draft.note,placeId:draft.placeId,version:draft.version},signal),()=>setDraft(null))}}>
