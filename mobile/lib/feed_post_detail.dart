@@ -1291,20 +1291,51 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   }
 
   Future<void> _chooseReaction() async {
+    final current = post['myReaction']?.toString();
     final selected = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            children: [
-              for (final item in ['👍', '❤️', '😂', '😮', '😢', '😡'])
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, item),
-                  child: Text(item, style: const TextStyle(fontSize: 26)),
+          child: Center(
+            heightFactor: 1,
+            child: Material(
+              color: Theme.of(ctx).colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(24),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 3,
+                  runSpacing: 4,
+                  children: [
+                    for (final item in ['👍', '❤️', '😂', '😮', '😢', '😡'])
+                      Semantics(
+                        selected: item == current,
+                        child: TextButton(
+                          key: ValueKey('post-detail-reaction-$item'),
+                          onPressed: () => Navigator.pop(ctx, item),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size.square(44),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const CircleBorder(),
+                            backgroundColor: item == current
+                                ? Theme.of(ctx).colorScheme.primaryContainer
+                                : null,
+                          ),
+                          child: Text(
+                            item,
+                            style: TextStyle(
+                              fontSize: item == current ? 26 : 22,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),
