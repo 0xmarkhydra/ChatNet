@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
+import 'package:soco/chat_mention_text.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/theme/dark_mode.dart';
 
@@ -315,6 +316,110 @@ void main() {
             reason: '$label on the visible sheet (dark=$dark)',
           );
         }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+  for (final dark in [false, true]) {
+    testWidgets(
+      'CH-02f chat text stays readable in a compact conversation (dark=$dark)',
+      (tester) async {
+        final previous = darkModeNotifier.value;
+        FlutterSecureStorage.setMockInitialValues({
+          'soco.theme.dark': dark ? '1' : '0',
+        });
+        addTearDown(() {
+          darkModeNotifier.value = previous;
+          FlutterSecureStorage.setMockInitialValues({});
+        });
+        tester.binding.platformDispatcher.textScaleFactorTestValue = 1.4;
+        addTearDown(
+          tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+        );
+        final api = _MutationApi()..stories.clear();
+        api.preferences['autoTranslate'] = false;
+        api.rooms.firstWhere((room) => room['id'] == 2)['unreadCount'] = 0;
+        api.messages[2] = [
+          api.message(20, 2, 2, 'Linh Nguyễn', 'Tin nhắn đến'),
+          api.message(21, 2, api.user['id'] as int, 'Minh Anh', 'Tin của tôi'),
+        ];
+        await _open(tester, api, const Size(320, 844));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        final input = find.byKey(const ValueKey('composer-message-input'));
+        final filters = find.ancestor(
+          of: input,
+          matching: find.byWidgetPredicate(
+            (w) => w is ColorFiltered && w.colorFilter == darkModeFilter,
+          ),
+        );
+        expect(filters, dark ? findsOneWidget : findsNothing);
+        final filter = dark
+            ? tester.widget<ColorFiltered>(filters).colorFilter
+            : null;
+
+        Future<void> readable(
+          Color foreground,
+          Color background,
+          String label,
+        ) async {
+          final ratio = await tester.runAsync(
+            () => _contrast(foreground, background, filter),
+          );
+          expect(
+            ratio,
+            greaterThanOrEqualTo(4.5),
+            reason: '$label (dark=$dark)',
+          );
+        }
+
+        for (final text in ['Tin nhắn đến', 'Tin của tôi']) {
+          final content = find.byWidgetPredicate(
+            (w) => w is ChatMentionText && w.text == text,
+          );
+          expect(content, findsOneWidget, reason: text);
+          final bubble = find
+              .ancestor(
+                of: content,
+                matching: find.byWidgetPredicate(
+                  (w) => w is Container && w.decoration is BoxDecoration,
+                ),
+              )
+              .first;
+          final bg =
+              tester.widget<Container>(bubble).decoration! as BoxDecoration;
+          await readable(
+            tester.widget<ChatMentionText>(content).style.color!,
+            bg.color!,
+            text,
+          );
+        }
+
+        final field = tester.widget<TextField>(input);
+        final decoration = field.decoration!.applyDefaults(
+          Theme.of(tester.element(input)).inputDecorationTheme,
+        );
+        expect(decoration.hintText, isNotEmpty);
+        expect(field.controller!.text, isEmpty);
+        await readable(
+          field.style!.color!,
+          decoration.fillColor!,
+          'composer text',
+        );
+        await readable(
+          decoration.hintStyle!.color!,
+          decoration.fillColor!,
+          'composer hint',
+        );
+        expect(tester.getSize(input).height, greaterThanOrEqualTo(52));
+        expect(
+          tester
+              .getSize(find.byKey(const ValueKey('composer-primary-action')))
+              .shortestSide,
+          greaterThanOrEqualTo(44),
+        );
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pumpAndSettle();

@@ -7358,6 +7358,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         hintText: compact
                             ? _compactComposerHint()
                             : _composerHint(context),
+                        hintStyle: compact
+                            ? TextStyle(color: scheme.onSurfaceVariant)
+                            : null,
                         counterText: '',
                         filled: true,
                         fillColor: compact
