@@ -4392,7 +4392,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final split = constraints.maxWidth > 760;
         if (!split) {
           final width = constraints.maxWidth;
-          const compactRailWidth = 70.0;
+          const compactRailWidth = 72.0;
           return MobileSwipeBack(
             onBack: _closeConversation,
             conversationKey: active == null
@@ -4623,7 +4623,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   return Align(
                                     alignment: Alignment.centerLeft,
                                     child: SizedBox(
-                                      width: 70,
+                                      width: 72,
                                       height: 48,
                                       child: IconButton(
                                         tooltip: 'Tải thêm hội thoại',
