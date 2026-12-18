@@ -718,11 +718,15 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     children: [
                       SocoIcon(SocoIconType.search, size: 19),
                       SizedBox(width: 10),
-                      Text(
-                        'Tìm kiếm bạn bè, người quen...',
-                        style: TextStyle(
-                          fontSize: 14,
-                          color: Color(0xFF64748B),
+                      Expanded(
+                        child: Text(
+                          'Tìm kiếm bạn bè, người quen...',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: Color(0xFF64748B),
+                          ),
                         ),
                       ),
                     ],
@@ -761,7 +765,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: 70,
+                  height: 56 + MediaQuery.textScalerOf(context).scale(14),
                   child: ListView(
                     scrollDirection: Axis.horizontal,
                     children: [
@@ -789,8 +793,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                               const SizedBox(height: 3),
                               const Text(
                                 'Thêm tin',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
                                   fontSize: 11,
+                                  height: 1.2,
                                   fontWeight: FontWeight.w700,
                                   color: socoBlue,
                                 ),
@@ -825,6 +832,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                     overflow: TextOverflow.ellipsis,
                                     style: const TextStyle(
                                       fontSize: 11,
+                                      height: 1.2,
                                       color: Color(0xFF475569),
                                     ),
                                   ),
@@ -1787,23 +1795,29 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   Widget _buildCompactFriends(List<Json> filtered) {
     Widget action(Key key, IconData icon, bool soft, VoidCallback onTap) =>
-        Material(
-          color: soft ? const Color(0xFFEFF4FF) : Colors.white,
-          shape: CircleBorder(
-            side: BorderSide(
-              color: soft ? Colors.transparent : const Color(0xFFE2E8F0),
-            ),
-          ),
-          child: InkWell(
-            key: key,
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: SizedBox.square(
-              dimension: 38,
-              child: Icon(
-                icon,
-                size: 18,
-                color: soft ? socoBlue : const Color(0xFF334155),
+        SizedBox.square(
+          dimension: 44,
+          child: Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              key: key,
+              customBorder: const CircleBorder(),
+              onTap: onTap,
+              child: Center(
+                child: Ink(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: soft ? socoSoftBlue : Colors.white,
+                    border: soft ? null : Border.all(color: socoLine),
+                  ),
+                  child: Icon(
+                    icon,
+                    size: 18,
+                    color: soft ? socoBlue : socoNavy,
+                  ),
+                ),
               ),
             ),
           ),
@@ -1815,7 +1829,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         child: ListView(
           key: const ValueKey('contacts-friends-scroll'),
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 110),
+          padding: const EdgeInsets.fromLTRB(17.5, 4, 17.5, 110),
           children: [
             if (error.isNotEmpty)
               Padding(
@@ -1870,7 +1884,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 key: ValueKey('friend-row-${person['id']}'),
                 onTap: () => _showFriendProfile(person),
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Row(
                     children: [
                       UserAvatar(
@@ -1931,7 +1945,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         true,
                         () => _message(person),
                       ),
-                      const SizedBox(width: 8),
                       action(
                         ValueKey('friend-call-${person['id']}'),
                         Icons.call_outlined,
