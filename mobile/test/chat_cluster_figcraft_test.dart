@@ -33,16 +33,21 @@ Json _row(DemoApi api, int id, int sender, DateTime local) => api.message(
   'Tin $id',
 )..['createdAt'] = local.toUtc().toIso8601String();
 
-Future<void> _open(WidgetTester tester, DemoApi api, double width) async {
+Future<void> _open(
+  WidgetTester tester,
+  DemoApi api,
+  double width, {
+  int roomId = 2,
+}) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   api.stories.clear();
   api.preferences['autoTranslate'] = false;
-  api.rooms.firstWhere((room) => room['id'] == 2)['unreadCount'] = 0;
+  api.rooms.firstWhere((room) => room['id'] == roomId)['unreadCount'] = 0;
   await tester.pumpWidget(SocoApp(api: api));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+  await tester.tap(find.byKey(ValueKey('rail-room-$roomId')));
   await tester.pump(const Duration(milliseconds: 400));
   await tester.pumpAndSettle();
 }
@@ -170,4 +175,97 @@ void main() {
     expect(find.byKey(const ValueKey('chat-delivery-214')), findsOneWidget);
     await _close(tester);
   });
+  for (final width in [320.0, 390.0]) {
+    testWidgets(
+      'CH-02c group sender label and avatar follow cluster boundaries at $width',
+      (tester) async {
+        final api = DemoApi();
+        api.rooms.firstWhere((room) => room['id'] == 1)['hasTopics'] = false;
+        api.channels[1]!.removeWhere((channel) => channel['id'] != 0);
+        Json groupRow(int id, int sender, DateTime time) =>
+            api.message(id, 1, sender, switch (sender) {
+                1 => 'Minh Anh',
+                2 => 'linh',
+                _ => 'Alex Chen',
+              }, 'Tin nhóm $id')
+              ..['createdAt'] = time.toUtc().toIso8601String()
+              ..['senderDisplayName'] = sender == 2 ? 'Linh Nguyễn' : null;
+        api.messages[1] = [
+          groupRow(301, 2, DateTime(2026, 1, 12, 23, 44)),
+          groupRow(302, 2, DateTime(2026, 1, 12, 23, 45)),
+          groupRow(303, 2, DateTime(2026, 1, 12, 23, 47)),
+          groupRow(304, 3, DateTime(2026, 1, 12, 23, 48)),
+          groupRow(305, 3, DateTime(2026, 1, 12, 23, 58)),
+          groupRow(306, 3, DateTime(2026, 1, 13, 0, 1)),
+          groupRow(307, 1, DateTime(2026, 1, 13, 0, 2)),
+        ];
+        api.groupActivities[1] = [
+          {'id': 401, 'kind': 'poll', 'body': 'Lịch họp nhóm'},
+        ];
+        api.groupActivityEvents[1] = [
+          {
+            'id': 402,
+            'activityId': 401,
+            'kind': 'created',
+            'actorName': 'Minh Anh',
+            'createdAt': DateTime(
+              2026,
+              1,
+              12,
+              23,
+              46,
+            ).toUtc().toIso8601String(),
+          },
+        ];
+        await _open(tester, api, width, roomId: 1);
+        // The activity snapshot is requested after mounting the group timeline.
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        final activity = find.byKey(const ValueKey('group-event-402'));
+        expect(activity, findsOneWidget);
+        Finder sender(int id, String name) =>
+            find.descendant(of: _message(id), matching: find.text(name));
+
+        expect(sender(301, 'Linh Nguyễn'), findsOneWidget);
+        expect(_avatar(301), findsNothing);
+        expect(sender(302, 'Linh Nguyễn'), findsNothing);
+        expect(_avatar(302), findsOneWidget);
+        expect(tester.widget<UserAvatar>(_avatar(302)).name, 'Linh Nguyễn');
+        expect(_corners(tester, 301).bottomLeft, small);
+        expect(_corners(tester, 302).topLeft, small);
+        expect(
+          tester.getTopLeft(_bubble(302)).dy -
+              tester.getBottomLeft(_bubble(301)).dy,
+          closeTo(3, .01),
+        );
+
+        expect(
+          tester.getTopLeft(activity).dy,
+          greaterThanOrEqualTo(tester.getBottomLeft(_bubble(302)).dy),
+        );
+        expect(
+          tester.getBottomLeft(activity).dy,
+          lessThanOrEqualTo(tester.getTopLeft(_bubble(303)).dy),
+        );
+        expect(
+          find.byKey(const ValueKey('conversation-day-divider-13/01/2026')),
+          findsOneWidget,
+        );
+        for (final (id, name) in [
+          (303, 'Linh Nguyễn'),
+          (304, 'Alex Chen'),
+          (305, 'Alex Chen'),
+          (306, 'Alex Chen'),
+        ]) {
+          expect(sender(id, name), findsOneWidget);
+          expect(_avatar(id), findsOneWidget);
+          expect(tester.widget<UserAvatar>(_avatar(id)).name, name);
+          expect(_corners(tester, id), const BorderRadius.all(large));
+        }
+        expect(sender(307, 'Minh Anh'), findsNothing);
+        expect(_avatar(307), findsNothing);
+        await _close(tester);
+      },
+    );
+  }
 }
