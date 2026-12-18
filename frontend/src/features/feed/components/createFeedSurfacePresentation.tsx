@@ -65,7 +65,8 @@ export function createFeedSurfacePresentation(o: Options) {
 
   function refreshAfterRepost() {
     void data.refreshPosts();
-    if (ui.feedFilter === 'following') data.followingFeed.refresh();
+    // Invalidate the following timeline even while another tab is visible.
+    data.followingFeed.refresh();
     if (ui.feedFilter === 'nearby') data.nearbyFeed?.refresh();
     if (data.feedSearchActive) data.postSearch.retry();
     if (profileTimelineVisible) void loadProfilePosts(false, true);
