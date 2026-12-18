@@ -462,7 +462,7 @@ export default function JourneyNotes({
             </h3>
             {page.place && <JournalLocation value={page.place} />}
             {page.photos?.some((p) => p.url) ? (
-              <JournalGallery key={page.id} photos={page.photos} />
+              <JournalGallery key={page.id} photos={page.photos} place={page.place} day={page.day} />
             ) : (
               <JournalPhoto src={illustration(page)} />
             )}

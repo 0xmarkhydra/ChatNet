@@ -7,6 +7,7 @@ import type { Post } from '../../feed'
 import { checkInEntries } from '../utils/travelEntries'
 import type { TravelPassportState } from '../hooks/useTravelPassport'
 import TravelCover from './TravelCover'
+import { TravelPhotoOpener, type TravelMedia } from './TravelMediaViewer'
 import type { useTravelTripPages } from '../hooks/useTravelTripPages'
 
 export function journeyEvents(passport: TravelPassportState, locale: string) {
@@ -21,7 +22,7 @@ export function journeyEvents(passport: TravelPassportState, locale: string) {
     })),
   ]
 }
-type Slide = { label: string; date: string; url?: string; post?: Post }
+type Slide = { label: string; date: string; url?: string; post?: Post; media?: TravelMedia }
 function Reel({ slides, onOpen, annual }: { slides: Slide[]; onOpen: (p: Post) => void; annual: boolean }) {
   const t = useUiTranslation(),
     locale = useUiLocale()
@@ -34,6 +35,8 @@ function Reel({ slides, onOpen, annual }: { slides: Slide[]; onOpen: (p: Post) =
   const index = pos % Math.max(1, size),
     slide = slides[index]
   const firstDot = Math.max(0, Math.min(index - 3, size - 7))
+  const reelPhotos = slides.flatMap(item => item.media ? [item.media] : [])
+  const photoIndex = slide?.media ? reelPhotos.indexOf(slide.media) : -1
   useEffect(() => {
     if (!playing || size < 2) return
     const id = window.setInterval(() => {
@@ -62,6 +65,7 @@ function Reel({ slides, onOpen, annual }: { slides: Slide[]; onOpen: (p: Post) =
         <TravelCover destination={slide.label} className="absolute inset-0 -z-20 size-full" />
       )}
       <div className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 via-transparent to-black/35" />
+      {photoIndex >= 0 && broken !== slide.url && <TravelPhotoOpener items={reelPhotos} initialIndex={photoIndex} onOpen={() => setPlaying(false)} icon={false} className="absolute inset-0 z-0 size-full" />}
       {!annual && (
         <strong className="absolute start-5 end-36 top-6 flex items-center gap-2 text-ui-section">
           <Compass className="shrink-0" />{t('profile.footprint')}
@@ -72,7 +76,7 @@ function Reel({ slides, onOpen, annual }: { slides: Slide[]; onOpen: (p: Post) =
           {slides.slice(firstDot, firstDot + 7).map((_,i)=><span key={i} className={firstDot+i<=index ? 'h-1 flex-1 rounded-full bg-white' : 'h-1 flex-1 rounded-full bg-white/35'}/>)}
         </div>
       )}
-      <div className="flex flex-wrap items-end justify-between gap-3">
+      <div className="pointer-events-none relative z-10 flex flex-wrap items-end justify-between gap-3 [&_button]:pointer-events-auto">
         <div className="min-w-0">
           <div className="flex items-center gap-2 text-ui-label">
             <MapPin size={17} />
@@ -147,7 +151,7 @@ function Reel({ slides, onOpen, annual }: { slides: Slide[]; onOpen: (p: Post) =
   )
 }
 type Props = {
-  coverFor?: (destination:string,start:string,end:string)=>string|undefined
+  photosFor?: (destination:string,start:string,end:string)=>TravelMedia[]
   localCount?:number
   mapAction?: ReactNode
   passport: TravelPassportState
@@ -164,7 +168,7 @@ type Props = {
   go: (tab: 'places' | 'trips' | 'memories') => void
 }
 export default function JourneyHighlights({
-  coverFor,
+  photosFor,
   mapAction,
   passport,
   posts,
@@ -206,7 +210,7 @@ export default function JourneyHighlights({
   const photos = visible.filter(e => Number.isFinite(Date.parse(e.date))).flatMap((e) =>
     e.media
       .filter((a) => a.kind === 'image')
-      .map((a) => ({ label: e.label, date: e.date, url: a.url!, post: e.post })),
+      .map((a) => ({ label: e.label, date: e.date, url: a.url!, post: e.post, media: { ...a, url: a.url!, location: e.label, date: e.date } })),
   )
   const fallback = [
     ...visits.map((v) => ({ date: v.firstVisitedAt, label: v.label })),
@@ -345,18 +349,20 @@ export default function JourneyHighlights({
           {routes.length > 0 && <h3 className="m-0 border-t border-border-subtle pt-3 text-ui-section font-semibold">{t('profile.travelTrips')}</h3>}
           <div className="grid gap-3 @min-[650px]:grid-cols-2">
           {routes.map((trip) => (
+            <div key={trip.id} className="relative min-w-0">
             <Button
-              key={trip.id}
               variant="outline"
-              className="h-auto! min-h-20 min-w-0 justify-start gap-3 p-3 text-start"
+              className="h-auto! min-h-20 w-full min-w-0 justify-start gap-3 p-3 text-start"
               onClick={() => go('trips')}
             >
-              <TravelCover src={coverFor?.(trip.destination,trip.startDate,trip.endDate)} className="h-14 w-20 shrink-0 rounded-ui-md"/>
+              <TravelCover src={photosFor?.(trip.destination,trip.startDate,trip.endDate)[0]?.url} className="h-14 w-20 shrink-0 rounded-ui-md"/>
               <span className="grid min-w-0 flex-1 gap-1">
                 <strong className="truncate text-ui-body">{trip.title}</strong>
                 <span className="truncate text-ui-caption text-muted-foreground">{formatUiDate(trip.startDate, locale, { dateStyle: 'medium', timeZone: 'UTC' })}</span>
               </span>
             </Button>
+            <TravelPhotoOpener items={photosFor?.(trip.destination,trip.startDate,trip.endDate) ?? []} className="absolute start-4 top-1/2 z-20 -translate-y-1/2" />
+            </div>
           ))}
           </div>
         </section>

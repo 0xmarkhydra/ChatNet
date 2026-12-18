@@ -9,6 +9,7 @@ import { invitationPath, publishRecap, readRecaps, readMembers, readInvitations,
 import { useTravelResources, useTravelMutation } from '../hooks/useTravelResources'
 import { useTravelDraft } from '../hooks/useTravelDraft'
 import { Choices, ReferenceLinks, PageState } from './TravelResources'
+import { TravelPhotoGrid } from './TravelMediaViewer'
 
 const input='min-h-control-touch w-full min-w-0 rounded-ui-md border border-border bg-card px-3 py-2 text-foreground'
 const field='grid min-w-0 gap-1 text-ui-label font-medium'
@@ -75,7 +76,7 @@ function SharedStages({request,invite}:{request:ProfileRequest;invite:TripInvita
  return <div className="grid gap-2">
   {data.items.map(item=><article key={item.id} className="grid gap-2 rounded-ui-md border border-border p-3">
     <time dateTime={item.day}>{item.day}</time><p className="whitespace-pre-wrap wrap-anywhere">{item.note}</p><ReferenceLinks item={item}/>
-    <div className="flex flex-wrap gap-2">{item.photos?.map(photo=>photo.url&&<img key={photo.storageRef} src={photo.url} alt={photo.name} className="size-24 rounded-ui-md object-cover"/>)}</div>
+    <TravelPhotoGrid photos={item.photos ?? []} location={item.placeName} date={item.day} className="flex flex-wrap gap-2" imageClassName="size-24 rounded-ui-md" />
     <Button variant="outline" disabled={mutation.busy||!!draft} onClick={()=>setDraft(item)}>{t('common.edit')}</Button>
   </article>)}
   {draft&&<form className="grid gap-2" onSubmit={e=>{e.preventDefault();void mutation.run(signal=>writeTravelResource(request,sharedStagePath(invite.owner,invite.id)+'/'+draft.id,{day:draft.day,note:draft.note,placeId:draft.placeId,version:draft.version},signal),()=>setDraft(null))}}>

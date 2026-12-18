@@ -10,12 +10,13 @@ import type { TravelPassportState } from '../hooks/useTravelPassport'
 import ProfileTravelCollection from './ProfileTravelCollection'
 import ProfileTravelManager from './ProfileTravelManager'
 import TravelCover from './TravelCover'
+import { TravelPhotoOpener, type TravelMedia } from './TravelMediaViewer'
 import { TripStages } from './TravelResources'
 import { TripRecaps, TripMembers, TripInvitations } from './TravelJournalExtras'
 import type { MediaAttachment } from '@/shared/utils/media'
 
 type Filter='all'|'current'|'finished'|'planned'
-export default function TravelAllTrips({request,username,sessionKey,passport,upload,coverFor}:{coverFor?:(destination:string,start:string,end:string)=>string|undefined;request:ProfileRequest;username:string;sessionKey:string;passport:TravelPassportState;upload?:(files:File[])=>Promise<MediaAttachment[]>}){
+export default function TravelAllTrips({request,username,sessionKey,passport,upload,photosFor}:{photosFor?:(destination:string,start:string,end:string)=>TravelMedia[];request:ProfileRequest;username:string;sessionKey:string;passport:TravelPassportState;upload?:(files:File[])=>Promise<MediaAttachment[]>}){
  const t=useUiTranslation(),locale=useUiLocale()
  const [filter,setFilter]=useState<Filter>('all')
  const [selectedId,setSelectedId]=useState<string|null>(null)
@@ -32,7 +33,7 @@ export default function TravelAllTrips({request,username,sessionKey,passport,upl
    <ProfileTravelManager createOnOpen sessionKey={sessionKey} request={request} username={username} passport={{...passport,retry:()=>{passport.retry();reload()}}}/>
   </header>
    <div className="flex flex-wrap gap-2">{filters.map(([id,label])=><Button key={id} size="sm" variant={filter===id?'secondary':'ghost'} aria-pressed={filter===id} className={filter===id?'rounded-full bg-accent text-primary cursor-pointer':'rounded-full text-muted-foreground hover:text-foreground cursor-pointer'} onClick={()=>setFilter(id)}>{t(label)}</Button>)}</div>
-  <ProfileTravelCollection coverFor={coverFor} list kind="trips" passport={{...passport,busy:busy&&!trips.length,error:error&&!trips.length,retry:reload,data:busy&&!trips.length||error&&!trips.length?null:passport.data}} tripsOverride={filtered} onTrip={trip=>setSelectedId(trip.id)}/>
+  <ProfileTravelCollection photosFor={photosFor} list kind="trips" passport={{...passport,busy:busy&&!trips.length,error:error&&!trips.length,retry:reload,data:busy&&!trips.length||error&&!trips.length?null:passport.data}} tripsOverride={filtered} onTrip={trip=>setSelectedId(trip.id)}/>
   {error&&trips.length>0&&<div role="status" className="flex flex-wrap items-center gap-3 text-ui-label text-muted-foreground">{t('profile.travelUnavailable')}<Button variant="outline" onClick={()=>void more()}>{t('common.retry')}</Button></div>}
   {cursor&&<Button variant="outline" disabled={busy} onClick={()=>void more()}>{t('profile.loadMoreTrips')}</Button>}
   <TripInvitations request={request}/>
@@ -41,7 +42,10 @@ export default function TravelAllTrips({request,username,sessionKey,passport,upl
     <DialogTitle className="sr-only">{selected.title}</DialogTitle>
     <DialogDescription className="sr-only">{selected.destination}</DialogDescription>
     <header className="grid overflow-hidden rounded-ui-xl border border-border-subtle bg-card sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)]">
-      <TravelCover src={coverFor?.(selected.destination,selected.startDate,selected.endDate)} destination={selected.destination} className="aspect-[2/1] size-full min-h-32 sm:aspect-auto" />
+      <div className="relative">
+        <TravelCover src={photosFor?.(selected.destination,selected.startDate,selected.endDate)[0]?.url} destination={selected.destination} className="aspect-[2/1] size-full min-h-32 sm:aspect-auto" />
+        <TravelPhotoOpener modal items={photosFor?.(selected.destination,selected.startDate,selected.endDate) ?? []} className="absolute inset-0 size-full" icon={false} />
+      </div>
       <div className="grid min-w-0 content-center gap-3 p-4 sm:p-6">
         <span className="flex items-center gap-2 text-ui-label font-medium text-primary"><Plane size={18}/>{t(filters.find(([id])=>id===status(selected))![1])}</span>
         <h2 className="m-0 wrap-anywhere text-ui-display font-bold">{selected.title}</h2>

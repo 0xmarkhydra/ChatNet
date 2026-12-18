@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from 'react'
 import { Images, MapPin, X } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/shared/ui/dialog'
-import MediaViewer from '@/shared/ui/MediaViewer'
+import TravelMediaViewer from './TravelMediaViewer'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import type { MediaAttachment } from '@/shared/utils/media'
 import { loadPostMapPicker, formatMapCheckIn, parseMapCheckIn } from '../../feed'
@@ -189,10 +189,11 @@ export function JournalFiles({
   )
 }
 
-export function JournalGallery({ photos }: { photos: MediaAttachment[] }) {
+export function JournalGallery({ photos, place, day }: { photos: MediaAttachment[]; place?: string; day?: string }) {
   const t = useUiTranslation()
   const [index, setIndex] = useState<number | null>(null)
-  const items = photos.flatMap((photo) => (photo.url ? [{ ...photo, url: photo.url }] : []))
+  const location = place ? parseMapCheckIn(place)?.name || place : undefined
+  const items = photos.flatMap((photo) => (photo.url ? [{ ...photo, url: photo.url, location, date: day }] : []))
   return (
     <div className="relative my-6">
       <div className="relative">
@@ -236,7 +237,7 @@ export function JournalGallery({ photos }: { photos: MediaAttachment[] }) {
         </div>
       )}
       {index !== null && items[index] && (
-        <MediaViewer items={items} activeIndex={index} onChange={setIndex} onClose={() => setIndex(null)} />
+        <TravelMediaViewer items={items} activeIndex={index} onChange={setIndex} onClose={() => setIndex(null)} />
       )}
     </div>
   )
