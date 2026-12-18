@@ -30,6 +30,7 @@ import 'presentation/mobile_reverse_scroll_region.dart';
 import 'presentation/mobile_edge_back.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
+import 'features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
 import 'presentation/conversation_photo_editor.dart';
 import 'presentation/chat_rich_actions.dart';
 import 'presentation/chat_rich_media.dart';
@@ -4093,17 +4094,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     }
   }
 
-  static const _wallpapers = <String, Color?>{
-    'default': null,
+  static const _defaultWallpaper = Color(0xFFF0F2F5);
+  static const _wallpapers = <String, Color>{
+    'default': _defaultWallpaper,
     'blue': Color(0xFFDCECFF),
     'green': Color(0xFFDCEEE2),
     'rose': Color(0xFFF9E3EB),
     'sand': Color(0xFFF7ECDA),
   };
   Future<void> _chooseChatWallpaper(Json room) async {
-    final choice = await showChatChoiceSheet<String>(
+    final choice = await showChatWallpaperSheet(
       context,
-      title: 'Đổi hình nền hội thoại',
       selected: room['wallpaper']?.toString() ?? 'default',
       options: [
         for (final item in {
@@ -4113,12 +4114,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           'rose': 'Hồng',
           'sand': 'Kem',
         }.entries)
-          ChatSheetChoice(
+          (
             value: item.key,
             label: item.value,
-            leading: CircleAvatar(
-              backgroundColor: _wallpapers[item.key] ?? Colors.grey.shade100,
-            ),
+            color: _wallpapers[item.key] ?? _defaultWallpaper,
           ),
       ],
     );
@@ -5550,7 +5549,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final veryNarrow = constraints.maxWidth <= 360;
         final actionGap = compact ? (veryNarrow ? 2.0 : 3.0) : 6.0;
         return ColoredBox(
-          color: _wallpapers[room['wallpaper']] ?? const Color(0xFFF0F2F5),
+          color: _wallpapers[room['wallpaper']] ?? _defaultWallpaper,
           child: Column(
             children: [
               Container(
