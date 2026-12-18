@@ -1,9 +1,9 @@
 import { memo } from 'react'
 import { useUiTranslation } from '@/shared/i18n/locale'
-import { Ellipsis, Images, Camera, Radio, Palette, UserRoundPlus, Smile, MapPin } from 'lucide-react'
+import { Ellipsis, Images, Camera, Radio, Palette, UserRoundPlus, Smile, MapPin, Compass, Luggage } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 
-export type ComposerTool = 'media' | 'background' | 'tag' | 'feeling' | 'checkin'
+export type ComposerTool = 'media' | 'background' | 'tag' | 'feeling' | 'checkin' | 'experience' | 'trip'
 
 const toolClass = 'post-composer-tool size-control-touch min-h-control-touch min-w-control-touch rounded-ui-sm px-0 text-muted-foreground hover:bg-secondary hover:text-foreground aria-pressed:bg-secondary aria-pressed:text-primary sm:size-9 sm:min-h-9 sm:min-w-9'
 
@@ -16,6 +16,10 @@ type Props = {
   hasTags: boolean
   feelingPickerOpen: boolean
   hasFeeling: boolean
+  experienceOpen: boolean
+  hasExperience: boolean
+  tripOpen: boolean
+  hasTrip: boolean
   canCheckIn: boolean
   checkInExpanded: boolean
   hasLocation: boolean
@@ -27,12 +31,14 @@ type Props = {
   selectTool: (tool: ComposerTool) => void
 }
 
-function PostComposerToolbar({ isPosting, editing, moreTools, showPostBackgrounds, tagPickerOpen, hasTags, feelingPickerOpen, hasFeeling, canCheckIn, checkInExpanded, hasLocation, canCamera, onToggleMore, onChooseMedia, onChooseCamera, onChooseBackground, selectTool }: Props) {
+function PostComposerToolbar({ isPosting, editing, moreTools, showPostBackgrounds, tagPickerOpen, hasTags, feelingPickerOpen, hasFeeling, experienceOpen, hasExperience, tripOpen, hasTrip, canCheckIn, checkInExpanded, hasLocation, canCamera, onToggleMore, onChooseMedia, onChooseCamera, onChooseBackground, selectTool }: Props) {
   const t = useUiTranslation()
   const tools = [
     { Icon: Palette, color: 'text-[var(--soco-violet)]', label: t('common.ui.textBackground'), expanded: showPostBackgrounds, pressed: showPostBackgrounds, action: onChooseBackground },
     { Icon: UserRoundPlus, color: 'text-primary', label: t('feed.tagFriends'), expanded: tagPickerOpen, pressed: hasTags, action: () => selectTool('tag') },
     { Icon: Smile, color: 'text-warning', label: t('common.ui.feeling'), expanded: feelingPickerOpen, pressed: hasFeeling, action: () => selectTool('feeling') },
+    { Icon: Compass, color: 'text-primary', label: t('feed.experience'), expanded: experienceOpen, pressed: hasExperience, action: () => selectTool('experience') },
+    { Icon: Luggage, color: 'text-primary', label: t('feed.trip'), expanded: tripOpen, pressed: hasTrip, action: () => selectTool('trip') },
     ...(canCheckIn ? [{ Icon: MapPin, color: 'text-composer-location', label: t('common.ui.checkIn'), expanded: checkInExpanded, pressed: hasLocation, action: () => selectTool('checkin') }] : []),
   ]
   return (

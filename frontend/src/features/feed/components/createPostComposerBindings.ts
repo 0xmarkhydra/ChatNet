@@ -8,7 +8,7 @@ type PresenterProps = ComponentProps<typeof createPostComposerPresenter>;
 type ComposerProps = PresenterProps["props"];
 type Ui = Pick<ReturnType<typeof useFeedUiState>, "postComposerRef" | "feedAlbumInputRef" | "pendingPost" | "feedCheckInOpen" | "feedCheckInLocation" | "setFeedCheckInLocation" | "setFeedCheckInOpen" | "feedComposerOpen">;
 const draftFields = ["createPost", "editingPost", "postBackground", "postText", "setPostText", "postAttachments", "setPostAttachments", "showPostBackgrounds", "setShowPostBackgrounds", "setPostVisibility", "postTopic", "setPostTopic", "postPlace", "setPostPlace", "setPostBackground"] as const;
-type Draft = Pick<ReturnType<typeof useFeedMutationRuntime>, typeof draftFields[number] | "postEditBusy" | "postTaggedFriends" | "setPostTaggedFriends" | "postFeelingId" | "setPostFeelingId" | "postVisibility" | "postSubmitError">;
+type Draft = Pick<ReturnType<typeof useFeedMutationRuntime>, typeof draftFields[number] | "postEditBusy" | "postTaggedFriends" | "setPostTaggedFriends" | "postFeelingId" | "setPostFeelingId" | "postRating" | "setPostRating" | "postTip" | "setPostTip" | "postTrip" | "setPostTrip" | "postVisibility" | "postSubmitError">;
 
 /** Feed and profile share one composer contract and its visibility rules. */
 export function createPostComposerBindings({ ui, draft, media, name, ...presenter }: Omit<PresenterProps, "props" | "feedComposerOpen"> & {
@@ -30,6 +30,12 @@ export function createPostComposerBindings({ ui, draft, media, name, ...presente
       setTaggedFriends: draft.setPostTaggedFriends,
       feelingId: draft.postFeelingId,
       setFeelingId: draft.setPostFeelingId,
+      rating: draft.postRating,
+      setRating: draft.setPostRating,
+      tip: draft.postTip,
+      setTip: draft.setPostTip,
+      trip: draft.postTrip,
+      setTrip: draft.setPostTrip,
       postVisibility: draft.editingPost?.communityId ? "private" : draft.postTopic !== null ? "public" : draft.postVisibility,
       submitError: draft.postSubmitError,
       checkInOpen: ui.feedCheckInOpen,

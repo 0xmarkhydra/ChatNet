@@ -72,7 +72,7 @@ export function MapAddressSearch({
   onSelect,
 }: {
   disabled: boolean
-  onSelect: (pin: MapCheckIn) => void
+  onSelect: (pin: MapCheckIn & { address?: string }) => void
 }) {
   const t = useUiTranslation(),
     locale = useUiLocale(),
