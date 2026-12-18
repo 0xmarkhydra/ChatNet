@@ -5301,72 +5301,92 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         );
       }
     }
+    final scheme = Theme.of(context).colorScheme;
+    final filterShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(12),
+      side: BorderSide(color: scheme.outlineVariant),
+    );
     return Container(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(bottom: BorderSide(color: socoLine)),
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 8),
+      decoration: BoxDecoration(
+        color: scheme.surface,
+        border: Border(bottom: BorderSide(color: scheme.outlineVariant)),
       ),
       child: Column(
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.person_outline_rounded,
-                color: socoMuted,
-                size: 19,
-              ),
-              const SizedBox(width: 4),
               Expanded(
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String?>(
-                    key: const ValueKey('conversation-search-sender'),
-                    isExpanded: true,
-                    value: searchSenderId,
-                    style: const TextStyle(color: socoText, fontSize: 12),
-                    items: [
-                      const DropdownMenuItem<String?>(
-                        value: null,
-                        child: Text('Tất cả người gửi'),
-                      ),
-                      for (final entry in participants.entries)
-                        DropdownMenuItem<String?>(
-                          value: entry.key,
-                          child: Text(
-                            entry.value,
-                            overflow: TextOverflow.ellipsis,
+                child: Material(
+                  color: scheme.surfaceContainerLow,
+                  shape: filterShape,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    child: DropdownButtonHideUnderline(
+                      child: DropdownButton<String?>(
+                        key: const ValueKey('conversation-search-sender'),
+                        isExpanded: true,
+                        value: searchSenderId,
+                        style: TextStyle(color: scheme.onSurface, fontSize: 13),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Tất cả người gửi'),
                           ),
-                        ),
-                    ],
-                    onChanged: (value) {
-                      setState(() => searchSenderId = value);
-                      _scheduleMessageSearch();
-                    },
+                          for (final entry in participants.entries)
+                            DropdownMenuItem<String?>(
+                              value: entry.key,
+                              child: Text(
+                                entry.value,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          setState(() => searchSenderId = value);
+                          _scheduleMessageSearch();
+                        },
+                      ),
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(width: 5),
-              TextButton.icon(
-                onPressed: () async {
-                  final selection = await showDateRangePicker(
-                    context: context,
-                    firstDate: DateTime(2020),
-                    lastDate: DateTime.now(),
-                    initialDateRange: searchDates,
-                    helpText: 'Lọc tin nhắn theo ngày',
-                  );
-                  if (selection != null && mounted) {
-                    setState(() => searchDates = selection);
-                    _scheduleMessageSearch();
-                  }
-                },
-                icon: const Icon(Icons.calendar_month_outlined, size: 17),
-                label: Text(
-                  searchDates == null
-                      ? 'Thời gian'
-                      : '${searchDates!.start.day}/${searchDates!.start.month}'
-                            ' – ${searchDates!.end.day}/${searchDates!.end.month}',
-                  style: const TextStyle(fontSize: 11),
+              const SizedBox(width: 8),
+              Flexible(
+                child: OutlinedButton.icon(
+                  key: const ValueKey('conversation-search-date'),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(44, 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    foregroundColor: scheme.onSurface,
+                    backgroundColor: scheme.surfaceContainerLow,
+                    side: BorderSide(color: scheme.outlineVariant),
+                    shape: filterShape,
+                  ),
+                  onPressed: () async {
+                    final selection = await showDateRangePicker(
+                      context: context,
+                      firstDate: DateTime(2020),
+                      lastDate: DateTime.now(),
+                      initialDateRange: searchDates,
+                      helpText: 'Lọc tin nhắn theo ngày',
+                    );
+                    if (selection != null && mounted) {
+                      setState(() => searchDates = selection);
+                      _scheduleMessageSearch();
+                    }
+                  },
+                  icon: const Icon(Icons.calendar_month_outlined, size: 17),
+                  label: Text(
+                    searchDates == null
+                        ? 'Thời gian'
+                        : '${searchDates!.start.day}/${searchDates!.start.month}'
+                              ' – ${searchDates!.end.day}/${searchDates!.end.month}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 12),
+                  ),
                 ),
               ),
               if (searchDates != null)
@@ -5385,7 +5405,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             alignment: Alignment.centerRight,
             child: Text(
               '${_filteredMessages().length} tin nhắn phù hợp',
-              style: const TextStyle(color: socoMuted, fontSize: 11),
+              style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
             ),
           ),
           if (searchLoading) const LinearProgressIndicator(minHeight: 2),
@@ -5477,6 +5497,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 'conversation-message-search',
                               ),
                               controller: messageSearchController,
+                              inConversation: compact,
                               focusNode: _messageSearchFocus,
                               onChanged: (_) {
                                 setState(() {});
