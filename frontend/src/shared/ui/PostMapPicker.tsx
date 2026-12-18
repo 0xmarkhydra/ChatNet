@@ -16,10 +16,12 @@ export default function PostMapPicker({
   value,
   disabled,
   onConfirm,
+  verifiedOnly = false,
 }: {
   value: string
   disabled: boolean
   onConfirm: (pin: MapCheckIn) => void
+  verifiedOnly?: boolean
 }) {
   const t = useUiTranslation(),
     locale = useUiLocale()
@@ -56,9 +58,9 @@ export default function PostMapPicker({
     setName(pin.name)
     setAddress('')
     setLookupFailed(false)
-    setLookup(automatic.current && (resolvePin || !pin.name) ? pin : null)
+    setLookup((verifiedOnly || automatic.current) && (resolvePin || !pin.name) ? pin : null)
     setAccuracy(undefined)
-  }, [])
+  }, [verifiedOnly])
   useEffect(() => {
     if (!lookup) return
     const controller = new AbortController()
@@ -228,7 +230,7 @@ export default function PostMapPicker({
           }}
         />
       )}
-      <label className="flex items-center gap-2 text-ui-caption text-muted-foreground">
+      {!verifiedOnly && <label className="flex items-center gap-2 text-ui-caption text-muted-foreground">
         <input
           type="checkbox"
           defaultChecked
@@ -241,7 +243,7 @@ export default function PostMapPicker({
           }}
         />
         {t('feed.mapAutoAddress')}
-      </label>
+      </label>}
       <Button
         type="button"
         variant="outline"
@@ -289,7 +291,7 @@ export default function PostMapPicker({
         placeholder={t('common.ui.optionalPlaceName')}
         value={name}
         maxLength={120}
-        disabled={disabled || !point || pending}
+        disabled={disabled || !point || pending || verifiedOnly}
         onChange={(e) => {
           edited.current = true
           setName(e.target.value)
@@ -297,7 +299,7 @@ export default function PostMapPicker({
       />
       <Button
         type="button"
-        disabled={disabled || !point || !ready || pending || locating || !!lookup}
+        disabled={disabled || !point || !ready || pending || locating || !!lookup || (verifiedOnly && (lookupFailed || !name.trim()))}
         onClick={() => point && onConfirm({ ...point, name })}
       >
         {pending ? t('discover.loadingMap') : t('feed.confirmLocation')}

@@ -583,7 +583,7 @@ export default function ProfileSection({
                   {mobileTimeline && <JourneySummary owner passport={passport} onOpen={()=>setTimelineView("travel")}/>}
                   {mobileTimeline && <ProfileFriendsPreview friends={profileFriends.friends} loading={profileFriends.loading} error={profileFriends.error}
                     onRetry={() => void profileFriends.reload()} onViewFriend={onViewFriend} onViewAll={() => switchTab("contacts")} />}
-                  <StoryHighlights key={session.sessionId + ":" + name} request={apiFetch} username={name} className={mobileTimeline ? undefined : "profile-page-about"} owner mobileProfile={mobileTimeline} />
+                  <StoryHighlights onCreateStory={onCreateStory} key={session.sessionId + ":" + name} request={apiFetch} username={name} className={mobileTimeline ? undefined : "profile-page-about"} owner mobileProfile={mobileTimeline} />
                 </div>
                 {mobileTimeline ? (
                   <div className="profile-mobile-full-bleed min-w-0">

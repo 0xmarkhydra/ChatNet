@@ -3,7 +3,8 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { UiLocaleContext } from '@/shared/i18n/locale'
+import { UiLocaleContext, createUiTranslator } from '@/shared/i18n/locale'
+import { SessionContext } from '@/shared/context/SessionContext'
 import type { ApiRequest } from '@/shared/types/api'
 import PlaceDiscovery from './PlaceDiscovery'
 import { getCurrentPositionSmart } from '../lib/geolocation'
@@ -57,6 +58,30 @@ it('keeps discovery usable on GPS denial, updates saved filter and translates al
     await show(request,null,locale)
     expect(host.querySelector('h2')?.textContent).toBe(title)
   }
+})
+it('saves a catalog place directly into a collection without changing its saved flag',async()=>{
+  const t = createUiTranslator('en')
+  const session = { token: 'mock', sessionId: 'place-collection', user: { id: 1, email: '', username: 'owner', displayName: 'Owner' } }
+  const request = vi.fn(async (path:string,init?:RequestInit)=>{
+    if(path === '/api/feed/travel/passports/owner/collections') return Response.json({collections:[{id:'board',title:'Travel board',shared:false}],nextCursor:null})
+    if(path.endsWith('/board/items')) return Response.json({items:[],nextCursor:null})
+    if(init?.method==='PUT') return new Response(null,{status:204})
+    return ok([place,province])
+  })
+  await act(async()=>root.render(<MemoryRouter><UiLocaleContext.Provider value={{locale:'en'}}><SessionContext.Provider value={{session,sessionRef:{current:session}}}>
+    <PlaceDiscovery placeId={null} search="" request={request}/>
+  </SessionContext.Provider></UiLocaleContext.Provider></MemoryRouter>))
+  await act(async()=>vi.advanceTimersByTimeAsync(300))
+  const button=[...host.querySelectorAll('button')].find(b=>b.getAttribute('aria-label')===t('profile.boardSaveTo')+' '+String.fromCharCode(183)+' '+place.name)!
+  expect(button).toBeDefined()
+  await act(async()=>button.click())
+  const board=[...document.querySelectorAll('button')].find(b=>b.textContent?.includes('Travel board'))!
+  expect(board).toBeDefined()
+  await act(async()=>board.click())
+  const put=request.mock.calls.find(([,init])=>init?.method==='PUT')!
+  expect(JSON.parse(String(put[1]?.body))).toMatchObject({placeId:place.id,postId:null})
+  expect(request.mock.calls.some(([path])=>path.endsWith('/save'))).toBe(false)
+  expect(host.textContent).toContain(t('profile.boardSavedOk'))
 })
 it('filters map and cards together using only local coordinates',async()=>{
   const request=vi.fn(async (_path:string)=>ok([place,province]))

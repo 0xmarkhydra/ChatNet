@@ -1,8 +1,8 @@
-import { useEffect, useId, useState } from 'react'
-import { Search, MapPin, LoaderCircle } from 'lucide-react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useUiLocale, useUiTranslation } from '../i18n/locale'
 import type { MapCheckIn } from '../lib/mapCheckIn'
-import { Input } from './input'
+import { SearchField } from './search-field'
+import { PlaceSearchResults } from './place-search-results'
 
 type Result = MapCheckIn & { address: string }
 type Feature = { geometry?: { coordinates?: number[] }; properties?: Record<string, unknown> }
@@ -77,6 +77,7 @@ export function MapAddressSearch({
   const t = useUiTranslation(),
     locale = useUiLocale(),
     id = useId()
+  const root = useRef<HTMLDivElement>(null)
   const [text, setText] = useState('')
   const [active, setActive] = useState(-1)
   const [open, setOpen] = useState(false)
@@ -106,24 +107,30 @@ export function MapAddressSearch({
       controller.abort()
     }
   }, [query, show, locale])
+  useEffect(() => {
+    if (!show) return
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', outside)
+    return () => document.removeEventListener('pointerdown', outside)
+  }, [show])
   function choose(pin: Result) {
     setOpen(false)
     setText('')
     onSelect(pin)
   }
   return (
-    <div className="relative min-w-0">
-      <Input
-        type="search"
+    <div ref={root} className="relative min-w-0" onBlur={event => { if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false) }}>
+      <SearchField
         role="combobox"
         autoComplete="off"
         aria-autocomplete="list"
         aria-expanded={show}
         aria-controls={show ? id : undefined}
-        aria-activedescendant={show && active >= 0 ? id + active : undefined}
+        aria-activedescendant={show && results[active] ? id + '-' + active : undefined}
         placeholder={t('feed.mapSearch')}
         aria-label={t('feed.mapSearch')}
-        className="pl-9"
         value={text}
         disabled={disabled}
         onFocus={() => {
@@ -131,12 +138,12 @@ export function MapAddressSearch({
           setState('loading')
           setActive(-1)
         }}
-        onBlur={() => setOpen(false)}
-        onChange={(e) => {
-          setText(e.target.value)
+        onClick={() => { if (!open) { setOpen(true); setState('loading'); setActive(-1) } }}
+        onValueChange={(value) => {
+          setText(value)
           setOpen(true)
           setActive(-1)
-          if (e.target.value.trim() !== query) setState('loading')
+          if (value.trim() !== query) setState('loading')
         }}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return
@@ -158,46 +165,16 @@ export function MapAddressSearch({
                   ? results.length - 1
                   : active - 1
             setActive(next)
-            document.getElementById(id + next)?.scrollIntoView?.({ block: 'nearest' })
+            document.getElementById(id + '-' + next)?.scrollIntoView?.({ block: 'nearest' })
           }
         }}
       />
-      <Search size={17} className="pointer-events-none absolute left-3 top-3 text-muted-foreground" />
-      {show && (
-        <div className="absolute inset-x-0 top-full z-20 mt-1 overflow-hidden rounded-ui-md border border-border-subtle bg-card shadow-lg">
-          <div id={id} role="listbox" aria-label={t('feed.mapSearch')} className="max-h-56 overflow-y-auto">
-            {results.map((item, i) => (
-              <button
-                key={id + i}
-                id={id + i}
-                type="button"
-                role="option"
-                tabIndex={-1}
-                aria-selected={i === active}
-                className="flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-accent aria-selected:bg-accent"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => choose(item)}
-              >
-                <MapPin size={16} className="mt-1 shrink-0 text-primary" />
-                <span className="min-w-0">
-                  <strong className="block truncate text-ui-label">{item.name}</strong>
-                  <small className="block truncate text-muted-foreground">{item.address}</small>
-                </span>
-              </button>
-            ))}
-          </div>
-          <small role="status" className="flex items-center gap-2 px-3 py-2 text-muted-foreground">
-            {state === 'loading' ? (
-              <LoaderCircle size={16} className="animate-spin" />
-            ) : state === 'failed' ? (
-              t('feed.mapLookupFailed')
-            ) : !results.length ? (
-              t('common.noResults')
-            ) : null}
-            <span className="ml-auto">Photon · © OpenStreetMap</span>
-          </small>
-        </div>
-      )}
+      {show && <PlaceSearchResults id={id} label={t('feed.mapSearch')} active={active}
+        items={results.map(item => ({ key: item.name+'|'+item.address, name: item.name, description: item.address }))}
+        onSelect={index => choose(results[index])} loading={state === 'loading'}
+        message={state === 'failed' || (!results.length && state !== 'loading') ?
+          <p role="status" className="m-0 p-3 text-center text-ui-caption text-muted-foreground">{t(state === 'failed' ? 'feed.mapLookupFailed' : 'common.noResults')}</p> : null}
+        footer={'Photon · © OpenStreetMap'}/>}
     </div>
   )
 }

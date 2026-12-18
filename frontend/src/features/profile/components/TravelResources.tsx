@@ -12,6 +12,7 @@ import type { TravelTrip } from '../api/travelPassport'
 import { ownCollectionPath, stagePath, readCollections, readCollectionItems, readStages, readTravelChoices, writeTravelResource, type Collection, type CollectionItem, type TripStage, type TravelReference } from '../api/travelResources'
 import { attachmentRequestBody, type MediaAttachment } from '@/shared/utils/media'
 import { useTravelDraft } from '../hooks/useTravelDraft'
+import { TravelPhotoGrid } from './TravelMediaViewer'
 import { useTravelResources, useTravelMutation, travelOfflinePrefix, clearTravelOffline } from '../hooks/useTravelResources'
 
 const field = 'grid min-w-0 gap-1 text-ui-label font-medium'
@@ -144,13 +145,15 @@ export function TravelCollections({ request, username, readOnly = false }: { req
     <PageState data={data}/>
   </section>
 }
-export function TripStages({ request, trip, username, upload }: { request: ProfileRequest; trip: TravelTrip; username:string; upload?:(files:File[])=>Promise<MediaAttachment[]> }) {
+export function TripStages({ request, trip, username, upload, initialDay }: { request: ProfileRequest; trip: TravelTrip; username:string; upload?:(files:File[])=>Promise<MediaAttachment[]>; initialDay?:string }) {
   const t = useUiTranslation(), locale = useUiLocale()
-  const [selectedDay, setSelectedDay] = useState('')
+  const [selectedDay, setSelectedDay] = useState(initialDay ?? '')
   const path = stagePath(trip.id)
   const data = useTravelResources((signal, after) => readStages(request, trip.id, signal, after), undefined, 'resources', { username, key: 'trip-stages:' + trip.id })
   const mutation = useTravelMutation(data.reload)
-  const days = [...new Set([trip.startDate, ...data.items.map(item => item.day)])].sort()
+  const tripDayCount = Math.floor((Date.parse(trip.endDate) - Date.parse(trip.startDate)) / 86400000) + 1
+  const calendarDays = Number.isFinite(tripDayCount) && tripDayCount > 0 && tripDayCount <= 366 ? Array.from({length: tripDayCount}, (_,index)=>new Date(Date.parse(trip.startDate)+index*86400000).toISOString().slice(0,10)) : [trip.startDate]
+  const days = [...new Set([...calendarDays, ...(initialDay ? [initialDay] : []), ...data.items.map(item => item.day)])].sort()
   const effectiveDay = days.includes(selectedDay) ? selectedDay : ''
   const dayLabel = (day: string) => formatUiDate(day, locale, { dateStyle: 'medium', timeZone: 'UTC' })
   const dayNumber = (day: string) => Math.round((Date.parse(day) - Date.parse(trip.startDate)) / 86400000) + 1
@@ -200,7 +203,7 @@ export function TripStages({ request, trip, username, upload }: { request: Profi
             <article className="mb-3 grid min-w-0 gap-3 rounded-ui-md border border-border-subtle bg-background p-3">
               {item.note && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-ui-body">{item.note}</p>}
               <ReferenceLinks item={item}/>
-              {!!item.photos?.some(photo => photo.url) && <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">{item.photos.map(photo => photo.url && <img key={photo.storageRef} src={photo.url} alt={photo.name} loading="lazy" decoding="async" className="aspect-[4/3] w-full rounded-ui-md object-cover"/>)}</div>}
+              <TravelPhotoGrid modal photos={item.photos ?? []} location={item.placeName} date={item.day} className="grid grid-cols-2 gap-2 sm:grid-cols-3" imageClassName="aspect-[4/3] w-full rounded-ui-md" />
               <div className="flex flex-wrap gap-2"><Button variant="outline" size="sm" disabled={mutation.busy || !!draft} onClick={() => setDraft(item)}>{t('common.edit')}</Button><DeleteAction disabled={mutation.busy} onDelete={() => void mutation.run(signal => writeTravelResource(request, path + '/' + item.id, null, signal))}/></div>
             </article>
           </li>)}
