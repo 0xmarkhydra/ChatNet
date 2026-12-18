@@ -1859,13 +1859,35 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ),
             );
 
+            Widget advanceButton() => ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 138),
+              child: FilledButton(
+                key: const ValueKey('feed-post-compose-next'),
+                onPressed: enabled && hasContent && topicsValid
+                    ? publish
+                    : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(76, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(
+                  posting ? 'Đang đăng...' : 'Tiếp',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            );
+
             return PopScope(
               canPop: enabled,
               child: Scaffold(
                 backgroundColor: socoCanvas,
                 appBar: AppBar(
                   automaticallyImplyLeading: false,
-                  centerTitle: true,
+                  centerTitle: false,
+                  actions: [advanceButton(), const SizedBox(width: 12)],
                   leading: IconButton(
                     tooltip: 'Đóng',
                     onPressed: enabled
@@ -1875,6 +1897,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                   title: const Text(
                     'Bài viết mới',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
                   ),
                 ),
@@ -1890,7 +1914,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             UserAvatar(
                               name: name,
                               username: widget.api.user['username']?.toString(),
-                              size: 44,
+                              size: 42,
                               circular: true,
                               fetchProfileImage: !widget.api.isDemo,
                             ),
@@ -1909,6 +1933,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   PopupMenuButton<String>(
+                                    key: const ValueKey(
+                                      'feed-post-compose-audience',
+                                    ),
                                     enabled: enabled && postTopic == null,
                                     initialValue: effectiveVisibility,
                                     onSelected: (value) {
@@ -1930,6 +1957,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       ),
                                     ],
                                     child: Container(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 44,
+                                      ),
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                         vertical: 6,
@@ -1943,11 +1973,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         children: [
                                           AppIcon(audienceIcon, size: 14),
                                           const SizedBox(width: 4),
-                                          Text(
-                                            audience,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
+                                          Flexible(
+                                            child: Text(
+                                              audience,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                             ),
                                           ),
                                           const SizedBox(width: 4),
@@ -2106,34 +2140,39 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   },
                                 ),
                               const SizedBox(height: 12),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: socoLine),
+                              TextField(
+                                key: const ValueKey('feed-post-compose-input'),
+                                controller: postController,
+                                focusNode: postFocusNode,
+                                enabled: enabled,
+                                maxLines: null,
+                                minLines: 5,
+                                maxLength: 5000,
+                                onChanged: (_) => refreshSheet(() {}),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  height: 1.2,
+                                  color: colors.onSurface,
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: TextField(
-                                    controller: postController,
-                                    focusNode: postFocusNode,
-                                    enabled: enabled,
-                                    maxLines: null,
-                                    minLines: 5,
-                                    maxLength: 5000,
-                                    onChanged: (_) => refreshSheet(() {}),
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      color: colors.onSurface,
+                                decoration: InputDecoration(
+                                  hintText: 'Bạn đang nghĩ gì?',
+                                  filled: true,
+                                  fillColor: colors.surface,
+                                  contentPadding: const EdgeInsets.all(14),
+                                  counterText: '',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide(
+                                      color: colors.outlineVariant,
                                     ),
-                                    decoration: const InputDecoration(
-                                      hintText: 'Bạn đang nghĩ gì?',
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      filled: false,
-                                      contentPadding: EdgeInsets.zero,
-                                      counterText: '',
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide(
+                                      color: colors.primary,
                                     ),
                                   ),
                                 ),
@@ -2225,36 +2264,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     strokeWidth: 2,
                                   ),
                                 ),
-                              const Spacer(),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: enabled && hasContent && topicsValid
-                                      ? socoGradient
-                                      : null,
-                                  borderRadius: BorderRadius.circular(24),
-                                ),
-                                child: FilledButton(
-                                  onPressed:
-                                      enabled && hasContent && topicsValid
-                                      ? publish
-                                      : null,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                    disabledBackgroundColor: const Color(
-                                      0xFFE2E8F0,
-                                    ),
-                                    foregroundColor: Colors.white,
-                                    minimumSize: const Size(96, 44),
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  child: Text(
-                                    posting ? 'Đang đăng...' : 'Tiếp',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ),
