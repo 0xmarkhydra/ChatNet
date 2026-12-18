@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/media_viewer.dart';
 import 'package:soco/localization.dart';
+import 'package:soco/features/feed/presentation/widgets/feed_post_media.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_video_preview.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_video_engagement_bar.dart';
 import 'package:video_player/video_player.dart';
@@ -296,6 +297,55 @@ void main() {
     expect(actions, ['repost', 'share']);
   });
 
+  testWidgets('FD-02 preview opens the corresponding Feed video', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // Unparseable fixture URLs exercise routing without starting a platform player.
+    const firstUrl = 'http://[invalid-first';
+    const secondUrl = 'http://[invalid-second';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: FeedPostMedia(
+            items: [
+              {'kind': 'video', 'url': firstUrl},
+              {'kind': 'video', 'url': secondUrl},
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final semantics = tester.ensureSemantics();
+    try {
+      expect(find.bySemanticsLabel('Phát'), findsWidgets);
+    } finally {
+      semantics.dispose();
+    }
+    final second = find.byKey(const ValueKey('feed-media-1'));
+    await Scrollable.ensureVisible(tester.element(second));
+    await tester.pumpAndSettle();
+    final badge = find.descendant(
+      of: second,
+      matching: find.byKey(const ValueKey('feed-video-preview-badge')),
+    );
+    expect(tester.getSize(badge), const Size.square(44));
+    await tester.tap(badge.hitTestable());
+    await tester.pumpAndSettle();
+    final viewer = tester.widget<AttachmentView>(find.byType(AttachmentView));
+    expect(viewer.fullscreenVideo, isTrue);
+    expect(viewer.attachment['url'], secondUrl);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AttachmentView), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'feed preview budget is three and queued preview starts after disposal',
     (tester) async {
@@ -325,6 +375,10 @@ void main() {
       await tester.pumpWidget(previews([1, 2, 3, 4, 5]));
       await tester.pumpAndSettle();
       expect(videos.length, 3);
+      final badges = find.byKey(const ValueKey('feed-video-preview-badge'));
+      expect(badges, findsNWidgets(5));
+      expect(tester.getSize(badges.last), const Size.square(44));
+      expect(find.text('0:20'), findsNWidgets(3));
       await tester.pumpWidget(previews([2, 3, 4, 5]));
       await tester.pumpAndSettle();
       expect(videos.length, 4);
