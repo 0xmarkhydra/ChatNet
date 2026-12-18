@@ -4637,7 +4637,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 onLongPress: () => _roomActions(room),
                                 child: Container(
                                   constraints: BoxConstraints(
-                                    minHeight: hasTopics ? 84 : 70,
+                                    minHeight: hasTopics ? 73 : 66,
                                   ),
                                   decoration: BoxDecoration(
                                     color: selected
@@ -4647,22 +4647,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   ),
                                   padding: const EdgeInsets.symmetric(
                                     horizontal: 10,
-                                    vertical: 8,
+                                    vertical: 7,
                                   ),
                                   child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.center,
                                     children: [
                                       SizedBox(
-                                        width: 50,
-                                        height: 50,
+                                        width: 48,
+                                        height: 48,
                                         child: Stack(
                                           clipBehavior: Clip.none,
                                           alignment: Alignment.center,
                                           children: [
                                             ConversationAvatarView(
                                               room: room,
-                                              size: 50,
+                                              size: 48,
                                               fetchProfileImage:
                                                   !widget.api.isDemo,
                                             ),
@@ -4723,8 +4723,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                                 TextOverflow
                                                                     .ellipsis,
                                                             style: TextStyle(
-                                                              fontSize: 16,
-                                                              height: 1.25,
+                                                              fontSize: 15,
+                                                              height: 1.2,
                                                               fontWeight:
                                                                   unread > 0
                                                                   ? FontWeight
@@ -4778,7 +4778,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                   ),
                                                 ],
                                               ),
-                                              const SizedBox(height: 4),
+                                              const SizedBox(height: 2),
                                               if (hasTopics) ...[
                                                 Row(
                                                   children: [
@@ -4798,7 +4798,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                         overflow: TextOverflow
                                                             .ellipsis,
                                                         style: const TextStyle(
-                                                          fontSize: 14,
+                                                          fontSize: 12,
                                                           height: 1.2,
                                                           color: socoMuted,
                                                         ),
@@ -4806,7 +4806,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                     ),
                                                   ],
                                                 ),
-                                                const SizedBox(height: 4),
+                                                const SizedBox(height: 2),
                                               ],
                                               Row(
                                                 children: [
@@ -4814,8 +4814,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                                     child: Text.rich(
                                                       TextSpan(
                                                         style: const TextStyle(
-                                                          fontSize: 15,
-                                                          height: 1.25,
+                                                          fontSize: 14,
+                                                          height: 1.2,
                                                           color: socoMuted,
                                                         ),
                                                         children: [
