@@ -11,6 +11,9 @@ import { TravelPhotoOpener, type TravelMedia } from './TravelMediaViewer'
 import ProfileTravelRegions from './ProfileTravelRegions'
 import { cn } from '@/shared/lib/utils'
 import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/dialog'
+import type { ProfileRequest } from '../api/profile'
+import { matches } from '../utils/travelEntries'
+import VisitedPlaces from './VisitedPlaces'
 import boundaries from '../assets/travel-boundaries.json'
 
 export function localValues(key: string): string[] {
@@ -21,26 +24,22 @@ export function localValues(key: string): string[] {
     return []
   }
 }
-export function matches(value: string, query: string) {
-  const clean = (s: string) =>
-    s
-      .normalize('NFD')
-      .replace(/\p{Diacritic}/gu, '')
-      .toLowerCase()
-      .replaceAll('đ', 'd')
-  return clean(value).includes(clean(query.trim()))
-}
+export { matches } from '../utils/travelEntries'
 export default function JourneyPlaces({
   passport,
   privateData,
   photosFor,
   search,
   onCheckIn,
+  request,
+  onOpenId,
 }: {
   photosFor?: (destination:string)=>TravelMedia[]
   passport: TravelPassportState
   privateData: TravelPrivateState
   search: string
+  request: ProfileRequest
+  onOpenId?: (id: number) => void
   onCheckIn: () => void
 }) {
   const t = useUiTranslation(),
@@ -129,6 +128,7 @@ export default function JourneyPlaces({
         </div>
         {!search && <div className="w-full @min-[740px]:w-64"><SearchField aria-label={t('profile.previewFindDestinations')} placeholder={t('profile.previewFindDestinations')} value={localQuery} onValueChange={value=>{setLocalQuery(value);if(value.trim())setFilter(2)}}/></div>}
       </div>
+      {filter !== 1 && onOpenId && <VisitedPlaces request={request} onOpenId={onOpenId} passport={passport} region={region} search={localQuery || search} onCheckIn={onCheckIn}/>}
       <div className="flex items-center justify-between gap-2">
         <h3 className="m-0 text-ui-section font-bold">{t(filter===0?'profile.footprint':filter===1?'profile.travelWish':'profile.previewAllDestinations')}</h3>
         <div className="flex">
@@ -146,7 +146,7 @@ export default function JourneyPlaces({
         </div>
       </div>
       {privateData.loading && <p role="status">{t('common.loading')}</p>}
-      {filter === 1 && <small className="text-muted-foreground">{t('profile.travelWish')} · {t('profile.passportPrivate')}</small>}
+      {filter !== 0 && <small className="text-muted-foreground">{t('profile.travelWish')} · {t('profile.passportPrivate')}</small>}
       <div
         key={region + ':' + filter + ':' + search + ':' + localQuery}
         ref={rail}

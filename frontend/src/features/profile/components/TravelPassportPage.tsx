@@ -19,8 +19,8 @@ import JourneyOverview, { FootprintPlaces, groupFootprints } from './JourneyOver
 import { JourneyContentSkeleton, JourneyProgress, JourneyCardsSkeleton, JourneyLoading } from './JourneyLoading'
 import { useTravelAlbum } from '../hooks/useTravelAlbum'
 import { AddTravelMemory } from './TravelMemoryDialog'
-import { checkInEntries } from '../utils/travelEntries'
-import JourneyPlaces, { matches } from './JourneyPlaces'
+import { checkInEntries, matches } from '../utils/travelEntries'
+import JourneyPlaces from './JourneyPlaces'
 import JourneyNotes from './JourneyNotes'
 import { Dialog, DialogTrigger, DialogContent, DialogTitle } from '@/shared/ui/dialog'
 import { useSearchParams } from 'react-router-dom'
@@ -107,7 +107,7 @@ function TravelPassportBody({
     sessionKey,
     owner: true,
     enabled: true,
-    revision: JSON.stringify(posts.map((p) => [p.id, p.visibility, p.content, p.publishLocation])),
+    revision: JSON.stringify(posts.map((p) => [p.id, p.visibility, p.content, p.publishLocation, p.place?.id, p.updatedAt])),
   })
   const data = passport.data,
     current = data?.currentTrip
@@ -243,7 +243,7 @@ function TravelPassportBody({
                 <JourneyPrivateStatus data={privateData} />
                 {query.trim() ? (
                   <>
-                    <JourneyPlaces photosFor={photosFor}
+                    <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor}
                       key="search"
                       passport={passport}
                       privateData={privateData}
@@ -404,7 +404,7 @@ function TravelPassportBody({
                     {tab === 'places' && (
                       <>
                         {checkins.busy && !footprints.length ? <JourneyLoading><JourneyCardsSkeleton kind="places"/></JourneyLoading> : <FootprintPlaces places={footprints} target={targetPlace} onOpen={checkins.onOpen} more={checkins.more} />}
-                        <JourneyPlaces photosFor={photosFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn} />
+                        <JourneyPlaces request={request} onOpenId={onOpenId} photosFor={photosFor} passport={passport} privateData={privateData} search="" onCheckIn={onCheckIn} />
                       </>
                     )}
                     {tab === 'year' && (
