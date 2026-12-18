@@ -21,7 +21,8 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
   const active = useRef<AbortController | null>(null)
   const cacheKey = useTravelCacheKey(username, identity ? 'private' : undefined, sessionKey)
   const [state, setState] = useState<Data>(() => readTravelCache<Data>(cacheKey) ?? empty)
-  const [loading, setLoading] = useState(() => !travelCacheFresh(cacheKey))
+  const [freshKey] = useState(() => travelCacheFresh(cacheKey) ? cacheKey : null)
+  const [loading, setLoading] = useState(!freshKey)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const [conflict, setConflict] = useState(false)
@@ -45,7 +46,7 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
   const isCurrent = useLatest(current)
   useEffect(() => {
     if (!identity) return
-    if (revision === 0 && travelCacheFresh(cacheKey)) { setLoading(false); return }
+    if (revision === 0 && freshKey === cacheKey && travelCacheFresh(cacheKey)) return
     const controller = new AbortController()
     active.current = controller
     const guarded: ProfileRequest = (path, init) => {
@@ -64,7 +65,7 @@ export function useTravelPrivate(request: ProfileRequest, username: string, sess
         if (active.current === controller) active.current = null
       })
     return () => { controller.abort(); active.current?.abort(); active.current = null }
-  }, [identity, sessionKey, accountId, revision, isCurrent, transport, cacheKey])
+  }, [freshKey, identity, sessionKey, accountId, revision, isCurrent, transport, cacheKey])
   function retry() {
     if (active.current || busy || !current()) return
     staleTravelCache(cacheKey); setLoading(true); setError(false); setConflict(false); setRevision(v => v + 1)

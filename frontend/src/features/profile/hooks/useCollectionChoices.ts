@@ -1,19 +1,9 @@
 import { useEffect, useState } from 'react'
 import { useLatest } from '@/shared/hooks/useLatest'
 import type { ProfileRequest } from '../api/profile'
-import { readCollectionPost, readTravelChoices, type TravelReference } from '../api/travelResources'
+import { readCollectionPost, readTravelPlaces, readTravelSavedPosts, type TravelReference } from '../api/travelResources'
 import { parsePostExtras, parseMapCheckIn } from '../../feed'
 import { useTravelResources } from './useTravelResources'
-import bike from '@/shared/assets/travel/bike.webp'
-import lake from '@/shared/assets/travel/p0.webp'
-import bay from '@/shared/assets/travel/p1.webp'
-import bridge from '@/shared/assets/travel/p3.webp'
-import pine from '@/shared/assets/travel/p4.webp'
-import sea from '@/shared/assets/travel/p5.webp'
-import street from '@/shared/assets/travel/street.webp'
-import sun from '@/shared/assets/travel/sun.webp'
-import yellow from '@/shared/assets/travel/yellow.webp'
-
 export type Choice = TravelReference & {
   id: string
   title: string
@@ -30,18 +20,6 @@ export const normalize = (text: string) =>
     .toLowerCase()
     .replaceAll('đ', 'd')
     .trim()
-export function coverFor(item: TravelReference, title: string) {
-  const name = normalize(title)
-  if (name.includes('ha noi')) return lake
-  if (/ha long|quang ninh/.test(name)) return bay
-  if (name.includes('da nang')) return bridge
-  if (/da lat|lam dong/.test(name)) return pine
-  if (/phu quoc|bien|nha trang/.test(name)) return sea
-  if (name.includes('hoi an')) return street
-  const pictures = [bike, sun, yellow, bridge, sea, pine, bay, street, lake]
-  const hash = Array.from(refKey(item)).reduce((total, c) => (total * 31 + c.charCodeAt(0)) >>> 0, 0)
-  return pictures[hash % pictures.length]
-}
 function firstPhoto(post: object) {
   if (!('attachments' in post) || !Array.isArray(post.attachments)) return
   for (const file of post.attachments)
@@ -51,8 +29,12 @@ function firstPhoto(post: object) {
 function postChoice(post: { id: number; content: string }, saved: boolean): Choice {
   const { caption, location } = parsePostExtras(post.content)
   const ref = { placeId: null, postId: post.id }
-  return { ...ref, id: refKey(ref), title: caption.trim().slice(0, 140),
-    subtitle: parseMapCheckIn(location)?.name || location, saved, photo: firstPhoto(post) }
+  const author = 'authorDisplayName' in post && typeof post.authorDisplayName === 'string' && post.authorDisplayName.trim() ? post.authorDisplayName
+    : 'author' in post && typeof post.author === 'string' ? '@' + post.author : ''
+  const place = parseMapCheckIn(location)?.name || location
+  const title = caption.trim().slice(0, 140)
+  return { ...ref, id: refKey(ref), title: title || author || place,
+    subtitle: [title && author, (title || author) && place].filter(Boolean).join(' · '), saved, photo: firstPhoto(post) }
 }
 
 // Collection references need not be in the normal Saved list. Resolve only
@@ -84,24 +66,45 @@ export function useCollectionPreviews(request: ProfileRequest, refs: readonly Tr
   return new Map([...(loaded.key === key ? loaded.choices.map(choice => [choice.id, choice] as const) : []), ...catalog])
 }
 
-export function useCollectionChoices(request: ProfileRequest, readOnly: boolean) {
-  return useTravelResources<Choice>(async (signal) => {
-    if (readOnly) return { items: [], nextCursor: null }
-    const { places, posts } = await readTravelChoices(request, signal)
-    const saved = posts.map(p => postChoice(p, true))
-    const locations = places.map((p) => {
-      const ref = { placeId: p.id, postId: null }
-      return {
-        ...ref,
-        id: refKey(ref),
-        title: p.name,
-        subtitle: p.province === p.name ? '' : p.province || '',
-        saved: !!p.saved,
-      }
-    })
-    return {
-      items: [...locations.filter((p) => p.saved), ...saved, ...locations.filter((p) => !p.saved)],
-      nextCursor: null,
-    }
+export type ChoiceKind = 'place' | 'post'
+
+export async function readChoices(request: ProfileRequest, kind: ChoiceKind, query: string, signal: AbortSignal, before?: string, savedOnly = false) {
+  if (kind === 'post') {
+    const page = await readTravelSavedPosts(request, query, signal, before)
+    return { ...page, items: page.items.map(post => postChoice(post, true)) }
+  }
+  const places = await readTravelPlaces(request, query, signal, savedOnly)
+  const items = places.map((p): Choice => {
+    const ref = { placeId: p.id, postId: null }
+    return { ...ref, id: refKey(ref), title: p.name,
+      subtitle: p.province === p.name ? '' : p.province || '', saved: !!p.saved }
   })
+  return { items, nextCursor: null }
+}
+
+export function useChoiceSearch(search: string) {
+  const term = search.trim()
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    if (query === term) return
+    const timer = window.setTimeout(() => setQuery(term), 300)
+    return () => window.clearTimeout(timer)
+  }, [term, query])
+  return { query, waiting: term !== query }
+}
+
+type Source = ReturnType<typeof useTravelResources<Choice>>
+export type ChoiceSources = { posts: Source; places: Source }
+
+// Mount a separate pair of sources for each settled search. A failed source
+// never discards the other list or its pagination cursor.
+export function useCollectionChoices(
+  request: ProfileRequest,
+  { query = '', savedOnly = false, skipPlaces = false, skipPosts = false } = {},
+): ChoiceSources {
+  const places = useTravelResources<Choice>(async signal =>
+    skipPlaces ? { items: [], nextCursor: null } : readChoices(request, 'place', query, signal, undefined, savedOnly))
+  const posts = useTravelResources<Choice>(async (signal, before) =>
+    skipPosts ? { items: [], nextCursor: null } : readChoices(request, 'post', query, signal, before))
+  return { places, posts }
 }

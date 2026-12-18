@@ -11,3 +11,13 @@ export function checkInEntries(posts: Post[], publicOnly = false) {
     return [{ post, label: pin?.name || location, pin, media, date: post.createdAt }]
   })
 }
+
+export function matches(value: string, query: string) {
+  const clean = (s: string) =>
+    s
+      .normalize('NFD')
+      .replace(/\p{Diacritic}/gu, '')
+      .toLowerCase()
+      .replaceAll('đ', 'd')
+  return clean(value).includes(clean(query.trim()))
+}

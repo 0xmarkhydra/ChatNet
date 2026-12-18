@@ -1,14 +1,28 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Bookmark, Ellipsis, FileText, Globe2, LockKeyhole, MapPin, Minus } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
 import { SearchField } from '@/shared/ui/search-field'
-import { formatUiNumber, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
+import { useUiTranslation } from '@/shared/i18n/locale'
 import { placeUrl } from '@/shared/api/places'
 import { feedPostPath } from '@/shared/utils/feedPostPath'
 import type { ProfileRequest } from '../api/profile'
 import { readCollectionItems, type Collection, type CollectionItem } from '../api/travelResources'
 import { useTravelResources } from '../hooks/useTravelResources'
-import { refKey, coverFor, useCollectionPreviews, type Choice } from '../hooks/useCollectionChoices'
+import { refKey, useCollectionPreviews, type Choice } from '../hooks/useCollectionChoices'
+
+export function CollectionCover({ photo, place, className }: { photo?: string; place: boolean; className: string }) {
+  const [failed, setFailed] = useState<string>()
+  const Icon = place ? MapPin : FileText
+  if (photo && photo !== failed) {
+    return <img alt="" loading="lazy" className={className + ' object-cover'} src={photo} onError={() => setFailed(photo)} />
+  }
+  return (
+    <span aria-hidden="true" className={className + ' grid place-items-center bg-linear-to-br from-accent to-muted text-primary/70'}>
+      <Icon size={26} />
+    </span>
+  )
+}
 
 export function Visibility({ shared }: { shared: boolean }) {
   const t = useUiTranslation(),
@@ -21,19 +35,18 @@ export function Visibility({ shared }: { shared: boolean }) {
   )
 }
 export function Counts({ items, more }: { items: CollectionItem[]; more: boolean }) {
-  const t = useUiTranslation(),
-    locale = useUiLocale()
+  const t = useUiTranslation()
   const places = items.filter((i) => i.placeId).length
   return (
     <span className="flex flex-wrap items-center gap-2 text-ui-caption font-normal text-muted-foreground">
       <span className="flex items-center gap-1">
         <MapPin size={15} />
-        {formatUiNumber(places, locale)} {t('profile.travelPlaces')}
+        {t('profile.boardPlaceCount', { count: places })}
       </span>
       ·
       <span className="flex items-center gap-1">
         <FileText size={15} />
-        {formatUiNumber(items.length - places, locale)} {t('feed.post')}
+        {t('common.countPosts', { count: items.length - places })}
       </span>
       {more && <small>{t('profile.boardVisible')}</small>}
     </span>
@@ -41,6 +54,7 @@ export function Counts({ items, more }: { items: CollectionItem[]; more: boolean
 }
 export function Filters({
   boards = false,
+  picker = false,
   hide = false,
   filter,
   change,
@@ -49,6 +63,7 @@ export function Filters({
   label,
 }: {
   boards?: boolean
+  picker?: boolean
   hide?: boolean
   filter: number
   change: (n: number) => void
@@ -59,9 +74,9 @@ export function Filters({
   const t = useUiTranslation()
   const labels = boards
     ? [t('common.all'), t('profile.passportPrivate'), t('common.public')]
-    : [t('common.all'), t('profile.travelPlaces'), t('feed.post')]
+    : [t('common.all'), t('profile.travelPlaces'), t(picker ? 'profile.travelSavedPosts' : 'feed.post')]
   return (
-    <div className="flex min-w-0 flex-col-reverse justify-between gap-3 @min-[720px]:flex-row @min-[720px]:items-center">
+    <div className="flex min-w-0 flex-col-reverse justify-between gap-3 @2xl:flex-row @2xl:items-center">
       {!hide && (
         <div className="flex min-w-0 flex-wrap gap-1">
           {labels.map((name, i) => {
@@ -73,7 +88,7 @@ export function Filters({
                 aria-pressed={i === filter}
                 variant="ghost"
                 className={
-                  'min-h-10 gap-1 px-2! text-ui-label! @min-[720px]:px-3! ' +
+                  'min-h-10 gap-1 px-2 text-ui-label @2xl:px-3 ' +
                   (filter === i ? 'bg-accent text-primary' : 'text-muted-foreground')
                 }
                 onClick={() => change(i)}
@@ -86,7 +101,8 @@ export function Filters({
         </div>
       )}
       <SearchField
-        className="bg-card @min-[720px]:max-w-72"
+        className="bg-card @2xl:max-w-72"
+        maxLength={picker ? 100 : undefined}
         value={search}
         onValueChange={setSearch}
         aria-label={label}
@@ -128,15 +144,14 @@ export function CollectionCard({ request, username, board, offlineKey, catalog, 
           {preview.map((item, i) => {
             const choice = previews.get(refKey(item))
             return (
-              <img
+              <CollectionCover
                 key={item.id}
-                alt=""
-                loading="lazy"
+                place={!!item.placeId}
+                photo={choice?.photo}
                 className={
-                  'size-full min-h-0 min-w-0 object-cover ' +
+                  'size-full min-h-0 min-w-0 ' +
                   (preview.length > 1 && (!i || preview.length === 2) ? 'row-span-2' : '')
                 }
-                src={choice?.photo || coverFor(item, choice?.title || item.placeName || board.title)}
               />
             )
           })}
@@ -145,8 +160,8 @@ export function CollectionCard({ request, username, board, offlineKey, catalog, 
             <Visibility shared={board.shared} />
           </span>
         </span>
-        <span className="grid min-w-0 gap-1.5 px-2 pt-3 pb-2">
-          <strong className="truncate pe-9 text-ui-section">{board.title}</strong>
+        <span className="grid min-w-0 gap-1.5 ps-2 pe-10 pt-3 pb-2">
+          <strong className="truncate text-ui-section">{board.title}</strong>
           {data.error || data.loading ? (
             <span className="text-ui-caption text-muted-foreground">
               {t(data.error ? 'profile.travelUnavailable' : 'common.loading')}
@@ -190,11 +205,7 @@ export function ItemCard({
         className="group block text-foreground no-underline"
         to={item.placeId ? placeUrl(item.placeId) : feedPostPath(item.postId!)}
       >
-        <img
-          alt=""
-          className="aspect-[2.1] w-full object-cover"
-          src={choice?.photo || coverFor(item, title)}
-        />
+        <CollectionCover place={!!item.placeId} photo={choice?.photo} className="aspect-[2.1] w-full" />
         <div className="grid gap-2 p-4">
           <span className="flex items-center gap-1.5 text-ui-caption text-primary">
             <Icon size={16} />
@@ -215,7 +226,7 @@ export function ItemCard({
           aria-label={t('profile.boardRemove') + ' ' + title}
           variant="secondary"
           size="icon"
-          className="absolute end-3 top-3 rounded-full! bg-card shadow-ui-sm"
+          className="absolute end-3 top-3 rounded-full bg-card shadow-ui-sm"
           onClick={remove}
         >
           <Minus />

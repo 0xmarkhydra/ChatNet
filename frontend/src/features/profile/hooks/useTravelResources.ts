@@ -16,7 +16,9 @@ export function useTravelResources<T extends { id: string }>(load: (signal: Abor
   const latestData = useLatest(data)
   const [error, setError] = useState(false)
   const [offline,setOffline]=useState(false)
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useTravelCachedState(
+    JSON.stringify([cacheKey, offlineKey]), null, !travelCacheFresh(cacheKey),
+  )
   const [revision, setRevision] = useState(0)
   const controller = useRef<AbortController | null>(null)
   const loadedCount = useLatest(data?.items.length ?? 0)
@@ -24,7 +26,6 @@ export function useTravelResources<T extends { id: string }>(load: (signal: Abor
     if (revision === 0 && travelCacheFresh(cacheKey) && latestData.current) return
     const abort = new AbortController()
     controller.current = abort
-    setBusy(true)
     const refreshPages = async () => {
       const target = loadedCount.current
       let page = await loader.current(abort.signal)
@@ -49,7 +50,7 @@ export function useTravelResources<T extends { id: string }>(load: (signal: Abor
       if (!abort.signal.aborted) { controller.current = null; setBusy(false) }
     })
     return () => { controller.current?.abort() }
-  }, [loader, loadedCount, revision, offlineKey, cacheKey, latestData, setData])
+  }, [loader, loadedCount, revision, offlineKey, cacheKey, latestData, setData, setBusy])
   function reload() { staleTravelCache(cacheKey); setError(false); setBusy(true); setRevision(n => n + 1) }
   useTravelInvalidation(true, (!data && !error) || busy, resource === 'journal' ? ['journal', 'private'] : ['resources', 'trips', 'posts'], reload)
   async function more() {

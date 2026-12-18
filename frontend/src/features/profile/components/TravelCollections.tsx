@@ -10,7 +10,7 @@ import {
   Plus,
 } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/shared/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/shared/ui/dialog'
 import { Input } from '@/shared/ui/input'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import type { ProfileRequest } from '../api/profile'
@@ -30,13 +30,13 @@ import {
 } from '../hooks/useTravelResources'
 import { useTravelDraft } from '../hooks/useTravelDraft'
 import { normalize, refKey, useCollectionChoices, useCollectionPreviews, type Choice } from '../hooks/useCollectionChoices'
-import { PageState } from './TravelResources'
+import { PageState, SavedPostsEmpty } from './TravelResources'
 import { CollectionCard, Counts, Filters, ItemCard, Visibility } from './CollectionCards'
 import CollectionPicker, { ChoiceLabel } from './CollectionPicker'
 
 type Props = { request: ProfileRequest; username: string; readOnly?: boolean }
-const grid = 'grid min-w-0 gap-4 @min-[560px]:grid-cols-2 @min-[920px]:grid-cols-3'
-const titleStyle = 'm-0 text-ui-display! font-bold tracking-tight wrap-anywhere'
+const grid = 'grid min-w-0 gap-4 @xl:grid-cols-2 @4xl:grid-cols-3'
+const titleStyle = 'm-0 text-ui-display font-bold tracking-tight wrap-anywhere'
 type Removal = { board: Collection; item?: CollectionItem }
 
 function Empty({ filtered, action, label }: { filtered: boolean; action?: () => void; label: string }) {
@@ -176,7 +176,10 @@ function Detail({
           existing={data.items}
           initial={first}
           choices={choices}
-          close={close}
+          close={(changed) => {
+            close()
+            if (changed) data.reload()
+          }}
           done={() => {
             close()
             setFilter(0)
@@ -190,6 +193,10 @@ function Detail({
   )
 }
 export default function TravelCollections({ request, username, readOnly = false }: Props) {
+  return <CollectionLibrary key={JSON.stringify([username, readOnly])} request={request} username={username} readOnly={readOnly} />
+}
+
+function CollectionLibrary({ request, username, readOnly = false }: Props) {
   const t = useUiTranslation()
   const prefix = travelOfflinePrefix(username)
   const [offline, setOffline] = useState(() => {
@@ -203,8 +210,10 @@ export default function TravelCollections({ request, username, readOnly = false 
     (signal, after) => readCollections(request, username, signal, after),
     offline ? prefix + 'collections' : undefined,
   )
-  const choices = useCollectionChoices(request, readOnly)
-  const catalog = new Map(choices.items.map((v) => [v.id, v]))
+  const choices = useCollectionChoices(request, { savedOnly: true, skipPlaces: readOnly, skipPosts: readOnly })
+  const { places, posts } = choices
+  const saved = [...places.items.filter(item => item.saved), ...posts.items]
+  const catalog = new Map(saved.map((v) => [v.id, v]))
   const [draft, setDraft, draftError] = useTravelDraft<Collection>('collection:' + username, !readOnly)
   const [active, setActive] = useState<Collection>()
   const [search, setSearch] = useState(''),
@@ -218,11 +227,10 @@ export default function TravelCollections({ request, username, readOnly = false 
   const [failed, setFailed] = useState(false)
   const mutation = useTravelMutation(data.reload)
   const boards = data.items.filter((b) => !readOnly || b.shared)
-  const board = boards.find((b) => b.id === active?.id) ?? (data.loading ? active : undefined)
+  const board = boards.find((b) => b.id === active?.id) ?? ((data.loading || data.cursor) && !data.error ? active : undefined)
   const results = boards.filter(
     (b) => (!filter || Number(b.shared) === filter - 1) && normalize(b.title).includes(normalize(search)),
   )
-  const saved = choices.items.filter((c) => c.saved)
   const editing = draft && boards.some((b) => b.id === draft.id)
   function edit(b?: Collection) {
     setFailed(false)
@@ -388,17 +396,19 @@ export default function TravelCollections({ request, username, readOnly = false 
                     </button>
                   ))}
                 </div>
-                {choices.error ? (
-                  <Button variant="outline" onClick={choices.reload}>
-                    {t('common.retry')}
-                  </Button>
-                ) : (
-                  !saved.length && (
-                    <span className="text-muted-foreground">
-                      {t(choices.loading ? 'common.loading' : 'profile.travelNoResults')}
-                    </span>
-                  )
+                {(posts.error || places.error) && (
+                  <div role="alert" className="flex flex-wrap items-center gap-2 text-ui-label">
+                    {t('profile.travelUnavailable')}
+                    <Button variant="outline" onClick={() => {
+                      if (places.error) places.reload()
+                      if (posts.error) posts.reload()
+                    }}>
+                      {t('common.retry')}
+                    </Button>
+                  </div>
                 )}
+                {!saved.length && (posts.loading || places.loading) && <span role="status">{t('common.loading')}</span>}
+                {!posts.loading && !posts.error && !posts.items.length && <SavedPostsEmpty />}
                 <label className="flex items-center gap-2 text-ui-caption text-muted-foreground">
                   <input
                     type="checkbox"
@@ -440,14 +450,14 @@ export default function TravelCollections({ request, username, readOnly = false 
                 if (!open) setQuick(undefined)
               }}
             >
-              <DialogContent className="max-h-[90dvh] overflow-y-auto">
+              <DialogContent className="max-h-[90dvh] overflow-y-auto wrap-anywhere">
                 <DialogTitle>{t('profile.boardSaveTo')}</DialogTitle>
                 <DialogDescription>{quick.title || t('profile.travelOpenPost')}</DialogDescription>
                 {boards.map((b) => (
                   <Button
                     key={b.id}
                     variant="outline"
-                    className="h-auto! justify-between gap-2 p-3"
+                    className="h-auto justify-between gap-2 p-3"
                     onClick={() => enter(b, true)}
                   >
                     <span className="truncate">{b.title}</span>
@@ -526,7 +536,7 @@ export default function TravelCollections({ request, username, readOnly = false 
                     })}
                   </fieldset>
                   {error}
-                  <footer className="flex flex-wrap justify-end gap-2">
+                  <DialogFooter>
                     {editing && (
                       <Button
                         type="button"
@@ -552,7 +562,7 @@ export default function TravelCollections({ request, username, readOnly = false 
                     <Button type="submit" disabled={mutation.busy || !draft.title.trim()}>
                       {t(editing ? 'common.save' : 'profile.boardCreateNew')}
                     </Button>
-                  </footer>
+                  </DialogFooter>
                 </form>
               </DialogContent>
             </Dialog>

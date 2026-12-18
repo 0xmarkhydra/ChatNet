@@ -12,8 +12,9 @@ export type Place = PlaceLabel & {
 }
 export const placeUrl = (id: string) => '/discover?' + new URLSearchParams({tab: 'places', place: id})
 
-export async function requestPlaces(request: ApiRequest, query: string, signal: AbortSignal, limit = 80) {
+export async function requestPlaces(request: ApiRequest, query: string, signal: AbortSignal, limit = 80, savedOnly = false) {
   const params = new URLSearchParams({ q: query.trim(), limit: String(limit) })
+  if (savedOnly) params.set('saved', '1')
   const response = await request('/api/feed/places?' + params, { signal, cache: 'no-store' })
   if (!response.ok) throw Error('Could not load places')
   const data: unknown = await response.json()
