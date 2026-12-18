@@ -111,3 +111,22 @@ it('loads a public place page, retries the cursor and links posts and topics',as
   expect(host.querySelectorAll('article')).toHaveLength(2)
   expect(request.mock.calls.at(-1)?.[0]).toContain('before=9')
 })
+
+it('uses exact place photos with attribution and never borrows a photo for unknown places', async () => {
+  const bridge = {...place, id:'wd-Q10752403', name:'Cầu Thê Húc', kind:'poi', province:'Hà Nội', source:'Q10752403'}
+  const market = {...place, id:'wd-Q3232879', name:'Chợ Bến Thành', kind:'poi', province:'Hồ Chí Minh', source:'Q3232879'}
+  const request = vi.fn(async () => ok([bridge, market, province]))
+  await show(request)
+  const cards = [...host.querySelectorAll('article')]
+  expect(cards).toHaveLength(3)
+  const bridgeImage = cards[0].querySelector('img')!
+  const marketImage = cards[1].querySelector('img')!
+  expect(decodeURIComponent(bridgeImage.src)).toContain('Cầu_thê_húc_Hà_nội_vietnam')
+  expect(decodeURIComponent(marketImage.src)).toContain('Ben_Thanh_market_in_Vietnam')
+  expect(cards[0].textContent).toContain('trungydang / Wikimedia Commons')
+  expect(cards[1].textContent).toContain('CC BY-SA 2.0')
+  expect(cards[2].querySelector('img')).toBeNull()
+  await act(async()=>bridgeImage.dispatchEvent(new Event('error')))
+  expect(cards[0].querySelector('img')).toBeNull()
+  expect(cards[1].querySelector('img')).not.toBeNull()
+})

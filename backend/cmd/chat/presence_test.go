@@ -29,7 +29,7 @@ func TestPresenceLeases(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	key := presenceKey(7)
-	keys := []string{key, key + ":streams"}
+	keys := []string{key, key + ":streams", key + ":offlineSince"}
 	check := func(id string, on bool, want int) {
 		t.Helper()
 		got, err := presenceLease.Run(ctx, client, keys, id, on).Int()
@@ -44,9 +44,16 @@ func TestPresenceLeases(t *testing.T) {
 	if client.Exists(ctx, key).Val() != 1 || client.TTL(ctx, key).Val() <= 0 {
 		t.Fatal("missing active lease")
 	}
+	if since := client.Get(ctx, keys[2]).Val(); since == "" {
+		t.Fatal("missing fallback for expired streams")
+	}
 	check("phone", false, -1)
+	since, err := client.Get(ctx, keys[2]).Int64()
+	if err != nil || time.Since(time.Unix(since, 0)).Abs() > 5*time.Second {
+		t.Fatalf("unexpected offline time %d: %v", since, err)
+	}
 	check("phone", false, 0)
-	if client.Exists(ctx, keys...).Val() != 0 {
+	if client.Exists(ctx, keys[:2]...).Val() != 0 {
 		t.Fatal("stale presence")
 	}
 }

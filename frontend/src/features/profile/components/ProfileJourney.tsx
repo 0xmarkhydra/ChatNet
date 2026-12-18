@@ -17,7 +17,7 @@ import ProfileJourneyHeader from './ProfileJourneyHeader'
 import JourneyNotes from './JourneyNotes'
 import JourneyHighlights from './JourneyHighlights'
 import { JourneyMedals, JourneyFootprint, JourneyRecent, JourneyPhotos } from './JourneyShowcase'
-import TravelCollections from './TravelCollections'
+import { TravelCollections } from './TravelResources'
 type SummaryProps = { passport: TravelPassportState; owner: boolean; onOpen?: () => void }
 export function JourneySummary({ passport, owner, onOpen }: SummaryProps) {
   const t = useUiTranslation()

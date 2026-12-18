@@ -547,8 +547,8 @@ export default function AuthedApp({
     bindings: { ui: feedUi, data: feedData, mutations: feedMutations },
     surface: feedPostSurface, presentation: feedPresentation,
     inbox: chatInbox, contacts: contactData, search: friendSearch, profile: profileState, story: storyActions,
-    tab, detailCommentId, feedQuery, phoneSearchLayout, mobileQuery,
-    communityTitle: uiBundle["copy.feed.yourCommunities"], closeLabel: uiBundle["copy.common.close"],
+    tab, detailCommentId, feedQuery,
+    closeLabel: uiBundle["copy.common.close"],
     view: { actOnFriend, onScrollPosition: rememberFeedScroll, mediaUploading, name, onSearchSubmit: query => navigate(ROUTE.search + "?q=" + encodeURIComponent(query)), openVisitor, setActiveConversationId: selectRoutedConversation, setChatListFilter, setStoryDraft, switchTab },
     detail: { apiFetch, friendTaggedNames, onReactionUsers: reactionParticipants.openPost, onShareToChat: openPostShare, session, setNotice, targetLanguage, translationPreferencesLoaded },
   });
@@ -666,7 +666,7 @@ export default function AuthedApp({
       outletContext={{
         frameClassName: tab === "chat" && activeConversation ? "mobile-conversation-open" : "",
         ...createSecondaryPageSlots({
-          session, request: apiFetch, targetLanguage, tab,
+          session, request: apiFetch, targetLanguage, tab, renderCommunities: feedPage.renderCommunities,
           searchState: { phoneSearchLayout, globalSearch, setGlobalSearch, mobileQuery, setMobileQuery },
           contacts: contactData, contactActions, friendSearch, routes, nearby: nearbyState, nearbyActions: { findNearby, stopNearby },
           notificationConversations, mentions: { postMentions, readPostMention, manageNotification, openMentionPost },

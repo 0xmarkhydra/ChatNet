@@ -9,6 +9,7 @@ import { checkInEntries } from '../utils/travelEntries'
 import { TravelMemoryAction } from './TravelMemoryDialog'
 import type { useTravelAlbum } from '../hooks/useTravelAlbum'
 import MediaViewer from '@/shared/ui/MediaViewer'
+import { JourneyCardsSkeleton, JourneyLoading } from './JourneyLoading'
 
 function MemoryThumbnail({url,kind,label}:{url:string;kind:'image'|'video';label:string}) {
   const [failedUrl,setFailedUrl]=useState<string|null>(null)
@@ -82,6 +83,7 @@ function MemoryGallery({ localAlbum, entries, compact, busy, error, onOpen }: Me
         <Button size="icon" variant={showList ? 'secondary' : 'outline'} aria-label={t('profile.previewChangeLayout')} title={t('profile.previewChangeLayout')} aria-pressed={showList} onClick={() => setListView(value => !value)}>{showList ? <LayoutGrid/> : <List/>}</Button>
       </div>
     )}
+    {visible.length === 0 && (busy || localAlbum?.loading) && <JourneyLoading><JourneyCardsSkeleton kind="memories" count={compact ? 3 : 6}/></JourneyLoading>}
     {visible.length > 0 && (
       <div className={compact ? 'grid gap-3 @min-[480px]:grid-flow-col @min-[480px]:auto-cols-fr' : showList ? 'grid gap-2' : 'grid grid-cols-1 gap-4 @min-[480px]:grid-cols-2 @min-[850px]:grid-cols-3'}>
         {(compact ? visible.slice(0, 3) : visible).map(({ key, post, label, item, createdAt }) => {
@@ -171,7 +173,7 @@ export default function ProfileTravelPlaces({ localAlbum, posts, busy, error, mo
       const image=post.attachments?.find(item=>item.kind==='image'&&Boolean(item.url?.trim()))
       return <li key={post.id} className="min-w-0 snap-start"><button type="button" onClick={()=>onOpen(post)} className="group block w-full overflow-hidden rounded-ui-md border border-solid border-border-subtle bg-card p-0 text-start text-foreground cursor-pointer"><div className="relative aspect-[4/3] overflow-hidden">{image?<img src={image.url} alt="" loading="lazy" className="size-full object-cover"/>:<TravelCover destination={label} className="size-full"/>}<span className="absolute bottom-2 right-2 grid size-7 place-items-center rounded-full bg-white/90 text-slate-700"><ArrowUpRight size={14}/></span></div><div className="grid gap-1.5 p-3"><strong className="wrap-anywhere text-ui-body">{label}</strong><time dateTime={post.createdAt} className="text-ui-caption text-muted-foreground">{formatUiDate(post.createdAt,locale,{dateStyle:'medium'})}</time></div></button></li>
     })}</ul>}
-    {busy && (gallery || pins.length > 0) && <div role="status" aria-busy="true" aria-label={t('profile.travelPlaces')}><div aria-hidden="true" className="h-12 rounded-ui-md bg-accent motion-safe:animate-pulse" /></div>}
+    {busy && (entries.length > 0 || !gallery && pins.length > 0) && <div role="status" aria-busy="true" aria-label={t('profile.travelPlaces')}><div aria-hidden="true" className="h-12 rounded-ui-md bg-accent motion-safe:animate-pulse" /></div>}
     {error && <div role="status"><p>{error}</p><Button onClick={onRetry}>{t('common.retry')}</Button></div>}
     {!gallery && !error && !busy && entries.length === 0 && <div className="flex items-center gap-3 rounded-ui-lg bg-muted/30 p-3"><div className="relative grid h-20 w-28 shrink-0 place-items-center overflow-hidden rounded-ui-md"><TravelCover className="absolute inset-0 size-full"/><span className="relative grid size-9 place-items-center rounded-full bg-white/90 text-slate-700"><Images size={19}/></span></div><p className="m-0 text-ui-label text-muted-foreground">{t('profile.travelEmpty')}</p></div>}
     {more && !error && !compact && <Button disabled={busy} onClick={onMore}>{t('profile.loadOlderPosts')}</Button>}

@@ -34,6 +34,7 @@ export function useTravelAlbum(request: ProfileRequest, username: string, sessio
       : undefined
   const server = useTravelResources((signal, after) =>
     owner ? readAlbum(request, signal, after) : Promise.resolve({ items: [], nextCursor: null }),
+    undefined, 'resources', owner ? { username, key: 'album' } : undefined,
   )
   const refreshAlbum = useLatest(server.reload)
   const uploads = useRef(new WeakMap<File, MediaAttachment>())

@@ -110,10 +110,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
       return;
     }
-    _presenceTimer = Timer.periodic(
-      const Duration(minutes: 3),
-      (_) => _refreshPresence(),
-    );
+    _presenceTimer = Timer.periodic(const Duration(minutes: 1), (timer) {
+      if (contactTab == 0 && friends.any((f) => f['offlineSince'] != null)) {
+        setState(() {});
+      }
+      if (timer.tick % 3 == 0) unawaited(_refreshPresence());
+    });
     if (refresh) unawaited(_refreshPresence());
   }
 
@@ -134,17 +136,23 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           current != friends) {
         return;
       }
-      final online = {
+      final visible = {
         for (final f in latest)
-          if (f.online && f.blockedByMe != true && f.blockedByOther != true)
-            f.id,
+          if (f.blockedByMe != true && f.blockedByOther != true) f.id: f,
       };
       var changed = false;
       for (final person in friends) {
-        final active =
-            online.contains(person['id']) && person['blockedByMe'] != true;
-        if (person['online'] == active) continue;
+        final friend =
+            person['blockedByMe'] == true || person['blockedByOther'] == true
+            ? null
+            : visible[person['id']];
+        final active = friend?.online == true;
+        final since = active ? null : friend?.offlineSince;
+        if (person['online'] == active && person['offlineSince'] == since) {
+          continue;
+        }
         person['online'] = active;
+        person['offlineSince'] = since;
         changed = true;
       }
       if (changed) setState(() {});
@@ -504,7 +512,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
         for (final friend in friends) {
           if (friend['id'] == id) {
             friend['blockedByMe'] = !wasBlocked;
-            if (!wasBlocked) friend['online'] = false;
+            if (!wasBlocked) {
+              friend['online'] = false;
+              friend.remove('offlineSince');
+            }
           }
         }
       });
@@ -653,8 +664,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   Widget _compactContactsHeader(List<String> tabs, int incomingCount) {
-    const navy = Color(0xFF0F172A);
-    final onlineFriends = friends.where((f) => f['online'] == true).toList();
     final primary = contactTab == 0 || contactTab == 2;
 
     Widget segment(
@@ -756,7 +765,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 ],
                 style: MobilePageHeader.actionStyle,
                 icon: const AppIcon(
-                  Icons.explore_outlined,
+                  LucideIcons.users,
                   size: 20,
                   color: socoBlue,
                 ),
@@ -813,122 +822,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ),
                       ),
                     ),
-                  if (onlineFriends.isNotEmpty) ...[
-                    const SizedBox(height: 12),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'Đang hoạt động (${onlineFriends.length})',
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: navy,
-                            ),
-                          ),
-                        ),
-                        InkWell(
-                          key: const ValueKey('contacts-online-all'),
-                          onTap: () {
-                            _selectContactTab(0);
-                            setState(
-                              () => friendFilter = FriendListFilter.online,
-                            );
-                          },
-                          child: Text(
-                            tr(context, 'ui.viewAll'),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: socoBlue,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    SizedBox(
-                      height:
-                          49 + MediaQuery.textScalerOf(context).scale(11) * 3,
-                      child: ListView(
-                        scrollDirection: Axis.horizontal,
-                        children: [
-                          Padding(
-                            padding: const EdgeInsets.only(right: 14),
-                            child: SizedBox(
-                              width: 52,
-                              child: Column(
-                                children: [
-                                  Container(
-                                    width: 46,
-                                    height: 46,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: socoBlue,
-                                        width: 1.4,
-                                      ),
-                                    ),
-                                    child: const AppIcon(
-                                      LucideIcons.plus,
-                                      color: socoBlue,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    tr(context, 'contacts.addStory'),
-                                    maxLines: 2,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700,
-                                      color: socoBlue,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                          for (final f in onlineFriends)
-                            Padding(
-                              padding: const EdgeInsets.only(right: 14),
-                              child: InkWell(
-                                key: ValueKey('contacts-online-${f['id']}'),
-                                onTap: () => _message(f),
-                                child: SizedBox(
-                                  width: 52,
-                                  child: Column(
-                                    children: [
-                                      UserAvatar(
-                                        name:
-                                            f['displayName']?.toString() ?? '',
-                                        username: f['username']?.toString(),
-                                        imageUrl: f['avatarUrl']?.toString(),
-                                        circular: true,
-                                        size: 46,
-                                        fetchProfileImage: false,
-                                      ),
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        (f['displayName']?.toString() ?? '')
-                                            .split(' ')
-                                            .last,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontSize: 11,
-                                          color: Color(0xFF475569),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 8),
                   Container(
                     padding: const EdgeInsets.all(3),
@@ -1882,9 +1775,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                     const SizedBox(height: 2),
                                     Text(
                                       [
-                                        person['online'] == true
-                                            ? 'Đang hoạt động'
-                                            : 'Ngoại tuyến',
+                                        _friendPresence(person),
                                         if (person['favorite'] == true)
                                           'Yêu thích',
                                         if (person['blockedByOther'] == true)
@@ -1914,6 +1805,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       ),
     );
   }
+
+  String _friendPresence(Json person) =>
+      friendPresenceLabel(person, DateTime.now(), (key) => tr(context, key));
 
   Widget _buildCompactFriends(List<Json> filtered) {
     Widget action(Key key, IconData icon, bool soft, VoidCallback onTap) =>
@@ -2037,9 +1931,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                   ? 'Bạn đã bị chặn'
                                   : person['blockedByMe'] == true
                                   ? 'Đã chặn'
-                                  : person['online'] == true
-                                  ? 'Đang hoạt động'
-                                  : 'Ngoại tuyến',
+                                  : _friendPresence(person),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(

@@ -26,3 +26,27 @@ func TestRankedFeedFreshFriendsFirst(t *testing.T) {
 		}
 	}
 }
+
+func TestRankedFeedWireOrderAndCursor(t *testing.T) {
+	now := time.Date(2026, 12, 16, 5, 0, 0, 0, time.UTC)
+	high, low := 100, 1
+	input := []post{
+		{ID: 5, Author: "friend", CreatedAt: now.Add(-time.Hour), viewerFriend: true, RecommendationScore: &low},
+		{ID: 100, Author: "stranger", CreatedAt: now.Add(-time.Minute), RecommendationScore: &high},
+		{ID: 99, Author: "other", CreatedAt: now.Add(-time.Hour), RecommendationScore: &low},
+	}
+	ranked := rankFeedPage(input, now)
+	if ranked[0].ID != 5 || ranked[1].ID != 100 || ranked[2].ID != 99 {
+		t.Fatalf("unexpected rank: %+v", ranked)
+	}
+	cursor := rankedFeedCursor{at: now, priority: 0, id: 99}
+	decoded, err := parseRankedFeedCursor(cursor.encode(), now.Add(time.Second))
+	if err != nil || decoded.id != cursor.id || decoded.priority != cursor.priority || !decoded.at.Equal(now) {
+		t.Fatalf("cursor round trip: %+v %v", decoded, err)
+	}
+	for _, invalid := range []string{"abc", "1:0:5", "1797397200000:2:1", "1797397200000:0:0"} {
+		if _, err := parseRankedFeedCursor(invalid, now); err == nil {
+			t.Fatalf("accepted invalid cursor %q", invalid)
+		}
+	}
+}

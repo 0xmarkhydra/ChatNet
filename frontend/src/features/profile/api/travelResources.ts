@@ -1,21 +1,53 @@
 import type { ProfileRequest } from './profile'
 import { requestPlaces } from '@/shared/api/places'
 import type { MediaAttachment, PresignedUpload } from '@/shared/utils/media'
-import { checked, page, object, isItem, type CollectionItem } from '@/shared/api/travelCollections'
-export { collectionPath, ownCollectionPath, readCollections, readCollectionItems, writeTravelResource } from '@/shared/api/travelCollections'
-export type { Collection, CollectionItem, TravelReference, TravelPage } from '@/shared/api/travelCollections'
+import { TravelRequestError } from './travelPassport'
 
+export type Collection = { id: string; title: string; shared: boolean }
+export type TravelReference = { placeId: string | null; postId: number | null }
+export type CollectionItem = TravelReference & { id: string; placeName?: string }
 export type TripStage = CollectionItem & { day: string; note: string; photos?: MediaAttachment[]; version?: number }
 export type JournalNote = {photos?: MediaAttachment[]; id:string; day:string; note:string; shared:boolean; updatedAt?:string}
 export type TripMember = {username:string; accepted:boolean}
 export type TripInvitation = {id:string; owner:string; title:string; accepted:boolean}
+export type TravelPage<T> = { items: T[]; nextCursor: string | null }
+
 const root = '/api/feed/travel'
+export const collectionPath = (username: string) => root + '/passports/' + encodeURIComponent(username) + '/collections'
+export const ownCollectionPath = (id: string) => root + '/me/collections/' + encodeURIComponent(id)
 export const stagePath = (id: string) => root + '/me/trips/' + encodeURIComponent(id) + '/stages'
+const object = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
+const isCollection = (v: unknown): v is Collection => object(v) && typeof v.id === 'string' && typeof v.title === 'string' && typeof v.shared === 'boolean'
+const isItem = (v: unknown): v is CollectionItem => object(v) && typeof v.id === 'string' &&
+  (v.placeId === null || typeof v.placeId === 'string') && (v.postId === null || Number.isSafeInteger(v.postId)) &&
+  (v.placeName === undefined || typeof v.placeName === 'string')
 const isStage = (v: unknown): v is TripStage => isItem(v) && 'day' in v && typeof v.day === 'string' && 'note' in v && typeof v.note === 'string'
 
+async function checked(request: ProfileRequest, path: string, init: RequestInit) {
+  const response = await request(path, { cache: 'no-store', ...init })
+  if (!response.ok) throw new TravelRequestError(response.status)
+  return response
+}
+async function page<T>(request: ProfileRequest, path: string, key: string, validate: (v: unknown) => v is T, signal: AbortSignal, after?: string, onPage?:(raw:Record<string,unknown>)=>void): Promise<TravelPage<T>> {
+  const raw: unknown = await (await checked(request, path + (after ? '?after=' + encodeURIComponent(after) : ''), { signal })).json()
+  if (!object(raw) || !(raw.nextCursor === null || typeof raw.nextCursor === 'string')) throw Error('Invalid travel page')
+  const items = raw[key]
+  if (!Array.isArray(items) || !items.every(validate)) throw Error('Invalid travel items')
+  if(!signal.aborted)onPage?.(raw)
+  return { items, nextCursor: raw.nextCursor }
+}
+export const readCollections = (request: ProfileRequest, username: string, signal: AbortSignal, after?: string) =>
+  page(request, collectionPath(username), 'collections', isCollection, signal, after)
+export const readCollectionItems = (request: ProfileRequest, username: string, id: string, signal: AbortSignal, after?: string) =>
+  page(request, collectionPath(username) + '/' + encodeURIComponent(id) + '/items', 'items', isItem, signal, after)
 export const readStages = (request: ProfileRequest, id: string, signal: AbortSignal, after?: string) =>
   page(request, stagePath(id), 'stages', isStage, signal, after)
 
+export async function writeTravelResource(request: ProfileRequest, path: string, value: unknown | null, signal: AbortSignal) {
+  await checked(request, path, value === null ? { method: 'DELETE', signal } : {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value), signal,
+  })
+}
 export async function readCollectionPost(request: ProfileRequest, id: number, signal: AbortSignal) {
   const raw: unknown = await (await checked(request, '/api/posts/' + id + '?comments=none', { signal })).json()
   if (!object(raw) || raw.id !== id || typeof raw.content !== 'string') throw Error('Invalid collection post')

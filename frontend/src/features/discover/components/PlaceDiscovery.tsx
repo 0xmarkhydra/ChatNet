@@ -8,7 +8,7 @@ import { useScopedState } from '@/shared/hooks/useScopedState'
 import type { ApiRequest } from '@/shared/types/api'
 import { getCurrentPositionSmart } from '../lib/geolocation'
 import { distanceKm } from '../lib/nearbyPlaces'
-import { placeCover } from '../lib/placeCovers'
+import { PlaceCoverImage, PlaceCoverCredit } from './PlaceCover'
 import { usePlaceCatalog } from '../hooks/usePlaceCatalog'
 import PlacePosts from './PlacePosts'
 import { SaveToCollectionDialog } from '@/features/collection-save'
@@ -103,8 +103,8 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
     const km = distance?.(p)
     return <article key={p.id} className="group relative isolate flex min-w-0 flex-col overflow-hidden rounded-ui-lg border border-border bg-card shadow-ui-sm transition-shadow hover:shadow-ui-md">
       <div className="relative isolate h-32 min-w-0 overflow-hidden bg-muted">
-        <Link id={'place-' + p.id} to={placeUrl(p.id)} className="block size-full text-inherit no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
-          <img src={placeCover(p.id)} alt="" loading="lazy" className="size-full object-cover motion-safe:transition-transform motion-safe:duration-300 group-hover:scale-[1.04]" />
+        <Link id={'place-' + p.id} to={placeUrl(p.id)} className="relative block size-full text-inherit no-underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+          <PlaceCoverImage id={p.id} />
           <span aria-hidden="true" className="absolute inset-0 bg-linear-to-t from-foreground/85 via-foreground/25 to-transparent" />
           <span className={cn('absolute left-ui-3 top-ui-3 inline-flex items-center gap-1 rounded-full px-ui-2 py-1 text-ui-caption font-semibold shadow-ui-sm', tones[p.kind])}>
             <Icon size={13} aria-hidden="true" />{t(labels[p.kind])}
@@ -127,6 +127,7 @@ export default function PlaceDiscovery({request, placeId, search}: {request:ApiR
           {t('discover.openPlace')} <ArrowRight size={15} aria-hidden="true" />
         </Link>
       </div>
+      <div className="px-ui-3 pb-ui-2 empty:hidden"><PlaceCoverCredit id={p.id}/></div>
       {failed === p.id && <small className="px-ui-3 pb-ui-2 text-destructive" role="alert">{t('discover.placeFailure')}</small>}
     </article>
   }
