@@ -42,5 +42,6 @@ describe('architecture baseline integrity', () => {
       /^(api-ownership|chat-root|dependency-cycle|feature-entrypoint|reverse-import): /.test(line),
     ))
     expect(baseline.violations.filter(value => !current.has(value))).toEqual([])
-  })
+    // Scans the real src tree: about 1 s alone, over 5 s while the full suite saturates the CPU.
+  }, 30_000)
 })
