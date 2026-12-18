@@ -7099,6 +7099,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
   Widget _composer() {
     final compact = MediaQuery.sizeOf(context).width <= 760;
+    final scheme = Theme.of(context).colorScheme;
+    OutlineInputBorder inputBorder({bool focused = false}) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
+          borderSide: !compact
+              ? BorderSide.none
+              : BorderSide(
+                  color: focused ? scheme.primary : scheme.outlineVariant,
+                ),
+        );
     final hasMessageContent =
         messageController.text.trim().isNotEmpty ||
         pendingAttachments.isNotEmpty;
@@ -7106,8 +7116,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       key: const ValueKey('conversation-composer'),
       decoration: compact
           ? BoxDecoration(
-              color: Colors.white,
-              border: const Border(top: BorderSide(color: Color(0xFFE2E8F0))),
+              color: scheme.surface,
+              border: Border(top: BorderSide(color: scheme.outlineVariant)),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x0F0F172A),
@@ -7224,6 +7234,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 visualDensity: VisualDensity.standard,
                 shape: const CircleBorder(),
               );
+              final quickActions = !actionsShown
+                  ? const SizedBox.shrink()
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: const ValueKey('composer-quick-media'),
+                          tooltip: 'Đính kèm ảnh hoặc video',
+                          style: actionStyle,
+                          onPressed: disabled
+                              ? null
+                              : () => _pickAttachment(mediaOnly: true),
+                          icon: const AppIcon(LucideIcons.images, size: 21),
+                        ),
+                        IconButton(
+                          key: const ValueKey('composer-file-action'),
+                          tooltip: 'Đính kèm tệp',
+                          style: actionStyle,
+                          onPressed: disabled ? null : _pickAttachment,
+                          icon: const AppIcon(LucideIcons.paperclip, size: 21),
+                        ),
+                        IconButton(
+                          key: const ValueKey('composer-voice-action'),
+                          tooltip: _voiceTooltip(),
+                          style: actionStyle,
+                          onPressed: disabled ? null : _recordVoice,
+                          icon: const AppIcon(LucideIcons.mic, size: 21),
+                        ),
+                      ],
+                    );
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
@@ -7248,47 +7288,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             child: const AppIcon(LucideIcons.plus, size: 24),
                           ),
                   ),
-                  AnimatedSize(
-                    duration: duration,
-                    curve: Curves.easeInOutCubic,
-                    alignment: Alignment.centerLeft,
-                    child: !actionsShown
-                        ? const SizedBox.shrink()
-                        : Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                key: const ValueKey('composer-quick-media'),
-                                tooltip: 'Đính kèm ảnh hoặc video',
-                                style: actionStyle,
-                                onPressed: disabled
-                                    ? null
-                                    : () => _pickAttachment(mediaOnly: true),
-                                icon: const AppIcon(
-                                  LucideIcons.images,
-                                  size: 21,
-                                ),
-                              ),
-                              IconButton(
-                                key: const ValueKey('composer-file-action'),
-                                tooltip: 'Đính kèm tệp',
-                                style: actionStyle,
-                                onPressed: disabled ? null : _pickAttachment,
-                                icon: const AppIcon(
-                                  LucideIcons.paperclip,
-                                  size: 21,
-                                ),
-                              ),
-                              IconButton(
-                                key: const ValueKey('composer-voice-action'),
-                                tooltip: _voiceTooltip(),
-                                style: actionStyle,
-                                onPressed: disabled ? null : _recordVoice,
-                                icon: const AppIcon(LucideIcons.mic, size: 21),
-                              ),
-                            ],
-                          ),
-                  ),
+                  if (duration == Duration.zero)
+                    quickActions
+                  else
+                    AnimatedSize(
+                      duration: duration,
+                      curve: Curves.easeInOutCubic,
+                      alignment: Alignment.centerLeft,
+                      child: quickActions,
+                    ),
                   const SizedBox(width: SocoTokens.space1),
                   Expanded(
                     child: TextField(
@@ -7299,7 +7307,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       minLines: 1,
                       maxLines: 5,
                       maxLength: 4000,
-                      style: const TextStyle(fontSize: 15, height: 22 / 15),
+                      style: TextStyle(
+                        fontSize: 15,
+                        height: 22 / 15,
+                        color: compact ? scheme.onSurface : null,
+                      ),
                       onChanged: (_) => setState(() {}),
                       decoration: InputDecoration(
                         hintText: compact
@@ -7307,11 +7319,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             : _composerHint(context),
                         counterText: '',
                         filled: true,
-                        fillColor: SocoTokens.surfaceInput,
+                        fillColor: compact
+                            ? scheme.surfaceContainerLow
+                            : SocoTokens.surfaceInput,
                         isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
+                        contentPadding: EdgeInsets.symmetric(
                           horizontal: SocoTokens.space3,
-                          vertical: 11,
+                          vertical: compact ? 15 : 11,
                         ),
                         suffixIconConstraints: const BoxConstraints.tightFor(
                           width: SocoTokens.touch,
@@ -7326,24 +7340,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               : () => _showComposerMenu(emojiOnly: true),
                           icon: const AppIcon(LucideIcons.smile, size: 21),
                         ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            SocoTokens.radiusXl,
-                          ),
-                          borderSide: BorderSide.none,
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            SocoTokens.radiusXl,
-                          ),
-                          borderSide: BorderSide.none,
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(
-                            SocoTokens.radiusXl,
-                          ),
-                          borderSide: BorderSide.none,
-                        ),
+                        border: inputBorder(),
+                        enabledBorder: inputBorder(),
+                        focusedBorder: inputBorder(focused: true),
                       ),
                     ),
                   ),
@@ -7351,7 +7350,20 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   IconButton(
                     key: const ValueKey('composer-primary-action'),
                     tooltip: hasMessageContent ? 'Gửi tin nhắn' : 'Gửi Like',
-                    style: actionStyle,
+                    style: compact && hasMessageContent
+                        ? actionStyle.copyWith(
+                            foregroundColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.disabled)
+                                  ? null
+                                  : scheme.onPrimary,
+                            ),
+                            backgroundColor: WidgetStateProperty.resolveWith(
+                              (states) => states.contains(WidgetState.disabled)
+                                  ? null
+                                  : scheme.primary,
+                            ),
+                          )
+                        : actionStyle,
                     onPressed: disabled
                         ? null
                         : hasMessageContent

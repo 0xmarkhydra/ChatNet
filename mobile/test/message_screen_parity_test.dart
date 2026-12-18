@@ -575,11 +575,11 @@ void main() {
   });
 
   testWidgets(
-    'composer expands only with keyboard and keeps Like and Send in one slot',
+    'composer expands with keyboard or draft and retains the send slot',
     (tester) async {
       final api = DemoApi();
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
       await tester.pumpAndSettle();
       final action = find.byKey(const ValueKey('composer-primary-action'));
       final input = find.byKey(const ValueKey('composer-message-input'));
@@ -609,9 +609,9 @@ void main() {
       expect(tester.getTopLeft(action).dx, initialX);
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
-      expect(tester.getSize(input).width, idleWidth);
-      expect(media, findsOneWidget);
-      expect(voice, findsOneWidget);
+      expect(tester.getSize(input).width, greaterThan(idleWidth + 60));
+      expect(media, findsNothing);
+      expect(voice, findsNothing);
       expect(tester.widget<TextField>(input).controller?.text, 'Bản nháp');
       await tester.tap(action);
       await tester.pumpAndSettle();
@@ -625,7 +625,7 @@ void main() {
       expect(find.text('👍'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
     },
   );
 
@@ -633,7 +633,7 @@ void main() {
     tester,
   ) async {
     await openChatParityDemo(tester, DemoApi());
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     final input = find.byKey(const ValueKey('composer-message-input'));
     final emoji = find.byKey(const ValueKey('composer-emoji-action'));
@@ -647,6 +647,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(input).controller?.text, contains('😀'));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
   });
 
   testWidgets('composer exposes PWA separate file, media and emoji actions', (
@@ -654,16 +656,18 @@ void main() {
   ) async {
     final api = DemoApi();
     await openChatParityDemo(tester, api);
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('composer-quick-media')), findsOneWidget);
     expect(find.byKey(const ValueKey('composer-file-action')), findsOneWidget);
     await tester.tap(find.byTooltip('Tùy chọn khác'));
     await tester.pumpAndSettle();
-    expect(find.text('Tin nhắn nhanh'), findsOneWidget);
-    expect(find.text('Tệp tin'), findsNothing);
-    expect(find.text('Ảnh / Video'), findsNothing);
-    expect(find.text('Emoji'), findsNothing);
+    final menu = find.byKey(const ValueKey('composer-menu-panel'));
+    for (final label in ['Tin nhắn nhanh', 'Tệp', 'Ảnh / video', 'Emoji']) {
+      expect(find.descendant(of: menu, matching: find.text(label)), findsOneWidget);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
   });
 
   testWidgets(
