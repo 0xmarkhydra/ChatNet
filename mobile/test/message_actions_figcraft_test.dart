@@ -1,8 +1,12 @@
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/core/theme/dark_mode.dart';
 
 class _ReactionApi extends DemoApi {
   final reactions = <(String, Json?)>[];
@@ -61,6 +65,44 @@ Future<void> _chooseOwnAction(WidgetTester tester, String action) async {
   expect(tile.hitTestable(), findsOneWidget);
   await tester.tap(tile);
   await tester.pumpAndSettle();
+}
+
+Future<double> _contrast(
+  Color foreground,
+  Color background,
+  ColorFilter? filter,
+) async {
+  final ink = Color.alphaBlend(foreground, background);
+  final recorder = ui.PictureRecorder();
+  final canvas = Canvas(recorder);
+  for (final (x, color) in [(0.0, ink), (1.0, background)]) {
+    canvas.drawRect(
+      Rect.fromLTWH(x, 0, 1, 1),
+      Paint()
+        ..color = color
+        ..colorFilter = filter,
+    );
+  }
+  final picture = recorder.endRecording();
+  try {
+    final image = await picture.toImage(2, 1);
+    try {
+      final rgba = (await image.toByteData())!;
+      Color sample(int offset) => Color.fromARGB(
+        rgba.getUint8(offset + 3),
+        rgba.getUint8(offset),
+        rgba.getUint8(offset + 1),
+        rgba.getUint8(offset + 2),
+      );
+      final a = sample(0).computeLuminance();
+      final b = sample(4).computeLuminance();
+      return a >= b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+    } finally {
+      image.dispose();
+    }
+  } finally {
+    picture.dispose();
+  }
 }
 
 void main() {
@@ -200,4 +242,83 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  for (final dark in [false, true]) {
+    testWidgets(
+      'CH-03f long-press menu is readable and reachable (dark=$dark)',
+      (tester) async {
+        final oldDark = darkModeNotifier.value;
+        FlutterSecureStorage.setMockInitialValues({
+          'soco.theme.dark': dark ? '1' : '0',
+        });
+        addTearDown(() {
+          darkModeNotifier.value = oldDark;
+          FlutterSecureStorage.setMockInitialValues({});
+        });
+        tester.binding.platformDispatcher.textScaleFactorTestValue = 1.6;
+        addTearDown(
+          tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+        );
+        await _open(tester, _MutationApi(), const Size(320, 480));
+        await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
+        await tester.pumpAndSettle();
+
+        final sheet = find.byKey(const ValueKey('message-actions-sheet'));
+        final filters = find.ancestor(
+          of: sheet,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is ColorFiltered && widget.colorFilter == darkModeFilter,
+          ),
+        );
+        expect(filters, dark ? findsOneWidget : findsNothing);
+        final filter = dark
+            ? tester.widget<ColorFiltered>(filters).colorFilter
+            : null;
+        final surface = tester
+            .widget<Material>(
+              find.ancestor(of: sheet, matching: find.byType(Material)).first,
+            )
+            .color;
+        expect(surface, isNotNull);
+        final bar = find.byKey(const ValueKey('message-actions-reactions'));
+        final targets = find.descendant(
+          of: bar,
+          matching: find.byType(InkWell),
+        );
+        expect(targets, findsNWidgets(6));
+        for (var i = 0; i < 6; i++) {
+          final size = tester.getSize(targets.at(i));
+          expect(size.shortestSide, greaterThanOrEqualTo(44));
+        }
+
+        for (final label in ['Sửa', 'Thu hồi']) {
+          final tile = find.descendant(
+            of: sheet,
+            matching: find.widgetWithText(ListTile, label),
+          );
+          await tester.ensureVisible(tile);
+          await tester.pumpAndSettle();
+          expect(tile.hitTestable(), findsOneWidget);
+          expect(tester.getSize(tile).height, greaterThanOrEqualTo(44));
+          final text = find.descendant(of: tile, matching: find.text(label));
+          final span = tester
+              .widget<RichText>(
+                find.descendant(of: text, matching: find.byType(RichText)),
+              )
+              .text;
+          final foreground = span.style!.color!;
+          expect(
+            await tester.runAsync(
+              () => _contrast(foreground, surface!, filter),
+            ),
+            greaterThanOrEqualTo(4.5),
+            reason: '$label on the visible sheet (dark=$dark)',
+          );
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpAndSettle();
+      },
+    );
+  }
 }

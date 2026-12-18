@@ -2866,13 +2866,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       ),
                     if (mine)
                       ListTile(
-                        leading: const Icon(
+                        leading: Icon(
                           Icons.delete_outline_rounded,
-                          color: Colors.red,
+                          color: scheme.error,
                         ),
-                        title: const Text(
+                        title: Text(
                           'Thu hồi',
-                          style: TextStyle(color: Colors.red),
+                          style: TextStyle(color: scheme.error),
                         ),
                         onTap: () {
                           Navigator.pop(context);
@@ -5555,7 +5555,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             children: [
               Container(
                 key: const ValueKey('conversation-header'),
-                height: compact ? 58 : 74,
+                constraints: BoxConstraints(minHeight: compact ? 58 : 74),
                 padding: EdgeInsets.only(
                   left: compact ? SocoTokens.space1 : 14,
                   right: compact ? SocoTokens.space2 : 14,
