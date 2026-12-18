@@ -2679,129 +2679,162 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final mine = message['senderId'] == widget.api.user['id'];
     await showModalBottomSheet<void>(
       context: context,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  for (final emoji in const [
-                    '❤️',
-                    '👍',
-                    '😂',
-                    '😮',
-                    '😢',
-                    '🙏',
-                  ])
-                    InkWell(
-                      borderRadius: BorderRadius.circular(20),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _react(message, emoji);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(8),
-                        child: Text(
-                          emoji,
-                          style: const TextStyle(fontSize: 25),
+      isScrollControlled: true,
+      builder: (context) {
+        final scheme = Theme.of(context).colorScheme;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * .76,
+            ),
+            child: SingleChildScrollView(
+              key: const ValueKey('message-actions-sheet'),
+              child: ListTileTheme(
+                data: const ListTileThemeData(minTileHeight: 44),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 10, 14, 8),
+                      child: Material(
+                        key: const ValueKey('message-actions-reactions'),
+                        color: scheme.surfaceContainerLow,
+                        shape: StadiumBorder(
+                          side: BorderSide(color: scheme.outlineVariant),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(3),
+                          child: Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              for (final emoji in const [
+                                '❤️',
+                                '👍',
+                                '😂',
+                                '😮',
+                                '😢',
+                                '🙏',
+                              ])
+                                InkWell(
+                                  key: ValueKey(
+                                    'message-action-reaction-$emoji',
+                                  ),
+                                  customBorder: const CircleBorder(),
+                                  onTap: () {
+                                    Navigator.pop(context);
+                                    _react(message, emoji);
+                                  },
+                                  child: SizedBox.square(
+                                    dimension: 44,
+                                    child: Center(
+                                      child: Text(
+                                        emoji,
+                                        style: const TextStyle(fontSize: 21),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                ],
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.push_pin_outlined),
-              title: const Text('Ghim / Bỏ ghim tin nhắn'),
-              onTap: () {
-                Navigator.pop(context);
-                _toggleMessagePin(message);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.forward_rounded),
-              title: const Text('Chuyển tiếp'),
-              onTap: () {
-                Navigator.pop(context);
-                _forwardMessage(message);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.reply_rounded),
-              title: const Text('Trả lời'),
-              onTap: () {
-                Navigator.pop(context);
-                setState(() => replyingTo = message);
-                _saveDraftSoon();
-              },
-            ),
-            if (message['text']?.toString().isNotEmpty ?? false)
-              ListTile(
-                leading: const Icon(Icons.copy_rounded),
-                title: const Text('Sao chép'),
-                onTap: () async {
-                  Navigator.pop(context);
-                  await Clipboard.setData(
-                    ClipboardData(text: message['text'].toString()),
-                  );
-                  _show('Đã sao chép tin nhắn.');
-                },
-              ),
-            if (_canTranslateMessage(message))
-              ListTile(
-                leading: const AppIcon(LucideIcons.languages),
-                title: Text(
-                  _showsTranslation(message)
-                      ? 'Xem bản gốc'
-                      : _hasDistinctTranslation(message)
-                      ? 'Xem bản dịch'
-                      : 'Dịch',
+                    ListTile(
+                      leading: const Icon(Icons.push_pin_outlined),
+                      title: const Text('Ghim / Bỏ ghim tin nhắn'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _toggleMessagePin(message);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.forward_rounded),
+                      title: const Text('Chuyển tiếp'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        _forwardMessage(message);
+                      },
+                    ),
+                    ListTile(
+                      leading: const Icon(Icons.reply_rounded),
+                      title: const Text('Trả lời'),
+                      onTap: () {
+                        Navigator.pop(context);
+                        setState(() => replyingTo = message);
+                        _saveDraftSoon();
+                      },
+                    ),
+                    if (message['text']?.toString().isNotEmpty ?? false)
+                      ListTile(
+                        leading: const Icon(Icons.copy_rounded),
+                        title: const Text('Sao chép'),
+                        onTap: () async {
+                          Navigator.pop(context);
+                          await Clipboard.setData(
+                            ClipboardData(text: message['text'].toString()),
+                          );
+                          _show('Đã sao chép tin nhắn.');
+                        },
+                      ),
+                    if (_canTranslateMessage(message))
+                      ListTile(
+                        leading: const AppIcon(LucideIcons.languages),
+                        title: Text(
+                          _showsTranslation(message)
+                              ? 'Xem bản gốc'
+                              : _hasDistinctTranslation(message)
+                              ? 'Xem bản dịch'
+                              : 'Dịch',
+                        ),
+                        onTap: () {
+                          Navigator.pop(context);
+                          final id = (message['id'] as num).toInt();
+                          if (_showsTranslation(message)) {
+                            setState(() => _originalMessageIds.add(id));
+                          } else if (_hasDistinctTranslation(message)) {
+                            setState(() {
+                              _manualTranslationIds.add(id);
+                              _originalMessageIds.remove(id);
+                            });
+                          } else {
+                            _translate(message);
+                          }
+                        },
+                      ),
+                    if (mine &&
+                        (message['text']?.toString().isNotEmpty ?? false))
+                      ListTile(
+                        leading: const Icon(Icons.edit_outlined),
+                        title: const Text('Sửa'),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _edit(message);
+                        },
+                      ),
+                    if (mine)
+                      ListTile(
+                        leading: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: Colors.red,
+                        ),
+                        title: const Text(
+                          'Thu hồi',
+                          style: TextStyle(color: Colors.red),
+                        ),
+                        onTap: () {
+                          Navigator.pop(context);
+                          _recall(message);
+                        },
+                      ),
+                  ],
                 ),
-                onTap: () {
-                  Navigator.pop(context);
-                  final id = (message['id'] as num).toInt();
-                  if (_showsTranslation(message)) {
-                    setState(() => _originalMessageIds.add(id));
-                  } else if (_hasDistinctTranslation(message)) {
-                    setState(() {
-                      _manualTranslationIds.add(id);
-                      _originalMessageIds.remove(id);
-                    });
-                  } else {
-                    _translate(message);
-                  }
-                },
               ),
-            if (mine && (message['text']?.toString().isNotEmpty ?? false))
-              ListTile(
-                leading: const Icon(Icons.edit_outlined),
-                title: const Text('Sửa'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _edit(message);
-                },
-              ),
-            if (mine)
-              ListTile(
-                leading: const Icon(
-                  Icons.delete_outline_rounded,
-                  color: Colors.red,
-                ),
-                title: const Text(
-                  'Thu hồi',
-                  style: TextStyle(color: Colors.red),
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _recall(message);
-                },
-              ),
-          ],
-        ),
-      ),
+            ),
+          ),
+        );
+      },
     );
   }
 

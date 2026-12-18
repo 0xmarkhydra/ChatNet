@@ -466,7 +466,8 @@ void main() {
   ) async {
     final api = DemoApi();
     await openMobile(tester, api);
-    await openDirectChat(tester);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pumpAndSettle();
 
     final bubble = find.byKey(const ValueKey('chat-message-20'));
     await tester.longPress(bubble);
@@ -487,6 +488,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.messages[3]!.last['forwarded'], isTrue);
     expect(api.messages[3]!.last['text'], 'Mình vừa cập nhật bảng màu mới.');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
   });
 
   testWidgets(
