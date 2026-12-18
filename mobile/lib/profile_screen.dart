@@ -1535,39 +1535,55 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     String? helper,
     bool counter = false,
     bool autocorrect = true,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: Color(0xFF465676),
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
+    double? designHeight,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final styled = designHeight != null;
+    OutlineInputBorder fieldBorder(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: color),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF465676),
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          key: fieldKey,
-          controller: controller,
-          enabled: !saving,
-          maxLength: maxLength,
-          autocorrect: autocorrect,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            hintText: hint,
-            prefixText: prefix,
-            counterText: counter ? null : '',
-            prefixIcon: Icon(icon, size: 20, color: socoMuted),
-            helperText: helper,
-            helperStyle: const TextStyle(color: socoMuted, fontSize: 11),
+          const SizedBox(height: 6),
+          TextField(
+            key: fieldKey,
+            controller: controller,
+            enabled: !saving,
+            maxLength: maxLength,
+            autocorrect: autocorrect,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: hint,
+              constraints: designHeight == null
+                  ? null
+                  : BoxConstraints(minHeight: designHeight),
+              filled: styled ? true : null,
+              fillColor: styled ? scheme.surfaceContainerLow : null,
+              enabledBorder: styled ? fieldBorder(scheme.outlineVariant) : null,
+              focusedBorder: styled ? fieldBorder(scheme.primary) : null,
+              prefixText: prefix,
+              counterText: counter ? null : '',
+              prefixIcon: Icon(icon, size: 20, color: socoMuted),
+              helperText: helper,
+              helperStyle: const TextStyle(color: socoMuted, fontSize: 11),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   Widget _editorGroup(String title, List<Widget> children) => Container(
     margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
@@ -1676,7 +1692,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           child: UserAvatar(
                             name: displayName,
                             username: username,
-                            size: 84,
+                            size: 78,
                             imageUrl: avatarUrl,
                             fetchProfileImage: !widget.api.isDemo,
                           ),
@@ -1713,6 +1729,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             controller: displayNameController,
             hint: 'Nhập tên hiển thị',
             icon: Icons.badge_outlined,
+            fieldKey: const ValueKey('profile-display-name'),
+            designHeight: 56,
           ),
           _editorField(
             label: 'Tên người dùng',
@@ -1729,6 +1747,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             hint: 'Một chút giới thiệu về bạn',
             icon: Icons.notes_rounded,
             fieldKey: const ValueKey('profile-bio'),
+            designHeight: 74,
             maxLength: 160,
             counter: true,
           ),

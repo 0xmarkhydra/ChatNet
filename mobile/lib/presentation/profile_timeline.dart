@@ -329,8 +329,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                   ),
                 ],
               ),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
+              OverflowBar(
+                alignment: MainAxisAlignment.spaceAround,
+                overflowAlignment: OverflowBarAlignment.center,
+                overflowSpacing: 4,
                 children: [
                   TextButton.icon(
                     onPressed: widget.onCreatePost,
