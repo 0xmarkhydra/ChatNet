@@ -1,11 +1,11 @@
 ---
 document_id: QA-CI-001
 title: ChatNet CI and Quality Gates
-version: 1.1.0
+version: 1.1.1
 status: Draft
 owner: Build and Quality Engineering
 baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+last_updated: 2026-12-18
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -75,7 +75,9 @@ Runner CI cá nhân được quản lý ngoài repo ở `D:\06-work\ChatNet-loca
 
 ## 4. Current workflow caveats
 
-**Sai lệch tĩnh tại baseline:** [workflow Desktop](../../.github/workflows/desktop-foundation-ci.yml) gọi `check:desktop-notifications`, nhưng [frontend/package.json](../../frontend/package.json) không có script đó. Có thể chặn job khi đến bước này. Chưa chạy CI để xác lập kết quả thực tế. Không đổi workflow trong đợt tài liệu.
+**Đã xử lý (SOCCO-222):** [workflow Desktop](../../.github/workflows/desktop-foundation-ci.yml) gọi `check:desktop-notifications`. Script này từng thiếu trong [frontend/package.json](../../frontend/package.json), nay đã được thêm. Gate cần Chromium của Playwright (`npx playwright install chromium`, workflow đã có bước này). Chưa chạy workflow Ubuntu/macOS/Windows thật.
+
+Gate trình duyệt `check:chat-rail-responsive` và `check:desktop-notifications` từng dừng ở `page.goto` 30 giây khi cache Vite lạnh. Lần tải đầu mất 30-65 giây trên máy Windows có ổ ngoài. Hai script nay cho lần tải đầu thêm thời gian, không đổi assertion.
 
 - Web/PWA workflow branch filters and Desktop workflow branch filters differ.
 - Desktop workflow is scoped to its feature branch and dev PRs; do not assume it runs on every documentation or toan-nguyen-dev branch update.
@@ -102,3 +104,5 @@ When workflow files or package scripts change, update this document and TEST_CAT
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
 
 - 1.1.0 (2026-12-15) — Ghi đủ bốn workflow, bộ lọc trigger và giới hạn kiểm chứng.
+
+- 1.1.1 (2026-12-18) — Thêm script `check:desktop-notifications`; ghi nguyên nhân timeout lần tải đầu của hai gate trình duyệt.

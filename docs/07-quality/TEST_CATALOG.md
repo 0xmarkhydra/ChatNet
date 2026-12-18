@@ -41,6 +41,7 @@ Run from frontend/. The scripts below are defined in frontend/package.json at th
 - check:incoming-sound-browser
 - check:incoming-sound-sse
 - check:desktop-session
+- check:desktop-notifications
 
 ### Messaging and conversations
 
