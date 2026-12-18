@@ -2481,13 +2481,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Future<void> _edit(Json message) async {
-    final controller = TextEditingController(text: message['text']?.toString());
+    final originalText = message['text']?.toString() ?? '';
+    var draft = originalText;
     final text = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Sửa tin nhắn'),
-        content: TextField(
-          controller: controller,
+        content: TextFormField(
+          initialValue: originalText,
+          onChanged: (value) => draft = value,
           autofocus: true,
           maxLength: 4000,
           minLines: 1,
@@ -2499,13 +2501,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             child: const Text('Hủy'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            onPressed: () => Navigator.pop(context, draft.trim()),
             child: const Text('Lưu'),
           ),
         ],
       ),
     );
-    controller.dispose();
     if (text == null || text.isEmpty || text == message['text']) return;
     try {
       final updated = object(

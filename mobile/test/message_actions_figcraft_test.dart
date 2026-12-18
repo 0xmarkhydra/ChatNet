@@ -26,6 +26,43 @@ Future<void> _open(WidgetTester tester, DemoApi api, Size size) async {
   await tester.pumpAndSettle();
 }
 
+class _MutationApi extends DemoApi {
+  final mutations = <(String, String, Json?)>[];
+
+  _MutationApi() {
+    messages[2]!.add({
+      ...messages[2]!.first,
+      'id': 21,
+      'senderId': user['id'],
+      'sender': user['displayName'],
+      'text': 'Tin của tôi',
+    });
+  }
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if ((method == 'PATCH' || method == 'DELETE') &&
+        path.startsWith('/api/messages/')) {
+      mutations.add((method, path, body));
+    }
+    return super.request(method, path, body);
+  }
+}
+
+Future<void> _chooseOwnAction(WidgetTester tester, String action) async {
+  await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
+  await tester.pumpAndSettle();
+  final tile = find.descendant(
+    of: find.byKey(const ValueKey('message-actions-sheet')),
+    matching: find.widgetWithText(ListTile, action),
+  );
+  await tester.ensureVisible(tile);
+  await tester.pumpAndSettle();
+  expect(tile.hitTestable(), findsOneWidget);
+  await tester.tap(tile);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets(
     'CH-03a incoming message keeps six reactions and allowed actions',
@@ -97,4 +134,70 @@ void main() {
     expect(recall.hitTestable(), findsOneWidget);
     expect(tester.getSize(sheet).height, lessThanOrEqualTo(480 * .76));
   });
+  testWidgets(
+    'CH-03b edit cancels, ignores no-op, and saves only the selected message',
+    (tester) async {
+      final api = _MutationApi();
+      await _open(tester, api, const Size(390, 844));
+      await _chooseOwnAction(tester, 'Sửa');
+      final dialog = find.byType(AlertDialog);
+      final field = find.descendant(
+        of: dialog,
+        matching: find.byType(TextField),
+      );
+      expect(find.text('Sửa tin nhắn'), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: field, matching: find.byType(EditableText)),
+            )
+            .controller
+            .text,
+        'Tin của tôi',
+      );
+      await tester.enterText(field, 'Không lưu');
+      await tester.tap(find.text('Hủy'));
+      await tester.pumpAndSettle();
+      expect(api.mutations, isEmpty);
+      expect(find.text('Tin của tôi'), findsOneWidget);
+
+      await _chooseOwnAction(tester, 'Sửa');
+      await tester.enterText(field, '  Tin của tôi  ');
+      await tester.tap(find.text('Lưu'));
+      await tester.pumpAndSettle();
+      expect(api.mutations, isEmpty);
+
+      await _chooseOwnAction(tester, 'Sửa');
+      await tester.enterText(field, '  Nội dung đã sửa  ');
+      await tester.tap(find.text('Lưu'));
+      await tester.pumpAndSettle();
+      final sent = api.mutations.single;
+      expect(sent.$1, 'PATCH');
+      expect(sent.$2, '/api/messages/21');
+      expect(sent.$3, {'text': 'Nội dung đã sửa'});
+      final bubble = find.byKey(const ValueKey('chat-message-21'));
+      expect(
+        find.descendant(of: bubble, matching: find.text('Nội dung đã sửa')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('chat-message-20')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'CH-03b recall replaces only the selected bubble in a compact viewport',
+    (tester) async {
+      final api = _MutationApi();
+      final previous = api.messages[2]!.first['text'];
+      await _open(tester, api, const Size(320, 480));
+      await _chooseOwnAction(tester, 'Thu hồi');
+      expect(api.mutations, [('DELETE', '/api/messages/21', null)]);
+      expect(find.text('Tin của tôi'), findsNothing);
+      expect(find.text('Tin nhắn đã được thu hồi'), findsOneWidget);
+      expect(api.messages[2]!.first['text'], previous);
+      expect(api.messages[2]!.first['deleted'], isNot(true));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
