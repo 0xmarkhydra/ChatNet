@@ -71,7 +71,7 @@ A local test PASS is not GitHub Actions PASS. A workflow file existing is not a 
 - test environment and service versions;
 - skipped/blocked steps.
 
-Runner CI cá nhân được quản lý ngoài repo ở `D:\06-work\ChatNet-local-ci`. Lần chạy runner này, lần chạy GitHub Actions và lần smoke trên thiết bị thật phải ghi riêng. Đợt tài liệu không xác minh cấu hình bên ngoài hoặc thay workflow.
+Runner CI cục bộ và Dockerfile image nằm trong repo tại [scripts/ci](../../scripts/ci/README.md). Cache và kết quả chạy giữ ngoài repo. Lần chạy runner này, lần chạy GitHub Actions và lần smoke trên thiết bị thật phải ghi riêng.
 
 ## 4. Current workflow caveats
 
@@ -105,4 +105,4 @@ When workflow files or package scripts change, update this document and TEST_CAT
 
 - 1.1.0 (2026-12-15) — Ghi đủ bốn workflow, bộ lọc trigger và giới hạn kiểm chứng.
 
-- 1.1.1 (2026-12-18) — Thêm script `check:desktop-notifications`; ghi nguyên nhân timeout lần tải đầu của hai gate trình duyệt.
+- 1.1.1 (2026-12-18) — Thêm script `check:desktop-notifications`; ghi nguyên nhân timeout lần tải đầu của hai gate trình duyệt; trỏ tới runner và Dockerfile trong scripts/ci.
