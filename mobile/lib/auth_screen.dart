@@ -7,6 +7,7 @@ import 'state/app_providers.dart';
 
 import 'api.dart';
 import 'auth_copy.dart';
+import 'theme.dart' show socoBlue;
 import 'widgets.dart' show SocoLogo;
 import 'package:flutter/services.dart';
 
@@ -1113,19 +1114,21 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 12,
       children: [
-        const Icon(Icons.mail_outline, color: blue, size: 26),
         Text(
           tr('verifyEmail'),
-          textAlign: TextAlign.center,
-          style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+          style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
         ),
-        Text('${tr('otpSent')} $maskedEmail', textAlign: TextAlign.center),
+        Text(
+          '${tr('otpSent')} $maskedEmail',
+          style: const TextStyle(color: muted),
+        ),
         field(
           title: tr('codeLabel'),
-          height: 52,
+          height: 58,
           focus: otpFocus,
           frameKey: 'auth-otp-frame',
           input: TextField(
+            key: const ValueKey('auth-otp-input'),
             controller: otpController,
             focusNode: otpFocus,
             autofocus: true,
@@ -1151,15 +1154,9 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
           secondsLeft > 0
               ? tr('otpTime').replaceAll('{time}', time)
               : tr('otpExpired'),
-          textAlign: TextAlign.center,
+          style: const TextStyle(color: muted, fontWeight: FontWeight.w600),
         ),
         if (error.isNotEmpty) message(error, alert: true),
-        submit(
-          tr('verifyContinue'),
-          busy || otpController.text.length != 6 || secondsLeft <= 0
-              ? null
-              : _verify,
-        ),
         Wrap(
           alignment: WrapAlignment.spaceBetween,
           children: [
@@ -1182,6 +1179,18 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
               child: Text(tr('changeEmail')),
             ),
           ],
+        ),
+        FilledButton(
+          key: const ValueKey('auth-otp-verify'),
+          onPressed: busy || otpController.text.length != 6 || secondsLeft <= 0
+              ? null
+              : _verify,
+          style: FilledButton.styleFrom(
+            backgroundColor: socoBlue,
+            foregroundColor: Colors.white,
+            minimumSize: const Size(0, 48),
+          ),
+          child: Text(tr('verifyContinue')),
         ),
         Text(
           tr('otpSafety'),
