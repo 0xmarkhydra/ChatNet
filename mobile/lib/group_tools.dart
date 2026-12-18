@@ -641,24 +641,38 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     );
   }
 
+  Widget _scrollableState(Widget state) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      primary: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        child: state,
+      ),
+    ),
+  );
+
   Widget _items(String kind) {
     final items = values[kind];
     if (loading && items == null) {
       return const Center(child: CircularProgressIndicator());
     }
     if (error.isNotEmpty && items == null) {
-      return EmptyState(
-        icon: Icons.cloud_off_outlined,
-        title: 'Chưa tải được nội dung',
-        description: error,
+      return _scrollableState(
+        EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: 'Chưa tải được nội dung',
+          description: error,
+        ),
       );
     }
     if (items == null || items.isEmpty) {
-      return const EmptyState(
-        icon: Icons.collections_outlined,
-        title: 'Chưa có nội dung',
-        description:
-            'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
+      return _scrollableState(
+        const EmptyState(
+          icon: Icons.collections_outlined,
+          title: 'Chưa có nội dung',
+          description:
+              'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
+        ),
       );
     }
     if (kind == 'links') {
@@ -764,20 +778,122 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
         },
       );
     }
-    return ListView(
+    return ListView.separated(
       padding: const EdgeInsets.all(14),
-      children: [
-        for (final item in attachments)
-          ListTile(
-            leading: Icon(
-              kind == 'links' ? Icons.link_rounded : Icons.description_outlined,
+      itemCount: attachments.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 6),
+      itemBuilder: (context, index) {
+        final item = attachments[index];
+        return _SharedFileRow(
+          key: ValueKey('chat-shared-file-$index'),
+          title: item['name']?.toString() ?? 'Nội dung',
+          sizeBytes: item['sizeBytes'],
+          host: Uri.tryParse(item['url']?.toString() ?? '')?.host ?? '',
+          onOpen: () => openAttachment(context, item),
+        );
+      },
+    );
+  }
+}
+
+class _SharedFileRow extends StatelessWidget {
+  const _SharedFileRow({
+    super.key,
+    required this.title,
+    required this.sizeBytes,
+    required this.host,
+    required this.onOpen,
+  });
+
+  final String title;
+  final Object? sizeBytes;
+  final String host;
+  final VoidCallback onOpen;
+
+  String? get _formattedSize {
+    final bytes = sizeBytes;
+    if (bytes is! int || bytes <= 0) return null;
+    if (bytes < 1000) return '$bytes B';
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    var value = bytes / 1000;
+    var unit = 0;
+    while (value >= 1000 && unit < units.length - 1) {
+      value /= 1000;
+      unit++;
+    }
+    return '${value.toStringAsFixed(value < 10 ? 1 : 0)} ${units[unit]}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final size = _formattedSize;
+    final subtitle = [?size, if (host.isNotEmpty) host].join(' · ');
+    final radius = BorderRadius.circular(12);
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 58),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: colors.secondaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: AppIcon(
+                    LucideIcons.fileText,
+                    size: 18,
+                    color: colors.onSecondaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (subtitle.isNotEmpty)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AppIcon(
+                  LucideIcons.externalLink,
+                  size: 16,
+                  color: colors.primary,
+                ),
+              ],
             ),
-            title: Text(item['name']?.toString() ?? 'Nội dung'),
-            subtitle: Text(item['url']?.toString() ?? ''),
-            trailing: const Icon(Icons.open_in_new_rounded),
-            onTap: () => openAttachment(context, item),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
@@ -10,6 +11,9 @@ import 'package:soco/media_viewer.dart';
 class _SharedApi extends DemoApi {
   final requests = <Uri>[];
   static const image = 'https://fixture.invalid/shared-1.png';
+  static const longName =
+      'Tên tài liệu rất dài của nhóm về chuyến đi cần xem trên màn hình hẹp.pdf';
+  static const longUrl = 'https://fixture.invalid/long.pdf?ticket=synthetic';
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
@@ -37,6 +41,13 @@ class _SharedApi extends DemoApi {
               'kind': 'file',
               'name': 'Kế hoạch.pdf',
               'url': 'https://fixture.invalid/plan.pdf',
+              'sizeBytes': 240000,
+            },
+            {'kind': 'file', 'name': longName, 'url': longUrl},
+            {
+              'kind': 'audio',
+              'name': 'Ghi chú thoại.m4a',
+              'url': 'https://fixture.invalid/note.m4a',
             },
           ],
         },
@@ -108,6 +119,7 @@ void main() {
     await tester.tap(find.text('Tệp'));
     await tester.pumpAndSettle();
     expect(find.text('Kế hoạch.pdf'), findsOneWidget);
+    expect(find.text('240 KB · fixture.invalid'), findsOneWidget);
     await tester.tap(find.text('Liên kết'));
     await tester.pumpAndSettle();
     expect(find.text('https://fixture.invalid/article'), findsOneWidget);
@@ -156,5 +168,66 @@ void main() {
     expect(api.requests.single.queryParameters['channelId'], '7');
     expect(api.requests.single.path, '/api/conversations/22/shared');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CH-06c file rows keep long names and open the original URL', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final launched = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      if (call.method == 'launch') {
+        launched.add((call.arguments as Map)['url'] as String);
+        return true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    final api = _SharedApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showSharedContent(context, api, {'id': 22}, channelId: 7),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tệp'));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('chat-shared-file-1'));
+    final title = find.descendant(
+      of: row,
+      matching: find.text(_SharedApi.longName),
+    );
+    final label = tester.widget<Text>(title);
+    expect(label.maxLines, 2);
+    expect(label.overflow, TextOverflow.ellipsis);
+    expect(tester.getSize(row).height, greaterThanOrEqualTo(58));
+    expect(
+      find.descendant(of: row, matching: find.text('fixture.invalid')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('ticket=synthetic'), findsNothing);
+    expect(find.text('Ghi chú thoại.m4a'), findsOneWidget);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(launched, [_SharedApi.longUrl]);
+    expect(api.requests.last.queryParameters['channelId'], '7');
+    expect(api.requests.last.queryParameters['kind'], 'files');
   });
 }
