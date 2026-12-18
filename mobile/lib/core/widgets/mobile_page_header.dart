@@ -43,7 +43,7 @@ class MobilePageHeader extends StatelessWidget {
         search ??
         Row(
           children: [
-            leading ?? const SocoLogo(size: 32),
+            leading ?? const SocoLogo(size: 28),
             const SizedBox(width: 10),
             Expanded(
               child: Text(
@@ -51,7 +51,7 @@ class MobilePageHeader extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
-                  fontSize: SocoTokens.page,
+                  fontSize: SocoTokens.section,
                   fontWeight: FontWeight.w800,
                   letterSpacing: -.4,
                   color: socoNavy,

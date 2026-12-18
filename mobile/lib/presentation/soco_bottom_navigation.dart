@@ -8,8 +8,9 @@ import '../theme.dart';
 import '../widgets.dart';
 import 'mobile_shell_state.dart';
 import '../core/widgets/soco_nav_icons.dart';
+import '../core/widgets/app_icon.dart';
 
-/// Native five-tab PWA navigation. A single animated indicator glides between
+/// Native six-tab icon-only PWA navigation. A single animated indicator glides between
 /// destinations; unchanged children retain their element identity and state.
 class SocoBottomNavigationBar extends StatelessWidget {
   const SocoBottomNavigationBar({
@@ -42,6 +43,11 @@ class SocoBottomNavigationBar extends StatelessWidget {
         (tab: SocoTab.feed, label: 'nav.feed', icon: SocoIconType.feed),
         (tab: SocoTab.market, label: 'nav.market', icon: SocoIconType.discover),
         (
+          tab: SocoTab.travel,
+          label: 'profile.travelJourney',
+          icon: SocoIconType.discover,
+        ),
+        (
           tab: SocoTab.profile,
           label: 'nav.profile',
           icon: SocoIconType.profile,
@@ -51,7 +57,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (compact) return _buildFloatingBar(context);
-    final index = selected.index;
+    final index = _destinations.indexWhere((item) => item.tab == selected);
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Container(
       key: const ValueKey('bottom-navigation'),
@@ -72,63 +78,66 @@ class SocoBottomNavigationBar extends StatelessWidget {
           constraints: const BoxConstraints(maxWidth: 800),
           child: Stack(
             children: [
-              AnimatedAlign(
-                duration: reduceMotion
-                    ? Duration.zero
-                    : const Duration(milliseconds: 520),
-                curve: Curves.easeOutBack,
-                alignment: Alignment(-1 + index * .5, 0),
-                child: FractionallySizedBox(
-                  widthFactor: 1 / _destinations.length,
-                  child: Center(
-                    child: TweenAnimationBuilder<double>(
-                      key: ValueKey('nav-pulse-$index'),
-                      tween: Tween(begin: 0, end: 1),
-                      duration: reduceMotion
-                          ? Duration.zero
-                          : const Duration(milliseconds: 520),
-                      builder: (context, t, child) {
-                        double x;
-                        double y;
-                        if (t <= .35) {
-                          final p = t / .35;
-                          x = 1 + .12 * p;
-                          y = 1 - .08 * p;
-                        } else if (t <= .65) {
-                          final p = (t - .35) / .30;
-                          x = 1.12 - .15 * p;
-                          y = .92 + .12 * p;
-                        } else if (t <= .85) {
-                          final p = (t - .65) / .20;
-                          x = .97 + .05 * p;
-                          y = 1.04 - .05 * p;
-                        } else {
-                          final p = (t - .85) / .15;
-                          x = 1.02 - .02 * p;
-                          y = .99 + .01 * p;
-                        }
-                        return Transform.scale(
-                          scaleX: reduceMotion ? 1 : x,
-                          scaleY: reduceMotion ? 1 : y,
-                          child: child,
-                        );
-                      },
-                      child: Container(
-                        key: const ValueKey('nav-selection-indicator'),
-                        // The PWA liquid pill wraps the entire tab, including
-                        // its icon and caption, rather than only the icon.
-                        width: double.infinity,
-                        height: compact ? 63 : 68,
-                        margin: const EdgeInsets.symmetric(horizontal: 2),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFE7EEFF),
-                          borderRadius: BorderRadius.circular(18),
+              if (index >= 0)
+                AnimatedAlign(
+                  duration: reduceMotion
+                      ? Duration.zero
+                      : const Duration(milliseconds: 520),
+                  curve: Curves.easeOutBack,
+                  alignment: Alignment(
+                    -1 + 2 * index / (_destinations.length - 1),
+                    0,
+                  ),
+                  child: FractionallySizedBox(
+                    widthFactor: 1 / _destinations.length,
+                    child: Center(
+                      child: TweenAnimationBuilder<double>(
+                        key: ValueKey('nav-pulse-$index'),
+                        tween: Tween(begin: 0, end: 1),
+                        duration: reduceMotion
+                            ? Duration.zero
+                            : const Duration(milliseconds: 520),
+                        builder: (context, t, child) {
+                          double x;
+                          double y;
+                          if (t <= .35) {
+                            final p = t / .35;
+                            x = 1 + .12 * p;
+                            y = 1 - .08 * p;
+                          } else if (t <= .65) {
+                            final p = (t - .35) / .30;
+                            x = 1.12 - .15 * p;
+                            y = .92 + .12 * p;
+                          } else if (t <= .85) {
+                            final p = (t - .65) / .20;
+                            x = .97 + .05 * p;
+                            y = 1.04 - .05 * p;
+                          } else {
+                            final p = (t - .85) / .15;
+                            x = 1.02 - .02 * p;
+                            y = .99 + .01 * p;
+                          }
+                          return Transform.scale(
+                            scaleX: reduceMotion ? 1 : x,
+                            scaleY: reduceMotion ? 1 : y,
+                            child: child,
+                          );
+                        },
+                        child: Container(
+                          key: const ValueKey('nav-selection-indicator'),
+                          // The PWA liquid pill wraps the entire tab.
+                          width: double.infinity,
+                          height: compact ? 63 : 68,
+                          margin: const EdgeInsets.symmetric(horizontal: 2),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFE7EEFF),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
               Row(
                 children: [
                   for (final item in _destinations)
@@ -160,6 +169,14 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                       child: item.tab == SocoTab.profile
                                           ? _profileAvatar(
                                               selected: selected == item.tab,
+                                            )
+                                          : item.tab == SocoTab.travel
+                                          ? AppIcon(
+                                              LucideIcons.mapPin,
+                                              size: 25,
+                                              color: selected == item.tab
+                                                  ? socoBlue
+                                                  : const Color(0xFF8893A9),
                                             )
                                           : SocoIcon(item.icon),
                                     ),
@@ -203,27 +220,6 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 2,
-                                ),
-                                child: Text(
-                                  tr(context, item.label),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: compact ? 10 : 11,
-                                    height: 1.1,
-                                    color: selected == item.tab
-                                        ? socoBlue
-                                        : socoMuted,
-                                    fontWeight: selected == item.tab
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -238,42 +234,15 @@ class SocoBottomNavigationBar extends StatelessWidget {
     );
   }
 
-  /// Liquid glass: light blur keeps the page readable through the pane, a
-  /// colour lift adds depth, and a slight magnification about the pane centre
-  /// gives the lens-like refraction of the content under it.
-  /// Lens follows the moving drop and swells while it travels, so the glass
-  /// looks like liquid that bends around the indicator when the tab changes.
-  static ImageFilter _glassFilter(double focus, double stretch) {
-    final cx = focus;
-    final cy = _capsuleTop + _capsuleHeight / 2;
-    final lens = Matrix4.identity()
-      ..translateByDouble(cx, cy, 0, 1)
-      ..scaleByDouble(1.06 + .14 * stretch, 1.14 + .12 * stretch, 1, 1)
-      ..translateByDouble(-cx, -cy, 0, 1);
-    return ImageFilter.compose(
-      outer: ImageFilter.matrix(lens.storage),
-      inner: ImageFilter.compose(
-        outer: const ColorFilter.matrix(<double>[
-          1.3, -.15, -.15, 0, 0, //
-          -.1, 1.25, -.15, 0, 0,
-          -.1, -.15, 1.3, 0, 0,
-          0, 0, 0, 1, 0,
-        ]),
-        inner: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-      ),
-    );
-  }
-
   static const double _capsuleTop = 14;
   static const double _capsuleHeight = 60;
   static const double _bubble = 48;
   static const Color _inactiveIcon = Color(0xFF3F4E6E);
 
-  /// Icon centres follow the Liquid Nav spec: 62px margins on a 358px capsule.
+  /// Equal-width targets keep all six destinations accessible.
   static List<double> _centres(double width) {
-    final margin = width * 62 / 358;
-    final step = (width - 2 * margin) / (_destinations.length - 1);
-    return [for (var i = 0; i < _destinations.length; i++) margin + step * i];
+    final step = width / _destinations.length;
+    return [for (var i = 0; i < _destinations.length; i++) step * (i + .5)];
   }
 
   Widget _buildFloatingBar(BuildContext context) {
@@ -297,108 +266,78 @@ class SocoBottomNavigationBar extends StatelessWidget {
                 return TweenAnimationBuilder<double>(
                   tween: Tween(end: target),
                   duration: ms(620),
-                  // Leading drop: quick start, small spring overshoot.
-                  curve: const Cubic(.3, 1.3, .6, 1),
-                  builder: (context, lead, _) => TweenAnimationBuilder<double>(
-                    tween: Tween(end: target),
-                    duration: ms(620),
-                    // Trailing drop lags, stretching the water between them.
-                    curve: const Interval(.12, 1, curve: Curves.easeInOutCubic),
-                    builder: (context, tail, _) => Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Positioned.fill(
-                          child: ClipPath(
-                            clipper: _NavClipper(
-                              lead: lead,
-                              tail: tail,
-                              show: index >= 0,
-                            ),
-                            child: BackdropFilter(
-                              filter: _glassFilter(
-                                lead,
-                                ((lead - tail).abs() / 60).clamp(0.0, 1.0),
-                              ),
-                              child: const SizedBox.expand(),
-                            ),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, lead, _) => Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Positioned.fill(
+                        child: ClipPath(
+                          clipper: _NavClipper(lead: lead, show: index >= 0),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                            child: const SizedBox.expand(),
                           ),
                         ),
-                        Positioned.fill(
-                          child: CustomPaint(
-                            key: const ValueKey('nav-capsule'),
-                            painter: _LiquidNavPainter(
-                              lead: lead,
-                              tail: tail,
-                              show: index >= 0,
-                            ),
+                      ),
+                      Positioned.fill(
+                        child: CustomPaint(
+                          key: const ValueKey('nav-capsule'),
+                          painter: _LiquidNavPainter(
+                            lead: lead,
+                            show: index >= 0,
                           ),
                         ),
-                        for (var i = 0; i < _destinations.length; i++)
-                          Positioned(
-                            left: centres[i] - step / 2,
-                            width: step,
-                            top: _capsuleTop,
-                            height: _capsuleHeight,
-                            child: Semantics(
-                              button: true,
-                              selected: i == index,
-                              label: tr(context, _destinations[i].label),
-                              child: _DockButton(
-                                key: ValueKey(
-                                  'nav-${_destinations[i].tab.name}',
-                                ),
-                                onTap: () => onSelected(_destinations[i].tab),
-                                reducedMotion: reducedMotion,
-                                child: Column(
-                                  children: [
-                                    SizedBox(
-                                      height: 40,
-                                      child: Center(
-                                        child: AnimatedOpacity(
-                                          opacity: i == index ? 0 : 1,
-                                          duration: ms(220),
-                                          child: _navGlyph(
-                                            _destinations[i].tab,
-                                            active: false,
-                                            badge: i != index,
-                                            keyed: i != index,
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      child: _dockLabel(
-                                        tr(context, _destinations[i].label),
-                                        i == index,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (index >= 0)
-                          Positioned(
-                            left: lead - _bubble / 2,
-                            top: _capsuleTop - 10,
-                            width: _bubble,
-                            height: _bubble,
-                            child: IgnorePointer(
-                              child: SizedBox(
-                                key: const ValueKey('nav-selection-indicator'),
-                                child: Center(
+                      ),
+                      for (var i = 0; i < _destinations.length; i++)
+                        Positioned(
+                          left: centres[i] - step / 2,
+                          width: step,
+                          top: _capsuleTop,
+                          height: _capsuleHeight,
+                          child: Semantics(
+                            button: true,
+                            selected: i == index,
+                            label: tr(context, _destinations[i].label),
+                            child: _DockButton(
+                              key: ValueKey('nav-${_destinations[i].tab.name}'),
+                              onTap: () => onSelected(_destinations[i].tab),
+                              reducedMotion: reducedMotion,
+                              child: Center(
+                                child: AnimatedOpacity(
+                                  opacity: i == index ? 0 : 1,
+                                  duration: ms(220),
                                   child: _navGlyph(
-                                    _destinations[index].tab,
-                                    active: true,
-                                    badge: true,
-                                    keyed: true,
+                                    _destinations[i].tab,
+                                    active: false,
+                                    badge: i != index,
+                                    keyed: i != index,
                                   ),
                                 ),
                               ),
                             ),
                           ),
-                      ],
-                    ),
+                        ),
+                      if (index >= 0)
+                        Positioned(
+                          left: lead - _bubble / 2,
+                          top: _capsuleTop - 10,
+                          width: _bubble,
+                          height: _bubble,
+                          child: IgnorePointer(
+                            child: SizedBox(
+                              key: const ValueKey('nav-selection-indicator'),
+                              child: Center(
+                                child: _navGlyph(
+                                  _destinations[index].tab,
+                                  active: true,
+                                  badge: true,
+                                  keyed: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
                 );
               },
@@ -409,27 +348,6 @@ class SocoBottomNavigationBar extends StatelessWidget {
     );
   }
 
-  // Keep the label below the moving drop. The button already announces it.
-  Widget _dockLabel(String label, bool active) => ExcludeSemantics(
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(1, 1, 1, 3),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          label,
-          maxLines: 1,
-          softWrap: false,
-          style: TextStyle(
-            fontSize: 11,
-            height: 1.25,
-            fontWeight: FontWeight.w600,
-            color: active ? socoBlue : _inactiveIcon,
-          ),
-        ),
-      ),
-    ),
-  );
-
   Widget _navGlyph(
     SocoTab tab, {
     required bool active,
@@ -437,18 +355,17 @@ class SocoBottomNavigationBar extends StatelessWidget {
     required bool keyed,
   }) {
     if (tab == SocoTab.profile) return _navAvatar(active: active, keyed: keyed);
-    final icon = SocoNavIcon(
-      tab: tab,
-      size: 23,
-      color: active ? Colors.white : _inactiveIcon,
-    );
+    final color = active ? Colors.white : _inactiveIcon;
+    final icon = tab == SocoTab.travel
+        ? AppIcon(LucideIcons.mapPin, size: 20, color: color)
+        : SocoNavIcon(tab: tab, size: 20, color: color);
     if (!badge || tab != SocoTab.chat || unreadTotal <= 0) return icon;
     return Stack(
       clipBehavior: Clip.none,
       children: [
         icon,
         Positioned(
-          left: active ? 18 : 16,
+          left: active ? 15 : 13,
           top: active ? -12 : -9,
           child: Container(
             constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
@@ -492,7 +409,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
         name: name.isEmpty ? '?' : name,
         username: username.isNotEmpty ? username : name,
         imageUrl: avatarUrl,
-        size: active ? 30 : 26,
+        size: active ? 26 : 22,
         circular: true,
         showShadow: false,
         fetchProfileImage: username.isNotEmpty,
@@ -578,23 +495,17 @@ class _DockButtonState extends State<_DockButton> {
   );
 }
 
-/// Dark capsule with a U-shaped groove under the raised water drop. While
-/// switching tabs the drop splits into a leading and a trailing blob joined
-/// by a narrowing neck (metaball), and the groove stretches between them.
+/// Glass capsule with a concave groove around the active indicator.
 class _LiquidNavPainter extends CustomPainter {
-  const _LiquidNavPainter({
-    required this.lead,
-    required this.tail,
-    required this.show,
-  });
+  const _LiquidNavPainter({required this.lead, required this.show});
 
   final double lead;
-  final double tail;
   final bool show;
 
   static const _top = SocoBottomNavigationBar._capsuleTop;
   static const _height = SocoBottomNavigationBar._capsuleHeight;
   static const _radius = SocoBottomNavigationBar._bubble / 2;
+
   // The groove bottom is an arc concentric with the drop (centre 14px below
   // the capsule top), so the gap around the drop stays even and round.
   static const _arcCentre = 14.0;
@@ -611,9 +522,7 @@ class _LiquidNavPainter extends CustomPainter {
 
   double _groove(double x) {
     if (!show) return 0;
-    final lo = math.min(lead, tail);
-    final hi = math.max(lead, tail);
-    final d = x < lo ? lo - x : (x > hi ? x - hi : 0.0);
+    final d = (x - lead).abs();
     if (d <= _arcEnd) {
       return _arcCentre + math.sqrt(_arcRadius * _arcRadius - d * d);
     }
@@ -671,20 +580,6 @@ class _LiquidNavPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final w = size.width;
     final path = this.path(size);
-    // Dark glow hugging the frame, groove included, erased inside the glass
-    // so the pane stays clear and the dent reads as pressed into the frame.
-    canvas.saveLayer(
-      Rect.fromLTWH(-40, -40, w + 80, size.height + 80),
-      Paint(),
-    );
-    canvas.drawPath(
-      path.shift(const Offset(0, 1)),
-      Paint()
-        ..color = const Color(0x700F172A)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
-    );
-    canvas.drawPath(path, Paint()..blendMode = BlendMode.clear);
-    canvas.restore();
     final bounds = Rect.fromLTWH(0, _top, w, _height);
     canvas.drawPath(
       path,
@@ -692,70 +587,38 @@ class _LiquidNavPainter extends CustomPainter {
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0xF4FFFFFF), Color(0xF0FFFFFF)],
+          colors: [Color(0xC0FFFFFF), Color(0xB8FFFFFF)],
         ).createShader(bounds),
     );
     canvas.save();
     canvas.clipPath(path);
-    // Refraction band: light gathers just inside the edge.
-    canvas.drawPath(
-      path,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 9
-        ..color = const Color(0x66FFFFFF)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5),
-    );
-    // Specular sheen over the upper half.
+    // Keep the glass sheen uniform; no moving edge glow.
     canvas.drawRect(
       Rect.fromLTWH(0, _top, w, _height * .5),
       Paint()
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x4DFFFFFF), Color(0x00FFFFFF)],
+          colors: [Color(0x18FFFFFF), Color(0x00FFFFFF)],
         ).createShader(Rect.fromLTWH(0, _top, w, _height * .5)),
     );
-    if (show) {
-      // Liquid highlight riding with the drop; brightens as the glass stretches.
-      final pull = ((lead - tail).abs() / 60).clamp(0.0, 1.0);
-      final centre = Offset(lead, _top + _height * .35);
-      canvas.drawCircle(
-        centre,
-        52 + 18 * pull,
-        Paint()
-          ..shader =
-              RadialGradient(
-                colors: [
-                  Color.fromRGBO(255, 255, 255, .26 + .26 * pull),
-                  const Color(0x00FFFFFF),
-                ],
-              ).createShader(
-                Rect.fromCircle(center: centre, radius: 52 + 18 * pull),
-              ),
-      );
-    }
     canvas.restore();
     canvas.drawPath(
       path,
       Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xE6FFFFFF), Color(0x40FFFFFF), Color(0xB3FFFFFF)],
-        ).createShader(bounds),
+        ..strokeWidth = 1.0
+        ..color = socoMuted.withAlpha(85),
     );
     if (!show) return;
 
-    final blob = _blob(_top - 10 + _radius);
-    canvas.drawPath(
-      blob.shift(const Offset(0, 6)),
-      Paint()
-        ..color = const Color(0x665A6CFF)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10),
-    );
+    final blob = Path()
+      ..addOval(
+        Rect.fromCircle(
+          center: Offset(lead, _top - 10 + _radius),
+          radius: _radius,
+        ),
+      );
     canvas.drawPath(
       blob,
       Paint()
@@ -767,63 +630,22 @@ class _LiquidNavPainter extends CustomPainter {
     );
   }
 
-  Path _blob(double cy) {
-    final head = Path()
-      ..addOval(Rect.fromCircle(center: Offset(lead, cy), radius: _radius));
-    final dist = (lead - tail).abs();
-    if (dist < 1) return head;
-    final pull = (dist / 60).clamp(0.0, 1.0);
-    final rt = _radius * (1 - .2 * pull);
-    final neck = rt * (1 - .45 * pull);
-    final a = tail;
-    final b = lead;
-    final m = (a + b) / 2;
-    final l = b - a;
-    // Horizontal tangents where the neck leaves each blob keep the join smooth.
-    final bridge = Path()
-      ..moveTo(a, cy - rt)
-      ..cubicTo(a + l * .3, cy - rt, m - l * .2, cy - neck, m, cy - neck)
-      ..cubicTo(
-        m + l * .2,
-        cy - neck,
-        b - l * .3,
-        cy - _radius,
-        b,
-        cy - _radius,
-      )
-      ..lineTo(b, cy + _radius)
-      ..cubicTo(b - l * .3, cy + _radius, m + l * .2, cy + neck, m, cy + neck)
-      ..cubicTo(m - l * .2, cy + neck, a + l * .3, cy + rt, a, cy + rt)
-      ..close();
-    final body = Path.combine(
-      PathOperation.union,
-      head,
-      Path()..addOval(Rect.fromCircle(center: Offset(tail, cy), radius: rt)),
-    );
-    return Path.combine(PathOperation.union, body, bridge);
-  }
-
   @override
   bool shouldRepaint(covariant _LiquidNavPainter old) =>
-      old.lead != lead || old.tail != tail || old.show != show;
+      old.lead != lead || old.show != show;
 }
 
 class _NavClipper extends CustomClipper<Path> {
-  const _NavClipper({
-    required this.lead,
-    required this.tail,
-    required this.show,
-  });
+  const _NavClipper({required this.lead, required this.show});
 
   final double lead;
-  final double tail;
   final bool show;
 
   @override
   Path getClip(Size size) =>
-      _LiquidNavPainter(lead: lead, tail: tail, show: show).path(size);
+      _LiquidNavPainter(lead: lead, show: show).path(size);
 
   @override
   bool shouldReclip(covariant _NavClipper old) =>
-      old.lead != lead || old.tail != tail || old.show != show;
+      old.lead != lead || old.show != show;
 }

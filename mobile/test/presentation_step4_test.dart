@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/localization.dart';
+import 'package:soco/features/profile/profile.dart' show TravelScreen;
 import 'package:soco/models/navigation_models.dart';
 import 'package:soco/models/contact_models.dart';
 import 'package:soco/presentation/conversation_list_presenter.dart';
@@ -194,13 +195,14 @@ void main() {
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    final contactsLabel = find.descendant(
-      of: find.byKey(const ValueKey('nav-contacts')),
-      matching: find.text(uiSourceMessages['nav.contacts']!),
-    );
-    await tester.tap(contactsLabel);
+    await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'hoang');
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('shell-global-search')),
+      'hoang',
+    );
     // The 320ms debounce timer does not itself schedule a Flutter frame.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 300));
@@ -213,7 +215,7 @@ void main() {
 
   for (final width in [320.0, 390.0]) {
     testWidgets(
-      'floating labels remain tappable at ${width}px with large text',
+      'icon-only navigation remains tappable at ${width}px with large text',
       (tester) async {
         tester.view.physicalSize = Size(width, 720);
         tester.view.devicePixelRatio = 1;
@@ -252,30 +254,23 @@ void main() {
           SocoTab.contacts,
           SocoTab.feed,
           SocoTab.market,
+          SocoTab.travel,
           SocoTab.profile,
         ]) {
-          final label = demoEnglishBundle['nav.${tab.name}']!;
-          final text = find.text(label);
           final button = find.byKey(ValueKey('nav-${tab.name}'));
-          expect(text, findsOneWidget);
-          await tester.tap(text);
+          final label = tr(
+            tester.element(button),
+            tab == SocoTab.travel ? 'profile.travelJourney' : 'nav.${tab.name}',
+          );
+          expect(find.text(label), findsNothing);
+          expect(tester.getSize(button).width, greaterThanOrEqualTo(44));
+          expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+          await tester.tap(button);
           await tester.pump();
           expect(selected, tab);
           expect(
             tester.getCenter(indicator).dx,
             closeTo(tester.getCenter(button).dx, .5),
-          );
-          expect(
-            tester.getTopLeft(text).dy,
-            greaterThan(tester.getBottomLeft(indicator).dy),
-          );
-          expect(
-            tester.getTopLeft(text).dx,
-            greaterThanOrEqualTo(tester.getTopLeft(button).dx),
-          );
-          expect(
-            tester.getBottomRight(text).dx,
-            lessThanOrEqualTo(tester.getBottomRight(button).dx),
           );
           final semantics = tester.getSemantics(button).label;
           expect(
@@ -292,9 +287,28 @@ void main() {
     );
   }
 
+  testWidgets('Journey opens the existing travel screen from the dock', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-travel')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TravelScreen), findsOneWidget);
+    expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('nav-chat')));
+    await tester.pumpAndSettle();
+    expect(find.byType(TravelScreen), findsNothing);
+  });
+
   testWidgets(
     'bottom navigation indicator moves smoothly without losing tabs',
     (tester) async {
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
       SocoTab selected = SocoTab.chat;
       await tester.pumpWidget(
         MaterialApp(

@@ -9,7 +9,6 @@ import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
 import 'features/profile/profile.dart';
-import 'features/profile/presentation/travel_screen.dart';
 import 'package:mime/mime.dart';
 
 import 'api.dart';

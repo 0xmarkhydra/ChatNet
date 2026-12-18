@@ -27,6 +27,7 @@ import 'presentation/notification_store.dart';
 import 'state/app_providers.dart';
 import 'profile_qr.dart';
 import 'profile_screen.dart';
+import 'features/profile/profile.dart' show TravelScreen;
 import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -414,6 +415,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
     SocoTab.market => 'Tìm sản phẩm',
     SocoTab.discover => 'Tìm địa điểm quanh đây',
     SocoTab.profile => '',
+    SocoTab.travel => '',
   };
 
   // Screens that are neither shown nor just hidden keep their last built
@@ -618,6 +620,18 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onBack: () => _select(_discoverFrom.index),
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: openFeedPost,
+          ),
+        ),
+        _cachedScreen(
+          SocoTab.travel,
+          compact,
+          () => Padding(
+            padding: EdgeInsets.only(bottom: compact ? 90 : 0),
+            child: TravelScreen(
+              key: const ValueKey('travel'),
+              api: widget.api,
+              onOpenPost: openFeedPost,
+            ),
           ),
         ),
       ],
@@ -1160,9 +1174,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
                     children: [
                       Column(
                         children: [
-                          if (!compact ||
-                              tab == SocoTab.feed ||
-                              tab == SocoTab.market)
+                          if (tab != SocoTab.travel &&
+                              (!compact ||
+                                  tab == SocoTab.feed ||
+                                  tab == SocoTab.market))
                             AnimatedContainer(
                               key: const ValueKey('mobile-header-slot'),
                               duration: chromeDuration,
@@ -1208,6 +1223,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                               onNotification: (notification) {
                                 if (compact &&
                                     tab != SocoTab.chat &&
+                                    tab != SocoTab.travel &&
                                     notification.depth == 0) {
                                   _onMobileScroll(notification);
                                 }
@@ -1224,6 +1240,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                         ],
                       ),
                       if (tab != SocoTab.profile &&
+                          tab != SocoTab.travel &&
                           !(tab == SocoTab.chat && conversationOpen))
                         _shortcut(headerHeight, compact ? navBottom + 90 : 88),
                       // Share scroll visibility with the header without resizing content.

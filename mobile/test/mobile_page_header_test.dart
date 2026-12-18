@@ -72,7 +72,7 @@ void main() {
         await tester.tap(find.byKey(ValueKey(destination)));
         await tester.pumpAndSettle();
         expect(header, findsOneWidget, reason: destination);
-        expect(tester.getSize(header), Size(width, 52), reason: destination);
+        expect(tester.getSize(header), Size(width, 48), reason: destination);
         expect(tester.getTopLeft(header).dy, 0, reason: destination);
         final buttons = find.descendant(
           of: header,
