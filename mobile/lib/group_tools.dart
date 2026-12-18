@@ -632,7 +632,13 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
             Expanded(
               child: TabBarView(
                 controller: controller,
-                children: [_items('media'), _items('files'), _items('links')],
+                children: [
+                  for (final kind in const ['media', 'files', 'links'])
+                    KeyedSubtree(
+                      key: ValueKey('chat-shared-page-$kind'),
+                      child: _items(kind),
+                    ),
+                ],
               ),
             ),
           ],
@@ -641,14 +647,44 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     );
   }
 
-  Widget _scrollableState(Widget state) => LayoutBuilder(
+  Widget _scrollableState({
+    required IconData icon,
+    required String title,
+    required String description,
+  }) => LayoutBuilder(
     builder: (context, constraints) => SingleChildScrollView(
       primary: false,
       child: ConstrainedBox(
         constraints: BoxConstraints(minHeight: constraints.maxHeight),
-        child: state,
+        child: constraints.maxHeight >= 200
+            ? EmptyState(icon: icon, title: title, description: description)
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
       ),
     ),
+  );
+
+  Widget _emptyState() => _scrollableState(
+    icon: Icons.collections_outlined,
+    title: 'Chưa có nội dung',
+    description: 'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
   );
 
   Widget _items(String kind) {
@@ -658,22 +694,13 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     }
     if (error.isNotEmpty && items == null) {
       return _scrollableState(
-        EmptyState(
-          icon: Icons.cloud_off_outlined,
-          title: 'Chưa tải được nội dung',
-          description: error,
-        ),
+        icon: Icons.cloud_off_outlined,
+        title: 'Chưa tải được nội dung',
+        description: error,
       );
     }
     if (items == null || items.isEmpty) {
-      return _scrollableState(
-        const EmptyState(
-          icon: Icons.collections_outlined,
-          title: 'Chưa có nội dung',
-          description:
-              'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
-        ),
-      );
+      return _emptyState();
     }
     if (kind == 'links') {
       final links = items
@@ -681,32 +708,32 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
             (message) => RegExp(r'https?://[^\s<>"]+', caseSensitive: false)
                 .allMatches(message['text']?.toString() ?? '')
                 .map(
-                  (match) => {
-                    'url': match
+                  (match) => (
+                    url: match
                         .group(0)!
                         .replaceFirst(RegExp(r'[),.!?;:]+$'), ''),
-                    'sender': message['sender'],
-                  },
+                    sender: message['sender']?.toString().trim() ?? '',
+                  ),
                 ),
           )
           .toList();
-      return ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          for (final item in links)
-            ListTile(
-              leading: const Icon(Icons.link_rounded),
-              title: Text(
-                item['url']?.toString() ?? '',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text('@${item['sender']}'),
-              trailing: const Icon(Icons.open_in_new_rounded),
-              onTap: () =>
-                  openAttachment(context, {'kind': 'file', 'url': item['url']}),
-            ),
-        ],
+      if (links.isEmpty) return _emptyState();
+      return ListView.separated(
+        key: const ValueKey('chat-shared-links'),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+        itemCount: links.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 6),
+        itemBuilder: (context, index) {
+          final item = links[index];
+          return _SharedContentRow(
+            key: ValueKey('chat-shared-link-$index'),
+            glyph: LucideIcons.link,
+            title: item.url,
+            subtitle: item.sender.isEmpty ? '' : '@${item.sender}',
+            onOpen: () =>
+                openAttachment(context, {'kind': 'file', 'url': item.url}),
+          );
+        },
       );
     }
     final attachments = items
@@ -826,10 +853,34 @@ class _SharedFileRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = _formattedSize;
+    return _SharedContentRow(
+      glyph: LucideIcons.fileText,
+      title: title,
+      subtitle: [?size, if (host.isNotEmpty) host].join(' · '),
+      onOpen: onOpen,
+    );
+  }
+}
+
+class _SharedContentRow extends StatelessWidget {
+  const _SharedContentRow({
+    super.key,
+    required this.glyph,
+    required this.title,
+    required this.subtitle,
+    required this.onOpen,
+  });
+
+  final IconData glyph;
+  final String title;
+  final String subtitle;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final size = _formattedSize;
-    final subtitle = [?size, if (host.isNotEmpty) host].join(' · ');
     final radius = BorderRadius.circular(12);
     return Material(
       color: colors.surfaceContainerLow,
@@ -852,7 +903,7 @@ class _SharedFileRow extends StatelessWidget {
                   ),
                   alignment: Alignment.center,
                   child: AppIcon(
-                    LucideIcons.fileText,
+                    glyph,
                     size: 18,
                     color: colors.onSecondaryContainer,
                   ),
