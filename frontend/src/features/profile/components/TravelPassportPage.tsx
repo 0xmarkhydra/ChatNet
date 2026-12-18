@@ -47,7 +47,7 @@ import JourneyPassportBook from './JourneyPassportBook'
 import TravelAllTrips from './TravelAllTrips'
 import TravelJournal from './TravelJournal'
 import { uploadStagePhotos } from '../api/travelResources'
-import { TravelCollections } from './TravelResources'
+import TravelCollections from './TravelCollections'
 
 const tabs = [
   { id: 'overview', label: 'profile.travelOverview', Icon: Compass },
