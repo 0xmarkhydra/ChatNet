@@ -6,11 +6,12 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import 'api.dart';
+import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// 04b Bản đồ Sovo (Quanh đây). Stylised map with sample pins until a real
-/// map and nearby-people feed are plugged in (see MOBILE_DESIGN_GAPS.md).
+/// 04b Bản đồ Sovo (Quanh đây). Illustrative pins belong to demo only;
+/// a live session has a base map but no nearby results feed here.
 class SocoMapView extends StatefulWidget {
   const SocoMapView({
     super.key,
@@ -59,6 +60,7 @@ class _SocoMapViewState extends State<SocoMapView> {
   static const _fallback = LatLng(10.7769, 106.7009);
   final _map = MapController();
   LatLng centre = _fallback;
+  bool _hasDevicePosition = false;
   double zoom = 15;
 
   double _px(double metres) =>
@@ -83,6 +85,7 @@ class _SocoMapViewState extends State<SocoMapView> {
 
   Future<void> _locate({bool move = true}) async {
     var next = _fallback;
+    var hasDevicePosition = false;
     if (!widget.api.isDemo) {
       try {
         var permission = await Geolocator.checkPermission();
@@ -98,6 +101,7 @@ class _SocoMapViewState extends State<SocoMapView> {
           );
           if (value.latitude.isFinite && value.longitude.isFinite) {
             next = LatLng(value.latitude, value.longitude);
+            hasDevicePosition = true;
           }
         }
       } catch (_) {
@@ -105,7 +109,10 @@ class _SocoMapViewState extends State<SocoMapView> {
       }
     }
     if (!mounted) return;
-    setState(() => centre = next);
+    setState(() {
+      centre = next;
+      _hasDevicePosition = hasDevicePosition;
+    });
     if (move) _map.move(next, 15);
   }
 
@@ -135,7 +142,8 @@ class _SocoMapViewState extends State<SocoMapView> {
 
   @override
   Widget build(BuildContext context) {
-    final visible = _pins
+    final demo = widget.api.isDemo;
+    final visible = (demo ? _pins : const <_Pin>[])
         .where(
           (p) =>
               filter == 'all' ||
@@ -172,25 +180,26 @@ class _SocoMapViewState extends State<SocoMapView> {
               ),
               MarkerLayer(
                 markers: [
-                  for (final metres in const [1200.0, 600.0])
-                    Marker(
-                      point: centre,
-                      width: _px(metres) * 2,
-                      height: _px(metres) * 2,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: socoBlue.withValues(
-                              alpha: metres > 1000 ? .06 : .08,
-                            ),
-                            border: Border.all(
-                              color: socoBlue.withValues(alpha: .25),
+                  if (demo)
+                    for (final metres in const [1200.0, 600.0])
+                      Marker(
+                        point: centre,
+                        width: _px(metres) * 2,
+                        height: _px(metres) * 2,
+                        child: IgnorePointer(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: socoBlue.withValues(
+                                alpha: metres > 1000 ? .06 : .08,
+                              ),
+                              border: Border.all(
+                                color: socoBlue.withValues(alpha: .25),
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
                   for (final p in visible)
                     Marker(
                       point: p.at(centre),
@@ -208,21 +217,23 @@ class _SocoMapViewState extends State<SocoMapView> {
                         ),
                       ),
                     ),
-                  Marker(
-                    point: centre,
-                    width: 24,
-                    height: 24,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: socoBlue,
-                        shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 3),
-                        boxShadow: const [
-                          BoxShadow(color: Color(0x552563EB), blurRadius: 8),
-                        ],
+                  if (demo || _hasDevicePosition)
+                    Marker(
+                      point: centre,
+                      width: 24,
+                      height: 24,
+                      child: Container(
+                        key: const ValueKey('map-own-position'),
+                        decoration: BoxDecoration(
+                          color: socoBlue,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 3),
+                          boxShadow: const [
+                            BoxShadow(color: Color(0x552563EB), blurRadius: 8),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
                 ],
               ),
               const Align(
@@ -261,101 +272,101 @@ class _SocoMapViewState extends State<SocoMapView> {
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(color: socoLine),
                         ),
-                        child: const Row(
+                        child: Row(
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.place_outlined,
                               size: 16,
                               color: socoBlue,
                             ),
-                            SizedBox(width: 6),
-                            Text(
-                              'Bản đồ Sovo · Q.1',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: socoText,
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                tr(context, 'map.surfaceTitle'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  color: socoText,
+                                ),
                               ),
                             ),
                           ],
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 9,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: socoLine),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.circle, size: 8, color: Color(0xFF16A34A)),
-                          SizedBox(width: 5),
-                          Text(
-                            'Đang bật',
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF047857),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Row(
-                  children: [
-                    for (final f in [
-                      ('all', 'Tất cả', Icons.explore_outlined),
-                      (
-                        'friends',
-                        'Kết bạn (${_pins.where((p) => p.kind == 'friend').length})',
-                        Icons.person_add_alt_1_outlined,
-                      ),
-                      (
-                        'trade',
-                        'Mua bán (${_pins.where((p) => p.kind == 'trade').length})',
-                        Icons.storefront_outlined,
-                      ),
-                    ])
-                      Padding(
-                        padding: const EdgeInsets.only(right: 6),
-                        child: ChoiceChip(
-                          key: ValueKey('map-filter-${f.$1}'),
-                          avatar: Icon(
-                            f.$3,
-                            size: 16,
-                            color: filter == f.$1 ? Colors.white : socoBlue,
-                          ),
-                          label: Text(f.$2),
-                          selected: filter == f.$1,
-                          showCheckmark: false,
-                          selectedColor: socoText,
-                          backgroundColor: Colors.white,
-                          shape: const StadiumBorder(
-                            side: BorderSide(color: socoLine),
-                          ),
-                          labelStyle: TextStyle(
+                    if (demo) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 9,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(color: socoLine),
+                        ),
+                        child: Text(
+                          tr(context, 'map.illustration'),
+                          style: const TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
-                            color: filter == f.$1 ? Colors.white : socoText,
+                            color: socoText,
                           ),
-                          onSelected: (_) => setState(() => filter = f.$1),
                         ),
                       ),
+                    ],
                   ],
                 ),
               ),
+              if (demo)
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: Row(
+                    children: [
+                      for (final f in [
+                        ('all', 'Tất cả', Icons.explore_outlined),
+                        (
+                          'friends',
+                          'Kết bạn (${_pins.where((p) => p.kind == 'friend').length})',
+                          Icons.person_add_alt_1_outlined,
+                        ),
+                        (
+                          'trade',
+                          'Mua bán (${_pins.where((p) => p.kind == 'trade').length})',
+                          Icons.storefront_outlined,
+                        ),
+                      ])
+                        Padding(
+                          padding: const EdgeInsets.only(right: 6),
+                          child: ChoiceChip(
+                            key: ValueKey('map-filter-${f.$1}'),
+                            avatar: Icon(
+                              f.$3,
+                              size: 16,
+                              color: filter == f.$1 ? Colors.white : socoBlue,
+                            ),
+                            label: Text(f.$2),
+                            selected: filter == f.$1,
+                            showCheckmark: false,
+                            selectedColor: socoText,
+                            backgroundColor: Colors.white,
+                            shape: const StadiumBorder(
+                              side: BorderSide(color: socoLine),
+                            ),
+                            labelStyle: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: filter == f.$1 ? Colors.white : socoText,
+                            ),
+                            onSelected: (_) => setState(() => filter = f.$1),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
               const Spacer(),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -381,7 +392,24 @@ class _SocoMapViewState extends State<SocoMapView> {
                   ),
                 ),
               ),
-              _bottomCard(),
+              if (demo)
+                _bottomCard()
+              else
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                  child: Material(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(20),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Text(
+                        tr(context, 'map.noNearbyData'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: socoText),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -628,12 +656,16 @@ class _PinView extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 5),
-            Text(
-              pin.label,
-              style: const TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w800,
-                color: socoText,
+            Flexible(
+              child: Text(
+                pin.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w800,
+                  color: socoText,
+                ),
               ),
             ),
           ],

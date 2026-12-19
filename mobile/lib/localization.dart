@@ -542,6 +542,9 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'map.surfaceTitle': 'Bản đồ Sovo',
+    'map.illustration': 'Bản minh họa',
+    'map.noNearbyData': 'Chưa có dữ liệu địa điểm gần bạn.',
     'calls.ambientLargeText': 'Chữ lớn',
     'story.replyUnavailable': 'Tin này không còn nhận phản hồi.',
     'story.replyTooLong': 'Phản hồi quá dài. Hãy rút ngắn rồi gửi lại.',
@@ -593,6 +596,9 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'map.surfaceTitle': 'Sovo map',
+    'map.illustration': 'Demo data',
+    'map.noNearbyData': 'Nearby places are not available on this map yet.',
     'calls.ambientLargeText': 'Large text',
     'story.replyUnavailable': 'This story no longer accepts replies.',
     'story.replyTooLong': 'Your reply is too long. Shorten it and try again.',
@@ -644,6 +650,9 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'map.surfaceTitle': 'Sovo 地图',
+    'map.illustration': '演示数据',
+    'map.noNearbyData': '此地图暂时没有附近地点数据。',
     'calls.ambientLargeText': '大字模式',
     'story.replyUnavailable': '这条动态已无法回复。',
     'story.replyTooLong': '回复太长。请缩短后重试。',
@@ -691,6 +700,9 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'map.surfaceTitle': 'Sovo マップ',
+    'map.illustration': 'デモデータ',
+    'map.noNearbyData': 'この地図にはまだ周辺スポットのデータがありません。',
     'calls.ambientLargeText': '大きな文字',
     'story.replyUnavailable': 'このストーリーにはもう返信できません。',
     'story.replyTooLong': '返信が長すぎます。短くしてから再試行してください。',
@@ -741,6 +753,9 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'map.surfaceTitle': 'Sovo 지도',
+    'map.illustration': '데모 데이터',
+    'map.noNearbyData': '이 지도에는 아직 주변 장소 데이터가 없습니다.',
     'calls.ambientLargeText': '큰 글자',
     'story.replyUnavailable': '이 스토리에는 더 이상 답장할 수 없습니다.',
     'story.replyTooLong': '답장이 너무 깁니다. 줄인 후 다시 시도하세요.',
