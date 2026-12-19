@@ -428,7 +428,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Gọi video'));
     await tester.pump(const Duration(milliseconds: 200));
@@ -436,7 +436,15 @@ void main() {
     expect(find.text('Sovo SECURE CALL'), findsOneWidget);
     expect(find.text('Tắt mic'), findsOneWidget);
     expect(find.text('Tắt camera'), findsOneWidget);
-    expect(find.text('Kết thúc'), findsOneWidget);
+    final hangUp = find.widgetWithIcon(IconButton, Icons.call_end_rounded);
+    expect(hangUp.hitTestable(), findsOneWidget);
+    await tester.tap(hangUp);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('call-control-dock')), findsNothing);
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('tablet notification button opens preferences and activity', (
@@ -473,6 +481,11 @@ void main() {
       find.byKey(const ValueKey('notification-mention:60')),
       findsOneWidget,
     );
+    // The sheet refreshes the demo activity after opening.
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('profile QR dialog renders without camera startup', (
