@@ -268,13 +268,13 @@ void main() {
         message.remove('firstUnreadMessageId');
       }
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
       await tester.pumpAndSettle();
       final latestMessage = api.messages[2]!.last['text'].toString();
       expect(find.text(latestMessage), findsOneWidget);
       await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 220));
       expect(api.historyReads, 2);
@@ -294,7 +294,7 @@ void main() {
     api.preferences['autoTranslate'] = false;
     await openChatParityDemo(tester, api);
     api.delayPreferences = true;
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(api.historyStarts, greaterThan(0));
