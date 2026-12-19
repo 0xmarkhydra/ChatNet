@@ -212,22 +212,21 @@ class ComposerPanelTabs extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-    child: Row(
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 4,
       children: [
         for (final tab in const [
           ('emoji', 'Emoji'),
           ('sticker', 'Sticker'),
           ('gif', 'GIF'),
         ])
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: ChoiceChip(
-              label: Text(tab.$2),
-              selected: tab.$1 == current,
-              onSelected: tab.$1 == current
-                  ? null
-                  : (_) => Navigator.pop(context, '@tab:${tab.$1}'),
-            ),
+          ChoiceChip(
+            label: Text(tab.$2),
+            selected: tab.$1 == current,
+            onSelected: tab.$1 == current
+                ? null
+                : (_) => Navigator.pop(context, '@tab:${tab.$1}'),
           ),
       ],
     ),

@@ -648,7 +648,7 @@ void main() {
     (tester) async {
       final api = DemoApi();
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
       await tester.pumpAndSettle();
       final action = find.byKey(const ValueKey('composer-primary-action'));
       final input = find.byKey(const ValueKey('composer-message-input'));
@@ -700,6 +700,11 @@ void main() {
       await tester.tap(action);
       await tester.pumpAndSettle();
       expect(find.text('👍'), findsOneWidget);
+      // Complete the demo refresh scheduled by the successful Like send.
+      for (var step = 0; step < 3; step++) {
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+      }
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pumpAndSettle();
@@ -708,7 +713,7 @@ void main() {
 
   testWidgets('plus menu opens existing emoji picker', (tester) async {
     await openChatParityDemo(tester, DemoApi());
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pumpAndSettle();
     final input = find.byKey(const ValueKey('composer-message-input'));
     await tester.tap(find.byKey(const ValueKey('composer-plus-action')));
@@ -729,7 +734,7 @@ void main() {
       tester,
     ) async {
       await openChatParityDemo(tester, DemoApi());
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
       await tester.pumpAndSettle();
       tester.view.physicalSize = Size(width, 844);
       tester.platformDispatcher.textScaleFactorTestValue = 1.5;
