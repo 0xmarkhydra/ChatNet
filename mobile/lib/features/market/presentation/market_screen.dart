@@ -144,11 +144,11 @@ class _MarketScreenState extends State<MarketScreen> {
         myProducts = objects(object(results[3])['products']);
         loading = false;
       });
-    } catch (cause) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         loading = false;
-        error = 'Không thể tải Chợ Sovo: $cause';
+        error = 'market.catalogUnavailable';
       });
     }
   }
@@ -1533,11 +1533,11 @@ class _MarketScreenState extends State<MarketScreen> {
                 : error.isNotEmpty
                 ? EmptyState(
                     icon: LucideIcons.cloudOff,
-                    title: 'Chợ Sovo tạm gián đoạn',
-                    description: error,
+                    title: tr(context, 'market.catalogInterrupted'),
+                    description: tr(context, error),
                     action: FilledButton(
                       onPressed: _loadAll,
-                      child: Text(tr(context, 'ui.retry')),
+                      child: Text(tr(context, 'market.retryCatalog')),
                     ),
                   )
                 : switch (section) {
@@ -1977,15 +1977,20 @@ class MarketProductDetailScreen extends StatelessWidget {
                       : 'Sản phẩm được niêm yết trên Chợ Sovo.',
                   style: const TextStyle(color: socoMuted, height: 1.45),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Còn lại: ${product['stock'] ?? 1}',
-                  style: const TextStyle(
-                    color: socoMuted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                if (product['stock'] is num) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    tr(
+                      context,
+                      'market.stockRemaining',
+                    ).replaceFirst('{stock}', '${product['stock']}'),
+                    style: const TextStyle(
+                      color: socoMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),

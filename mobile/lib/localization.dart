@@ -534,6 +534,10 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _mediaControlMessages = <String, Map<String, String>>{
   'vi': {
+    'market.catalogInterrupted': 'Chợ Sovo tạm gián đoạn',
+    'market.retryCatalog': 'Thử lại',
+    'market.stockRemaining': 'Còn lại: {stock}',
+    'market.catalogUnavailable': 'Không tải được Chợ Sovo. Vui lòng thử lại.',
     'schedule.title': 'Hẹn giờ gửi',
     'schedule.hint':
         'Chỉ hẹn giờ nội dung văn bản; bản nháp ở ô soạn tin được giữ nguyên.',
@@ -632,6 +636,11 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'market.catalogInterrupted': 'Sovo Market is temporarily unavailable',
+    'market.retryCatalog': 'Try again',
+    'market.stockRemaining': 'In stock: {stock}',
+    'market.catalogUnavailable':
+        'Sovo Market could not load. Please try again.',
     'schedule.title': 'Schedule a message',
     'schedule.hint':
         'Only text can be scheduled. The draft in the composer is kept.',
@@ -732,6 +741,10 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'market.catalogInterrupted': 'Sovo 市集暂时不可用',
+    'market.retryCatalog': '重试',
+    'market.stockRemaining': '库存：{stock}',
+    'market.catalogUnavailable': '无法加载 Sovo 市场，请重试。',
     'schedule.title': '定时发送',
     'schedule.hint': '仅支持定时发送文字。输入框中的草稿会保留。',
     'schedule.body': '定时消息内容',
@@ -822,6 +835,10 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'market.catalogInterrupted': 'Sovo マーケットは一時的に利用できません',
+    'market.retryCatalog': '再試行',
+    'market.stockRemaining': '在庫：{stock}',
+    'market.catalogUnavailable': 'Sovo マーケットを読み込めませんでした。もう一度お試しください。',
     'schedule.title': 'メッセージの送信予約',
     'schedule.hint': 'テキストのみ送信予約できます。入力欄の下書きは保持されます。',
     'schedule.body': '予約するメッセージ',
@@ -913,6 +930,10 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'market.catalogInterrupted': 'Sovo 마켓을 일시적으로 이용할 수 없습니다',
+    'market.retryCatalog': '다시 시도',
+    'market.stockRemaining': '남은 수량: {stock}',
+    'market.catalogUnavailable': 'Sovo 마켓을 불러오지 못했습니다. 다시 시도해 주세요.',
     'schedule.title': '메시지 예약 전송',
     'schedule.hint': '텍스트만 예약할 수 있습니다. 입력창의 초안은 유지됩니다.',
     'schedule.body': '예약 메시지 내용',
