@@ -402,7 +402,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     'application/octet-stream',
                 bytes,
               );
-              return _publishStory({'attachment': attachment});
+              return await _publishStory({'attachment': attachment});
             } catch (error) {
               _show(error.toString());
               return false;

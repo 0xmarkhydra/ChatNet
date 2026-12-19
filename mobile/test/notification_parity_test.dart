@@ -206,7 +206,7 @@ void main() {
   testWidgets('notification sheet loads real data and opens unread chat', (
     tester,
   ) async {
-    final api = await openUnreadNotifications(tester);
+    await openUnreadNotifications(tester);
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('notification-filter-unread')),
