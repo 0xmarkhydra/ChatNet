@@ -542,6 +542,11 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'story.replyUnavailable': 'Tin này không còn nhận phản hồi.',
+    'story.replyTooLong': 'Phản hồi quá dài. Hãy rút ngắn rồi gửi lại.',
+    'story.replySending': 'Đang gửi...',
+    'story.replyQueued': 'Đã lưu vào hàng đợi gửi',
+    'story.replyRetry': 'Chưa gửi được. Thử lại',
     'story.previous': 'Tin trước',
     'story.next': 'Tin tiếp theo',
     'story.reactionLike': 'Thích',
@@ -587,6 +592,11 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'story.replyUnavailable': 'This story no longer accepts replies.',
+    'story.replyTooLong': 'Your reply is too long. Shorten it and try again.',
+    'story.replySending': 'Sending…',
+    'story.replyQueued': 'Saved to send queue',
+    'story.replyRetry': 'Couldn’t send. Try again',
     'story.previous': 'Previous story',
     'story.next': 'Next story',
     'story.reactionLike': 'Like',
@@ -632,6 +642,11 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'story.replyUnavailable': '这条动态已无法回复。',
+    'story.replyTooLong': '回复太长。请缩短后重试。',
+    'story.replySending': '正在发送…',
+    'story.replyQueued': '已保存到发送队列',
+    'story.replyRetry': '未能发送。重试',
     'story.previous': '上一条动态',
     'story.next': '下一条动态',
     'story.reactionLike': '赞',
@@ -673,6 +688,11 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'story.replyUnavailable': 'このストーリーにはもう返信できません。',
+    'story.replyTooLong': '返信が長すぎます。短くしてから再試行してください。',
+    'story.replySending': '送信中…',
+    'story.replyQueued': '送信待ちに保存しました',
+    'story.replyRetry': '送信できませんでした。再試行',
     'story.previous': '前のストーリー',
     'story.next': '次のストーリー',
     'story.reactionLike': 'いいね',
@@ -717,6 +737,11 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'story.replyUnavailable': '이 스토리에는 더 이상 답장할 수 없습니다.',
+    'story.replyTooLong': '답장이 너무 깁니다. 줄인 후 다시 시도하세요.',
+    'story.replySending': '전송 중…',
+    'story.replyQueued': '전송 대기열에 저장됨',
+    'story.replyRetry': '전송하지 못했습니다. 다시 시도',
     'story.previous': '이전 스토리',
     'story.next': '다음 스토리',
     'story.reactionLike': '좋아요',

@@ -3,6 +3,7 @@ import 'package:flutter/semantics.dart';
 import 'package:soco/api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/data/chat_local_state.dart';
 import 'package:soco/feed_story_viewer.dart';
 import 'package:soco/localization.dart';
 
@@ -20,6 +21,24 @@ class _StoryReactionApi extends DemoApi {
         ));
       }
       return <String, dynamic>{};
+    }
+    return super.request(method, path, body);
+  }
+}
+
+class _StoryReplyFailureApi extends DemoApi {
+  int recipientReads = 0;
+  int messageWrites = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/conversations/direct') {
+      recipientReads++;
+      throw const ApiError('fixture unavailable', 503);
+    }
+    if (method == 'POST' && path.endsWith('/messages')) {
+      messageWrites++;
+      throw StateError('No message should be sent by this fixture');
     }
     return super.request(method, path, body);
   }
@@ -250,4 +269,82 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  for (final expired in [false, true]) {
+    testWidgets(
+      'Story reply feedback matches retry availability (expired: $expired)',
+      (tester) async {
+        final api = _StoryReplyFailureApi();
+        final now = DateTime.now();
+        await _showStory(
+          tester,
+          const Size(320, 568),
+          1.5,
+          fixture: api,
+          stories: [
+            {
+              'id': 901,
+              'author': 'fixture-sender',
+              'authorDisplayName': 'Story author',
+              'text': 'Synthetic reply story',
+              'createdAt': now
+                  .subtract(const Duration(minutes: 2))
+                  .toIso8601String(),
+              'expiresAt': now
+                  .add(Duration(minutes: expired ? -1 : 15))
+                  .toIso8601String(),
+            },
+          ],
+        );
+        final field = find.byType(TextField);
+        const draft = 'Nội dung phản hồi thử nghiệm';
+        await tester.enterText(field, draft);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('story-reply-send')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        final storyFeedback = find.byKey(
+          const ValueKey('story-reply-feedback'),
+        );
+        expect(storyFeedback, findsOneWidget);
+        final node = tester.getSemantics(storyFeedback);
+        final data = node.getSemanticsData();
+        expect(
+          data.label,
+          expired
+              ? 'Tin này không còn nhận phản hồi.'
+              : 'Chưa gửi được. Thử lại',
+        );
+        expect(data.hasAction(SemanticsAction.tap), !expired);
+        expect(
+          tester.widget<Semantics>(storyFeedback).properties.liveRegion,
+          isTrue,
+        );
+        expect(tester.widget<TextField>(field).controller!.text, draft);
+        expect(api.recipientReads, expired ? 0 : 1);
+        expect(api.messageWrites, 0);
+
+        if (!expired) {
+          final state = ChatLocalState.shared(api);
+          final previous = state.storyReplyDrafts[901]?.clientId;
+          expect(previous, isNotNull);
+          expect(
+            tester.getSize(storyFeedback).height,
+            greaterThanOrEqualTo(44),
+          );
+          node.owner!.performAction(node.id, SemanticsAction.tap);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 350));
+          expect(api.recipientReads, 2);
+          expect(api.messageWrites, 0);
+          expect(state.storyReplyDrafts[901]?.clientId, previous);
+          expect(tester.widget<TextField>(field).controller!.text, draft);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
+  }
 }
