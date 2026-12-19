@@ -1,8 +1,53 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/app.dart';
+import 'package:soco/demo.dart';
 import 'package:soco/presentation/mobile_header_search.dart';
 
 void main() {
+  for (final (locale, sender, period, countPattern) in [
+    ('en', 'All senders', 'Time', r'^[0-9]+ matching messages$'),
+    ('zh', '所有发送者', '时间', r'^[0-9]+ 条匹配消息$'),
+    ('ja', 'すべての送信者', '期間', r'^一致するメッセージ：[0-9]+件$'),
+    ('ko', '모든 발신자', '기간', r'^일치하는 메시지 [0-9]+개$'),
+  ]) {
+    testWidgets('CH-06b search filter labels follow $locale', (tester) async {
+      tester.view.physicalSize = const Size(390, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = DemoApi()..preferences['appLocale'] = locale;
+      await tester.pumpWidget(SocoApp(api: api));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+      await tester.pumpAndSettle();
+      final open = find.text('Tìm tin nhắn');
+      await tester.ensureVisible(open);
+      await tester.tap(open);
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+
+      final senderFilter = find.byKey(
+        const ValueKey('conversation-search-sender'),
+      );
+      final dateFilter = find.byKey(const ValueKey('conversation-search-date'));
+      expect(
+        find.descendant(of: senderFilter, matching: find.text(sender)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: dateFilter, matching: find.text(period)),
+        findsOneWidget,
+      );
+      expect(find.textContaining(RegExp(countPattern)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+  }
+
   testWidgets('CH-06b compact dark input preserves search and clear targets', (
     tester,
   ) async {

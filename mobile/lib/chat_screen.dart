@@ -5369,7 +5369,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (id.isNotEmpty) {
         participants.putIfAbsent(
           id,
-          () => message['sender']?.toString() ?? 'Người dùng $id',
+          () =>
+              message['sender']?.toString() ??
+              tr(context, 'chat.find.unknownSender').replaceFirst('{id}', id),
         );
       }
     }
@@ -5401,9 +5403,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         value: searchSenderId,
                         style: TextStyle(color: scheme.onSurface, fontSize: 13),
                         items: [
-                          const DropdownMenuItem<String?>(
+                          DropdownMenuItem<String?>(
                             value: null,
-                            child: Text('Tất cả người gửi'),
+                            child: Text(tr(context, 'chat.find.allSenders')),
                           ),
                           for (final entry in participants.entries)
                             DropdownMenuItem<String?>(
@@ -5442,7 +5444,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                       firstDate: DateTime(2020),
                       lastDate: DateTime.now(),
                       initialDateRange: searchDates,
-                      helpText: 'Lọc tin nhắn theo ngày',
+                      helpText: tr(context, 'chat.find.calendarTitle'),
                     );
                     if (selection != null && mounted) {
                       setState(() => searchDates = selection);
@@ -5452,7 +5454,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   icon: const Icon(Icons.calendar_month_outlined, size: 17),
                   label: Text(
                     searchDates == null
-                        ? 'Thời gian'
+                        ? tr(context, 'chat.find.period')
                         : '${searchDates!.start.day}/${searchDates!.start.month}'
                               ' – ${searchDates!.end.day}/${searchDates!.end.month}',
                     maxLines: 1,
@@ -5463,7 +5465,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ),
               if (searchDates != null)
                 IconButton(
-                  tooltip: 'Xóa bộ lọc thời gian',
+                  tooltip: tr(context, 'chat.find.clearDates'),
                   onPressed: () {
                     setState(() => searchDates = null);
                     _scheduleMessageSearch();
@@ -5476,7 +5478,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           Align(
             alignment: Alignment.centerRight,
             child: Text(
-              '${_filteredMessages().length} tin nhắn phù hợp',
+              tr(
+                context,
+                'chat.find.count',
+              ).replaceFirst('{count}', _filteredMessages().length.toString()),
               style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 11),
             ),
           ),
@@ -5493,7 +5498,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             TextButton.icon(
               onPressed: searchLoading ? null : _loadMoreMessageSearch,
               icon: const Icon(Icons.expand_more_rounded, size: 17),
-              label: const Text('Tải thêm kết quả'),
+              label: Text(tr(context, 'chat.find.loadMore')),
             ),
         ],
       ),
