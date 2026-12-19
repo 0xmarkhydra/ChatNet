@@ -542,6 +542,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.translationMenu': 'Dịch AI',
+    'chat.translationSettingsTitle': 'Cài đặt dịch AI',
     'chat.wallpaperTitle': 'Đổi hình nền hội thoại',
     'chat.wallpaper.default': 'Mặc định',
     'chat.wallpaper.blue': 'Xanh dương',
@@ -637,6 +639,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'chat.translationMenu': 'AI translation',
+    'chat.translationSettingsTitle': 'AI translation settings',
     'chat.wallpaperTitle': 'Change chat wallpaper',
     'chat.wallpaper.default': 'Default',
     'chat.wallpaper.blue': 'Blue',
@@ -734,6 +738,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'chat.translationMenu': 'AI 翻译',
+    'chat.translationSettingsTitle': 'AI 翻译设置',
     'chat.wallpaperTitle': '更改聊天背景',
     'chat.wallpaper.default': '默认',
     'chat.wallpaper.blue': '蓝色',
@@ -818,6 +824,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'chat.translationMenu': 'AI翻訳',
+    'chat.translationSettingsTitle': 'AI翻訳の設定',
     'chat.wallpaperTitle': 'チャットの壁紙を変更',
     'chat.wallpaper.default': 'デフォルト',
     'chat.wallpaper.blue': '青',
@@ -905,6 +913,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'chat.translationMenu': 'AI 번역',
+    'chat.translationSettingsTitle': 'AI 번역 설정',
     'chat.wallpaperTitle': '채팅 배경 변경',
     'chat.wallpaper.default': '기본',
     'chat.wallpaper.blue': '파란색',

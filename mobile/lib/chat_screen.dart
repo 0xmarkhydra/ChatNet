@@ -2377,7 +2377,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   ChatSheetHeader(
-                    title: 'Cài đặt dịch AI',
+                    title: tr(sheetContext, 'chat.translationSettingsTitle'),
                     closeKey: const ValueKey('chat-translation-close'),
                     onClose: () => Navigator.pop(sheetContext),
                   ),
@@ -5761,7 +5761,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             SizedBox(width: actionGap),
                             _chatAction(
                               key: const ValueKey('chat-translation-action'),
-                              tooltip: 'Cài đặt dịch AI',
+                              tooltip: tr(context, 'chat.translationSettingsTitle'),
                               compact: compact,
                               veryNarrow: veryNarrow,
                               onPressed: _showTranslationSettings,
