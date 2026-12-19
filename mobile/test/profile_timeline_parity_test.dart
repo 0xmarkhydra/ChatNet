@@ -22,11 +22,11 @@ void main() {
     expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
     expect(
       tester.getSize(find.byKey(const ValueKey('profile-cover'))).height,
-      250,
+      272,
     );
     expect(
       tester.getSize(find.byKey(const ValueKey('profile-avatar-wrap'))),
-      const Size(180, 180),
+      const Size(104, 104),
     );
     for (final section in ['posts', 'image', 'video']) {
       expect(find.byKey(ValueKey('profile-tab-$section')), findsOneWidget);
