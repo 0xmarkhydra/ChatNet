@@ -47,10 +47,14 @@ void main() {
       tester,
     ) async {
       await openFeed(tester, DemoApi()..posts.clear());
+      final tray = find.byKey(const PageStorageKey('feed-story-tray'));
+      final defaultTrayHeight = tester.getSize(tray).height;
+      expect(defaultTrayHeight, 98);
       tester.view.physicalSize = Size(width, 844);
       tester.platformDispatcher.textScaleFactorTestValue = 1.5;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
       await tester.pumpAndSettle();
+      expect(tester.getSize(tray).height, greaterThan(defaultTrayHeight));
       final nearby = find.byKey(const ValueKey('feed-nearby'));
       expect(
         find.ancestor(of: nearby, matching: find.byType(MobileSubtabBar)),

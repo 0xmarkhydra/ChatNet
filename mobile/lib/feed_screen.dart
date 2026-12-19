@@ -34,6 +34,13 @@ import 'theme.dart';
 import 'localization.dart';
 import 'widgets.dart';
 
+const _storyAvatarSize = 56.0;
+const _storyLabelGap = 5.0;
+const _storyLabelSize = 11.0;
+const _storyLabelLineHeight = 1.45;
+const _storyTrayPadding = EdgeInsets.fromLTRB(16, 12, 8, 8);
+const _storyTrayMinHeight = 98.0;
+
 class FeedScreen extends ConsumerStatefulWidget {
   const FeedScreen({
     super.key,
@@ -1044,14 +1051,25 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final seen = ref.watch(seenStoriesProvider).value ?? const <int>{};
     final groups = _storyGroups(seen);
     final user = widget.api.user;
+    final labelHeight =
+        (MediaQuery.textScalerOf(context).scale(_storyLabelSize) *
+                _storyLabelLineHeight)
+            .ceilToDouble();
+    final contentHeight =
+        _storyTrayPadding.vertical +
+        _storyAvatarSize +
+        _storyLabelGap +
+        labelHeight;
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: SizedBox(
-        height: 98,
+        height: contentHeight < _storyTrayMinHeight
+            ? _storyTrayMinHeight
+            : contentHeight,
         child: ListView(
           key: const PageStorageKey('feed-story-tray'),
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+          padding: _storyTrayPadding,
           children: [
             _StoryCard(
               key: const ValueKey('story-create-card'),
@@ -3298,8 +3316,8 @@ class _StoryCard extends StatelessWidget {
             children: [
               if (create)
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: _storyAvatarSize,
+                  height: _storyAvatarSize,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -3321,21 +3339,22 @@ class _StoryCard extends StatelessWidget {
                 UserAvatar(
                   name: displayName,
                   username: author,
-                  size: 56,
+                  size: _storyAvatarSize,
                   circular: true,
                   storyStatus: unseen
                       ? AvatarStoryStatus.unseen
                       : AvatarStoryStatus.seen,
                   fetchProfileImage: !demo,
                 ),
-              const SizedBox(height: 5),
+              const SizedBox(height: _storyLabelGap),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: _storyLabelSize,
+                  height: _storyLabelLineHeight,
                   fontWeight: create || unseen
                       ? FontWeight.w700
                       : FontWeight.w500,
