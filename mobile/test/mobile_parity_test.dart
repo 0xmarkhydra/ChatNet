@@ -440,16 +440,31 @@ void main() {
   ) async {
     final api = DemoApi();
     await openMobile(tester, api);
-    await openDirectChat(tester);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('Tìm tin nhắn'));
+    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pumpAndSettle();
+    final openSearch = find.text('Tìm tin nhắn');
+    await tester.ensureVisible(openSearch);
+    await tester.tap(openSearch);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('conversation-message-search')),
       findsOneWidget,
     );
+    final searchField = find.byKey(
+      const ValueKey('conversation-message-search'),
+    );
+    expect(tester.getSize(searchField).height, greaterThanOrEqualTo(44));
+    final date = find.widgetWithText(TextButton, 'Thời gian');
+    expect(date.hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('conversation-search-sender')),
+      findsOneWidget,
+    );
     await tester.enterText(
-      find.byKey(const ValueKey('conversation-message-search')),
+      searchField,
       'Mình vừa cập nhật',
     );
     await tester.pumpAndSettle();
@@ -463,7 +478,11 @@ void main() {
     expect(searchParameters['channelId'], '0');
     expect(find.byKey(const ValueKey('bottom-navigation')), findsNothing);
 
-    await tester.tap(find.byTooltip('Đóng tìm kiếm'));
+    final closeSearch = find.descendant(
+      of: find.byKey(const ValueKey('conversation-header')),
+      matching: find.widgetWithIcon(IconButton, Icons.arrow_back_rounded),
+    );
+    await tester.tap(closeSearch);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('conversation-message-search')),
@@ -730,7 +749,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('@hoangnam').last);
     await tester.pumpAndSettle();
-    expect(find.text('Nhắn tin'), findsOneWidget);
+    final messageMember = find.widgetWithText(ListTile, 'Nhắn tin');
+    expect(messageMember.hitTestable(), findsOneWidget);
   });
 
   testWidgets('older groups remain reachable beyond the first PWA page', (
