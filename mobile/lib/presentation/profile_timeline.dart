@@ -573,7 +573,12 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
         post['authorDisplayName']?.toString() ??
         post['author']?.toString() ??
         widget.displayName;
-    final thumbnail = objects(post['attachments']).firstWhere(
+    final original = post['originalPost'];
+    final attachments = [
+      ...objects(post['attachments']),
+      if (original is Map) ...objects(original['attachments']),
+    ];
+    final thumbnail = attachments.firstWhere(
       (item) =>
           item['kind'] == 'image' &&
           (item['url']?.toString().isNotEmpty ?? false),

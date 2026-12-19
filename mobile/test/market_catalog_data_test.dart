@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/features/market/presentation/market_screen.dart';
+import 'package:soco/localization.dart';
 
 class _MarketBrowseFixture extends Api {
   _MarketBrowseFixture({this.demo = false});
@@ -55,6 +56,50 @@ class _RetryMarketFixture extends _MarketBrowseFixture {
 }
 
 void main() {
+  for (final (locale, heading, retry, stock) in [
+    (
+      'en',
+      'Sovo Market is temporarily unavailable',
+      'Try again',
+      'In stock: 5',
+    ),
+    ('zh', 'Sovo 市集暂时不可用', '重试', '库存：5'),
+    ('ja', 'Sovo マーケットは一時的に利用できません', '再試行', '在庫：5'),
+    ('ko', 'Sovo 마켓을 일시적으로 이용할 수 없습니다', '다시 시도', '남은 수량: 5'),
+  ]) {
+    testWidgets('MK-02 market retry and stock follow $locale', (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _RetryMarketFixture();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: locale,
+          messages: const {},
+          child: MaterialApp(
+            home: Scaffold(body: MarketScreen(api: api)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(heading), findsOneWidget);
+      expect(find.textContaining(_RetryMarketFixture.marker), findsNothing);
+      api.failCatalog = false;
+      await tester.tap(find.widgetWithText(FilledButton, retry));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Sổ tay'));
+      await tester.pumpAndSettle();
+      expect(find.text(stock), findsOneWidget);
+      expect(
+        api.calls.where((call) => call.$2 == '/api/marketplace/products'),
+        hasLength(2),
+      );
+      expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('MK-01 catalog does not imply nearby filtering', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;

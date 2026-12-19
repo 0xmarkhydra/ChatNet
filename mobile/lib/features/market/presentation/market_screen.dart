@@ -1536,11 +1536,11 @@ class _MarketScreenState extends State<MarketScreen> {
                 : _loadFailed
                 ? EmptyState(
                     icon: LucideIcons.cloudOff,
-                    title: 'Chợ Sovo tạm gián đoạn',
+                    title: tr(context, 'market.catalogInterrupted'),
                     description: tr(context, 'market.catalogUnavailable'),
                     action: FilledButton(
                       onPressed: _loadAll,
-                      child: Text(tr(context, 'ui.retry')),
+                      child: Text(tr(context, 'market.retryCatalog')),
                     ),
                   )
                 : switch (section) {
@@ -2010,7 +2010,10 @@ class MarketProductDetailScreen extends StatelessWidget {
                 if (stock is num) ...[
                   const SizedBox(height: 4),
                   Text(
-                    'Còn lại: $stock',
+                    tr(
+                      context,
+                      'market.stockRemaining',
+                    ).replaceFirst('{stock}', '$stock'),
                     style: const TextStyle(
                       color: socoMuted,
                       fontSize: 12,

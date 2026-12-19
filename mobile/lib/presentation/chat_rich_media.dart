@@ -758,8 +758,9 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
 }
 
 class ChatAudioAttachment extends StatefulWidget {
-  const ChatAudioAttachment({super.key, required this.url, required this.name});
-  final String url, name;
+  const ChatAudioAttachment({super.key, required this.url, this.name});
+  final String url;
+  final String? name;
   @override
   State<ChatAudioAttachment> createState() => _ChatAudioAttachmentState();
 }
@@ -792,7 +793,7 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Không phát được tin nhắn thoại.')),
+          SnackBar(content: Text(tr(context, 'chat.voicePlaybackUnavailable'))),
         );
       }
     } finally {
@@ -814,7 +815,7 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
       context,
       playing ? 'chat.voicePlaybackPause' : 'chat.voicePlaybackPlay',
     );
-    final name = widget.name.trim();
+    final name = widget.name?.trim();
     return OutlinedButton(
       key: const ValueKey('chat-audio-playback'),
       onPressed: busy ? null : _toggle,
@@ -837,7 +838,7 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
-                if (name.isNotEmpty && name != 'Tin nhắn thoại')
+                if (name != null && name.isNotEmpty)
                   Text(
                     name,
                     maxLines: 2,

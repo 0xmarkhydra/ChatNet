@@ -68,6 +68,27 @@ class _FailingJoinFixture extends _CommunityFixture {
   }
 }
 
+class _MultipleTopicFixture extends _CommunityFixture {
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final response = await super.request(method, path, body);
+    if (method == 'GET' && path.startsWith('/api/groups/public?')) {
+      return [
+        ...objects(response),
+        {
+          'id': 42,
+          'name': 'Đi xa cuối tuần',
+          'topic': 'Hành trình',
+          'description': 'Một nhóm gợi ý khác.',
+          'visibility': 'public',
+          'memberCount': 3,
+        },
+      ];
+    }
+    return response;
+  }
+}
+
 void main() {
   for (final (width, status, result) in [
     (320.0, 'member', 'Đã tham gia cộng đồng.'),
@@ -341,5 +362,70 @@ void main() {
       findsOneWidget,
     );
     expect(join, findsNothing);
+  });
+
+  testWidgets('DC-05 clears a selected topic after its last group is joined', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MultipleTopicFixture();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExploreScreen(api: api, query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final compact = find.byKey(const ValueKey('explore-compact-all'));
+    final trending = find.byKey(const ValueKey('explore-topic-0'));
+    await tester.scrollUntilVisible(
+      trending,
+      140,
+      scrollable: find.descendant(
+        of: compact,
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      ),
+    );
+    await Scrollable.ensureVisible(tester.element(trending), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(trending.hitTestable());
+    await tester.pumpAndSettle();
+
+    final list = find.byKey(const ValueKey('explore-scroll-communities'));
+    Finder chip(String label) => find.descendant(
+      of: list,
+      matching: find.widgetWithText(ChoiceChip, label),
+    );
+    final culture = chip('Văn hóa');
+    await Scrollable.ensureVisible(tester.element(culture), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(culture.hitTestable());
+    await tester.pumpAndSettle();
+
+    final second = find.text('Đi xa cuối tuần');
+    expect(second, findsNothing);
+    expect(tester.widget<ChoiceChip>(culture).selected, isTrue);
+    final join = find.descendant(
+      of: list,
+      matching: find.widgetWithText(OutlinedButton, 'Tham gia'),
+    );
+    await Scrollable.ensureVisible(tester.element(join), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(join.hitTestable());
+    await tester.pump();
+    api.joined.complete('member');
+    await tester.pumpAndSettle();
+
+    expect(api.requests, ['/api/groups/41/join']);
+    expect(find.text('Đã tham gia cộng đồng.'), findsOneWidget);
+    expect(culture, findsNothing);
+    expect(second, findsOneWidget);
+    expect(tester.widget<ChoiceChip>(chip('Tất cả')).selected, isTrue);
+    expect(tester.takeException(), isNull);
   });
 }

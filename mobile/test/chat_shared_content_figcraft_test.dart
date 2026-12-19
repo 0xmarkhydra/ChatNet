@@ -11,6 +11,7 @@ import 'package:soco/media_viewer.dart';
 class _SharedApi extends DemoApi {
   final requests = <Uri>[];
   List<Json>? linkItems;
+  List<Json>? fileItems;
   bool linkFailure = false;
   static const image = 'https://fixture.invalid/shared-1.png';
   static const longName =
@@ -27,6 +28,10 @@ class _SharedApi extends DemoApi {
     if (uri.queryParameters['limit'] == '24') return {'items': <Json>[]};
     if (uri.queryParameters['kind'] == 'links' && linkFailure) {
       throw StateError('fixture link request failed');
+    }
+    final files = fileItems;
+    if (uri.queryParameters['kind'] == 'files' && files != null) {
+      return {'items': files};
     }
     final items = switch (uri.queryParameters['kind']) {
       'media' => [
@@ -204,6 +209,64 @@ void main() {
     expect(api.requests.single.queryParameters['channelId'], '7');
     expect(api.requests.single.path, '/api/conversations/22/shared');
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CH-06c formats only positive whole file sizes', (tester) async {
+    final api = _SharedApi()
+      ..fileItems = [
+        {
+          'attachments': [
+            for (final (index, size) in <(int, Object)>[
+              (0, 1580),
+              (1, 1580.0),
+              (2, ' 1580 '),
+              (3, 'n/a'),
+              (4, 1580.5),
+              (5, 0),
+            ])
+              {
+                'kind': 'file',
+                'name': 'Attachment $index',
+                'url': 'https://fixture.invalid/$index.pdf',
+                'sizeBytes': size,
+              },
+          ],
+        },
+      ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showSharedContent(context, api, {'id': 22}),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tệp'));
+    await tester.pumpAndSettle();
+
+    for (var index = 0; index < 6; index++) {
+      final row = find.byKey(ValueKey('chat-shared-file-$index'));
+      if (row.evaluate().isEmpty) {
+        await tester.scrollUntilVisible(row, 60);
+        await tester.pumpAndSettle();
+      }
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.text(
+            index < 3 ? '1.6 KB · fixture.invalid' : 'fixture.invalid',
+          ),
+        ),
+        findsOneWidget,
+        reason: 'attachment $index',
+      );
+    }
   });
 
   testWidgets('CH-06c file rows keep long names and open the original URL', (

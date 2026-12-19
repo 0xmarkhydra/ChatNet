@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'localization.dart';
 
 const storyBackgrounds = <String, List<Color>>{
   'berry': [Color(0xFFB82C78), Color(0xFF702F9D)],
@@ -14,13 +15,6 @@ const storyBackgrounds = <String, List<Color>>{
   'teal': [Color(0xFF087F8C), Color(0xFF22A88A)],
   'sunset': [Color(0xFFF17A41), Color(0xFFD94E86)],
 };
-const storyBackgroundNames = <String, String>{
-  'berry': 'Tím hồng',
-  'indigo': 'Xanh tím',
-  'teal': 'Xanh ngọc',
-  'sunset': 'Cam hoàng hôn',
-};
-
 String? validateStoryMedia(String name, int? size) {
   const images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'};
   const videos = {'mp4', 'mov', 'm4v', 'webm'};
@@ -256,10 +250,12 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           if (mounted) Navigator.of(context).pop();
         });
       } else {
-        setState(() => error = 'Chưa đăng được Story. Bản nháp vẫn được giữ.');
+        setState(() => error = tr(context, 'story.create.draftKept'));
       }
     } catch (_) {
-      if (mounted) setState(() => error = 'Không thể đăng Story. Thử lại sau.');
+      if (mounted) {
+        setState(() => error = tr(context, 'story.create.publishFailed'));
+      }
     } finally {
       if (mounted && !allowPop) setState(() => busy = false);
     }
@@ -323,7 +319,10 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     children: [
       IconButton(
         key: const ValueKey('story-back-to-choice'),
-        tooltip: editing ? 'Quay lại chọn loại tin' : 'Đóng',
+        tooltip: tr(
+          context,
+          editing ? 'story.create.backToTypes' : 'story.create.close',
+        ),
         onPressed: busy || picking ? null : _exit,
         icon: AppIcon(
           editing ? LucideIcons.arrowLeft : LucideIcons.x,
@@ -332,11 +331,14 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ),
       Expanded(
         child: Text(
-          editingText
-              ? 'Tin văn bản'
-              : selectedMedia != null
-              ? 'Xem trước'
-              : 'Tạo tin 24h',
+          tr(
+            context,
+            editingText
+                ? 'story.create.textEditor'
+                : selectedMedia != null
+                ? 'story.create.preview'
+                : 'story.create.title',
+          ),
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: SocoTokens.section,
@@ -346,7 +348,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ),
       if (editing)
         IconButton(
-          tooltip: 'Đóng',
+          tooltip: tr(context, 'story.create.close'),
           onPressed: busy || picking ? null : _close,
           icon: const AppIcon(LucideIcons.x, size: 24),
         )
@@ -364,7 +366,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           Expanded(
             child: _storyChoice(
               key: const ValueKey('story-media-choice'),
-              title: 'Ảnh / video',
+              title: tr(context, 'story.create.mediaChoice'),
               icon: LucideIcons.images,
               colors: storyBackgrounds['indigo']!,
               onTap: busy || picking ? null : _chooseMedia,
@@ -374,7 +376,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           Expanded(
             child: _storyChoice(
               key: const ValueKey('story-text-choice'),
-              title: 'Tin chữ',
+              title: tr(context, 'story.create.textChoice'),
               icon: LucideIcons.type,
               colors: storyBackgrounds['berry']!,
               onTap: busy || picking
@@ -389,7 +391,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ),
       const SizedBox(height: 24),
       Text(
-        'Ảnh và video',
+        tr(context, 'story.create.mediaHeading'),
         style: Theme.of(
           context,
         ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -398,8 +400,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const AppIcon(LucideIcons.folderOpen, size: 24),
-        title: const Text('Chọn từ thiết bị'),
-        subtitle: const Text('Chọn một ảnh hoặc video để tạo tin'),
+        title: Text(tr(context, 'story.create.deviceLabel')),
+        subtitle: Text(tr(context, 'story.create.deviceHint')),
         trailing: const AppIcon(LucideIcons.chevronRight),
         onTap: busy || picking ? null : _chooseMedia,
       ),
@@ -428,9 +430,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ),
       cursorColor: Colors.white,
       onChanged: (_) => setState(() {}),
-      decoration: const InputDecoration(
-        hintText: 'Chạm để nhập văn bản',
-        hintStyle: TextStyle(color: Colors.white70),
+      decoration: InputDecoration(
+        hintText: tr(context, 'story.create.textHint'),
+        hintStyle: const TextStyle(color: Colors.white70),
         filled: false,
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
@@ -449,7 +451,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           child: Semantics(
             selected: background == entry.key,
             button: true,
-            label: storyBackgroundNames[entry.key]!,
+            label: tr(context, 'story.create.color.${entry.key}'),
             child: InkWell(
               key: ValueKey('story-color-${entry.key}'),
               onTap: busy ? null : () => setState(() => background = entry.key),
@@ -498,7 +500,10 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
         if (!media) ...[
           _palette(),
           Text(
-            '$length / 200 ký tự',
+            tr(
+              context,
+              'story.create.charCount',
+            ).replaceFirst('{count}', '$length'),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: SocoTokens.caption,
@@ -519,7 +524,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
               ),
               TextButton(
                 onPressed: busy || picking ? null : _chooseMedia,
-                child: const Text('Chọn lại'),
+                child: Text(tr(context, 'story.create.chooseAgain')),
               ),
             ],
           ),
@@ -540,9 +545,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           overflowSpacing: 8,
           overflowAlignment: OverflowBarAlignment.end,
           children: [
-            const Text(
-              'Tin hiển thị trong 24 giờ',
-              style: TextStyle(fontSize: SocoTokens.caption),
+            Text(
+              tr(context, 'story.create.duration'),
+              style: const TextStyle(fontSize: SocoTokens.caption),
             ),
             FilledButton.icon(
               key: ValueKey(
@@ -558,7 +563,12 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const AppIcon(LucideIcons.sendHorizontal),
-              label: Text(busy ? 'Đang đăng...' : 'Chia sẻ tin'),
+              label: Text(
+                tr(
+                  context,
+                  busy ? 'story.create.publishing' : 'story.create.publish',
+                ),
+              ),
             ),
           ],
         ),

@@ -4,6 +4,7 @@ import '../state/app_providers.dart';
 import '../core/widgets/app_icon.dart';
 import '../api.dart';
 import '../data/chat_local_state.dart';
+import '../localization.dart';
 import '../theme.dart';
 import '../features/chat/presentation/widgets/group_poll_choice.dart';
 
@@ -139,11 +140,11 @@ class _ScheduledChatState extends State<_ScheduledChat> {
           error = '';
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (current) {
         setState(() {
           loading = false;
-          error = e.toString();
+          error = 'schedule.loadFailed';
         });
       }
     }
@@ -158,8 +159,8 @@ class _ScheduledChatState extends State<_ScheduledChat> {
     try {
       await action();
       if (current) await _load();
-    } catch (e) {
-      if (current) setState(() => error = e.toString());
+    } catch (_) {
+      if (current) setState(() => error = 'schedule.actionFailed');
     } finally {
       if (current) setState(() => busy = false);
     }
@@ -170,10 +171,7 @@ class _ScheduledChatState extends State<_ScheduledChat> {
     if (body.isEmpty ||
         body.length > 4000 ||
         !validScheduleTime(sendAt, DateTime.now())) {
-      setState(
-        () => error =
-            'Nhập nội dung và chọn thời gian gửi hợp lệ trong 365 ngày tới.',
-      );
+      setState(() => error = 'schedule.invalidInput');
       return;
     }
     final instant = sendAt.toUtc().toIso8601String();
@@ -204,7 +202,7 @@ class _ScheduledChatState extends State<_ScheduledChat> {
     );
     if (!current || value == null) return;
     if (!validScheduleTime(value, DateTime.now())) {
-      setState(() => error = 'Thời gian không hợp lệ.');
+      setState(() => error = 'schedule.invalidTime');
       return;
     }
     await _perform(() async {
@@ -218,15 +216,15 @@ class _ScheduledChatState extends State<_ScheduledChat> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Hủy lịch gửi?'),
+        title: Text(tr(ctx, 'schedule.confirmTitle')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Không'),
+            child: Text(tr(ctx, 'schedule.keep')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Hủy lịch'),
+            child: Text(tr(ctx, 'schedule.confirmCancel')),
           ),
         ],
       ),
@@ -265,13 +263,13 @@ class _ScheduledChatState extends State<_ScheduledChat> {
       mainAxisSize: MainAxisSize.min,
       children: [
         IconButton(
-          tooltip: 'Đổi thời gian gửi',
+          tooltip: tr(context, 'schedule.reschedule'),
           style: IconButton.styleFrom(minimumSize: const Size.square(44)),
           onPressed: busy ? null : () => _reschedule(row),
           icon: const AppIcon(LucideIcons.calendarClock),
         ),
         IconButton(
-          tooltip: 'Hủy lịch gửi',
+          tooltip: tr(context, 'schedule.cancel'),
           style: IconButton.styleFrom(minimumSize: const Size.square(44)),
           onPressed: busy ? null : () => _cancel(row),
           icon: const AppIcon(LucideIcons.trash2),
@@ -327,25 +325,25 @@ class _ScheduledChatState extends State<_ScheduledChat> {
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Hẹn giờ gửi',
-                      style: TextStyle(
+                      tr(context, 'schedule.title'),
+                      style: const TextStyle(
                         fontSize: 19,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
                   IconButton(
-                    tooltip: 'Đóng',
+                    tooltip: tr(context, 'schedule.close'),
                     onPressed: busy ? null : () => Navigator.pop(context),
                     icon: const Icon(Icons.close),
                   ),
                 ],
               ),
-              const Text(
-                'Chỉ hẹn giờ nội dung văn bản; bản nháp ở ô soạn tin được giữ nguyên.',
-                style: TextStyle(fontSize: 12, color: socoMuted),
+              Text(
+                tr(context, 'schedule.hint'),
+                style: const TextStyle(fontSize: 12, color: socoMuted),
               ),
               TextField(
                 controller: text,
@@ -353,8 +351,8 @@ class _ScheduledChatState extends State<_ScheduledChat> {
                 maxLength: 4000,
                 minLines: 2,
                 maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: 'Nội dung hẹn giờ',
+                decoration: InputDecoration(
+                  labelText: tr(context, 'schedule.body'),
                 ),
               ),
               OutlinedButton.icon(
@@ -373,23 +371,26 @@ class _ScheduledChatState extends State<_ScheduledChat> {
               FilledButton(
                 style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: busy || loading ? null : _create,
-                child: const Text('Tạo lịch gửi'),
+                child: Text(tr(context, 'schedule.create')),
               ),
               const SizedBox(height: 12),
-              const Text(
-                'Lịch gửi đang chờ',
-                style: TextStyle(fontWeight: FontWeight.bold),
+              Text(
+                tr(context, 'schedule.pending'),
+                style: const TextStyle(fontWeight: FontWeight.bold),
               ),
               if (error.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(error, style: const TextStyle(color: Colors.red)),
+                  child: Text(
+                    tr(context, error),
+                    style: const TextStyle(color: Colors.red),
+                  ),
                 ),
               if (loading || busy) const LinearProgressIndicator(),
               if (!loading && rows.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text('Chưa có lịch gửi'),
+                Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Text(tr(context, 'schedule.empty')),
                 ),
               for (final row in rows) _scheduledRow(row),
             ],
