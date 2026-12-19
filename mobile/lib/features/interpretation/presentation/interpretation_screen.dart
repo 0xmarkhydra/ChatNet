@@ -1278,6 +1278,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 bool rotated = false,
                 bool showDraft = false,
                 bool showOriginal = false,
+                String? audience,
+                String? fallbackLanguage,
               }) {
                 final displayingDraft = showDraft && _partial.isNotEmpty;
                 final translation = displayingDraft
@@ -1286,6 +1288,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 final original = showOriginal
                     ? (displayingDraft ? _partial : item?.original)
                     : null;
+                final languageCode = item?.target ?? fallbackLanguage;
+                final languageName = _languages[languageCode]?.$2;
                 return Expanded(
                   child: RotatedBox(
                     quarterTurns: rotated ? 2 : 0,
@@ -1299,6 +1303,19 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
+                              if (audience != null && languageName != null) ...[
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    '$audience · $languageName',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelLarge,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
                               Text(
                                 translation,
                                 textAlign: TextAlign.center,
@@ -1315,7 +1332,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                   original,
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    color: colors.onPrimaryContainer,
+                                    color: rotated
+                                        ? colors.onSurfaceVariant
+                                        : colors.onPrimaryContainer,
                                     fontSize: 16,
                                   ),
                                 ),
@@ -1337,11 +1356,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                         child: Padding(
                           padding: const EdgeInsets.all(12),
                           child: Text(
-                            t(
-                              face
-                                  ? 'calls.ambientTitle'
-                                  : 'calls.ambientLargeText',
-                            ),
+                            face
+                                ? '${t('calls.ambientFace')} · '
+                                      '${_source.toUpperCase()} ↔ ${_target.toUpperCase()}'
+                                : t('calls.ambientLargeText'),
                           ),
                         ),
                       ),
@@ -1357,9 +1375,20 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                     ],
                   ),
                   if (face) ...[
-                    panel(_latest(true), rotated: true),
+                    panel(
+                      _latest(true),
+                      rotated: true,
+                      showOriginal: true,
+                      audience: t('calls.ambientOther'),
+                      fallbackLanguage: _target,
+                    ),
                     const Divider(),
-                    panel(_latest(false)),
+                    panel(
+                      _latest(false),
+                      showOriginal: true,
+                      audience: t('calls.ambientYou'),
+                      fallbackLanguage: _source,
+                    ),
                   ] else
                     panel(_latest(), showDraft: true, showOriginal: true),
                   if (_error != null) Text(t(_error!)),
