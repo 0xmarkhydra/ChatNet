@@ -6,7 +6,7 @@ import 'package:soco/demo.dart';
 import 'package:soco/explore_screen.dart';
 
 void main() {
-  testWidgets('all five Flutter tabs inherit identical PWA 52px header', (
+  testWidgets('compact primary tabs show one usable header and dock', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -15,25 +15,36 @@ void main() {
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    for (final tab in ['chat', 'contacts', 'discover', 'feed', 'profile']) {
-      await tester.tap(find.byKey(ValueKey('nav-$tab')));
+    const headerControls = {
+      'chat': 'header-explore',
+      'contacts': 'contacts-search-open',
+      'feed': 'header-search-open',
+      'market': 'market-header-explore',
+      'profile': 'profile-settings-open',
+    };
+    for (final entry in headerControls.entries) {
+      await tester.tap(find.byKey(ValueKey('nav-${entry.key}')).hitTestable());
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('web-appbar')),
-        findsOneWidget,
-        reason: '$tab must use the same PWA header',
-      );
-      expect(
-        tester.getSize(find.byKey(const ValueKey('web-appbar'))).height,
-        52,
-      );
-      expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
+
+      final header = find.byKey(const ValueKey('web-appbar'));
+      final control = find.byKey(ValueKey(entry.value)).hitTestable();
+      final dock = find.byKey(const ValueKey('bottom-navigation'));
+      expect(control, findsOneWidget, reason: 'usable ${entry.key} header');
+      expect(dock, findsOneWidget);
       expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);
-      expect(
-        tester.getSize(find.byKey(const ValueKey('bottom-navigation'))).height,
-        56,
-      );
       expect(find.byKey(const ValueKey('mobile-search-dock')), findsNothing);
+      expect(
+        tester.getBottomRight(control).dy,
+        lessThan(tester.getTopLeft(dock).dy),
+        reason: 'header actions stay above the dock',
+      );
+      // Page-owned and shell-owned headers share this key on integration.
+      expect(header, findsOneWidget, reason: entry.key);
+      expect(tester.getSize(header).height, greaterThanOrEqualTo(44));
+    }
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
     }
   });
 
@@ -54,12 +65,25 @@ void main() {
     await tester.pumpAndSettle();
 
     final categoryStrip = find.byKey(const ValueKey('explore-fixed-tabs'));
+    expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
+    expect(categoryStrip, findsOneWidget);
+
+    tester.view.physicalSize = const Size(880, 760);
+    await tester.pumpAndSettle();
     final scrollArea = find.byKey(const ValueKey('explore-scroll-all'));
     expect(categoryStrip, findsOneWidget);
     expect(scrollArea, findsOneWidget);
     expect(find.byKey(const ValueKey('explore-tab-all')), findsOneWidget);
 
     final before = tester.getTopLeft(categoryStrip).dy;
+    final bodyPosition = tester
+        .state<ScrollableState>(
+          find
+              .descendant(of: scrollArea, matching: find.byType(Scrollable))
+              .first,
+        )
+        .position;
+    final initialOffset = bodyPosition.pixels;
     await tester.drag(scrollArea, const Offset(0, -450));
     await tester.pumpAndSettle();
     expect(
@@ -68,12 +92,11 @@ void main() {
       reason: 'horizontal category navigation cannot scroll out of view',
     );
 
-    await tester.drag(
-      find.byKey(const ValueKey('explore-horizontal-tabs')),
-      const Offset(-500, 0),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('explore-tab-recent')));
+    expect(bodyPosition.pixels, greaterThan(initialOffset));
+
+    final nearby = find.byKey(const ValueKey('explore-tab-recent'));
+    expect(nearby.hitTestable(), findsOneWidget);
+    await tester.tap(nearby);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('explore-nearby-scanner')),
@@ -81,7 +104,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
   });
-  testWidgets('PWA scroll hides both bars and keeps Explore tabs', (
+  testWidgets('Explore keeps its header while the compact dock hides and returns', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(375, 760);
@@ -89,43 +112,53 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
+    await tester.tap(find.byKey(const ValueKey('header-explore')));
     await tester.pumpAndSettle();
 
-    final scroller = find.byKey(const ValueKey('explore-scroll-all'));
-    expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    addTearDown(
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    await tester.pump();
+
+    final scroller = find.byKey(const ValueKey('explore-compact-all'));
+    expect(find.byKey(const ValueKey('explore-back')), findsOneWidget);
     expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
 
     final footer = find.byKey(const ValueKey('bottom-navigation'));
     final visibleFooterTop = tester.getTopLeft(footer).dy;
-    await tester.drag(scroller, const Offset(0, -500));
-    final header = find.byKey(const ValueKey('mobile-header-slot'));
+    final explorerBack = find.byKey(const ValueKey('explore-back'));
+    final backTop = tester.getTopLeft(explorerBack).dy;
+    expect(find.byKey(const ValueKey('mobile-header-slot')), findsNothing);
+    final swipe = await tester.startGesture(tester.getCenter(scroller));
+    await swipe.moveBy(const Offset(0, -24));
+    await swipe.moveBy(const Offset(0, -160));
     // The scroll notification schedules a post-frame rebuild. Sample actual
     // animation frames rather than assuming the animation has already started.
-    var midHeight = tester.getSize(header).height;
-    for (var frame = 0; frame < 60 && midHeight == 52; frame++) {
+    var midTop = tester.getTopLeft(footer).dy;
+    for (var frame = 0; frame < 60 && midTop == visibleFooterTop; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
-      midHeight = tester.getSize(header).height;
+      midTop = tester.getTopLeft(footer).dy;
     }
-    expect(midHeight, inExclusiveRange(0, 52));
-    expect(
-      tester.getTopLeft(footer).dy,
-      inExclusiveRange(visibleFooterTop, visibleFooterTop + 72),
-    );
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSize(find.byKey(const ValueKey('mobile-header-slot'))).height,
-      0,
-    );
-    expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
+    expect(midTop, inExclusiveRange(visibleFooterTop, visibleFooterTop + 72));
+    await swipe.up();
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pump();
+    expect(tester.getTopLeft(explorerBack).dy, backTop);
+    expect(find.byKey(const ValueKey('explore-back')), findsOneWidget);
     expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
     expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
-    await tester.drag(scroller, const Offset(0, 200));
-    await tester.pumpAndSettle();
-    expect(
-      tester.getSize(find.byKey(const ValueKey('mobile-header-slot'))).height,
-      52,
-    );
+    final reverse = await tester.startGesture(tester.getCenter(scroller));
+    await reverse.moveBy(const Offset(0, 24));
+    await reverse.moveBy(const Offset(0, 160));
+    await tester.pump();
+    await reverse.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pump();
+    expect(tester.getTopLeft(explorerBack).dy, backTop);
+    expect(tester.getTopLeft(footer).dy, closeTo(visibleFooterTop, 1));
   });
   for (final size in [const Size(320, 568), const Size(375, 667)]) {
     testWidgets('Chat inbox chrome tracks ONLY scroll on narrow $size', (
