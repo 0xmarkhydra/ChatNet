@@ -593,17 +593,26 @@ void main() {
   });
 
   test('profile QR validates same-origin connect links', () {
-    expect(
-      profileFromQr('https://chat.codelocal.cloud/?connect=linh.nguyen', 'me'),
-      'linh.nguyen',
-    );
-    expect(
-      () => profileFromQr('https://example.com/?connect=linh', 'me'),
-      throwsFormatException,
-    );
-    expect(
-      () => profileFromQr('https://chat.codelocal.cloud/?connect=me', 'me'),
-      throwsFormatException,
-    );
+    final origin = Uri.parse(Api.siteUrl);
+    final link = origin.replace(queryParameters: {'connect': 'linh.nguyen'});
+    expect(profileFromQr(link.toString(), 'me'), 'linh.nguyen');
+
+    final wrongScheme = link.scheme == 'https' ? 'http' : 'https';
+    final wrongPort = link.port == 65535 ? 65534 : 65535;
+    final rejected = [
+      link.replace(scheme: wrongScheme, port: link.port),
+      link.replace(host: 'other-origin.invalid'),
+      link.replace(port: wrongPort),
+      link.replace(userInfo: 'fixture'),
+      link.replace(query: 'connect=linh.nguyen&connect=another.user'),
+      link.replace(queryParameters: {'connect': 'ME'}),
+    ];
+    for (final wrongLink in rejected) {
+      expect(
+        () => profileFromQr(wrongLink.toString(), 'me'),
+        throwsFormatException,
+        reason: wrongLink.toString(),
+      );
+    }
   });
 }
