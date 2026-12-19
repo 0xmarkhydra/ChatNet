@@ -197,6 +197,8 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
 
   Widget _sessionTile(Json s) {
     final current = s['current'] == true;
+    final agent = s['userAgent'];
+    final deviceLabel = agent is String ? agent.trim() : '';
     final seen = DateTime.tryParse('${s['lastSeenAt']}')?.toLocal();
     return ListTile(
       key: ValueKey('security-session-${s['id']}'),
@@ -205,7 +207,9 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
         color: socoBlue,
       ),
       title: Text(
-        '${s['userAgent']}'.isEmpty ? '—' : '${s['userAgent']}',
+        deviceLabel.isEmpty
+            ? tr(context, 'security.unknownDevice')
+            : deviceLabel,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
@@ -217,22 +221,26 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
                   ? ''
                   : '${seen.day}/${seen.month} ${seen.hour}:${seen.minute.toString().padLeft(2, '0')}'),
       ),
-      trailing: current
-          ? Text(
-              tr(context, 'security.inUse'),
-              style: const TextStyle(
-                color: socoTeal,
-                fontWeight: FontWeight.w800,
-                fontSize: 12,
+      trailing: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 112),
+        child: current
+            ? Text(
+                tr(context, 'security.inUse'),
+                style: const TextStyle(
+                  color: socoTeal,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 12,
+                ),
+              )
+            : TextButton(
+                onPressed: busy ? null : () => _revoke(s),
+                style: TextButton.styleFrom(minimumSize: const Size(44, 44)),
+                child: Text(
+                  tr(context, 'security.logout'),
+                  style: const TextStyle(color: socoRed),
+                ),
               ),
-            )
-          : TextButton(
-              onPressed: busy ? null : () => _revoke(s),
-              child: Text(
-                tr(context, 'security.logout'),
-                style: const TextStyle(color: socoRed),
-              ),
-            ),
+      ),
     );
   }
 

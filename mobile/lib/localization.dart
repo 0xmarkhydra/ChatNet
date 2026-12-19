@@ -722,6 +722,107 @@ const _localControlMessages = <String, Map<String, String>>{
   },
 };
 
+// Bundled fallbacks for the security screen when the translation service
+// does not supply these labels. A loaded translation still takes precedence.
+const _securityFallback = <String, Map<String, String>>{
+  'vi': {
+    'security.title': 'Bảo mật và thiết bị',
+    'security.sessions': 'Thiết bị đăng nhập',
+    'security.revokeOthers': 'Đăng xuất thiết bị khác',
+    'security.privacy': 'Quyền riêng tư',
+    'security.showOnline': 'Hiện trạng thái online',
+    'security.showOnlineHint': 'Cho người khác thấy khi bạn đang online.',
+    'security.allowRequests': 'Cho phép lời mời kết bạn',
+    'security.allowRequestsHint':
+        'Người khác có thể gửi lời mời kết bạn cho bạn.',
+    'security.blocked': 'Tài khoản đã chặn',
+    'security.blockedHint': 'Xem và quản lý tài khoản đã chặn.',
+    'security.translate': 'Dịch thuật',
+    'security.autoTranslate': 'Tự động dịch',
+    'security.autoTranslateHint': 'Tự động dịch tin nhắn đến.',
+    'security.currentDevice': 'Thiết bị này',
+    'security.inUse': 'Đang dùng',
+    'security.logout': 'Đăng xuất',
+    'security.unknownDevice': 'Thiết bị chưa rõ',
+  },
+  'en': {
+    'security.title': 'Security and devices',
+    'security.sessions': 'Signed-in devices',
+    'security.revokeOthers': 'Sign out other devices',
+    'security.privacy': 'Privacy',
+    'security.showOnline': 'Show online status',
+    'security.showOnlineHint': 'Let others see when you’re online.',
+    'security.allowRequests': 'Allow friend requests',
+    'security.allowRequestsHint': 'Let others send you friend requests.',
+    'security.blocked': 'Blocked accounts',
+    'security.blockedHint': 'View and manage blocked accounts.',
+    'security.translate': 'Translation',
+    'security.autoTranslate': 'Auto-translate',
+    'security.autoTranslateHint': 'Automatically translate incoming messages.',
+    'security.currentDevice': 'This device',
+    'security.inUse': 'In use',
+    'security.logout': 'Sign out',
+    'security.unknownDevice': 'Unknown device',
+  },
+  'zh': {
+    'security.title': '安全与设备',
+    'security.sessions': '已登录的设备',
+    'security.revokeOthers': '退出其他设备',
+    'security.privacy': '隐私',
+    'security.showOnline': '显示在线状态',
+    'security.showOnlineHint': '允许他人看到你的在线状态。',
+    'security.allowRequests': '允许好友申请',
+    'security.allowRequestsHint': '允许他人发送好友申请。',
+    'security.blocked': '已屏蔽账号',
+    'security.blockedHint': '查看并管理已屏蔽的账号。',
+    'security.translate': '翻译',
+    'security.autoTranslate': '自动翻译',
+    'security.autoTranslateHint': '自动翻译收到的消息。',
+    'security.currentDevice': '此设备',
+    'security.inUse': '使用中',
+    'security.logout': '退出登录',
+    'security.unknownDevice': '未知设备',
+  },
+  'ja': {
+    'security.title': 'セキュリティとデバイス',
+    'security.sessions': 'ログイン中のデバイス',
+    'security.revokeOthers': '他のデバイスからログアウト',
+    'security.privacy': 'プライバシー',
+    'security.showOnline': 'オンライン状態を表示',
+    'security.showOnlineHint': 'オンライン中であることを他の人に表示します。',
+    'security.allowRequests': '友達リクエストを許可',
+    'security.allowRequestsHint': '他の人からの友達リクエストを受け付けます。',
+    'security.blocked': 'ブロック済みアカウント',
+    'security.blockedHint': 'ブロックしたアカウントを表示・管理します。',
+    'security.translate': '翻訳',
+    'security.autoTranslate': '自動翻訳',
+    'security.autoTranslateHint': '受信メッセージを自動で翻訳します。',
+    'security.currentDevice': 'このデバイス',
+    'security.inUse': '使用中',
+    'security.logout': 'ログアウト',
+    'security.unknownDevice': '不明なデバイス',
+  },
+  'ko': {
+    'security.title': '보안 및 기기',
+    'security.sessions': '로그인된 기기',
+    'security.revokeOthers': '다른 기기에서 로그아웃',
+    'security.privacy': '개인정보 보호',
+    'security.showOnline': '온라인 상태 표시',
+    'security.showOnlineHint': '다른 사람이 온라인 상태를 볼 수 있게 합니다.',
+    'security.allowRequests': '친구 요청 허용',
+    'security.allowRequestsHint': '다른 사람이 친구 요청을 보낼 수 있게 합니다.',
+    'security.blocked': '차단한 계정',
+    'security.blockedHint': '차단한 계정을 확인하고 관리합니다.',
+    'security.translate': '번역',
+    'security.autoTranslate': '자동 번역',
+    'security.autoTranslateHint': '받은 메시지를 자동으로 번역합니다.',
+    'security.currentDevice': '현재 기기',
+    'security.inUse': '사용 중',
+    'security.logout': '로그아웃',
+    'security.unknownDevice': '알 수 없는 기기',
+  },
+};
+
 class UiTranslations extends InheritedWidget {
   const UiTranslations({
     super.key,
@@ -743,6 +844,8 @@ class UiTranslations extends InheritedWidget {
     return _localControlMessages[translations?.locale ?? 'vi']?[key] ??
         _localControlMessages['vi']?[key] ??
         translations?.messages[key] ??
+        _securityFallback[translations?.locale ?? 'vi']?[key] ??
+        _securityFallback['vi']?[key] ??
         uiSourceMessages[key] ??
         key;
   }
