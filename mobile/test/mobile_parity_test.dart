@@ -6,8 +6,6 @@ import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
 import 'package:soco/core/widgets/app_icon.dart';
-import 'package:soco/core/widgets/app_outline_button.dart';
-import 'package:shadcn_ui/shadcn_ui.dart' show ShadInput;
 
 Future<void> openMobile(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -922,7 +920,10 @@ void main() {
       await openMobile(tester, api);
       await tester.tap(find.byKey(const ValueKey('nav-feed')));
       await tester.pumpAndSettle();
-      expect(find.byType(AppOutlineButton), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('feed-composer-open')).hitTestable(),
+        findsOneWidget,
+      );
       final commentAction = find.byKey(const ValueKey('feed-post-comment-1'));
       await tester.scrollUntilVisible(
         commentAction,
@@ -941,7 +942,7 @@ void main() {
       );
       await tester.tap(commentAction);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+      expect(find.byKey(const PageStorageKey('post-detail-content')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-detail-like')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-detail-share')), findsOneWidget);
       expect(
@@ -950,14 +951,22 @@ void main() {
       );
 
       final input = find.byKey(const ValueKey('post-detail-comment-input'));
-      expect(tester.widget(input), isA<ShadInput>());
-      await tester.enterText(input, 'Bình luận từ Flutter Dart');
-      await tester.tap(find.byKey(const ValueKey('post-detail-send-comment')));
+      expect(input.hitTestable(), findsOneWidget);
+      expect(tester.widget<TextField>(input).enabled, isTrue);
+      const comment = 'Bình luận từ Flutter Dart';
+      final previousCount = (api.posts.first['comments'] as List).length;
+      await tester.enterText(input, comment);
+      await tester.pump();
+      final send = find.byKey(const ValueKey('post-detail-send-comment'));
+      expect(send.hitTestable(), findsOneWidget);
+      await tester.tap(send);
+      for (var step = 0; step < 12; step++) {
+        if ((api.posts.first['comments'] as List).length > previousCount) break;
+        await tester.pump(const Duration(milliseconds: 200));
+      }
       await tester.pumpAndSettle();
-      expect(
-        api.posts.first['comments'].last['content'],
-        'Bình luận từ Flutter Dart',
-      );
+      expect((api.posts.first['comments'] as List).length, previousCount + 1);
+      expect(api.posts.first['comments'].last['content'], comment);
 
       await tester.tap(find.byKey(const ValueKey('post-comment-sort')));
       await tester.pumpAndSettle();
@@ -978,19 +987,26 @@ void main() {
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Bình luận').first);
+    final action = find.byKey(const ValueKey('feed-post-comment-1'));
+    final scroll = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(action, 200, scrollable: scroll);
+    await tester.tap(action.hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bình luận').first);
-    await tester.pumpAndSettle();
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('post-detail-author')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsNothing);
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
     );
     expect(find.text('Nhắn tin'), findsOneWidget);
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
   });
@@ -999,18 +1015,30 @@ void main() {
     tester,
   ) async {
     final api = DemoApi();
+    final seeded = (api.posts.first['comments'] as List).first as Json;
+    seeded
+      ..['author'] = 'alexchen'
+      ..['authorDisplayName'] = 'Alex Chen';
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Bình luận').first);
+    final commentAction = find.byKey(const ValueKey('feed-post-comment-1'));
+    final feed = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(commentAction, 200, scrollable: feed);
+    await tester.tap(commentAction.hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bình luận').first);
+    final comment = find.byKey(const ValueKey('post-comment-1'));
+    final author = find.descendant(of: comment, matching: find.text('Alex Chen'));
+    await tester.ensureVisible(author);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Alex Chen').last);
+    await tester.tap(author.hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Alex Chen').last);
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsNothing);
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
@@ -1021,10 +1049,11 @@ void main() {
     expect(find.byKey(const ValueKey('visitor-profile-content')), findsNothing);
     expect(find.text('Alex Chen'), findsWidgets);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsNothing);
-    // The demo message endpoint resolves on a 160ms timer. Let that request
-    // finish before disposing the Chat widget or fake_async reports a leak.
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pumpAndSettle();
+    // Let the demo message and follow-up pin reads finish while mounted.
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('visitor timeline can open full native post details', (
@@ -1048,7 +1077,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(visitorPost);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('close-post-detail')));
     await tester.pumpAndSettle();
     expect(
