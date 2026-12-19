@@ -1049,13 +1049,18 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         ),
         const SizedBox(width: 8),
         Flexible(
-          child: Text(
-            _status,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
+          child: Semantics(
+            key: const ValueKey('interpretation-status-live'),
+            container: true,
+            liveRegion: true,
+            child: Text(
+              _status,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+              ),
             ),
           ),
         ),
@@ -1146,9 +1151,11 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           ),
         ],
       );
-      return SizedBox(
-        height: height,
-        width: double.infinity,
+      return ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: height,
+          minWidth: double.infinity,
+        ),
         child: outlined
             ? OutlinedButton(
                 style: OutlinedButton.styleFrom(
@@ -2161,6 +2168,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 760;
         final compact = constraints.maxHeight < 620;
+        final scrollHeader =
+            !wide && compact && MediaQuery.textScalerOf(context).scale(14) >= 21;
         final padding = wide ? 12.0 : 6.0;
         final header = _panel(
           Row(
@@ -2239,8 +2248,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             child: Column(
               key: const ValueKey('ambient-interpretation-screen'),
               children: [
-                header,
-                const SizedBox(height: 8),
+                if (!scrollHeader) ...[header, const SizedBox(height: 8)],
                 Expanded(
                   child: wide
                       ? Row(
@@ -2286,6 +2294,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
+                                          if (scrollHeader) ...[
+                                            header,
+                                            const SizedBox(height: 8),
+                                          ],
                                           OutlinedButton.icon(
                                             key: const ValueKey('interpretation-settings-toggle'),
                                             onPressed: () => _update(() =>
