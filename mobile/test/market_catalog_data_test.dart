@@ -23,9 +23,12 @@ class _MarketBrowseFixture extends Api {
             'id': 81,
             'title': 'Sổ tay',
             'description': 'Sổ giấy',
-            'category': 'Đời sống',
+            if (demo) 'category': 'Đời sống',
+            'sellerId': 99,
             'priceAmount': 32000,
             'priceUnit': 'VND',
+            'stock': 5,
+            'status': 'active',
           },
         ],
       },
@@ -74,14 +77,9 @@ void main() {
       'Sản phẩm',
     );
 
-    final tech = find.widgetWithText(ChoiceChip, 'Công nghệ');
-    await tester.tap(tech.hitTestable());
-    await tester.pumpAndSettle();
-    expect(find.text('Sổ tay'), findsNothing);
-    final all = find.widgetWithText(ChoiceChip, 'Tất cả');
-    await tester.tap(all.hitTestable());
-    await tester.pumpAndSettle();
-    expect(find.text('Sổ tay'), findsOneWidget);
+    expect(find.widgetWithText(ChoiceChip, 'Công nghệ'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Đời sống'), findsNothing);
+    expect(find.widgetWithText(ChoiceChip, 'Thiết kế'), findsNothing);
 
     final search = find.byKey(const ValueKey('market-local-search'));
     await tester.enterText(search, 'không có kết quả');
@@ -97,6 +95,33 @@ void main() {
       ('GET', '/api/marketplace/orders'),
       ('GET', '/api/marketplace/products/mine'),
     ]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('MK-01 demo still supports sample categories', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MarketBrowseFixture(demo: true);
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MarketScreen(api: api)),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Sổ tay'), findsOneWidget);
+    final tech = find.widgetWithText(ChoiceChip, 'Công nghệ');
+    expect(tech.hitTestable(), findsOneWidget);
+    await tester.tap(tech);
+    await tester.pumpAndSettle();
+    expect(find.text('Sổ tay'), findsNothing);
+    final life = find.widgetWithText(ChoiceChip, 'Đời sống');
+    expect(life.hitTestable(), findsOneWidget);
+    await tester.tap(life);
+    await tester.pumpAndSettle();
+    expect(find.text('Sổ tay'), findsOneWidget);
+    expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
     expect(tester.takeException(), isNull);
   });
 
