@@ -207,7 +207,7 @@ void main() {
   ) async {
     final api = DemoApi();
     await openFeed(tester, api);
-    await tester.tap(find.text('Tạo mới'));
+    await tester.tap(find.byKey(const ValueKey('story-create-card')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('story-text-choice')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('story-text-choice')));
@@ -224,10 +224,15 @@ void main() {
 
     expect(api.stories.first['text'], 'Tin mới từ Flutter');
     expect(api.stories.first['background'], 'teal');
-    await tester.tap(find.text('Tin mới từ Flutter').first);
+    final ownStory = find.byKey(
+      ValueKey('story-group-${api.user['username']}'),
+    );
+    await tester.tap(ownStory);
     await tester.pumpAndSettle();
+    final viewer = find.byKey(const ValueKey('feed-text-story-viewer'));
+    expect(viewer, findsOneWidget);
     expect(
-      find.byKey(const ValueKey('feed-text-story-viewer')),
+      find.descendant(of: viewer, matching: find.text('Tin mới từ Flutter')),
       findsOneWidget,
     );
     await tester.tap(find.byKey(const ValueKey('feed-story-viewer-close')));
@@ -336,7 +341,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-community-1')), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('feed-communities-search')),
+      find.byKey(const ValueKey('header-search-open')).hitTestable(),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('feed-composer-open')), findsNothing);
