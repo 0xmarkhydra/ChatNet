@@ -21,6 +21,32 @@ Future<void> open(WidgetTester tester, DemoApi api) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> settleNav(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 200));
+  await tester.pumpAndSettle();
+}
+
+class _ExploreSuggestionsDemoApi extends DemoApi {
+  @override
+  Future<dynamic> request(
+    String method,
+    String path, [
+    Map<String, dynamic>? body,
+  ]) async {
+    if (method == 'GET' && path == '/api/users/suggestions') {
+      return [
+        for (var i = 0; i < 16; i++)
+          {
+            'id': 500 + i,
+            'username': 'fixtureperson$i',
+            'displayName': 'Fixture Person $i',
+          },
+      ];
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
   testWidgets('filter pills and badges stay centered with equal heights', (
     tester,
@@ -120,7 +146,7 @@ void main() {
   });
 
   testWidgets(
-    'contacts tabs stay visible and body swipe changes only the subpage',
+    'compact Contacts tabs stay usable while the list scrolls and swipes',
     (tester) async {
       final api = DemoApi();
       for (var i = 0; i < 14; i++) {
@@ -134,64 +160,110 @@ void main() {
         api.friends.add({...person, 'status': 'accepted'});
       }
       await open(tester, api);
-      await tester.tap(key('nav-contacts'));
-      for (var i = 0; i < 15; i++) {
+      await tap(tester, 'nav-contacts');
+      await settleNav(tester);
+      final seededFriend = key('friend-row-200');
+      for (var step = 0; step < 12 && seededFriend.evaluate().isEmpty; step++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
-      final strip = key('contacts-fixed-tabs');
+      expect(seededFriend, findsOneWidget);
+
+      final friends = key('contacts-tab-0');
+      final invites = key('contacts-tab-2');
       final scroll = key('contacts-friends-scroll');
-      final header = key('mobile-header-slot');
-      final originalHeight = tester.getSize(strip).height;
-      expect(originalHeight, 46);
+      final more = find.byTooltip('Thêm');
+      final friendsRect = tester.getRect(friends);
+      final invitesRect = tester.getRect(invites);
+      expect(friendsRect.height, 36);
+      expect(invitesRect.height, friendsRect.height);
+      expect(friends.hitTestable(), findsOneWidget);
+      expect(invites.hitTestable(), findsOneWidget);
+      expect(tester.getCenter(friends).dy, tester.getCenter(invites).dy);
+      expect(key('mobile-header-slot'), findsNothing);
+      expect(key('nav-contacts').hitTestable(), findsOneWidget);
+      final scroller = find
+          .descendant(of: scroll, matching: find.byType(Scrollable))
+          .first;
+
       await tester.drag(scroll, const Offset(0, -430));
-      await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 0);
-      expect(tester.getSize(strip).height, originalHeight);
-      expect(tester.getTopLeft(strip).dy, 0);
-      await tester.fling(scroll, const Offset(-240, 0), 1000);
-      await tester.pumpAndSettle();
-      expect(key('contacts-groups-screen'), findsOneWidget);
-      expect(tester.getSize(strip).height, originalHeight);
-      await tester.fling(
-        key('contacts-groups-screen'),
-        const Offset(240, 0),
-        1000,
+      await settleNav(tester);
+      expect(
+        tester.state<ScrollableState>(scroller).position.pixels,
+        greaterThan(0),
       );
-      await tester.pumpAndSettle();
-      expect(scroll, findsOneWidget);
+      expect(tester.getRect(friends), friendsRect);
+      expect(tester.getRect(invites), invitesRect);
+      expect(key('nav-contacts').hitTestable(), findsNothing);
+
+      final moreY = tester.getTopLeft(more).dy;
+      final groups = key('contacts-groups-screen');
+      await tester.fling(scroll, const Offset(-240, 0), 1000);
+      await settleNav(tester);
+      expect(groups.hitTestable(), findsOneWidget);
+      expect(scroll, findsNothing);
+      expect(tester.getTopLeft(more).dy, moreY);
+
+      await tester.fling(groups, const Offset(240, 0), 1000);
+      await settleNav(tester);
+      expect(scroll.hitTestable(), findsOneWidget);
+      expect(tester.getRect(friends), friendsRect);
+      expect(tester.getRect(invites), invitesRect);
+
+      await tester.tap(invites);
+      await settleNav(tester);
+      expect(key('friend-invitation-screen').hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
 
-  testWidgets('explore swipe keeps tabs fixed and clears scoped search', (
-    tester,
-  ) async {
-    await open(tester, DemoApi());
-    await tap(tester, 'nav-discover');
-    final strip = key('explore-fixed-tabs');
-    final originalHeight = tester.getSize(strip).height;
-    expect(originalHeight, 46);
-    await tester.drag(key('explore-scroll-all'), const Offset(0, -450));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(strip).height, originalHeight);
-    expect(tester.getSize(key('mobile-header-slot')).height, 0);
-    await tester.drag(key('explore-scroll-all'), const Offset(0, 280));
-    await tester.pumpAndSettle();
-    await tap(tester, 'header-search-open');
-    await tester.enterText(key('shell-global-search'), 'not a person');
-    await tester.pumpAndSettle();
-    await tester.fling(key('explore-scroll-all'), const Offset(-220, 0), 1000);
-    await tester.pumpAndSettle();
-    expect(key('explore-scroll-people'), findsOneWidget);
-    expect(key('shell-global-search'), findsNothing);
-    expect(tester.getSize(strip).height, originalHeight);
-    await tester.fling(
-      key('explore-scroll-people'),
-      const Offset(-220, 0),
-      1000,
-    );
-    await tester.pumpAndSettle();
-    expect(key('explore-scroll-posts'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
+  testWidgets(
+    'Explore keeps category tabs fixed and isolates overview search',
+    (tester) async {
+      await open(tester, _ExploreSuggestionsDemoApi());
+      await tap(tester, 'header-explore');
+      await settleNav(tester);
+      final overview = key('explore-compact-all');
+      final search = key('explore-compact-search');
+      final strip = key('explore-fixed-tabs');
+      final back = key('explore-back');
+      final people = key('explore-scroll-people');
+      final posts = key('explore-scroll-posts');
+
+      expect(overview.hitTestable(), findsOneWidget);
+      expect(back.hitTestable(), findsOneWidget);
+      expect(strip, findsNothing);
+      expect(find.text('Fixture Person 0'), findsOneWidget);
+      await tester.enterText(search, 'query-not-matching-anyone');
+      await settleNav(tester);
+      expect(find.text('Fixture Person 0'), findsNothing);
+      expect(find.textContaining('Chưa có gợi ý kết nối.'), findsOneWidget);
+
+      await tester.fling(overview, const Offset(-220, 0), 1000);
+      await settleNav(tester);
+      expect(people.hitTestable(), findsOneWidget);
+      expect(search, findsNothing);
+      expect(find.text('Fixture Person 0'), findsOneWidget);
+      expect(tester.getSize(strip).height, 46);
+      expect(back.hitTestable(), findsOneWidget);
+      final peopleScroller = find
+          .descendant(of: people, matching: find.byType(Scrollable))
+          .first;
+      await tester.drag(people, const Offset(0, -430));
+      await settleNav(tester);
+      expect(
+        tester.state<ScrollableState>(peopleScroller).position.pixels,
+        greaterThan(0),
+      );
+      expect(tester.getSize(strip).height, 46);
+      expect(strip.hitTestable(), findsOneWidget);
+
+      await tester.fling(people, const Offset(-220, 0), 1000);
+      await settleNav(tester);
+      expect(posts.hitTestable(), findsOneWidget);
+      expect(people, findsNothing);
+      expect(search, findsNothing);
+      expect(tester.getSize(strip).height, 46);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
