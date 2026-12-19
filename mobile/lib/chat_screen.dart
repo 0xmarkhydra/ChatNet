@@ -7706,6 +7706,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           hintText: compact
                               ? _compactComposerHint()
                               : _composerHint(context),
+                          hintStyle: compact
+                              ? TextStyle(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant,
+                                )
+                              : null,
                           counterText: '',
                           filled: true,
                           fillColor: SocoTokens.surfaceInput,
