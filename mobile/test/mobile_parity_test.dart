@@ -6,6 +6,7 @@ import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_post_author_line.dart';
+import 'package:soco/features/chat/presentation/widgets/pending_message_delivery.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/core/widgets/app_outline_button.dart';
 import 'package:shadcn_ui/shadcn_ui.dart' show ShadInput;
@@ -19,7 +20,9 @@ Future<void> openMobile(WidgetTester tester, DemoApi api) async {
 }
 
 Future<void> openDirectChat(WidgetTester tester) async {
-  await tester.tap(find.text('Linh Nguyễn').first);
+  final room = find.byKey(const ValueKey('rail-room-2')).hitTestable();
+  expect(room, findsOneWidget);
+  await tester.tap(room);
   await tester.pumpAndSettle();
 }
 
@@ -212,14 +215,16 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Gửi tin nhắn'));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsOneWidget);
+      final pending = find.byType(PendingMessageDelivery);
+      expect(pending, findsOneWidget);
+      expect(tester.widget<PendingMessageDelivery>(pending).failed, isFalse);
       expect(api.messages[2]!.length, before + 1);
       api.loseResponse = false;
       api.emit({'type': 'reconnect'});
       await tester.pump();
       for (
         var i = 0;
-        i < 12 && find.text('Chờ kết nối').evaluate().isNotEmpty;
+        i < 12 && pending.evaluate().isNotEmpty;
         i++
       ) {
         await tester.pump(const Duration(milliseconds: 250));
@@ -227,7 +232,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsNothing);
+      expect(pending, findsNothing);
       expect(api.attempts.length, 2);
       expect(api.attempts.toSet().length, 1);
       expect(api.messages[2]!.length, before + 1);
