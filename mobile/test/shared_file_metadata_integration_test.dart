@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/group_tools.dart';
+import 'package:soco/localization.dart';
 
 class _SharedFixture extends DemoApi {
   final kinds = <String>[];
@@ -67,6 +68,71 @@ class _DelayedSharedFixture extends DemoApi {
       ],
     };
   }
+}
+
+class _RetrySharedFixture extends DemoApi {
+  _RetrySharedFixture(this.status);
+  final int status;
+  final kinds = <String>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    expect(method, 'GET');
+    expect(uri.path, '/api/conversations/22/shared');
+    expect(uri.queryParameters['channelId'], '61');
+    final kind = uri.queryParameters['kind']!;
+    kinds.add(kind);
+    if (kind == 'media') return {'items': <Json>[]};
+    expect(kind, 'files');
+    if (kinds.where((kind) => kind == 'files').length == 1 || status == 403) {
+      throw ApiError('internal-fixture-detail', status);
+    }
+    return {
+      'items': [
+        {
+          'attachments': [
+            {
+              'kind': 'file',
+              'name': 'Recovered file fixture',
+              'url': 'https://fixture.invalid/file.pdf',
+            },
+          ],
+        },
+      ],
+    };
+  }
+}
+
+Future<void> _openFiles(WidgetTester tester, DemoApi api) async {
+  tester.view.physicalSize = const Size(320, 560);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final dispatcher = tester.binding.platformDispatcher;
+  dispatcher.textScaleFactorTestValue = 1.3;
+  addTearDown(dispatcher.clearTextScaleFactorTestValue);
+  await tester.pumpWidget(
+    MaterialApp(
+      builder: (_, child) => UiTranslations(
+        locale: 'en',
+        messages: demoEnglishBundle,
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                showSharedContent(context, api, {'id': 22}, channelId: 61),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Tệp'));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -159,6 +225,40 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.kinds, ['media', 'files']);
     expect(find.text('Independent file fixture'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CH-06c retries only the failed tab after an explicit tap', (
+    tester,
+  ) async {
+    final api = _RetrySharedFixture(503);
+    await _openFiles(tester, api);
+    expect(find.textContaining('internal-fixture-detail'), findsNothing);
+    expect(find.text('Could not load shared content'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(find.text('Ảnh & video'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tệp'));
+    await tester.pumpAndSettle();
+    expect(api.kinds, ['media', 'files']);
+    final retry = find.widgetWithText(FilledButton, 'Try again');
+    expect(retry.hitTestable(), findsOneWidget);
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+    expect(api.kinds, ['media', 'files', 'files']);
+    expect(find.text('Recovered file fixture'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CH-06c does not suggest retry when files are forbidden', (
+    tester,
+  ) async {
+    final api = _RetrySharedFixture(403);
+    await _openFiles(tester, api);
+    expect(find.textContaining('internal-fixture-detail'), findsNothing);
+    expect(find.text('The shared content is unavailable.'), findsOneWidget);
+    expect(find.text('Try again'), findsNothing);
+    expect(api.kinds, ['media', 'files']);
     expect(tester.takeException(), isNull);
   });
 }

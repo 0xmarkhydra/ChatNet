@@ -2,6 +2,10 @@
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.shared.loadFailed': 'Chưa tải được nội dung',
+    'chat.shared.temporary': 'Bạn có thể thử tải lại mục này.',
+    'chat.shared.unavailable': 'Nội dung chia sẻ hiện không khả dụng.',
+    'chat.shared.retry': 'Thử lại',
     'profile.editor.general': 'Thông tin chung',
     'profile.editor.displayName': 'Tên hiển thị',
     'profile.editor.displayNameHint': 'Nhập tên hiển thị',
@@ -244,6 +248,10 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'en': {
+    'chat.shared.loadFailed': 'Could not load shared content',
+    'chat.shared.temporary': 'You can try loading this tab again.',
+    'chat.shared.unavailable': 'The shared content is unavailable.',
+    'chat.shared.retry': 'Try again',
     'profile.editor.general': 'General information',
     'profile.editor.displayName': 'Display name',
     'profile.editor.displayNameHint': 'Enter a display name',
@@ -483,6 +491,10 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'zh': {
+    'chat.shared.loadFailed': '无法加载分享内容',
+    'chat.shared.temporary': '你可以重新加载此选项卡。',
+    'chat.shared.unavailable': '分享内容不可用。',
+    'chat.shared.retry': '重试',
     'profile.editor.general': '基本信息',
     'profile.editor.displayName': '显示名称',
     'profile.editor.displayNameHint': '输入显示名称',
@@ -713,6 +725,10 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ja': {
+    'chat.shared.loadFailed': '共有コンテンツを読み込めませんでした',
+    'chat.shared.temporary': 'このタブをもう一度読み込めます。',
+    'chat.shared.unavailable': '共有コンテンツは利用できません。',
+    'chat.shared.retry': '再試行',
     'profile.editor.general': '基本情報',
     'profile.editor.displayName': '表示名',
     'profile.editor.displayNameHint': '表示名を入力',
@@ -945,6 +961,10 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ko': {
+    'chat.shared.loadFailed': '공유 콘텐츠를 불러올 수 없습니다',
+    'chat.shared.temporary': '이 탭을 다시 불러올 수 있습니다.',
+    'chat.shared.unavailable': '공유 콘텐츠를 이용할 수 없습니다.',
+    'chat.shared.retry': '다시 시도',
     'profile.editor.general': '기본 정보',
     'profile.editor.displayName': '표시 이름',
     'profile.editor.displayNameHint': '표시 이름 입력',

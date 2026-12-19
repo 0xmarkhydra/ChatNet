@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'api.dart';
 import 'core/widgets/app_icon.dart';
+import 'localization.dart';
 import 'media_viewer.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -557,7 +558,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
   late final controller = TabController(length: 3, vsync: this);
   final values = <String, List<Json>>{};
   final loadingKinds = <String>{};
-  final errorsByKind = <String, String>{};
+  final retryableFailures = <String, bool>{};
 
   @override
   void initState() {
@@ -570,11 +571,15 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     });
   }
 
-  Future<void> _load(String kind) async {
-    if (values.containsKey(kind) || loadingKinds.contains(kind)) return;
+  Future<void> _load(String kind, {bool retry = false}) async {
+    if (values.containsKey(kind) ||
+        loadingKinds.contains(kind) ||
+        (!retry && retryableFailures.containsKey(kind))) {
+      return;
+    }
     setState(() {
       loadingKinds.add(kind);
-      errorsByKind.remove(kind);
+      retryableFailures.remove(kind);
     });
     try {
       final result = object(
@@ -585,7 +590,9 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       );
       if (mounted) setState(() => values[kind] = objects(result['items']));
     } catch (value) {
-      if (mounted) setState(() => errorsByKind[kind] = value.toString());
+      final status = value is ApiError ? value.status : null;
+      final retryable = status == null || status == 408 || status >= 500;
+      if (mounted) setState(() => retryableFailures[kind] = retryable);
     } finally {
       if (mounted) setState(() => loadingKinds.remove(kind));
     }
@@ -646,20 +653,43 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     if (loadingKinds.contains(kind) && items == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    final error = errorsByKind[kind];
-    if (error != null && items == null) {
-      return EmptyState(
-        icon: Icons.cloud_off_outlined,
-        title: 'Chưa tải được nội dung',
-        description: error,
+    final retryable = retryableFailures[kind];
+    if (retryable != null && items == null) {
+      final status = _sharedStatus(
+        EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: tr(context, 'chat.shared.loadFailed'),
+          description: tr(
+            context,
+            retryable ? 'chat.shared.temporary' : 'chat.shared.unavailable',
+          ),
+        ),
+      );
+      if (!retryable) return status;
+      return Column(
+        children: [
+          Expanded(child: status),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: FilledButton(
+              onPressed: () => _load(kind, retry: true),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 44),
+              ),
+              child: Text(tr(context, 'chat.shared.retry')),
+            ),
+          ),
+        ],
       );
     }
     if (items == null || items.isEmpty) {
-      return const EmptyState(
-        icon: Icons.collections_outlined,
-        title: 'Chưa có nội dung',
-        description:
-            'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
+      return _sharedStatus(
+        const EmptyState(
+          icon: Icons.collections_outlined,
+          title: 'Chưa có nội dung',
+          description:
+              'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
+        ),
       );
     }
     if (kind == 'links') {
@@ -747,6 +777,9 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     );
   }
 }
+
+Widget _sharedStatus(Widget child) =>
+    Center(child: SingleChildScrollView(child: child));
 
 Widget _sharedFileTile(BuildContext context, Json item) {
   final uri = Uri.tryParse(item['url']?.toString() ?? '');
