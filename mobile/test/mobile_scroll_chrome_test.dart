@@ -2,6 +2,61 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/presentation/mobile_scroll_chrome.dart';
 
 void main() {
+  test('Feed wheel intent is still valid when lazy scroll range changes', () {
+    final chrome = MobileScrollChrome();
+    expect(
+      chrome.update(
+        offset: 48,
+        scrollRange: 3422,
+        delta: 48,
+        hideOffset: 48,
+        isDirectWheel: true,
+      ),
+      isFalse,
+    );
+    expect(
+      chrome.update(
+        offset: 49,
+        scrollRange: 4115,
+        delta: 1,
+        hideOffset: 48,
+        isDirectWheel: true,
+      ),
+      isTrue,
+    );
+    expect(chrome.hidden, isTrue);
+    expect(
+      chrome.update(offset: 19, scrollRange: 4000, delta: -30, hideOffset: 48),
+      isFalse,
+      reason: 'Layout corrections still cannot reveal the dock',
+    );
+    expect(chrome.hidden, isTrue);
+    expect(
+      chrome.update(
+        offset: 0,
+        scrollRange: 4020,
+        delta: -19,
+        hideOffset: 48,
+        isDirectWheel: true,
+      ),
+      isTrue,
+    );
+    expect(chrome.hidden, isFalse);
+  });
+
+  test('Feed override only collapses after crossing 48 logical pixels', () {
+    final chrome = MobileScrollChrome();
+    expect(
+      chrome.update(offset: 48, scrollRange: 600, delta: 48, hideOffset: 48),
+      isFalse,
+    );
+    expect(
+      chrome.update(offset: 49, scrollRange: 600, delta: 1, hideOffset: 48),
+      isTrue,
+    );
+    expect(chrome.hidden, isTrue);
+  });
+
   test(
     'PWA parity: scroll down hides, bottom does NOT reveal automatically',
     () {

@@ -534,6 +534,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _mediaControlMessages = <String, Map<String, String>>{
   'vi': {
+    'nav.expand': 'Mở thanh điều hướng',
     'chat.voiceRecord.title': 'Tin nhắn thoại',
     'chat.voiceRecord.consent': 'Tối đa 2 phút · Chỉ tải lên khi xác nhận',
     'chat.voiceRecord.start': 'Bắt đầu ghi âm',
@@ -691,6 +692,7 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'nav.expand': 'Expand navigation',
     'chat.voiceRecord.title': 'Voice message',
     'chat.voiceRecord.consent': 'Up to 2 minutes · Uploaded only after you confirm',
     'chat.voiceRecord.start': 'Start recording',
@@ -851,6 +853,7 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'nav.expand': '展开导航栏',
     'chat.voiceRecord.title': '语音消息',
     'chat.voiceRecord.consent': '最长 2 分钟 · 仅在确认后上传',
     'chat.voiceRecord.start': '开始录音',
@@ -996,6 +999,7 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'nav.expand': 'ナビゲーションを展開',
     'chat.voiceRecord.title': '音声メッセージ',
     'chat.voiceRecord.consent': '最大2分 · 確認後にのみアップロードします',
     'chat.voiceRecord.start': '録音を開始',
@@ -1142,6 +1146,7 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'nav.expand': '탐색 메뉴 펼치기',
     'chat.voiceRecord.title': '음성 메시지',
     'chat.voiceRecord.consent': '최대 2분 · 확인한 뒤에만 업로드합니다',
     'chat.voiceRecord.start': '녹음 시작',
