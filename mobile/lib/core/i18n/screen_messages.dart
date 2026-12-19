@@ -2,6 +2,7 @@
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.pollVoteCount': '{count} phiếu',
     'chat.mentionSuggestions': 'Nhắc tên',
     'chat.replyPreviewTitle': 'Trả lời {name}',
     'chat.replyPreviewClear': 'Bỏ trả lời',
@@ -263,6 +264,7 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'en': {
+    'chat.pollVoteCount': '{count} votes',
     'chat.mentionSuggestions': 'Mention suggestions',
     'chat.replyPreviewTitle': 'Replying to {name}',
     'chat.replyPreviewClear': 'Clear reply',
@@ -521,6 +523,7 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'zh': {
+    'chat.pollVoteCount': '{count} 票',
     'chat.mentionSuggestions': '提及建议',
     'chat.replyPreviewTitle': '回复 {name}',
     'chat.replyPreviewClear': '取消回复',
@@ -770,6 +773,7 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ja': {
+    'chat.pollVoteCount': '{count}票',
     'chat.mentionSuggestions': 'メンション候補',
     'chat.replyPreviewTitle': '{name} に返信',
     'chat.replyPreviewClear': '返信を取り消す',
@@ -1021,6 +1025,7 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ko': {
+    'chat.pollVoteCount': '{count}표',
     'chat.mentionSuggestions': '멘션 추천',
     'chat.replyPreviewTitle': '{name}님에게 답장',
     'chat.replyPreviewClear': '답장 취소',
