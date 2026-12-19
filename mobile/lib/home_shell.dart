@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -190,7 +191,21 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   SocoTab? _lastChromeTab;
   bool _lastConversationOpen = false;
   bool _chromeFramePending = false;
+  PointerScrollEvent? _feedWheel;
   late final TextEditingController searchController = TextEditingController();
+
+  void _onFeedPointerSignal(PointerSignalEvent signal) {
+    if (signal is! PointerScrollEvent ||
+        signal.scrollDelta.dy.abs() <= signal.scrollDelta.dx.abs()) {
+      return;
+    }
+    _feedWheel = signal;
+    // Scrollable resolves the signal during dispatch. Do not let a later
+    // layout correction or a nested horizontal scroller reuse it.
+    scheduleMicrotask(() {
+      if (identical(_feedWheel, signal)) _feedWheel = null;
+    });
+  }
 
   void _onMobileScroll(
     ScrollNotification notification, {
@@ -214,12 +229,22 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       OverscrollNotification overscroll => overscroll.dragDetails != null,
       _ => false,
     };
+    final wheelDelta = _feedWheel?.scrollDelta.dy;
+    final isDirectFeedWheel =
+        _usesCollapsibleFeedNavigation &&
+        notification is ScrollUpdateNotification &&
+        !isUserDrag &&
+        wheelDelta != null &&
+        wheelDelta.sign == delta.sign &&
+        delta.abs() <= wheelDelta.abs() + .01;
+    if (isDirectFeedWheel) _feedWheel = null;
     final metrics = notification.metrics;
     if (_scrollChrome.update(
       offset: metrics.pixels - metrics.minScrollExtent,
       scrollRange: metrics.maxScrollExtent - metrics.minScrollExtent,
       delta: delta,
       isUserDrag: isUserDrag,
+      isDirectWheel: isDirectFeedWheel,
       isChat: tab == SocoTab.chat,
       hideOffset: _usesCollapsibleFeedNavigation ? 48 : null,
       source: source,
@@ -1224,9 +1249,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                                 }
                                 return false;
                               },
-                              child: KeyedSubtree(
-                                key: contentKey,
-                                child: _screens(compact),
+                              child: Listener(
+                                onPointerSignal:
+                                    compact && _usesCollapsibleFeedNavigation
+                                    ? _onFeedPointerSignal
+                                    : null,
+                                child: KeyedSubtree(
+                                  key: contentKey,
+                                  child: _screens(compact),
+                                ),
                               ),
                             ),
                           ),

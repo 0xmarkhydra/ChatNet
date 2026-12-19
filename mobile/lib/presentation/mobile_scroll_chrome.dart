@@ -36,12 +36,14 @@ class MobileScrollChrome {
   /// [isUserDrag] distinguishes direct touch movement from post-fling bounce.
   /// [isChat] prevents inert nested scrollables or end-of-list rubber banding
   /// from unexpectedly showing bars after the Chat list was collapsed.
+  /// [isDirectWheel] confirms an actual wheel signal, not a layout update.
   /// [hideOffset] overrides the adaptive hide threshold for a specific page.
   bool update({
     required double offset,
     required double scrollRange,
     required double delta,
     bool isUserDrag = false,
+    bool isDirectWheel = false,
     bool isChat = false,
     double? hideOffset,
     String source = 'page',
@@ -72,13 +74,16 @@ class MobileScrollChrome {
     // Header animation changes the viewport extent. Discard synthetic
     // ballistic/programmatic corrections, but never swallow an intentional
     // finger swipe just because the preceding gesture toggled the chrome.
-    if (previousRange != null && (range - previousRange).abs() > 0.5) {
+    if (!isDirectWheel &&
+        previousRange != null &&
+        (range - previousRange).abs() > 0.5) {
       resetMomentum();
       if (!isUserDrag) return false;
     }
 
     if (hidden &&
         !isUserDrag &&
+        !isDirectWheel &&
         previousTop != null &&
         top >= range - 12 &&
         previousTop >= previousRange! - 12) {

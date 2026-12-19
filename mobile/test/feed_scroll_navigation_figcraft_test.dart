@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
@@ -8,13 +9,15 @@ const _pill = ValueKey('feed-collapsed-navigation');
 const _feed = ValueKey('nav-feed');
 
 void main() {
-  for (final (size, reducedMotion) in [
-    (const Size(390, 844), false),
-    (const Size(320, 568), true),
+  for (final (size, reducedMotion, wheel) in [
+    (const Size(390, 844), false, false),
+    (const Size(320, 568), true, false),
+    (const Size(390, 844), false, true),
+    (const Size(320, 568), true, true),
   ]) {
-    testWidgets('Feed can reopen navigation after scrolling at ${size.width}', (
-      tester,
-    ) async {
+    final input = wheel ? 'wheel' : 'touch';
+    final name = 'Feed navigation reopens after $input scroll at ${size.width}';
+    testWidgets(name, (tester) async {
       tester.view.physicalSize = size;
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -67,16 +70,27 @@ void main() {
         expect(tester.widget<AnimatedSlide>(slide).duration, Duration.zero);
       }
 
-      Future<void> drag(double amount) async {
-        await tester.drag(scroll, Offset(0, amount));
+      Future<void> move({required double drag, required double signal}) async {
+        if (wheel) {
+          await tester.sendEventToBinding(
+            PointerScrollEvent(
+              position: tester.getCenter(scroll),
+              scrollDelta: Offset(0, signal),
+            ),
+          );
+        } else {
+          await tester.drag(scroll, Offset(0, drag));
+        }
         await settleChrome();
       }
 
-      await drag(-32);
+      await move(drag: -32, signal: 48);
+      if (wheel) expect(position(), 48);
       expect(position(), inInclusiveRange(0, 48));
       expect(find.byKey(_pill), findsNothing);
 
-      await drag(-110);
+      await move(drag: -110, signal: 1);
+      if (wheel) expect(position(), 49);
       final collapsedPosition = position();
       expect(collapsedPosition, greaterThan(48));
       final pill = find.byKey(_pill);
@@ -91,9 +105,9 @@ void main() {
       expect(pill, findsNothing);
       expect(find.byKey(_feed).hitTestable(), findsOneWidget);
 
-      await drag(-96);
+      await move(drag: -96, signal: 80);
       expect(pill.hitTestable(), findsOneWidget);
-      await drag(72);
+      await move(drag: 72, signal: -30);
       expect(pill, findsNothing);
       expect(find.byKey(_feed).hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
