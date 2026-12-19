@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
+import 'package:soco/call_history_screen.dart';
+import 'package:soco/localization.dart';
+import 'package:soco/state/app_providers.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/widgets.dart';
 
@@ -76,6 +80,77 @@ Future<void> _close(WidgetTester tester) async {
 }
 
 void main() {
+  for (final (locale, title, duration, participants, callType, voice) in [
+    (
+      'en',
+      'Call details',
+      'Duration',
+      'Participants',
+      'Call type',
+      'Voice call',
+    ),
+    ('zh', '通话详情', '时长', '参与者', '通话类型', '语音通话'),
+    ('ja', '通話の詳細', '通話時間', '参加者', '通話の種類', '音声通話'),
+    ('ko', '통화 상세 정보', '통화 시간', '참가자', '통화 유형', '음성 통화'),
+  ]) {
+    testWidgets('CL-07 call detail labels follow $locale without dialing', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = DemoApi();
+      addTearDown(api.dispose);
+      api.rooms.firstWhere((room) => room['id'] == 2)['blockedByMe'] = true;
+      final opened = <Json>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [apiProvider.overrideWithValue(api)],
+          child: UiTranslations(
+            locale: locale,
+            messages: const {},
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(1.4)),
+                child: child!,
+              ),
+              home: Scaffold(
+                body: CallHistoryScreen(
+                  api: api,
+                  onOpenConversation: opened.add,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await _tapVisible(tester, _key('call-history-row-demo-call-1'));
+      final dialog = _key('call-details-dialog');
+      for (final label in [title, duration, participants, callType]) {
+        expect(
+          find.descendant(of: dialog, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+      expect(find.byTooltip(voice), findsOneWidget);
+      expect(
+        tester.widget<IconButton>(_key('call-details-audio')).onPressed,
+        isNull,
+      );
+      expect(
+        tester.widget<IconButton>(_key('call-details-video')).onPressed,
+        isNull,
+      );
+      expect(opened, isEmpty);
+      await _tapVisible(tester, _key('call-details-close'));
+      expect(dialog, findsNothing);
+      await _close(tester);
+    });
+  }
+
   testWidgets('CL-07 matches call row dimensions and opens existing details', (
     tester,
   ) async {

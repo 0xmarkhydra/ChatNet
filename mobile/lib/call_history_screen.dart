@@ -5,6 +5,7 @@ import 'state/app_providers.dart';
 
 import 'api.dart';
 import 'call_surface.dart';
+import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -130,6 +131,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
       barrierDismissible: true,
       barrierColor: const Color(0x8A0D1A36),
       builder: (dialogContext) {
+        String t(String key) => tr(dialogContext, 'calls.detail.$key');
         Widget detail(String label, String value) => Padding(
           padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
           child: Row(
@@ -217,10 +219,10 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Chi tiết cuộc gọi',
-                          style: TextStyle(
+                          t('title'),
+                          style: const TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w800,
                             color: socoNavy,
@@ -229,7 +231,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                       ),
                       IconButton(
                         key: const ValueKey('call-details-close'),
-                        tooltip: 'Đóng chi tiết cuộc gọi',
+                        tooltip: t('close'),
                         onPressed: () => Navigator.pop(dialogContext),
                         style: IconButton.styleFrom(
                           backgroundColor: const Color(0xFFF0F3FC),
@@ -285,18 +287,18 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                     ),
                     child: Column(
                       children: [
+                        detail(t('started'), _formatDate(call['createdAt'])),
+                        detail(t('duration'), _duration(call)),
                         detail(
-                          'Thời điểm bắt đầu',
-                          _formatDate(call['createdAt']),
+                          t('participants'),
+                          t('joined').replaceFirst(
+                            '{count}',
+                            '${call['participantCount'] ?? 0}',
+                          ),
                         ),
-                        detail('Thời lượng', _duration(call)),
                         detail(
-                          'Người tham gia',
-                          '${call['participantCount'] ?? 0} người đã kết nối',
-                        ),
-                        detail(
-                          'Loại cuộc gọi',
-                          call['isGroup'] == true ? 'Cuộc gọi nhóm' : 'Cá nhân',
+                          t('type'),
+                          t(call['isGroup'] == true ? 'group' : 'direct'),
                         ),
                       ],
                     ),
@@ -310,19 +312,19 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                       children: [
                         action(
                           'call-details-audio',
-                          'Gọi thoại',
+                          t('audio'),
                           Icons.call_outlined,
                           blocked ? null : () => callAgain(false),
                         ),
                         action(
                           'call-details-video',
-                          'Gọi video',
+                          t('video'),
                           Icons.videocam_outlined,
                           blocked ? null : () => callAgain(true),
                         ),
                         action(
                           'call-details-chat',
-                          'Mở tin nhắn',
+                          t('chat'),
                           Icons.chat_bubble_outline_rounded,
                           () {
                             Navigator.pop(dialogContext);
@@ -333,10 +335,13 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                       ],
                     )
                   else
-                    const Text(
-                      'Tải cuộc trò chuyện tương ứng trong Tin nhắn để gọi lại.',
+                    Text(
+                      t('missingRoom'),
                       textAlign: TextAlign.center,
-                      style: TextStyle(fontSize: 11, color: Color(0xFF8897B3)),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: Color(0xFF8897B3),
+                      ),
                     ),
                 ],
               ),
