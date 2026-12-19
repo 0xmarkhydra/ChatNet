@@ -371,8 +371,8 @@ void main() {
     await openChatParityDemo(tester, api);
     final groupRow = find.byKey(const ValueKey('rail-room-1'));
     expect(groupRow, findsOneWidget);
-    // Topic-enabled rooms reserve a third preview line in the current inbox.
-    expect(tester.getSize(groupRow).height, closeTo(84, 1));
+    // FigCraft CH-01a reserves 73 logical pixels for a room with topics.
+    expect(tester.getSize(groupRow).height, closeTo(73, 1));
     final cluster = find.descendant(
       of: groupRow,
       matching: find.byType(ConversationAvatarView),
@@ -673,7 +673,10 @@ void main() {
     await tester.pumpAndSettle();
     final menu = find.byKey(const ValueKey('composer-menu-panel'));
     for (final label in ['Tin nhắn nhanh', 'Tệp', 'Ảnh / video', 'Emoji']) {
-      expect(find.descendant(of: menu, matching: find.text(label)), findsOneWidget);
+      expect(
+        find.descendant(of: menu, matching: find.text(label)),
+        findsOneWidget,
+      );
     }
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 300));
