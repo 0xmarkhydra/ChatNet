@@ -4,7 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
-import 'package:soco/public_post_location.dart';
+import 'package:soco/localization.dart';
 
 class _DeniedLocation extends GeolocatorPlatform {
   _DeniedLocation(this.initial);

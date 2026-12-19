@@ -17,6 +17,67 @@ class _PostApi extends DemoApi {
 }
 
 void main() {
+  for (final (locale, nextLabel, confirmLabel, backLabel) in [
+    ('vi', 'Tiếp', 'Chia sẻ bài viết?', 'Quay lại'),
+    ('en', 'Next', 'Share post?', 'Go back'),
+    ('zh', '下一步', '分享帖子？', '返回'),
+    ('ja', '次へ', '投稿を共有しますか？', '戻る'),
+    ('ko', '다음', '게시물을 공유할까요?', '돌아가기'),
+  ]) {
+    testWidgets('FD-05 post confirmation copy is localized in $locale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      final api = _PostApi()..preferences['appLocale'] = locale;
+      await tester.pumpWidget(SocoApp(api: api));
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nav-feed')));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('feed-composer-open')).hitTestable(),
+      );
+      await tester.pumpAndSettle();
+      final input = find.byKey(const ValueKey('feed-post-compose-input'));
+      await tester.enterText(input, 'fixture draft only');
+      await tester.pumpAndSettle();
+      final next = find.byKey(const ValueKey('feed-post-compose-next'));
+      expect(tester.widget<FilledButton>(next).onPressed, isNotNull);
+      expect(
+        find.descendant(of: next, matching: find.text(nextLabel)),
+        findsOneWidget,
+      );
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(AlertDialog);
+      expect(find.text(confirmLabel), findsOneWidget);
+      final notice = find.descendant(
+        of: dialog,
+        matching: find.textContaining('BigDataCloud'),
+      );
+      expect(notice, findsOneWidget);
+      expect(tester.widget<Text>(notice).data, contains('10'));
+      expect(api.published, isEmpty);
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.text(backLabel)),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(input).controller!.text,
+        'fixture draft only',
+      );
+      expect(api.published, isEmpty);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 350));
+    });
+  }
+
   for (final (width, scale) in [(390.0, 1.0), (320.0, 1.35)]) {
     testWidgets('FD-05 composer keeps draft and confirmation at $width px', (
       tester,

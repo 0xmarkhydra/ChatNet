@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 const uiBundleVersion = '2026-12-14.contact-card';
 
+const publicPostLocationNotice =
+    'Khi đăng công khai, vị trí tốt nhất từ GPS hoặc mạng sẽ được chia sẻ. Nếu chưa đạt 10 m, tên khu vực có thể thiếu chính xác; sai số được lưu kèm vị trí. Tọa độ được gửi đến BigDataCloud để lấy tên khu vực. Chọn Bạn bè hoặc Chỉ mình tôi nếu không muốn chia sẻ.';
+
 const uiSourceMessages = <String, String>{
   'calls.ambientAuto': 'Tự động hai chiều',
   'calls.ambientManual': 'Thủ công',
@@ -542,6 +545,17 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'feed.postCompose.next': 'Tiếp',
+    'feed.postCompose.posting': 'Đang đăng...',
+    'feed.postCompose.confirm': 'Chia sẻ bài viết?',
+    'feed.postCompose.back': 'Quay lại',
+    'feed.postCompose.publish': 'Đăng',
+    'feed.postCompose.friends': 'Bạn bè',
+    'feed.postCompose.private': 'Chỉ mình tôi',
+    'feed.postCompose.public': 'Công khai',
+    'feed.postCompose.locationDetails': 'Thông tin vị trí',
+    'feed.postCompose.locationAcknowledged': 'Đã hiểu',
+    'feed.publicLocationNotice': publicPostLocationNotice,
     'chat.actions.pin': 'Ghim / Bỏ ghim tin nhắn',
     'chat.actions.forward': 'Chuyển tiếp',
     'chat.actions.reply': 'Trả lời',
@@ -755,6 +769,18 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'feed.postCompose.next': 'Next',
+    'feed.postCompose.posting': 'Posting…',
+    'feed.postCompose.confirm': 'Share post?',
+    'feed.postCompose.back': 'Go back',
+    'feed.postCompose.publish': 'Post',
+    'feed.postCompose.friends': 'Friends',
+    'feed.postCompose.private': 'Only me',
+    'feed.postCompose.public': 'Public',
+    'feed.postCompose.locationDetails': 'Location information',
+    'feed.postCompose.locationAcknowledged': 'Got it',
+    'feed.publicLocationNotice':
+        'When you post publicly, your best available GPS or network location is shared. If location accuracy has not reached 10 m, the area name may be inaccurate. The accuracy estimate is saved with the location. Your coordinates are sent to BigDataCloud to determine the area name. Choose Friends or Only me if you do not want to share your location.',
     'chat.actions.pin': 'Pin / Unpin message',
     'chat.actions.forward': 'Forward',
     'chat.actions.reply': 'Reply',
@@ -972,6 +998,18 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'feed.postCompose.next': '下一步',
+    'feed.postCompose.posting': '正在发布…',
+    'feed.postCompose.confirm': '分享帖子？',
+    'feed.postCompose.back': '返回',
+    'feed.postCompose.publish': '发布',
+    'feed.postCompose.friends': '好友',
+    'feed.postCompose.private': '仅自己',
+    'feed.postCompose.public': '公开',
+    'feed.postCompose.locationDetails': '位置信息',
+    'feed.postCompose.locationAcknowledged': '知道了',
+    'feed.publicLocationNotice':
+        '公开发布时，将分享通过 GPS 或网络获得的最佳可用位置。如果定位精度尚未达到 10 米，区域名称可能不准确。定位误差会随位置一同保存。坐标将发送给 BigDataCloud，以获取区域名称。如不想分享位置，请选择“好友”或“仅自己”。',
     'chat.actions.pin': '置顶 / 取消置顶消息',
     'chat.actions.forward': '转发',
     'chat.actions.reply': '回复',
@@ -1166,6 +1204,18 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'feed.postCompose.next': '次へ',
+    'feed.postCompose.posting': '投稿中…',
+    'feed.postCompose.confirm': '投稿を共有しますか？',
+    'feed.postCompose.back': '戻る',
+    'feed.postCompose.publish': '投稿する',
+    'feed.postCompose.friends': '友達',
+    'feed.postCompose.private': '自分のみ',
+    'feed.postCompose.public': '公開',
+    'feed.postCompose.locationDetails': '位置情報について',
+    'feed.postCompose.locationAcknowledged': 'わかりました',
+    'feed.publicLocationNotice':
+        '公開で投稿すると、GPS またはネットワークから取得できた最も精度の高い位置情報が共有されます。位置の精度が 10 m に達していない場合は、地域名が正確でない可能性があります。推定誤差は位置情報と一緒に保存されます。地域名を取得するため、座標は BigDataCloud に送信されます。位置情報を共有したくない場合は「友達」または「自分のみ」を選んでください。',
     'chat.actions.pin': 'メッセージのピン留め / 解除',
     'chat.actions.forward': '転送',
     'chat.actions.reply': '返信',
@@ -1364,6 +1414,18 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'feed.postCompose.next': '다음',
+    'feed.postCompose.posting': '게시 중…',
+    'feed.postCompose.confirm': '게시물을 공유할까요?',
+    'feed.postCompose.back': '돌아가기',
+    'feed.postCompose.publish': '게시',
+    'feed.postCompose.friends': '친구',
+    'feed.postCompose.private': '나만 보기',
+    'feed.postCompose.public': '공개',
+    'feed.postCompose.locationDetails': '위치 정보',
+    'feed.postCompose.locationAcknowledged': '확인',
+    'feed.publicLocationNotice':
+        '공개로 게시하면 GPS 또는 네트워크에서 얻은 가장 정확한 위치가 공유됩니다. 위치 정확도가 10m 이내에 도달하지 못하면 지역 이름이 정확하지 않을 수 있습니다. 위치 오차는 위치와 함께 저장됩니다. 지역 이름을 확인하기 위해 좌표가 BigDataCloud로 전송됩니다. 위치를 공유하지 않으려면 ‘친구’ 또는 ‘나만 보기’를 선택하세요.',
     'chat.actions.pin': '메시지 고정 / 해제',
     'chat.actions.forward': '전달',
     'chat.actions.reply': '답장',
