@@ -542,6 +542,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'market.productsHeading': 'Sản phẩm',
     'map.surfaceTitle': 'Bản đồ Sovo',
     'map.illustration': 'Bản minh họa',
     'map.noNearbyData': 'Chưa có dữ liệu địa điểm gần bạn.',
@@ -596,6 +597,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'market.productsHeading': 'Products',
     'map.surfaceTitle': 'Sovo map',
     'map.illustration': 'Demo data',
     'map.noNearbyData': 'Nearby places are not available on this map yet.',
@@ -650,6 +652,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'market.productsHeading': '商品',
     'map.surfaceTitle': 'Sovo 地图',
     'map.illustration': '演示数据',
     'map.noNearbyData': '此地图暂时没有附近地点数据。',
@@ -700,6 +703,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'market.productsHeading': '商品',
     'map.surfaceTitle': 'Sovo マップ',
     'map.illustration': 'デモデータ',
     'map.noNearbyData': 'この地図にはまだ周辺スポットのデータがありません。',
@@ -753,6 +757,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'market.productsHeading': '상품',
     'map.surfaceTitle': 'Sovo 지도',
     'map.illustration': '데모 데이터',
     'map.noNearbyData': '이 지도에는 아직 주변 장소 데이터가 없습니다.',

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -445,62 +446,34 @@ class _MarketScreenState extends State<MarketScreen> {
       key: const ValueKey('market-products-list'),
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 104),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 48,
-                child: TextField(
-                  key: const ValueKey('market-local-search'),
-                  onChanged: (value) => setState(() => localQuery = value),
-                  style: const TextStyle(fontSize: 13.5),
-                  decoration: InputDecoration(
-                    hintText: 'Tìm sản phẩm, đồ cũ...',
-                    hintStyle: const TextStyle(
-                      fontSize: 13.5,
-                      color: socoMuted,
-                    ),
-                    prefixIcon: const Icon(
-                      Icons.search_rounded,
-                      size: 18,
-                      color: socoMuted,
-                    ),
-                    isDense: true,
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(color: socoLine),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(color: socoLine),
-                    ),
-                  ),
-                ),
+        SizedBox(
+          height: 48,
+          child: TextField(
+            key: const ValueKey('market-local-search'),
+            onChanged: (value) => setState(() => localQuery = value),
+            style: const TextStyle(fontSize: 13.5),
+            decoration: InputDecoration(
+              hintText: 'Tìm sản phẩm, đồ cũ...',
+              hintStyle: const TextStyle(fontSize: 13.5, color: socoMuted),
+              prefixIcon: const Icon(
+                Icons.search_rounded,
+                size: 18,
+                color: socoMuted,
+              ),
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+                borderSide: const BorderSide(color: socoLine),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+                borderSide: const BorderSide(color: socoLine),
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              key: const ValueKey('market-location-chip'),
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: socoSoftBlue,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: const Text(
-                'Q.1 · 5km',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: socoBlue,
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 10),
         SingleChildScrollView(
@@ -534,27 +507,17 @@ class _MarketScreenState extends State<MarketScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        const Row(
-          children: [
-            Expanded(
-              child: Text(
-                'Nổi bật gần bạn',
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: socoText,
-                ),
-              ),
+        Semantics(
+          header: true,
+          child: Text(
+            tr(context, 'market.productsHeading'),
+            key: const ValueKey('market-products-heading'),
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: socoText,
             ),
-            Text(
-              'Xem bản đồ',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: socoBlue,
-              ),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 8),
         if (items.isEmpty)
