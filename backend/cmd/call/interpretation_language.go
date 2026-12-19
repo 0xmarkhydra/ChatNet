@@ -53,6 +53,9 @@ func interpretationRequest(ctx context.Context, model string, body []byte) (*htt
 
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
+		if res.StatusCode == http.StatusTooManyRequests {
+			return nil, errGeminiQuota
+		}
 		return nil, fmt.Errorf("interpretation status %d", res.StatusCode)
 	}
 	return res, nil
@@ -124,7 +127,7 @@ func routeReplies(ctx context.Context, ticket interpretationTicket, turns <-chan
 	return replies
 }
 
-func runRoutedInterpretation(ctx context.Context, cancel context.CancelFunc, client *websocket.Conn, ticket interpretationTicket, send func(any) error) {
+func runRoutedInterpretation(ctx context.Context, cancel context.CancelFunc, client *websocket.Conn, ticket interpretationTicket, send func(any) error, deviceSpeech bool) {
 	if send(map[string]any{"type": "ready", "audio": true, "detectLanguage": true, "synthesized": true}) != nil {
 		return
 	}
@@ -132,21 +135,50 @@ func runRoutedInterpretation(ctx context.Context, cancel context.CancelFunc, cli
 	replies := routeReplies(ctx, ticket, turns, spokenLanguage)
 	go func() {
 		defer cancel()
+		deliverReplies(ctx, replies, send, deviceSpeech, translatedSpeech)
+	}()
+	client.SetReadLimit(translationMaxPCM)
+	vad := speakerVAD{shortReplies: true}
+	for {
+		_ = client.SetReadDeadline(time.Now().Add(20 * time.Second))
+		kind, frame, err := client.ReadMessage()
+		if err != nil || kind != websocket.BinaryMessage || len(frame) == 0 || len(frame)%2 != 0 {
+			return
+		}
+		if pcm := vad.push(frame, false); pcm != nil {
+			select {
+			case turns <- pcm:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}
+}
+
+// Text must not wait for the previous turn's speech request.
+func deliverReplies(ctx context.Context, replies <-chan routedReply, send func(any) error, deviceSpeech bool, synthesize func(context.Context, interpretedTurn, string) ([]byte, error)) {
+	audio := make(chan routedReply, 2)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case reply := <-replies:
-				if reply.err != nil {
-					_ = send(map[string]string{"type": "error", "code": "provider_unavailable"})
-					return
+			case reply := <-audio:
+				voice := interpretationVoice(reply.pcm)
+				var pcm []byte
+				if !deviceSpeech {
+					speechCtx, cancel := context.WithTimeout(ctx, 3500*time.Millisecond)
+					var err error
+					pcm, err = synthesize(speechCtx, reply.interpretedTurn, voice)
+					if errors.Is(err, errGeminiQuota) {
+						deviceSpeech = true
+					}
+					cancel()
 				}
-				if send(interpretationEvent{"original", reply.source, reply.target, reply.original, true}) != nil || send(interpretationEvent{"translated", reply.source, reply.target, reply.translation, true}) != nil {
-					return
-				}
-				pcm, err := translatedSpeech(ctx, reply.interpretedTurn, interpretationVoice(reply.pcm))
-				if err != nil {
-					if send(interpretationEvent{Type: "read", Source: reply.source, Target: reply.target, Text: reply.translation}) != nil {
+				if len(pcm) == 0 {
+					if send(map[string]string{"type": "read", "source": reply.source, "target": reply.target, "text": reply.translation, "voice": voice}) != nil {
 						return
 					}
 					continue
@@ -164,17 +196,24 @@ func runRoutedInterpretation(ctx context.Context, cancel context.CancelFunc, cli
 			}
 		}
 	}()
-	client.SetReadLimit(translationMaxPCM)
-	vad := speakerVAD{shortReplies: true}
 	for {
-		_ = client.SetReadDeadline(time.Now().Add(20 * time.Second))
-		kind, frame, err := client.ReadMessage()
-		if err != nil || kind != websocket.BinaryMessage || len(frame) == 0 || len(frame)%2 != 0 {
+		select {
+		case <-ctx.Done():
 			return
-		}
-		if pcm := vad.push(frame, false); pcm != nil {
+		case <-done:
+			return
+		case reply := <-replies:
+			if reply.err != nil {
+				_ = send(map[string]string{"type": "error", "code": "provider_unavailable"})
+				return
+			}
+			if send(interpretationEvent{"original", reply.source, reply.target, reply.original, true}) != nil || send(interpretationEvent{"translated", reply.source, reply.target, reply.translation, true}) != nil {
+				return
+			}
 			select {
-			case turns <- pcm:
+			case audio <- reply:
+			case <-done:
+				return
 			case <-ctx.Done():
 				return
 			}

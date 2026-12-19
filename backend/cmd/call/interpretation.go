@@ -223,6 +223,7 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 	var hello struct {
 		Ticket          string `json:"ticket"`
 		Audio           bool   `json:"audio"`
+		DeviceSpeech    bool   `json:"deviceSpeech"`
 		DetectLanguage  bool   `json:"detectLanguage"`
 		StrictDirection bool   `json:"strictDirection"`
 	}
@@ -296,7 +297,7 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 	}
 	if hello.DetectLanguage && hello.Audio && hello.StrictDirection {
 		go func() { <-ctx.Done(); _ = client.Close() }()
-		runRoutedInterpretation(ctx, cancel, client, ticket, send)
+		runRoutedInterpretation(ctx, cancel, client, ticket, send, hello.DeviceSpeech)
 		return
 	}
 	type direction struct {

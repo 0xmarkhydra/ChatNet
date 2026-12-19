@@ -129,7 +129,9 @@ func TestInterpretationShortReplies(t *testing.T) {
 		}
 		var got []byte
 		for i := 0; i < 10; i++ {
-			got = vad.push(quiet, false)
+			if chunk := vad.push(quiet, false); chunk != nil {
+				got = chunk
+			}
 		}
 		if (len(got) > 0) != (frames == 6) {
 			t.Fatalf("%d voice frames: got %d bytes", frames, len(got))
@@ -164,5 +166,106 @@ func TestInterpretationRouteReplies(t *testing.T) {
 		case <-ctx.Done():
 			t.Fatal("lost queued turn")
 		}
+	}
+}
+
+func TestInterpretationMeetingBackground(t *testing.T) {
+	vad := speakerVAD{shortReplies: true}
+	frame := make([]byte, 1280)
+	for i := 0; i < 23; i++ {
+		// 600 ms of speech followed by 320 ms of quieter room noise.
+		for j := 1; j < len(frame); j += 4 {
+			if i < 15 {
+				frame[j] = 32
+			} else {
+				frame[j] = 4
+			}
+		}
+		if got := vad.push(frame, false); got != nil {
+			if i < 20 {
+				t.Fatal("speech cut too early")
+			}
+			return
+		}
+	}
+	t.Fatal("background noise kept the turn open")
+}
+
+func TestInterpretationTextDoesNotWaitForAudio(t *testing.T) {
+	for _, device := range []bool{false, true} {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		replies := make(chan routedReply, 2)
+		for _, text := range []string{"one", "two"} {
+			replies <- routedReply{interpretedTurn: interpretedTurn{source: "de", target: "en", translation: text}}
+		}
+		events := make(chan any, 8)
+		blocked := make(chan struct{}, 2)
+		go deliverReplies(ctx, replies, func(event any) error { events <- event; return nil }, device, func(ctx context.Context, _ interpretedTurn, _ string) ([]byte, error) {
+			blocked <- struct{}{}
+			<-ctx.Done()
+			return nil, ctx.Err()
+		})
+		texts, reads := 0, 0
+		for texts < 2 || device && reads < 2 {
+			select {
+			case e := <-events:
+				switch msg := e.(type) {
+				case interpretationEvent:
+					if msg.Type == "translated" {
+						texts++
+					}
+				case map[string]string:
+					if msg["type"] == "read" {
+						reads++
+					}
+				}
+			case <-ctx.Done():
+				t.Fatalf("device=%v: text stalled behind speech", device)
+			}
+		}
+		if device {
+			select {
+			case <-blocked:
+				t.Fatal("device mode called remote speech")
+			default:
+			}
+		} else {
+			select {
+			case <-blocked:
+			case <-ctx.Done():
+				t.Fatal("missing speech request")
+			}
+		}
+		cancel()
+	}
+}
+
+func TestInterpretationQuotaFallsBackOnce(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	replies := make(chan routedReply, 2)
+	reads := make(chan string, 2)
+	for _, text := range []string{"one", "two"} {
+		replies <- routedReply{interpretedTurn: interpretedTurn{source: "de", target: "en", translation: text}}
+	}
+	calls := 0
+	go deliverReplies(ctx, replies, func(event any) error {
+		if msg, ok := event.(map[string]string); ok && msg["type"] == "read" {
+			reads <- msg["text"]
+		}
+		return nil
+	}, false, func(context.Context, interpretedTurn, string) ([]byte, error) { calls++; return nil, errGeminiQuota })
+	for _, want := range []string{"one", "two"} {
+		select {
+		case got := <-reads:
+			if got != want {
+				t.Fatalf("got %s want %s", got, want)
+			}
+		case <-ctx.Done():
+			t.Fatal("device speech missing")
+		}
+	}
+	if calls != 1 {
+		t.Fatalf("repeated requests after quota: %d", calls)
 	}
 }
