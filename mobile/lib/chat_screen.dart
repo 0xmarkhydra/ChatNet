@@ -31,6 +31,7 @@ import 'presentation/mobile_edge_back.dart';
 import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
 import 'features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
+import 'features/chat/presentation/widgets/composer_reply_preview.dart';
 import 'presentation/conversation_photo_editor.dart';
 import 'presentation/chat_rich_actions.dart';
 import 'presentation/chat_rich_media.dart';
@@ -7246,33 +7247,17 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ),
       child: Column(
         children: [
-          if (replyingTo != null)
-            Container(
-              padding: const EdgeInsets.fromLTRB(10, 5, 4, 5),
-              margin: const EdgeInsets.only(bottom: 6),
-              decoration: BoxDecoration(
-                color: socoSoftBlue,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      'Trả lời @${replyingTo!['sender']}: ${replyingTo!['text']}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: socoMuted, fontSize: 12),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () {
-                      setState(() => replyingTo = null);
-                      _saveDraftSoon();
-                    },
-                    icon: const Icon(Icons.close_rounded, size: 17),
-                  ),
-                ],
-              ),
+          if (replyingTo case final reply?)
+            ComposerReplyPreview(
+              key: const ValueKey('composer-reply-preview'),
+              sender: (reply['senderDisplayName'] ?? reply['sender'] ?? '')
+                  .toString()
+                  .trim(),
+              quote: reply['text']?.toString().trim() ?? '',
+              onClear: () {
+                setState(() => replyingTo = null);
+                _saveDraftSoon();
+              },
             ),
           if (pendingAttachments.isNotEmpty)
             SizedBox(

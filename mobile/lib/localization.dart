@@ -542,6 +542,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.replyPreviewTitle': 'Trả lời {name}',
+    'chat.replyPreviewClear': 'Bỏ trả lời',
     'profile.appearance': 'Chế độ sáng / tối',
     'profile.appearanceLight': 'Sáng',
     'profile.appearanceDark': 'Tối',
@@ -557,6 +559,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'chat.replyPreviewTitle': 'Replying to {name}',
+    'chat.replyPreviewClear': 'Clear reply',
     'profile.appearance': 'Light / dark mode',
     'profile.appearanceLight': 'Light',
     'profile.appearanceDark': 'Dark',
@@ -572,6 +576,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'chat.replyPreviewTitle': '回复 {name}',
+    'chat.replyPreviewClear': '取消回复',
     'profile.appearance': '浅色 / 深色模式',
     'profile.appearanceLight': '浅色',
     'profile.appearanceDark': '深色',
@@ -587,6 +593,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'chat.replyPreviewTitle': '{name} に返信',
+    'chat.replyPreviewClear': '返信を取り消す',
     'profile.appearance': 'ライト / ダークモード',
     'profile.appearanceLight': 'ライト',
     'profile.appearanceDark': 'ダーク',
@@ -602,6 +610,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'chat.replyPreviewTitle': '{name}님에게 답장',
+    'chat.replyPreviewClear': '답장 취소',
     'profile.appearance': '라이트 / 다크 모드',
     'profile.appearanceLight': '라이트',
     'profile.appearanceDark': '다크',
