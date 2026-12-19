@@ -187,7 +187,7 @@ void main() {
   testWidgets('contacts query uses Riverpod search and opens discovery', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(1120, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
@@ -195,14 +195,24 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'hoang');
+    final discovery = find.byKey(const ValueKey('contacts-tab-4'));
+    await tester.ensureVisible(discovery);
+    await tester.tap(discovery);
+    await tester.pumpAndSettle();
+    final search = find.descendant(
+      of: find.byKey(const ValueKey('web-appbar')),
+      matching: find.byType(TextField),
+    ).hitTestable();
+    expect(search, findsOneWidget);
+    await tester.enterText(search, 'hoang');
     // The 320ms debounce timer does not itself schedule a Flutter frame.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     expect(find.text('Kết quả tìm kiếm'), findsOneWidget);
-    expect(find.text('@hoangnam'), findsWidgets);
+    expect(find.text('Hoàng Nam'), findsOneWidget);
+    expect(find.textContaining('@hoangnam ·'), findsOneWidget);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
   });
 
