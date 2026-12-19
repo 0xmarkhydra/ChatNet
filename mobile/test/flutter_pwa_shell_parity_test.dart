@@ -108,7 +108,7 @@ void main() {
     );
     expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
   });
-  testWidgets('PWA scroll hides both bars and keeps Explore tabs', (
+  testWidgets('Explore scroll hides and restores compact chrome', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(375, 760);
@@ -116,43 +116,67 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
+    await tester.tap(find.byKey(const ValueKey('header-explore')));
     await tester.pumpAndSettle();
 
-    final scroller = find.byKey(const ValueKey('explore-scroll-all'));
-    expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
-    expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    addTearDown(
+      tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+    );
+    await tester.pump();
+
+    final scroller = find.byKey(const ValueKey('explore-compact-all'));
+    expect(find.byKey(const ValueKey('explore-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsNothing);
 
     final footer = find.byKey(const ValueKey('bottom-navigation'));
     final visibleFooterTop = tester.getTopLeft(footer).dy;
-    await tester.drag(scroller, const Offset(0, -500));
     final header = find.byKey(const ValueKey('mobile-header-slot'));
+    final visibleHeaderHeight = tester.getSize(header).height;
+    expect(visibleHeaderHeight, greaterThan(0));
+    expect(
+      tester.widget<AnimatedContainer>(header).duration,
+      isNot(Duration.zero),
+    );
+    final swipe = await tester.startGesture(tester.getCenter(scroller));
+    await swipe.moveBy(const Offset(0, -24));
+    await swipe.moveBy(const Offset(0, -160));
     // The scroll notification schedules a post-frame rebuild. Sample actual
     // animation frames rather than assuming the animation has already started.
     var midHeight = tester.getSize(header).height;
-    for (var frame = 0; frame < 60 && midHeight == 52; frame++) {
+    for (var frame = 0; frame < 60 && midHeight == visibleHeaderHeight; frame++) {
       await tester.pump(const Duration(milliseconds: 16));
       midHeight = tester.getSize(header).height;
     }
-    expect(midHeight, inExclusiveRange(0, 52));
+    expect(midHeight, inExclusiveRange(0, visibleHeaderHeight));
     expect(
       tester.getTopLeft(footer).dy,
       inExclusiveRange(visibleFooterTop, visibleFooterTop + 72),
     );
-    await tester.pumpAndSettle();
+    await swipe.up();
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pump();
     expect(
       tester.getSize(find.byKey(const ValueKey('mobile-header-slot'))).height,
       0,
     );
-    expect(find.byKey(const ValueKey('header-search-open')), findsOneWidget);
-    expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsNothing);
     expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
-    await tester.drag(scroller, const Offset(0, 200));
-    await tester.pumpAndSettle();
+    final reverse = await tester.startGesture(tester.getCenter(scroller));
+    await reverse.moveBy(const Offset(0, 24));
+    await reverse.moveBy(const Offset(0, 160));
+    await tester.pump();
+    await reverse.up();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 650));
+    await tester.pump();
     expect(
       tester.getSize(find.byKey(const ValueKey('mobile-header-slot'))).height,
-      52,
+      visibleHeaderHeight,
     );
+    expect(tester.getTopLeft(footer).dy, closeTo(visibleFooterTop, 1));
   });
   for (final size in [const Size(320, 568), const Size(375, 667)]) {
     testWidgets('Chat inbox chrome tracks ONLY scroll on narrow $size', (
