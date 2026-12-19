@@ -112,6 +112,23 @@ describe('locally saved Web sessions from before access tokens carried a session
     expect(expire).not.toHaveBeenCalled()
   })
 
+  it('adopts the same upgrade when another tab saves it first', async () => {
+    const { client, original, updated, transport, replace, save, get } = fixture()
+    let finish!: (response: Response) => void
+    transport.mockImplementation(async url => pathOf(url) === '/api/auth/refresh'
+      ? new Promise(resolve => { finish = resolve })
+      : json({ ok: true }))
+    const response = client.request('/api/posts', {}, original.sessionId)
+    await vi.waitFor(() => expect(finish).toBeTypeOf('function'))
+    // The storage event from the other tab replaces the object with an upgraded copy.
+    const otherTab = { ...updated, sessionId: original.sessionId }
+    replace(otherTab)
+    finish(json(updated))
+    await expect(response).resolves.toMatchObject({ status: 200 })
+    expect(save).not.toHaveBeenCalled()
+    expect(get()).toBe(otherTab)
+  })
+
   it('ignores a late status denial after the upgraded session is replaced', async () => {
     const { client, updated, transport, replace, expire, get } = fixture()
     let finish!: (response: Response) => void

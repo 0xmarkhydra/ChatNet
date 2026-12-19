@@ -109,7 +109,13 @@ export function createSessionClient(baseURL: string, state: {
       signal: AbortSignal.timeout(15_000),
     })
     const stillCurrent = () => upgradeLegacy ? state.get() === previous : unchanged(previous)
-    if (!stillCurrent()) return upgradeLegacy ? null : state.get()
+    // Another tab may finish the same legacy upgrade first; adopt its result.
+    const upgradedElsewhere = () => {
+      const current = state.get()
+      return current && current.sessionId === previous.sessionId && current.user.id === previous.user.id &&
+        !needsLegacyUpgrade(current) ? current : null
+    }
+    if (!stillCurrent()) return upgradeLegacy ? upgradedElsewhere() : state.get()
     if (response.status === 401) {
       state.expire()
       return null
@@ -119,7 +125,7 @@ export function createSessionClient(baseURL: string, state: {
     if (!next?.refreshToken || next.user.id !== previous.user.id) {
       throw new Error('Phản hồi gia hạn phiên không hợp lệ.')
     }
-    if (!stillCurrent()) return upgradeLegacy ? null : state.get()
+    if (!stillCurrent()) return upgradeLegacy ? upgradedElsewhere() : state.get()
     if (upgradeLegacy) {
       const access = accessFormat(next.token, previous.user.id)
       if (next.refreshToken !== previous.refreshToken || typeof access?.sid !== 'string' || !sessionUUID.test(access.sid)) {
