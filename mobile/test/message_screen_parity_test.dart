@@ -109,7 +109,7 @@ void main() {
       final api = _DelayedSendApi();
       api.preferences['autoTranslate'] = false;
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('composer-message-input'));
       final send = find.byKey(const ValueKey('composer-primary-action'));
@@ -162,7 +162,7 @@ void main() {
       api.firstAck.complete();
       api.preferences['autoTranslate'] = false;
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('composer-message-input'));
       await tester.enterText(input, 'Retry this');
@@ -178,7 +178,7 @@ void main() {
       api.reject = false;
       final retry = find.descendant(
         of: bubble,
-        matching: find.byType(IconButton),
+        matching: find.byTooltip('Thử lại'),
       );
       await tester.tap(retry);
       await tester.pumpAndSettle();
