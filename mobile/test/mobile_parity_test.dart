@@ -1014,16 +1014,28 @@ void main() {
     tester,
   ) async {
     final api = DemoApi();
+    final seeded = (api.posts.first['comments'] as List).first as Json;
+    seeded
+      ..['author'] = 'alexchen'
+      ..['authorDisplayName'] = 'Alex Chen';
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Bình luận').first);
+    final commentAction = find.byKey(const ValueKey('feed-post-comment-1'));
+    final feed = find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(commentAction, 200, scrollable: feed);
+    await tester.tap(commentAction.hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bình luận').first);
+    final comment = find.byKey(const ValueKey('post-comment-1'));
+    final author = find.descendant(of: comment, matching: find.text('Alex Chen'));
+    await tester.ensureVisible(author);
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Alex Chen').last);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Alex Chen').last);
+    await tester.tap(author.hitTestable());
     await tester.pumpAndSettle();
     expect(find.byKey(const PageStorageKey('post-detail-content')), findsNothing);
     expect(
@@ -1036,10 +1048,11 @@ void main() {
     expect(find.byKey(const ValueKey('visitor-profile-content')), findsNothing);
     expect(find.text('Alex Chen'), findsWidgets);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsNothing);
-    // The demo message endpoint resolves on a 160ms timer. Let that request
-    // finish before disposing the Chat widget or fake_async reports a leak.
-    await tester.pump(const Duration(milliseconds: 250));
-    await tester.pumpAndSettle();
+    // Let the demo message and follow-up pin reads finish while mounted.
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('visitor timeline can open full native post details', (
