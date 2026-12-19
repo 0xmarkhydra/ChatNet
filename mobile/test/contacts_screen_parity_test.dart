@@ -600,38 +600,39 @@ void main() {
     );
   });
 
-  testWidgets('header search stays in the active contact subpage', (
+  testWidgets('wide header search stays in the active contact subpage', (
     tester,
   ) async {
-    await openContacts(tester, DemoApi());
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
-    await tester.pumpAndSettle();
-    final search = find.byKey(const ValueKey('shell-global-search'));
+    await openContacts(tester, DemoApi(), width: 1120);
+    final friend = find.byKey(const ValueKey('friend-row-2'));
+    await waitForDirectoryRow(tester, friend);
+    final search = find.descendant(
+      of: find.byKey(const ValueKey('web-appbar')),
+      matching: find.byType(TextField),
+    ).hitTestable();
+    expect(search, findsOneWidget);
     await tester.enterText(search, 'không có ai');
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
+    expect(friend, findsNothing);
+
     final groups = find.byKey(const ValueKey('contacts-tab-1'));
     await tester.ensureVisible(groups);
     await tester.tap(groups);
     await tester.pumpAndSettle();
-    expect(search, findsNothing);
-    expect(find.byKey(const ValueKey('contacts-group-search')), findsNothing);
-    expect(
-      find.byKey(const ValueKey('contacts-groups-screen')),
-      findsOneWidget,
-    );
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
-    await tester.pumpAndSettle();
     expect(tester.widget<TextField>(search).controller!.text, isEmpty);
+    expect(find.byKey(const ValueKey('contacts-group-search')), findsNothing);
+    expect(find.byKey(const ValueKey('contacts-groups-screen')), findsOneWidget);
+    final group = find.byKey(const ValueKey('contact-group-call-1-audio'));
+    expect(group, findsOneWidget);
+
     await tester.enterText(search, 'không có nhóm nào');
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('contacts-groups-screen')),
-      findsOneWidget,
-    );
-    expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    expect(find.byKey(const ValueKey('contacts-groups-screen')), findsOneWidget);
+    expect(group, findsNothing);
+    expect(friend, findsNothing);
+    await tester.enterText(search, '');
     await tester.pumpAndSettle();
+    expect(group, findsOneWidget);
   });
 
   testWidgets('call history has statistics, search and details', (
