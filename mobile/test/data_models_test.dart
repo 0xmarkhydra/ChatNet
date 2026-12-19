@@ -193,7 +193,24 @@ void main() {
       'commentCount': 12,
     });
     expect(post.commentCount, 12);
-    expect(post.comments.single.toJson(), comment);
+    final attachment = post.comments.single.attachments!.single;
+    expect(attachment.sizeBytes, 0);
+    expect(attachment.contentType, isEmpty);
+    expect(attachment.toUploadRequestJson, throwsFormatException);
+    final normalizedComment = <String, dynamic>{
+      ...comment,
+      'attachments': [
+        {
+          'name': 'reply.png',
+          'kind': 'image',
+          'url': 'https://example.com/reply.png',
+          'sizeBytes': 0,
+          'contentType': '',
+        },
+      ],
+    };
+    expect(post.comments.single.toJson(), normalizedComment);
+    expect(FeedComment.fromJson(normalizedComment).toJson(), normalizedComment);
     expect(post.copyWith(likes: 1).commentCount, 12);
     expect(post.comments.single.copyWith(liked: false).threadReplyCount, 5);
     expect(FeedPost.fromJson(post.toJson()).commentCount, 12);
