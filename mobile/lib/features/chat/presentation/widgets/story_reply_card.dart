@@ -47,6 +47,9 @@ class StoryReplyCard extends StatelessWidget {
     final video = attachment is Map && attachment['kind'] == 'video';
     final text = story?['text'];
     final canOpen = story != null && preview != null;
+    final reservePreview = canOpen || busy;
+    const previewWidth = 96.0;
+    const previewHeight = previewWidth * 16 / 9;
     final label = tr(
       context,
       canOpen
@@ -90,10 +93,10 @@ class StoryReplyCard extends StatelessWidget {
         ? null
         : (backgrounds[story['background']?.toString()] ??
               backgrounds['berry']);
-    final thumbnail = canOpen
+    final thumbnail = reservePreview
         ? SizedBox(
-            width: 96,
-            height: 96 * 16 / 9,
+            width: previewWidth,
+            height: previewHeight,
             child: Material(
               color: colors.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
@@ -101,6 +104,7 @@ class StoryReplyCard extends StatelessWidget {
               child: Semantics(
                 button: canOpen,
                 label: label,
+                excludeSemantics: !canOpen,
                 child: InkWell(
                   key: ValueKey('story-reply-thumbnail-$storyId'),
                   onTap: canOpen
@@ -111,7 +115,8 @@ class StoryReplyCard extends StatelessWidget {
                           url,
                           fit: BoxFit.cover,
                           cacheWidth:
-                              (96 * MediaQuery.devicePixelRatioOf(context))
+                              (previewWidth *
+                                      MediaQuery.devicePixelRatioOf(context))
                                   .round(),
                           errorBuilder: (_, _, _) => fallback(),
                         )
@@ -161,12 +166,7 @@ class StoryReplyCard extends StatelessWidget {
                       padding: const EdgeInsets.all(SocoTokens.space2),
                       child: Row(
                         children: [
-                          if (!largeText && busy)
-                            const SizedBox.square(
-                              dimension: SocoTokens.iconMd,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          else if (!largeText)
+                          if (!largeText)
                             AppIcon(
                               LucideIcons.imageOff,
                               size: SocoTokens.iconMd,
@@ -185,7 +185,7 @@ class StoryReplyCard extends StatelessWidget {
           );
     final line = Container(
       width: 2,
-      height: canOpen ? 96 * 16 / 9 : 32,
+      height: reservePreview ? previewHeight : 32,
       decoration: BoxDecoration(
         color: colors.outlineVariant,
         borderRadius: BorderRadius.circular(2),

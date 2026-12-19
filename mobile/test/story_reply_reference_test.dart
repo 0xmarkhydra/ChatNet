@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -262,4 +263,63 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  for (final scale in [1.0, 1.8]) {
+    testWidgets('story reply keeps its timeline space while loading: $scale', (
+      tester,
+    ) async {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      tester.view.physicalSize = const Size(320, 480);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.textScaleFactorTestValue = scale;
+      addTearDown(dispatcher.clearTextScaleFactorTestValue);
+      final pending = Completer<Map<int, StoryReplyReference>>();
+      final opened = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: StoryReplyPreviewScope(
+              ids: const [7],
+              enabled: true,
+              scopeKey: 'room-loading-reference',
+              load: (_) => pending.future,
+              onOpen: (value) async => opened.add(value['id'] as int),
+              child: ListView(
+                children: [
+                  StoryReplyCard(
+                    storyId: 7,
+                    mine: false,
+                    author: 'peer',
+                    backgrounds: const {
+                      'berry': [Colors.red, Colors.blue],
+                    },
+                    baseUrl: Uri.parse('https://example.test'),
+                  ),
+                  const SizedBox(key: ValueKey('next-message'), height: 40),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final thumb = find.byKey(const ValueKey('story-reply-thumbnail-7'));
+      final nextRow = find.byKey(const ValueKey('next-message'));
+      expect(tester.widget<InkWell>(thumb).onTap, isNull);
+      final waitingSize = tester.getSize(thumb);
+      final waitingNextTop = tester.getTopLeft(nextRow).dy;
+      expect(waitingSize.aspectRatio, closeTo(9 / 16, .01));
+
+      pending.complete({7: story(7)});
+      await tester.pumpAndSettle();
+
+      expect(tester.getSize(thumb), waitingSize);
+      expect(tester.getTopLeft(nextRow).dy, waitingNextTop);
+      expect(tester.widget<InkWell>(thumb).onTap, isNotNull);
+      expect(opened, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 }
