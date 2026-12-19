@@ -1937,8 +1937,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         setState(() => pinnedExpanded = !pinnedExpanded),
                     child: Text(
                       pinnedExpanded
-                          ? 'Thu gọn'
-                          : 'Xem tất cả ${pins.length} tin đã ghim',
+                          ? tr(context, 'chat.pins.collapse')
+                          : tr(
+                              context,
+                              'chat.pins.expand',
+                            ).replaceFirst('{count}', '${pins.length}'),
                     ),
                   ),
                 ),
@@ -1967,12 +1970,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         object(pin['message'])['text']?.toString().isNotEmpty ==
                                 true
                             ? object(pin['message'])['text'].toString()
-                            : 'Tin nhắn có tệp đính kèm',
+                            : tr(context, 'chat.pins.attachment'),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                       ),
                       trailing: IconButton(
-                        tooltip: 'Bỏ ghim',
+                        tooltip: tr(context, 'chat.pins.unpin'),
                         style: IconButton.styleFrom(
                           minimumSize: const Size.square(44),
                         ),
@@ -5761,7 +5764,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             SizedBox(width: actionGap),
                             _chatAction(
                               key: const ValueKey('chat-translation-action'),
-                              tooltip: tr(context, 'chat.translationSettingsTitle'),
+                              tooltip: tr(
+                                context,
+                                'chat.translationSettingsTitle',
+                              ),
                               compact: compact,
                               veryNarrow: veryNarrow,
                               onPressed: _showTranslationSettings,

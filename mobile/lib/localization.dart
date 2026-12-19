@@ -542,6 +542,10 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.pins.collapse': 'Thu gọn',
+    'chat.pins.expand': 'Xem tất cả {count} tin đã ghim',
+    'chat.pins.attachment': 'Tin nhắn có tệp đính kèm',
+    'chat.pins.unpin': 'Bỏ ghim',
     'story.create.textHint': 'Chạm để nhập văn bản',
     'story.create.charCount': '{count} / 200 ký tự',
     'story.create.color.berry': 'Tím hồng',
@@ -711,6 +715,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'chat.pins.collapse': 'Collapse',
+    'chat.pins.expand': 'View all {count} pinned messages',
+    'chat.pins.attachment': 'Message with attachment',
+    'chat.pins.unpin': 'Unpin',
     'story.create.textHint': 'Tap to enter text',
     'story.create.charCount': '{count} / 200 characters',
     'story.create.color.berry': 'Magenta',
@@ -884,6 +892,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'chat.pins.collapse': '收起',
+    'chat.pins.expand': '查看全部 {count} 条置顶消息',
+    'chat.pins.attachment': '带附件的消息',
+    'chat.pins.unpin': '取消置顶',
     'story.create.textHint': '点按输入文字',
     'story.create.charCount': '{count} / 200 字',
     'story.create.color.berry': '紫红色',
@@ -1035,6 +1047,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'chat.pins.collapse': '折りたたむ',
+    'chat.pins.expand': 'ピン留めした{count}件のメッセージをすべて表示',
+    'chat.pins.attachment': '添付ファイル付きメッセージ',
+    'chat.pins.unpin': 'ピン留めを解除',
     'story.create.textHint': 'タップして文字を入力',
     'story.create.charCount': '{count} / 200 文字',
     'story.create.color.berry': '赤紫',
@@ -1190,6 +1206,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'chat.pins.collapse': '접기',
+    'chat.pins.expand': '고정 메시지 {count}개 모두 보기',
+    'chat.pins.attachment': '첨부파일이 있는 메시지',
+    'chat.pins.unpin': '고정 해제',
     'story.create.textHint': '탭하여 텍스트 입력',
     'story.create.charCount': '{count} / 200자',
     'story.create.color.berry': '자홍색',
