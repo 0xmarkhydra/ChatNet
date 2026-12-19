@@ -374,7 +374,9 @@ void main() {
 
   testWidgets('friend profile opens a centered PWA dialog', (tester) async {
     await openContacts(tester, DemoApi());
-    await tester.tap(find.byKey(const ValueKey('friend-row-2')));
+    final row = find.byKey(const ValueKey('friend-row-2'));
+    await waitForDirectoryRow(tester, row);
+    await tester.tap(row);
     await tester.pumpAndSettle();
     expect(find.byType(Dialog), findsOneWidget);
     expect(find.byType(BottomSheet), findsNothing);
@@ -388,6 +390,7 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
+    await waitForDirectoryRow(tester, find.byKey(const ValueKey('friend-row-2')));
     final badge = find.byKey(const ValueKey('contacts-invitation-count'));
     expect(badge, findsOneWidget);
     expect(
