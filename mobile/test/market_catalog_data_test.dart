@@ -37,6 +37,20 @@ class _MarketBrowseFixture extends Api {
   }
 }
 
+class _RetryMarketFixture extends _MarketBrowseFixture {
+  bool failCatalog = true;
+  static const marker = 'fixture-internal-db-error';
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (failCatalog && method == 'GET' && path == '/api/marketplace/products') {
+      calls.add((method, path));
+      return Future.error(const ApiError(marker, 503));
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
   testWidgets('MK-01 catalog does not imply nearby filtering', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -264,4 +278,39 @@ void main() {
       expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
     });
   }
+
+  testWidgets('MK-01 catalog shows a safe retry error and recovers', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _RetryMarketFixture();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: MarketScreen(api: api)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining(_RetryMarketFixture.marker), findsNothing);
+    expect(
+      find.text('Không tải được Chợ Sovo. Vui lòng thử lại.'),
+      findsOneWidget,
+    );
+    expect(find.text('Sổ tay'), findsNothing);
+    final retry = find.widgetWithText(FilledButton, 'Thử lại');
+    expect(retry.hitTestable(), findsOneWidget);
+    api.failCatalog = false;
+    await tester.tap(retry);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sổ tay'), findsOneWidget);
+    expect(retry, findsNothing);
+    expect(
+      api.calls.where((call) => call.$2 == '/api/marketplace/products'),
+      hasLength(2),
+    );
+    expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
+  });
 }

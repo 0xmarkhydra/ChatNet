@@ -78,7 +78,7 @@ class _MarketScreenState extends State<MarketScreen> {
 
   bool loading = true;
   bool busy = false;
-  String error = '';
+  bool _loadFailed = false;
 
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
@@ -123,7 +123,7 @@ class _MarketScreenState extends State<MarketScreen> {
   Future<void> _loadAll() async {
     setState(() {
       loading = true;
-      error = '';
+      _loadFailed = false;
     });
     try {
       final results = await Future.wait([
@@ -144,11 +144,11 @@ class _MarketScreenState extends State<MarketScreen> {
         myProducts = objects(object(results[3])['products']);
         loading = false;
       });
-    } catch (cause) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         loading = false;
-        error = 'Không thể tải Chợ Sovo: $cause';
+        _loadFailed = true;
       });
     }
   }
@@ -1525,11 +1525,11 @@ class _MarketScreenState extends State<MarketScreen> {
           Expanded(
             child: loading
                 ? const Center(child: CircularProgressIndicator())
-                : error.isNotEmpty
+                : _loadFailed
                 ? EmptyState(
                     icon: Icons.cloud_off_outlined,
                     title: 'Chợ Sovo tạm gián đoạn',
-                    description: error,
+                    description: tr(context, 'market.catalogUnavailable'),
                     action: FilledButton(
                       onPressed: _loadAll,
                       child: const Text('Thử lại'),

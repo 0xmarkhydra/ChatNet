@@ -542,6 +542,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'market.catalogUnavailable': 'Không tải được Chợ Sovo. Vui lòng thử lại.',
     'market.draftUploadsUnavailable': 'Tải ảnh hoặc video chưa được hỗ trợ.',
     'market.photoUnavailable': 'Ảnh sản phẩm chưa khả dụng',
     'market.productsHeading': 'Sản phẩm',
@@ -599,6 +600,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'market.catalogUnavailable':
+        'Sovo Market could not load. Please try again.',
     'market.draftUploadsUnavailable':
         'Photo and video uploads are not available yet.',
     'market.photoUnavailable': 'Product photo unavailable',
@@ -657,6 +660,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'market.catalogUnavailable': '无法加载 Sovo 市场，请重试。',
     'market.draftUploadsUnavailable': '暂不支持上传图片或视频。',
     'market.photoUnavailable': '暂无商品图片',
     'market.productsHeading': '商品',
@@ -710,6 +714,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'market.catalogUnavailable': 'Sovo マーケットを読み込めませんでした。もう一度お試しください。',
     'market.draftUploadsUnavailable': '写真や動画はまだアップロードできません。',
     'market.photoUnavailable': '商品画像はありません',
     'market.productsHeading': '商品',
@@ -766,6 +771,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'market.catalogUnavailable': 'Sovo 마켓을 불러오지 못했습니다. 다시 시도해 주세요.',
     'market.draftUploadsUnavailable': '사진이나 동영상 업로드는 아직 지원되지 않습니다.',
     'market.photoUnavailable': '상품 사진이 없습니다',
     'market.productsHeading': '상품',
