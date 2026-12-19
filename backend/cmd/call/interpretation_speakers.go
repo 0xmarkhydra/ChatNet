@@ -97,7 +97,8 @@ func (v *speakerVAD) push(frame []byte, calibration bool) []byte {
 	maxPCM := speakerMaxTurn
 	quietLimit := speakerPCMSecond * 2 / 5
 	if v.shortReplies {
-		quietLimit = speakerPCMSecond * 28 / 100
+		// Preserve brief in-sentence pauses before sending a standalone clip.
+		quietLimit = speakerPCMSecond * 48 / 100
 	}
 	if calibration {
 		minVoice = speakerPCMSecond * 3 / 2
@@ -325,6 +326,9 @@ func speakerTranscribeRaw(ctx context.Context, pcm []byte, diarize bool) ([]byte
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
+		if resp.StatusCode == http.StatusTooManyRequests {
+			return nil, errGeminiQuota
+		}
 		log.Printf("ambient speaker transcription provider status=%d", resp.StatusCode)
 		return nil, fmt.Errorf("speaker transcription status %d", resp.StatusCode)
 	}

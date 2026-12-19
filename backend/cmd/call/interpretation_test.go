@@ -128,7 +128,7 @@ func TestInterpretationShortReplies(t *testing.T) {
 			vad.push(voice, false)
 		}
 		var got []byte
-		for i := 0; i < 10; i++ {
+		for i := 0; i < 12; i++ {
 			if chunk := vad.push(quiet, false); chunk != nil {
 				got = chunk
 			}
@@ -172,8 +172,8 @@ func TestInterpretationRouteReplies(t *testing.T) {
 func TestInterpretationMeetingBackground(t *testing.T) {
 	vad := speakerVAD{shortReplies: true}
 	frame := make([]byte, 1280)
-	for i := 0; i < 23; i++ {
-		// 600 ms of speech followed by 320 ms of quieter room noise.
+	for i := 0; i < 27; i++ {
+		// 600 ms of speech followed by 480 ms of quieter room noise.
 		for j := 1; j < len(frame); j += 4 {
 			if i < 15 {
 				frame[j] = 32
@@ -182,7 +182,7 @@ func TestInterpretationMeetingBackground(t *testing.T) {
 			}
 		}
 		if got := vad.push(frame, false); got != nil {
-			if i < 20 {
+			if i < 26 {
 				t.Fatal("speech cut too early")
 			}
 			return
@@ -267,5 +267,41 @@ func TestInterpretationQuotaFallsBackOnce(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("repeated requests after quota: %d", calls)
+	}
+}
+
+func TestInterpretationKeepsMidSentencePause(t *testing.T) {
+	vad := speakerVAD{shortReplies: true}
+	frame := make([]byte, 1280)
+	for i := 0; i < 52; i++ {
+		clear(frame)
+		if i < 15 || i >= 25 && i < 40 {
+			for j := 1; j < len(frame); j += 4 {
+				frame[j] = 32
+			}
+		}
+		got := vad.push(frame, false)
+		if got != nil && i < 40 {
+			t.Fatal("400ms pause split a sentence")
+		}
+		if i == 51 && len(got) != 52*len(frame) {
+			t.Fatal("lost start or end of utterance")
+		}
+	}
+}
+
+func TestInterpretationSteadyBackground(t *testing.T) {
+	pcm := make([]byte, speakerPCMSecond)
+	for i := 1; i < len(pcm); i += 4 {
+		pcm[i] = 8
+	}
+	if !steadyBackground(pcm) || steadyBackground(pcm[:speakerPCMSecond/4]) {
+		t.Fatal("only sustained steady noise should be rejected")
+	}
+	for i := 1; i < len(pcm)/2; i += 4 {
+		pcm[i] = 32
+	}
+	if steadyBackground(pcm) {
+		t.Fatal("variable speech energy rejected")
 	}
 }
