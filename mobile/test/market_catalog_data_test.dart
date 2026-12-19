@@ -153,4 +153,74 @@ void main() {
     expect(find.text('Ảnh sản phẩm chưa khả dụng'), findsOneWidget);
     expect(api.calls, isEmpty);
   });
+
+  testWidgets('MK-01 real seller only shows supported data and actions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MarketBrowseFixture();
+    var chats = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MarketShopScreen(
+          api: api,
+          sellerName: 'Nhà sách mẫu',
+          products: const [
+            {
+              'id': 81,
+              'title': 'Sổ tay',
+              'priceAmount': 32000,
+              'priceUnit': 'VND',
+            },
+          ],
+          onChatSeller: () => chats++,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final claim in [
+      '34 đánh giá',
+      '98%',
+      'Đã bán',
+      'Theo dõi shop',
+      'Đánh giá (26)',
+    ]) {
+      expect(find.textContaining(claim), findsNothing);
+    }
+    expect(find.text('Nhà sách mẫu'), findsOneWidget);
+    final chat = find.widgetWithText(OutlinedButton, 'Nhắn chủ shop');
+    expect(chat.hitTestable(), findsOneWidget);
+    await tester.tap(chat);
+    expect(chats, 1);
+    await tester.scrollUntilVisible(
+      find.text('Sổ tay'),
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('Sổ tay'), findsOneWidget);
+    expect(api.calls, isEmpty);
+  });
+
+  testWidgets('MK-01 demo shop still shows the illustrative seller panel', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MarketBrowseFixture(demo: true);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MarketShopScreen(api: api, sellerName: 'Gian hàng minh họa'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('34 đánh giá'), findsOneWidget);
+    expect(find.text('98%'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Theo dõi shop'), findsOneWidget);
+    expect(api.calls, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
 }

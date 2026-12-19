@@ -2058,6 +2058,7 @@ class MarketShopScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final demo = api.isDemo;
     Widget stat(String value, String label) => Expanded(
       child: Column(
         children: [
@@ -2113,84 +2114,107 @@ class MarketShopScreen extends StatelessWidget {
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          // TODO(backend): rating and shop stats are static.
-                          const Text(
-                            '4,9 ★ (34 đánh giá) · Phản hồi trong 1 giờ',
-                            style: TextStyle(color: socoMuted, fontSize: 11.5),
-                          ),
+                          if (demo) ...[
+                            const SizedBox(height: 2),
+                            const Text(
+                              '4,9 ★ (34 đánh giá) · Phản hồi trong 1 giờ',
+                              style: TextStyle(
+                                color: socoMuted,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    stat('${products.length}', 'Đang bán'),
-                    stat('42', 'Đã bán'),
-                    stat('98%', 'Phản hồi'),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: onChatSeller,
-                        child: const Text('Nhắn chủ shop'),
+                if (demo) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      stat('${products.length}', 'Đang bán'),
+                      stat('42', 'Đã bán'),
+                      stat('98%', 'Phản hồi'),
+                    ],
+                  ),
+                ],
+                if (demo || onChatSeller != null) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: onChatSeller,
+                          child: const Text('Nhắn chủ shop'),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () =>
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Tính năng đang phát triển'),
-                              ),
-                            ),
-                        child: const Text('Theo dõi shop'),
-                      ),
-                    ),
-                  ],
-                ),
+                      if (demo) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () =>
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Tính năng đang phát triển'),
+                                  ),
+                                ),
+                            child: const Text('Theo dõi shop'),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(height: 14),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                for (final (i, label) in [
-                  'Đang bán (${products.length})',
-                  'Đánh giá (26)',
-                  'Giới thiệu',
-                ].indexed)
-                  Container(
-                    margin: const EdgeInsets.only(right: 8),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: i == 0 ? socoBlue : Colors.white,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: i == 0 ? socoBlue : socoLine),
-                    ),
-                    child: Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: i == 0 ? Colors.white : socoMuted,
+          if (demo)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final (i, label) in [
+                    'Đang bán (${products.length})',
+                    'Đánh giá (26)',
+                    'Giới thiệu',
+                  ].indexed)
+                    Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: i == 0 ? socoBlue : Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: i == 0 ? socoBlue : socoLine),
+                      ),
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: i == 0 ? Colors.white : socoMuted,
+                        ),
                       ),
                     ),
-                  ),
-              ],
+                ],
+              ),
+            )
+          else
+            Semantics(
+              header: true,
+              child: Text(
+                tr(context, 'market.productsHeading'),
+                style: const TextStyle(
+                  color: socoText,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
             ),
-          ),
           const SizedBox(height: 12),
           if (products.isEmpty)
             const EmptyState(
