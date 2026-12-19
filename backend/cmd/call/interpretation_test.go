@@ -1,8 +1,11 @@
 package main
 
 import (
+	"context"
 	"net/http/httptest"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestInterpretationEventsTwoDirections(t *testing.T) {
@@ -34,6 +37,17 @@ func TestInterpretationTicketRequiresAuthentication(t *testing.T) {
 	(&server{}).createInterpretationSession(w, r)
 	if w.Code != 401 {
 		t.Fatalf("status=%d", w.Code)
+	}
+}
+
+func TestInterpretationPreservesSpeakerVoices(t *testing.T) {
+	t.Setenv("GEMINI_INTERPRETATION_MODEL", "")
+	for _, target := range []string{"vi", "zh"} {
+		setup := interpretationSetup(target)["setup"].(map[string]any)
+		generation := setup["generationConfig"].(map[string]any)
+		if setup["model"] != "models/gemini-4-live-translate" || generation["speechConfig"] != nil {
+			t.Fatal("a fixed voice would replace every participant's voice")
+		}
 	}
 }
 
@@ -87,5 +101,68 @@ func TestInterpretationAudioEvents(t *testing.T) {
 	}
 	if got := interpretationEvents(raw, "en", "vi"); len(got) != 0 {
 		t.Fatalf("legacy text events changed: %+v", got)
+	}
+}
+
+func TestInterpretationLanguageDecision(t *testing.T) {
+	for _, pair := range [][2]string{{"ja", "ko"}, {"de", "fr"}, {"vi", "zh-Hans"}, {"zh-Hant", "en"}} {
+		ticket := interpretationTicket{Source: pair[0], Target: pair[1]}
+		for label, want := range map[string]string{"A": pair[0], "B": pair[1], pair[0]: pair[0], pair[1]: pair[1], "X": "", "other": ""} {
+			got, err := detectedLanguage(strings.NewReader(`{"candidates":[{"content":{"parts":[{"text":"[\"`+label+`\",\"hello\",\"bonjour\"]"}]}}]}`), ticket)
+			if got.source != want || (err != nil) != (label == "other") {
+				t.Fatalf("%v %s: %q %v", pair, label, got, err)
+			}
+		}
+	}
+}
+
+func TestInterpretationShortReplies(t *testing.T) {
+	vad := speakerVAD{shortReplies: true}
+	voice := make([]byte, 1280)
+	for i := 1; i < len(voice); i += 4 {
+		voice[i] = 32
+	}
+	quiet := make([]byte, len(voice))
+	for _, frames := range []int{1, 6} {
+		for i := 0; i < frames; i++ {
+			vad.push(voice, false)
+		}
+		var got []byte
+		for i := 0; i < 10; i++ {
+			got = vad.push(quiet, false)
+		}
+		if (len(got) > 0) != (frames == 6) {
+			t.Fatalf("%d voice frames: got %d bytes", frames, len(got))
+		}
+	}
+}
+
+func TestInterpretationRouteReplies(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	turns := make(chan []byte, 4)
+	for _, i := range []byte{1, 0, 2, 3} {
+		turns <- []byte{i}
+	}
+	close(turns)
+	replies := routeReplies(ctx, interpretationTicket{Source: "ja", Target: "de"}, turns, func(_ context.Context, ticket interpretationTicket, pcm []byte) (interpretedTurn, error) {
+		if pcm[0] == 0 {
+			return interpretedTurn{}, nil
+		}
+		a, b := ticket.Source, ticket.Target
+		if pcm[0] == 2 {
+			a, b = b, a
+		}
+		return interpretedTurn{source: a, target: b}, nil
+	})
+	for i, source := range []string{"ja", "de", "ja"} {
+		select {
+		case r := <-replies:
+			if r.source != source || len(r.pcm) != 1 || r.pcm[0] != byte(i+1) {
+				t.Fatalf("wrong voice or direction at turn %d", i+1)
+			}
+		case <-ctx.Done():
+			t.Fatal("lost queued turn")
+		}
 	}
 }

@@ -223,6 +223,7 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 	var hello struct {
 		Ticket          string `json:"ticket"`
 		Audio           bool   `json:"audio"`
+		DetectLanguage  bool   `json:"detectLanguage"`
 		StrictDirection bool   `json:"strictDirection"`
 	}
 	if client.ReadJSON(&hello) != nil || len(hello.Ticket) < 20 || len(hello.Ticket) > 120 {
@@ -231,12 +232,18 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 	raw, err := s.redis.GetDel(r.Context(), interpretationTicketKey(hello.Ticket)).Bytes()
 	var ticket interpretationTicket
 	var sendMu sync.Mutex
-	send := func(event any) error {
+	sendBatch := func(events ...any) error {
 		sendMu.Lock()
 		defer sendMu.Unlock()
 		_ = client.SetWriteDeadline(time.Now().Add(5 * time.Second))
-		return client.WriteJSON(event)
+		for _, event := range events {
+			if err := client.WriteJSON(event); err != nil {
+				return err
+			}
+		}
+		return nil
 	}
+	send := func(event any) error { return sendBatch(event) }
 	fail := func() { _ = send(map[string]string{"type": "error"}) }
 	report := func(code string, err error) {
 		log.Printf("ambient interpretation failure code=%s detail=%s", code, safeTranslationError(err))
@@ -329,7 +336,8 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 			_ = d.conn.Close()
 		}
 	}()
-	if send(map[string]any{"type": "ready", "audio": hello.Audio}) != nil {
+	routed := hello.DetectLanguage && hello.Audio && hello.StrictDirection
+	if send(map[string]any{"type": "ready", "audio": hello.Audio, "detectLanguage": routed}) != nil {
 		return
 	}
 	for _, d := range directions {
@@ -358,6 +366,9 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 						}
 					}
 					for _, event := range interpretationEventsForDirection(frame, d.source, d.target, hello.StrictDirection) {
+						if routed && event.Type != "boundary" {
+							continue
+						}
 						if send(event) != nil {
 							return
 						}
@@ -365,6 +376,16 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}(d)
+	}
+	// Only the reader writes provider sockets. Each mic tick advances both
+	// clocks by exactly one frame, including while language detection runs.
+	vad := speakerVAD{shortReplies: true}
+	var turns chan []byte
+	var replies <-chan routedReply
+	var playing routedReply
+	if routed {
+		turns = make(chan []byte, 4)
+		replies = routeReplies(ctx, ticket, turns, spokenLanguage)
 	}
 	client.SetReadLimit(translationMaxPCM)
 	for {
@@ -381,9 +402,39 @@ func (s *server) streamInterpretation(w http.ResponseWriter, r *http.Request) {
 			fail()
 			return
 		}
-		message := map[string]any{"realtimeInput": map[string]any{"audio": map[string]string{"data": base64.StdEncoding.EncodeToString(frame), "mimeType": "audio/pcm;rate=16000"}}}
-		// Both directions receive the same mic frame; target-language echo is off.
+		if routed {
+			if len(playing.pcm) == 0 {
+				select {
+				case playing = <-replies:
+					if playing.err != nil {
+						report("provider_unavailable", playing.err)
+						return
+					}
+					if playing.source != "" {
+						if sendBatch(interpretationEvent{"original", playing.source, playing.target, playing.original, true}, interpretationEvent{"translated", playing.source, playing.target, playing.translation, true}) != nil {
+							return
+						}
+					}
+				default:
+				}
+			}
+			if pcm := vad.push(frame, false); pcm != nil {
+				select {
+				case turns <- pcm:
+				default:
+					report("provider_unavailable", fmt.Errorf("interpretation backlog"))
+					return
+				}
+			}
+			clear(frame)
+		}
 		for _, d := range directions {
+			pcm := frame
+			if routed && len(playing.pcm) > 0 && d.source == playing.source {
+				pcm = playing.pcm[:min(len(playing.pcm), len(frame))]
+				playing.pcm = playing.pcm[len(pcm):]
+			}
+			message := map[string]any{"realtimeInput": map[string]any{"audio": map[string]string{"data": base64.StdEncoding.EncodeToString(pcm), "mimeType": "audio/pcm;rate=16000"}}}
 			_ = d.conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
 			if err := d.conn.WriteJSON(message); err != nil {
 				report("provider_disconnected", err)

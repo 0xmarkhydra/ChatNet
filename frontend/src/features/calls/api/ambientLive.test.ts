@@ -101,9 +101,9 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
   const session = startAmbientLive({request:vi.fn(async()=>new Response(JSON.stringify({ticket:'ticket'}))),source:'en',target:'vi',audio:true,onReady:vi.fn(),onFragment:vi.fn(),onError,onSpeaking})
   await vi.waitFor(()=>expect(ws).toBeDefined())
   ws.onopen()
-  expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ticket:'ticket',audio:true,strictDirection:true}))
+  expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ticket:'ticket',audio:true,strictDirection:true,detectLanguage:true}))
   const receive = (value:object) => ws.onmessage({data:JSON.stringify(value)})
-  receive({type:'ready',audio:true})
+  receive({type:'ready',audio:true,detectLanguage:true})
   const frame = new Uint8Array([1,0]).buffer
   ws.bufferedAmount = 65000
   const sentBefore = ws.send.mock.calls.length
@@ -183,6 +183,66 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
   expect(player.port.postMessage.mock.calls.slice(beforeEarlyAudio).map(call=>call[0].type)).toEqual(['audio','audio','end'])
   capture.port.onmessage?.({data:voice})
   expect(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer).every(v=>v===0)).toBe(true)
+  capture.port.onmessage?.({data:silence})
+  expect(onSpeaking).toHaveBeenLastCalledWith(true)
+  // Two more people have already spoken, one in each language.
+  receive({type:'audio',source:'en',target:'vi',data:'BQY='})
+  receive({type:'boundary',source:'en',target:'vi'})
+  receive({type:'audio',source:'vi',target:'en',data:'Bwg='})
+  receive({type:'boundary',source:'vi',target:'en'})
+  const reply = [voice, voice.slice(0), voice.slice(0)]
+  for (const data of reply) capture.port.onmessage?.({data})
+  expect(onSpeaking).toHaveBeenLastCalledWith(!aec)
+  if (aec) {
+    expect(player.port.postMessage.mock.calls.at(-1)?.[0].type).toBe('reset')
+    expect(ws.send.mock.calls.slice(-3).map(([data]) => data)).toEqual(reply)
+    const reset = player.port.postMessage.mock.calls.length
+    for (let i = 0; i < 17; i++) capture.port.onmessage?.({data:silence})
+    const second = player.port.postMessage.mock.calls[reset]?.[0]
+    expect(second?.type).toBe('audio')
+    expect([...new Uint8Array(second.pcm)]).toEqual([5,6])
+    player.port.onmessage?.({data:{type:'idle',sequence:second.sequence}})
+    const third = player.port.postMessage.mock.calls[reset+2]?.[0]
+    expect([...new Uint8Array(third.pcm)]).toEqual([7,8])
+    expect(player.port.postMessage.mock.calls.slice(reset).map(([msg])=>msg.type)).toEqual(['audio','end','audio','end'])
+  } else {
+    expect(ws.send).toHaveBeenLastCalledWith(silence)
+  }
+  if (aec) {
+    const speak = vi.fn(), cancel = vi.fn()
+    vi.stubGlobal('speechSynthesis', {speak, cancel})
+    vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} })
+    const now = vi.spyOn(performance, 'now').mockReturnValue(10000)
+    const seq = player.port.postMessage.mock.calls.at(-1)?.[0].sequence
+    player.port.onmessage?.({data:{type:'idle',sequence:seq}})
+    context.currentTime += 1
+    receive({type:'translated',source:'en',target:'vi',text:'Cà phê đen',finished:true})
+    receive({type:'audio',source:'en',target:'vi',data:'AAA='})
+    now.mockReturnValue(14000)
+    capture.port.onmessage?.({data:voice})
+    expect(speak).not.toHaveBeenCalled()
+    for (let i = 0; i < 17; i++) capture.port.onmessage?.({data:silence})
+    expect(speak).toHaveBeenCalledOnce()
+    expect(speak.mock.calls[0][0]).toMatchObject({text:'Cà phê đen',lang:'vi-VN'})
+    const count = player.port.postMessage.mock.calls.length
+    receive({type:'audio',source:'en',target:'vi',data:'AQI='})
+    expect(player.port.postMessage).toHaveBeenCalledTimes(count)
+    speak.mock.calls[0][0].onend()
+    context.currentTime += 1
+    receive({type:'translated',source:'en',target:'vi',text:'Trà nóng',finished:true})
+    receive({type:'audio',source:'en',target:'vi',data:'AQI='})
+    expect(player.port.postMessage).toHaveBeenCalledTimes(count + 1)
+    player.port.onmessage?.({data:{type:'idle',sequence:player.port.postMessage.mock.calls.at(-1)?.[0].sequence}})
+    context.currentTime += 1
+    now.mockReturnValue(18000)
+    capture.port.onmessage?.({data:silence})
+    expect(speak).toHaveBeenCalledOnce()
+    receive({type:'translated',source:'vi',target:'en',text:'Coffee',finished:true})
+    now.mockReturnValue(22000)
+    capture.port.onmessage?.({data:silence})
+    session.stop()
+    expect(cancel).toHaveBeenCalledOnce()
+  }
   session.stop()
   expect(onError).not.toHaveBeenCalled()
 })

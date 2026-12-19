@@ -40,6 +40,7 @@ func speakerAwareLanguage(code string) bool {
 // Session-local adaptive energy gate. It is not a speaker recognition model:
 // actual speaker labels come from Gemini Transcribe's diarization annotations.
 type speakerVAD struct {
+	shortReplies  bool
 	noise         float64
 	pre, pcm      []byte
 	voiced, quiet int
@@ -84,6 +85,9 @@ func (v *speakerVAD) push(frame []byte, calibration bool) []byte {
 		v.quiet += len(frame)
 	}
 	minVoice := speakerPCMSecond / 2
+	if v.shortReplies {
+		minVoice = speakerPCMSecond / 5
+	}
 	maxPCM := speakerMaxTurn
 	quietLimit := speakerPCMSecond * 2 / 5
 	if calibration {

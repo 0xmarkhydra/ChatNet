@@ -14,10 +14,11 @@ function mount(node: React.ReactNode) {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
-  act(() => root.render(<StrictMode><UiLocaleContext.Provider value={{ locale: 'vi' }}>{node}</UiLocaleContext.Provider></StrictMode>))
+  const setLocale = (locale: string) => act(() => root.render(<StrictMode><UiLocaleContext.Provider value={{ locale }}>{node}</UiLocaleContext.Provider></StrictMode>))
+  setLocale('vi')
   const unmount = () => { act(() => root.unmount()); host.remove() }
   cleanup.push(unmount)
-  return { host }
+  return { host, setLocale }
 }
 const button = (name: string) => Array.from(document.querySelectorAll('button')).find(el => el.textContent?.trim() === name || el.getAttribute('aria-label') === name)!
 const click = (name: string) => act(() => button(name).click())
@@ -141,14 +142,18 @@ it('enables translated audio by default, supports mute and ignores speaking call
   const stop = vi.fn(), setAudioEnabled = vi.fn()
   let live!: Parameters<typeof api.startAmbientLive>[0]
   vi.spyOn(api, 'startAmbientLive').mockImplementation(options => { live = options; return { stop, setAudioEnabled } })
-  mount(<LiveInterpretationModal request={vi.fn()} onClose={vi.fn()}/>)
+  const { setLocale } = mount(<LiveInterpretationModal request={vi.fn()} onClose={vi.fn()}/>)
   const toggle = button('Âm thanh bản dịch')
   expect(toggle.getAttribute('aria-pressed')).toBe('true')
   click('Bắt đầu phiên dịch')
   expect(live.audio).toBe(true)
   expect(setAudioEnabled).toHaveBeenLastCalledWith(true)
   act(() => { live.onReady(); live.onSpeaking?.(true) })
-  expect(document.querySelector('[role="status"]')?.textContent).toBe('Đang phát bản dịch · chờ nghe tiếp')
+  for (const [locale, label] of Object.entries({ en: 'Playing translation', zh: '正在播放译文', ja: '翻訳音声を再生中', ko: '번역 음성 재생 중', vi: 'Đang phát bản dịch' })) {
+    setLocale(locale)
+    expect(document.querySelector('[role="status"]')?.textContent).toBe(label)
+  }
+  expect(stop).not.toHaveBeenCalled()
   act(() => toggle.click())
   expect(setAudioEnabled).toHaveBeenLastCalledWith(false)
   expect(toggle.getAttribute('aria-pressed')).toBe('false')
