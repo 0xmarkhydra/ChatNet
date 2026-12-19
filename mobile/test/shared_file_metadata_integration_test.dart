@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
@@ -8,6 +9,10 @@ import 'package:soco/group_tools.dart';
 import 'package:soco/localization.dart';
 
 class _SharedFixture extends DemoApi {
+  _SharedFixture({this.longName = false});
+  final bool longName;
+  static const longFileName =
+      'A very long shared project attachment that should wrap to two lines only.pdf';
   final kinds = <String>[];
 
   @override
@@ -27,7 +32,9 @@ class _SharedFixture extends DemoApi {
             for (final (index, size) in sizes.indexed)
               {
                 'kind': 'file',
-                'name': 'Fixture file $index',
+                'name': longName && index == 0
+                    ? longFileName
+                    : 'Fixture file $index',
                 'url':
                     'https://fixture.invalid/$index.pdf?download=fixture-only',
                 'sizeBytes': size,
@@ -161,7 +168,7 @@ void main() {
       await tester.tap(find.text('Tệp'));
       await tester.pumpAndSettle();
       for (var index = 0; index < 8; index++) {
-        final row = find.widgetWithText(ListTile, 'Fixture file $index');
+        final row = find.byKey(ValueKey('chat-shared-file-$index'));
         if (row.evaluate().isEmpty) {
           await tester.scrollUntilVisible(
             row,
@@ -298,6 +305,41 @@ void main() {
     await tester.tap(find.text('ファイル'));
     await tester.pumpAndSettle();
     expect(find.text('Fixture file 0'), findsOneWidget);
+    expect(api.kinds, ['media', 'files']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CH-06c file card bounds a long name and opens the original', (
+    tester,
+  ) async {
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final launched = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      if (call.method != 'launch') return null;
+      launched.add((call.arguments as Map)['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    final api = _SharedFixture(longName: true);
+    await _openFiles(tester, api);
+
+    final title = find.text(_SharedFixture.longFileName);
+    final text = tester.widget<Text>(title);
+    expect(text.maxLines, 2);
+    expect(text.overflow, TextOverflow.ellipsis);
+    final first = find.byKey(const ValueKey('chat-shared-file-0'));
+    final second = find.byKey(const ValueKey('chat-shared-file-1'));
+    expect(tester.getSize(first).height, greaterThanOrEqualTo(58));
+    expect(
+      tester.getTopLeft(second).dy - tester.getBottomLeft(first).dy,
+      closeTo(6, .01),
+    );
+    expect(find.textContaining('download=fixture-only'), findsNothing);
+    expect(first.hitTestable(), findsOneWidget);
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(launched, ['https://fixture.invalid/0.pdf?download=fixture-only']);
     expect(api.kinds, ['media', 'files']);
     expect(tester.takeException(), isNull);
   });

@@ -791,11 +791,15 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
         },
       );
     }
-    return ListView(
+    return ListView.separated(
       padding: const EdgeInsets.all(14),
-      children: [
-        for (final item in attachments) _sharedFileTile(context, item),
-      ],
+      itemCount: attachments.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 6),
+      itemBuilder: (context, index) => _sharedFileTile(
+        context,
+        attachments[index],
+        index,
+      ),
     );
   }
 }
@@ -803,7 +807,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
 Widget _sharedStatus(Widget child) =>
     Center(child: SingleChildScrollView(child: child));
 
-Widget _sharedFileTile(BuildContext context, Json item) {
+Widget _sharedFileTile(BuildContext context, Json item, int index) {
   final uri = Uri.tryParse(item['url']?.toString() ?? '');
   final host = uri?.scheme == 'https' || uri?.scheme == 'http'
       ? uri!.host
@@ -812,19 +816,99 @@ Widget _sharedFileTile(BuildContext context, Json item) {
     ?_sharedFileSize(item['sizeBytes']),
     if (host.isNotEmpty) host,
   ];
-  return ListTile(
-    leading: const AppIcon(Icons.description_outlined),
-    title: Text(item['name']?.toString() ?? tr(context, 'chat.shared.unnamed')),
-    subtitle: details.isEmpty
-        ? null
-        : Text(
-            details.join(' · '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ),
-    trailing: const AppIcon(Icons.open_in_new_rounded),
-    onTap: () => openAttachment(context, item),
+  return _SharedContentRow(
+    key: ValueKey('chat-shared-file-$index'),
+    glyph: LucideIcons.fileText,
+    title: item['name']?.toString() ?? tr(context, 'chat.shared.unnamed'),
+    subtitle: details.join(' · '),
+    onOpen: () => openAttachment(context, item),
   );
+}
+
+class _SharedContentRow extends StatelessWidget {
+  const _SharedContentRow({
+    super.key,
+    required this.glyph,
+    required this.title,
+    required this.subtitle,
+    required this.onOpen,
+  });
+
+  final IconData glyph;
+  final String title;
+  final String subtitle;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(12);
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 58),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: colors.secondaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: AppIcon(
+                    glyph,
+                    size: 18,
+                    color: colors.onSecondaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (subtitle.isNotEmpty)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AppIcon(
+                  LucideIcons.externalLink,
+                  size: 16,
+                  color: colors.primary,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 String? _sharedFileSize(Object? raw) {
