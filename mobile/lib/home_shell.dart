@@ -6,6 +6,7 @@ import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_scroll_chrome.dart';
+import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
 
 import 'api.dart';
@@ -184,6 +185,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       _hideChromeOnScroll &&
       _scrollChrome.hidden &&
       !(tab == SocoTab.chat && _topicPickerOpen);
+  bool get _usesCollapsibleFeedNavigation =>
+      tab == SocoTab.feed && !feedCommunitiesOpen;
   SocoTab? _lastChromeTab;
   bool _lastConversationOpen = false;
   bool _chromeFramePending = false;
@@ -218,6 +221,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       delta: delta,
       isUserDrag: isUserDrag,
       isChat: tab == SocoTab.chat,
+      hideOffset: _usesCollapsibleFeedNavigation ? 48 : null,
       source: source,
     )) {
       // Scroll notifications arrive during layout; rebuild after this frame.
@@ -1248,6 +1252,24 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             tooltip: tr(context, 'calls.ambientTab'),
                             onPressed: _openInterpretation,
                             child: const Icon(Icons.translate_rounded),
+                          ),
+                        ),
+                      if (compact &&
+                          _usesCollapsibleFeedNavigation &&
+                          _chromeHidden &&
+                          !_mobileSearchOpen)
+                        Positioned(
+                          key: const ValueKey('collapsed-navigation-slot'),
+                          bottom: navBottom,
+                          left: navLeft,
+                          right: navRight,
+                          child: Center(
+                            child: SocoCollapsedFeedNavigation(
+                              key: const ValueKey('feed-collapsed-navigation'),
+                              onExpand: () {
+                                if (_scrollChrome.reveal()) setState(() {});
+                              },
+                            ),
                           ),
                         ),
                       // Share scroll visibility with the header without resizing content.

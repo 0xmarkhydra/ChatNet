@@ -36,12 +36,14 @@ class MobileScrollChrome {
   /// [isUserDrag] distinguishes direct touch movement from post-fling bounce.
   /// [isChat] prevents inert nested scrollables or end-of-list rubber banding
   /// from unexpectedly showing bars after the Chat list was collapsed.
+  /// [hideOffset] overrides the adaptive hide threshold for a specific page.
   bool update({
     required double offset,
     required double scrollRange,
     required double delta,
     bool isUserDrag = false,
     bool isChat = false,
+    double? hideOffset,
     String source = 'page',
   }) {
     // In Chat, the avatar rail and channel list are independent scrollports.
@@ -98,7 +100,7 @@ class MobileScrollChrome {
         ? _distance + math.min(delta.abs(), 60)
         : math.min(delta.abs(), 60);
     _lastDirection = direction;
-    final hideAfter = math.min(90.0, math.max(20.0, range * .3));
+    final hideAfter = hideOffset ?? math.min(90.0, math.max(20.0, range * .3));
     if (!hidden && direction > 0 && top > hideAfter && _distance >= 20) {
       hidden = true;
       resetMomentum();

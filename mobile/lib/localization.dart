@@ -542,6 +542,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'nav.expand': 'Mở thanh điều hướng',
     'nav.unreadOne': '1 tin nhắn chưa đọc',
     'nav.unreadCount': '{count} tin nhắn chưa đọc',
     'chat.pendingAttachment': 'Tệp đính kèm',
@@ -567,6 +568,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'nav.expand': 'Expand navigation',
     'nav.unreadOne': '1 unread message',
     'nav.unreadCount': '{count} unread messages',
     'chat.pendingAttachment': 'Attachment',
@@ -592,6 +594,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'nav.expand': '展开导航栏',
     'nav.unreadOne': '1 条未读消息',
     'nav.unreadCount': '{count} 条未读消息',
     'chat.pendingAttachment': '附件',
@@ -617,6 +620,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'nav.expand': 'ナビゲーションを展開',
     'nav.unreadOne': '未読メッセージ1件',
     'nav.unreadCount': '未読メッセージ{count}件',
     'chat.pendingAttachment': '添付ファイル',
@@ -642,6 +646,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'nav.expand': '탐색 메뉴 펼치기',
     'nav.unreadOne': '읽지 않은 메시지 1개',
     'nav.unreadCount': '읽지 않은 메시지 {count}개',
     'chat.pendingAttachment': '첨부 파일',

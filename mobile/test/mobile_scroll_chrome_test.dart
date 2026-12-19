@@ -2,6 +2,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/presentation/mobile_scroll_chrome.dart';
 
 void main() {
+  test('Feed override only collapses after crossing 48 logical pixels', () {
+    final chrome = MobileScrollChrome();
+    expect(
+      chrome.update(offset: 48, scrollRange: 600, delta: 48, hideOffset: 48),
+      isFalse,
+    );
+    expect(
+      chrome.update(offset: 49, scrollRange: 600, delta: 1, hideOffset: 48),
+      isTrue,
+    );
+    expect(chrome.hidden, isTrue);
+  });
+
   test(
     'PWA parity: scroll down hides, bottom does NOT reveal automatically',
     () {
