@@ -44,14 +44,16 @@ var (
 )
 
 type server struct {
-	db         *pgxpool.Pool
-	redis      *redis.Client
-	limiter    ratelimit.Limiter
-	jwtSecret  string
-	otpPepper  string
-	emailFrom  string
-	resendKey  string
-	resendBase string
+	db        *pgxpool.Pool
+	redis     *redis.Client
+	limiter   ratelimit.Limiter
+	jwtSecret string
+	otpPepper string
+	// otpRotation keeps codes sent before an OTP_PEPPER rotation verifiable.
+	otpRotation authx.SecretRotation
+	emailFrom   string
+	resendKey   string
+	resendBase  string
 }
 
 type user struct {
@@ -101,6 +103,13 @@ func main() {
 		emailFrom:  config.Env("CHATNET_EMAIL_FROM", localMail["CHATNET_EMAIL_FROM"]),
 		resendKey:  config.Env("RESEND_API_KEY", localMail["RESEND_API_KEY"]),
 		resendBase: config.Env("RESEND_API_BASE_URL", localMail["RESEND_API_BASE_URL"]),
+	}
+	jwtRotation, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf)
+	if err != nil {
+		log.Fatalf("jwt rotation: %v", err)
+	}
+	if s.otpRotation, err = otpPepperRotation(config.Env, jwtRotation); err != nil {
+		log.Fatalf("otp pepper rotation: %v", err)
 	}
 
 	mux := http.NewServeMux()
@@ -495,7 +504,11 @@ var consumeOTPScript = redis.NewScript(`
 local raw = redis.call('GET', KEYS[1])
 if not raw then return '-1' end
 local pending = cjson.decode(raw)
-if pending.codeHash ~= ARGV[1] then
+local matched = pending.codeHash == ARGV[1]
+for i = 3, #ARGV do
+	if pending.codeHash == ARGV[i] then matched = true end
+end
+if not matched then
 	local attempts = redis.call('INCR', KEYS[2])
 	redis.call('PEXPIRE', KEYS[2], redis.call('PTTL', KEYS[1]))
 	local remaining = tonumber(ARGV[2]) - attempts
@@ -509,10 +522,21 @@ redis.call('DEL', KEYS[1], KEYS[2])
 return raw
 `)
 
+// otpScriptArgs keeps ARGV[1] the current hash and ARGV[2] the attempt limit;
+// retired-pepper hashes follow as ARGV[3..].
+func (s *server) otpScriptArgs(token, code string) []any {
+	hashes := s.otpHashes(token, code)
+	args := []any{hashes[0], maxOTPAttempts}
+	for _, hash := range hashes[1:] {
+		args = append(args, hash)
+	}
+	return args
+}
+
 func (s *server) consumeOTP(ctx context.Context, token, code string) (pendingSignup, int, error) {
 	result, err := consumeOTPScript.Run(ctx, s.redis,
 		[]string{signupPendingKey(token), signupAttemptsKey(token)},
-		s.otpHash(token, code), maxOTPAttempts).Text()
+		s.otpScriptArgs(token, code)...).Text()
 	if err != nil {
 		return pendingSignup{}, -1, err
 	}
@@ -599,8 +623,31 @@ func (s *server) sendOTP(ctx context.Context, email, token, code string) error {
 }
 
 func (s *server) otpHash(token, code string) string {
-	sum := sha256.Sum256([]byte(s.otpPepper + "\x00chatnet-signup-email-otp-v1\x00" + token + "\x00" + code))
+	return otpHashWith(s.otpPepper, token, code)
+}
+
+// otpHashes lists the hash under the current pepper first, then under each
+// retired pepper still inside its handover window.
+func (s *server) otpHashes(token, code string) []string {
+	hashes := []string{s.otpHash(token, code)}
+	for _, pepper := range s.otpRotation.Accepted(time.Now()) {
+		hashes = append(hashes, otpHashWith(pepper, token, code))
+	}
+	return hashes
+}
+
+func otpHashWith(pepper, token, code string) string {
+	sum := sha256.Sum256([]byte(pepper + "\x00chatnet-signup-email-otp-v1\x00" + token + "\x00" + code))
 	return hex.EncodeToString(sum[:])
+}
+
+// otpPepperRotation reads OTP_PEPPER_PREVIOUS. Without an explicit OTP_PEPPER
+// the pepper is the JWT secret, so it follows the JWT rotation instead.
+func otpPepperRotation(env func(key, fallback string) string, jwtRotation authx.SecretRotation) (authx.SecretRotation, error) {
+	if env("OTP_PEPPER", "") == "" {
+		return jwtRotation, nil
+	}
+	return authx.LoadSecretRotation(env, "OTP_PEPPER")
 }
 
 func newOTP() (string, error) {

@@ -150,6 +150,9 @@ func main() {
 		webURL:           strings.TrimRight(config.Env("CHATNET_WEB_URL", "https://chat.codelocal.cloud"), "/"),
 		push:             onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 	}
+	if _, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf); err != nil {
+		log.Fatalf("jwt rotation: %v", err)
+	}
 	s.limiter.Redis = rdb
 	go s.reapExpiredCalls(ctx)
 	go s.processCallRevocations(ctx)

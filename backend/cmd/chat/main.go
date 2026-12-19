@@ -136,6 +136,9 @@ func main() {
 		push:      onesignalx.New(config.Env("ONESIGNAL_APP_ID", ""), config.Env("ONESIGNAL_REST_API_KEY", "")),
 		storage:   objectstore.NewFromEnv(),
 	}
+	if _, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf); err != nil {
+		log.Fatalf("jwt rotation: %v", err)
+	}
 	go s.expireNearby(ctx)
 	go s.cleanupOrphanChatMedia(ctx)
 	mux := http.NewServeMux()

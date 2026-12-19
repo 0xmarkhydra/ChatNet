@@ -57,6 +57,9 @@ func main() {
 		jwtSecret: config.Env("JWT_SECRET", "dev-secret-change-me"),
 		redis:     cache,
 	}
+	if _, err := authx.InstallJWTRotationFromEnv(config.Env, s.jwtSecret, log.Printf); err != nil {
+		log.Fatalf("jwt rotation: %v", err)
+	}
 
 	switch s.ai.apiStyle {
 	case "auto", "responses", "chat_completions":

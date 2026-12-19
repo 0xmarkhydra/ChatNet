@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"chatnet/internal/authx"
 	"chatnet/internal/config"
 	"chatnet/internal/httpx"
 )
@@ -24,12 +25,10 @@ const mediaTicketTTL = time.Hour
 
 func (s *server) mediaTicket(id, viewerID int64) string {
 	expiry := time.Now().UTC().Add(mediaTicketTTL).Unix()
-	payload := fmt.Sprintf("chat-media:%d:%d:%d", id, viewerID, expiry)
-	mac := hmac.New(sha256.New, []byte("media-access-v1:"+s.jwtSecret))
-	_, _ = mac.Write([]byte(payload))
+	signature := mediaTicketSignature(s.jwtSecret, id, viewerID, expiry)
 	origin := strings.TrimRight(config.Env("MEDIA_PUBLIC_ORIGIN", "https://api-chat.codelocal.cloud"), "/")
 	return fmt.Sprintf("%s/api/media/chat/%d?viewer=%d&expires=%d&sig=%s",
-		origin, id, viewerID, expiry, hex.EncodeToString(mac.Sum(nil)))
+		origin, id, viewerID, expiry, hex.EncodeToString(signature))
 }
 
 func (s *server) verifyMediaTicket(id int64, query url.Values) (int64, bool) {
@@ -53,10 +52,19 @@ func (s *server) verifyMediaTicket(id int64, query url.Values) (int64, bool) {
 	if err != nil {
 		return 0, false
 	}
-	payload := fmt.Sprintf("chat-media:%d:%d:%d", id, viewer, expiry)
-	mac := hmac.New(sha256.New, []byte("media-access-v1:"+s.jwtSecret))
-	_, _ = mac.Write([]byte(payload))
-	return viewer, hmac.Equal(provided, mac.Sum(nil))
+	// Tickets signed before a JWT secret rotation stay valid until they expire.
+	for _, secret := range authx.VerificationSecrets(s.jwtSecret) {
+		if hmac.Equal(provided, mediaTicketSignature(secret, id, viewer, expiry)) {
+			return viewer, true
+		}
+	}
+	return 0, false
+}
+
+func mediaTicketSignature(secret string, id, viewerID, expiry int64) []byte {
+	mac := hmac.New(sha256.New, []byte("media-access-v1:"+secret))
+	_, _ = fmt.Fprintf(mac, "chat-media:%d:%d:%d", id, viewerID, expiry)
+	return mac.Sum(nil)
 }
 
 // Any denied, removed, recalled or blocked attachment fails closed.

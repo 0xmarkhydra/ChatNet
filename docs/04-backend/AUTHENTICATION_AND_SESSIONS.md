@@ -1,11 +1,11 @@
 ---
 document_id: BE-AUTH-001
 title: Authentication and Session Management
-version: 1.1.0
+version: 1.2.0
 status: Draft
 owner: Identity and Backend Engineering
 baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
-last_updated: 2026-12-15
+last_updated: 2026-12-19
 normative_basis: "ISO/IEC/IEEE 12207:2026"
 ---
 
@@ -66,11 +66,23 @@ These routes support the experimental E2EE/MLS workstream. Their presence does n
 | REDIS_URL or REDIS_ADDR | Redis connection, according to service configuration |
 | JWT_SECRET | JWT signing/verification secret |
 | OTP_PEPPER | Additional secret used for OTP-related hashing |
+| JWT_SECRET_PREVIOUS, JWT_SECRET_PREVIOUS_UNTIL | Retired JWT secrets (comma-separated) still accepted for verification until the RFC 3339 deadline |
+| OTP_PEPPER_PREVIOUS, OTP_PEPPER_PREVIOUS_UNTIL | Retired OTP peppers still accepted until the deadline; without `OTP_PEPPER`, the JWT rotation applies |
 | RESEND_API_KEY | Email provider credential |
 | RESEND_API_BASE_URL | Email provider base URL |
 | CHATNET_EMAIL_FROM | Sender identity |
 
 The exact fallback behavior is implementation-specific. Do not rely on development defaults in production.
+
+### Secret rotation and handover
+
+Rotating `JWT_SECRET` or `OTP_PEPPER` must not sign out existing users. Set the new value as the current secret, move the old one to `*_PREVIOUS` and choose `*_PREVIOUS_UNTIL`:
+
+- New access tokens, media tickets, media relay tokens and OTP hashes are always created with the current secret.
+- Until the deadline, [JWT handling](../../backend/internal/authx/jwt.go) and the media ticket checks also accept the retired secrets ([rotation](../../backend/internal/authx/rotation.go)). Every service that verifies JWTs installs the same rotation at start-up and refuses to start when a retired secret has no valid deadline or equals the current secret.
+- Refresh tokens are stored as hashes in `auth_sessions` and do not depend on `JWT_SECRET`, so a client holding an old access token simply refreshes and receives a token signed with the new secret.
+- A deadline of at least 25 hours covers the 24-hour access token lifetime; one hour covers media tickets, 10 minutes covers OTPs. After the deadline, remove the `*_PREVIOUS` variables.
+- Passwords use bcrypt without a pepper and are unaffected by either rotation.
 
 ## 7. Verification
 
@@ -86,3 +98,4 @@ The [Auth entry point](../../backend/cmd/auth/main.go) registers `GET /api/auth/
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
 - 1.1.0 (2026-12-15) — Reconciled implementation and scope against 16071abb.
+- 1.2.0 (2026-12-19) — Thêm xoay vòng JWT_SECRET và OTP_PEPPER có hạn chuyển giao.
