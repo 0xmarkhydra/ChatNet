@@ -838,8 +838,18 @@ class _SharedFileRow extends StatelessWidget {
   final VoidCallback onOpen;
 
   String? get _formattedSize {
-    final bytes = sizeBytes;
-    if (bytes is! int || bytes <= 0) return null;
+    final bytes = switch (sizeBytes) {
+      int value => value,
+      num value
+          when value.isFinite &&
+              value > 0 &&
+              value < 9223372036854775808.0 &&
+              value % 1 == 0 =>
+        value.toInt(),
+      String value => int.tryParse(value.trim(), radix: 10),
+      _ => null,
+    };
+    if (bytes == null || bytes <= 0) return null;
     if (bytes < 1000) return '$bytes B';
     const units = ['KB', 'MB', 'GB', 'TB'];
     var value = bytes / 1000;
