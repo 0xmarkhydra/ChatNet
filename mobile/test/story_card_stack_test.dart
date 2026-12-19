@@ -6,6 +6,10 @@ void main() {
   testWidgets(
     'drag displays adjacent card without rebuilding current content',
     (tester) async {
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
       final offset = ValueNotifier<double>(0);
       var builds = 0;
       await tester.pumpWidget(

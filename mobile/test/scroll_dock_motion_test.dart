@@ -6,6 +6,10 @@ void main() {
   testWidgets(
     'Pen hide collapses before sliding; show slides before detaching',
     (tester) async {
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
       var detach = 0.0;
       Widget frame(bool hidden, {bool reduced = false}) => MaterialApp(
         home: MediaQuery(
