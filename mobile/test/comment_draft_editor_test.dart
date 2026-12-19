@@ -135,6 +135,8 @@ void main() {
     await tester.tap(reply);
     await tester.pumpAndSettle();
     await tester.enterText(input, 'Saved reply');
+    await tester.pump();
+    expect(tester.widget<IconButton>(send).onPressed, isNotNull);
     await tester.tap(send);
     await tester.pumpAndSettle();
     expect(jsonDecode(api.sent!.body), {

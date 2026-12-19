@@ -674,8 +674,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     });
   }
 
+  static const double _commentInset = 16;
+  static const double _rootAvatarSize = 32;
+  static const double _rootRailLeft = _commentInset + _rootAvatarSize / 2 - 1;
   static const double _replyInset = 60;
-  static const double _replyAvatarSize = 32;
+  static const double _replyAvatarSize = 26;
   static const double _replyAvatarCenter = _replyInset + _replyAvatarSize / 2;
   static const double _replyPreviewSize = 20;
 
@@ -712,8 +715,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       children: [
         if (connectToReplies && !reply)
           Positioned(
-            left: 35,
-            top: 58,
+            left: _rootRailLeft,
+            top: SocoTokens.space3 + _rootAvatarSize + 6,
             bottom: 0,
             width: 2,
             child: ColoredBox(color: connectorColor),
@@ -721,17 +724,17 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         if (reply) ...[
           if (hasNextReply)
             Positioned(
-              left: 35,
+              left: _rootRailLeft,
               top: 0,
               bottom: 0,
               width: 2,
               child: ColoredBox(color: connectorColor),
             ),
           Positioned(
-            left: 35,
+            left: _rootRailLeft,
             top: 0,
-            width: 19,
-            height: 28,
+            width: _replyInset - _rootRailLeft - 6,
+            height: SocoTokens.space3 + _replyAvatarSize / 2 + 1,
             child: CustomPaint(
               painter: _CommentConnectorPainter(connectorColor),
             ),
@@ -746,22 +749,33 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             child: ColoredBox(color: connectorColor),
           ),
         Padding(
-          padding: EdgeInsets.fromLTRB(reply ? _replyInset : 16, 12, 16, 12),
+          padding: EdgeInsets.fromLTRB(
+            reply ? _replyInset : _commentInset,
+            12,
+            16,
+            12,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               InkWell(
                 onTap: () => _visit(username),
-                child: UserAvatar(
-                  name: display,
-                  username: username,
-                  size: reply ? _replyAvatarSize : 40,
-                  circular: true,
-                  showShadow: false,
-                  fetchProfileImage: !widget.api.isDemo,
+                child: SizedBox.square(
+                  dimension: SocoTokens.touch,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: UserAvatar(
+                      name: display,
+                      username: username,
+                      size: reply ? _replyAvatarSize : _rootAvatarSize,
+                      circular: true,
+                      showShadow: false,
+                      fetchProfileImage: !widget.api.isDemo,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: SocoTokens.space1),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -946,6 +960,26 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final rootId = root['id'];
     final expanded = _expandedThreads.contains(rootId);
     final visible = expanded ? replies : replies.take(1).toList();
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _commentTile(
+          root,
+          parent: byId[root['parentId']],
+          connectToReplies: visible.isNotEmpty,
+        ),
+        for (var index = 0; index < visible.length; index++)
+          _commentTile(
+            visible[index],
+            parent: byId[visible[index]['parentId']],
+            reply: true,
+            hasNextReply: index < visible.length - 1,
+            connectToPreview: !expanded && replies.length > 1,
+          ),
+        if (replies.length > 1)
+          _replyToggle(rootId, expanded ? null : replies[1]),
+      ],
+    );
     return Container(
       key: ValueKey('post-comment-group-$rootId'),
       decoration: BoxDecoration(
@@ -953,33 +987,14 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
           bottom: BorderSide(color: Theme.of(context).dividerColor),
         ),
       ),
-      child: AnimatedSize(
-        duration: MediaQuery.disableAnimationsOf(context)
-            ? Duration.zero
-            : SocoTokens.motionNormal,
-        alignment: Alignment.topCenter,
-        curve: Curves.easeOut,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _commentTile(
-              root,
-              parent: byId[root['parentId']],
-              connectToReplies: visible.isNotEmpty,
+      child: MediaQuery.disableAnimationsOf(context)
+          ? content
+          : AnimatedSize(
+              duration: SocoTokens.motionNormal,
+              alignment: Alignment.topCenter,
+              curve: Curves.easeOut,
+              child: content,
             ),
-            for (var index = 0; index < visible.length; index++)
-              _commentTile(
-                visible[index],
-                parent: byId[visible[index]['parentId']],
-                reply: true,
-                hasNextReply: index < visible.length - 1,
-                connectToPreview: !expanded && replies.length > 1,
-              ),
-            if (replies.length > 1)
-              _replyToggle(rootId, expanded ? null : replies[1]),
-          ],
-        ),
-      ),
     );
   }
 
@@ -1846,6 +1861,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     if (uploadingCommentMedia) const LinearProgressIndicator(),
                     Container(
                       key: const ValueKey('post-detail-composer-pill'),
+                      constraints: const BoxConstraints(minHeight: 52),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
                         vertical: 4,
