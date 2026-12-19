@@ -7,6 +7,13 @@ import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+class PublicPostLocationPermissionDenied implements Exception {
+  const PublicPostLocationPermissionDenied();
+
+  @override
+  String toString() => 'Bạn cần cấp quyền vị trí để đăng bài công khai.';
+}
+
 Future<Map<String, dynamic>> capturePublicPostLocation() async {
   if (!kIsWeb) {
     var permission = await Geolocator.checkPermission();
@@ -15,7 +22,7 @@ Future<Map<String, dynamic>> capturePublicPostLocation() async {
     }
     if (permission == LocationPermission.denied ||
         permission == LocationPermission.deniedForever) {
-      throw Exception('Bạn cần cấp quyền vị trí để đăng bài công khai.');
+      throw const PublicPostLocationPermissionDenied();
     }
   }
   final completer = Completer<Map<String, dynamic>>();
@@ -72,7 +79,7 @@ Future<Map<String, dynamic>> capturePublicPostLocation() async {
 
   void handleError(Object error) {
     if (error is PermissionDeniedException) {
-      finish(Exception('Bạn cần cấp quyền vị trí để đăng bài công khai.'));
+      finish(const PublicPostLocationPermissionDenied());
     }
   }
 

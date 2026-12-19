@@ -807,6 +807,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         taggedUsernames = [];
       });
       return true;
+    } on PublicPostLocationPermissionDenied {
+      rethrow;
     } catch (value) {
       _show(value.toString());
       return false;
@@ -1896,6 +1898,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   Future<void> _openComposer() async {
     if (!mounted) return;
     var confirming = false;
+    var locationDenied = false;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -1988,7 +1991,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 );
                 if (confirmed != true || !sheetContext.mounted) return;
                 final future = _createPost();
-                refreshSheet(() {});
+                refreshSheet(() => locationDenied = false);
                 final published = await future;
                 if (!sheetContext.mounted) return;
                 if (published) {
@@ -1996,6 +1999,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 } else {
                   refreshSheet(() {});
                 }
+              } on PublicPostLocationPermissionDenied {
+                refreshSheet(() => locationDenied = true);
               } finally {
                 confirming = false;
               }
@@ -2109,7 +2114,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     initialValue: effectiveVisibility,
                                     onSelected: (value) {
                                       setState(() => postVisibility = value);
-                                      refreshSheet(() {});
+                                      refreshSheet(() => locationDenied = false);
                                     },
                                     itemBuilder: (menuContext) => [
                                       for (final value in [
@@ -2270,6 +2275,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (locationDenied && effectiveVisibility == 'public')
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Semantics(
+                                    key: const ValueKey('feed-compose-location-denied'),
+                                    liveRegion: true,
+                                    child: Text(
+                                      tr(
+                                        sheetContext,
+                                        postTopic == null
+                                            ? 'feed.publicLocationDenied'
+                                            : 'feed.publicLocationDeniedTopic',
+                                      ),
+                                      style: TextStyle(color: colors.error),
+                                    ),
+                                  ),
+                                ),
                               const Text(
                                 'Nơi đăng bài',
                                 style: TextStyle(
@@ -2435,37 +2457,43 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     strokeWidth: 2,
                                   ),
                                 ),
-                              const Spacer(),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: enabled && hasContent && topicsValid
-                                      ? socoGradient
-                                      : null,
-                                  borderRadius: BorderRadius.circular(24),
-                                ),
-                                child: FilledButton(
-                                  onPressed:
-                                      enabled && hasContent && topicsValid
-                                      ? publish
-                                      : null,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                    disabledBackgroundColor: const Color(
-                                      0xFFE2E8F0,
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerEnd,
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: enabled && hasContent && topicsValid
+                                          ? socoGradient
+                                          : null,
+                                      borderRadius: BorderRadius.circular(24),
                                     ),
-                                    foregroundColor: Colors.white,
-                                    minimumSize: const Size(96, 44),
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  child: Text(
-                                    tr(
-                                      sheetContext,
-                                      posting
-                                          ? 'feed.postCompose.posting'
-                                          : 'feed.postCompose.next',
-                                    ),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
+                                    child: FilledButton(
+                                      onPressed:
+                                          enabled && hasContent && topicsValid
+                                          ? publish
+                                          : null,
+                                      style: FilledButton.styleFrom(
+                                        backgroundColor: Colors.transparent,
+                                        disabledBackgroundColor: const Color(
+                                          0xFFE2E8F0,
+                                        ),
+                                        foregroundColor: Colors.white,
+                                        minimumSize: const Size(96, 44),
+                                        shape: const StadiumBorder(),
+                                      ),
+                                      child: Text(
+                                        tr(
+                                          sheetContext,
+                                          posting
+                                              ? 'feed.postCompose.posting'
+                                              : 'feed.postCompose.next',
+                                        ),
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w800,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),

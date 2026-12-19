@@ -1522,6 +1522,10 @@ const publicPostLocationNotice =
 
 const _feedComposeMessages = <String, Map<String, String>>{
   'vi': {
+    'feed.publicLocationDenied':
+        'Bạn chưa cấp quyền vị trí. Nội dung vẫn còn; bạn có thể chọn Bạn bè hoặc Chỉ mình tôi để đăng mà không chia sẻ vị trí.',
+    'feed.publicLocationDeniedTopic':
+        'Bạn chưa cấp quyền vị trí. Đăng vào chủ đề cần vị trí; nội dung bạn vừa nhập vẫn còn.',
     'feed.postCompose.next': 'Tiếp',
     'feed.postCompose.posting': 'Đang đăng...',
     'feed.postCompose.confirm': 'Chia sẻ bài viết?',
@@ -1535,6 +1539,10 @@ const _feedComposeMessages = <String, Map<String, String>>{
     'feed.publicLocationNotice': publicPostLocationNotice,
   },
   'en': {
+    'feed.publicLocationDenied':
+        'Location permission was denied. Your draft is still here. You can choose Friends or Only me to post without sharing your location.',
+    'feed.publicLocationDeniedTopic':
+        'Location permission was denied. Posting to a topic needs location access. Your draft is still here.',
     'feed.postCompose.next': 'Next',
     'feed.postCompose.posting': 'Posting…',
     'feed.postCompose.confirm': 'Share post?',
@@ -1549,6 +1557,8 @@ const _feedComposeMessages = <String, Map<String, String>>{
         'When you post publicly, your best available GPS or network location is shared. If location accuracy has not reached 10 m, the area name may be inaccurate. The accuracy estimate is saved with the location. Your coordinates are sent to BigDataCloud to determine the area name. Choose Friends or Only me if you do not want to share your location.',
   },
   'zh': {
+    'feed.publicLocationDenied': '未获得位置权限。草稿仍保留；可选择好友或仅自己可见，无需分享位置。',
+    'feed.publicLocationDeniedTopic': '未获得位置权限。发布到话题需要位置权限，草稿仍保留。',
     'feed.postCompose.next': '下一步',
     'feed.postCompose.posting': '正在发布…',
     'feed.postCompose.confirm': '分享帖子？',
@@ -1563,6 +1573,10 @@ const _feedComposeMessages = <String, Map<String, String>>{
         '公开发布时，将分享通过 GPS 或网络获得的最佳可用位置。如果定位精度尚未达到 10 米，区域名称可能不准确。定位误差会随位置一同保存。坐标将发送给 BigDataCloud，以获取区域名称。如不想分享位置，请选择“好友”或“仅自己”。',
   },
   'ja': {
+    'feed.publicLocationDenied':
+        '位置情報の利用が許可されていません。下書きは残っています。「友達」または「自分のみ」を選ぶと、位置情報を共有せずに投稿できます。',
+    'feed.publicLocationDeniedTopic':
+        '位置情報の利用が許可されていません。トピックへの投稿には位置情報の許可が必要です。下書きは残っています。',
     'feed.postCompose.next': '次へ',
     'feed.postCompose.posting': '投稿中…',
     'feed.postCompose.confirm': '投稿を共有しますか？',
@@ -1577,6 +1591,10 @@ const _feedComposeMessages = <String, Map<String, String>>{
         '公開で投稿すると、GPS またはネットワークから取得できた最も精度の高い位置情報が共有されます。位置の精度が 10 m に達していない場合は、地域名が正確でない可能性があります。推定誤差は位置情報と一緒に保存されます。地域名を取得するため、座標は BigDataCloud に送信されます。位置情報を共有したくない場合は「友達」または「自分のみ」を選んでください。',
   },
   'ko': {
+    'feed.publicLocationDenied':
+        '위치 권한이 거부되었습니다. 작성 내용은 그대로이며, 친구 또는 나만 보기를 선택하면 위치를 공유하지 않고 게시할 수 있습니다.',
+    'feed.publicLocationDeniedTopic':
+        '위치 권한이 거부되었습니다. 주제에 게시하려면 위치 권한이 필요하며, 작성 내용은 그대로입니다.',
     'feed.postCompose.next': '다음',
     'feed.postCompose.posting': '게시 중…',
     'feed.postCompose.confirm': '게시물을 공유할까요?',
