@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../api.dart';
+import '../core/widgets/app_icon.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../localization.dart';
@@ -391,7 +392,10 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
                 ),
               ),
             for (final post in visiblePosts)
-              Card(
+              if (widget.savedOnly && widget.onOpenPost != null)
+                _savedPostRow(post, widget.onOpenPost!)
+              else
+                Card(
                 key: ValueKey('profile-post-${post['id']}'),
                 elevation: 0,
                 margin: const EdgeInsets.only(bottom: 10),
@@ -552,6 +556,92 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
               child: Text(loadingMore ? 'Đang tải...' : 'Tải thêm bài viết'),
             ),
         ],
+      ),
+    );
+  }
+
+  Widget _savedPostRow(Json post, ValueChanged<int> onOpenPost) {
+    final id = (post['id'] as num).toInt();
+    final content = post['content']?.toString().trim() ?? '';
+    final author =
+        post['authorDisplayName']?.toString() ??
+        post['author']?.toString() ??
+        widget.displayName;
+    final original = post['originalPost'];
+    final attachments = [
+      ...objects(post['attachments']),
+      if (original is Map) ...objects(original['attachments']),
+    ];
+    final thumbnail = attachments.firstWhere(
+      (item) =>
+          item['kind'] == 'image' &&
+          (item['url']?.toString().isNotEmpty ?? false),
+      orElse: () => const <String, dynamic>{},
+    );
+    const fallback = ColoredBox(
+      color: socoSoftBlue,
+      child: Center(child: AppIcon(LucideIcons.bookmark, color: socoBlue)),
+    );
+
+    return Card(
+      elevation: 0,
+      margin: const EdgeInsets.only(bottom: 8),
+      color: Colors.white,
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: socoLine),
+        borderRadius: BorderRadius.circular(14),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: ValueKey('profile-post-$id'),
+        onTap: () => onOpenPost(id),
+        child: Padding(
+          padding: const EdgeInsets.all(11),
+          child: Row(
+            children: [
+              SizedBox.square(
+                key: ValueKey('saved-post-thumbnail-$id'),
+                dimension: 54,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(9),
+                  child: thumbnail.isEmpty
+                      ? fallback
+                      : FeedAttachmentImage(
+                          attachment: thumbnail,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => fallback,
+                        ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      content.isEmpty
+                          ? _label(context, 'discover.posts', 'Bài viết')
+                          : content,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        color: socoNavy,
+                      ),
+                    ),
+                    Text(
+                      author,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: socoMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
