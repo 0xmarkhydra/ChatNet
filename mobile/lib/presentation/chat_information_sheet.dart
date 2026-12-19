@@ -823,7 +823,7 @@ class ChatSheetChoice<T> {
   final Widget leading;
 }
 
-/// Same list layout for classification, notification duration and wallpaper.
+/// Shared list layout for conversation actions with list-based choices.
 Future<T?> showChatChoiceSheet<T>(
   BuildContext context, {
   required String title,
