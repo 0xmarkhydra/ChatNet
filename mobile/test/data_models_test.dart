@@ -177,6 +177,8 @@ void main() {
       'attachments': [
         {
           'name': 'reply.png',
+          'sizeBytes': 2048,
+          'contentType': 'image/png',
           'kind': 'image',
           'url': 'https://example.com/reply.png',
         },
@@ -219,6 +221,21 @@ void main() {
       }),
       throwsFormatException,
     );
+  });
+
+  test('display-only attachment defaults do not make it uploadable', () {
+    final incomplete = <String, dynamic>{
+      'name': 'preview.png',
+      'kind': 'image',
+      'url': 'https://example.invalid/preview.png',
+    };
+    final attachment = MediaAttachment.fromJson(incomplete);
+    expect(attachment.toJson(), {
+      ...incomplete,
+      'sizeBytes': 0,
+      'contentType': '',
+    });
+    expect(attachment.toUploadRequestJson, throwsFormatException);
   });
 
   test('friend, group channel and identity preserve types', () {
