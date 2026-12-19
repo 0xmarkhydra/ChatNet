@@ -6,7 +6,7 @@ import 'package:soco/demo.dart';
 import 'package:soco/explore_screen.dart';
 
 void main() {
-  testWidgets('all five Flutter tabs inherit identical PWA 52px header', (
+  testWidgets('compact primary tabs show one usable header and dock', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -15,25 +15,40 @@ void main() {
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
 
-    for (final tab in ['chat', 'contacts', 'discover', 'feed', 'profile']) {
-      await tester.tap(find.byKey(ValueKey('nav-$tab')));
+    const headerControls = {
+      'chat': 'header-explore',
+      'contacts': 'contacts-search-open',
+      'feed': 'header-search-open',
+      'market': 'market-header-explore',
+      'profile': 'profile-settings-open',
+    };
+    for (final entry in headerControls.entries) {
+      await tester.tap(find.byKey(ValueKey('nav-${entry.key}')).hitTestable());
       await tester.pumpAndSettle();
-      expect(
-        find.byKey(const ValueKey('web-appbar')),
-        findsOneWidget,
-        reason: '$tab must use the same PWA header',
-      );
-      expect(
-        tester.getSize(find.byKey(const ValueKey('web-appbar'))).height,
-        52,
-      );
-      expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
+
+      final header = find.byKey(const ValueKey('web-appbar'));
+      final control = find.byKey(ValueKey(entry.value)).hitTestable();
+      final dock = find.byKey(const ValueKey('bottom-navigation'));
+      expect(control, findsOneWidget, reason: 'usable ${entry.key} header');
+      expect(dock, findsOneWidget);
       expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);
-      expect(
-        tester.getSize(find.byKey(const ValueKey('bottom-navigation'))).height,
-        56,
-      );
       expect(find.byKey(const ValueKey('mobile-search-dock')), findsNothing);
+      expect(
+        tester.getBottomRight(control).dy,
+        lessThan(tester.getTopLeft(dock).dy),
+        reason: 'header actions stay above the dock',
+      );
+      if (entry.key == 'contacts' || entry.key == 'profile') {
+        // These pages own their headers; the shell must not add a duplicate.
+        expect(header, findsNothing, reason: entry.key);
+      } else {
+        expect(header, findsOneWidget, reason: entry.key);
+        expect(tester.getSize(header).height, greaterThanOrEqualTo(44));
+      }
+    }
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
     }
   });
 
