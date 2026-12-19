@@ -88,6 +88,7 @@ void main() {
         const ValueKey('global-interpretation-shortcut'),
       );
       expect(shortcut.hitTestable(), findsOneWidget);
+      expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
       await tester.tap(shortcut);
       await tester.pumpAndSettle();
       expect(
@@ -123,13 +124,33 @@ void main() {
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsNothing,
       );
-      expect(
-        find.byKey(const ValueKey('explore-compact-all')),
-        findsOneWidget,
-      );
+      expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('AI-01 compact interpretation shortcut has a usable edge', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+
+    final shortcut = find.byKey(
+      const ValueKey('global-interpretation-shortcut'),
+    );
+    expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
+    await tester.tapAt(tester.getCenter(shortcut) + const Offset(-21, 0));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ambient-interpretation-screen')),
+      findsOneWidget,
+    );
+    expect(find.text('Dừng nghe'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Explore remains usable at 320 logical pixels', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
