@@ -192,6 +192,7 @@ export default {
   "feed.tripCreate": "여정 탭 열기",
   "feed.tripPrivate": "비공개 여행이에요. 여정 탭에서 공유를 켜면 첨부할 수 있어요.",
   "feed.tripBack": "뒤로",
+  "feed.tripCompanion": "동행을 찾는 중",
   "feed.tripStatusPast": "다녀옴",
   "feed.tripStatusOngoing": "진행 중",
   "feed.tripStatusUpcoming": "예정",

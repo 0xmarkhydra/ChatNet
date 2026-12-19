@@ -49,3 +49,12 @@ it('swaps the journey link for a remove button in the composer', () => {
   expect(onRemove).toHaveBeenCalledTimes(1)
   view.done()
 })
+
+it('shows the companion label for a trip that has not finished, not for a past one', () => {
+  const soon = render('Hoi An trip · Hoi An · 2099-01-01–2099-01-03 · 🤝')
+  expect(soon.host.querySelector('[data-slot="post-trip-companion"]')?.textContent).toBe('Looking for travel companions')
+  soon.done()
+  const past = render('Hoi An trip · Hoi An · 2020-01-01–2020-01-03 · 🤝')
+  expect(past.host.querySelector('[data-slot="post-trip-companion"]')).toBeNull()
+  past.done()
+})

@@ -192,6 +192,7 @@ export default {
   "feed.tripCreate": "Open Journey tab",
   "feed.tripPrivate": "Private trip. Turn on sharing in the Journey tab to attach it.",
   "feed.tripBack": "Back",
+  "feed.tripCompanion": "Looking for travel companions",
   "feed.tripStatusPast": "Completed",
   "feed.tripStatusOngoing": "Ongoing",
   "feed.tripStatusUpcoming": "Upcoming",

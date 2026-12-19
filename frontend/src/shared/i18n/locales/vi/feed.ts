@@ -192,6 +192,7 @@ export default {
   "feed.tripCreate": "Mở tab Hành trình",
   "feed.tripPrivate": "Chuyến riêng tư. Bật chia sẻ ở tab Hành trình để gắn vào bài.",
   "feed.tripBack": "Quay lại",
+  "feed.tripCompanion": "Đang tìm bạn đồng hành",
   "feed.tripStatusPast": "Đã đi",
   "feed.tripStatusOngoing": "Đang diễn ra",
   "feed.tripStatusUpcoming": "Sắp đi",
