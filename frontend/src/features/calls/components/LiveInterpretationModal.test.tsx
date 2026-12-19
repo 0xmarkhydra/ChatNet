@@ -96,6 +96,32 @@ it('reconnects once after a live disconnect and cancels pending retry when close
   } finally { vi.useRealTimers() }
 })
 
+it('renews across four hours, keeps the display awake and releases it on stop', async () => {
+  vi.useFakeTimers()
+  try {
+    const release = vi.fn().mockResolvedValue(undefined)
+    const request = vi.fn().mockResolvedValue({release})
+    vi.stubGlobal('navigator', Object.create(navigator, {wakeLock:{value:{request}},onLine:{value:true}}))
+    vi.spyOn(api, 'canUseAmbientLive').mockReturnValue(true)
+    const sessions: Parameters<typeof api.startAmbientLive>[0][] = []
+    vi.spyOn(api, 'startAmbientLive').mockImplementation(options => { sessions.push(options); return { stop: vi.fn() } })
+    mount(<LiveInterpretationModal request={vi.fn()} onClose={vi.fn()}/>)
+    click('Bắt đầu phiên dịch')
+    await act(async () => { await Promise.resolve() })
+    for (let i = 0; i < 8; i++) {
+      act(() => sessions[i].onReady())
+      act(() => vi.advanceTimersByTime(30 * 60_000))
+      act(() => sessions[i].onError('network_disconnected'))
+      act(() => vi.advanceTimersByTime(1200))
+      expect(sessions).toHaveLength(i + 2)
+    }
+    expect(request).toHaveBeenCalledTimes(1)
+    act(() => sessions[8].onReady())
+    click('Dừng nghe')
+    expect(release).toHaveBeenCalledOnce()
+  } finally { vi.useRealTimers() }
+})
+
 it('drags without opening the modal and opens on a subsequent click', () => {
   const onOpen = vi.fn(), onPosition = vi.fn()
   const {host} = mount(<InterpretationShortcut onOpen={onOpen} position={null} onPosition={onPosition}/>)
