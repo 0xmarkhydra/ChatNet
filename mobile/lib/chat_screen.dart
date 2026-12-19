@@ -4014,8 +4014,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   Future<void> _createGroupChannel(Json room) async {
     final roomId = (room['id'] as num?)?.toInt();
     if (roomId == null) return;
-    final name = TextEditingController();
-    final topic = TextEditingController();
+    var name = '';
+    var topic = '';
     final details = await showDialog<Map<String, String>>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -4025,14 +4025,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           children: [
             TextField(
               key: const ValueKey('channel-create-name'),
-              controller: name,
+              onChanged: (value) => name = value,
               autofocus: true,
               maxLength: 80,
               decoration: const InputDecoration(labelText: 'Tên kênh'),
             ),
             TextField(
               key: const ValueKey('channel-create-topic'),
-              controller: topic,
+              onChanged: (value) => topic = value,
               maxLength: 500,
               decoration: const InputDecoration(labelText: 'Chủ đề kênh'),
             ),
@@ -4045,10 +4045,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ),
           FilledButton(
             onPressed: () {
-              if (name.text.trim().isEmpty) return;
+              if (name.trim().isEmpty) return;
               Navigator.pop(dialogContext, {
-                'name': name.text.trim(),
-                'description': topic.text.trim(),
+                'name': name.trim(),
+                'description': topic.trim(),
               });
             },
             child: const Text('Tạo kênh'),
@@ -4056,8 +4056,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ],
       ),
     );
-    name.dispose();
-    topic.dispose();
     if (details == null || !mounted || !_isGroupSurface(roomId)) return;
     try {
       final created = object(
