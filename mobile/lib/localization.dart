@@ -542,6 +542,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.mentionSuggestions': 'Nhắc tên',
     'chat.pollVoteCount': '{count} phiếu',
     'chat.replyPreviewTitle': 'Trả lời {name}',
     'chat.replyPreviewClear': 'Bỏ trả lời',
@@ -560,6 +561,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'chat.mentionSuggestions': 'Mention suggestions',
     'chat.pollVoteCount': '{count} votes',
     'chat.replyPreviewTitle': 'Replying to {name}',
     'chat.replyPreviewClear': 'Clear reply',
@@ -578,6 +580,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'chat.mentionSuggestions': '提及建议',
     'chat.pollVoteCount': '{count} 票',
     'chat.replyPreviewTitle': '回复 {name}',
     'chat.replyPreviewClear': '取消回复',
@@ -596,6 +599,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'chat.mentionSuggestions': 'メンション候補',
     'chat.pollVoteCount': '{count}票',
     'chat.replyPreviewTitle': '{name} に返信',
     'chat.replyPreviewClear': '返信を取り消す',
@@ -614,6 +618,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'chat.mentionSuggestions': '멘션 추천',
     'chat.pollVoteCount': '{count}표',
     'chat.replyPreviewTitle': '{name}님에게 답장',
     'chat.replyPreviewClear': '답장 취소',

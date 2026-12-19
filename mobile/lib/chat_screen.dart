@@ -32,6 +32,7 @@ import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
 import 'features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
 import 'features/chat/presentation/widgets/composer_reply_preview.dart';
+import 'features/chat/presentation/widgets/composer_mention_suggestions.dart';
 import 'presentation/conversation_photo_editor.dart';
 import 'presentation/chat_rich_actions.dart';
 import 'presentation/chat_rich_media.dart';
@@ -1218,76 +1219,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     );
     messageFocus.requestFocus();
     setState(() {});
-  }
-
-  Widget _mentionSuggestions(List<MentionCandidate> matches) {
-    if (matches.isEmpty) return const SizedBox.shrink();
-    return Container(
-      constraints: const BoxConstraints(maxHeight: 236),
-      margin: const EdgeInsets.only(bottom: 7),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: socoLine),
-        borderRadius: BorderRadius.circular(15),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x173C5064),
-            blurRadius: 14,
-            offset: Offset(0, -3),
-          ),
-        ],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(15),
-        child: Material(
-          color: Colors.white,
-          child: ListView.builder(
-            shrinkWrap: true,
-            itemCount: matches.length,
-            itemBuilder: (context, index) {
-              final member = matches[index];
-              return ListTile(
-                dense: true,
-                visualDensity: VisualDensity.compact,
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 0,
-                ),
-                leading: member.all
-                    ? const CircleAvatar(
-                        radius: 18,
-                        backgroundColor: socoSoftBlue,
-                        child: Text(
-                          '@',
-                          style: TextStyle(
-                            color: socoBlue,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      )
-                    : UserAvatar(
-                        name: member.displayName,
-                        username: member.username,
-                        size: 36,
-                        online: member.online,
-                        fetchProfileImage: !widget.api.isDemo,
-                      ),
-                title: Text(
-                  member.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                subtitle: Text(
-                  '@${member.username}',
-                  style: const TextStyle(color: socoMuted, fontSize: 11),
-                ),
-                onTap: () => _selectMention(member),
-              );
-            },
-          ),
-        ),
-      ),
-    );
   }
 
   void _showMentionProfile(MentionCandidate member) {
@@ -5938,7 +5869,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         ),
                 ),
               ),
-              _composer(),
+              _composer(availableHeight: constraints.maxHeight),
             ],
           ),
         );
@@ -7209,7 +7140,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     () => showVoiceRecorder(context),
   );
 
-  Widget _composer() {
+  Widget _composer({required double availableHeight}) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final scheme = Theme.of(context).colorScheme;
     OutlineInputBorder inputBorder({bool focused = false}) =>
@@ -7303,7 +7234,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               label: const Text('Chọn tin nhắn nhanh'),
             ),
           if (_mentionCandidates.isNotEmpty)
-            _mentionSuggestions(_mentionCandidates),
+            ComposerMentionSuggestions(
+              matches: _mentionCandidates,
+              availableHeight: availableHeight,
+              fetchProfileImages: !widget.api.isDemo,
+              onSelect: _selectMention,
+            ),
           if (_composerMenuOpen && active != null) _composerMenuPanel(active!),
           ListenableBuilder(
             listenable: messageFocus,
