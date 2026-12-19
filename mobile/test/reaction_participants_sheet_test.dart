@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/localization.dart';
 import 'package:soco/reaction_participants_sheet.dart';
 
 class _ReactionApi extends DemoApi {
@@ -14,7 +15,66 @@ class _ReactionApi extends DemoApi {
   };
 }
 
+class _IntegrationRetryReactionApi extends _ReactionApi {
+  static const marker = 'fixture-synthetic-details';
+  bool failing = true;
+  int loads = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (method != 'GET') throw StateError('No fixture writes');
+    if (Uri.parse(path).path.endsWith('/reactions')) {
+      loads++;
+      if (failing) return Future.error(const ApiError(marker, 503));
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  testWidgets('Reaction sheet uses safe localized retry copy on integration', (
+    tester,
+  ) async {
+    final api = _IntegrationRetryReactionApi();
+    addTearDown(api.dispose);
+    final contacted = <String>[];
+    await tester.pumpWidget(
+      UiTranslations(
+        locale: 'en',
+        messages: const {},
+        child: MaterialApp(
+          home: Scaffold(
+            body: ReactionParticipantsSheet(
+              api: api,
+              id: 1,
+              isPost: true,
+              reactions: const [
+                {'emoji': '👍', 'count': 1},
+              ],
+              onMessage: contacted.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Post reactions'), findsOneWidget);
+    expect(find.text('All 1'), findsOneWidget);
+    expect(find.text('Could not load reactions.'), findsOneWidget);
+    expect(
+      find.textContaining(_IntegrationRetryReactionApi.marker),
+      findsNothing,
+    );
+    expect(api.loads, 1);
+    api.failing = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(api.loads, 2);
+    expect(find.text('Linh'), findsOneWidget);
+    expect(contacted, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('reaction row offers profile and message actions', (
     tester,
   ) async {

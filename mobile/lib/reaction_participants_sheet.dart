@@ -119,9 +119,9 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
         users = reset ? items : [...users, ...items];
         hasMore = response['hasMore'] == true;
       });
-    } catch (cause) {
+    } catch (_) {
       if (!mounted || requestId != revision) return;
-      setState(() => error = cause.toString());
+      setState(() => error = 'reactions.sheet.loadFailed');
     } finally {
       if (mounted && requestId == revision) {
         setState(() => loading = false);
@@ -159,8 +159,8 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                     widget.commentPostId != null
                         ? tr(context, 'feed.viewActivity')
                         : widget.isPost
-                        ? 'Cảm xúc bài viết'
-                        : 'Cảm xúc tin nhắn',
+                        ? tr(context, 'reactions.sheet.postTitle')
+                        : tr(context, 'reactions.sheet.messageTitle'),
                     style: TextStyle(
                       color: chat ? colors.onSurface : socoNavy,
                       fontSize: 18,
@@ -196,7 +196,12 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
-                      label: Text('Tất cả $total'),
+                      label: Text(
+                        tr(
+                          context,
+                          'reactions.sheet.all',
+                        ).replaceFirst('{count}', '$total'),
+                      ),
                       selected: selectedEmoji.isEmpty,
                       showCheckmark: chat ? false : null,
                       shape: chat ? const StadiumBorder() : null,
@@ -233,7 +238,8 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                     leading: UserAvatar(
                       name: user['displayName']?.toString().isNotEmpty == true
                           ? user['displayName'].toString()
-                          : user['username']?.toString() ?? 'Người dùng',
+                          : user['username']?.toString() ??
+                                tr(context, 'reactions.sheet.unknown'),
                       username: user['username']?.toString(),
                       size: chat ? 40 : 42,
                       fetchProfileImage: !widget.api.isDemo,
@@ -241,7 +247,8 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                     title: Text(
                       user['displayName']?.toString().isNotEmpty == true
                           ? user['displayName'].toString()
-                          : user['username']?.toString() ?? 'Người dùng',
+                          : user['username']?.toString() ??
+                                tr(context, 'reactions.sheet.unknown'),
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text('@${user['username'] ?? ''}'),
@@ -271,15 +278,17 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                     ),
                   ),
                 if (!loading && users.isEmpty && error.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(20),
-                    child: Center(child: Text('Chưa có ai bày tỏ cảm xúc.')),
+                  Padding(
+                    padding: const EdgeInsets.all(20),
+                    child: Center(
+                      child: Text(tr(context, 'reactions.sheet.empty')),
+                    ),
                   ),
                 if (error.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.all(12),
                     child: Text(
-                      error,
+                      tr(context, error),
                       textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.redAccent),
                     ),
@@ -293,7 +302,14 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                   Center(
                     child: TextButton(
                       onPressed: () => _load(reset: error.isNotEmpty),
-                      child: Text(error.isNotEmpty ? 'Thử lại' : 'Xem thêm'),
+                      child: Text(
+                        tr(
+                          context,
+                          error.isNotEmpty
+                              ? 'reactions.sheet.retry'
+                              : 'reactions.sheet.more',
+                        ),
+                      ),
                     ),
                   ),
               ],
