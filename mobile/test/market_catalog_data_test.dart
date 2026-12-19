@@ -223,4 +223,45 @@ void main() {
     expect(api.calls, isEmpty);
     expect(tester.takeException(), isNull);
   });
+
+  for (final demo in [false, true]) {
+    testWidgets('MK-02 manual draft does not imply uploads (demo: $demo)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _MarketBrowseFixture(demo: demo);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MarketScreen(api: api, initialSection: MarketSection.sell),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final sample = find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName.startsWith('assets/market-'),
+      );
+      expect(sample, demo ? findsNWidgets(3) : findsNothing);
+      if (!demo) {
+        expect(find.byKey(const ValueKey('sell-add-photo')), findsNothing);
+        expect(
+          find.text('Tải ảnh hoặc video chưa được hỗ trợ.'),
+          findsOneWidget,
+        );
+      }
+      final title = find.byKey(const ValueKey('sell-title'));
+      await tester.ensureVisible(title);
+      await tester.enterText(title, 'Bản nháp thử');
+      await tester.pumpAndSettle();
+      expect(find.text('Bản nháp thử'), findsOneWidget);
+      expect(api.calls.length, 4);
+      expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
+    });
+  }
 }

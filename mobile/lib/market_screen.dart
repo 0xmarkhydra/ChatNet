@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'core/widgets/app_icon.dart';
 import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -1164,52 +1165,65 @@ class _MarketScreenState extends State<MarketScreen> {
           fg: socoBlue,
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          height: 78,
-          child: Row(
-            children: [
-              InkWell(
-                key: const ValueKey('sell-add-photo'),
-                onTap: () => _toast('Chọn ảnh/video sẽ có ở bản sau.'),
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  width: 78,
-                  decoration: BoxDecoration(
-                    color: socoSoftBlue,
+        if (widget.api.isDemo)
+          SizedBox(
+            height: 78,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  InkWell(
+                    key: const ValueKey('sell-add-photo'),
+                    onTap: () => _toast('Chọn ảnh/video sẽ có ở bản sau.'),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: socoBlue),
-                  ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.add_photo_alternate_outlined, color: socoBlue),
-                      SizedBox(height: 4),
-                      Text(
-                        'Ảnh/video',
-                        style: TextStyle(fontSize: 11, color: socoBlue),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              for (final i in [1, 2, 3])
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.asset(
-                      'assets/market-$i.png',
+                    child: Container(
                       width: 78,
-                      height: 78,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          const SizedBox(width: 78, height: 78),
+                      decoration: BoxDecoration(
+                        color: socoSoftBlue,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: socoBlue),
+                      ),
+                      child: const Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AppIcon(
+                            LucideIcons.images,
+                            size: 24,
+                            color: socoBlue,
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            'Ảnh/video',
+                            style: TextStyle(fontSize: 11, color: socoBlue),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+                  for (final i in [1, 2, 3])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.asset(
+                          'assets/market-$i.png',
+                          width: 78,
+                          height: 78,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const SizedBox(width: 78, height: 78),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          )
+        else
+          Text(
+            tr(context, 'market.draftUploadsUnavailable'),
+            style: const TextStyle(color: socoMuted),
           ),
-        ),
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(14),

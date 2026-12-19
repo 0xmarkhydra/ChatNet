@@ -542,6 +542,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'market.draftUploadsUnavailable': 'Tải ảnh hoặc video chưa được hỗ trợ.',
     'market.photoUnavailable': 'Ảnh sản phẩm chưa khả dụng',
     'market.productsHeading': 'Sản phẩm',
     'map.surfaceTitle': 'Bản đồ Sovo',
@@ -598,6 +599,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'market.draftUploadsUnavailable':
+        'Photo and video uploads are not available yet.',
     'market.photoUnavailable': 'Product photo unavailable',
     'market.productsHeading': 'Products',
     'map.surfaceTitle': 'Sovo map',
@@ -654,6 +657,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'market.draftUploadsUnavailable': '暂不支持上传图片或视频。',
     'market.photoUnavailable': '暂无商品图片',
     'market.productsHeading': '商品',
     'map.surfaceTitle': 'Sovo 地图',
@@ -706,6 +710,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'market.draftUploadsUnavailable': '写真や動画はまだアップロードできません。',
     'market.photoUnavailable': '商品画像はありません',
     'market.productsHeading': '商品',
     'map.surfaceTitle': 'Sovo マップ',
@@ -761,6 +766,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'market.draftUploadsUnavailable': '사진이나 동영상 업로드는 아직 지원되지 않습니다.',
     'market.photoUnavailable': '상품 사진이 없습니다',
     'market.productsHeading': '상품',
     'map.surfaceTitle': 'Sovo 지도',
