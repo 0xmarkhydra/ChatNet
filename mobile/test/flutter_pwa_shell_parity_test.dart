@@ -54,12 +54,25 @@ void main() {
     await tester.pumpAndSettle();
 
     final categoryStrip = find.byKey(const ValueKey('explore-fixed-tabs'));
+    expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
+    expect(categoryStrip, findsNothing);
+
+    tester.view.physicalSize = const Size(880, 760);
+    await tester.pumpAndSettle();
     final scrollArea = find.byKey(const ValueKey('explore-scroll-all'));
     expect(categoryStrip, findsOneWidget);
     expect(scrollArea, findsOneWidget);
     expect(find.byKey(const ValueKey('explore-tab-all')), findsOneWidget);
 
     final before = tester.getTopLeft(categoryStrip).dy;
+    final bodyPosition = tester
+        .state<ScrollableState>(
+          find
+              .descendant(of: scrollArea, matching: find.byType(Scrollable))
+              .first,
+        )
+        .position;
+    final initialOffset = bodyPosition.pixels;
     await tester.drag(scrollArea, const Offset(0, -450));
     await tester.pumpAndSettle();
     expect(
@@ -68,12 +81,11 @@ void main() {
       reason: 'horizontal category navigation cannot scroll out of view',
     );
 
-    await tester.drag(
-      find.byKey(const ValueKey('explore-horizontal-tabs')),
-      const Offset(-500, 0),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('explore-tab-recent')));
+    expect(bodyPosition.pixels, greaterThan(initialOffset));
+
+    final nearby = find.byKey(const ValueKey('explore-tab-recent'));
+    expect(nearby.hitTestable(), findsOneWidget);
+    await tester.tap(nearby);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('explore-nearby-scanner')),
