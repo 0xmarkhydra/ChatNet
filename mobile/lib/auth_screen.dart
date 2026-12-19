@@ -1268,6 +1268,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
+                  // Keep non-selected language labels out of the closed
+                  // button's layout; the menu still renders every native name.
+                  selectedItemBuilder: (_) => [
+                    for (final entry in authLanguages.entries)
+                      entry.key == locale
+                          ? Text(entry.value)
+                          : const SizedBox.shrink(),
+                  ],
                   items: authLanguages.entries
                       .map(
                         (e) => DropdownMenuItem(
