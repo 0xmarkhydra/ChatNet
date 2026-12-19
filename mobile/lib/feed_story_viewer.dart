@@ -1154,14 +1154,42 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     ],
   );
 
+  Widget _storyNavigationZone(int delta) {
+    final target = index + delta;
+    if (widget.referenceMode ||
+        target < 0 ||
+        busy ||
+        sendingReply ||
+        closing ||
+        settling ||
+        dragging) {
+      return const SizedBox.expand();
+    }
+    final label = delta < 0
+        ? 'story.previous'
+        : target >= widget.stories.length
+        ? 'story.finish'
+        : 'story.next';
+    return Semantics(
+      container: true,
+      button: true,
+      label: tr(context, label),
+      onTap: () => _move(delta),
+      child: const SizedBox.expand(),
+    );
+  }
+
   Widget _gestures() => LayoutBuilder(
     builder: (context, constraints) {
+      const previousZone = 35;
       return GestureDetector(
         key: const ValueKey('story-gesture-surface'),
         behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
         onTapUp: (details) {
           if (settling) return;
-          if (details.localPosition.dx < constraints.maxWidth * .35) {
+          if (details.localPosition.dx <
+              constraints.maxWidth * previousZone / 100) {
             _move(-1);
           } else {
             _move(1);
@@ -1218,7 +1246,13 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
             cancel: true,
           ),
         ),
-        child: const SizedBox.expand(),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: previousZone, child: _storyNavigationZone(-1)),
+            Expanded(flex: 100 - previousZone, child: _storyNavigationZone(1)),
+          ],
+        ),
       );
     },
   );

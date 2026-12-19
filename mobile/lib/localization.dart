@@ -534,6 +534,9 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _mediaControlMessages = <String, Map<String, String>>{
   'vi': {
+    'story.previous': 'Tin trước',
+    'story.next': 'Tin tiếp theo',
+    'story.finish': 'Kết thúc xem tin',
     'feed.reportAuthRequired': 'Vui lòng đăng nhập lại để gửi báo cáo.',
     'feed.reportTargetUnavailable':
         'Nội dung này không còn khả dụng để báo cáo.',
@@ -715,6 +718,9 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'story.previous': 'Previous story',
+    'story.next': 'Next story',
+    'story.finish': 'Finish watching stories',
     'feed.reportAuthRequired': 'Sign in again to send the report.',
     'feed.reportTargetUnavailable':
         'This content is no longer available to report.',
@@ -900,6 +906,9 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'story.previous': '上一条动态',
+    'story.next': '下一条动态',
+    'story.finish': '结束浏览动态',
     'feed.reportAuthRequired': '请重新登录后再提交举报。',
     'feed.reportTargetUnavailable': '此内容已无法举报。',
     'feed.reportRateLimited': '举报次数过多。请稍后再提交。',
@@ -1065,6 +1074,9 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'story.previous': '前のストーリー',
+    'story.next': '次のストーリー',
+    'story.finish': 'ストーリーの視聴を終える',
     'feed.reportAuthRequired': '報告を送信するには再度ログインしてください。',
     'feed.reportTargetUnavailable': 'このコンテンツは報告できなくなりました。',
     'feed.reportRateLimited': '報告の送信回数が多すぎます。時間をおいて再度お試しください。',
@@ -1231,6 +1243,9 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'story.previous': '이전 스토리',
+    'story.next': '다음 스토리',
+    'story.finish': '스토리 시청 종료',
     'feed.reportAuthRequired': '신고를 보내려면 다시 로그인해 주세요.',
     'feed.reportTargetUnavailable': '이 콘텐츠는 더 이상 신고할 수 없습니다.',
     'feed.reportRateLimited': '신고를 너무 많이 보냈습니다. 잠시 후 다시 시도해 주세요.',
