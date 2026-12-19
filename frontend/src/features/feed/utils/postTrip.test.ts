@@ -7,7 +7,7 @@ const trip = { title: 'Hội An và Đà Nẵng · 6 ngày', destination: 'Hội
 it('serializes to one readable line and parses it back', () => {
   const line = serializeTrip(trip)
   expect(line).toBe('Hội An và Đà Nẵng – 6 ngày · Hội An · 2026-12-12–2026-12-17')
-  expect(parseTrip(line)).toEqual({ title: 'Hội An và Đà Nẵng – 6 ngày', destination: 'Hội An', startDate: '2026-12-12', endDate: '2026-12-17' })
+  expect(parseTrip(line)).toEqual({ title: 'Hội An và Đà Nẵng – 6 ngày', destination: 'Hội An', startDate: '2026-12-12', endDate: '2026-12-17', lookingForCompanion: false })
 })
 
 it('copes with missing destination or dates', () => {
@@ -35,4 +35,12 @@ it('labels a trip by where today falls', () => {
   expect(tripStatus(trip, new Date(2026, 11, 17, 23, 59))).toBe('ongoing')
   expect(tripStatus(trip, new Date(2026, 11, 18))).toBe('past')
   expect(tripStatus({ startDate: '', endDate: '' }, new Date(2026, 11, 12))).toBeNull()
+})
+
+it('keeps the looking-for-companion flag through the line', () => {
+  const line = serializeTrip({ ...trip, lookingForCompanion: true })
+  expect(line.endsWith(' · 🤝')).toBe(true)
+  expect(parseTrip(line)).toMatchObject({ title: trip.title.replace(' · ', ' – '), destination: 'Hội An', startDate: '2026-12-12', endDate: '2026-12-17', lookingForCompanion: true })
+  expect(parseTrip(serializeTrip(trip))?.lookingForCompanion).toBe(false)
+  expect(parseTrip(serializeTrip({ ...trip, startDate: '', endDate: '', destination: '', lookingForCompanion: true }))).toMatchObject({ destination: '', lookingForCompanion: true })
 })
