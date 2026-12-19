@@ -2,6 +2,8 @@
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.pendingAttachment': 'Tệp đính kèm',
+    'chat.removePendingAttachment': 'Bỏ tệp {name}',
     'nav.unreadOne': '1 tin nhắn chưa đọc',
     'nav.unreadCount': '{count} tin nhắn chưa đọc',
     'chat.shared.title': 'Nội dung đã chia sẻ',
@@ -258,6 +260,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'en': {
+    'chat.pendingAttachment': 'Attachment',
+    'chat.removePendingAttachment': 'Remove attachment {name}',
     'nav.unreadOne': '1 unread message',
     'nav.unreadCount': '{count} unread messages',
     'chat.shared.title': 'Shared content',
@@ -511,6 +515,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'zh': {
+    'chat.pendingAttachment': '附件',
+    'chat.removePendingAttachment': '移除附件 {name}',
     'nav.unreadOne': '1 条未读消息',
     'nav.unreadCount': '{count} 条未读消息',
     'chat.shared.title': '分享内容',
@@ -755,6 +761,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ja': {
+    'chat.pendingAttachment': '添付ファイル',
+    'chat.removePendingAttachment': '添付ファイル {name} を削除',
     'nav.unreadOne': '未読メッセージ1件',
     'nav.unreadCount': '未読メッセージ{count}件',
     'chat.shared.title': '共有コンテンツ',
@@ -1001,6 +1009,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ko': {
+    'chat.pendingAttachment': '첨부 파일',
+    'chat.removePendingAttachment': '첨부 파일 {name} 제거',
     'nav.unreadOne': '읽지 않은 메시지 1개',
     'nav.unreadCount': '읽지 않은 메시지 {count}개',
     'chat.shared.title': '공유 콘텐츠',
