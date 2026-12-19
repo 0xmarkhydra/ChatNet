@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -29,6 +31,37 @@ class _SharedFixture extends DemoApi {
                     'https://fixture.invalid/$index.pdf?download=fixture-only',
                 'sizeBytes': size,
               },
+          ],
+        },
+      ],
+    };
+  }
+}
+
+class _DelayedSharedFixture extends DemoApi {
+  final kinds = <String>[];
+  final media = Completer<Json>();
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    expect(method, 'GET');
+    expect(uri.path, '/api/conversations/22/shared');
+    expect(uri.queryParameters['channelId'], '61');
+    final kind = uri.queryParameters['kind']!;
+    kinds.add(kind);
+    if (kind == 'media') return media.future;
+    expect(kind, 'files');
+    return {
+      'items': [
+        {
+          'attachments': [
+            {
+              'kind': 'file',
+              'name': 'Independent file fixture',
+              'url': 'https://fixture.invalid/file.pdf',
+              'sizeBytes': 1580,
+            },
           ],
         },
       ],
@@ -86,4 +119,46 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('CH-06c file tab loads while media is still pending', (
+    tester,
+  ) async {
+    final api = _DelayedSharedFixture();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showSharedContent(context, api, {'id': 22}, channelId: 61),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(api.kinds, ['media']);
+    try {
+      await tester.tap(find.text('Tệp'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(api.kinds, ['media', 'files']);
+      expect(find.text('Independent file fixture'), findsOneWidget);
+    } finally {
+      api.media.complete({'items': <Json>[]});
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Independent file fixture'), findsOneWidget);
+    await tester.tap(find.text('Ảnh & video'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tệp'));
+    await tester.pumpAndSettle();
+    expect(api.kinds, ['media', 'files']);
+    expect(find.text('Independent file fixture'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

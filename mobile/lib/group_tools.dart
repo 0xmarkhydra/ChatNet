@@ -556,8 +556,8 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     with SingleTickerProviderStateMixin {
   late final controller = TabController(length: 3, vsync: this);
   final values = <String, List<Json>>{};
-  bool loading = false;
-  String error = '';
+  final loadingKinds = <String>{};
+  final errorsByKind = <String, String>{};
 
   @override
   void initState() {
@@ -571,10 +571,10 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
   }
 
   Future<void> _load(String kind) async {
-    if (values.containsKey(kind) || loading) return;
+    if (values.containsKey(kind) || loadingKinds.contains(kind)) return;
     setState(() {
-      loading = true;
-      error = '';
+      loadingKinds.add(kind);
+      errorsByKind.remove(kind);
     });
     try {
       final result = object(
@@ -585,9 +585,9 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       );
       if (mounted) setState(() => values[kind] = objects(result['items']));
     } catch (value) {
-      if (mounted) setState(() => error = value.toString());
+      if (mounted) setState(() => errorsByKind[kind] = value.toString());
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) setState(() => loadingKinds.remove(kind));
     }
   }
 
@@ -643,10 +643,11 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
 
   Widget _items(String kind) {
     final items = values[kind];
-    if (loading && items == null) {
+    if (loadingKinds.contains(kind) && items == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (error.isNotEmpty && items == null) {
+    final error = errorsByKind[kind];
+    if (error != null && items == null) {
       return EmptyState(
         icon: Icons.cloud_off_outlined,
         title: 'Chưa tải được nội dung',
