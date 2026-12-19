@@ -4252,17 +4252,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       context,
       selected: room['wallpaper']?.toString() ?? 'default',
       options: [
-        for (final item in {
-          'default': 'Mặc định',
-          'blue': 'Xanh dương',
-          'green': 'Xanh lá',
-          'rose': 'Hồng',
-          'sand': 'Kem',
-        }.entries)
+        for (final item in _wallpapers.entries)
           (
             value: item.key,
-            label: item.value,
-            color: _wallpapers[item.key] ?? _defaultWallpaper,
+            label: tr(context, 'chat.wallpaper.${item.key}'),
+            color: item.value,
           ),
       ],
     );
@@ -4284,9 +4278,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           active!['wallpaper'] = choice;
         }
       });
-      _show('Đã đổi hình nền riêng của bạn.');
-    } catch (error) {
-      if (mounted) _show('Không đổi được hình nền: $error');
+      _show(tr(context, 'chat.wallpaperChanged'));
+    } catch (_) {
+      if (mounted) _show(tr(context, 'chat.wallpaperChangeFailed'));
     }
   }
 

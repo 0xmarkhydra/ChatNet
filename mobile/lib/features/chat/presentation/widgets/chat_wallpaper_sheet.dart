@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/widgets/app_icon.dart';
+import '../../../../localization.dart';
 import '../../../../presentation/chat_information_sheet.dart';
 
 typedef ChatWallpaperOption = ({String value, String label, Color color});
@@ -23,7 +24,7 @@ Future<String?> showChatWallpaperSheet(
       mainAxisSize: MainAxisSize.min,
       children: [
         ChatSheetHeader(
-          title: 'Đổi hình nền hội thoại',
+          title: tr(context, 'chat.wallpaperTitle'),
           closeKey: const ValueKey('chat-wallpaper-close'),
           onClose: () => Navigator.pop(context),
         ),
