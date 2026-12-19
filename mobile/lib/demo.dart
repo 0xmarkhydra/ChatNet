@@ -322,9 +322,9 @@ class DemoApi extends Api {
     'url': 'data:$contentType;base64,${base64Encode(bytes)}',
   };
 
-  @override
   final Map<int, int> _cart = {};
 
+  @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (path == '/api/conversations/unread') {
       return {

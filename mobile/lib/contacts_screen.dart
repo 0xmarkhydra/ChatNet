@@ -531,22 +531,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     const navy = Color(0xFF0F172A);
     final onlineFriends = friends.where((f) => f['online'] == true).toList();
     final primary = contactTab == 0 || contactTab == 2;
-    Widget circle({
-      required Widget child,
-      required String tooltip,
-      VoidCallback? onTap,
-    }) => Tooltip(
-      message: tooltip,
-      child: Material(
-        color: Colors.white,
-        shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
-        child: InkWell(
-          customBorder: const CircleBorder(),
-          onTap: onTap,
-          child: SizedBox.square(dimension: 40, child: Center(child: child)),
-        ),
-      ),
-    );
     Widget segment(
       String label,
       int index, {
