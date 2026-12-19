@@ -53,14 +53,17 @@ export function startAmbientLive(options: {
   let playbackUntil = 0
   let speaking = false
   let playbackActive = false
-  let speechQuietMs = 650
+  const pauseMs = 280
+  let speechQuietMs = pauseMs
+  let recentPeak = 0
   let playbackWatchdog: ReturnType<typeof setTimeout> | undefined
   let playbackDeadline = 0
   let deferred: { direction: string; pcm?: Uint8Array }[] = []
   let deferredBytes = 0
   let synthesized = false
   let reading: SpeechSynthesisUtterance | undefined
-  const pending: { direction: string; text: string }[] = []
+  const pending: { direction: string; text: string; voice?: string }[] = []
+  const localVoices = new Map<string, SpeechSynthesisVoice>()
   let interrupted: string | undefined
   let congestedSince: number | undefined
   let audioFailed = false
@@ -102,7 +105,7 @@ export function startAmbientLive(options: {
   }
   const readMissing = () => {
     const next = pending[0]
-    if (!next || playbackActive || speechQuietMs < 650 || disposed || !enabled) return
+    if (!next || playbackActive || speechQuietMs < pauseMs || disposed || !enabled) return
     pending.shift()
     if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
       options.onAudioUnavailable?.()
@@ -110,6 +113,9 @@ export function startAmbientLive(options: {
     }
     const utterance = new SpeechSynthesisUtterance(next.text)
     utterance.lang = interpretationLanguages[next.direction]?.[0] ?? next.direction
+    utterance.voice = localVoices.get(next.direction) ?? null
+    // Device voices vary by OS. Keep the speaker registers distinct.
+    utterance.pitch = next.voice === 'Charon' ? 0.75 : next.voice === 'Puck' ? 0.9 : next.voice === 'Aoede' ? 1.2 : 1
     reading = utterance
     playbackActive = true
     setSpeaking(true)
@@ -158,7 +164,7 @@ export function startAmbientLive(options: {
     if (direction === interrupted || !enabled || !player || audioFailed) return
     const pcm = decodeTranslatedPCM(data)
     if (!pcm) return
-    if (reading || !playbackActive && (speechQuietMs < 650 || deferred.length > 0)) {
+    if (reading || !playbackActive && (speechQuietMs < pauseMs || deferred.length > 0)) {
       // Preserve the rest of the human utterance, even when the provider starts
       // producing its first translated word before the human finishes speaking.
       if (deferredBytes + pcm.byteLength > translatedSampleRate * 2 * 60 || deferred.length >= 4096) {
@@ -255,7 +261,18 @@ export function startAmbientLive(options: {
       const endpoint = new URL('/api/calls/interpretation/stream', API || location.origin)
       endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:'
       socket = new WebSocket(endpoint)
-      socket.onopen = () => { if (!disposed && socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ ticket: data.ticket, ...(options.audio ? { audio: true, strictDirection: true, detectLanguage: true } : {}) })) }
+      socket.onopen = () => {
+        if (disposed || socket?.readyState !== WebSocket.OPEN) return
+        if (options.audio && typeof SpeechSynthesisUtterance !== 'undefined') {
+          const voices = window.speechSynthesis?.getVoices?.() ?? []
+          for (const code of [options.source, options.target]) {
+            const locale = interpretationLanguages[code]?.[0] ?? code
+            const match = voices.find(v => v.localService && v.lang.replace('_', '-').toLowerCase() === locale.toLowerCase())
+            if (match) localVoices.set(code, match)
+          }
+        }
+        socket.send(JSON.stringify({ ticket: data.ticket, ...(options.audio ? { audio: true, strictDirection: true, detectLanguage: true } : {}), ...(localVoices.size === 2 ? { deviceSpeech: true } : {}) }))
+      }
       socket.onerror = () => fail('network_disconnected')
       socket.onclose = () => fail('network_disconnected')
       let ready = false
@@ -264,7 +281,7 @@ export function startAmbientLive(options: {
       socket.onmessage = event => {
         if (disposed) return
         try {
-          const message = JSON.parse(event.data) as { type: string; code?: string; phase?: CalibrationPhase; source?: string; target?: string; speaker?: SpeakerSide; text?: string; finished?: boolean; audio?: boolean; synthesized?: boolean; data?: string }
+          const message = JSON.parse(event.data) as { type: string; code?: string; phase?: CalibrationPhase; source?: string; target?: string; speaker?: SpeakerSide; text?: string; finished?: boolean; audio?: boolean; synthesized?: boolean; voice?: string; data?: string }
           if (message.type === 'error') { fail(message.code); return }
           if (message.type === 'ready' && !ready) {
             synthesized = options.audio === true && message.synthesized === true
@@ -304,12 +321,14 @@ export function startAmbientLive(options: {
                   return
                 }
                 setSpeaking(false)
-                speechQuietMs = level >= 0.012 ? 0 : Math.min(650, speechQuietMs + samples / 16)
+                recentPeak = Math.max(level, recentPeak * 0.98)
+                const threshold = Math.max(0.012, Math.min(0.025, recentPeak / 6))
+                speechQuietMs = level >= threshold ? 0 : Math.min(pauseMs, speechQuietMs + samples / 16)
                 if (!gated && level < 0.04) onset.length = 0
                 for (const frame of onset) socket.send(frame)
                 onset.length = 0
                 socket.send(data)
-                if (!reading && speechQuietMs >= 650 && deferred.length) flushDeferred()
+                if (!reading && speechQuietMs >= pauseMs && deferred.length) flushDeferred()
                 if (pending.length) readMissing()
               }
             }
@@ -332,7 +351,7 @@ export function startAmbientLive(options: {
           if (message.type === 'read') {
             if (synthesized && enabled && typeof message.text === 'string' && message.text.trim() && message.text.length <= 4000) {
               if (pending.length >= 16) { fail('provider_unavailable'); return }
-              pending.push({direction: target, text: message.text})
+              pending.push({direction: target, text: message.text, voice: message.voice})
             }
             return
           }
@@ -345,6 +364,7 @@ export function startAmbientLive(options: {
             if (deferred.some(item => item.direction === target)) {
               if (deferred.filter(item => item.direction === target).at(-1)?.pcm) deferred.push({ direction: target })
             } else boundary(target)
+            if (synthesized) return // Text is already complete; this boundary belongs to earlier audio.
           }
           if (message.type === 'utterance') {
             if (options.speakerAware && typeof message.text === 'string' && message.text.trim() && message.text.length <= 2000 && message.speaker && ['self','other','unknown'].includes(message.speaker)) options.onUtterance?.({ type:'utterance', source, target, text: message.text, speaker: message.speaker })

@@ -97,11 +97,15 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
   })
   const track = {stop:vi.fn(),addEventListener:vi.fn(),getSettings:()=>({echoCancellation:aec})}
   vi.stubGlobal('navigator',{mediaDevices:{getUserMedia:vi.fn(async()=>({getTracks:()=>[track],getAudioTracks:()=>[track]}))}})
+  if (aec) {
+    vi.stubGlobal('SpeechSynthesisUtterance', class {})
+    vi.stubGlobal('speechSynthesis', {getVoices: () => ['en-US','vi-VN'].map(lang => ({lang, localService:true}))})
+  }
   const onSpeaking = vi.fn(), onError = vi.fn()
   const session = startAmbientLive({request:vi.fn(async()=>new Response(JSON.stringify({ticket:'ticket'}))),source:'en',target:'vi',audio:true,onReady:vi.fn(),onFragment:vi.fn(),onError,onSpeaking})
   await vi.waitFor(()=>expect(ws).toBeDefined())
   ws.onopen()
-  expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ticket:'ticket',audio:true,strictDirection:true,detectLanguage:true}))
+  expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ticket:'ticket',audio:true,strictDirection:true,detectLanguage:true,...(aec ? {deviceSpeech:true} : {})}))
   const receive = (value:object) => ws.onmessage({data:JSON.stringify(value)})
   receive({type:'ready',audio:true,detectLanguage:true,synthesized:true})
   const frame = new Uint8Array([1,0]).buffer
@@ -177,9 +181,10 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
   receive({type:'audio',source:'vi',target:'en',data:'AwQ='})
   receive({type:'boundary',source:'vi',target:'en'})
   expect(player.port.postMessage).toHaveBeenCalledTimes(beforeEarlyAudio)
-  for (let i = 0; i < 16; i++) capture.port.onmessage?.({data:silence})
+  const background = new Int16Array(640).fill(500).buffer
+  for (let i = 0; i < 6; i++) capture.port.onmessage?.({data:background})
   expect(player.port.postMessage).toHaveBeenCalledTimes(beforeEarlyAudio)
-  capture.port.onmessage?.({data:silence})
+  capture.port.onmessage?.({data:background})
   expect(player.port.postMessage.mock.calls.slice(beforeEarlyAudio).map(call=>call[0].type)).toEqual(['audio','audio','end'])
   capture.port.onmessage?.({data:voice})
   expect(new Uint8Array(ws.send.mock.calls.at(-1)![0] as ArrayBuffer).every(v=>v===0)).toBe(true)
@@ -217,13 +222,13 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
     player.port.onmessage?.({data:{type:'idle',sequence:seq}})
     context.currentTime += 1
     receive({type:'translated',source:'en',target:'vi',text:'Cà phê đen',finished:true})
-    receive({type:'read',source:'en',target:'vi',text:'Cà phê đen'})
+    receive({type:'read',source:'en',target:'vi',text:'Cà phê đen',voice:'Charon'})
     now.mockReturnValue(14000)
     capture.port.onmessage?.({data:voice})
     expect(speak).not.toHaveBeenCalled()
     for (let i = 0; i < 17; i++) capture.port.onmessage?.({data:silence})
     expect(speak).toHaveBeenCalledOnce()
-    expect(speak.mock.calls[0][0]).toMatchObject({text:'Cà phê đen',lang:'vi-VN'})
+    expect(speak.mock.calls[0][0]).toMatchObject({text:'Cà phê đen',lang:'vi-VN',pitch:0.75,voice:{lang:'vi-VN'}})
     const count = player.port.postMessage.mock.calls.length
     capture.port.onmessage?.({data:silence})
     expect(player.port.postMessage).toHaveBeenCalledTimes(count)
