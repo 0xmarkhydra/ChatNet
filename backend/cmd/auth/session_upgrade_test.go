@@ -134,6 +134,8 @@ func TestLegacyRefreshUpgradesExistingSessionAfterMigration(t *testing.T) {
 	}))
 	refresh := http.HandlerFunc(s.refresh)
 	requireCode(request(guard, access, ""), http.StatusUnauthorized)
+	// Refresh never reads Authorization: an empty refresh token is refused even
+	// when a valid legacy access token is attached.
 	requireCode(request(refresh, access, ""), http.StatusUnauthorized)
 	requireCode(request(refresh, access, expiredRefresh), http.StatusUnauthorized)
 	renewed := request(refresh, access, validRefresh)
