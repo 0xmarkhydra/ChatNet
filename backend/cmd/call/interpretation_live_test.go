@@ -2,7 +2,7 @@ package main
 
 import (
 	"context"
-	"encoding/base64"
+
 	"os"
 	"testing"
 	"time"
@@ -18,6 +18,7 @@ func TestInterpretationLiveSamples(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	ticket := interpretationTicket{Source: "zh-Hans", Target: "vi"}
+	var voices []string
 	for i, source := range []string{"zh-Hans", "vi", "zh-Hans", "zh-Hans"} {
 		pcm, err := os.ReadFile(dir + "/" + string(rune('0'+i)) + ".pcm")
 		if err != nil || len(pcm) == 0 || len(pcm) > speakerMaxTurn || len(pcm)%2 != 0 {
@@ -29,46 +30,16 @@ func TestInterpretationLiveSamples(t *testing.T) {
 			continue
 		}
 		t.Logf("sample %d: %s to %s, text received", i, turn.source, turn.target)
-		conn, err := connectGeminiLiveWithSetup(ctx, interpretationSetup(turn.target))
+		voice := interpretationVoice(pcm)
+		voices = append(voices, voice)
+		audio, err := translatedSpeech(ctx, turn, voice)
 		if err != nil {
-			t.Fatal("live setup failed")
+			t.Errorf("sample %d: no synthesized audio: %v", i, err)
+			continue
 		}
-		gate := interpretationDirectionGate{source: source, target: turn.target}
-		heard := make(chan bool, 1)
-		go func() {
-			_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-			for {
-				_, raw, err := conn.ReadMessage()
-				if err != nil {
-					heard <- false
-					return
-				}
-				for _, frame := range gate.accept(raw) {
-					for _, event := range interpretationAudioEvents(frame, source, turn.target) {
-						b, _ := base64.StdEncoding.DecodeString(event["data"])
-						for j := 1; j < len(b); j += 2 {
-							if b[j] > 3 && b[j] < 252 {
-								heard <- true
-								return
-							}
-						}
-					}
-				}
-			}
-		}()
-		pcm = append(pcm, make([]byte, 5*speakerPCMSecond)...)
-		for len(pcm) > 0 {
-			n := min(1280, len(pcm))
-			_ = conn.SetWriteDeadline(time.Now().Add(2 * time.Second))
-			if conn.WriteJSON(map[string]any{"realtimeInput": map[string]any{"audio": map[string]any{"data": pcm[:n], "mimeType": "audio/pcm;rate=16000"}}}) != nil {
-				break
-			}
-			pcm = pcm[n:]
-			time.Sleep(40 * time.Millisecond)
-		}
-		conn.Close()
-		if !<-heard {
-			t.Errorf("sample %d: no confirmed audible output", i)
-		}
+		t.Logf("sample %d: %s, %.1fs audio", i, voice, float64(len(audio))/48000)
+	}
+	if len(voices) != 4 || voices[0] != voices[3] || voices[0] == voices[1] || voices[0] == voices[2] || voices[1] == voices[2] {
+		t.Errorf("expected three presets in A-B-C-A order, got %v", voices)
 	}
 }

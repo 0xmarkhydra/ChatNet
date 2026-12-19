@@ -58,11 +58,9 @@ export function startAmbientLive(options: {
   let playbackDeadline = 0
   let deferred: { direction: string; pcm?: Uint8Array }[] = []
   let deferredBytes = 0
-  let routed = false
+  let synthesized = false
   let reading: SpeechSynthesisUtterance | undefined
-  const pending: { direction: string; text: string; deadline: number }[] = []
-  // Ignore late PCM only until the next translated turn in that direction.
-  const localDirections = new Set<string>()
+  const pending: { direction: string; text: string }[] = []
   let interrupted: string | undefined
   let congestedSince: number | undefined
   let audioFailed = false
@@ -105,13 +103,11 @@ export function startAmbientLive(options: {
   const readMissing = () => {
     const next = pending[0]
     if (!next || playbackActive || speechQuietMs < 650 || disposed || !enabled) return
-    if (performance.now() < next.deadline) return
     pending.shift()
     if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') {
       options.onAudioUnavailable?.()
       return
     }
-    localDirections.add(next.direction)
     const utterance = new SpeechSynthesisUtterance(next.text)
     utterance.lang = interpretationLanguages[next.direction]?.[0] ?? next.direction
     reading = utterance
@@ -159,16 +155,9 @@ export function startAmbientLive(options: {
     else if (waiting.filter(item => item.direction === direction).at(-1)?.pcm && waiting.length < 4096) waiting.push({ direction })
   }
   const play = (direction: string, data: string) => {
-    if (localDirections.has(direction) || direction === interrupted || !enabled || !player || audioFailed) return
+    if (direction === interrupted || !enabled || !player || audioFailed) return
     const pcm = decodeTranslatedPCM(data)
     if (!pcm) return
-    if (routed) {
-      const index = pending.findIndex(item => item.direction === direction)
-      if (index >= 0) {
-        if (!new Int16Array(pcm.buffer, pcm.byteOffset, pcm.byteLength / 2).some(sample => Math.abs(sample) > 256)) return
-        pending.splice(index, 1)
-      }
-    }
     if (reading || !playbackActive && (speechQuietMs < 650 || deferred.length > 0)) {
       // Preserve the rest of the human utterance, even when the provider starts
       // producing its first translated word before the human finishes speaking.
@@ -275,10 +264,10 @@ export function startAmbientLive(options: {
       socket.onmessage = event => {
         if (disposed) return
         try {
-          const message = JSON.parse(event.data) as { type: string; code?: string; phase?: CalibrationPhase; source?: string; target?: string; speaker?: SpeakerSide; text?: string; finished?: boolean; audio?: boolean; detectLanguage?: boolean; data?: string }
+          const message = JSON.parse(event.data) as { type: string; code?: string; phase?: CalibrationPhase; source?: string; target?: string; speaker?: SpeakerSide; text?: string; finished?: boolean; audio?: boolean; synthesized?: boolean; data?: string }
           if (message.type === 'error') { fail(message.code); return }
           if (message.type === 'ready' && !ready) {
-            routed = message.detectLanguage === true && options.audio === true
+            synthesized = options.audio === true && message.synthesized === true
             ready = true
             clearTimeout(timer)
             sourceNode = audio!.createMediaStreamSource(stream!)
@@ -336,14 +325,16 @@ export function startAmbientLive(options: {
             if (message.phase && ['self','other','checking','ready','uncertain'].includes(message.phase)) options.onCalibration?.(message.phase)
             return
           }
-          if (!['original','translated','boundary','utterance','audio'].includes(message.type)) return
+          if (!['original','translated','boundary','utterance','audio','read'].includes(message.type)) return
           const source = normalize(message.source ?? '')
           const target = normalize(message.target ?? '')
           if (!((source === options.source && target === options.target) || (source === options.target && target === options.source))) return
-          if (routed && enabled && message.type === 'translated' && message.finished && typeof message.text === 'string' && message.text.trim() && message.text.length <= 4000) {
-            if (pending.length >= 16) { fail('provider_unavailable'); return }
-            localDirections.delete(target)
-            pending.push({direction: target, text: message.text, deadline: performance.now() + 3500})
+          if (message.type === 'read') {
+            if (synthesized && enabled && typeof message.text === 'string' && message.text.trim() && message.text.length <= 4000) {
+              if (pending.length >= 16) { fail('provider_unavailable'); return }
+              pending.push({direction: target, text: message.text})
+            }
+            return
           }
           if (message.type === 'audio') {
             if (options.audio && !options.speakerAware && typeof message.data === 'string') play(target, message.data)

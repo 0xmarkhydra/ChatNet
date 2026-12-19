@@ -103,7 +103,7 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
   ws.onopen()
   expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ticket:'ticket',audio:true,strictDirection:true,detectLanguage:true}))
   const receive = (value:object) => ws.onmessage({data:JSON.stringify(value)})
-  receive({type:'ready',audio:true,detectLanguage:true})
+  receive({type:'ready',audio:true,detectLanguage:true,synthesized:true})
   const frame = new Uint8Array([1,0]).buffer
   ws.bufferedAmount = 65000
   const sentBefore = ws.send.mock.calls.length
@@ -217,7 +217,7 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
     player.port.onmessage?.({data:{type:'idle',sequence:seq}})
     context.currentTime += 1
     receive({type:'translated',source:'en',target:'vi',text:'Cà phê đen',finished:true})
-    receive({type:'audio',source:'en',target:'vi',data:'AAA='})
+    receive({type:'read',source:'en',target:'vi',text:'Cà phê đen'})
     now.mockReturnValue(14000)
     capture.port.onmessage?.({data:voice})
     expect(speak).not.toHaveBeenCalled()
@@ -225,7 +225,7 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
     expect(speak).toHaveBeenCalledOnce()
     expect(speak.mock.calls[0][0]).toMatchObject({text:'Cà phê đen',lang:'vi-VN'})
     const count = player.port.postMessage.mock.calls.length
-    receive({type:'audio',source:'en',target:'vi',data:'AQI='})
+    capture.port.onmessage?.({data:silence})
     expect(player.port.postMessage).toHaveBeenCalledTimes(count)
     speak.mock.calls[0][0].onend()
     context.currentTime += 1
@@ -237,7 +237,7 @@ it.each([true, false])('blocks speaker feedback and resumes every turn with AEC=
     now.mockReturnValue(18000)
     capture.port.onmessage?.({data:silence})
     expect(speak).toHaveBeenCalledOnce()
-    receive({type:'translated',source:'vi',target:'en',text:'Coffee',finished:true})
+    receive({type:'read',source:'vi',target:'en',text:'Coffee'})
     now.mockReturnValue(22000)
     capture.port.onmessage?.({data:silence})
     session.stop()

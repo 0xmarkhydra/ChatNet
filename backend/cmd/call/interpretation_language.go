@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"chatnet/internal/config"
+	"github.com/gorilla/websocket"
 )
 
 type interpretedTurn struct{ source, target, original, translation string }
@@ -29,23 +30,32 @@ func spokenLanguage(ctx context.Context, ticket interpretationTicket, pcm []byte
 	if err != nil {
 		return interpretedTurn{}, err
 	}
-	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent", bytes.NewReader(body))
-	if err != nil {
-		return interpretedTurn{}, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("x-goog-api-key", strings.TrimSpace(config.Env("GEMINI_API_KEY", "")))
-	res, err := http.DefaultClient.Do(req)
+	res, err := interpretationRequest(ctx, "gemini-3.1-flash-lite", body)
 	if err != nil {
 		return interpretedTurn{}, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return interpretedTurn{}, fmt.Errorf("language detection status %d", res.StatusCode)
-	}
 	return detectedLanguage(io.LimitReader(res.Body, 65536), ticket)
+}
+
+func interpretationRequest(ctx context.Context, model string, body []byte) (*http.Response, error) {
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "https://generativelanguage.googleapis.com/v1beta/models/"+model+":generateContent", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("x-goog-api-key", strings.TrimSpace(config.Env("GEMINI_API_KEY", "")))
+	res, err := (&http.Client{Timeout: 9 * time.Second}).Do(req)
+	if err != nil {
+		return nil, err
+	}
+
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		return nil, fmt.Errorf("interpretation status %d", res.StatusCode)
+	}
+	return res, nil
 }
 
 func detectedLanguage(r io.Reader, ticket interpretationTicket) (interpretedTurn, error) {
@@ -112,4 +122,62 @@ func routeReplies(ctx context.Context, ticket interpretationTicket, turns <-chan
 		}
 	}()
 	return replies
+}
+
+func runRoutedInterpretation(ctx context.Context, cancel context.CancelFunc, client *websocket.Conn, ticket interpretationTicket, send func(any) error) {
+	if send(map[string]any{"type": "ready", "audio": true, "detectLanguage": true, "synthesized": true}) != nil {
+		return
+	}
+	turns := make(chan []byte, 4)
+	replies := routeReplies(ctx, ticket, turns, spokenLanguage)
+	go func() {
+		defer cancel()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case reply := <-replies:
+				if reply.err != nil {
+					_ = send(map[string]string{"type": "error", "code": "provider_unavailable"})
+					return
+				}
+				if send(interpretationEvent{"original", reply.source, reply.target, reply.original, true}) != nil || send(interpretationEvent{"translated", reply.source, reply.target, reply.translation, true}) != nil {
+					return
+				}
+				pcm, err := translatedSpeech(ctx, reply.interpretedTurn, interpretationVoice(reply.pcm))
+				if err != nil {
+					if send(interpretationEvent{Type: "read", Source: reply.source, Target: reply.target, Text: reply.translation}) != nil {
+						return
+					}
+					continue
+				}
+				for len(pcm) > 0 {
+					n := min(len(pcm), 48000)
+					if send(map[string]any{"type": "audio", "source": reply.source, "target": reply.target, "data": pcm[:n]}) != nil {
+						return
+					}
+					pcm = pcm[n:]
+				}
+				if send(interpretationEvent{Type: "boundary", Source: reply.source, Target: reply.target}) != nil {
+					return
+				}
+			}
+		}
+	}()
+	client.SetReadLimit(translationMaxPCM)
+	vad := speakerVAD{shortReplies: true}
+	for {
+		_ = client.SetReadDeadline(time.Now().Add(20 * time.Second))
+		kind, frame, err := client.ReadMessage()
+		if err != nil || kind != websocket.BinaryMessage || len(frame) == 0 || len(frame)%2 != 0 {
+			return
+		}
+		if pcm := vad.push(frame, false); pcm != nil {
+			select {
+			case turns <- pcm:
+			case <-ctx.Done():
+				return
+			}
+		}
+	}
 }
