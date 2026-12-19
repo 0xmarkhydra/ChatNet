@@ -101,6 +101,18 @@ describe('call language async selection', () => {
     }
   })
 
+  it('uses the latest setting when both the stale default and the latest setting are supported', async () => {
+    const probe = setup()
+    try {
+      await probe.render('en')
+      await probe.render('ja')
+      await probe.resolve(['en', 'ja'])
+      expect(probe.current?.callTargetLanguage).toBe('ja')
+    } finally {
+      await probe.close()
+    }
+  })
+
   it('uses the exact supported initial setting when it has not changed', async () => {
     const probe = setup()
     try {

@@ -40,11 +40,11 @@ export function useCallLanguages(request: CallRequest, sourceLanguage: string, t
           const latest = targetLanguageRef.current
           // A saved choice may outlive a settings change; an initial default may not.
           const preference = current.preference
-          const initialExact = preference && (preference.persisted || preference.code.toLowerCase() === latest.toLowerCase())
-            ? supportedCode(languages, preference.code)
-            : undefined
+          const stale = Boolean(preference && !preference.persisted && preference.code.toLowerCase() !== latest.toLowerCase())
+          const initialExact = preference && !stale ? supportedCode(languages, preference.code) : undefined
+          // A stale initial default must not win through its alias either.
           const value = initialExact ||
-            supportedCode(languages, current.value) ||
+            (stale ? undefined : supportedCode(languages, current.value)) ||
             supportedCode(languages, latest) ||
             supportedCode(languages, languageAlias(latest)) ||
             supportedCode(languages, latest.split('-')[0]) || 'en'

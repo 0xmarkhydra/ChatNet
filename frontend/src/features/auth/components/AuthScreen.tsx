@@ -188,7 +188,7 @@ export default function AuthScreen({
 
       </aside>
 
-      <section className={`auth-content items-center${showFieldErrors ? ' overflow-x-hidden overflow-y-auto lg:min-h-0 lg:[@media(max-height:820px)]:items-start' : ' overflow-hidden'}`} aria-label={isSetup ? trUi("auth.setup") : isOTP ? trUi("auth.verifyEmail") : trUi("auth.signInAndUp")}>
+      <section className="auth-content items-center overflow-x-hidden overflow-y-auto lg:min-h-0 lg:[@media(max-height:820px)]:items-start" aria-label={isSetup ? trUi("auth.setup") : isOTP ? trUi("auth.verifyEmail") : trUi("auth.signInAndUp")}>
         {isSetup ? (
           <AuthSetup locale={mobileLocale} onLocaleChange={next => { setMobileLocale(next); saveAppLocalePreference(next) }} onComplete={finishSetup} />
         ) : isOTP ? (
