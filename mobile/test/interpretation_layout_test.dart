@@ -1,8 +1,24 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/interpretation/data/interpretation_languages.dart';
 import 'package:soco/features/interpretation/presentation/interpretation_screen.dart';
+
+class _NoInterpretationNetwork extends DemoApi {
+  final requests = <String>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    requests.add('$method $path');
+    throw StateError(
+      'The large-text fixture must not use a translation service',
+    );
+  }
+}
 
 void main() {
   for (final size in [
@@ -178,6 +194,112 @@ void main() {
       await tester.drag(scroll, const Offset(0, 220));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(mode).dy, closeTo(top, 1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Large-text interpretation keeps the translation, source and close visible',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 490);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+      addTearDown(tester.view.reset);
+      final dispatch = tester.binding.platformDispatcher;
+      dispatch.textScaleFactorTestValue = 1.8;
+      addTearDown(dispatch.clearTextScaleFactorTestValue);
+      const original = 'The museum opens at nine. The entrance is on the left.';
+      const translation = 'Bảo tàng mở cửa lúc chín giờ. Lối vào ở bên trái.';
+      final api = _NoInterpretationNetwork();
+      FlutterSecureStorage.setMockInitialValues({
+        'chatnet.interpretation.history.${api.user['id']}': jsonEncode([
+          {
+            'time': 1700000000000,
+            'segments': [
+              {
+                'original': original,
+                'translation': translation,
+                'source': 'en',
+                'target': 'vi',
+                'self': true,
+              },
+            ],
+          },
+        ]),
+      });
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+      final history = find.byTooltip('Lịch sử');
+      await tester.scrollUntilVisible(
+        history,
+        120,
+        scrollable: find
+            .descendant(of: scroll, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.tap(history);
+      await tester.pumpAndSettle();
+      final historyDialog = find.byType(AlertDialog);
+      final record = find.descendant(
+        of: historyDialog,
+        matching: find.byType(ListTile),
+      );
+      await tester.scrollUntilVisible(
+        record,
+        150,
+        scrollable: find.descendant(
+          of: historyDialog,
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.ensureVisible(record);
+      await tester.pumpAndSettle();
+      expect(record.hitTestable(), findsOneWidget);
+      await tester.tap(record);
+      await tester.pumpAndSettle();
+      final fullscreen = find.byTooltip('Toàn màn hình');
+      await tester.ensureVisible(fullscreen);
+      await tester.tap(fullscreen);
+      await tester.pumpAndSettle();
+
+      final dialog = find.byType(Dialog);
+      expect(
+        find.descendant(of: dialog, matching: find.text('Chữ lớn')),
+        findsOneWidget,
+      );
+      final translatedText = find.descendant(
+        of: dialog,
+        matching: find.text(translation),
+      );
+      expect(translatedText, findsOneWidget);
+      expect(
+        tester.widget<Text>(translatedText).style?.fontSize,
+        greaterThanOrEqualTo(26),
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text(original)),
+        findsOneWidget,
+      );
+      final close = find.descendant(
+        of: dialog,
+        matching: find.byTooltip('Đóng'),
+      );
+      expect(close.hitTestable(), findsOneWidget);
+      expect(tester.getSize(close).height, greaterThanOrEqualTo(44));
+      expect(tester.getTopLeft(close).dy, greaterThanOrEqualTo(24));
+      expect(tester.takeException(), isNull);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(api.requests, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

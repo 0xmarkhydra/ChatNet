@@ -542,6 +542,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'calls.ambientLargeText': 'Chữ lớn',
     'story.replyUnavailable': 'Tin này không còn nhận phản hồi.',
     'story.replyTooLong': 'Phản hồi quá dài. Hãy rút ngắn rồi gửi lại.',
     'story.replySending': 'Đang gửi...',
@@ -592,6 +593,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'calls.ambientLargeText': 'Large text',
     'story.replyUnavailable': 'This story no longer accepts replies.',
     'story.replyTooLong': 'Your reply is too long. Shorten it and try again.',
     'story.replySending': 'Sending…',
@@ -642,6 +644,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'calls.ambientLargeText': '大字模式',
     'story.replyUnavailable': '这条动态已无法回复。',
     'story.replyTooLong': '回复太长。请缩短后重试。',
     'story.replySending': '正在发送…',
@@ -688,6 +691,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'calls.ambientLargeText': '大きな文字',
     'story.replyUnavailable': 'このストーリーにはもう返信できません。',
     'story.replyTooLong': '返信が長すぎます。短くしてから再試行してください。',
     'story.replySending': '送信中…',
@@ -737,6 +741,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'calls.ambientLargeText': '큰 글자',
     'story.replyUnavailable': '이 스토리에는 더 이상 답장할 수 없습니다.',
     'story.replyTooLong': '답장이 너무 깁니다. 줄인 후 다시 시도하세요.',
     'story.replySending': '전송 중…',
