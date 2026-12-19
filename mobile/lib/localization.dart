@@ -542,6 +542,12 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'story.reactionLike': 'Thích',
+    'story.reactionLove': 'Yêu thích',
+    'story.reactionLaugh': 'Haha',
+    'story.reactionWow': 'Bất ngờ',
+    'story.reactionSad': 'Buồn',
+    'story.reactionAngry': 'Phẫn nộ',
     'feed.publicEditLocationDenied':
         'Bạn chưa cấp quyền vị trí. Nội dung sửa vẫn còn; bạn có thể chọn Bạn bè hoặc Chỉ mình tôi để lưu mà không chia sẻ vị trí.',
     'feed.publicLocationDenied':
@@ -579,6 +585,12 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'story.reactionLike': 'Like',
+    'story.reactionLove': 'Love',
+    'story.reactionLaugh': 'Haha',
+    'story.reactionWow': 'Wow',
+    'story.reactionSad': 'Sad',
+    'story.reactionAngry': 'Angry',
     'feed.publicEditLocationDenied':
         'Location permission was denied. Your changes are still here. Choose Friends or Only me to save without sharing your location.',
     'feed.publicLocationDenied':
@@ -616,6 +628,12 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'story.reactionLike': '赞',
+    'story.reactionLove': '爱心',
+    'story.reactionLaugh': '哈哈',
+    'story.reactionWow': '惊讶',
+    'story.reactionSad': '难过',
+    'story.reactionAngry': '生气',
     'feed.publicEditLocationDenied': '未获得位置权限。修改仍保留；选择好友或仅自己可见即可保存，无需分享位置。',
     'feed.publicLocationDenied': '未获得位置权限。草稿仍保留；可选择好友或仅自己可见，无需分享位置。',
     'feed.publicLocationDeniedTopic': '未获得位置权限。发布到话题需要位置权限，草稿仍保留。',
@@ -649,6 +667,12 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'story.reactionLike': 'いいね',
+    'story.reactionLove': '大好き',
+    'story.reactionLaugh': '笑い',
+    'story.reactionWow': '驚き',
+    'story.reactionSad': '悲しい',
+    'story.reactionAngry': '怒り',
     'feed.publicEditLocationDenied':
         '位置情報の利用が許可されていません。変更内容は残っています。「友達」または「自分のみ」を選ぶと、位置情報を共有せずに保存できます。',
     'feed.publicLocationDenied':
@@ -685,6 +709,12 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'story.reactionLike': '좋아요',
+    'story.reactionLove': '사랑해요',
+    'story.reactionLaugh': '웃겨요',
+    'story.reactionWow': '놀라워요',
+    'story.reactionSad': '슬퍼요',
+    'story.reactionAngry': '화나요',
     'feed.publicEditLocationDenied':
         '위치 권한이 거부되었습니다. 수정 내용은 그대로입니다. 친구 또는 나만 보기를 선택하면 위치를 공유하지 않고 저장할 수 있습니다.',
     'feed.publicLocationDenied':
