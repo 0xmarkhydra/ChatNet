@@ -542,6 +542,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'story.previous': 'Tin trước',
+    'story.next': 'Tin tiếp theo',
     'story.reactionLike': 'Thích',
     'story.reactionLove': 'Yêu thích',
     'story.reactionLaugh': 'Haha',
@@ -585,6 +587,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'story.previous': 'Previous story',
+    'story.next': 'Next story',
     'story.reactionLike': 'Like',
     'story.reactionLove': 'Love',
     'story.reactionLaugh': 'Haha',
@@ -628,6 +632,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'story.previous': '上一条动态',
+    'story.next': '下一条动态',
     'story.reactionLike': '赞',
     'story.reactionLove': '爱心',
     'story.reactionLaugh': '哈哈',
@@ -667,6 +673,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'story.previous': '前のストーリー',
+    'story.next': '次のストーリー',
     'story.reactionLike': 'いいね',
     'story.reactionLove': '大好き',
     'story.reactionLaugh': '笑い',
@@ -709,6 +717,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'story.previous': '이전 스토리',
+    'story.next': '다음 스토리',
     'story.reactionLike': '좋아요',
     'story.reactionLove': '사랑해요',
     'story.reactionLaugh': '웃겨요',

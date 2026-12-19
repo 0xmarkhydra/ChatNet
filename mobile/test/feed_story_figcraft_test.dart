@@ -31,6 +31,14 @@ Future<void> _showStory(
   double scale, {
   DemoApi? fixture,
   String locale = 'vi',
+  List<Json> stories = const [
+    {
+      'id': 701,
+      'author': 'somebody-else',
+      'authorDisplayName': 'Story author',
+      'text': 'Synthetic story',
+    },
+  ],
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = size;
@@ -56,14 +64,7 @@ Future<void> _showStory(
               context: context,
               builder: (_) => FeedStoryViewer(
                 api: api,
-                stories: const [
-                  {
-                    'id': 701,
-                    'author': 'somebody-else',
-                    'authorDisplayName': 'Story author',
-                    'text': 'Synthetic story',
-                  },
-                ],
+                stories: stories,
                 initialIndex: 0,
                 onSeen: (_) {},
                 onDelete: (_) {},
@@ -195,4 +196,58 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Story navigation only exposes actions for actual neighboring stories',
+    (tester) async {
+      final data = [
+        for (var i = 0; i < 3; i++)
+          <String, dynamic>{
+            'id': 800 + i,
+            'author': i == 2 ? 'different-author' : 'same-author',
+            'authorDisplayName': i == 2 ? 'Another author' : 'Story author',
+            'text': 'Story page ${i + 1}',
+          },
+      ];
+      await _showStory(tester, const Size(320, 568), 1.5, stories: data);
+      final next = find.bySemanticsLabel('Tin tiếp theo');
+      final previous = find.bySemanticsLabel('Tin trước');
+      final close = find.byKey(const ValueKey('feed-story-viewer-close'));
+
+      Future<void> activate(Finder target) async {
+        expect(target, findsOneWidget);
+        final node = tester.getSemantics(target);
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        node.owner!.performAction(node.id, SemanticsAction.tap);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+
+      expect(find.text('Story page 1'), findsOneWidget);
+      expect(previous, findsNothing);
+      await activate(next);
+      expect(find.text('Story page 2'), findsOneWidget);
+      await activate(previous);
+      expect(find.text('Story page 1'), findsOneWidget);
+
+      // Physical tapping keeps the same right-hand zone and does not depend on semantics.
+      final rect = tester.getRect(
+        find.byKey(const ValueKey('story-gesture-surface')),
+      );
+      await tester.tapAt(Offset(rect.left + rect.width * .8, rect.center.dy));
+      await tester.pump();
+      expect(find.text('Story page 2'), findsOneWidget);
+
+      await activate(next);
+      expect(find.text('Story page 3'), findsOneWidget);
+      expect(next, findsNothing);
+      expect(previous, findsOneWidget);
+      expect(close, findsOneWidget);
+      await tester.tap(close);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 350));
+      expect(find.byType(FeedStoryViewer), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
