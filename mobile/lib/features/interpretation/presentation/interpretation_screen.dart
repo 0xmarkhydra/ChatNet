@@ -1580,14 +1580,23 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(t('calls.dataTransparency')),
-        content: Text(
-          t(
-            _voiceMode
-                ? 'calls.ambientVoicePrivacy'
-                : _auto
-                ? 'calls.ambientAutoPrivacy'
-                : 'calls.ambientPrivacy',
-          ),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              t(
+                _voiceMode
+                    ? 'calls.ambientVoicePrivacy'
+                    : _auto
+                    ? 'calls.ambientAutoPrivacy'
+                    : 'calls.ambientPrivacy',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(t('calls.ambientLocalHistory')),
+          ],
         ),
         actions: [
           TextButton(
