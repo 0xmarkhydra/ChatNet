@@ -76,6 +76,9 @@ void main() {
     );
     expect(topic.maxLines, 1);
     expect(topic.overflow, TextOverflow.ellipsis);
+    // Finish the deferred DemoApi channel warm-up before disposal.
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
@@ -616,7 +619,11 @@ void main() {
   testWidgets(
     'switching groups retracts the previous picker and reveals the next',
     (tester) async {
-      final api = DemoApi();
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      final api = DemoApi()..stories.clear();
       api.rooms.add({...api.rooms.first, 'id': 4, 'name': 'Nhóm Kỹ thuật'});
       api.channels[4] = [
         {'id': 0, 'name': 'Thảo luận chung', 'description': 'Kênh chính'},
