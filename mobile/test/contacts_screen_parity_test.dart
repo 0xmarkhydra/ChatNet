@@ -464,7 +464,9 @@ void main() {
     'tap friend opens icon-only contact profile, never jumps to chat',
     (tester) async {
       await openContacts(tester, DemoApi());
-      await tester.tap(find.byKey(const ValueKey('friend-row-2')));
+      final row = find.byKey(const ValueKey('friend-row-2'));
+      await waitForDirectoryRow(tester, row);
+      await tester.tap(row);
       await tester.pumpAndSettle();
       expect(find.text('Thông tin bạn bè'), findsWidgets);
       expect(
