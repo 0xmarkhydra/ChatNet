@@ -1362,9 +1362,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             'targetId': id,
             'reason': reason,
           });
-          _show('Đã gửi báo cáo.');
-        } catch (err) {
-          _show(err.toString());
+          if (mounted) _show(tr(context, 'feed.reportSubmitted'));
+        } catch (_) {
+          if (mounted) _show(tr(context, 'feed.reportSubmitFailed'));
         }
         return;
       case 'edit':

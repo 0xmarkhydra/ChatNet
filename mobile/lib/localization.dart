@@ -542,6 +542,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'feed.reportSubmitted': 'Đã gửi báo cáo.',
+    'feed.reportSubmitFailed': 'Không gửi được báo cáo. Vui lòng thử lại.',
     'market.catalogUnavailable': 'Không tải được Chợ Sovo. Vui lòng thử lại.',
     'market.draftUploadsUnavailable': 'Tải ảnh hoặc video chưa được hỗ trợ.',
     'market.photoUnavailable': 'Ảnh sản phẩm chưa khả dụng',
@@ -600,6 +602,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'feed.reportSubmitted': 'Report sent.',
+    'feed.reportSubmitFailed': 'Could not send the report. Please try again.',
     'market.catalogUnavailable':
         'Sovo Market could not load. Please try again.',
     'market.draftUploadsUnavailable':
@@ -660,6 +664,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'feed.reportSubmitted': '举报已发送。',
+    'feed.reportSubmitFailed': '无法发送举报，请重试。',
     'market.catalogUnavailable': '无法加载 Sovo 市场，请重试。',
     'market.draftUploadsUnavailable': '暂不支持上传图片或视频。',
     'market.photoUnavailable': '暂无商品图片',
@@ -714,6 +720,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'feed.reportSubmitted': '報告を送信しました。',
+    'feed.reportSubmitFailed': '報告を送信できませんでした。もう一度お試しください。',
     'market.catalogUnavailable': 'Sovo マーケットを読み込めませんでした。もう一度お試しください。',
     'market.draftUploadsUnavailable': '写真や動画はまだアップロードできません。',
     'market.photoUnavailable': '商品画像はありません',
@@ -771,6 +779,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'feed.reportSubmitted': '신고를 보냈습니다.',
+    'feed.reportSubmitFailed': '신고를 보내지 못했습니다. 다시 시도해 주세요.',
     'market.catalogUnavailable': 'Sovo 마켓을 불러오지 못했습니다. 다시 시도해 주세요.',
     'market.draftUploadsUnavailable': '사진이나 동영상 업로드는 아직 지원되지 않습니다.',
     'market.photoUnavailable': '상품 사진이 없습니다',
