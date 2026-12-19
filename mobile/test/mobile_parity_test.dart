@@ -73,6 +73,9 @@ void main() {
     expect(topic.data, 'Thảo luận chung, Thiết kế UI, Công việc, Một tên topic rất dài cần được rút gọn');
     expect(topic.maxLines, 1);
     expect(topic.overflow, TextOverflow.ellipsis);
+    // Finish DemoApi's deferred channel warm-up before disposal.
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
@@ -698,7 +701,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('@hoangnam').last);
     await tester.pumpAndSettle();
-    expect(find.text('Nhắn tin'), findsOneWidget);
+    final messageMember = find.widgetWithText(ListTile, 'Nhắn tin');
+    expect(messageMember.hitTestable(), findsOneWidget);
   });
 
   testWidgets('older groups remain reachable beyond the first PWA page', (
@@ -739,6 +743,9 @@ void main() {
     expect(find.text('Nhóm thảo luận cũ'), findsWidgets);
     expect(find.text('Thảo luận chung'), findsNothing);
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
+    // The fake transport keeps the initial pin request pending after opening.
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('muting groups preserves @mention notifications like PWA', (
