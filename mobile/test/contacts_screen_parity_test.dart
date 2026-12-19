@@ -406,7 +406,8 @@ void main() {
   testWidgets('group directory exposes voice and video shortcuts', (
     tester,
   ) async {
-    await openContacts(tester, DemoApi());
+    await openContacts(tester, DemoApi(), width: 1120);
+    await waitForDirectoryRow(tester, find.byKey(const ValueKey('friend-row-2')));
     await tester.tap(find.byKey(const ValueKey('contacts-tab-1')));
     await tester.pumpAndSettle();
     final voice = find.byKey(const ValueKey('contact-group-call-1-audio'));
@@ -449,7 +450,9 @@ void main() {
   testWidgets('Live interpretation is no longer a Contacts tab', (
     tester,
   ) async {
-    await openContacts(tester, DemoApi());
+    await openContacts(tester, DemoApi(), width: 1120);
+    await waitForDirectoryRow(tester, find.byKey(const ValueKey('friend-row-2')));
+    expect(find.byKey(const ValueKey('contacts-tab-5')), findsOneWidget);
     expect(find.byKey(const ValueKey('contacts-tab-6')), findsNothing);
     expect(
       find.byKey(const ValueKey('ambient-interpretation-screen')),
