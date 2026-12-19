@@ -285,12 +285,13 @@ void main() {
     await openContacts(tester, DemoApi());
     final tab = find.byKey(const ValueKey('contacts-tab-0'));
     final row = find.byKey(const ValueKey('friend-row-2'));
-    final add = find.byKey(const ValueKey('friends-add-button'));
-    expect(tester.getSize(tab).height, lessThanOrEqualTo(36));
-    expect(tester.getSize(row).height, lessThanOrEqualTo(56));
-    expect(tester.getSize(add).height, lessThanOrEqualTo(32));
+    final add = find.byKey(const ValueKey('contacts-add-friend'));
+    await waitForDirectoryRow(tester, row);
+    expect(tester.getSize(tab).height, 36);
+    expect(tester.getSize(row), const Size(355, 60));
+    expect(tester.getSize(add), const Size.square(44));
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.tap(find.byKey(const ValueKey('contacts-search-open')));
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('shell-global-search'));
     expect(tester.getSize(search).height, lessThanOrEqualTo(48));
