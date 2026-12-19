@@ -130,4 +130,64 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('DC-06 an unmatched group search explains the empty list', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _CommunityFixture();
+    final query = ValueNotifier('');
+    addTearDown(query.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ValueListenableBuilder<String>(
+            valueListenable: query,
+            builder: (context, value, _) =>
+                ExploreScreen(api: api, query: value),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final compact = find.byKey(const ValueKey('explore-compact-all'));
+    final trending = find.byKey(const ValueKey('explore-topic-0'));
+    await tester.scrollUntilVisible(
+      trending,
+      140,
+      scrollable: find.descendant(
+        of: compact,
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      ),
+    );
+    await Scrollable.ensureVisible(tester.element(trending), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(trending.hitTestable());
+    await tester.pumpAndSettle();
+
+    final list = find.byKey(const ValueKey('explore-scroll-communities'));
+    final group = find.descendant(
+      of: list,
+      matching: find.text('Bảo tàng cuối tuần'),
+    );
+    final empty = find.descendant(
+      of: list,
+      matching: find.text('Không có nhóm chat khớp với bộ lọc.'),
+    );
+    expect(group, findsOneWidget);
+    query.value = 'không có nhóm này';
+    await tester.pumpAndSettle();
+    expect(group, findsNothing);
+    expect(empty, findsOneWidget);
+    query.value = '';
+    await tester.pumpAndSettle();
+    expect(empty, findsNothing);
+    expect(group, findsOneWidget);
+    expect(api.requests, isEmpty);
+  });
 }

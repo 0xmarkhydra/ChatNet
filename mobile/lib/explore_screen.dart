@@ -647,6 +647,11 @@ class _ExploreScreenState extends State<ExploreScreen> {
           const Text(
             'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
             style: TextStyle(color: muted),
+          )
+        else if (groups.isEmpty)
+          Text(
+            tr(context, 'explore.noMatchingChatGroups'),
+            style: const TextStyle(color: muted),
           ),
         if (topics.isNotEmpty) ...[
           SizedBox(

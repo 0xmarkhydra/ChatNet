@@ -542,6 +542,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'explore.noMatchingChatGroups': 'Không có nhóm chat khớp với bộ lọc.',
     'feed.reportSubmitted': 'Đã gửi báo cáo.',
     'feed.reportSubmitFailed': 'Không gửi được báo cáo. Vui lòng thử lại.',
     'market.catalogUnavailable': 'Không tải được Chợ Sovo. Vui lòng thử lại.',
@@ -603,6 +604,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'explore.noMatchingChatGroups': 'No chat groups match these filters.',
     'feed.reportSubmitted': 'Report sent.',
     'feed.reportSubmitFailed': 'Could not send the report. Please try again.',
     'market.catalogUnavailable':
@@ -666,6 +668,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'explore.noMatchingChatGroups': '没有符合筛选条件的聊天群组。',
     'feed.reportSubmitted': '举报已发送。',
     'feed.reportSubmitFailed': '无法发送举报，请重试。',
     'market.catalogUnavailable': '无法加载 Sovo 市场，请重试。',
@@ -723,6 +726,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'explore.noMatchingChatGroups': '条件に一致するチャットグループはありません。',
     'feed.reportSubmitted': '報告を送信しました。',
     'feed.reportSubmitFailed': '報告を送信できませんでした。もう一度お試しください。',
     'market.catalogUnavailable': 'Sovo マーケットを読み込めませんでした。もう一度お試しください。',
@@ -783,6 +787,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'explore.noMatchingChatGroups': '필터에 맞는 채팅 그룹이 없습니다.',
     'feed.reportSubmitted': '신고를 보냈습니다.',
     'feed.reportSubmitFailed': '신고를 보내지 못했습니다. 다시 시도해 주세요.',
     'market.catalogUnavailable': 'Sovo 마켓을 불러오지 못했습니다. 다시 시도해 주세요.',
