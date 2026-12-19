@@ -49,7 +49,8 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-market')), findsOneWidget);
+    expect(find.byKey(const ValueKey('header-explore')).hitTestable(), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-feed')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-profile')), findsOneWidget);
     // Allow pending demo requests to finish independently of dock animations.
@@ -65,27 +66,43 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    for (final tab in ['chat', 'contacts', 'discover', 'feed', 'profile']) {
-      await tester.tap(find.byKey(ValueKey('nav-$tab')));
+    final search = find.byKey(const ValueKey('shell-global-search'));
+    for (final entry in [
+      ('chat', 'header-search-open', 44.0),
+      ('contacts', 'contacts-search-open', 44.0),
+      ('feed', 'header-search-open', 42.0),
+      ('profile', 'header-search-open', 48.0),
+    ]) {
+      await tester.tap(find.byKey(ValueKey('nav-${entry.$1}')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
-      expect(
-        tester.getSize(find.byKey(const ValueKey('header-search-open'))),
-        tab == 'profile' ? const Size(48, 48) : const Size(42, 42),
-        reason: 'search target on $tab',
-      );
-      await tester.tap(find.byKey(const ValueKey('header-search-open')));
+      expect(search, findsNothing);
+      final open = find.byKey(ValueKey(entry.$2));
+      expect(open.hitTestable(), findsOneWidget);
+      expect(tester.getSize(open).height, entry.$3);
+      await tester.tap(open);
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .getSize(find.byKey(const ValueKey('shell-global-search')))
-            .height,
-        44,
-      );
-      expect(find.byKey(const ValueKey('header-search-open')), findsNothing);
+      expect(tester.getSize(search).height, 44);
+      if (entry.$1 == 'contacts') {
+        // The directory prompt stays visible but isn't another input field.
+        expect(find.byType(TextField), findsOneWidget);
+      } else {
+        expect(open, findsNothing);
+      }
       await tester.tap(find.byKey(const ValueKey('header-search-close')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+      expect(search, findsNothing);
+    }
+    await tester.tap(find.byKey(const ValueKey('nav-market')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('market-local-search')), findsOneWidget);
+    expect(search, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('market-header-explore')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('explore-compact-search')), findsOneWidget);
+    expect(search, findsNothing);
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
     }
   });
 
@@ -140,6 +157,10 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('web-appbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('connect-action')), findsOneWidget);
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('web parity controls stay visible across primary tabs', (
