@@ -85,27 +85,43 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    for (final tab in ['chat', 'contacts', 'discover', 'feed', 'profile']) {
-      await tester.tap(find.byKey(ValueKey('nav-$tab')));
+    final search = find.byKey(const ValueKey('shell-global-search'));
+    for (final entry in [
+      ('chat', 'header-search-open', 44.0),
+      ('contacts', 'contacts-search-open', 44.0),
+      ('feed', 'header-search-open', 44.0),
+      ('profile', 'header-search-open', 44.0),
+    ]) {
+      await tester.tap(find.byKey(ValueKey('nav-${entry.$1}')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
-      expect(
-        tester.getSize(find.byKey(const ValueKey('header-search-open'))),
-        tab == 'profile' ? const Size(48, 48) : const Size(42, 42),
-        reason: 'search target on $tab',
-      );
-      await tester.tap(find.byKey(const ValueKey('header-search-open')));
+      expect(search, findsNothing);
+      final open = find.byKey(ValueKey(entry.$2));
+      expect(open.hitTestable(), findsOneWidget);
+      expect(tester.getSize(open).height, entry.$3);
+      await tester.tap(open);
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .getSize(find.byKey(const ValueKey('shell-global-search')))
-            .height,
-        44,
-      );
-      expect(find.byKey(const ValueKey('header-search-open')), findsNothing);
+      expect(tester.getSize(search).height, 44);
+      if (entry.$1 == 'contacts') {
+        // The directory prompt stays visible but isn't another input field.
+        expect(find.byType(TextField), findsOneWidget);
+      } else {
+        expect(open, findsNothing);
+      }
       await tester.tap(find.byKey(const ValueKey('header-search-close')));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
+      expect(search, findsNothing);
+    }
+    await tester.tap(find.byKey(const ValueKey('nav-market')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('market-local-search')), findsOneWidget);
+    expect(search, findsNothing);
+    await tester.tap(find.byKey(const ValueKey('market-header-explore')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('explore-compact-search')), findsOneWidget);
+    expect(search, findsNothing);
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
     }
   });
 
@@ -179,11 +195,21 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
     expect(find.text('Bạn bè'), findsWidgets);
-    expect(find.text('Nhóm chat'), findsWidgets);
     expect(find.text('Lời mời'), findsWidgets);
+    final friend = find.byKey(const ValueKey('friend-row-2'));
+    for (var step = 0; step < 12; step++) {
+      if (friend.evaluate().isNotEmpty) break;
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(friend.hitTestable(), findsOneWidget);
+    await tester.tap(find.byType(PopupMenuButton<int>).hitTestable());
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(PopupMenuItem<int>, 'Nhóm chat'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     // Contacts uses the shared header search rather than a duplicate input.
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.tap(find.byKey(const ValueKey('contacts-search-open')));
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('shell-global-search'));
     expect(search, findsOneWidget);
@@ -199,9 +225,9 @@ void main() {
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('feed-composer-open')));
     await tester.pumpAndSettle();
-    // The composer renders these actions as icon buttons with tooltips.
-    final tag = find.byTooltip('Gắn thẻ');
-    final location = find.byTooltip('Vị trí');
+    // The compact composer exposes labeled action chips.
+    final tag = find.text('Gắn thẻ');
+    final location = find.text('Vị trí');
     expect(tag.hitTestable(), findsOneWidget);
     expect(location.hitTestable(), findsOneWidget);
     await tester.tap(tag);
@@ -211,34 +237,38 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(location);
     await tester.pumpAndSettle();
-    expect(find.text('Gắn thẻ vị trí'), findsOneWidget);
+    // The default public composer opens an optional check-in dialog.
+    final places = find.widgetWithText(AlertDialog, 'Địa điểm');
+    expect(places, findsOneWidget);
+    expect(
+      find.descendant(
+        of: places,
+        matching: find.textContaining('check-in tùy chọn'),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Hủy'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Đóng').last);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
-    await tester.pumpAndSettle();
-    // PWA parity: Discover opens on 'Tất cả'; Nearby is its fifth tab.
-    await tester.drag(
-      find.byKey(const ValueKey('explore-horizontal-tabs')),
-      const Offset(-500, 0),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('explore-tab-recent')));
-    await tester.pumpAndSettle();
+    await openCompactNearby(tester);
     expect(
       find.byKey(const ValueKey('explore-nearby-scanner')),
       findsOneWidget,
     );
     expect(find.text('5 km'), findsOneWidget);
     expect(find.text('Bật và tìm người').hitTestable(), findsOneWidget);
-    // Nearby filtering also uses the common header rather than a local field.
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    // Explore overview has its own search instead of a duplicate shell field.
+    final tabs = find.byKey(const ValueKey('explore-horizontal-tabs'));
+    await tester.drag(tabs, const Offset(500, 0));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('shell-global-search')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.tap(
+      find.byKey(const ValueKey('explore-tab-all')).hitTestable(),
+    );
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('explore-compact-search')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
