@@ -7,6 +7,22 @@ import 'package:soco/profile_qr.dart';
 import 'package:soco/call_surface.dart';
 import 'package:soco/api.dart';
 
+Future<void> openCompactNearby(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('nav-chat')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('header-explore')));
+  await tester.pumpAndSettle();
+  final overview = find.byKey(const ValueKey('explore-compact-all'));
+  expect(overview.hitTestable(), findsOneWidget);
+  await tester.fling(overview, const Offset(-220, 0), 1000);
+  await tester.pumpAndSettle();
+  final strip = find.byKey(const ValueKey('explore-horizontal-tabs'));
+  await tester.drag(strip, const Offset(-500, 0));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('explore-tab-recent')).hitTestable());
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('real mobile calls do not show a simulated connection', (
     tester,
@@ -419,16 +435,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
-    await tester.pumpAndSettle();
-    // PWA parity: Discover opens on 'Tất cả'; Nearby is its fifth tab.
-    await tester.drag(
-      find.byKey(const ValueKey('explore-horizontal-tabs')),
-      const Offset(-500, 0),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('explore-tab-recent')));
-    await tester.pumpAndSettle();
+    await openCompactNearby(tester);
     await tester.tap(find.text('Địa điểm'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dùng vị trí hiện tại'));
