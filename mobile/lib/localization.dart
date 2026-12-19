@@ -542,6 +542,11 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'qr.cameraDenied': 'Bạn chưa cấp quyền camera.',
+    'qr.cameraUnavailable': 'Không mở được camera.',
+    'qr.cameraAlternativeNative':
+        'Bạn vẫn có thể chọn ảnh QR hoặc dán link hồ sơ.',
+    'qr.cameraAlternativeWeb': 'Bạn vẫn có thể dán link hồ sơ để kết nối.',
     'nav.expand': 'Mở thanh điều hướng',
     'nav.unreadOne': '1 tin nhắn chưa đọc',
     'nav.unreadCount': '{count} tin nhắn chưa đọc',
@@ -568,6 +573,11 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'qr.cameraDenied': 'Camera permission was denied.',
+    'qr.cameraUnavailable': 'Could not open the camera.',
+    'qr.cameraAlternativeNative':
+        'You can still choose a QR image or paste a profile link.',
+    'qr.cameraAlternativeWeb': 'You can still paste a profile link to connect.',
     'nav.expand': 'Expand navigation',
     'nav.unreadOne': '1 unread message',
     'nav.unreadCount': '{count} unread messages',
@@ -594,6 +604,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'qr.cameraDenied': '相机权限未获允许。',
+    'qr.cameraUnavailable': '无法打开相机。',
+    'qr.cameraAlternativeNative': '你仍可选择二维码图片或粘贴个人主页链接。',
+    'qr.cameraAlternativeWeb': '你仍可粘贴个人主页链接进行连接。',
     'nav.expand': '展开导航栏',
     'nav.unreadOne': '1 条未读消息',
     'nav.unreadCount': '{count} 条未读消息',
@@ -620,6 +634,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'qr.cameraDenied': 'カメラへのアクセスが許可されていません。',
+    'qr.cameraUnavailable': 'カメラを開けませんでした。',
+    'qr.cameraAlternativeNative': 'QRコード画像を選ぶか、プロフィールリンクを貼り付けられます。',
+    'qr.cameraAlternativeWeb': 'プロフィールリンクを貼り付けてつながることができます。',
     'nav.expand': 'ナビゲーションを展開',
     'nav.unreadOne': '未読メッセージ1件',
     'nav.unreadCount': '未読メッセージ{count}件',
@@ -646,6 +664,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'qr.cameraDenied': '카메라 권한이 거부되었습니다.',
+    'qr.cameraUnavailable': '카메라를 열 수 없습니다.',
+    'qr.cameraAlternativeNative': 'QR 이미지 또는 프로필 링크로 계속할 수 있습니다.',
+    'qr.cameraAlternativeWeb': '프로필 링크를 붙여넣어 연결할 수 있습니다.',
     'nav.expand': '탐색 메뉴 펼치기',
     'nav.unreadOne': '읽지 않은 메시지 1개',
     'nav.unreadCount': '읽지 않은 메시지 {count}개',
