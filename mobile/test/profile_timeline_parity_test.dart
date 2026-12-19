@@ -1,7 +1,35 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/presentation/profile_timeline.dart';
+
+class _SavedTimelineApi extends DemoApi {
+  final reads = <Uri>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    if (method != 'GET' ||
+        uri.path != '/api/posts' ||
+        uri.queryParameters['scope'] != 'saved') {
+      return super.request(method, path, body);
+    }
+    reads.add(uri);
+    if (uri.queryParameters['before'] != null) {
+      return <Json>[
+        {'id': 87, 'content': 'Duplicate from the second page'},
+        {'id': 86, 'content': 'Older saved post'},
+      ];
+    }
+    return <Json>[
+      {'id': 'broken', 'content': 'Malformed saved post'},
+      for (var id = 100; id >= 87; id--)
+        {'id': id, 'content': 'Saved post $id'},
+    ];
+  }
+}
 
 Future<void> openProfile(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -14,6 +42,49 @@ Future<void> openProfile(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets('saved timeline skips invalid IDs and paginates with real IDs', (
+    tester,
+  ) async {
+    final api = _SavedTimelineApi();
+    final opened = <int>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: ProfileTimeline(
+              api: api,
+              savedOnly: true,
+              username: 'fixture',
+              displayName: 'Fixture',
+              bio: '',
+              city: '',
+              email: '',
+              onOpenPost: opened.add,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Malformed saved post'), findsNothing);
+    final load = find.byKey(const ValueKey('profile-more-posts'));
+    await tester.ensureVisible(load);
+    await tester.pumpAndSettle();
+    await tester.tap(load);
+    await tester.pumpAndSettle();
+    expect(api.reads.map((uri) => uri.queryParameters['before']), [null, '87']);
+    expect(find.text('Duplicate from the second page'), findsNothing);
+    expect(load, findsNothing);
+
+    final older = find.byKey(const ValueKey('profile-post-86'));
+    await tester.ensureVisible(older);
+    await tester.pumpAndSettle();
+    await tester.tap(older);
+    await tester.pumpAndSettle();
+    expect(opened, [86]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('own profile has PWA sections and preserves account settings', (
     tester,
   ) async {
