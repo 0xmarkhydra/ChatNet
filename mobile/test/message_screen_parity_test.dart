@@ -204,6 +204,37 @@ void main() {
     },
   );
 
+  for (final width in [320.0, 390.0]) {
+    testWidgets('compact Chat Back has a 44px touch target at $width', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(SocoApp(api: DemoApi()));
+      await tester.pumpAndSettle();
+      final direct = find.byKey(const ValueKey('rail-room-2')).hitTestable();
+      expect(direct, findsOneWidget);
+      await tester.tap(direct);
+      await tester.pumpAndSettle();
+
+      final header = find.byKey(const ValueKey('conversation-header'));
+      final back = find.descendant(
+        of: header,
+        matching: find.byTooltip('Quay lại'),
+      );
+      expect(back.hitTestable(), findsOneWidget);
+      final bounds = tester.getRect(back);
+      expect(bounds.width, greaterThanOrEqualTo(44));
+      expect(bounds.height, greaterThanOrEqualTo(44));
+      // Tap outside the 38px painted circle, inside the accessible target.
+      await tester.tapAt(bounds.center.translate(-20, 0));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('chat-more-actions')), findsNothing);
+      expect(direct, findsOneWidget);
+    });
+  }
+
   testWidgets(
     'conversation chrome shares wallpaper and identity opens settings',
     (tester) async {
