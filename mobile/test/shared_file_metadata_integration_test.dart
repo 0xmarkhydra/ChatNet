@@ -111,7 +111,39 @@ class _RetrySharedFixture extends DemoApi {
   }
 }
 
-Future<void> _openFiles(WidgetTester tester, DemoApi api) async {
+class _LinksFixture extends DemoApi {
+  _LinksFixture({this.noLinks = false});
+  final bool noLinks;
+  final kinds = <String>[];
+  static const link = 'https://fixture.invalid/guide?topic=demo&mode=compact';
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    expect(method, 'GET');
+    expect(uri.path, '/api/conversations/22/shared');
+    expect(uri.queryParameters['channelId'], '61');
+    final kind = uri.queryParameters['kind']!;
+    kinds.add(kind);
+    if (kind != 'links') return {'items': <Json>[]};
+    return {
+      'items': noLinks
+          ? [
+              {'text': 'No URL in this message'},
+            ]
+          : [
+              {'text': 'Guide: ($link).'},
+              {'text': 'https://fixture.invalid/info', 'sender': 'a_friend'},
+            ],
+    };
+  }
+}
+
+Future<void> _openSharedTab(
+  WidgetTester tester,
+  DemoApi api, {
+  String tab = 'Files',
+}) async {
   tester.view.physicalSize = const Size(320, 560);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -138,7 +170,7 @@ Future<void> _openFiles(WidgetTester tester, DemoApi api) async {
   );
   await tester.tap(find.text('Open'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Files'));
+  await tester.tap(find.text(tab));
   await tester.pumpAndSettle();
 }
 
@@ -239,7 +271,7 @@ void main() {
     tester,
   ) async {
     final api = _RetrySharedFixture(503);
-    await _openFiles(tester, api);
+    await _openSharedTab(tester, api);
     expect(find.textContaining('internal-fixture-detail'), findsNothing);
     expect(find.text('Could not load shared content'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
@@ -261,7 +293,7 @@ void main() {
     tester,
   ) async {
     final api = _RetrySharedFixture(403);
-    await _openFiles(tester, api);
+    await _openSharedTab(tester, api);
     expect(find.textContaining('internal-fixture-detail'), findsNothing);
     expect(find.text('The shared content is unavailable.'), findsOneWidget);
     expect(find.text('Try again'), findsNothing);
@@ -322,7 +354,7 @@ void main() {
     });
     addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
     final api = _SharedFixture(longName: true);
-    await _openFiles(tester, api);
+    await _openSharedTab(tester, api);
 
     final title = find.text(_SharedFixture.longFileName);
     final text = tester.widget<Text>(title);
@@ -343,4 +375,48 @@ void main() {
     expect(api.kinds, ['media', 'files']);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('CH-06c link cards preserve the original destination', (
+    tester,
+  ) async {
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final launched = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      if (call.method != 'launch') return null;
+      launched.add((call.arguments as Map)['url'] as String);
+      return true;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    final api = _LinksFixture();
+    await _openSharedTab(tester, api, tab: 'Links');
+    expect(find.text('@null'), findsNothing);
+    expect(find.text('@a_friend'), findsOneWidget);
+    expect(find.text(_LinksFixture.link), findsOneWidget);
+    final first = find.byKey(const ValueKey('chat-shared-link-0'));
+    final second = find.byKey(const ValueKey('chat-shared-link-1'));
+    expect(tester.getSize(first).height, greaterThanOrEqualTo(58));
+    expect(
+      tester.getTopLeft(second).dy - tester.getBottomLeft(first).dy,
+      closeTo(6, .01),
+    );
+    expect(first.hitTestable(), findsOneWidget);
+    await tester.tap(first);
+    await tester.pumpAndSettle();
+    expect(launched, [_LinksFixture.link]);
+    expect(api.kinds, ['media', 'links']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'CH-06c shows the empty state when shared messages contain no URL',
+    (tester) async {
+      final api = _LinksFixture(noLinks: true);
+      await _openSharedTab(tester, api, tab: 'Links');
+      expect(find.text('Nothing shared yet'), findsOneWidget);
+      expect(find.byKey(const ValueKey('chat-shared-link-0')), findsNothing);
+      expect(api.kinds, ['media', 'links']);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

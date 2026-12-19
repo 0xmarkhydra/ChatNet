@@ -684,13 +684,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       );
     }
     if (items == null || items.isEmpty) {
-      return _sharedStatus(
-        EmptyState(
-          icon: Icons.collections_outlined,
-          title: tr(context, 'chat.shared.emptyTitle'),
-          description: tr(context, 'chat.shared.emptyBody'),
-        ),
-      );
+      return _sharedEmptyStatus(context);
     }
     if (kind == 'links') {
       final links = items
@@ -698,32 +692,31 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
             (message) => RegExp(r'https?://[^\s<>"]+', caseSensitive: false)
                 .allMatches(message['text']?.toString() ?? '')
                 .map(
-                  (match) => {
-                    'url': match
+                  (match) => (
+                    url: match
                         .group(0)!
                         .replaceFirst(RegExp(r'[),.!?;:]+$'), ''),
-                    'sender': message['sender'],
-                  },
+                    sender: message['sender']?.toString().trim() ?? '',
+                  ),
                 ),
           )
           .toList();
-      return ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          for (final item in links)
-            ListTile(
-              leading: const Icon(Icons.link_rounded),
-              title: Text(
-                item['url']?.toString() ?? '',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text('@${item['sender']}'),
-              trailing: const Icon(Icons.open_in_new_rounded),
-              onTap: () =>
-                  openAttachment(context, {'kind': 'file', 'url': item['url']}),
-            ),
-        ],
+      if (links.isEmpty) return _sharedEmptyStatus(context);
+      return ListView.separated(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+        itemCount: links.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 6),
+        itemBuilder: (context, index) {
+          final item = links[index];
+          return _SharedContentRow(
+            key: ValueKey('chat-shared-link-$index'),
+            glyph: LucideIcons.link,
+            title: item.url,
+            subtitle: item.sender.isEmpty ? '' : '@${item.sender}',
+            onOpen: () =>
+                openAttachment(context, {'kind': 'file', 'url': item.url}),
+          );
+        },
       );
     }
     final attachments = items
@@ -803,6 +796,14 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     );
   }
 }
+
+Widget _sharedEmptyStatus(BuildContext context) => _sharedStatus(
+  EmptyState(
+    icon: Icons.collections_outlined,
+    title: tr(context, 'chat.shared.emptyTitle'),
+    description: tr(context, 'chat.shared.emptyBody'),
+  ),
+);
 
 Widget _sharedStatus(Widget child) =>
     Center(child: SingleChildScrollView(child: child));
