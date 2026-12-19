@@ -1,8 +1,69 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/feed_story_create_sheet.dart';
+import 'package:soco/localization.dart';
 
 void main() {
+  for (final (locale, title, media, text, editor, back) in [
+    (
+      'en',
+      'Create a story',
+      'Photo / Video',
+      'Text story',
+      'Text story editor',
+      'Back to story types',
+    ),
+    ('zh', '创建限时动态', '照片 / 视频', '文字动态', '编辑文字动态', '返回动态类型'),
+    ('ja', 'ストーリーを作成', '写真 / 動画', 'テキストストーリー', 'テキストを編集', 'ストーリーの種類に戻る'),
+    ('ko', '스토리 만들기', '사진 / 동영상', '텍스트 스토리', '텍스트 스토리 편집', '스토리 종류 선택으로 돌아가기'),
+  ]) {
+    testWidgets('FD-06 story choices follow $locale', (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var publishes = 0;
+
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: locale,
+          messages: const {},
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(1.6)),
+              child: child!,
+            ),
+            home: FeedStoryCreateSheet(
+              onCreateMedia: (_) async {
+                publishes++;
+                return false;
+              },
+              onCreateText: (_, _) async {
+                publishes++;
+                return false;
+              },
+            ),
+          ),
+        ),
+      );
+      final choice = find.byKey(const ValueKey('story-text-choice'));
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(media), findsOneWidget);
+      expect(find.text(text), findsOneWidget);
+      await tester.tap(choice);
+      await tester.pumpAndSettle();
+      expect(find.text(editor), findsOneWidget);
+      expect(find.byTooltip(back), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('story-back-to-choice')));
+      await tester.pumpAndSettle();
+      expect(choice, findsOneWidget);
+      expect(find.text(title), findsOneWidget);
+      expect(publishes, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (width, scale) in [(390.0, 1.0), (320.0, 1.6)]) {
     testWidgets('FD-06 choice layout at $width px, scale $scale', (
       tester,

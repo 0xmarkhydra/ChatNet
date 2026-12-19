@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'localization.dart';
 
 const storyBackgrounds = <String, List<Color>>{
   'berry': [Color(0xFFB82C78), Color(0xFF702F9D)],
@@ -323,7 +324,10 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     children: [
       IconButton(
         key: const ValueKey('story-back-to-choice'),
-        tooltip: editing ? 'Quay lại chọn loại tin' : 'Đóng',
+        tooltip: tr(
+          context,
+          editing ? 'story.create.backToTypes' : 'story.create.close',
+        ),
         onPressed: busy || picking ? null : _exit,
         icon: AppIcon(
           editing ? LucideIcons.arrowLeft : LucideIcons.x,
@@ -332,11 +336,14 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ),
       Expanded(
         child: Text(
-          editingText
-              ? 'Tin văn bản'
-              : selectedMedia != null
-              ? 'Xem trước'
-              : 'Tạo tin 24h',
+          tr(
+            context,
+            editingText
+                ? 'story.create.textEditor'
+                : selectedMedia != null
+                ? 'story.create.preview'
+                : 'story.create.title',
+          ),
           textAlign: TextAlign.center,
           style: const TextStyle(
             fontSize: SocoTokens.section,
@@ -346,7 +353,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ),
       if (editing)
         IconButton(
-          tooltip: 'Đóng',
+          tooltip: tr(context, 'story.create.close'),
           onPressed: busy || picking ? null : _close,
           icon: const AppIcon(LucideIcons.x, size: 24),
         )
@@ -364,7 +371,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           Expanded(
             child: _storyChoice(
               key: const ValueKey('story-media-choice'),
-              title: 'Ảnh / video',
+              title: tr(context, 'story.create.mediaChoice'),
               icon: LucideIcons.images,
               colors: storyBackgrounds['indigo']!,
               onTap: busy || picking ? null : _chooseMedia,
@@ -374,7 +381,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           Expanded(
             child: _storyChoice(
               key: const ValueKey('story-text-choice'),
-              title: 'Tin chữ',
+              title: tr(context, 'story.create.textChoice'),
               icon: LucideIcons.type,
               colors: storyBackgrounds['berry']!,
               onTap: busy || picking
@@ -389,7 +396,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ),
       const SizedBox(height: 24),
       Text(
-        'Ảnh và video',
+        tr(context, 'story.create.mediaHeading'),
         style: Theme.of(
           context,
         ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
@@ -398,8 +405,8 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ListTile(
         contentPadding: EdgeInsets.zero,
         leading: const AppIcon(LucideIcons.folderOpen, size: 24),
-        title: const Text('Chọn từ thiết bị'),
-        subtitle: const Text('Chọn một ảnh hoặc video để tạo tin'),
+        title: Text(tr(context, 'story.create.deviceLabel')),
+        subtitle: Text(tr(context, 'story.create.deviceHint')),
         trailing: const AppIcon(LucideIcons.chevronRight),
         onTap: busy || picking ? null : _chooseMedia,
       ),
