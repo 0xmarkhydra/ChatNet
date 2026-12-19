@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/call_translation_settings_screen.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/localization.dart';
 
 const _auto = 'chatnet.call.translation.autostart.v1';
 const _lang = 'chatnet.call.target-language.v1';
@@ -33,6 +34,7 @@ Future<void> _mount(
   Size size, {
   Map<String, String> values = const {},
   VoidCallback? onBack,
+  String locale = 'vi',
 }) async {
   FlutterSecureStorage.setMockInitialValues({...values});
   addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
@@ -47,6 +49,8 @@ Future<void> _mount(
   }
   await tester.pumpWidget(
     MaterialApp(
+      builder: (_, child) =>
+          UiTranslations(messages: const {}, locale: locale, child: child!),
       home: Scaffold(
         body: CallTranslationSettingsScreen(api: api, onBack: onBack ?? () {}),
       ),
@@ -139,4 +143,38 @@ void main() {
     expect(backed, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (locale, title, consent, apply) in [
+    (
+      'en',
+      'Real-time translation',
+      'Voice is sent to AI only when each participant consents.',
+      'Apply changes',
+    ),
+    ('zh', '实时翻译', '只有各位参与者同意后，才会将语音发送给 AI。', '应用更改'),
+    ('ja', 'リアルタイム翻訳', '各参加者が同意した場合にのみ、音声がAIに送信されます。', '変更を適用'),
+    ('ko', '실시간 번역', '참여자 각자가 동의한 경우에만 음성이 AI로 전송됩니다.', '변경 적용'),
+  ]) {
+    testWidgets('CL-08 localizes consent and save controls: $locale', (
+      tester,
+    ) async {
+      final api = _CallPreferencesApi();
+      const storage = FlutterSecureStorage();
+      await _mount(tester, api, const Size(320, 550), locale: locale);
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(consent), findsOneWidget);
+      expect(tester.widget<SwitchListTile>(_field('auto')).value, isFalse);
+      final control = find.widgetWithText(FilledButton, apply);
+      final scrollable = find
+          .descendant(of: _field('screen'), matching: find.byType(Scrollable))
+          .first;
+      await tester.scrollUntilVisible(control, 100, scrollable: scrollable);
+      await tester.pumpAndSettle();
+      expect(control.hitTestable(), findsOneWidget);
+      expect(tester.getSize(control).height, greaterThanOrEqualTo(44));
+      expect(await storage.read(key: _auto), isNull);
+      expect(api.calls, [('GET', '/api/calls/translation/languages')]);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
