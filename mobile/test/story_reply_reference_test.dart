@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -199,4 +200,82 @@ void main() {
     expect(find.text('Story fixture'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final scale in [1.0, 1.8]) {
+    for (final available in [true, false]) {
+      testWidgets(
+        'Story card reserves loading space at $scale; available=$available',
+        (tester) async {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          tester.view.physicalSize = const Size(320, 480);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final dispatcher = tester.binding.platformDispatcher;
+          dispatcher.textScaleFactorTestValue = scale;
+          addTearDown(dispatcher.clearTextScaleFactorTestValue);
+          final lookup = Completer<Map<int, StoryReplyReference>>();
+          final opened = <int>[];
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: StoryReplyPreviewScope(
+                  ids: const [7],
+                  enabled: true,
+                  scopeKey: 'fixture-story-card-loading',
+                  load: (_) => lookup.future,
+                  onOpen: (value) async => opened.add(value['id'] as int),
+                  child: ListView(
+                    children: [
+                      StoryReplyCard(
+                        storyId: 7,
+                        mine: false,
+                        author: 'peer',
+                        backgrounds: const {
+                          'berry': [Colors.red, Colors.blue],
+                        },
+                        baseUrl: Uri.parse('https://example.test'),
+                      ),
+                      const SizedBox(key: ValueKey('after-reply'), height: 40),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          );
+          final thumb = find.byKey(const ValueKey('story-reply-thumbnail-7'));
+          final nextRow = find.byKey(const ValueKey('after-reply'));
+          final waitingSize = tester.getSize(thumb);
+          final waitingHeight = tester
+              .getSize(find.byType(StoryReplyCard))
+              .height;
+          final waitingNextTop = tester.getTopLeft(nextRow).dy;
+          expect(waitingSize.aspectRatio, closeTo(9 / 16, .01));
+          expect(tester.widget<InkWell>(thumb).onTap, isNull);
+          lookup.complete(available ? {7: story(7)} : {});
+          await tester.pumpAndSettle();
+          if (available) {
+            expect(tester.getSize(thumb), waitingSize);
+            expect(tester.getTopLeft(nextRow).dy, waitingNextTop);
+            expect(tester.widget<InkWell>(thumb).onTap, isNotNull);
+          } else {
+            final unavailable = find.byKey(
+              const ValueKey('story-reply-unavailable-7'),
+            );
+            expect(unavailable, findsOneWidget);
+            expect(tester.getSize(unavailable).height, lessThanOrEqualTo(80));
+            expect(
+              tester.getSize(find.byType(StoryReplyCard)).height,
+              lessThanOrEqualTo(waitingHeight - 80),
+            );
+            expect(thumb, findsNothing);
+          }
+          expect(opened, isEmpty);
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+      );
+    }
+  }
 }

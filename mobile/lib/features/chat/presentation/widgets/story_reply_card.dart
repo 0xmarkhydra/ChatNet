@@ -44,6 +44,9 @@ class StoryReplyCard extends StatelessWidget {
     final video = attachment is Map && attachment['kind'] == 'video';
     final text = story?['text'];
     final canOpen = story != null && preview != null;
+    final reservePreview = canOpen || busy;
+    const previewWidth = 96.0;
+    const previewHeight = previewWidth * 16 / 9;
     final label = tr(
       context,
       canOpen
@@ -70,10 +73,14 @@ class StoryReplyCard extends StatelessWidget {
               size: SocoTokens.iconLg,
             ),
           const SizedBox(height: SocoTokens.space1),
-          Text(
-            video ? tr(context, 'chat.storyReplyVideo') : label,
-            style: style,
-            textAlign: TextAlign.center,
+          Flexible(
+            child: Text(
+              video ? tr(context, 'chat.storyReplyVideo') : label,
+              style: style,
+              textAlign: TextAlign.center,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
           ),
         ],
       ),
@@ -83,9 +90,9 @@ class StoryReplyCard extends StatelessWidget {
         ? null
         : (backgrounds[story['background']?.toString()] ??
               backgrounds['berry']);
-    final thumbnail = SizedBox(
-      width: 96,
-      height: 96 * 16 / 9,
+    final reservedThumbnail = SizedBox(
+      width: previewWidth,
+      height: previewHeight,
       child: Material(
         color: colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(SocoTokens.radiusMd),
@@ -93,6 +100,7 @@ class StoryReplyCard extends StatelessWidget {
         child: Semantics(
           button: canOpen,
           label: label,
+          excludeSemantics: !canOpen,
           child: InkWell(
             key: ValueKey('story-reply-thumbnail-$storyId'),
             onTap: canOpen
@@ -136,9 +144,40 @@ class StoryReplyCard extends StatelessWidget {
         ),
       ),
     );
+    final compact = Semantics(
+      key: ValueKey('story-reply-unavailable-$storyId'),
+      label: label,
+      excludeSemantics: true,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: 32,
+          maxWidth: previewWidth * 2,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon(
+              LucideIcons.imageOff,
+              size: SocoTokens.iconMd,
+              color: colors.onSurfaceVariant,
+            ),
+            const SizedBox(width: SocoTokens.space1),
+            Flexible(
+              child: Text(
+                label,
+                style: style,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final thumbnail = reservePreview ? reservedThumbnail : compact;
     final line = Container(
       width: 2,
-      height: 96 * 16 / 9,
+      height: reservePreview ? previewHeight : 32,
       decoration: BoxDecoration(
         color: colors.outlineVariant,
         borderRadius: BorderRadius.circular(2),
