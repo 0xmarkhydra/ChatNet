@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
+import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/discover_screen.dart';
 import 'package:soco/explore_screen.dart';
@@ -77,21 +78,17 @@ void main() {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ExploreScreen(api: DemoApi(), query: ''),
-          ),
-        ),
-      );
+      await tester.pumpWidget(SocoApp(api: DemoApi()));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsNothing,
       );
-      final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
-      await tester.ensureVisible(tab);
-      await tester.tap(tab);
+      final shortcut = find.byKey(
+        const ValueKey('global-interpretation-shortcut'),
+      );
+      expect(shortcut.hitTestable(), findsOneWidget);
+      await tester.tap(shortcut);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
@@ -112,7 +109,12 @@ void main() {
       await tester.tap(find.byTooltip('Toàn màn hình'));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close).last);
+      final close = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byTooltip('Đóng'),
+      );
+      expect(close.hitTestable(), findsOneWidget);
+      await tester.tap(close);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const ValueKey('explore-tab-all')));
       await tester.tap(find.byKey(const ValueKey('explore-tab-all')));
@@ -121,7 +123,10 @@ void main() {
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsNothing,
       );
-      expect(find.byKey(const ValueKey('explore-feature')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('explore-compact-all')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );
@@ -130,19 +135,34 @@ void main() {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final api = DemoApi();
+    final requests = ValueNotifier(0);
+    addTearDown(requests.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ExploreScreen(api: DemoApi(), query: ''),
+          body: ValueListenableBuilder<int>(
+            valueListenable: requests,
+            builder: (context, request, _) => ExploreScreen(
+              api: api,
+              query: '',
+              interpretationRequest: request,
+            ),
+          ),
         ),
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('explore-feature')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
+    final search = find.byKey(const ValueKey('explore-compact-search'));
+    expect(search.hitTestable(), findsOneWidget);
+    await tester.enterText(search, 'Linh');
+    await tester.pumpAndSettle();
+    expect(find.text('Linh'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
-    await tester.ensureVisible(tab);
-    await tester.tap(tab);
+
+    FocusManager.instance.primaryFocus?.unfocus();
+    requests.value++;
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('ambient-interpretation-screen')),
