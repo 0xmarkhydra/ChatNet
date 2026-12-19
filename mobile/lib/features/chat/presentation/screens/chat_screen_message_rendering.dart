@@ -154,7 +154,6 @@ mixin _ChatMessageRendering on _ChatScreenBase {
     );
   }
 
-  @override
   String _replyAuthor(Json message) => messageAuthorLabel(
     message: message,
     viewer: widget.api.user,

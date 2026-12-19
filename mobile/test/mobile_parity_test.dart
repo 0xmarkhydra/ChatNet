@@ -489,35 +489,33 @@ void main() {
     await tester.pumpAndSettle();
 
     final bubble = find.byKey(const ValueKey('chat-message-20'));
+    final sheet = find.byKey(const ValueKey('message-actions-sheet'));
+    Finder action(String label) =>
+        find.descendant(of: sheet, matching: find.text(label));
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('message-context-menu')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('message-context-pin')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('message-context-forward')),
-      findsOneWidget,
-    );
+    expect(sheet, findsOneWidget);
+    expect(action('Ghim / Bỏ ghim tin nhắn'), findsOneWidget);
+    expect(action('Chuyển tiếp'), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('message-context-pin')));
+    await tester.tap(action('Ghim / Bỏ ghim tin nhắn'));
+    // DemoApi's pins read can outlast the sheet's closing animation.
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(api.pinnedMessageIds.contains(20), isTrue);
     expect(find.byKey(const ValueKey('pinned-message-20')), findsOneWidget);
-    expect(find.byKey(const ValueKey('pinned-messages-expand')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('conversation-pins-toggle')),
+      findsNothing,
+    );
     expect(find.byKey(const ValueKey('chat-pin-icon-20')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('pinned-message-20')));
-    await tester.pumpAndSettle();
-    expect(find.byType(BottomSheet), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('pinned-sheet-message-20')));
     await tester.pumpAndSettle();
     expect(bubble.hitTestable(), findsOneWidget);
 
     await tester.longPress(bubble);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-more')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('message-context-forward')));
+    await tester.tap(action('Chuyển tiếp'));
     await tester.pumpAndSettle();
     expect(find.text('Tìm cá nhân hoặc nhóm'), findsOneWidget);
     await tester.tap(find.text('Alex Chen').last);

@@ -15,9 +15,9 @@ import 'features/chat/data/story_reply_reference_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
 import 'features/chat/presentation/widgets/pending_message_delivery.dart';
 import 'features/chat/presentation/widgets/story_reply_card.dart';
-import 'features/chat/presentation/widgets/message_context_menu.dart';
+import 'features/chat/presentation/widgets/message_actions_sheet.dart';
+import 'features/chat/presentation/widgets/message_reaction_badge.dart';
 import 'features/chat/presentation/widgets/message_reply_preview.dart';
-import 'features/chat/presentation/widgets/pinned_messages_sheet.dart';
 import 'features/chat/presentation/widgets/message_pin_badge.dart';
 import 'features/chat/models/message_reaction.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
@@ -546,39 +546,98 @@ class _ChatScreenState extends _ChatScreenBase
     );
   }
 
-  Widget _pinnedPanel() {
+  Widget _pinnedPanel(double availableHeight) {
     final pins = _channelPins;
     if (pins.isEmpty) return const SizedBox.shrink();
-    final message = object(pins.first['message']);
+    final visible = pinnedExpanded ? pins : pins.take(1).toList();
+    final scheme = Theme.of(context).colorScheme;
+    final maxHeight = (availableHeight * .36).clamp(0.0, 223.0).toDouble();
     return Material(
-      color: const Color(0xFFF8FAFF),
-      child: ListTile(
-        key: ValueKey('pinned-message-${message['id']}'),
-        dense: true,
-        leading: const Icon(Icons.push_pin_rounded, color: socoBlue, size: 19),
-        title: Text(
-          message['text']?.toString().trim().isNotEmpty == true
-              ? message['text'].toString()
-              : 'Tin nhắn có tệp đính kèm',
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-        ),
-        onTap: _pinJumpLoading ? null : _showPinnedMessages,
-        trailing: pins.length > 1
-            ? IconButton(
-                key: const ValueKey('pinned-messages-expand'),
-                tooltip: 'Xem tất cả tin đã ghim',
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                  side: BorderSide.none,
+      color: scheme.surfaceContainerLow,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxHeight),
+        child: SingleChildScrollView(
+          key: const ValueKey('conversation-pinned-panel'),
+          primary: false,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Column(
+            children: [
+              if (pins.length > 1)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: TextButton(
+                    key: const ValueKey('conversation-pins-toggle'),
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(44, 44),
+                    ),
+                    onPressed: () =>
+                        setState(() => pinnedExpanded = !pinnedExpanded),
+                    child: Text(
+                      pinnedExpanded
+                          ? tr(context, 'chat.pins.collapse')
+                          : tr(
+                              context,
+                              'chat.pins.expand',
+                            ).replaceFirst('{count}', '${pins.length}'),
+                    ),
+                  ),
                 ),
-                onPressed: _pinJumpLoading ? null : _showPinnedMessages,
-                icon: const AppIcon(LucideIcons.chevronDown, size: 20),
-              )
-            : null,
+              for (final pin in visible)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Material(
+                    color: scheme.surface,
+                    shape: RoundedRectangleBorder(
+                      side: BorderSide(color: scheme.outlineVariant),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: ListTile(
+                      key: ValueKey(
+                        'pinned-message-${object(pin['message'])['id']}',
+                      ),
+                      dense: true,
+                      minTileHeight: 60,
+                      contentPadding: const EdgeInsetsDirectional.only(
+                        start: 10,
+                        end: 4,
+                      ),
+                      leading: AppIcon(
+                        LucideIcons.pin,
+                        color: scheme.primary,
+                        size: 19,
+                      ),
+                      title: Text(
+                        object(pin['message'])['text']?.toString().isNotEmpty ==
+                                true
+                            ? object(pin['message'])['text'].toString()
+                            : tr(context, 'chat.pins.attachment'),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      // Tapping a pin still jumps to the original message.
+                      onTap: _pinJumpLoading
+                          ? null
+                          : () => _jumpToPinnedMessage(object(pin['message'])),
+                      trailing: IconButton(
+                        tooltip: tr(context, 'chat.pins.unpin'),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(44),
+                        ),
+                        onPressed: pinBusy
+                            ? null
+                            : () => _toggleMessagePin(object(pin['message'])),
+                        icon: const AppIcon(LucideIcons.x, size: 19),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }
+
 
   @override
   Future<void> _edit(Json message) async {
@@ -2747,7 +2806,7 @@ class _ChatScreenState extends _ChatScreenBase
                   (_friendRelationship != 'accepted' || friendError.isNotEmpty))
                 _friendBar(),
               if (searchingMessages) _messageSearchPanel(),
-              _pinnedPanel(),
+              _pinnedPanel(constraints.maxHeight),
               if (pinnedActivities.isNotEmpty)
                 Material(
                   color: Colors.white,
@@ -3401,45 +3460,24 @@ class _ChatScreenState extends _ChatScreenBase
                   ],
                 ),
                 if (reactions.isNotEmpty)
-                  Transform.translate(
-                    offset: const Offset(0, -10),
-                    child: Material(
-                      key: ValueKey('chat-reaction-badge-${message['id']}'),
-                      color: Theme.of(context).colorScheme.surface,
-                      shape: StadiumBorder(
-                        side: BorderSide(
-                          color: Theme.of(context).colorScheme.outlineVariant,
+                  Wrap(
+                    key: ValueKey('chat-reaction-badge-${message['id']}'),
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (final reaction in reactions)
+                        MessageReactionBadge(
+                          label: '${reaction['emoji']} ${reaction['count']}',
+                          onPressed: () => showReactionParticipants(
+                            context,
+                            api: widget.api,
+                            id: (message['id'] as num).toInt(),
+                            isPost: false,
+                            initialEmoji: reaction['emoji'].toString(),
+                            reactions: reactions,
+                          ),
                         ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Wrap(
-                        children: [
-                          for (final reaction in reactions)
-                            InkWell(
-                              onTap: () => showReactionParticipants(
-                                context,
-                                api: widget.api,
-                                id: (message['id'] as num).toInt(),
-                                isPost: false,
-                                initialEmoji: reaction['emoji'].toString(),
-                                reactions: reactions,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 3,
-                                ),
-                                child: Text(
-                                  '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.bodySmall?.copyWith(fontSize: 13),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                    ],
                   ),
               ],
             ),
@@ -3477,13 +3515,9 @@ class _ChatScreenState extends _ChatScreenBase
       alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(
         key: ValueKey('chat-message-${message['id']}'),
-        onLongPressStart: deleted || pending != null
+        onLongPress: deleted || pending != null
             ? null
-            : (details) {
-                unawaited(
-                  _openMessageActions(message, content, details.globalPosition),
-                );
-              },
+            : () => unawaited(_openMessageActions(message)),
         child: Container(
           constraints: const BoxConstraints(maxWidth: 520),
           margin: EdgeInsets.only(
@@ -3796,6 +3830,15 @@ class _ChatScreenState extends _ChatScreenBase
   Widget _composer({required double availableHeight}) {
     final compact = MediaQuery.sizeOf(context).width <= 760;
     final scheme = Theme.of(context).colorScheme;
+    OutlineInputBorder inputBorder({bool focused = false}) =>
+        OutlineInputBorder(
+          borderRadius: BorderRadius.circular(SocoTokens.radiusXl),
+          borderSide: !compact
+              ? BorderSide.none
+              : BorderSide(
+                  color: focused ? scheme.primary : scheme.outlineVariant,
+                ),
+        );
     final hasMessageContent =
         messageController.text.trim().isNotEmpty ||
         pendingAttachments.isNotEmpty;
@@ -3902,9 +3945,10 @@ class _ChatScreenState extends _ChatScreenBase
             builder: (context, _) {
               final typing =
                   compact &&
-                  messageFocus.hasFocus &&
-                  (MediaQuery.viewInsetsOf(context).bottom > 0 ||
-                      _keyboardVisible);
+                  (messageController.text.isNotEmpty ||
+                      (messageFocus.hasFocus &&
+                          (MediaQuery.viewInsetsOf(context).bottom > 0 ||
+                              _keyboardVisible)));
               final showTools = !typing || _composerToolsExpanded;
               final disabled = uploading || conversationBlocked || !localReady;
               final duration = MediaQuery.disableAnimationsOf(context)
@@ -4008,7 +4052,11 @@ class _ChatScreenState extends _ChatScreenBase
                         minLines: 1,
                         maxLines: 5,
                         maxLength: 4000,
-                        style: const TextStyle(fontSize: 15, height: 22 / 15),
+                        style: TextStyle(
+                          fontSize: 15,
+                          height: 22 / 15,
+                          color: compact ? scheme.onSurface : null,
+                        ),
                         onTap: () {
                           if (_composerToolsExpanded) {
                             setState(() => _composerToolsExpanded = false);
@@ -4022,13 +4070,18 @@ class _ChatScreenState extends _ChatScreenBase
                           hintText: compact
                               ? _compactComposerHint()
                               : _composerHint(context),
+                          hintStyle: compact
+                              ? TextStyle(color: scheme.onSurfaceVariant)
+                              : null,
                           counterText: '',
                           filled: true,
-                          fillColor: SocoTokens.surfaceInput,
+                          fillColor: compact
+                              ? scheme.surfaceContainerLow
+                              : SocoTokens.surfaceInput,
                           isDense: true,
-                          contentPadding: const EdgeInsets.symmetric(
+                          contentPadding: EdgeInsets.symmetric(
                             horizontal: SocoTokens.space3,
-                            vertical: 11,
+                            vertical: compact ? 15 : 11,
                           ),
                           suffixIconConstraints: const BoxConstraints.tightFor(
                             width: SocoTokens.touch,
@@ -4043,24 +4096,9 @@ class _ChatScreenState extends _ChatScreenBase
                                 : () => _showComposerMenu(emojiOnly: true),
                             icon: const AppIcon(LucideIcons.smile, size: 21),
                           ),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusXl,
-                            ),
-                            borderSide: BorderSide.none,
-                          ),
-                          enabledBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusXl,
-                            ),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(
-                              SocoTokens.radiusXl,
-                            ),
-                            borderSide: BorderSide.none,
-                          ),
+                          border: inputBorder(),
+                          enabledBorder: inputBorder(),
+                          focusedBorder: inputBorder(focused: true),
                         ),
                       ),
                     ),
@@ -4068,7 +4106,22 @@ class _ChatScreenState extends _ChatScreenBase
                     IconButton(
                       key: const ValueKey('composer-primary-action'),
                       tooltip: hasMessageContent ? 'Gửi tin nhắn' : 'Gửi Like',
-                      style: actionStyle,
+                      style: compact && hasMessageContent
+                          ? actionStyle.copyWith(
+                              foregroundColor: WidgetStateProperty.resolveWith(
+                                (states) =>
+                                    states.contains(WidgetState.disabled)
+                                    ? null
+                                    : scheme.onPrimary,
+                              ),
+                              backgroundColor: WidgetStateProperty.resolveWith(
+                                (states) =>
+                                    states.contains(WidgetState.disabled)
+                                    ? null
+                                    : scheme.primary,
+                              ),
+                            )
+                          : actionStyle,
                       onPressed: disabled
                           ? null
                           : hasMessageContent

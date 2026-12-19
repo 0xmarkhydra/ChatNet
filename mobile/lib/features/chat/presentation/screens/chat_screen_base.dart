@@ -185,7 +185,6 @@ abstract class _ChatScreenBase extends ConsumerState<ChatScreen> {
     String language,
     List<Json> rows,
   );
-  String _replyAuthor(Json message);
   Future<List<Json>> _requestChannels(dynamic roomId, {bool warm = false});
   void _resetPinPresentation();
   void _restoreDraft(Json room, int channel);

@@ -14,6 +14,8 @@ mixin _ChatPins on _ChatScreenBase {
   @override
   List<Json> pinnedMessages = [];
 
+  bool pinnedExpanded = false;
+
   final _pinAnimationStarts = <num, DateTime>{};
 
   ({Object? roomId, int epoch, num id, bool desired})? _pendingMessagePin;
@@ -24,6 +26,7 @@ mixin _ChatPins on _ChatScreenBase {
 
   @override
   void _resetPinPresentation() {
+    pinnedExpanded = false;
     _pinAnimationStarts.clear();
     _pendingMessagePin = null;
     _pinsLoadedRoom = null;
@@ -238,37 +241,4 @@ mixin _ChatPins on _ChatScreenBase {
     }
   }
 
-  Future<void> _showPinnedMessages() async {
-    final room = active;
-    if (room == null || _channelPins.isEmpty) return;
-    final channel = selectedChannelId;
-    final api = widget.api;
-    final epoch = api.generation;
-    final selected = await showModalBottomSheet<Json>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      showDragHandle: true,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
-      builder: (sheetContext) => PinnedMessagesSheet(
-        pins: _channelPins,
-        authorLabel: _replyAuthor,
-        directUsername: room['otherUsername']?.toString(),
-        viewerId: api.user['id'],
-        fetchProfileImage: !api.isDemo,
-      ),
-    );
-    if (!mounted ||
-        selected == null ||
-        !identical(api, widget.api) ||
-        api.generation != epoch ||
-        active?['id'] != room['id'] ||
-        selectedChannelId != channel) {
-      return;
-    }
-    await _jumpToPinnedMessage(selected);
-  }
 }

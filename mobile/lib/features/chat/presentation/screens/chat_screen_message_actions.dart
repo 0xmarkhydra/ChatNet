@@ -168,24 +168,15 @@ mixin _ChatMessageActions on _ChatScreenBase {
     });
   }
 
-  Future<void> _openMessageActions(
-    Json message,
-    Widget preview,
-    Offset position,
-  ) async {
+  Future<void> _openMessageActions(Json message) async {
     final roomId = active?['id'];
     final channelId = selectedChannelId;
     final api = widget.api;
     final epoch = api.generation;
-    final action = await showMessageContextMenu(
+    final action = await showMessageActionsSheet(
       context,
-      preview: preview,
-      position: position,
       mine: message['senderId'] == api.user['id'],
       canCopy: message['text']?.toString().isNotEmpty ?? false,
-      isPinned: pinnedMessages.any(
-        (row) => object(row['message'])['id'] == message['id'],
-      ),
       translationAction: !_canTranslateMessage(message)
           ? null
           : _showsTranslation(message)
@@ -193,9 +184,6 @@ mixin _ChatMessageActions on _ChatScreenBase {
           : _hasDistinctTranslation(message)
           ? 'translation'
           : 'translate',
-      selectedReaction: _visibleReactions(
-        message,
-      ).where((row) => row['mine'] == true).firstOrNull?['emoji']?.toString(),
     );
     if (!mounted ||
         !identical(api, widget.api) ||
@@ -217,7 +205,7 @@ mixin _ChatMessageActions on _ChatScreenBase {
     } else if (action == 'copy') {
       await Clipboard.setData(ClipboardData(text: latest['text'].toString()));
       if (mounted && identical(api, widget.api) && api.generation == epoch) {
-        _show('Đã sao chép tin nhắn.');
+        _show(tr(context, 'chat.actions.copied'));
       }
     } else if (action == 'forward') {
       await _forwardMessage(latest);
