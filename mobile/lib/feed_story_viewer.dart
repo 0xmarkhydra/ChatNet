@@ -1646,11 +1646,23 @@ class _StoryReactionButtonState extends State<_StoryReactionButton> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : SocoTokens.motionFast;
+    final labelKey = switch (widget.emoji) {
+      '👍' => 'story.reactionLike',
+      '❤️' => 'story.reactionLove',
+      '😂' => 'story.reactionLaugh',
+      '😮' => 'story.reactionWow',
+      '😢' => 'story.reactionSad',
+      '😡' => 'story.reactionAngry',
+      _ => null,
+    };
     return Semantics(
+      container: true,
+      excludeSemantics: true,
       button: true,
       selected: widget.selected,
-      label: widget.emoji,
+      label: labelKey == null ? widget.emoji : tr(context, labelKey),
       enabled: widget.onPressed != null,
+      onTap: widget.onPressed,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: widget.onPressed == null
