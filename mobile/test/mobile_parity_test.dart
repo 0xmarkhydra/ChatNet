@@ -296,8 +296,11 @@ void main() {
     }
     await openMobile(tester, api);
     final tab = find.byKey(const ValueKey('nav-chat'));
+    expect(tab.hitTestable(), findsOneWidget);
+    // The selected Chat badge travels with the floating indicator.
+    final selected = find.byKey(const ValueKey('nav-selection-indicator'));
     expect(
-      find.descendant(of: tab, matching: find.text('99+')),
+      find.descendant(of: selected, matching: find.text('99+')),
       findsOneWidget,
     );
     await tester.pumpWidget(const SizedBox.shrink());
@@ -897,13 +900,18 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('profile-settings-open')));
     await tester.pumpAndSettle();
+    final privacy = find.byKey(const ValueKey('profile-settings-privacy'));
+    await Scrollable.ensureVisible(tester.element(privacy), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(privacy.hitTestable());
+    await tester.pumpAndSettle();
     final privacyToggle = find.byKey(
       const ValueKey('privacy-searchableByUsername'),
     );
-    await tester.ensureVisible(privacyToggle);
+    await Scrollable.ensureVisible(tester.element(privacyToggle), alignment: .5);
     await tester.pumpAndSettle();
     expect(api.privacy['searchableByUsername'], true);
-    await tester.tap(privacyToggle);
+    await tester.tap(privacyToggle.hitTestable());
     await tester.pumpAndSettle();
     expect(api.privacy['searchableByUsername'], false);
     final back = find.byKey(const ValueKey('profile-back'));
@@ -911,8 +919,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(back.hitTestable());
     await tester.pumpAndSettle();
+    await tester.ensureVisible(back);
+    await tester.tap(back.hitTestable());
+    await tester.pumpAndSettle();
     final edit = find.byKey(const ValueKey('profile-edit-open'));
-    await tester.ensureVisible(edit);
+    await Scrollable.ensureVisible(tester.element(edit), alignment: .5);
     await tester.pumpAndSettle();
     await tester.tap(edit.hitTestable());
     await tester.pumpAndSettle();
@@ -921,15 +932,16 @@ void main() {
       find.byKey(const ValueKey('profile-bio')),
       'Flutter và PWA đồng bộ',
     );
-    await tester.enterText(
-      find.byKey(const ValueKey('profile-city')),
-      'Hà Nội',
-    );
+    final city = find.byKey(const ValueKey('profile-city'));
+    await Scrollable.ensureVisible(tester.element(city), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.enterText(city, 'Hà Nội');
     await tester.pumpAndSettle();
     final save = find.widgetWithText(FilledButton, 'Lưu hồ sơ');
-    await tester.ensureVisible(save);
+    await Scrollable.ensureVisible(tester.element(save), alignment: .5);
     await tester.pumpAndSettle();
-    await tester.tap(save);
+    await tester.tap(save.hitTestable());
+    await tester.pump(const Duration(milliseconds: 400));
     await tester.pumpAndSettle();
     expect(api.profile['bio'], 'Flutter và PWA đồng bộ');
     expect(api.profile['city'], 'Hà Nội');
