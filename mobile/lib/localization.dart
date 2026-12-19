@@ -542,6 +542,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'market.photoUnavailable': 'Ảnh sản phẩm chưa khả dụng',
     'market.productsHeading': 'Sản phẩm',
     'map.surfaceTitle': 'Bản đồ Sovo',
     'map.illustration': 'Bản minh họa',
@@ -597,6 +598,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'market.photoUnavailable': 'Product photo unavailable',
     'market.productsHeading': 'Products',
     'map.surfaceTitle': 'Sovo map',
     'map.illustration': 'Demo data',
@@ -652,6 +654,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'market.photoUnavailable': '暂无商品图片',
     'market.productsHeading': '商品',
     'map.surfaceTitle': 'Sovo 地图',
     'map.illustration': '演示数据',
@@ -703,6 +706,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'market.photoUnavailable': '商品画像はありません',
     'market.productsHeading': '商品',
     'map.surfaceTitle': 'Sovo マップ',
     'map.illustration': 'デモデータ',
@@ -757,6 +761,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'market.photoUnavailable': '상품 사진이 없습니다',
     'market.productsHeading': '상품',
     'map.surfaceTitle': 'Sovo 지도',
     'map.illustration': '데모 데이터',

@@ -1734,6 +1734,8 @@ class MarketProductDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final demo = api.isDemo;
+    final stock = product['stock'];
     final sellerName =
         product['sellerName']?.toString() ??
         'Gian hàng #${product['sellerId']}';
@@ -1742,8 +1744,17 @@ class MarketProductDetailScreen extends StatelessWidget {
       (product['priceAmount'] as num?)?.toInt() ?? 0,
       product['priceUnit']?.toString() ?? 'VND',
     );
-    // The hero asset already draws share and heart; those keep only the hit
-    // area (transparent). Back is drawn here.
+    final noPhoto = ColoredBox(
+      color: socoSoftBlue,
+      child: Center(
+        child: Text(
+          tr(context, 'market.photoUnavailable'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: socoMuted),
+        ),
+      ),
+    );
+    // The demo hero already draws its share and heart decorations.
     Widget circle(
       IconData icon,
       VoidCallback? onTap, {
@@ -1771,18 +1782,14 @@ class MarketProductDetailScreen extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  'assets/market-detail-hero.png',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const ColoredBox(
-                    color: socoSoftBlue,
-                    child: Icon(
-                      Icons.shopping_bag_outlined,
-                      size: 64,
-                      color: socoBlue,
-                    ),
-                  ),
-                ),
+                if (demo)
+                  Image.asset(
+                    'assets/market-detail-hero.png',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => noPhoto,
+                  )
+                else
+                  noPhoto,
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 40, 12, 0),
@@ -1796,18 +1803,20 @@ class MarketProductDetailScreen extends StatelessWidget {
                             tooltip: 'Quay lại',
                             visible: true,
                           ),
-                          const Spacer(),
-                          circle(
-                            Icons.share_outlined,
-                            null,
-                            tooltip: 'Chia sẻ',
-                          ),
-                          const SizedBox(width: 8),
-                          circle(
-                            Icons.favorite_border_rounded,
-                            null,
-                            tooltip: 'Yêu thích',
-                          ),
+                          if (demo) ...[
+                            const Spacer(),
+                            circle(
+                              Icons.share_outlined,
+                              null,
+                              tooltip: 'Chia sẻ',
+                            ),
+                            const SizedBox(width: 8),
+                            circle(
+                              Icons.favorite_border_rounded,
+                              null,
+                              tooltip: 'Yêu thích',
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1833,24 +1842,25 @@ class MarketProductDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCFCE7),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Text(
-                        'Mới 99%',
-                        style: TextStyle(
-                          color: Color(0xFF16A34A),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                    if (demo)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Text(
+                          'Mới 99%',
+                          style: TextStyle(
+                            color: Color(0xFF16A34A),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -1863,12 +1873,11 @@ class MarketProductDetailScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // TODO(backend): location, distance and posted time are not in
-                // the product payload yet.
-                const Text(
-                  'Quận 1, TP.HCM · 1,2 km · Đăng 2 giờ trước',
-                  style: TextStyle(color: socoMuted, fontSize: 12),
-                ),
+                if (demo)
+                  const Text(
+                    'Quận 1, TP.HCM · 1,2 km · Đăng 2 giờ trước',
+                    style: TextStyle(color: socoMuted, fontSize: 12),
+                  ),
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -1899,14 +1908,16 @@ class MarketProductDetailScreen extends StatelessWidget {
                                 color: socoText,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              '4,9 ★ (34 đánh giá) · 98% phản hồi',
-                              style: TextStyle(
-                                color: socoMuted,
-                                fontSize: 11.5,
+                            if (demo) ...[
+                              const SizedBox(height: 2),
+                              const Text(
+                                '4,9 ★ (34 đánh giá) · 98% phản hồi',
+                                style: TextStyle(
+                                  color: socoMuted,
+                                  fontSize: 11.5,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -1946,15 +1957,17 @@ class MarketProductDetailScreen extends StatelessWidget {
                       : 'Sản phẩm được niêm yết trên Chợ Sovo.',
                   style: const TextStyle(color: socoMuted, height: 1.45),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Còn lại: ${product['stock'] ?? 1}',
-                  style: const TextStyle(
-                    color: socoMuted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                if (stock is num) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Còn lại: $stock',
+                    style: const TextStyle(
+                      color: socoMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),
