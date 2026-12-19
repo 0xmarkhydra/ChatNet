@@ -54,6 +54,20 @@ class _FailingDirectoryFixture extends _CommunityFixture {
   }
 }
 
+class _FailingJoinFixture extends _CommunityFixture {
+  bool failFirstJoin = true;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/groups/41/join' && failFirstJoin) {
+      failFirstJoin = false;
+      requests.add(path);
+      throw StateError('fixture join diagnostic 12345');
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
   for (final (width, status, result) in [
     (320.0, 'member', 'Đã tham gia cộng đồng.'),
@@ -261,5 +275,71 @@ void main() {
     expect(find.text('Bảo tàng cuối tuần'), findsOneWidget);
     expect(retry, findsNothing);
     expect(api.requests, isEmpty);
+  });
+
+  testWidgets('DC-05 failed join retains the group until explicit retry', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FailingJoinFixture();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExploreScreen(api: api, query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final compact = find.byKey(const ValueKey('explore-compact-all'));
+    final trending = find.byKey(const ValueKey('explore-topic-0'));
+    await tester.scrollUntilVisible(
+      trending,
+      140,
+      scrollable: find.descendant(
+        of: compact,
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      ),
+    );
+    await Scrollable.ensureVisible(tester.element(trending), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(trending.hitTestable());
+    await tester.pumpAndSettle();
+
+    final list = find.byKey(const ValueKey('explore-scroll-communities'));
+    final join = find.descendant(
+      of: list,
+      matching: find.widgetWithText(OutlinedButton, 'Tham gia'),
+    );
+    await Scrollable.ensureVisible(tester.element(join), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(join.hitTestable());
+    await tester.pumpAndSettle();
+
+    expect(api.requests, ['/api/groups/41/join']);
+    expect(
+      find.text('Không thể tham gia cộng đồng. Vui lòng thử lại.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('fixture join diagnostic 12345'), findsNothing);
+    expect(find.text('Bảo tàng cuối tuần'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(join).onPressed, isNotNull);
+
+    await Scrollable.ensureVisible(tester.element(join), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(join.hitTestable());
+    await tester.pump();
+    expect(api.requests, ['/api/groups/41/join', '/api/groups/41/join']);
+    api.joined.complete('pending');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Đã gửi yêu cầu, đang chờ quản trị viên duyệt.'),
+      findsOneWidget,
+    );
+    expect(join, findsNothing);
   });
 }

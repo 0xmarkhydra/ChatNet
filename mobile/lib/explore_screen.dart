@@ -280,9 +280,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ? 'Đã tham gia cộng đồng.'
             : 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.';
       });
-    } catch (cause) {
+    } catch (_) {
       if (mounted) {
-        setState(() => notice = 'Không tham gia được cộng đồng: $cause');
+        setState(() => notice = tr(context, 'explore.communityJoinFailed'));
       }
     } finally {
       if (mounted) setState(() => joiningId = null);

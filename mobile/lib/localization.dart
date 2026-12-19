@@ -542,6 +542,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'explore.communityJoinFailed':
+        'Không thể tham gia cộng đồng. Vui lòng thử lại.',
     'explore.communityDirectoryUnavailable':
         'Không tải được cộng đồng công khai. Vui lòng thử lại.',
     'explore.noMatchingChatGroups': 'Không có nhóm chat khớp với bộ lọc.',
@@ -606,6 +608,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'explore.communityJoinFailed':
+        'Could not join the community. Please try again.',
     'explore.communityDirectoryUnavailable':
         'Public communities could not be loaded. Please try again.',
     'explore.noMatchingChatGroups': 'No chat groups match these filters.',
@@ -672,6 +676,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'explore.communityJoinFailed': '无法加入社区。请重试。',
     'explore.communityDirectoryUnavailable': '无法加载公开社区。请重试。',
     'explore.noMatchingChatGroups': '没有符合筛选条件的聊天群组。',
     'feed.reportSubmitted': '举报已发送。',
@@ -731,6 +736,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'explore.communityJoinFailed': 'コミュニティに参加できませんでした。もう一度お試しください。',
     'explore.communityDirectoryUnavailable': '公開コミュニティを読み込めませんでした。もう一度お試しください。',
     'explore.noMatchingChatGroups': '条件に一致するチャットグループはありません。',
     'feed.reportSubmitted': '報告を送信しました。',
@@ -793,6 +799,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'explore.communityJoinFailed': '커뮤니티에 가입하지 못했습니다. 다시 시도해 주세요.',
     'explore.communityDirectoryUnavailable': '공개 커뮤니티를 불러오지 못했습니다. 다시 시도해 주세요.',
     'explore.noMatchingChatGroups': '필터에 맞는 채팅 그룹이 없습니다.',
     'feed.reportSubmitted': '신고를 보냈습니다.',
