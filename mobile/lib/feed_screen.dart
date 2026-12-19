@@ -1370,18 +1370,20 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       case 'edit':
         var editCheckIn = namedPostCheckIn(post);
         final rawContent = post['content']?.toString() ?? '';
-        final editor = TextEditingController(
-          text: editCheckIn.isEmpty
-              ? rawContent
-              : rawContent
-                    .replaceAll('\r\n', '\n')
-                    .split('\n')
-                    .skip(1)
-                    .join('\n'),
-        );
+        final initialText = editCheckIn.isEmpty
+            ? rawContent
+            : rawContent
+                  .replaceAll('\r\n', '\n')
+                  .split('\n')
+                  .skip(1)
+                  .join('\n');
+        var editedText = initialText;
         var visibility = post['visibility']?.toString() ?? 'public';
         var background = post['background']?.toString() ?? '';
         var busy = false;
+        var locationDenied = false;
+        final requiresLocationForPublic =
+            post['visibility'] != null && post['visibility'] != 'public';
         await showModalBottomSheet<void>(
           context: context,
           isScrollControlled: true,
@@ -1403,8 +1405,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       style: Theme.of(ctx).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 16),
-                    TextField(
-                      controller: editor,
+                    TextFormField(
+                      initialValue: initialText,
+                      onChanged: (value) => editedText = value,
                       maxLines: 5,
                       minLines: 2,
                       maxLength: 5000,
@@ -1434,7 +1437,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ? null
                           : (value) {
                               if (value != null) {
-                                setSheetState(() => visibility = value);
+                                setSheetState(() {
+                                  visibility = value;
+                                  locationDenied = false;
+                                });
                               }
                             },
                     ),
@@ -1478,21 +1484,35 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               : checkInDisplayName(editCheckIn),
                         ),
                       ),
-                    if (visibility == 'public' &&
-                        post['visibility'] != null &&
-                        post['visibility'] != 'public')
+                    if (visibility == 'public' && requiresLocationForPublic)
                       const Text(publicPostLocationNotice),
+                    if (locationDenied && visibility == 'public')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Semantics(
+                          key: const ValueKey('feed-edit-location-denied'),
+                          liveRegion: true,
+                          child: Text(
+                            tr(ctx, 'feed.publicEditLocationDenied'),
+                            style: TextStyle(
+                              color: Theme.of(ctx).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: busy
                           ? null
                           : () async {
-                              setSheetState(() => busy = true);
+                              setSheetState(() {
+                                busy = true;
+                                locationDenied = false;
+                              });
                               try {
                                 final location =
                                     visibility == 'public' &&
-                                        post['visibility'] != null &&
-                                        post['visibility'] != 'public'
+                                        requiresLocationForPublic
                                     ? await capturePublicPostLocation()
                                     : null;
                                 if (!ctx.mounted) return;
@@ -1504,8 +1524,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       'content': [
                                         if (editCheckIn.isNotEmpty)
                                           '📍 $editCheckIn',
-                                        if (editor.text.trim().isNotEmpty)
-                                          editor.text.trim(),
+                                        if (editedText.trim().isNotEmpty)
+                                          editedText.trim(),
                                       ].join('\n'),
                                       'visibility': visibility,
                                       'background': background,
@@ -1516,6 +1536,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                 _applyUpdatedPost(updated);
                                 if (ctx.mounted) Navigator.pop(ctx);
                                 _show('Đã cập nhật bài viết.');
+                              } on PublicPostLocationPermissionDenied {
+                                if (ctx.mounted) {
+                                  setSheetState(() {
+                                    locationDenied = true;
+                                    busy = false;
+                                  });
+                                }
                               } catch (err) {
                                 _show(err.toString());
                                 if (ctx.mounted) {
@@ -1531,7 +1558,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
           ),
         );
-        editor.dispose();
         return;
     }
   }

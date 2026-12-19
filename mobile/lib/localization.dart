@@ -542,6 +542,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'feed.publicEditLocationDenied':
+        'Bạn chưa cấp quyền vị trí. Nội dung sửa vẫn còn; bạn có thể chọn Bạn bè hoặc Chỉ mình tôi để lưu mà không chia sẻ vị trí.',
     'feed.publicLocationDenied':
         'Bạn chưa cấp quyền vị trí. Nội dung vẫn còn; bạn có thể chọn Bạn bè hoặc Chỉ mình tôi để đăng mà không chia sẻ vị trí.',
     'feed.publicLocationDeniedTopic':
@@ -577,6 +579,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'feed.publicEditLocationDenied':
+        'Location permission was denied. Your changes are still here. Choose Friends or Only me to save without sharing your location.',
     'feed.publicLocationDenied':
         'Location permission was denied. Your draft is still here. You can choose Friends or Only me to post without sharing your location.',
     'feed.publicLocationDeniedTopic':
@@ -612,6 +616,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'feed.publicEditLocationDenied': '未获得位置权限。修改仍保留；选择好友或仅自己可见即可保存，无需分享位置。',
     'feed.publicLocationDenied': '未获得位置权限。草稿仍保留；可选择好友或仅自己可见，无需分享位置。',
     'feed.publicLocationDeniedTopic': '未获得位置权限。发布到话题需要位置权限，草稿仍保留。',
     'qr.cameraDenied': '相机权限未获允许。',
@@ -644,6 +649,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'feed.publicEditLocationDenied':
+        '位置情報の利用が許可されていません。変更内容は残っています。「友達」または「自分のみ」を選ぶと、位置情報を共有せずに保存できます。',
     'feed.publicLocationDenied':
         '位置情報の利用が許可されていません。下書きは残っています。「友達」または「自分のみ」を選ぶと、位置情報を共有せずに投稿できます。',
     'feed.publicLocationDeniedTopic':
@@ -678,6 +685,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'feed.publicEditLocationDenied':
+        '위치 권한이 거부되었습니다. 수정 내용은 그대로입니다. 친구 또는 나만 보기를 선택하면 위치를 공유하지 않고 저장할 수 있습니다.',
     'feed.publicLocationDenied':
         '위치 권한이 거부되었습니다. 작성 내용은 그대로이며, 친구 또는 나만 보기를 선택하면 위치를 공유하지 않고 게시할 수 있습니다.',
     'feed.publicLocationDeniedTopic':
