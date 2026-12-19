@@ -78,7 +78,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   List<Json> friendRequests = [];
   int? friendBusyId;
   bool loading = true;
-  String error = '';
+  bool communitiesLoadFailed = false;
   String notice = '';
   String? topic;
   int? joiningId;
@@ -220,7 +220,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (mounted) {
       setState(() {
         loading = true;
-        error = '';
+        communitiesLoadFailed = false;
       });
     }
     try {
@@ -239,10 +239,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
             .toList();
         loading = false;
       });
-    } catch (cause) {
+    } catch (_) {
       if (mounted) {
         setState(() {
-          error = 'Không tải được cộng đồng công khai: $cause';
+          communitiesLoadFailed = true;
           loading = false;
         });
       }
@@ -274,9 +274,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ? 'Đã tham gia cộng đồng.'
             : 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.';
       });
-    } catch (cause) {
+    } catch (_) {
       if (mounted) {
-        setState(() => notice = 'Không tham gia được cộng đồng: $cause');
+        setState(() => notice = tr(context, 'explore.communityJoinFailed'));
       }
     } finally {
       if (mounted) setState(() => joiningId = null);
@@ -606,10 +606,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       );
     }
-    if (error.isNotEmpty) {
+    if (communitiesLoadFailed) {
       return Column(
         children: [
-          Text(error, style: const TextStyle(color: muted)),
+          Text(
+            tr(context, 'explore.communityDirectoryUnavailable'),
+            style: const TextStyle(color: muted),
+          ),
           const SizedBox(height: 10),
           _link('Thử lại', _loadCommunities),
         ],
@@ -853,7 +856,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   onOpenPost: widget.onOpenPost,
                 ),
               ),
-              if (communities.isNotEmpty || loading || error.isNotEmpty)
+              if (communities.isNotEmpty || loading || communitiesLoadFailed)
                 _section(heading: 'Nhóm chat', child: _communityList()),
               ExploreNearbyPosts(
                 key: const ValueKey('explore-posts-preview'),
