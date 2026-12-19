@@ -221,7 +221,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-community-1')), findsOneWidget);
     expect(
-      find.byKey(const ValueKey('feed-communities-search')),
+      find.byKey(const ValueKey('header-search-open')).hitTestable(),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('feed-composer-open')), findsNothing);
