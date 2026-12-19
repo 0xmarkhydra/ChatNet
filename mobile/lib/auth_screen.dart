@@ -1338,7 +1338,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     fit: StackFit.expand,
                     children: [
                       Image.asset(
-                        'assets/auth-hero.png',
+                        'assets/auth-hero.jpg',
                         fit: BoxFit.cover,
                         alignment: Alignment.topCenter,
                         errorBuilder: (_, _, _) =>
