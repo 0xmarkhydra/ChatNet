@@ -25,7 +25,12 @@ func (g *interpretationDirectionGate) accept(raw []byte) [][]byte {
 	}
 	c := envelope.ServerContent
 	if c.Interrupted {
+		confirmed := g.decision == 1
 		g.decision, g.pending, g.bytes = 0, nil, 0
+		if confirmed {
+			// End the interrupted voice without forwarding stale audio or text.
+			return [][]byte{[]byte(`{"serverContent":{"turnComplete":true}}`)}
+		}
 		return nil
 	}
 	if c.Input.Language != "" {
