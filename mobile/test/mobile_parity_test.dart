@@ -8,8 +8,6 @@ import 'package:soco/feed_post_links.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'package:soco/features/chat/presentation/widgets/pending_message_delivery.dart';
 import 'package:soco/core/widgets/app_icon.dart';
-import 'package:soco/core/widgets/app_outline_button.dart';
-import 'package:shadcn_ui/shadcn_ui.dart' show ShadInput;
 
 Future<void> openMobile(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -875,10 +873,18 @@ void main() {
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    final story = api.stories.first;
+    final card = find.byKey(ValueKey('story-group-${story['author']}'));
+    expect(card.hitTestable(), findsOneWidget);
+    await tester.tap(card);
     await tester.pumpAndSettle();
-    expect(find.text('@Linh Nguyễn'), findsOneWidget);
-    await tester.tap(find.byTooltip('Đóng').last);
+    final viewer = find.byKey(const ValueKey('story-gesture-surface'));
+    expect(viewer, findsOneWidget);
+    final fullscreen = find.ancestor(of: viewer, matching: find.byType(Dialog));
+    expect(fullscreen, findsOneWidget);
+    expect(tester.getSize(fullscreen), const Size(390, 844));
+    expect(find.byKey(const ValueKey('story-author-profile')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('feed-story-viewer-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
   });
@@ -906,7 +912,10 @@ void main() {
       await openMobile(tester, api);
       await tester.tap(find.byKey(const ValueKey('nav-feed')));
       await tester.pumpAndSettle();
-      expect(find.byType(AppOutlineButton), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('feed-composer-open')).hitTestable(),
+        findsOneWidget,
+      );
       final commentAction = find.byKey(const ValueKey('feed-post-comment-1'));
       await tester.scrollUntilVisible(
         commentAction,
@@ -925,7 +934,7 @@ void main() {
       );
       await tester.tap(commentAction);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+      expect(find.byKey(const PageStorageKey('post-detail-content')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-detail-like')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-detail-share')), findsOneWidget);
       expect(
@@ -934,14 +943,22 @@ void main() {
       );
 
       final input = find.byKey(const ValueKey('post-detail-comment-input'));
-      expect(tester.widget(input), isA<ShadInput>());
-      await tester.enterText(input, 'Bình luận từ Flutter Dart');
-      await tester.tap(find.byKey(const ValueKey('post-detail-send-comment')));
+      expect(input.hitTestable(), findsOneWidget);
+      expect(tester.widget<TextField>(input).enabled, isTrue);
+      const comment = 'Bình luận từ Flutter Dart';
+      final previousCount = (api.posts.first['comments'] as List).length;
+      await tester.enterText(input, comment);
+      await tester.pump();
+      final send = find.byKey(const ValueKey('post-detail-send-comment'));
+      expect(send.hitTestable(), findsOneWidget);
+      await tester.tap(send);
+      for (var step = 0; step < 12; step++) {
+        if ((api.posts.first['comments'] as List).length > previousCount) break;
+        await tester.pump(const Duration(milliseconds: 200));
+      }
       await tester.pumpAndSettle();
-      expect(
-        api.posts.first['comments'].last['content'],
-        'Bình luận từ Flutter Dart',
-      );
+      expect((api.posts.first['comments'] as List).length, previousCount + 1);
+      expect(api.posts.first['comments'].last['content'], comment);
 
       await tester.tap(find.byKey(const ValueKey('post-comment-sort')));
       await tester.pumpAndSettle();
@@ -975,7 +992,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('post-detail-author')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsNothing);
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
@@ -1001,7 +1018,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Alex Chen').last);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsNothing);
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
@@ -1039,7 +1056,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(visitorPost);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+    expect(find.byKey(const PageStorageKey('post-detail-content')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('close-post-detail')));
     await tester.pumpAndSettle();
     expect(
