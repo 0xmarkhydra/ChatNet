@@ -409,7 +409,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                       option(
                         ChatInfoAction.wallpaper,
                         Icons.palette_outlined,
-                        'Đổi hình nền hội thoại',
+                        label('chat.wallpaperTitle', 'Đổi hình nền hội thoại'),
                       ),
                     ]),
                     const SizedBox(height: 8),

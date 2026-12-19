@@ -21,10 +21,13 @@ class _WallpaperApi extends DemoApi {
 
 Finder _tile(String value) => find.byKey(ValueKey('chat-wallpaper-$value'));
 
-Future<void> _showPicker(WidgetTester tester) async {
+Future<void> _showPicker(
+  WidgetTester tester, {
+  String title = 'Đổi hình nền hội thoại',
+}) async {
   await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
   await tester.pumpAndSettle();
-  final entry = find.text('Đổi hình nền hội thoại');
+  final entry = find.text(title);
   await tester.scrollUntilVisible(
     entry,
     90,
@@ -36,6 +39,7 @@ Future<void> _showPicker(WidgetTester tester) async {
         .first,
   );
   await tester.pumpAndSettle();
+  expect(entry.hitTestable(), findsOneWidget);
   await tester.tap(entry.hitTestable());
   await tester.pumpAndSettle();
   expect(find.byKey(const ValueKey('chat-wallpaper-sheet')), findsOneWidget);
@@ -137,5 +141,54 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  }
+
+  for (final (locale, title, labels) in [
+    (
+      'en',
+      'Change chat wallpaper',
+      ['Default', 'Blue', 'Green', 'Pink', 'Cream'],
+    ),
+    ('zh', '更改聊天背景', ['默认', '蓝色', '绿色', '粉色', '米色']),
+    ('ja', 'チャットの壁紙を変更', ['デフォルト', '青', '緑', 'ピンク', 'クリーム']),
+    ('ko', '채팅 배경 변경', ['기본', '파란색', '초록색', '분홍색', '크림색']),
+  ]) {
+    testWidgets('ST-02a wallpaper labels follow app locale: $locale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _WallpaperApi()
+        ..stories.clear()
+        ..preferences['appLocale'] = locale;
+      await tester.pumpWidget(SocoApp(api: api));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+      await tester.pumpAndSettle();
+
+      await _showPicker(tester, title: title);
+      final sheet = find.byKey(const ValueKey('chat-wallpaper-sheet'));
+      expect(
+        find.descendant(of: sheet, matching: find.text(title)),
+        findsOneWidget,
+      );
+      for (final label in labels) {
+        expect(
+          find.descendant(of: sheet, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+      expect(
+        find.descendant(of: sheet, matching: find.text('Mặc định')),
+        findsNothing,
+      );
+      await tester.tap(find.byKey(const ValueKey('chat-wallpaper-close')));
+      await tester.pumpAndSettle();
+      expect(api.writes, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 400));
+    });
   }
 }
