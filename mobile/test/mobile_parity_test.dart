@@ -340,6 +340,8 @@ void main() {
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 200));
   });
 
   testWidgets(
@@ -505,7 +507,13 @@ void main() {
   testWidgets(
     'PWA mobile keeps avatar rail and channel picker on one sliding seam',
     (tester) async {
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
       final api = DemoApi();
+      // Keep rail motion enabled without unrelated repeating story ring ticks.
+      api.stories.clear();
       await openMobile(tester, api);
       final rail = find.byKey(const ValueKey('mobile-avatar-viewport'));
       final channel = find.byKey(const ValueKey('mobile-channel-viewport'));

@@ -1,11 +1,54 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/app.dart';
+import 'package:soco/demo.dart';
+import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/core/widgets/soco_story_ring.dart';
 import 'package:soco/models/feed_models.dart';
+import 'package:soco/presentation/conversation_avatar.dart';
 import 'package:soco/presentation/chat_rich_media.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/widgets.dart';
 
 void main() {
+  testWidgets('CH-01a inbox uses compact rows and keeps unread and topics', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = DemoApi();
+    api.rooms.firstWhere((room) => room['id'] == 2)['unreadCount'] = 7;
+    await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
+    final direct = find.byKey(const ValueKey('rail-room-2'));
+    final group = find.byKey(const ValueKey('rail-room-1'));
+    expect(tester.getSize(direct).height, 66);
+    expect(tester.getSize(group).height, 73);
+    expect(
+      tester.getSize(
+        find.descendant(
+          of: direct,
+          matching: find.byType(ConversationAvatarView),
+        ),
+      ),
+      const Size.square(48),
+    );
+    final badge = find.byKey(const ValueKey('rail-unread-2'));
+    expect(
+      find.descendant(of: badge, matching: find.text('7')),
+      findsOneWidget,
+    );
+    final topics = tester.widget<Text>(
+      find.byKey(const ValueKey('rail-topic-1')),
+    );
+    expect(topics.data, contains('Thiết kế UI'));
+    expect(topics.maxLines, 1);
+    expect(topics.overflow, TextOverflow.ellipsis);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets(
     'personal avatars default to circles; group shape stays unchanged',
     (tester) async {
@@ -53,14 +96,9 @@ void main() {
       expect(background('personal').borderRadius, isNull);
       expect(background('group').shape, BoxShape.rectangle);
       expect(background('round-group').shape, BoxShape.circle);
-      final ring =
-          tester
-                  .widget<DecoratedBox>(
-                    find.byKey(const ValueKey('avatar-story-unseen')),
-                  )
-                  .decoration
-              as BoxDecoration;
-      expect(ring.borderRadius, BorderRadius.circular(48));
+      final ring = find.byKey(const ValueKey('avatar-story-unseen'));
+      expect(tester.getSize(ring), const Size.square(58));
+      expect(tester.widget<SocoStoryRing>(ring).thickness, .062);
     },
   );
 
@@ -82,7 +120,12 @@ void main() {
     expect(find.text('AL'), findsOneWidget);
     expect(find.text('NT'), findsOneWidget);
     expect(find.text('?'), findsOneWidget);
-    expect(find.text('👥'), findsOneWidget);
+    expect(
+      find.byWidgetPredicate(
+        (widget) => widget is AppIcon && widget.icon == LucideIcons.users,
+      ),
+      findsOneWidget,
+    );
   });
 
   test('GIPHY-only previews match PWA without rewriting normal links', () {
