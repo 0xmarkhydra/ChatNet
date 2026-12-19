@@ -1,9 +1,89 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/feed_story_create_sheet.dart';
 import 'package:soco/localization.dart';
 
 void main() {
+  for (final (locale, hint, counter, color, action, pending) in [
+    (
+      'en',
+      'Tap to enter text',
+      '3 / 200 characters',
+      'Teal',
+      'Share story',
+      'Sharing…',
+    ),
+    ('zh', '点按输入文字', '3 / 200 字', '青绿色', '分享动态', '正在分享…'),
+    ('ja', 'タップして文字を入力', '3 / 200 文字', 'ティール', 'ストーリーをシェア', 'シェア中…'),
+    ('ko', '탭하여 텍스트 입력', '3 / 200자', '청록색', '스토리 공유', '공유 중…'),
+  ]) {
+    testWidgets('FD-06 story editor copy follows $locale', (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final semantics = tester.ensureSemantics();
+      try {
+        final result = Completer<bool>();
+        final attempts = <(String, String)>[];
+        await tester.pumpWidget(
+          UiTranslations(
+            locale: locale,
+            messages: const {},
+            child: MaterialApp(
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(1.6)),
+                child: child!,
+              ),
+              home: FeedStoryCreateSheet(
+                onCreateMedia: (_) async => false,
+                onCreateText: (draft, color) {
+                  attempts.add((draft, color));
+                  return result.future;
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('story-text-choice')));
+        await tester.pumpAndSettle();
+        expect(find.text(hint), findsOneWidget);
+        expect(find.bySemanticsLabel(color), findsOneWidget);
+        await tester.tap(find.byKey(const ValueKey('story-color-teal')));
+        final button = find.byKey(const ValueKey('story-text-publish'));
+        expect(tester.widget<FilledButton>(button).onPressed, isNull);
+        await tester.enterText(
+          find.byKey(const ValueKey('story-text-input')),
+          '  abc  ',
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(counter), findsOneWidget);
+        expect(find.text(action), findsOneWidget);
+        await tester.tap(button);
+        await tester.pump();
+        expect(find.text(pending), findsOneWidget);
+        expect(attempts, [('abc', 'teal')]);
+        result.complete(false);
+        await tester.pumpAndSettle();
+        expect(find.text('  abc  '), findsOneWidget);
+        final expectedError = {
+          'en': 'Could not share the story. Your draft was kept.',
+          'zh': '无法分享动态，草稿已保留。',
+          'ja': 'ストーリーをシェアできませんでした。下書きは保持されました。',
+          'ko': '스토리를 공유하지 못했습니다. 초안은 유지됩니다.',
+        }[locale]!;
+        expect(find.text(expectedError), findsOneWidget);
+        expect(attempts, hasLength(1));
+        expect(tester.takeException(), isNull);
+      } finally {
+        semantics.dispose();
+      }
+    });
+  }
+
   for (final (locale, title, media, text, editor, back) in [
     (
       'en',

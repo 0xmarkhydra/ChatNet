@@ -15,13 +15,6 @@ const storyBackgrounds = <String, List<Color>>{
   'teal': [Color(0xFF087F8C), Color(0xFF22A88A)],
   'sunset': [Color(0xFFF17A41), Color(0xFFD94E86)],
 };
-const storyBackgroundNames = <String, String>{
-  'berry': 'Tím hồng',
-  'indigo': 'Xanh tím',
-  'teal': 'Xanh ngọc',
-  'sunset': 'Cam hoàng hôn',
-};
-
 String? validateStoryMedia(String name, int? size) {
   const images = {'jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'heif'};
   const videos = {'mp4', 'mov', 'm4v', 'webm'};
@@ -257,10 +250,12 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           if (mounted) Navigator.of(context).pop();
         });
       } else {
-        setState(() => error = 'Chưa đăng được Story. Bản nháp vẫn được giữ.');
+        setState(() => error = tr(context, 'story.create.draftKept'));
       }
     } catch (_) {
-      if (mounted) setState(() => error = 'Không thể đăng Story. Thử lại sau.');
+      if (mounted) {
+        setState(() => error = tr(context, 'story.create.publishFailed'));
+      }
     } finally {
       if (mounted && !allowPop) setState(() => busy = false);
     }
@@ -435,9 +430,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
       ),
       cursorColor: Colors.white,
       onChanged: (_) => setState(() {}),
-      decoration: const InputDecoration(
-        hintText: 'Chạm để nhập văn bản',
-        hintStyle: TextStyle(color: Colors.white70),
+      decoration: InputDecoration(
+        hintText: tr(context, 'story.create.textHint'),
+        hintStyle: const TextStyle(color: Colors.white70),
         filled: false,
         border: InputBorder.none,
         enabledBorder: InputBorder.none,
@@ -456,7 +451,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           child: Semantics(
             selected: background == entry.key,
             button: true,
-            label: storyBackgroundNames[entry.key]!,
+            label: tr(context, 'story.create.color.${entry.key}'),
             child: InkWell(
               key: ValueKey('story-color-${entry.key}'),
               onTap: busy ? null : () => setState(() => background = entry.key),
@@ -505,7 +500,10 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
         if (!media) ...[
           _palette(),
           Text(
-            '$length / 200 ký tự',
+            tr(
+              context,
+              'story.create.charCount',
+            ).replaceFirst('{count}', '$length'),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: SocoTokens.caption,
@@ -526,7 +524,7 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
               ),
               TextButton(
                 onPressed: busy || picking ? null : _chooseMedia,
-                child: const Text('Chọn lại'),
+                child: Text(tr(context, 'story.create.chooseAgain')),
               ),
             ],
           ),
@@ -547,9 +545,9 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
           overflowSpacing: 8,
           overflowAlignment: OverflowBarAlignment.end,
           children: [
-            const Text(
-              'Tin hiển thị trong 24 giờ',
-              style: TextStyle(fontSize: SocoTokens.caption),
+            Text(
+              tr(context, 'story.create.duration'),
+              style: const TextStyle(fontSize: SocoTokens.caption),
             ),
             FilledButton.icon(
               key: ValueKey(
@@ -565,7 +563,12 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
                   : const AppIcon(LucideIcons.sendHorizontal),
-              label: Text(busy ? 'Đang đăng...' : 'Chia sẻ tin'),
+              label: Text(
+                tr(
+                  context,
+                  busy ? 'story.create.publishing' : 'story.create.publish',
+                ),
+              ),
             ),
           ],
         ),
