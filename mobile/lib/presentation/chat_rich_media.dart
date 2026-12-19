@@ -11,6 +11,7 @@ import 'package:record/record.dart';
 import '../theme.dart';
 import '../core/audio/pcm_wav.dart';
 import '../core/widgets/app_icon.dart';
+import '../features/chat/presentation/widgets/soco_voice_recorder_controls.dart';
 import '../localization.dart';
 
 const giphyApiKey = String.fromEnvironment('GIPHY_API_KEY');
@@ -540,7 +541,7 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
   int seconds = 0;
   bool recording = false, busy = false, playing = false;
   Uint8List? wav;
-  String error = '';
+  VoiceRecorderFailure? failure;
   @override
   void initState() {
     super.initState();
@@ -558,15 +559,21 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
   Future<void> _start() async {
     setState(() {
       busy = true;
-      error = '';
+      failure = null;
     });
     try {
       if (!await recorder.hasPermission()) {
-        throw StateError('Cần cấp quyền microphone.');
+        if (mounted) {
+          setState(() => failure = VoiceRecorderFailure.permission);
+        }
+        return;
       }
       if (!mounted) return;
       if (!await recorder.isEncoderSupported(AudioEncoder.pcm16bits)) {
-        throw StateError('Thiết bị không hỗ trợ ghi âm PCM.');
+        if (mounted) {
+          setState(() => failure = VoiceRecorderFailure.unsupported);
+        }
+        return;
       }
       final stream = await recorder.startStream(
         const RecordConfig(
@@ -590,7 +597,9 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
           }
         },
         onError: (Object e) {
-          if (mounted) setState(() => error = 'Ghi âm bị gián đoạn.');
+          if (mounted) {
+            setState(() => failure = VoiceRecorderFailure.interrupted);
+          }
           unawaited(_stop());
         },
       );
@@ -602,8 +611,10 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
         if (mounted) setState(() => seconds++);
         if (seconds >= 120) unawaited(_stop());
       });
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+    } catch (_) {
+      if (mounted) {
+        setState(() => failure = VoiceRecorderFailure.recording);
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -619,8 +630,10 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
       subscription = null;
       final pcm = bytes.takeBytes();
       if (mounted) setState(() => wav = pcmVoiceWav(pcm));
-    } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+    } catch (_) {
+      if (mounted) {
+        setState(() => failure = VoiceRecorderFailure.recording);
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -644,7 +657,7 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
       if (mounted) setState(() => playing = true);
     } catch (_) {
       if (mounted) {
-        setState(() => error = 'Không phát được bản ghi trên thiết bị.');
+        setState(() => failure = VoiceRecorderFailure.playback);
       }
     }
   }
@@ -663,74 +676,35 @@ class _VoiceRecorderState extends State<_VoiceRecorder>
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !recording && !busy,
-    child: SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Tin nhắn thoại',
-              style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 16),
-            Icon(
-              recording ? Icons.mic : Icons.graphic_eq,
-              size: 48,
-              color: recording ? Colors.red : socoBlue,
-            ),
-            Text(
-              '${seconds ~/ 60}:${(seconds % 60).toString().padLeft(2, '0')}',
-            ),
-            const Text('Tối đa 2 phút · Chỉ tải lên khi xác nhận'),
-            if (error.isNotEmpty)
-              Text(error, style: const TextStyle(color: Colors.red)),
-            if (recording)
-              FilledButton.icon(
-                onPressed: busy ? null : _stop,
-                icon: const Icon(Icons.stop),
-                label: const Text('Dừng ghi âm'),
-              )
-            else if (wav == null)
-              FilledButton.icon(
-                onPressed: busy ? null : _start,
-                icon: const Icon(Icons.mic),
-                label: const Text('Bắt đầu ghi âm'),
-              )
-            else ...[
-              OutlinedButton(
-                onPressed: _preview,
-                child: Text(playing ? 'Dừng nghe' : 'Nghe thử'),
-              ),
-              FilledButton(
-                onPressed: busy ? null : () => Navigator.pop(context, wav),
-                child: const Text('Đính kèm bản ghi'),
-              ),
-              TextButton(
-                onPressed: busy
-                    ? null
-                    : () async {
-                        await player.stop();
-                        if (mounted) {
-                          setState(() {
-                            wav = null;
-                            playing = false;
-                            seconds = 0;
-                          });
-                        }
-                      },
-                child: const Text('Ghi lại'),
-              ),
-            ],
-            TextButton(
-              onPressed: recording || busy
-                  ? null
-                  : () => Navigator.pop(context),
-              child: const Text('Hủy'),
-            ),
-          ],
-        ),
+    child: SocoVoiceRecorderControls(
+      recording: recording,
+      busy: busy,
+      playing: playing,
+      hasRecording: wav != null,
+      seconds: seconds,
+      failure: failure,
+      statusIcon: Icon(
+        recording ? Icons.mic : Icons.graphic_eq,
+        size: 48,
+        color: recording ? Colors.red : socoBlue,
       ),
+      startIcon: const Icon(Icons.mic),
+      stopIcon: const Icon(Icons.stop),
+      onStart: _start,
+      onStop: _stop,
+      onPreview: _preview,
+      onAttach: () => Navigator.pop(context, wav),
+      onRetake: () async {
+        await player.stop();
+        if (mounted) {
+          setState(() {
+            wav = null;
+            playing = false;
+            seconds = 0;
+          });
+        }
+      },
+      onCancel: () => Navigator.pop(context),
     ),
   );
 }
