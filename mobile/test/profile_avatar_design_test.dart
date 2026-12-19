@@ -130,29 +130,31 @@ void main() {
     },
   );
 
-  testWidgets(
-    'own avatar is the change-image action and has no camera overlay',
-    (tester) async {
-      final api = DemoApi();
-      await openProfile(tester, api);
-      final avatar = find.byKey(const ValueKey('profile-avatar-change'));
-      expect(avatar, findsOneWidget);
-      expect(tester.widget<InkWell>(avatar).onTap, isNotNull);
-      final hero = find.byKey(const ValueKey('profile-cover-hero'));
-      expect(
-        find.descendant(
-          of: hero,
-          matching: find.byIcon(Icons.camera_alt_outlined),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: hero,
-          matching: find.byKey(const ValueKey('profile-presence-dot')),
-        ),
-        findsOneWidget,
-      );
-    },
-  );
+  testWidgets('own avatar is read-only until opening Edit Profile', (
+    tester,
+  ) async {
+    await openProfile(tester, DemoApi());
+    final avatar = find.byKey(const ValueKey('profile-avatar-wrap'));
+    expect(avatar, findsOneWidget);
+    expect(
+      find.descendant(
+        of: avatar,
+        matching: find.byKey(const ValueKey('profile-presence-dot')),
+      ),
+      findsOneWidget,
+    );
+    final editAvatar = find.byKey(const ValueKey('profile-avatar-edit'));
+    expect(editAvatar, findsNothing);
+    await tester.tap(avatar, warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(editAvatar, findsNothing);
+    expect(avatar, findsOneWidget);
+    final edit = find.byKey(const ValueKey('profile-edit-open'));
+    await Scrollable.ensureVisible(tester.element(edit), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(edit.hitTestable());
+    await tester.pumpAndSettle();
+    expect(editAvatar.hitTestable(), findsOneWidget);
+    expect(tester.widget<GestureDetector>(editAvatar).onTap, isNotNull);
+  });
 }

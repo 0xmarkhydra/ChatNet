@@ -806,19 +806,33 @@ void main() {
     expect(find.text('Bật thông báo hội thoại'), findsOneWidget);
   });
 
-  testWidgets('friends plus opens incoming friend invitations', (tester) async {
-    final api = DemoApi();
-    await openMobile(tester, api);
+  testWidgets('contacts plus starts chat instead of opening invitations', (
+    tester,
+  ) async {
+    await openMobile(tester, DemoApi());
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Thêm bạn'));
+    final add = find.byKey(const ValueKey('contacts-add-friend')).hitTestable();
+    expect(add, findsOneWidget);
+    await tester.tap(add);
     await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    expect(sheet, findsOneWidget);
     expect(
-      find.byKey(const ValueKey('friend-invitation-screen')),
+      find.descendant(of: sheet, matching: find.text('Chat riêng')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('invitation-incoming')), findsOneWidget);
-    expect(find.text('Chấp nhận'), findsWidgets);
+    expect(
+      find.descendant(of: sheet, matching: find.text('Tạo nhóm')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('friend-invitation-screen')),
+      findsNothing,
+    );
+    // Unmount before letting outstanding DemoApi requests finish.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 350));
   });
 
   testWidgets(
