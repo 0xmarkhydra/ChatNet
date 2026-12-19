@@ -135,7 +135,22 @@ class _ChatScreenState extends _ChatScreenBase
         SingleTickerProviderStateMixin,
         WidgetsBindingObserver,
         _ChatTranslation,
-        _ChatHistoryCache, _ChatPins, _ChatMessageSearch, _ChatMentions, _ChatFriendship, _ChatFolders, _ChatTopics, _ChatConversationSettings, _ChatComposer, _ChatMessageActions, _ChatTimelineLoading, _ChatInbox, _ChatRail, _ChatMessageRendering, _ChatDrafts, _ChatNavigation {
+        _ChatHistoryCache,
+        _ChatPins,
+        _ChatMessageSearch,
+        _ChatMentions,
+        _ChatFriendship,
+        _ChatFolders,
+        _ChatTopics,
+        _ChatConversationSettings,
+        _ChatComposer,
+        _ChatMessageActions,
+        _ChatTimelineLoading,
+        _ChatInbox,
+        _ChatRail,
+        _ChatMessageRendering,
+        _ChatDrafts,
+        _ChatNavigation {
   @override
   final messageController = TextEditingController();
   @override
@@ -638,7 +653,6 @@ class _ChatScreenState extends _ChatScreenBase
       ),
     );
   }
-
 
   @override
   Future<void> _edit(Json message) async {
@@ -1275,50 +1289,11 @@ class _ChatScreenState extends _ChatScreenBase
   Future<void> _createGroupChannel(Json room) async {
     final roomId = (room['id'] as num?)?.toInt();
     if (roomId == null) return;
-    final name = TextEditingController();
-    final topic = TextEditingController();
+    // The dialog owns its controllers so they outlive the closing animation.
     final details = await showDialog<Map<String, String>>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Tạo kênh hội thoại'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              key: const ValueKey('channel-create-name'),
-              controller: name,
-              autofocus: true,
-              maxLength: 80,
-              decoration: const InputDecoration(labelText: 'Tên kênh'),
-            ),
-            TextField(
-              key: const ValueKey('channel-create-topic'),
-              controller: topic,
-              maxLength: 500,
-              decoration: const InputDecoration(labelText: 'Chủ đề kênh'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Hủy'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (name.text.trim().isEmpty) return;
-              Navigator.pop(dialogContext, {
-                'name': name.text.trim(),
-                'description': topic.text.trim(),
-              });
-            },
-            child: const Text('Tạo kênh'),
-          ),
-        ],
-      ),
+      builder: (_) => const _CreateChannelDialog(),
     );
-    name.dispose();
-    topic.dispose();
     if (details == null || !mounted || !_isGroupSurface(roomId)) return;
     try {
       final created = object(
@@ -2562,7 +2537,8 @@ class _ChatScreenState extends _ChatScreenBase
         final veryNarrow = constraints.maxWidth <= 360;
         final actionGap = compact ? (veryNarrow ? 2.0 : 3.0) : 6.0;
         return ColoredBox(
-          color: _ChatConversationSettings._wallpapers[room['wallpaper']] ??
+          color:
+              _ChatConversationSettings._wallpapers[room['wallpaper']] ??
               _ChatConversationSettings._defaultWallpaper,
           child: Column(
             children: [
@@ -3978,30 +3954,21 @@ class _ChatScreenState extends _ChatScreenBase
                           onPressed: disabled
                               ? null
                               : () => _pickAttachment(mediaOnly: true),
-                          icon: const AppIcon(
-                            LucideIcons.images,
-                            size: 21,
-                          ),
+                          icon: const AppIcon(LucideIcons.images, size: 21),
                         ),
                         IconButton(
                           key: const ValueKey('composer-file-action'),
                           tooltip: tr(context, 'ui.attachFile'),
                           style: actionStyle,
                           onPressed: disabled ? null : _pickAttachment,
-                          icon: const AppIcon(
-                            LucideIcons.paperclip,
-                            size: 21,
-                          ),
+                          icon: const AppIcon(LucideIcons.paperclip, size: 21),
                         ),
                         IconButton(
                           key: const ValueKey('composer-voice-action'),
                           tooltip: _voiceTooltip(),
                           style: actionStyle,
                           onPressed: disabled ? null : _recordVoice,
-                          icon: const AppIcon(
-                            LucideIcons.mic,
-                            size: 21,
-                          ),
+                          icon: const AppIcon(LucideIcons.mic, size: 21),
                         ),
                       ],
                     );
@@ -4141,4 +4108,62 @@ class _ChatScreenState extends _ChatScreenBase
       ),
     );
   }
+}
+
+class _CreateChannelDialog extends StatefulWidget {
+  const _CreateChannelDialog();
+
+  @override
+  State<_CreateChannelDialog> createState() => _CreateChannelDialogState();
+}
+
+class _CreateChannelDialogState extends State<_CreateChannelDialog> {
+  final name = TextEditingController();
+  final topic = TextEditingController();
+
+  @override
+  void dispose() {
+    name.dispose();
+    topic.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Tạo kênh hội thoại'),
+    content: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        TextField(
+          key: const ValueKey('channel-create-name'),
+          controller: name,
+          autofocus: true,
+          maxLength: 80,
+          decoration: const InputDecoration(labelText: 'Tên kênh'),
+        ),
+        TextField(
+          key: const ValueKey('channel-create-topic'),
+          controller: topic,
+          maxLength: 500,
+          decoration: const InputDecoration(labelText: 'Chủ đề kênh'),
+        ),
+      ],
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Hủy'),
+      ),
+      FilledButton(
+        onPressed: () {
+          if (name.text.trim().isEmpty) return;
+          Navigator.pop(context, {
+            'name': name.text.trim(),
+            'description': topic.text.trim(),
+          });
+        },
+        child: const Text('Tạo kênh'),
+      ),
+    ],
+  );
 }

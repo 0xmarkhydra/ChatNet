@@ -18,6 +18,7 @@ import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
 import 'core/widgets/mobile_page_header.dart';
+import 'presentation/mobile_header_search.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import './core/widgets/app_icon.dart';
@@ -744,13 +745,22 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             leading: primary
                 ? null
                 : IconButton(
+                    key: const ValueKey('contacts-back'),
                     tooltip: tr(context, 'ui.back'),
                     onPressed: () => _selectContactTab(0),
                     style: MobilePageHeader.actionStyle,
                     icon: const Icon(Icons.arrow_back_rounded),
                   ),
             actions: [
+              // Subpages hide the search field, so keep search reachable.
+              if (!primary && widget.onSearchRequested != null)
+                MobileSearchAction(
+                  key: const ValueKey('header-search-open'),
+                  style: MobilePageHeader.actionStyle,
+                  onPressed: widget.onSearchRequested!,
+                ),
               PopupMenuButton<int>(
+                key: const ValueKey('contacts-sections-menu'),
                 tooltip: tr(context, 'contacts.sections'),
                 offset: const Offset(0, 46),
                 color: Colors.white,
@@ -761,7 +771,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 onSelected: _selectContactTab,
                 itemBuilder: (_) => [
                   for (final index in const [1, 3, 4, 5])
-                    PopupMenuItem<int>(value: index, child: Text(tabs[index])),
+                    PopupMenuItem<int>(
+                      key: ValueKey('contacts-section-$index'),
+                      value: index,
+                      child: Text(tabs[index]),
+                    ),
                 ],
                 style: MobilePageHeader.actionStyle,
                 icon: const AppIcon(

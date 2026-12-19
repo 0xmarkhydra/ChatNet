@@ -138,7 +138,12 @@ mixin _ChatComposer on _ChatScreenBase {
     }
 
     final viewport = MediaQuery.sizeOf(context);
-    final available = viewport.height - MediaQuery.viewInsetsOf(context).bottom;
+    // Scaffold strips the keyboard inset from its body's MediaQuery, so read
+    // it from the view to cap the panel against the space really left.
+    final keyboard = MediaQueryData.fromView(
+      View.of(context),
+    ).viewInsets.bottom;
+    final available = viewport.height - keyboard;
     final compact = viewport.width <= 760;
     return Container(
       key: const ValueKey('composer-menu-panel'),
