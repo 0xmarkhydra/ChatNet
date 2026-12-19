@@ -17,7 +17,12 @@ Future<void> openFeed(WidgetTester tester, DemoApi api) async {
 }
 
 Future<void> scrollToPostActions(WidgetTester tester) async {
-  await tester.drag(find.text('Bài viết mới'), const Offset(0, -540));
+  final actions = find.byKey(const ValueKey('feed-post-share-1'));
+  final feedScroll = find.descendant(
+    of: find.byType(CustomScrollView),
+    matching: find.byType(Scrollable),
+  ).first;
+  await tester.scrollUntilVisible(actions, 250, scrollable: feedScroll);
   await tester.pumpAndSettle();
 }
 
