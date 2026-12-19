@@ -235,7 +235,15 @@ void main() {
     final api = DemoApi();
     api.friends[0]['displayName'] = 'Phương Thảo';
     await openContacts(tester, api);
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    final friendRow = find.byKey(const ValueKey('friend-row-2'));
+    for (var step = 0; step < 12; step++) {
+      if (friendRow.evaluate().isNotEmpty) break;
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(friendRow.hitTestable(), findsOneWidget);
+    final search = find.byKey(const ValueKey('contacts-search-open'));
+    expect(search.hitTestable(), findsOneWidget);
+    await tester.tap(search);
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const ValueKey('shell-global-search')),
