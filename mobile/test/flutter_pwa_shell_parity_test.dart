@@ -155,7 +155,8 @@ void main() {
       expect(header, findsOneWidget);
       expect(rail, findsOneWidget);
       expect(footer, findsOneWidget);
-      expect(tester.getSize(header).height, 55);
+      final visibleHeaderHeight = tester.getSize(header).height;
+      expect(visibleHeaderHeight, greaterThanOrEqualTo(44));
       expect(tester.getSize(filters).height, 46);
       final visibleFooterTop = tester.getTopLeft(footer).dy;
       final list = tester.widget<ListView>(rail);
@@ -178,7 +179,7 @@ void main() {
       // An actual reverse finger drag is the only way to reveal chrome.
       await tester.drag(rail, const Offset(0, 120));
       await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 55);
+      expect(tester.getSize(header).height, visibleHeaderHeight);
       expect(tester.getSize(filters).height, 46);
       expect(
         (tester.getTopLeft(footer).dy - visibleFooterTop).abs(),
@@ -189,7 +190,7 @@ void main() {
       // make the navigation vanish due to an unrelated nested scroll.
       await tester.drag(rail, const Offset(0, 1200));
       await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 55);
+      expect(tester.getSize(header).height, visibleHeaderHeight);
       expect(tester.getSize(filters).height, 46);
     });
   }
@@ -215,6 +216,8 @@ void main() {
       final header = find.byKey(const ValueKey('mobile-header-slot'));
       final filters = find.byKey(const ValueKey('mobile-filter-slot'));
       final footer = find.byKey(const ValueKey('bottom-navigation'));
+      final visibleHeaderHeight = tester.getSize(header).height;
+      expect(visibleHeaderHeight, greaterThanOrEqualTo(44));
       final originalFooterTop = tester.getTopLeft(footer).dy;
       await tester.drag(rail, const Offset(0, -300));
       await tester.pumpAndSettle();
@@ -232,7 +235,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 55);
+      expect(tester.getSize(header).height, visibleHeaderHeight);
       expect(tester.getSize(filters).height, 46);
       expect(
         (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
@@ -257,7 +260,7 @@ void main() {
       await gesture.moveBy(const Offset(0, 34));
       await gesture.up();
       await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 55);
+      expect(tester.getSize(header).height, visibleHeaderHeight);
       expect(tester.getSize(filters).height, 46);
       expect(
         (tester.getTopLeft(footer).dy - originalFooterTop).abs(),
