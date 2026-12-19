@@ -16,7 +16,9 @@ Future<void> openMobile(WidgetTester tester, DemoApi api) async {
 }
 
 Future<void> openDirectChat(WidgetTester tester) async {
-  await tester.tap(find.text('Linh Nguyễn').first);
+  final room = find.byKey(const ValueKey('rail-room-2')).hitTestable();
+  expect(room, findsOneWidget);
+  await tester.tap(room);
   await tester.pumpAndSettle();
 }
 
@@ -244,14 +246,22 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Gửi tin nhắn'));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsOneWidget);
+      expect(api.attempts, hasLength(1));
+      final deliveryKey = ValueKey('chat-delivery-${api.attempts.single}');
+      final pending = find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            widget.key == deliveryKey &&
+            (widget.data?.contains('Đang gửi') ?? false),
+      );
+      expect(pending, findsOneWidget);
       expect(api.messages[2]!.length, before + 1);
       api.loseResponse = false;
       api.emit({'type': 'reconnect'});
       await tester.pump();
       for (
         var i = 0;
-        i < 12 && find.text('Chờ kết nối').evaluate().isNotEmpty;
+        i < 12 && pending.evaluate().isNotEmpty;
         i++
       ) {
         await tester.pump(const Duration(milliseconds: 250));
@@ -259,7 +269,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsNothing);
+      expect(pending, findsNothing);
       expect(api.attempts.length, 2);
       expect(api.attempts.toSet().length, 1);
       expect(api.messages[2]!.length, before + 1);
@@ -517,6 +527,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('message-context-pin')));
     await tester.pumpAndSettle();
     expect(api.pinnedMessageIds.contains(20), isTrue);
+    // The pin refresh is a second request on the fake transport.
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pinned-message-20')), findsOneWidget);
     expect(find.byKey(const ValueKey('pinned-messages-expand')), findsNothing);
     expect(find.byKey(const ValueKey('chat-pin-icon-20')), findsOneWidget);
@@ -538,6 +551,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.messages[3]!.last['forwarded'], isTrue);
     expect(api.messages[3]!.last['text'], 'Mình vừa cập nhật bảng màu mới.');
+    // The mocked forward request refreshes the conversation list afterward.
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets(
