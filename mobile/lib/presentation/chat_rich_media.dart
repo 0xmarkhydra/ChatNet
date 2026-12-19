@@ -787,9 +787,49 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
   }
 
   @override
-  Widget build(BuildContext context) => ActionChip(
-    avatar: Icon(playing ? Icons.pause : Icons.play_arrow),
-    label: Text(playing ? 'Tạm dừng' : 'Tin nhắn thoại'),
-    onPressed: busy ? null : _toggle,
-  );
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final title = tr(
+      context,
+      playing ? 'chat.voicePlaybackPause' : 'chat.voicePlaybackPlay',
+    );
+    final name = widget.name.trim();
+    return OutlinedButton(
+      key: const ValueKey('chat-audio-playback'),
+      onPressed: busy ? null : _toggle,
+      style: OutlinedButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        backgroundColor: colors.surfaceContainerLow,
+        foregroundColor: colors.onSurface,
+        side: BorderSide(color: colors.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon(playing ? LucideIcons.pause : LucideIcons.play, size: 18),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                if (name.isNotEmpty && name != 'Tin nhắn thoại')
+                  Text(
+                    name,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
