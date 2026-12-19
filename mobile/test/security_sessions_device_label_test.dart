@@ -21,10 +21,17 @@ class _SessionsFixture extends DemoApi {
     },
   ];
   final revoked = <Object?>[];
+  int listReads = 0;
+  bool failNextList = false;
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (method == 'POST' && path == '/api/auth/sessions/list') {
+      listReads++;
+      if (failNextList) {
+        failNextList = false;
+        throw StateError('internal-session-diagnostic');
+      }
       return [
         for (final item in sessions) {...item},
       ];
@@ -41,6 +48,29 @@ class _SessionsFixture extends DemoApi {
     }
     throw StateError('Unexpected session fixture request: $method $path');
   }
+}
+
+Future<void> _openDeviceStates(
+  WidgetTester tester,
+  _SessionsFixture api,
+) async {
+  tester.view.physicalSize = const Size(320, 568);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final platform = tester.binding.platformDispatcher;
+  platform.textScaleFactorTestValue = 1.6;
+  addTearDown(platform.clearTextScaleFactorTestValue);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: UiTranslations(
+        messages: const {},
+        child: SecuritySessionsScreen(api: api),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+  expect(tester.takeException(), isNull);
 }
 
 void main() {
@@ -132,4 +162,55 @@ void main() {
       },
     );
   }
+
+  testWidgets('Empty session response shows no fake device or revoke action', (
+    tester,
+  ) async {
+    final api = _SessionsFixture()..sessions.clear();
+    await _openDeviceStates(tester, api);
+    expect(
+      find.text('Chưa có thiết bị đăng nhập để hiển thị.'),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('security-revoke-others')), findsNothing);
+    expect(find.byKey(const ValueKey('security-online')), findsOneWidget);
+    expect(api.revoked, isEmpty);
+    expect(api.listReads, 1);
+  });
+
+  testWidgets('Failed security load hides raw details and retries on demand', (
+    tester,
+  ) async {
+    final api = _SessionsFixture()..failNextList = true;
+    await _openDeviceStates(tester, api);
+    expect(find.textContaining('internal-session-diagnostic'), findsNothing);
+    expect(find.text('Không tải được bảo mật và thiết bị.'), findsOneWidget);
+    expect(find.byType(SwitchListTile), findsNothing);
+    expect(find.byKey(const ValueKey('security-revoke-others')), findsNothing);
+    expect(api.revoked, isEmpty);
+    expect(api.listReads, 1);
+
+    final retry = find.widgetWithText(OutlinedButton, 'Thử lại');
+    expect(retry.hitTestable(), findsOneWidget);
+    expect(tester.getSize(retry).height, greaterThanOrEqualTo(44));
+    await tester.tap(retry);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(tester.takeException(), isNull);
+    expect(api.listReads, 2);
+    expect(api.revoked, isEmpty);
+    expect(find.text('Không tải được bảo mật và thiết bị.'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('security-session-device-current')),
+      findsOneWidget,
+    );
+    final online = find.byKey(const ValueKey('security-online'));
+    await tester.scrollUntilVisible(
+      online,
+      180,
+      scrollable: find.byType(Scrollable),
+    );
+    expect(tester.widget<SwitchListTile>(online).onChanged, isNotNull);
+    expect(tester.takeException(), isNull);
+  });
 }

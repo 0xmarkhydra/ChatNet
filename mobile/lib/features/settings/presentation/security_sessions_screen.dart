@@ -25,7 +25,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
   Json preferences = const {};
   bool loading = true;
   bool busy = false;
-  String error = '';
+  bool loadFailed = false;
 
   @override
   void initState() {
@@ -40,7 +40,7 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
   Future<void> _load() async {
     setState(() {
       loading = true;
-      error = '';
+      loadFailed = false;
     });
     try {
       final results = await Future.wait<dynamic>([
@@ -55,11 +55,11 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
         preferences = object(results[2]);
         loading = false;
       });
-    } catch (value) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         loading = false;
-        error = value.toString();
+        loadFailed = true;
       });
     }
   }
@@ -127,15 +127,23 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
       ),
       body: loading
           ? const Center(child: CircularProgressIndicator())
+          : loadFailed
+          ? _loadFailure()
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
               children: [
-                if (error.isNotEmpty)
-                  TextButton(onPressed: _load, child: Text(error)),
                 _label(
                   '${tr(context, 'security.sessions')} (${sessions.length})',
                 ),
-                _card([for (final s in sessions) _sessionTile(s)]),
+                _card([
+                  if (sessions.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(tr(context, 'security.noDevices')),
+                    )
+                  else
+                    for (final s in sessions) _sessionTile(s),
+                ]),
                 if (others > 0)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
@@ -194,6 +202,22 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
             ),
     );
   }
+
+  Widget _loadFailure() => ListView(
+    padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+    children: [
+      Semantics(
+        liveRegion: true,
+        child: Text(tr(context, 'security.loadFailed')),
+      ),
+      const SizedBox(height: 12),
+      OutlinedButton(
+        onPressed: _load,
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+        child: Text(tr(context, 'security.retry')),
+      ),
+    ],
+  );
 
   Widget _sessionTile(Json s) {
     final current = s['current'] == true;

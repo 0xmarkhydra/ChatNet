@@ -726,6 +726,9 @@ const _localControlMessages = <String, Map<String, String>>{
 // does not supply these labels. A loaded translation still takes precedence.
 const _securityFallback = <String, Map<String, String>>{
   'vi': {
+    'security.noDevices': 'Chưa có thiết bị đăng nhập để hiển thị.',
+    'security.loadFailed': 'Không tải được bảo mật và thiết bị.',
+    'security.retry': 'Thử lại',
     'security.title': 'Bảo mật và thiết bị',
     'security.sessions': 'Thiết bị đăng nhập',
     'security.revokeOthers': 'Đăng xuất thiết bị khác',
@@ -746,6 +749,9 @@ const _securityFallback = <String, Map<String, String>>{
     'security.unknownDevice': 'Thiết bị chưa rõ',
   },
   'en': {
+    'security.noDevices': 'There are no signed-in devices to display.',
+    'security.loadFailed': 'Could not load security settings and devices.',
+    'security.retry': 'Try again',
     'security.title': 'Security and devices',
     'security.sessions': 'Signed-in devices',
     'security.revokeOthers': 'Sign out other devices',
@@ -765,6 +771,9 @@ const _securityFallback = <String, Map<String, String>>{
     'security.unknownDevice': 'Unknown device',
   },
   'zh': {
+    'security.noDevices': '没有可显示的已登录设备。',
+    'security.loadFailed': '无法加载安全设置和设备。',
+    'security.retry': '重试',
     'security.title': '安全与设备',
     'security.sessions': '已登录的设备',
     'security.revokeOthers': '退出其他设备',
@@ -784,6 +793,9 @@ const _securityFallback = <String, Map<String, String>>{
     'security.unknownDevice': '未知设备',
   },
   'ja': {
+    'security.noDevices': '表示できるログイン中のデバイスはありません。',
+    'security.loadFailed': 'セキュリティ設定とデバイスを読み込めませんでした。',
+    'security.retry': '再試行',
     'security.title': 'セキュリティとデバイス',
     'security.sessions': 'ログイン中のデバイス',
     'security.revokeOthers': '他のデバイスからログアウト',
@@ -803,6 +815,9 @@ const _securityFallback = <String, Map<String, String>>{
     'security.unknownDevice': '不明なデバイス',
   },
   'ko': {
+    'security.noDevices': '표시할 로그인 기기가 없습니다.',
+    'security.loadFailed': '보안 설정 및 기기를 불러올 수 없습니다.',
+    'security.retry': '다시 시도',
     'security.title': '보안 및 기기',
     'security.sessions': '로그인된 기기',
     'security.revokeOthers': '다른 기기에서 로그아웃',
