@@ -8,11 +8,13 @@ import 'package:soco/presentation/profile_timeline.dart';
 class _PostsApi extends DemoApi {
   _PostsApi({
     this.includeMedia = false,
+    this.includeOriginalMedia = false,
     this.includeValid = true,
     this.malformed = const [],
   });
 
   final bool includeMedia;
+  final bool includeOriginalMedia;
   final bool includeValid;
   final List<Json> malformed;
   final requests = <String>[];
@@ -29,6 +31,17 @@ class _PostsApi extends DemoApi {
           'authorDisplayName': 'Fixture Author',
           'content': 'Bài viết đã lưu để đọc lại',
           'createdAt': '2026-12-19T00:00:00Z',
+          if (includeOriginalMedia)
+            'originalPost': {
+              'id': 777,
+              'attachments': [
+                {'kind': 'video', 'url': 'https://fixture.invalid/source.mp4'},
+                {
+                  'kind': 'image',
+                  'url': 'https://fixture.invalid/original.png',
+                },
+              ],
+            },
           if (includeMedia)
             'attachments': [
               {'kind': 'video', 'url': 'https://fixture.invalid/video.mp4'},
@@ -191,6 +204,45 @@ void main() {
           expect(find.text('Chưa có bài viết đã lưu.'), findsOneWidget);
           expect(opened, isEmpty);
         }
+      },
+    );
+  }
+
+  for (final ownImage in [false, true]) {
+    testWidgets(
+      'FD-10 saved repost uses an authorized preview (own: $ownImage)',
+      (tester) async {
+        final api = _PostsApi(
+          includeMedia: ownImage,
+          includeOriginalMedia: true,
+        );
+        final opened = <int>[];
+        await _open(
+          tester,
+          api,
+          savedOnly: true,
+          width: 320,
+          scale: 1.6,
+          onOpen: opened.add,
+        );
+        final thumb = find.byKey(const ValueKey('saved-post-thumbnail-401'));
+        final preview = tester.widget<FeedAttachmentImage>(
+          find.descendant(
+            of: thumb,
+            matching: find.byType(FeedAttachmentImage),
+          ),
+        );
+        expect(
+          preview.attachment['url'],
+          ownImage
+              ? 'https://fixture.invalid/photo.png'
+              : 'https://fixture.invalid/original.png',
+        );
+        expect(preview.fit, BoxFit.cover);
+        await tester.tap(find.byKey(const ValueKey('profile-post-401')));
+        expect(opened, [401]);
+        expect(api.requests, ['GET /api/posts?scope=saved&limit=15']);
+        expect(tester.takeException(), isNull);
       },
     );
   }
