@@ -5,7 +5,7 @@ import "testing"
 func TestStoryMusicDuration(t *testing.T) {
 	for _, tc := range []struct {
 		duration float64
-		valid bool
+		valid    bool
 	}{
 		{0, false}, {0.9, false}, {1, true}, {5, true}, {15, true},
 		{30, true}, {60, true}, {300, true}, {300.1, false},
@@ -16,5 +16,7 @@ func TestStoryMusicDuration(t *testing.T) {
 		}
 	}
 	m := &storyMusic{Provider: "jamendo", TrackID: "123", Title: "test", Start: 86395, Duration: 30}
-	if validStoryMusic(m) { t.Fatal("segment exceeds provider time bound") }
+	if validStoryMusic(m) {
+		t.Fatal("segment exceeds provider time bound")
+	}
 }

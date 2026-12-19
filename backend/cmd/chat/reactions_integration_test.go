@@ -149,8 +149,8 @@ func TestMessageReactionsLocalIntegration(t *testing.T) {
 			return nil
 		}
 		var page struct {
-			Items []reactionUser `json:"items"`
-			HasMore bool `json:"hasMore"`
+			Items   []reactionUser `json:"items"`
+			HasMore bool           `json:"hasMore"`
 		}
 		if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
 			t.Fatal(err)

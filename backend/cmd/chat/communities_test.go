@@ -57,7 +57,7 @@ func TestGroupMentionsMatchExactUsername(t *testing.T) {
 }
 func TestGroupPushMentionPreferences(t *testing.T) {
 	cases := []struct {
-		name, text string
+		name, text               string
 		messages, mentions, want bool
 	}{
 		{"regular messages enabled", "xin chào", true, false, true},

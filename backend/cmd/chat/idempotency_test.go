@@ -388,7 +388,9 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 			t.Fatalf("changed Story reference must conflict: %d", code)
 		}
 		peerToken, err := authx.Sign("test", users[1], "peer", "Peer")
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		readHistory := func(actorToken string) message {
 			t.Helper()
 			req := httptest.NewRequest(http.MethodGet, fmt.Sprintf("/api/conversations/%d/messages", conversationID), nil)
@@ -401,7 +403,9 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 				t.Fatalf("history: %d %s", res.Code, res.Body.String())
 			}
 			for _, item := range history {
-				if item.ID == original.ID { return item }
+				if item.ID == original.ID {
+					return item
+				}
 			}
 			t.Fatal("Story reply missing from history")
 			return message{}
@@ -420,7 +424,9 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 		if code, receipt := sendStory(token, peerStory, storyClientID); code != http.StatusOK || receipt.ID != original.ID || receipt.ReplyToStoryID == nil || *receipt.ReplyToStoryID != peerStory {
 			t.Fatalf("replay after expiry must return original receipt: %d %+v", code, receipt)
 		}
-		if _, err := db.Exec(ctx, "DELETE FROM stories WHERE id=$1", peerStory); err != nil { t.Fatal(err) }
+		if _, err := db.Exec(ctx, "DELETE FROM stories WHERE id=$1", peerStory); err != nil {
+			t.Fatal(err)
+		}
 		if item := readHistory(peerToken); item.ReplyToStoryID == nil || *item.ReplyToStoryID != peerStory {
 			t.Fatal("deleted Story must not delete historical reply reference")
 		}
@@ -428,18 +434,28 @@ func TestMessageIdempotencyIntegration(t *testing.T) {
 			t.Fatalf("replay after Story deletion failed: %d %+v", code, receipt)
 		}
 		for _, pair := range [][2]int64{{users[0], users[1]}, {users[1], users[0]}} {
-			if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1]); err != nil { t.Fatal(err) }
+			if _, err := db.Exec(ctx, "INSERT INTO user_blocks(blocker_id,blocked_id) VALUES($1,$2)", pair[0], pair[1]); err != nil {
+				t.Fatal(err)
+			}
 			code, _ := sendStory(token, secondStory, fmt.Sprintf("blocked-%d-%s", pair[0], clientID))
-			if _, err := db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1]); err != nil { t.Fatal(err) }
-			if code != http.StatusForbidden { t.Fatalf("blocked direct reply must fail: %d", code) }
+			if _, err := db.Exec(ctx, "DELETE FROM user_blocks WHERE blocker_id=$1 AND blocked_id=$2", pair[0], pair[1]); err != nil {
+				t.Fatal(err)
+			}
+			if code != http.StatusForbidden {
+				t.Fatalf("blocked direct reply must fail: %d", code)
+			}
 		}
 		recall := httptest.NewRequest(http.MethodDelete, fmt.Sprintf("/api/messages/%d", original.ID), nil)
 		recall.SetPathValue("id", fmt.Sprint(original.ID))
 		recall.Header.Set("Authorization", "Bearer "+token)
 		res := httptest.NewRecorder()
 		authx.Middleware("test", http.HandlerFunc(s.deleteMessage)).ServeHTTP(res, recall)
-		if res.Code != http.StatusOK { t.Fatalf("recall: %d %s", res.Code, res.Body.String()) }
-		if item := readHistory(peerToken); !item.Deleted || item.ReplyToStoryID != nil { t.Fatalf("recalled Story reference exposed: %+v", item) }
+		if res.Code != http.StatusOK {
+			t.Fatalf("recall: %d %s", res.Code, res.Body.String())
+		}
+		if item := readHistory(peerToken); !item.Deleted || item.ReplyToStoryID != nil {
+			t.Fatalf("recalled Story reference exposed: %+v", item)
+		}
 		if code, receipt := sendStory(token, peerStory, storyClientID); code != http.StatusOK || receipt.ID != original.ID || !receipt.Deleted || receipt.ReplyToStoryID != nil {
 			t.Fatalf("recalled Story reply receipt: %d %+v", code, receipt)
 		}

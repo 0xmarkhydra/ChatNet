@@ -46,9 +46,9 @@ func TestClipboardImageHandler(t *testing.T) {
 				t.Fatalf("unexpected upstream request")
 			}
 			return &http.Response{
-				StatusCode: http.StatusOK,
-				Body: io.NopCloser(bytes.NewReader(image)),
-				Header: http.Header{"Content-Type": []string{"image/png"}},
+				StatusCode:    http.StatusOK,
+				Body:          io.NopCloser(bytes.NewReader(image)),
+				Header:        http.Header{"Content-Type": []string{"image/png"}},
 				ContentLength: int64(len(image)),
 			}, nil
 		}),
@@ -86,8 +86,8 @@ func TestClipboardImageHandlerRejectsNonImage(t *testing.T) {
 		Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 			return &http.Response{
 				StatusCode: http.StatusOK,
-				Body: io.NopCloser(strings.NewReader("<html>danger</html>")),
-				Header: http.Header{"Content-Type": []string{"text/html"}},
+				Body:       io.NopCloser(strings.NewReader("<html>danger</html>")),
+				Header:     http.Header{"Content-Type": []string{"text/html"}},
 			}, nil
 		}),
 	}
