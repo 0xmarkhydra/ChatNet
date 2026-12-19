@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'data/chat_local_state.dart';
 import 'feed_story_create_sheet.dart';
+import 'localization.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
@@ -28,11 +29,13 @@ class FeedStoryViewer extends StatefulWidget {
     this.highlightMode = false,
     this.referenceMode = false,
     this.validateReference,
+    this.replyNow = DateTime.now,
   });
   final Api api;
   final bool highlightMode;
   final bool referenceMode;
   final Future<bool> Function()? validateReference;
+  final DateTime Function() replyNow;
   final List<Json> stories;
   final int initialIndex;
   final ValueChanged<int> onSeen;
@@ -704,9 +707,14 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final text = structured
         ? message
         : '↪️ Trả lời Story (${displayDateTime(createdAt)})\n$message';
-    if (expiry == null ||
-        !expiry.isAfter(DateTime.now()) ||
-        utf8.encode(text).length > 4000) {
+    if (expiry == null || !expiry.isAfter(widget.replyNow())) {
+      setState(() {
+        replyFailed = false;
+        replyNotice = tr(context, 'story.replyUnavailable');
+      });
+      return;
+    }
+    if (utf8.encode(text).length > 4000) {
       setState(() => replyNotice = 'Gửi thất bại. Thử lại');
       return;
     }
@@ -725,8 +733,12 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       final state = _replyState;
       final roomId = await state.resolveStoryReplyRoom(author);
       if (!mounted || closing || id != storyId || !state.current) return;
-      if (!expiry.isAfter(DateTime.now())) {
-        throw const ApiError('Story reply unavailable.');
+      if (!expiry.isAfter(widget.replyNow())) {
+        setState(() {
+          replyFailed = false;
+          replyNotice = tr(context, 'story.replyUnavailable');
+        });
+        return;
       }
       await state.enqueue({
         'clientId': clientId,
@@ -764,9 +776,12 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       });
     } catch (_) {
       if (mounted && id == storyId) {
+        final expired = !expiry.isAfter(widget.replyNow());
         setState(() {
-          replyFailed = true;
-          replyNotice = 'Gửi thất bại. Thử lại';
+          replyFailed = !expired;
+          replyNotice = expired
+              ? tr(context, 'story.replyUnavailable')
+              : 'Gửi thất bại. Thử lại';
         });
         _saveDraft();
       }

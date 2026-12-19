@@ -534,6 +534,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _mediaControlMessages = <String, Map<String, String>>{
   'vi': {
+    'story.replyUnavailable': 'Tin này không còn nhận phản hồi.',
     'explore.communityJoinFailed':
         'Không thể tham gia cộng đồng. Vui lòng thử lại.',
     'explore.communityDirectoryUnavailable':
@@ -640,6 +641,7 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'story.replyUnavailable': 'This story no longer accepts replies.',
     'explore.communityJoinFailed':
         'Could not join the community. Please try again.',
     'explore.communityDirectoryUnavailable':
@@ -749,6 +751,7 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'story.replyUnavailable': '这条动态已无法回复。',
     'explore.communityJoinFailed': '无法加入社区。请重试。',
     'explore.communityDirectoryUnavailable': '无法加载公开社区。请重试。',
     'market.catalogInterrupted': 'Sovo 市集暂时不可用',
@@ -845,6 +848,7 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'story.replyUnavailable': 'このストーリーにはもう返信できません。',
     'explore.communityJoinFailed': 'コミュニティに参加できませんでした。もう一度お試しください。',
     'explore.communityDirectoryUnavailable': '公開コミュニティを読み込めませんでした。もう一度お試しください。',
     'market.catalogInterrupted': 'Sovo マーケットは一時的に利用できません',
@@ -942,6 +946,7 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'story.replyUnavailable': '이 스토리에는 더 이상 답장할 수 없습니다.',
     'explore.communityJoinFailed': '커뮤니티에 가입하지 못했습니다. 다시 시도해 주세요.',
     'explore.communityDirectoryUnavailable': '공개 커뮤니티를 불러오지 못했습니다. 다시 시도해 주세요.',
     'market.catalogInterrupted': 'Sovo 마켓을 일시적으로 이용할 수 없습니다',
