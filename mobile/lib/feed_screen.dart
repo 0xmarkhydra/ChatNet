@@ -1643,7 +1643,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                     if (visibility == 'public' &&
                         post['visibility'] != null &&
                         post['visibility'] != 'public')
-                      const Text(publicPostLocationNotice),
+                      Text(tr(context, 'feed.publicLocationNotice')),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: busy
@@ -1915,11 +1915,13 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       (name) =>
                           name.trim().isNotEmpty && name.runes.length <= 80,
                     ));
-            final audience = switch (effectiveVisibility) {
-              'friends' => 'Bạn bè',
-              'private' => 'Chỉ mình tôi',
-              _ => 'Công khai',
-            };
+            String audienceLabel(BuildContext ctx, String visibility) =>
+                tr(ctx, switch (visibility) {
+                  'friends' => 'feed.postCompose.friends',
+                  'private' => 'feed.postCompose.private',
+                  _ => 'feed.postCompose.public',
+                });
+            final audience = audienceLabel(sheetContext, effectiveVisibility);
             final audienceIcon = switch (effectiveVisibility) {
               'friends' => LucideIcons.users,
               'private' => LucideIcons.lock,
@@ -1940,7 +1942,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 final confirmed = await showDialog<bool>(
                   context: sheetContext,
                   builder: (ctx) => AlertDialog(
-                    title: const Text('Chia sẻ bài viết?'),
+                    title: Text(tr(ctx, 'feed.postCompose.confirm')),
+                    scrollable: effectiveVisibility == 'public',
                     content: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1954,18 +1957,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         ),
                         if (effectiveVisibility == 'public') ...[
                           const SizedBox(height: 12),
-                          const Text(publicPostLocationNotice),
+                          Text(tr(ctx, 'feed.publicLocationNotice')),
                         ],
                       ],
                     ),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(ctx, false),
-                        child: const Text('Quay lại'),
+                        child: Text(tr(ctx, 'feed.postCompose.back')),
                       ),
                       FilledButton(
                         onPressed: () => Navigator.pop(ctx, true),
-                        child: const Text('Đăng'),
+                        child: Text(tr(ctx, 'feed.postCompose.publish')),
                       ),
                     ],
                   ),
@@ -2095,19 +2098,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       setState(() => postVisibility = value);
                                       refreshSheet(() {});
                                     },
-                                    itemBuilder: (_) => const [
-                                      PopupMenuItem(
-                                        value: 'public',
-                                        child: Text('Công khai'),
-                                      ),
-                                      PopupMenuItem(
-                                        value: 'friends',
-                                        child: Text('Bạn bè'),
-                                      ),
-                                      PopupMenuItem(
-                                        value: 'private',
-                                        child: Text('Chỉ mình tôi'),
-                                      ),
+                                    itemBuilder: (menuContext) => [
+                                      for (final value in [
+                                        'public',
+                                        'friends',
+                                        'private',
+                                      ])
+                                        PopupMenuItem(
+                                          value: value,
+                                          child: Text(
+                                            audienceLabel(menuContext, value),
+                                          ),
+                                        ),
                                     ],
                                     child: Container(
                                       padding: const EdgeInsets.symmetric(
@@ -2123,11 +2125,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         children: [
                                           AppIcon(audienceIcon, size: 14),
                                           const SizedBox(width: 4),
-                                          Text(
-                                            audience,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
+                                          Flexible(
+                                            child: Text(
+                                              audience,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                             ),
                                           ),
                                           const SizedBox(width: 4),
@@ -2146,17 +2152,28 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         onTap: () => showDialog<void>(
                                           context: sheetContext,
                                           builder: (ctx) => AlertDialog(
-                                            title: const Text(
-                                              'Thông tin vị trí',
+                                            title: Text(
+                                              tr(
+                                                ctx,
+                                                'feed.postCompose.locationDetails',
+                                              ),
                                             ),
-                                            content: const Text(
-                                              publicPostLocationNotice,
+                                            content: Text(
+                                              tr(
+                                                ctx,
+                                                'feed.publicLocationNotice',
+                                              ),
                                             ),
                                             actions: [
                                               TextButton(
                                                 onPressed: () =>
                                                     Navigator.pop(ctx),
-                                                child: const Text('Đã hiểu'),
+                                                child: Text(
+                                                  tr(
+                                                    ctx,
+                                                    'feed.postCompose.locationAcknowledged',
+                                                  ),
+                                                ),
                                               ),
                                             ],
                                           ),
@@ -2428,7 +2445,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     shape: const StadiumBorder(),
                                   ),
                                   child: Text(
-                                    posting ? 'Đang đăng...' : 'Tiếp',
+                                    tr(
+                                      sheetContext,
+                                      posting
+                                          ? 'feed.postCompose.posting'
+                                          : 'feed.postCompose.next',
+                                    ),
                                     style: const TextStyle(
                                       fontWeight: FontWeight.w800,
                                     ),
