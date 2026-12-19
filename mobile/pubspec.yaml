@@ -75,7 +75,7 @@ dev_dependencies:
 # The following section is specific to Flutter packages.
 flutter:
   assets:
-    - assets/auth-hero.png
+    - assets/auth-hero.jpg
     - assets/soco-mark.svg
     - assets/profile-cover.png
     - assets/market-1.png

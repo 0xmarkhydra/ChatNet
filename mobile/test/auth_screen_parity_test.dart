@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/core/widgets/app_icon.dart';
@@ -64,6 +65,16 @@ Future<void> showAuth(
 }
 
 void main() {
+  testWidgets('auth artwork is bundled under its actual JPEG format', (
+    tester,
+  ) async {
+    final asset = await rootBundle.load('assets/auth-hero.jpg');
+    expect(
+      asset.buffer.asUint8List(asset.offsetInBytes, 3),
+      orderedEquals([0xff, 0xd8, 0xff]),
+    );
+  });
+
   testWidgets('closed language menu does not lay out unselected scripts', (
     tester,
   ) async {
