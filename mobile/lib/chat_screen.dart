@@ -6565,7 +6565,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               ChatAudioAttachment(
                 key: ValueKey(item['storageRef'] ?? item['url']),
                 url: item['url'],
-                name: item['name']?.toString() ?? 'Tin nhắn thoại',
+                name: item['name']?.toString(),
               )
             else if (item['kind'] == 'image' && item['url'] is String)
               InkWell(

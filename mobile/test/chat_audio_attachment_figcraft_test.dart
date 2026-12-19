@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/localization.dart';
 import 'package:soco/presentation/chat_rich_media.dart';
 
 void main() {
@@ -61,6 +62,51 @@ void main() {
         expect(find.text('Phát tin nhắn thoại'), findsOneWidget);
         expect(find.text('Tạm dừng'), findsNothing);
         expect(find.text('Không phát được tin nhắn thoại.'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('CH-06a a real filename is independent of the voice label', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) =>
+            UiTranslations(messages: const {}, locale: 'en', child: child!),
+        home: const Scaffold(
+          body: ChatAudioAttachment(
+            url: 'https://fixture.invalid/file.wav',
+            name: 'Tin nhắn thoại',
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Play voice message'), findsOneWidget);
+    expect(find.text('Tin nhắn thoại'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final name in [null, '   ']) {
+    testWidgets(
+      'CH-06a an absent voice filename does not add a second label ($name)',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ChatAudioAttachment(
+                url: 'https://fixture.invalid/file.wav',
+                name: name,
+              ),
+            ),
+          ),
+        );
+        final control = find.byKey(const ValueKey('chat-audio-playback'));
+        expect(
+          find.descendant(of: control, matching: find.byType(Text)),
+          findsOneWidget,
+        );
+        expect(find.text('Phát tin nhắn thoại'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
