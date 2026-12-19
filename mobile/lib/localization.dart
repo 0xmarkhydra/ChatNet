@@ -542,6 +542,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.voicePlaybackPlay': 'Phát tin nhắn thoại',
+    'chat.voicePlaybackPause': 'Tạm dừng',
     'chat.mentionSuggestions': 'Nhắc tên',
     'chat.pollVoteCount': '{count} phiếu',
     'chat.replyPreviewTitle': 'Trả lời {name}',
@@ -561,6 +563,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'chat.voicePlaybackPlay': 'Play voice message',
+    'chat.voicePlaybackPause': 'Pause',
     'chat.mentionSuggestions': 'Mention suggestions',
     'chat.pollVoteCount': '{count} votes',
     'chat.replyPreviewTitle': 'Replying to {name}',
@@ -580,6 +584,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'chat.voicePlaybackPlay': '播放语音消息',
+    'chat.voicePlaybackPause': '暂停',
     'chat.mentionSuggestions': '提及建议',
     'chat.pollVoteCount': '{count} 票',
     'chat.replyPreviewTitle': '回复 {name}',
@@ -599,6 +605,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'chat.voicePlaybackPlay': '音声メッセージを再生',
+    'chat.voicePlaybackPause': '一時停止',
     'chat.mentionSuggestions': 'メンション候補',
     'chat.pollVoteCount': '{count}票',
     'chat.replyPreviewTitle': '{name} に返信',
@@ -618,6 +626,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'chat.voicePlaybackPlay': '음성 메시지 재생',
+    'chat.voicePlaybackPause': '일시 정지',
     'chat.mentionSuggestions': '멘션 추천',
     'chat.pollVoteCount': '{count}표',
     'chat.replyPreviewTitle': '{name}님에게 답장',
