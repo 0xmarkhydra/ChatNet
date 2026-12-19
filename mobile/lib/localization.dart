@@ -542,6 +542,13 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'market.actionAddFailed': 'Không thể thêm vào giỏ.',
+    'market.actionClearFailed': 'Không xóa được giỏ hàng.',
+    'market.actionQuantityFailed': 'Không cập nhật được số lượng.',
+    'market.actionOrderUnconfirmed': 'Chưa xác nhận được đơn kiểm thử.',
+    'market.actionDraftUnconfirmed': 'Chưa xác nhận được bản nháp.',
+    'market.actionPublishUnconfirmed': 'Chưa xác nhận được việc đăng bán.',
+    'market.actionChatFailed': 'Không thể mở chat với shop.',
     'market.catalogNoMatch': 'Chưa có sản phẩm phù hợp',
     'market.catalogEmptyDemoHint':
         'Thử đổi danh mục hoặc đăng bán sản phẩm đầu tiên.',
@@ -613,6 +620,13 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'market.actionAddFailed': 'Could not add the item to the cart.',
+    'market.actionClearFailed': 'Could not clear the cart.',
+    'market.actionQuantityFailed': 'Could not update the quantity.',
+    'market.actionOrderUnconfirmed': 'The test order could not be confirmed.',
+    'market.actionDraftUnconfirmed': 'The draft could not be confirmed.',
+    'market.actionPublishUnconfirmed': 'The listing could not be confirmed.',
+    'market.actionChatFailed': 'Could not open a chat with the seller.',
     'market.catalogNoMatch': 'No matching products',
     'market.catalogEmptyDemoHint':
         'Try another category or list the first product.',
@@ -686,6 +700,13 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'market.actionAddFailed': '无法将商品加入购物车。',
+    'market.actionClearFailed': '无法清空购物车。',
+    'market.actionQuantityFailed': '无法更新数量。',
+    'market.actionOrderUnconfirmed': '暂时无法确认测试订单。',
+    'market.actionDraftUnconfirmed': '暂时无法确认草稿。',
+    'market.actionPublishUnconfirmed': '暂时无法确认商品是否已上架。',
+    'market.actionChatFailed': '无法打开与卖家的聊天。',
     'market.catalogNoMatch': '没有符合条件的商品',
     'market.catalogEmptyDemoHint': '请尝试其他分类，或发布第一件商品。',
     'market.catalogEmptySearchHint': '请尝试其他关键词，或发布第一件商品。',
@@ -749,6 +770,13 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'market.actionAddFailed': '商品をカートに追加できませんでした。',
+    'market.actionClearFailed': 'カートを空にできませんでした。',
+    'market.actionQuantityFailed': '数量を更新できませんでした。',
+    'market.actionOrderUnconfirmed': 'テスト注文を確認できませんでした。',
+    'market.actionDraftUnconfirmed': '下書きを確認できませんでした。',
+    'market.actionPublishUnconfirmed': '出品を確認できませんでした。',
+    'market.actionChatFailed': '出品者とのチャットを開けませんでした。',
     'market.catalogNoMatch': '条件に合う商品がありません',
     'market.catalogEmptyDemoHint': '別のカテゴリを選ぶか、最初の商品を出品してください。',
     'market.catalogEmptySearchHint': '別のキーワードで検索するか、最初の商品を出品してください。',
@@ -815,6 +843,13 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'market.actionAddFailed': '상품을 장바구니에 담지 못했습니다.',
+    'market.actionClearFailed': '장바구니를 비우지 못했습니다.',
+    'market.actionQuantityFailed': '수량을 변경하지 못했습니다.',
+    'market.actionOrderUnconfirmed': '테스트 주문을 확인하지 못했습니다.',
+    'market.actionDraftUnconfirmed': '초안을 확인하지 못했습니다.',
+    'market.actionPublishUnconfirmed': '상품 등록을 확인하지 못했습니다.',
+    'market.actionChatFailed': '판매자와의 채팅을 열지 못했습니다.',
     'market.catalogNoMatch': '조건에 맞는 상품이 없습니다',
     'market.catalogEmptyDemoHint': '다른 카테고리를 선택하거나 첫 상품을 등록해 보세요.',
     'market.catalogEmptySearchHint': '다른 검색어를 입력하거나 첫 상품을 등록해 보세요.',

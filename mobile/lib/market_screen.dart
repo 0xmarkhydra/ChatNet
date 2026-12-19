@@ -158,6 +158,11 @@ class _MarketScreenState extends State<MarketScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
+  void _toastLocalized(String key) {
+    if (!mounted) return;
+    _toast(tr(context, key));
+  }
+
   Future<void> _addToCart(Json product, {int delta = 1}) async {
     final id = (product['id'] as num?)?.toInt();
     if (id == null || busy) return;
@@ -171,8 +176,8 @@ class _MarketScreenState extends State<MarketScreen> {
       });
       await _loadAll();
       _toast('Đã cập nhật giỏ hàng.');
-    } catch (cause) {
-      _toast('Không thể thêm vào giỏ: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionAddFailed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -189,8 +194,8 @@ class _MarketScreenState extends State<MarketScreen> {
         );
       }
       await _loadAll();
-    } catch (cause) {
-      _toast('Không xóa được giỏ hàng: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionClearFailed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -209,8 +214,8 @@ class _MarketScreenState extends State<MarketScreen> {
         });
       }
       await _loadAll();
-    } catch (cause) {
-      _toast('Không cập nhật được số lượng: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionQuantityFailed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -229,8 +234,8 @@ class _MarketScreenState extends State<MarketScreen> {
       if (!mounted) return;
       setState(() => section = MarketSection.orders);
       _toast('Đã tạo đơn kiểm thử (chưa thu tiền online).');
-    } catch (cause) {
-      _toast('Không thể tạo đơn: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionOrderUnconfirmed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -269,8 +274,8 @@ class _MarketScreenState extends State<MarketScreen> {
       setState(() => stockDraft = 1);
       await _loadAll();
       _toast('Đã tạo bản nháp sản phẩm.');
-    } catch (cause) {
-      _toast('Không thể tạo bản nháp: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionDraftUnconfirmed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -283,8 +288,8 @@ class _MarketScreenState extends State<MarketScreen> {
       await widget.api.request('POST', '/api/marketplace/products/$id/publish');
       await _loadAll();
       _toast('Đã đăng bán sản phẩm lên Chợ Sovo.');
-    } catch (cause) {
-      _toast('Không thể đăng bán: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionPublishUnconfirmed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -303,8 +308,8 @@ class _MarketScreenState extends State<MarketScreen> {
         }),
       );
       widget.onOpenConversation?.call(room);
-    } catch (cause) {
-      _toast('Không thể mở chat với shop: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionChatFailed');
     }
   }
 
