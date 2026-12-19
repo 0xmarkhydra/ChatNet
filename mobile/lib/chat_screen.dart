@@ -5887,16 +5887,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   child: loading && visibleMessages.isEmpty
                       ? const Center(child: CircularProgressIndicator())
                       : visibleMessages.isEmpty && activityEvents.isEmpty
-                      ? EmptyState(
-                          icon: searchingMessages
-                              ? Icons.search_off_rounded
-                              : Icons.waving_hand_outlined,
-                          title: searchingMessages
-                              ? 'Không tìm thấy tin nhắn'
-                              : 'Bắt đầu trò chuyện',
-                          description: searchingMessages
-                              ? 'Thử thay đổi từ khóa hoặc bộ lọc.'
-                              : 'Gửi tin nhắn đầu tiên ngay bây giờ.',
+                      ? LayoutBuilder(
+                          builder: (context, constraints) =>
+                              SingleChildScrollView(
+                                primary: false,
+                                child: ConstrainedBox(
+                                  constraints: BoxConstraints(
+                                    minHeight: constraints.maxHeight,
+                                  ),
+                                  child: EmptyState(
+                                    icon: searchingMessages
+                                        ? Icons.search_off_rounded
+                                        : Icons.waving_hand_outlined,
+                                    title: searchingMessages
+                                        ? 'Không tìm thấy tin nhắn'
+                                        : 'Bắt đầu trò chuyện',
+                                    description: searchingMessages
+                                        ? 'Thử thay đổi từ khóa hoặc bộ lọc.'
+                                        : 'Gửi tin nhắn đầu tiên ngay bây giờ.',
+                                  ),
+                                ),
+                              ),
                         )
                       : StoryReplyPreviewScope(
                           ids:
