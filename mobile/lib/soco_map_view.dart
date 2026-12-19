@@ -61,6 +61,8 @@ class _SocoMapViewState extends State<SocoMapView> {
   final _map = MapController();
   LatLng centre = _fallback;
   bool _hasDevicePosition = false;
+  bool _locationUnavailable = false;
+  int _locationRevision = 0;
   double zoom = 15;
 
   double _px(double metres) =>
@@ -84,36 +86,49 @@ class _SocoMapViewState extends State<SocoMapView> {
   }
 
   Future<void> _locate({bool move = true}) async {
-    var next = _fallback;
-    var hasDevicePosition = false;
-    if (!widget.api.isDemo) {
-      try {
-        var permission = await Geolocator.checkPermission();
-        if (permission == LocationPermission.denied) {
-          permission = await Geolocator.requestPermission();
-        }
-        if (permission != LocationPermission.denied &&
-            permission != LocationPermission.deniedForever) {
-          final value = await Geolocator.getCurrentPosition(
-            locationSettings: const LocationSettings(
-              timeLimit: Duration(seconds: 10),
-            ),
-          );
-          if (value.latitude.isFinite && value.longitude.isFinite) {
-            next = LatLng(value.latitude, value.longitude);
-            hasDevicePosition = true;
-          }
-        }
-      } catch (_) {
-        // Keep the default city centre when location is unavailable.
-      }
+    final revision = ++_locationRevision;
+    if (widget.api.isDemo) {
+      if (move) _map.move(_fallback, 15);
+      return;
     }
-    if (!mounted) return;
+
+    LatLng? next;
+    var mayKeepPrevious = false;
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission != LocationPermission.denied &&
+          permission != LocationPermission.deniedForever) {
+        mayKeepPrevious =
+            permission == LocationPermission.always ||
+            permission == LocationPermission.whileInUse;
+        final value = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+        if (value.latitude.isFinite && value.longitude.isFinite) {
+          next = LatLng(value.latitude, value.longitude);
+        }
+      }
+    } catch (_) {
+      // A failed refresh should not jump the map to an unrelated place.
+    }
+    if (!mounted || revision != _locationRevision) return;
+    final position = next;
     setState(() {
-      centre = next;
-      _hasDevicePosition = hasDevicePosition;
+      _locationUnavailable = position == null;
+      if (position != null) {
+        centre = position;
+        _hasDevicePosition = true;
+      } else if (!mayKeepPrevious) {
+        centre = _fallback;
+        _hasDevicePosition = false;
+      }
     });
-    if (move) _map.move(next, 15);
+    if (move && position != null) _map.move(position, 15);
   }
 
   /// OSM tiles pulled toward the ChatNet palette: softer, cooler, lighter.
@@ -402,10 +417,32 @@ class _SocoMapViewState extends State<SocoMapView> {
                     borderRadius: BorderRadius.circular(20),
                     child: Padding(
                       padding: const EdgeInsets.all(12),
-                      child: Text(
-                        tr(context, 'map.noNearbyData'),
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(color: socoText),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (_locationUnavailable)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(
+                                  tr(
+                                    context,
+                                    _hasDevicePosition
+                                        ? 'map.locationLastKnown'
+                                        : 'map.locationUnavailable',
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(color: socoMuted),
+                                ),
+                              ),
+                            ),
+                          Text(
+                            tr(context, 'map.noNearbyData'),
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(color: socoText),
+                          ),
+                        ],
                       ),
                     ),
                   ),

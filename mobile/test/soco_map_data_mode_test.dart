@@ -8,7 +8,8 @@ import 'package:soco/soco_map_view.dart';
 class _MapLocationFixture extends GeolocatorPlatform {
   _MapLocationFixture(this.permission);
 
-  final LocationPermission permission;
+  LocationPermission permission;
+  bool failRead = false;
   int checks = 0;
   int requests = 0;
   int reads = 0;
@@ -30,6 +31,7 @@ class _MapLocationFixture extends GeolocatorPlatform {
     LocationSettings? locationSettings,
   }) async {
     reads++;
+    if (failRead) throw StateError('Temporary location read error');
     if (permission != LocationPermission.whileInUse) {
       throw StateError('Denied map fixture must not read position');
     }
@@ -96,6 +98,10 @@ void main() {
           tracksPosition ? findsOneWidget : findsNothing,
         );
         expect(find.text('Chưa có dữ liệu địa điểm gần bạn.'), findsOneWidget);
+        expect(
+          find.text('Không lấy được vị trí hiện tại.'),
+          tracksPosition ? findsNothing : findsOneWidget,
+        );
       }
 
       final openList = find.byTooltip('Danh sách & bộ lọc');
@@ -108,4 +114,52 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('DC-01 keeps the last marker only for a temporary read failure', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final previous = GeolocatorPlatform.instance;
+    final locator = _MapLocationFixture(LocationPermission.whileInUse);
+    GeolocatorPlatform.instance = locator;
+    addTearDown(() => GeolocatorPlatform.instance = previous);
+    final api = Api();
+    addTearDown(api.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SocoMapView(api: api, onBack: () {}, onOpenList: () {}),
+        ),
+      ),
+    );
+    await tester.pump();
+    final marker = find.byKey(const ValueKey('map-own-position'));
+    final locate = find.byTooltip('Vị trí của tôi');
+    await tester.tap(locate);
+    await tester.pumpAndSettle();
+    expect(marker, findsOneWidget);
+    expect(locator.reads, 2);
+
+    locator.failRead = true;
+    await tester.tap(locate);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'Không lấy được vị trí hiện tại. Đang hiển thị vị trí gần nhất.',
+      ),
+      findsOneWidget,
+    );
+    expect(marker, findsOneWidget);
+    expect(locator.reads, 3);
+
+    locator.permission = LocationPermission.deniedForever;
+    await tester.tap(locate);
+    await tester.pumpAndSettle();
+    expect(find.text('Không lấy được vị trí hiện tại.'), findsOneWidget);
+    expect(marker, findsNothing);
+    expect(locator.reads, 3);
+    expect(tester.takeException(), isNull);
+  });
 }
