@@ -510,7 +510,7 @@ void main() {
     tester,
   ) async {
     await openChatParityDemo(tester, DemoApi());
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
@@ -527,13 +527,19 @@ void main() {
       200,
       scrollable: scrollable,
     );
-    expect(find.text('Tắt thông báo hội thoại').hitTestable(), findsOneWidget);
+    final notification = find.text('Tắt thông báo hội thoại');
+    await Scrollable.ensureVisible(tester.element(notification), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(notification.hitTestable(), findsOneWidget);
     await tester.scrollUntilVisible(
       find.text('Xóa lịch sử trò chuyện'),
       200,
       scrollable: scrollable,
     );
-    expect(find.text('Xóa lịch sử trò chuyện').hitTestable(), findsOneWidget);
+    final clearHistory = find.text('Xóa lịch sử trò chuyện');
+    await Scrollable.ensureVisible(tester.element(clearHistory), alignment: .5);
+    await tester.pumpAndSettle();
+    expect(clearHistory.hitTestable(), findsOneWidget);
     final position = tester.state<ScrollableState>(scrollable).position;
     position.jumpTo(position.minScrollExtent);
     await tester.pumpAndSettle();
