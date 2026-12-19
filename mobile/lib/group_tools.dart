@@ -617,12 +617,13 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                 children: [
                   Expanded(
                     child: Text(
-                      'Nội dung đã chia sẻ',
+                      tr(context, 'chat.shared.title'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
                   IconButton(
                     onPressed: () => Navigator.pop(context),
+                    tooltip: tr(context, 'chat.shared.close'),
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ],
@@ -630,10 +631,10 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
             ),
             TabBar(
               controller: controller,
-              tabs: const [
-                Tab(text: 'Ảnh & video'),
-                Tab(text: 'Tệp'),
-                Tab(text: 'Liên kết'),
+              tabs: [
+                Tab(text: tr(context, 'chat.shared.media')),
+                Tab(text: tr(context, 'chat.shared.files')),
+                Tab(text: tr(context, 'chat.shared.links')),
               ],
             ),
             Expanded(
@@ -684,11 +685,10 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     }
     if (items == null || items.isEmpty) {
       return _sharedStatus(
-        const EmptyState(
+        EmptyState(
           icon: Icons.collections_outlined,
-          title: 'Chưa có nội dung',
-          description:
-              'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
+          title: tr(context, 'chat.shared.emptyTitle'),
+          description: tr(context, 'chat.shared.emptyBody'),
         ),
       );
     }
@@ -792,7 +792,7 @@ Widget _sharedFileTile(BuildContext context, Json item) {
   ];
   return ListTile(
     leading: const AppIcon(Icons.description_outlined),
-    title: Text(item['name']?.toString() ?? 'Nội dung'),
+    title: Text(item['name']?.toString() ?? tr(context, 'chat.shared.unnamed')),
     subtitle: details.isEmpty
         ? null
         : Text(

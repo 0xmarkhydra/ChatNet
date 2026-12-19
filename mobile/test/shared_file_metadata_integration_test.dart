@@ -131,7 +131,7 @@ Future<void> _openFiles(WidgetTester tester, DemoApi api) async {
   );
   await tester.tap(find.text('Open'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Tệp'));
+  await tester.tap(find.text('Files'));
   await tester.pumpAndSettle();
 }
 
@@ -236,9 +236,9 @@ void main() {
     expect(find.textContaining('internal-fixture-detail'), findsNothing);
     expect(find.text('Could not load shared content'), findsOneWidget);
     await tester.pump(const Duration(seconds: 1));
-    await tester.tap(find.text('Ảnh & video'));
+    await tester.tap(find.text('Photos & video'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tệp'));
+    await tester.tap(find.text('Files'));
     await tester.pumpAndSettle();
     expect(api.kinds, ['media', 'files']);
     final retry = find.widgetWithText(FilledButton, 'Try again');
@@ -258,6 +258,46 @@ void main() {
     expect(find.textContaining('internal-fixture-detail'), findsNothing);
     expect(find.text('The shared content is unavailable.'), findsOneWidget);
     expect(find.text('Try again'), findsNothing);
+    expect(api.kinds, ['media', 'files']);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CH-06c localizes the shared content sheet in Japanese', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 560);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    final api = _SharedFixture();
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (_, child) =>
+            UiTranslations(locale: 'ja', messages: const {}, child: child!),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showSharedContent(context, api, {'id': 22}, channelId: 61),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('共有コンテンツ'), findsOneWidget);
+    expect(find.text('写真と動画'), findsOneWidget);
+    expect(find.text('ファイル'), findsOneWidget);
+    expect(find.text('リンク'), findsOneWidget);
+    expect(find.text('共有コンテンツはまだありません'), findsOneWidget);
+    expect(find.byTooltip('閉じる'), findsOneWidget);
+    await tester.tap(find.text('ファイル'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fixture file 0'), findsOneWidget);
     expect(api.kinds, ['media', 'files']);
     expect(tester.takeException(), isNull);
   });
