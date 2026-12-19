@@ -31,6 +31,20 @@ Future<void> waitForDirectoryRow(WidgetTester tester, Finder row) async {
   expect(row.hitTestable(), findsOneWidget);
 }
 
+Future<void> openCompactDirectorySection(
+  WidgetTester tester,
+  String label,
+) async {
+  final sections = find.byType(PopupMenuButton<int>).hitTestable();
+  expect(sections, findsOneWidget);
+  await tester.tap(sections);
+  await tester.pumpAndSettle();
+  final item = find.widgetWithText(PopupMenuItem<int>, label).hitTestable();
+  expect(item, findsOneWidget);
+  await tester.tap(item);
+  await tester.pumpAndSettle();
+}
+
 class PresenceDemo extends DemoApi {
   final eventsController = StreamController<void>();
   @override
@@ -542,7 +556,8 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.tap(find.text('Kết bạn mới'));
+    await waitForDirectoryRow(tester, find.byKey(const ValueKey('friend-row-2')));
+    await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('friend-invitation-screen')),
@@ -566,9 +581,8 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-4')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-4')));
-    await tester.pumpAndSettle();
+    await waitForDirectoryRow(tester, find.byKey(const ValueKey('friend-row-2')));
+    await openCompactDirectorySection(tester, 'Khám phá');
     expect(
       find.byKey(const ValueKey('contacts-discovery-stats')),
       findsOneWidget,
@@ -623,34 +637,35 @@ void main() {
   testWidgets('call history has statistics, search and details', (
     tester,
   ) async {
-    await openContacts(tester, DemoApi());
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-3')));
+    await openContacts(tester, DemoApi(), width: 1120);
+    await waitForDirectoryRow(tester, find.byKey(const ValueKey('friend-row-2')));
+    final calls = find.byKey(const ValueKey('contacts-tab-3'));
+    await tester.ensureVisible(calls);
+    await tester.tap(calls);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('calls-statistics')), findsOneWidget);
     expect(find.text('Cuộc gọi tháng này'), findsOneWidget);
     expect(find.text('Thời lượng cuộc gọi gần nhất'), findsOneWidget);
     expect(find.text('Cuộc gọi nhỡ'), findsWidgets);
     expect(find.byKey(const ValueKey('calls-local-search')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
-    await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('shell-global-search')),
-      'không có ai',
-    );
+    final search = find.descendant(
+      of: find.byKey(const ValueKey('web-appbar')),
+      matching: find.byType(TextField),
+    ).hitTestable();
+    expect(search, findsOneWidget);
+    await tester.enterText(search, 'không có ai');
     await tester.pumpAndSettle();
     expect(find.text('Không có kết quả phù hợp'), findsOneWidget);
     expect(find.text('Mở danh bạ'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.enterText(search, '');
     await tester.pumpAndSettle();
     expect(find.text('Cuộc gọi gần đây'), findsOneWidget);
   });
 
   testWidgets('tapping a call opens a centered PWA popup', (tester) async {
     await openContacts(tester, DemoApi());
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.pumpAndSettle();
+    await waitForDirectoryRow(tester, find.byKey(const ValueKey('friend-row-2')));
+    await openCompactDirectorySection(tester, 'Cuộc gọi');
     final row = find
         .byWidgetPredicate(
           (widget) =>
