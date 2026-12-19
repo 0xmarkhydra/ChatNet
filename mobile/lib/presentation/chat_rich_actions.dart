@@ -4,6 +4,7 @@ import '../state/app_providers.dart';
 import '../api.dart';
 import '../data/chat_local_state.dart';
 import '../theme.dart';
+import '../features/chat/presentation/widgets/group_poll_choice.dart';
 
 // Group-scoped activity snapshot shared by timeline and pinned preview.
 final groupActivitySnapshotProvider = FutureProvider.autoDispose
@@ -504,8 +505,17 @@ class _ActivitiesState extends ConsumerState<_Activities> {
   Widget _activity(Json item) {
     final kind = item['kind']?.toString() ?? '';
     final choices = (item['options'] as List?) ?? [];
-    final counts = (item['counts'] as List?) ?? [];
-    final total = counts.whereType<num>().fold<num>(0, (a, b) => a + b);
+    final rawCounts = (item['counts'] as List?) ?? [];
+    final counts = [
+      for (var i = 0; i < choices.length; i++)
+        if (i < rawCounts.length &&
+            rawCounts[i] is num &&
+            (rawCounts[i] as num) >= 0)
+          (rawCounts[i] as num).toInt()
+        else
+          0,
+    ];
+    final total = counts.fold<int>(0, (a, b) => a + b);
     final isPinned =
         item['pinnedAt'] != null && item['pinnedAt'].toString().isNotEmpty;
     final date = DateTime.tryParse(item['scheduledAt']?.toString() ?? '');
@@ -548,8 +558,13 @@ class _ActivitiesState extends ConsumerState<_Activities> {
               for (var i = 0; i < choices.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: OutlinedButton(
-                    onPressed: busy || item['myVote'] == i
+                  child: GroupPollChoice(
+                    key: ValueKey('group-poll-${item['id']}-$i'),
+                    label: choices[i].toString(),
+                    count: counts[i],
+                    total: total,
+                    selected: item['myVote'] == i,
+                    onVote: busy || item['myVote'] == i
                         ? null
                         : () => _perform(() async {
                             await widget.api.request(
@@ -558,19 +573,6 @@ class _ActivitiesState extends ConsumerState<_Activities> {
                               {'optionIndex': i},
                             );
                           }),
-                    child: Row(
-                      children: [
-                        Icon(
-                          item['myVote'] == i
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(choices[i].toString())),
-                        Text('${i < counts.length ? counts[i] : 0} phiếu'),
-                      ],
-                    ),
                   ),
                 ),
             ],

@@ -542,6 +542,7 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.pollVoteCount': '{count} phiếu',
     'chat.replyPreviewTitle': 'Trả lời {name}',
     'chat.replyPreviewClear': 'Bỏ trả lời',
     'profile.appearance': 'Chế độ sáng / tối',
@@ -559,6 +560,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'chat.pollVoteCount': '{count} votes',
     'chat.replyPreviewTitle': 'Replying to {name}',
     'chat.replyPreviewClear': 'Clear reply',
     'profile.appearance': 'Light / dark mode',
@@ -576,6 +578,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'chat.pollVoteCount': '{count} 票',
     'chat.replyPreviewTitle': '回复 {name}',
     'chat.replyPreviewClear': '取消回复',
     'profile.appearance': '浅色 / 深色模式',
@@ -593,6 +596,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'chat.pollVoteCount': '{count}票',
     'chat.replyPreviewTitle': '{name} に返信',
     'chat.replyPreviewClear': '返信を取り消す',
     'profile.appearance': 'ライト / ダークモード',
@@ -610,6 +614,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'chat.pollVoteCount': '{count}표',
     'chat.replyPreviewTitle': '{name}님에게 답장',
     'chat.replyPreviewClear': '답장 취소',
     'profile.appearance': '라이트 / 다크 모드',
