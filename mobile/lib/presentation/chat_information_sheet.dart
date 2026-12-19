@@ -323,7 +323,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                       option(
                         ChatInfoAction.translation,
                         LucideIcons.languages,
-                        'Dịch AI',
+                        label('chat.translationMenu', 'Dịch AI'),
                       ),
                     ]),
                     const SizedBox(height: 12),
@@ -412,7 +412,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                       option(
                         ChatInfoAction.wallpaper,
                         LucideIcons.palette,
-                        'Đổi hình nền hội thoại',
+                        label('chat.wallpaperTitle', 'Đổi hình nền hội thoại'),
                       ),
                     ]),
                     const SizedBox(height: 8),
@@ -823,12 +823,13 @@ class ChatSheetChoice<T> {
   final Widget leading;
 }
 
-/// Same list layout for classification, notification duration and wallpaper.
+/// Shared list layout for conversation actions with list-based choices.
 Future<T?> showChatChoiceSheet<T>(
   BuildContext context, {
   required String title,
   required List<ChatSheetChoice<T>> options,
   T? selected,
+  bool compactOptions = false,
 }) => showModalBottomSheet<T>(
   context: context,
   showDragHandle: true,
@@ -848,10 +849,22 @@ Future<T?> showChatChoiceSheet<T>(
         Flexible(
           child: ListView(
             shrinkWrap: true,
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: compactOptions
+                ? const EdgeInsets.fromLTRB(20, 0, 20, 12)
+                : const EdgeInsets.only(bottom: 12),
             children: [
               for (final option in options)
                 ListTile(
+                  minTileHeight: compactOptions ? 48 : null,
+                  visualDensity: compactOptions ? VisualDensity.standard : null,
+                  contentPadding: compactOptions
+                      ? const EdgeInsets.symmetric(horizontal: 10)
+                      : null,
+                  shape: compactOptions
+                      ? RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        )
+                      : null,
                   leading: option.leading,
                   title: Text(option.label),
                   trailing: selected == option.value

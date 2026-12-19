@@ -1,8 +1,75 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/interpretation/data/interpretation_languages.dart';
 import 'package:soco/features/interpretation/presentation/interpretation_screen.dart';
+
+class _NoInterpretationNetwork extends DemoApi {
+  final requests = <String>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    requests.add('$method $path');
+    throw StateError(
+      'The large-text fixture must not use a translation service',
+    );
+  }
+}
+
+Future<_NoInterpretationNetwork> _mountSavedInterpretation(
+  WidgetTester tester,
+  List<Map<String, Object>> segments,
+) async {
+  final api = _NoInterpretationNetwork();
+  FlutterSecureStorage.setMockInitialValues({
+    'chatnet.interpretation.history.${api.user['id']}': jsonEncode([
+      {'time': 1700000000000, 'segments': segments},
+    ]),
+  });
+  addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+    ),
+  );
+  await tester.pumpAndSettle();
+
+  final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+  final history = find.byTooltip('Lịch sử');
+  await tester.scrollUntilVisible(
+    history,
+    120,
+    scrollable: find
+        .descendant(of: scroll, matching: find.byType(Scrollable))
+        .first,
+  );
+  await tester.tap(history);
+  await tester.pumpAndSettle();
+  final historyDialog = find.byType(AlertDialog);
+  final record = find.descendant(
+    of: historyDialog,
+    matching: find.byType(ListTile),
+  );
+  await tester.scrollUntilVisible(
+    record,
+    150,
+    scrollable: find.descendant(
+      of: historyDialog,
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.ensureVisible(record);
+  await tester.pumpAndSettle();
+  expect(record.hitTestable(), findsOneWidget);
+  await tester.tap(record);
+  await tester.pumpAndSettle();
+  return api;
+}
 
 void main() {
   for (final size in [
@@ -178,6 +245,331 @@ void main() {
       await tester.drag(scroll, const Offset(0, 220));
       await tester.pumpAndSettle();
       expect(tester.getTopLeft(mode).dy, closeTo(top, 1));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Large-text interpretation keeps the translation, source and close visible',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 490);
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+      addTearDown(tester.view.reset);
+      final dispatch = tester.binding.platformDispatcher;
+      dispatch.textScaleFactorTestValue = 1.8;
+      addTearDown(dispatch.clearTextScaleFactorTestValue);
+      const original = 'The museum opens at nine. The entrance is on the left.';
+      const translation = 'Bảo tàng mở cửa lúc chín giờ. Lối vào ở bên trái.';
+      final api = await _mountSavedInterpretation(tester, [
+        {
+          'original': original,
+          'translation': translation,
+          'source': 'en',
+          'target': 'vi',
+          'self': true,
+        },
+      ]);
+      final fullscreen = find.byTooltip('Toàn màn hình');
+      await tester.ensureVisible(fullscreen);
+      await tester.tap(fullscreen);
+      await tester.pumpAndSettle();
+
+      final dialog = find.byType(Dialog);
+      expect(
+        find.descendant(of: dialog, matching: find.text('Chữ lớn')),
+        findsOneWidget,
+      );
+      final translatedText = find.descendant(
+        of: dialog,
+        matching: find.text(translation),
+      );
+      expect(translatedText, findsOneWidget);
+      expect(
+        tester.widget<Text>(translatedText).style?.fontSize,
+        greaterThanOrEqualTo(26),
+      );
+      expect(
+        find.descendant(of: dialog, matching: find.text(original)),
+        findsOneWidget,
+      );
+      final close = find.descendant(
+        of: dialog,
+        matching: find.byTooltip('Đóng'),
+      );
+      expect(close.hitTestable(), findsOneWidget);
+      expect(tester.getSize(close).height, greaterThanOrEqualTo(44));
+      expect(tester.getTopLeft(close).dy, greaterThanOrEqualTo(24));
+      expect(tester.takeException(), isNull);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(api.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final (size, scale) in [
+    (const Size(390, 844), 1.6),
+    (const Size(320, 490), 1.8),
+  ]) {
+    testWidgets('Face-to-face keeps both sides at ${size.width}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+      addTearDown(tester.view.reset);
+      final dispatch = tester.binding.platformDispatcher;
+      dispatch.textScaleFactorTestValue = scale;
+      addTearDown(dispatch.clearTextScaleFactorTestValue);
+
+      const selfOriginal = 'Where is the museum entrance?';
+      const selfTranslation = 'Lối vào bảo tàng ở đâu?';
+      const otherOriginal = 'Cửa chính ở bên trái.';
+      const otherTranslation = 'The main entrance is on the left.';
+      final api = await _mountSavedInterpretation(tester, [
+        {
+          'original': selfOriginal,
+          'translation': selfTranslation,
+          'source': 'en',
+          'target': 'vi',
+          'self': true,
+        },
+        {
+          'original': otherOriginal,
+          'translation': otherTranslation,
+          'source': 'vi',
+          'target': 'en',
+          'self': false,
+        },
+      ]);
+
+      final face = find.byTooltip('Đối mặt');
+      await tester.ensureVisible(face);
+      expect(face.hitTestable(), findsOneWidget);
+      await tester.tap(face);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(Dialog);
+      Finder inDialog(String label) =>
+          find.descendant(of: dialog, matching: find.text(label));
+      Finder section(String translation, String original, String heading) {
+        final panel = find.ancestor(
+          of: inDialog(translation),
+          matching: find.byType(RotatedBox),
+        );
+        expect(panel, findsOneWidget);
+        for (final label in [original, heading]) {
+          expect(
+            find.descendant(of: panel, matching: find.text(label)),
+            findsOneWidget,
+          );
+        }
+        return panel;
+      }
+
+      expect(inDialog('Đối mặt · EN ↔ VI'), findsOneWidget);
+      expect(
+        tester
+            .widget<RotatedBox>(
+              section(selfTranslation, selfOriginal, 'Đối phương · Tiếng Việt'),
+            )
+            .quarterTurns,
+        2,
+      );
+      expect(
+        tester
+            .widget<RotatedBox>(
+              section(otherTranslation, otherOriginal, 'Bạn · English'),
+            )
+            .quarterTurns,
+        0,
+      );
+      final close = find.descendant(
+        of: dialog,
+        matching: find.byTooltip('Đóng'),
+      );
+      expect(close.hitTestable(), findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(api.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('AI-03 reports idle state and fits talk controls at 180%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 490);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+    addTearDown(tester.view.reset);
+    final dispatch = tester.binding.platformDispatcher;
+    dispatch.textScaleFactorTestValue = 1.8;
+    addTearDown(dispatch.clearTextScaleFactorTestValue);
+    final api = _NoInterpretationNetwork();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final status = find.byKey(const ValueKey('interpretation-status-live'));
+    final statusWidget = tester.widget<Semantics>(status);
+    expect(statusWidget.container, isTrue);
+    expect(statusWidget.properties.liveRegion, isTrue);
+    expect(
+      find.descendant(of: status, matching: find.text('Sẵn sàng phiên dịch')),
+      findsOneWidget,
+    );
+    final start = find.widgetWithText(FilledButton, 'Bắt đầu phiên dịch');
+    expect(start.hitTestable(), findsOneWidget);
+    expect(tester.getSize(start).height, greaterThanOrEqualTo(44));
+
+    final conversation = find.byKey(
+      const ValueKey('interpretation-mode-conversation'),
+    );
+    await Scrollable.ensureVisible(
+      tester.element(conversation),
+      alignment: 0.35,
+    );
+    await tester.pumpAndSettle();
+    expect(conversation.hitTestable(), findsOneWidget);
+    await tester.tap(conversation);
+    await tester.pumpAndSettle();
+    final self = find.widgetWithText(FilledButton, 'Bạn');
+    final other = find.widgetWithText(OutlinedButton, 'Đối phương');
+    for (final button in [self, other]) {
+      expect(button.hitTestable(), findsOneWidget);
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+    }
+    expect(find.text('Dừng nghe'), findsNothing);
+    expect(api.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AI-10 privacy disclosure is readable and closable at 180%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 490);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+    addTearDown(tester.view.reset);
+    final dispatch = tester.binding.platformDispatcher;
+    dispatch.textScaleFactorTestValue = 1.8;
+    addTearDown(dispatch.clearTextScaleFactorTestValue);
+    final api = _NoInterpretationNetwork();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final body = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+    final entry = find.widgetWithText(TextButton, 'Minh bạch về dữ liệu');
+    await tester.scrollUntilVisible(
+      entry,
+      150,
+      scrollable: find
+          .descendant(of: body, matching: find.byType(Scrollable))
+          .first,
+    );
+    await Scrollable.ensureVisible(tester.element(entry), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(entry.hitTestable(), findsOneWidget);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(AlertDialog);
+    expect(tester.widget<AlertDialog>(dialog).scrollable, isTrue);
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.textContaining('nhà cung cấp'),
+      ),
+      findsOneWidget,
+    );
+    final local = find.descendant(
+      of: dialog,
+      matching: find.textContaining('Chỉ lưu văn bản trên thiết bị này'),
+    );
+    await tester.scrollUntilVisible(
+      local,
+      130,
+      scrollable: find.descendant(
+        of: dialog,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(local, findsOneWidget);
+    final close = find.descendant(
+      of: dialog,
+      matching: find.widgetWithText(TextButton, 'Đóng'),
+    );
+    expect(close.hitTestable(), findsOneWidget);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(api.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'AI-09 local history delete identifies and removes only one entry',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _NoInterpretationNetwork();
+      final key = 'chatnet.interpretation.history.${api.user['id']}';
+      const older = 1700000000000;
+      const newer = 1700000600000;
+      FlutterSecureStorage.setMockInitialValues({
+        key: jsonEncode([
+          {'time': newer, 'segments': const []},
+          {'time': older, 'segments': const []},
+        ]),
+      });
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final history = find.byTooltip('Lịch sử');
+      final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+      await tester.scrollUntilVisible(
+        history,
+        130,
+        scrollable: find
+            .descendant(of: scroll, matching: find.byType(Scrollable))
+            .first,
+      );
+      await Scrollable.ensureVisible(tester.element(history), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(history.hitTestable());
+      await tester.pumpAndSettle();
+
+      String stamp(int time) => DateTime.fromMillisecondsSinceEpoch(
+        time,
+      ).toLocal().toString().split('.').first;
+      final removeOlder = find.byTooltip('Xóa · ${stamp(older)}');
+      final removeNewer = find.byTooltip('Xóa · ${stamp(newer)}');
+      expect(removeOlder.hitTestable(), findsOneWidget);
+      expect(removeNewer, findsOneWidget);
+      await tester.tap(removeOlder);
+      await tester.pumpAndSettle();
+
+      expect(removeOlder, findsNothing);
+      expect(removeNewer, findsOneWidget);
+      final saved = jsonDecode((await api.storage.read(key: key))!) as List;
+      expect(saved.map((entry) => (entry as Map)['time']), [newer]);
+      expect(api.requests, isEmpty);
       expect(tester.takeException(), isNull);
     },
   );

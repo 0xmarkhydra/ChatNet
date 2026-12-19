@@ -674,8 +674,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     });
   }
 
+  static const double _commentInset = 16;
+  static const double _rootAvatarSize = 32;
+  static const double _rootRailLeft = _commentInset + _rootAvatarSize / 2 - 1;
   static const double _replyInset = 60;
-  static const double _replyAvatarSize = 32;
+  static const double _replyAvatarSize = 26;
   static const double _replyAvatarCenter = _replyInset + _replyAvatarSize / 2;
   static const double _replyPreviewSize = 20;
 
@@ -712,8 +715,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
       children: [
         if (connectToReplies && !reply)
           Positioned(
-            left: 35,
-            top: 58,
+            left: _rootRailLeft,
+            top: SocoTokens.space3 + _rootAvatarSize + 6,
             bottom: 0,
             width: 2,
             child: ColoredBox(color: connectorColor),
@@ -721,17 +724,17 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
         if (reply) ...[
           if (hasNextReply)
             Positioned(
-              left: 35,
+              left: _rootRailLeft,
               top: 0,
               bottom: 0,
               width: 2,
               child: ColoredBox(color: connectorColor),
             ),
           Positioned(
-            left: 35,
+            left: _rootRailLeft,
             top: 0,
-            width: 19,
-            height: 28,
+            width: _replyInset - _rootRailLeft - 6,
+            height: SocoTokens.space3 + _replyAvatarSize / 2 + 1,
             child: CustomPaint(
               painter: _CommentConnectorPainter(connectorColor),
             ),
@@ -746,22 +749,33 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
             child: ColoredBox(color: connectorColor),
           ),
         Padding(
-          padding: EdgeInsets.fromLTRB(reply ? _replyInset : 16, 12, 16, 12),
+          padding: EdgeInsets.fromLTRB(
+            reply ? _replyInset : _commentInset,
+            12,
+            16,
+            12,
+          ),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               InkWell(
                 onTap: () => _visit(username),
-                child: UserAvatar(
-                  name: display,
-                  username: username,
-                  size: reply ? _replyAvatarSize : 40,
-                  circular: true,
-                  showShadow: false,
-                  fetchProfileImage: !widget.api.isDemo,
+                child: SizedBox.square(
+                  dimension: SocoTokens.touch,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: UserAvatar(
+                      name: display,
+                      username: username,
+                      size: reply ? _replyAvatarSize : _rootAvatarSize,
+                      circular: true,
+                      showShadow: false,
+                      fetchProfileImage: !widget.api.isDemo,
+                    ),
+                  ),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: SocoTokens.space1),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -973,7 +987,6 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
           bottom: BorderSide(color: Theme.of(context).dividerColor),
         ),
       ),
-      // A zero-duration AnimatedSize can still request layout during layout.
       child: MediaQuery.disableAnimationsOf(context)
           ? content
           : AnimatedSize(
@@ -1146,7 +1159,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                       authorKey: const ValueKey('post-detail-author'),
                     ),
                     if (widget.onOpenPlacePost != null)
-                      PostPlaceLink(api: widget.api, post: post, onOpenPost: widget.onOpenPlacePost!),
+                      PostPlaceLink(
+                        api: widget.api,
+                        post: post,
+                        onOpenPost: widget.onOpenPlacePost!,
+                      ),
                     if (widget.onOpenTopic != null)
                       TopicLinks(post: post, onOpen: widget.onOpenTopic!),
                     PublicPostLocationLink(post: post),
@@ -1288,20 +1305,51 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   }
 
   Future<void> _chooseReaction() async {
+    final current = post['myReaction']?.toString();
     final selected = await showModalBottomSheet<String>(
       context: context,
       builder: (ctx) => SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            children: [
-              for (final item in ['👍', '❤️', '😂', '😮', '😢', '😡'])
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, item),
-                  child: Text(item, style: const TextStyle(fontSize: 26)),
+          child: Center(
+            heightFactor: 1,
+            child: Material(
+              color: Theme.of(ctx).colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(24),
+              child: Padding(
+                padding: const EdgeInsets.all(6),
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 3,
+                  runSpacing: 4,
+                  children: [
+                    for (final item in ['👍', '❤️', '😂', '😮', '😢', '😡'])
+                      Semantics(
+                        selected: item == current,
+                        child: TextButton(
+                          key: ValueKey('post-detail-reaction-$item'),
+                          onPressed: () => Navigator.pop(ctx, item),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size.square(44),
+                            padding: EdgeInsets.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            shape: const CircleBorder(),
+                            backgroundColor: item == current
+                                ? Theme.of(ctx).colorScheme.primaryContainer
+                                : null,
+                          ),
+                          child: Text(
+                            item,
+                            style: TextStyle(
+                              fontSize: item == current ? 26 : 22,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
+              ),
+            ),
           ),
         ),
       ),
@@ -1848,6 +1896,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                     if (uploadingCommentMedia) const LinearProgressIndicator(),
                     Container(
                       key: const ValueKey('post-detail-composer-pill'),
+                      constraints: const BoxConstraints(minHeight: 52),
                       padding: const EdgeInsets.symmetric(
                         horizontal: 6,
                         vertical: 4,

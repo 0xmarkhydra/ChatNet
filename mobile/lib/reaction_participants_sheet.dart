@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/widgets/app_icon.dart';
 import 'localization.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -22,6 +24,11 @@ Future<void> showReactionParticipants(
     context: context,
     useSafeArea: true,
     showDragHandle: true,
+    shape: !isPost && commentPostId == null
+        ? const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          )
+        : null,
     isScrollControlled: true,
     builder: (ctx) => ReactionParticipantsSheet(
       api: api,
@@ -130,16 +137,21 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final chat = !widget.isPost && widget.commentPostId == null;
+    final colors = Theme.of(context).colorScheme;
     final total = widget.reactions.fold<int>(
       0,
       (sum, reaction) => sum + ((reaction['count'] as num?)?.toInt() ?? 0),
     );
     return SizedBox(
-      height: MediaQuery.sizeOf(context).height * .72,
+      key: chat ? const ValueKey('chat-reaction-sheet') : null,
+      height: MediaQuery.sizeOf(context).height * (chat ? 550 / 844 : .72),
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 2, 8, 10),
+            padding: chat
+                ? const EdgeInsets.fromLTRB(17, 2, 10, 8)
+                : const EdgeInsets.fromLTRB(16, 2, 8, 10),
             child: Row(
               children: [
                 Expanded(
@@ -149,33 +161,45 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                         : widget.isPost
                         ? 'Cảm xúc bài viết'
                         : 'Cảm xúc tin nhắn',
-                    style: const TextStyle(
-                      color: socoNavy,
+                    style: TextStyle(
+                      color: chat ? colors.onSurface : socoNavy,
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
                 ),
+                if (chat && total > 0)
+                  ExcludeSemantics(
+                    child: Text(
+                      total.toString(),
+                      key: const ValueKey('chat-reaction-total'),
+                      style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
                 IconButton(
-                  tooltip: 'Đóng',
+                  tooltip: tr(context, 'common.close'),
                   onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close_rounded),
+                  icon: const AppIcon(LucideIcons.x),
                 ),
               ],
             ),
           ),
           if (widget.reactions.isNotEmpty)
             SizedBox(
-              height: 48,
+              height: chat ? SocoTokens.touch : 48,
               child: ListView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: EdgeInsets.symmetric(horizontal: chat ? 17 : 12),
                 children: [
                   Padding(
                     padding: const EdgeInsets.only(right: 6),
                     child: ChoiceChip(
                       label: Text('Tất cả $total'),
                       selected: selectedEmoji.isEmpty,
+                      showCheckmark: chat ? false : null,
+                      shape: chat ? const StadiumBorder() : null,
                       onSelected: (_) => _setEmoji(''),
                     ),
                   ),
@@ -188,6 +212,8 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
                             '${reaction['emoji']} ${reaction['count']}',
                           ),
                           selected: reaction['emoji'] == selectedEmoji,
+                          showCheckmark: chat ? false : null,
+                          shape: chat ? const StadiumBorder() : null,
                           onSelected: (_) =>
                               _setEmoji(reaction['emoji'].toString()),
                         ),
@@ -202,12 +228,14 @@ class _ReactionParticipantsSheetState extends State<ReactionParticipantsSheet> {
               children: [
                 for (final user in users)
                   ListTile(
+                    minTileHeight: chat ? 58 : null,
+                    minVerticalPadding: chat ? 8 : null,
                     leading: UserAvatar(
                       name: user['displayName']?.toString().isNotEmpty == true
                           ? user['displayName'].toString()
                           : user['username']?.toString() ?? 'Người dùng',
                       username: user['username']?.toString(),
-                      size: 42,
+                      size: chat ? 40 : 42,
                       fetchProfileImage: !widget.api.isDemo,
                     ),
                     title: Text(

@@ -6,6 +6,9 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'api.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/widgets/app_icon.dart';
+import 'localization.dart';
 import 'theme.dart';
 
 Future<void> showProfileQr(
@@ -81,6 +84,35 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
   bool reading = false;
 
   String get url => '${Api.siteUrl}/?connect=${widget.username}';
+
+  Widget _cameraError(BuildContext context, MobileScannerException error) {
+    final title = tr(
+      context,
+      error.errorCode == MobileScannerErrorCode.permissionDenied
+          ? 'qr.cameraDenied'
+          : 'qr.cameraUnavailable',
+    );
+    final alternative = tr(
+      context,
+      kIsWeb ? 'qr.cameraAlternativeWeb' : 'qr.cameraAlternativeNative',
+    );
+    return ColoredBox(
+      color: socoNavy,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              '$title\n$alternative',
+              style: const TextStyle(color: Colors.white),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   void _read() {
     _readValue(controller.text);
@@ -159,10 +191,111 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
     super.dispose();
   }
 
+  Widget _buildMineCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final name = widget.displayName.trim();
+    final initial = (name.isEmpty ? widget.username : name).characters
+        .take(1)
+        .toString()
+        .toUpperCase();
+
+    return DecoratedBox(
+      key: const ValueKey('profile-qr-mine-card'),
+      decoration: BoxDecoration(
+        color: colors.surface,
+        border: Border.all(color: colors.outlineVariant),
+        borderRadius: BorderRadius.circular(26),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CircleAvatar(
+              radius: 32,
+              backgroundColor: colors.primaryContainer,
+              foregroundColor: colors.onPrimaryContainer,
+              child: ExcludeSemantics(
+                child: Text(initial, style: theme.textTheme.headlineSmall),
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              widget.displayName,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(
+                color: colors.onSurface,
+              ),
+            ),
+            Text(
+              '@${widget.username}',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: colors.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 14),
+            Center(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Container(
+                  width: 196,
+                  height: 196,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: theme.brightness == Brightness.light
+                        ? SocoTokens.surfaceInput
+                        : colors.surfaceContainerHigh,
+                    border: Border.all(color: colors.primary),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: QrImageView(
+                    data: url,
+                    size: 156,
+                    padding: const EdgeInsets.all(12),
+                    backgroundColor: Colors.white,
+                    eyeStyle: const QrEyeStyle(
+                      eyeShape: QrEyeShape.square,
+                      color: socoBlue,
+                    ),
+                    dataModuleStyle: const QrDataModuleStyle(
+                      dataModuleShape: QrDataModuleShape.square,
+                      color: socoNavy,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              key: const ValueKey('profile-qr-copy'),
+              onPressed: _copy,
+              icon: const AppIcon(LucideIcons.link),
+              label: const Text('Sao chép link hồ sơ'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, SocoTokens.touch),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(SocoTokens.radiusLg),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final checkedUsername = match;
     return AlertDialog(
+      insetPadding: mode == 'mine'
+          ? const EdgeInsets.symmetric(horizontal: 16, vertical: 24)
+          : const EdgeInsets.symmetric(horizontal: 40, vertical: 24),
+      contentPadding: mode == 'mine'
+          ? const EdgeInsets.fromLTRB(12, 16, 12, 20)
+          : null,
       title: const Text('Kết nối bằng QR'),
       content: SizedBox(
         width: 420,
@@ -194,45 +327,9 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
                 },
               ),
               const SizedBox(height: 20),
-              if (mode == 'mine') ...[
-                Text(
-                  widget.displayName,
-                  style: Theme.of(context).textTheme.titleLarge,
-                ),
-                Text(
-                  '@${widget.username}',
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                const SizedBox(height: 14),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: Border.all(color: socoLine),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: QrImageView(
-                      data: url,
-                      size: 230,
-                      eyeStyle: const QrEyeStyle(
-                        eyeShape: QrEyeShape.square,
-                        color: socoBlue,
-                      ),
-                      dataModuleStyle: const QrDataModuleStyle(
-                        dataModuleShape: QrDataModuleShape.square,
-                        color: socoNavy,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                OutlinedButton.icon(
-                  onPressed: _copy,
-                  icon: const Icon(Icons.link_rounded),
-                  label: const Text('Sao chép link hồ sơ'),
-                ),
-              ] else ...[
+              if (mode == 'mine')
+                _buildMineCard(context)
+              else ...[
                 if (camera)
                   AspectRatio(
                     aspectRatio: 4 / 3,
@@ -244,30 +341,18 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
                           MobileScanner(
                             controller: scanner,
                             onDetect: _detect,
-                            errorBuilder: (_, error) => ColoredBox(
-                              color: socoNavy,
-                              child: Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(20),
-                                  child: Text(
-                                    'Không mở được camera: ${error.errorCode.name}',
-                                    style: const TextStyle(color: Colors.white),
-                                    textAlign: TextAlign.center,
+                            errorBuilder: _cameraError,
+                            overlayBuilder: (_, _) => Center(
+                              child: Container(
+                                width: 190,
+                                height: 190,
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 3,
                                   ),
+                                  borderRadius: BorderRadius.circular(18),
                                 ),
-                              ),
-                            ),
-                          ),
-                          Center(
-                            child: Container(
-                              width: 190,
-                              height: 190,
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 3,
-                                ),
-                                borderRadius: BorderRadius.circular(18),
                               ),
                             ),
                           ),
@@ -293,10 +378,7 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
                   )
                 else
                   OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() => camera = true);
-                      scanner.start();
-                    },
+                    onPressed: () => setState(() => camera = true),
                     icon: const Icon(Icons.photo_camera_outlined),
                     label: const Text('Mở camera quét QR'),
                   ),

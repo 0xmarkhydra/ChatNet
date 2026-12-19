@@ -107,8 +107,9 @@ void main() {
     (tester) async {
       final api = _DelayedSendApi();
       api.preferences['autoTranslate'] = false;
+      api.stories.clear();
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('composer-message-input'));
       final send = find.byKey(const ValueKey('composer-primary-action'));
@@ -125,6 +126,7 @@ void main() {
         findsOneWidget,
       );
       expect(tester.widget<Text>(delivery).data, 'Đang gửi');
+      expect(find.byKey(const ValueKey('chat-delivery-retry')), findsNothing);
       await tester.enterText(input, 'Optimistic two');
       await tester.pump();
       await tester.tap(send);
@@ -160,8 +162,9 @@ void main() {
       final api = _DelayedSendApi()..reject = true;
       api.firstAck.complete();
       api.preferences['autoTranslate'] = false;
+      api.stories.clear();
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('composer-message-input'));
       await tester.enterText(input, 'Retry this');
@@ -177,7 +180,13 @@ void main() {
       api.reject = false;
       final retry = find.descendant(
         of: bubble,
-        matching: find.byType(IconButton),
+        matching: find.byKey(const ValueKey('chat-delivery-retry')),
+      );
+      expect(tester.getSize(retry).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(retry).height, greaterThanOrEqualTo(44));
+      expect(
+        find.descendant(of: retry, matching: find.text('Thử lại')),
+        findsOneWidget,
       );
       await tester.tap(retry);
       await tester.pumpAndSettle();
@@ -397,8 +406,8 @@ void main() {
     await openChatParityDemo(tester, api);
     final groupRow = find.byKey(const ValueKey('rail-room-1'));
     expect(groupRow, findsOneWidget);
-    // Topic-enabled rooms reserve a third preview line in the current inbox.
-    expect(tester.getSize(groupRow).height, closeTo(84, 1));
+    // FigCraft CH-01a reserves 73 logical pixels for a room with topics.
+    expect(tester.getSize(groupRow).height, closeTo(73, 1));
     final cluster = find.descendant(
       of: groupRow,
       matching: find.byType(ConversationAvatarView),
@@ -610,11 +619,11 @@ void main() {
   });
 
   testWidgets(
-    'composer expands only with keyboard and keeps Like and Send in one slot',
+    'composer expands with keyboard or draft and retains the send slot',
     (tester) async {
       final api = DemoApi();
       await openChatParityDemo(tester, api);
-      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
       await tester.pumpAndSettle();
       final action = find.byKey(const ValueKey('composer-primary-action'));
       final input = find.byKey(const ValueKey('composer-message-input'));
@@ -659,9 +668,9 @@ void main() {
       expect(find.byTooltip('Hiện công cụ'), findsOneWidget);
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
-      expect(tester.getSize(input).width, idleWidth);
-      expect(media, findsOneWidget);
-      expect(voice, findsOneWidget);
+      expect(tester.getSize(input).width, greaterThan(idleWidth + 60));
+      expect(media, findsNothing);
+      expect(voice, findsNothing);
       expect(tester.widget<TextField>(input).controller?.text, 'Bản nháp');
       await tester.tap(action);
       await tester.pumpAndSettle();
@@ -675,7 +684,7 @@ void main() {
       expect(find.text('👍'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 300));
     },
   );
 
@@ -683,7 +692,7 @@ void main() {
     tester,
   ) async {
     await openChatParityDemo(tester, DemoApi());
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     final input = find.byKey(const ValueKey('composer-message-input'));
     final emoji = find.byKey(const ValueKey('composer-emoji-action'));
@@ -697,6 +706,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(input).controller?.text, contains('😀'));
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
   });
 
   testWidgets('composer exposes PWA separate file, media and emoji actions', (
@@ -704,17 +715,21 @@ void main() {
   ) async {
     final api = DemoApi();
     await openChatParityDemo(tester, api);
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('composer-quick-media')), findsOneWidget);
     expect(find.byKey(const ValueKey('composer-file-action')), findsOneWidget);
     await tester.tap(find.byTooltip('Thêm ảnh, file, emoji'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('composer-menu-panel')), findsOneWidget);
-    expect(find.text('Tin nhắn nhanh'), findsOneWidget);
-    expect(find.text('Tệp'), findsOneWidget);
-    expect(find.text('Ảnh / video'), findsOneWidget);
-    expect(find.text('Emoji'), findsOneWidget);
+    final menu = find.byKey(const ValueKey('composer-menu-panel'));
+    for (final label in ['Tin nhắn nhanh', 'Tệp', 'Ảnh / video', 'Emoji']) {
+      expect(
+        find.descendant(of: menu, matching: find.text(label)),
+        findsOneWidget,
+      );
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
   });
 
   testWidgets(

@@ -565,6 +565,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     }
   }
 
+  String _historyTimestamp(Json item) => DateTime.fromMillisecondsSinceEpoch(
+    item['time'] is int ? item['time'] as int : 0,
+  ).toLocal().toString().split('.').first;
+
   Future<void> _showHistory() async {
     await _stop();
     await _stopPlayback();
@@ -578,75 +582,63 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             title: Text(t('calls.historyShort')),
             content: SizedBox(
               width: 360,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+              child: ListView(
+                shrinkWrap: true,
                 children: [
                   Text(t('calls.ambientLocalHistory')),
                   const SizedBox(height: 8),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        if (items.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(
-                              t('calls.ambientNoHistory'),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        for (final item in items.toList())
-                          ListTile(
-                            title: Text(
-                              DateTime.fromMillisecondsSinceEpoch(
-                                item['time'] is int ? item['time'] as int : 0,
-                              ).toLocal().toString().split('.').first,
-                            ),
-                            onTap: () {
-                              final raw = item['segments'];
-                              if (raw is List) {
-                                _update(() {
-                                  _segments.clear();
-                                  _segments.addAll(
-                                    raw
-                                        .map(_Segment.fromJson)
-                                        .whereType<_Segment>()
-                                        .take(50),
-                                  );
-                                });
-                              }
-                              Navigator.of(dialogContext).pop();
-                            },
-                            trailing: IconButton(
-                              tooltip: t('common.clear'),
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () async {
-                                final key = _storageKey;
-                                if (key == null) return;
-                                final updated = items
-                                    .where((entry) => entry != item)
-                                    .toList();
-                                try {
-                                  await widget.api.storage.write(
-                                    key: key,
-                                    value: jsonEncode(updated),
-                                  );
-                                  if (dialogContext.mounted) {
-                                    updateDialog(() {
-                                      items.remove(item);
-                                    });
-                                  }
-                                } catch (_) {
-                                  _update(
-                                    () => _error = 'calls.ambientActionError',
-                                  );
-                                }
-                              },
-                            ),
-                          ),
-                      ],
+                  if (items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        t('calls.ambientNoHistory'),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                  ),
+                  for (final item in items.toList())
+                    ListTile(
+                      title: Text(_historyTimestamp(item)),
+                      onTap: () {
+                        final raw = item['segments'];
+                        if (raw is List) {
+                          _update(() {
+                            _segments.clear();
+                            _segments.addAll(
+                              raw
+                                  .map(_Segment.fromJson)
+                                  .whereType<_Segment>()
+                                  .take(50),
+                            );
+                          });
+                        }
+                        Navigator.of(dialogContext).pop();
+                      },
+                      trailing: IconButton(
+                        tooltip:
+                            '${t('common.clear')} · ${_historyTimestamp(item)}',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          final key = _storageKey;
+                          if (key == null) return;
+                          final updated = items
+                              .where((entry) => entry != item)
+                              .toList();
+                          try {
+                            await widget.api.storage.write(
+                              key: key,
+                              value: jsonEncode(updated),
+                            );
+                            if (dialogContext.mounted) {
+                              updateDialog(() {
+                                items.remove(item);
+                              });
+                            }
+                          } catch (_) {
+                            _update(() => _error = 'calls.ambientActionError');
+                          }
+                        },
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -1059,13 +1051,18 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         ),
         const SizedBox(width: 8),
         Flexible(
-          child: Text(
-            _status,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.w600,
-              fontSize: 12,
+          child: Semantics(
+            key: const ValueKey('interpretation-status-live'),
+            container: true,
+            liveRegion: true,
+            child: Text(
+              _status,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w600,
+                fontSize: 12,
+              ),
             ),
           ),
         ),
@@ -1156,9 +1153,11 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           ),
         ],
       );
-      return SizedBox(
-        height: height,
-        width: double.infinity,
+      return ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: height,
+          minWidth: double.infinity,
+        ),
         child: outlined
             ? OutlinedButton(
                 style: OutlinedButton.styleFrom(
@@ -1287,31 +1286,77 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 _Segment? item, {
                 bool rotated = false,
                 bool showDraft = false,
-              }) => Expanded(
-                child: RotatedBox(
-                  quarterTurns: rotated ? 2 : 0,
-                  child: ColoredBox(
-                    color: rotated
-                        ? colors.surfaceContainerHighest
-                        : colors.primaryContainer,
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          showDraft && _partial.isNotEmpty
-                              ? (_draft?.translation ?? t('calls.translating'))
-                              : item?.translation ?? t('calls.ambientEmpty'),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
+                bool showOriginal = false,
+                String? audience,
+                String? fallbackLanguage,
+              }) {
+                final displayingDraft = showDraft && _partial.isNotEmpty;
+                final translation = displayingDraft
+                    ? (_draft?.translation ?? t('calls.translating'))
+                    : item?.translation ?? t('calls.ambientEmpty');
+                final original = showOriginal
+                    ? (displayingDraft ? _partial : item?.original)
+                    : null;
+                final languageCode = item?.target ?? fallbackLanguage;
+                final languageName = _languages[languageCode]?.$2;
+                return Expanded(
+                  child: RotatedBox(
+                    quarterTurns: rotated ? 2 : 0,
+                    child: ColoredBox(
+                      color: rotated
+                          ? colors.surfaceContainerHighest
+                          : colors.primaryContainer,
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (audience != null && languageName != null) ...[
+                                Semantics(
+                                  header: true,
+                                  child: Text(
+                                    '$audience · $languageName',
+                                    textAlign: TextAlign.center,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.labelLarge,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                              ],
+                              Text(
+                                translation,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 26,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              if (original != null &&
+                                  original.trim().isNotEmpty &&
+                                  original != translation) ...[
+                                const Divider(height: 24),
+                                Text(
+                                  original,
+                                  textAlign: TextAlign.center,
+                                  style: TextStyle(
+                                    color: rotated
+                                        ? colors.onSurfaceVariant
+                                        : colors.onPrimaryContainer,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              );
+                );
+              }
+
               return Column(
                 children: [
                   Row(
@@ -1319,27 +1364,42 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.all(12),
-                          child: Text(t('calls.ambientTitle')),
+                          child: Text(
+                            face
+                                ? '${t('calls.ambientFace')} · '
+                                      '${_source.toUpperCase()} ↔ ${_target.toUpperCase()}'
+                                : t('calls.ambientLargeText'),
+                          ),
                         ),
                       ),
                       IconButton(
+                        tooltip: t('common.close'),
+                        style: IconButton.styleFrom(
+                          minimumSize: const Size.square(48),
+                          visualDensity: VisualDensity.standard,
+                        ),
                         onPressed: () => Navigator.of(dialogContext).pop(),
                         icon: const Icon(Icons.close),
                       ),
                     ],
                   ),
                   if (face) ...[
-                    panel(_latest(true), rotated: true),
+                    panel(
+                      _latest(true),
+                      rotated: true,
+                      showOriginal: true,
+                      audience: t('calls.ambientOther'),
+                      fallbackLanguage: _target,
+                    ),
                     const Divider(),
-                    panel(_latest(false)),
-                  ] else ...[
-                    if (_partial.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(_partial),
-                      ),
-                    panel(_latest(), showDraft: true),
-                  ],
+                    panel(
+                      _latest(false),
+                      showOriginal: true,
+                      audience: t('calls.ambientYou'),
+                      fallbackLanguage: _source,
+                    ),
+                  ] else
+                    panel(_latest(), showDraft: true, showOriginal: true),
                   if (_error != null) Text(t(_error!)),
                   Padding(
                     padding: const EdgeInsets.all(8),
@@ -1522,14 +1582,23 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(t('calls.dataTransparency')),
-        content: Text(
-          t(
-            _voiceMode
-                ? 'calls.ambientVoicePrivacy'
-                : _auto
-                ? 'calls.ambientAutoPrivacy'
-                : 'calls.ambientPrivacy',
-          ),
+        scrollable: true,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              t(
+                _voiceMode
+                    ? 'calls.ambientVoicePrivacy'
+                    : _auto
+                    ? 'calls.ambientAutoPrivacy'
+                    : 'calls.ambientPrivacy',
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(t('calls.ambientLocalHistory')),
+          ],
         ),
         actions: [
           TextButton(
@@ -2110,6 +2179,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       builder: (context, constraints) {
         final wide = constraints.maxWidth >= 760;
         final compact = constraints.maxHeight < 620;
+        final scrollHeader =
+            !wide &&
+            compact &&
+            MediaQuery.textScalerOf(context).scale(14) >= 21;
         final padding = wide ? 12.0 : 6.0;
         final header = _panel(
           Row(
@@ -2188,8 +2261,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             child: Column(
               key: const ValueKey('ambient-interpretation-screen'),
               children: [
-                header,
-                const SizedBox(height: 8),
+                if (!scrollHeader) ...[header, const SizedBox(height: 8)],
                 Expanded(
                   child: wide
                       ? Row(
@@ -2235,6 +2307,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                         crossAxisAlignment:
                                             CrossAxisAlignment.stretch,
                                         children: [
+                                          if (scrollHeader) ...[
+                                            header,
+                                            const SizedBox(height: 8),
+                                          ],
                                           OutlinedButton.icon(
                                             key: const ValueKey(
                                               'interpretation-settings-toggle',

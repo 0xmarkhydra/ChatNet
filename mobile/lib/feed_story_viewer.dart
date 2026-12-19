@@ -13,7 +13,10 @@ import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'features/feed/presentation/widgets/story_card_stack.dart';
+import 'localization.dart';
 import 'widgets.dart';
+
+enum _StoryReplyNotice { unavailable, tooLong, sending, queued, retry }
 
 class FeedStoryViewer extends StatefulWidget {
   const FeedStoryViewer({
@@ -28,11 +31,13 @@ class FeedStoryViewer extends StatefulWidget {
     this.highlightMode = false,
     this.referenceMode = false,
     this.validateReference,
+    this.replyNow = DateTime.now,
   });
   final Api api;
   final bool highlightMode;
   final bool referenceMode;
   final Future<bool> Function()? validateReference;
+  final DateTime Function() replyNow;
   final List<Json> stories;
   final int initialIndex;
   final ValueChanged<int> onSeen;
@@ -83,7 +88,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
   StreamSubscription<Json?>? _replyChanges;
   bool sendingReply = false;
   bool replyFailed = false;
-  String? replyNotice;
+  _StoryReplyNotice? replyNotice;
   String? floatingReaction;
   int reactionAnimationId = 0;
   int reactionOrigin = 0;
@@ -287,7 +292,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     reply.text = draft?.text ?? '';
     replyClientId = draft?.clientId;
     replyFailed = draft?.failed ?? false;
-    replyNotice = replyFailed ? 'Gửi thất bại. Thử lại' : null;
+    replyNotice = replyFailed ? _StoryReplyNotice.retry : null;
     noticeTimer?.cancel();
     floatingReaction = null;
     reactionTimer?.cancel();
@@ -704,10 +709,12 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final text = structured
         ? message
         : '↪️ Trả lời Story (${displayDateTime(createdAt)})\n$message';
-    if (expiry == null ||
-        !expiry.isAfter(DateTime.now()) ||
-        utf8.encode(text).length > 4000) {
-      setState(() => replyNotice = 'Gửi thất bại. Thử lại');
+    if (expiry == null || !expiry.isAfter(widget.replyNow())) {
+      setState(() => replyNotice = _StoryReplyNotice.unavailable);
+      return;
+    }
+    if (utf8.encode(text).length > 4000) {
+      setState(() => replyNotice = _StoryReplyNotice.tooLong);
       return;
     }
     if (!_replyState.storyReplyInFlight.add(storyId)) return;
@@ -717,7 +724,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     setState(() {
       sendingReply = true;
       replyFailed = false;
-      replyNotice = 'Đang gửi...';
+      replyNotice = _StoryReplyNotice.sending;
     });
     replyFocus.unfocus();
     _playback();
@@ -725,8 +732,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       final state = _replyState;
       final roomId = await state.resolveStoryReplyRoom(author);
       if (!mounted || closing || id != storyId || !state.current) return;
-      if (!expiry.isAfter(DateTime.now())) {
-        throw const ApiError('Story reply unavailable.');
+      if (!expiry.isAfter(widget.replyNow())) {
+        setState(() => replyNotice = _StoryReplyNotice.unavailable);
+        return;
       }
       await state.enqueue({
         'clientId': clientId,
@@ -756,7 +764,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       setState(() {
         reply.clear();
         replyClientId = null;
-        replyNotice = 'Đã lưu vào hàng đợi gửi';
+        replyNotice = _StoryReplyNotice.queued;
       });
       replyFocus.unfocus();
       noticeTimer = Timer(const Duration(seconds: 2), () {
@@ -764,9 +772,12 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
       });
     } catch (_) {
       if (mounted && id == storyId) {
+        final expired = !expiry.isAfter(widget.replyNow());
         setState(() {
-          replyFailed = true;
-          replyNotice = 'Gửi thất bại. Thử lại';
+          replyFailed = !expired;
+          replyNotice = expired
+              ? _StoryReplyNotice.unavailable
+              : _StoryReplyNotice.retry;
         });
         _saveDraft();
       }
@@ -1139,14 +1150,38 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     ],
   );
 
+  Widget _storyNavigationZone(int delta) {
+    final target = index + delta;
+    if (widget.referenceMode ||
+        target < 0 ||
+        target >= widget.stories.length ||
+        busy ||
+        sendingReply ||
+        closing ||
+        settling ||
+        dragging) {
+      return const SizedBox.expand();
+    }
+    return Semantics(
+      container: true,
+      button: true,
+      label: tr(context, delta < 0 ? 'story.previous' : 'story.next'),
+      onTap: () => _move(delta),
+      child: const SizedBox.expand(),
+    );
+  }
+
   Widget _gestures() => LayoutBuilder(
     builder: (context, constraints) {
+      const previousZone = 35;
       return GestureDetector(
         key: const ValueKey('story-gesture-surface'),
         behavior: HitTestBehavior.opaque,
+        excludeFromSemantics: true,
         onTapUp: (details) {
           if (settling) return;
-          if (details.localPosition.dx < constraints.maxWidth * .35) {
+          if (details.localPosition.dx <
+              constraints.maxWidth * previousZone / 100) {
             _move(-1);
           } else {
             _move(1);
@@ -1203,7 +1238,13 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
             cancel: true,
           ),
         ),
-        child: const SizedBox.expand(),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(flex: previousZone, child: _storyNavigationZone(-1)),
+            Expanded(flex: 100 - previousZone, child: _storyNavigationZone(1)),
+          ],
+        ),
       );
     },
   );
@@ -1259,6 +1300,29 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                 fit: StackFit.expand,
                 children: [
                   RepaintBoundary(child: _content()),
+                  if (media.isNotEmpty)
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 264,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0x000f172a),
+                                Color(0xd80f172a),
+                                Color(0xff0b1120),
+                              ],
+                              stops: [0, .4, 1],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     left: 0,
                     top: 0,
@@ -1275,7 +1339,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [Colors.black54, Colors.transparent],
+                              colors: [Color(0xcc0f172a), Color(0x000f172a)],
                             ),
                           ),
                           child: _header(),
@@ -1314,8 +1378,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         ),
       );
     }
+    final canSend = !busy && !sendingReply && reply.text.trim().isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1334,74 +1399,96 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                 ),
             ],
           ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: reply,
-                  focusNode: replyFocus,
-                  enabled: !busy && !sendingReply,
-                  onChanged: (_) {
-                    setState(() {
-                      replyClientId = null;
-                      replyFailed = false;
-                      replyNotice = null;
-                    });
-                    _saveDraft();
-                    _playback();
-                  },
-                  style: const TextStyle(
+          const SizedBox(height: SocoTokens.space2),
+          DecoratedBox(
+            key: const ValueKey('story-reply-pill'),
+            decoration: BoxDecoration(
+              color: const Color(0xb80b1222),
+              border: Border.all(color: Colors.white24),
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 50),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: reply,
+                      focusNode: replyFocus,
+                      enabled: !busy && !sendingReply,
+                      onChanged: (_) {
+                        setState(() {
+                          replyClientId = null;
+                          replyFailed = false;
+                          replyNotice = null;
+                        });
+                        _saveDraft();
+                        _playback();
+                      },
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: SocoTokens.body,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'Gửi tin nhắn...',
+                        hintStyle: const TextStyle(color: Colors.white70),
+                        isDense: true,
+                        filled: false,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        border: InputBorder.none,
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                          borderSide: const BorderSide(color: Colors.white70),
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('story-reply-send'),
+                    tooltip: 'Gửi',
                     color: Colors.white,
-                    fontSize: SocoTokens.body,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'Gửi tin nhắn...',
-                    hintStyle: const TextStyle(color: Colors.white70),
-                    isDense: true,
-                    filled: false,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
+                    style: IconButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size.square(SocoTokens.touch),
                     ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: const BorderSide(color: Colors.white38),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: const BorderSide(color: Colors.white38),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: const BorderSide(color: Colors.white70),
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('story-reply-send'),
-                tooltip: 'Gửi',
-                color: Colors.white,
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                ),
-                onPressed: busy || sendingReply || reply.text.trim().isEmpty
-                    ? null
-                    : _sendReply,
-                icon: AnimatedSwitcher(
-                  duration: SocoTokens.motionFast,
-                  child: sendingReply
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+                    onPressed: canSend ? _sendReply : null,
+                    icon: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: canSend ? null : Colors.white12,
+                        gradient: canSend
+                            ? const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xff2563eb), Color(0xff4f46e5)],
+                              )
+                            : null,
+                      ),
+                      child: SizedBox.square(
+                        dimension: 34,
+                        child: Center(
+                          child: AnimatedSwitcher(
+                            duration: SocoTokens.motionFast,
+                            child: sendingReply
+                                ? const SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const AppIcon(LucideIcons.sendHorizontal),
                           ),
-                        )
-                      : const AppIcon(LucideIcons.sendHorizontal),
-                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -1463,82 +1550,94 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
               },
             ),
           ),
-        Positioned(
-          left: 12,
-          right: 12,
-          bottom: 12,
-          child: IgnorePointer(
-            ignoring: !replyFailed,
-            child: AnimatedSwitcher(
-              duration: SocoTokens.motionNormal,
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: animation,
-                child: SlideTransition(
-                  position: Tween(
-                    begin: const Offset(0, .2),
-                    end: Offset.zero,
-                  ).animate(animation),
-                  child: child,
-                ),
-              ),
-              child: replyNotice == null && error.isEmpty
-                  ? const SizedBox.shrink(key: ValueKey('empty-notice'))
-                  : Align(
-                      key: ValueKey(replyNotice ?? error),
-                      alignment: Alignment.bottomCenter,
-                      child: Material(
-                        color: Colors.black87,
-                        borderRadius: BorderRadius.circular(
-                          SocoTokens.radiusXl,
-                        ),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(
-                            SocoTokens.radiusXl,
+        Positioned(left: 12, right: 12, bottom: 12, child: _replyFeedback()),
+      ],
+    ),
+  );
+
+  Widget _replyFeedback() {
+    final noticeKey = switch (replyNotice) {
+      _StoryReplyNotice.unavailable => 'story.replyUnavailable',
+      _StoryReplyNotice.tooLong => 'story.replyTooLong',
+      _StoryReplyNotice.sending => 'story.replySending',
+      _StoryReplyNotice.queued => 'story.replyQueued',
+      _StoryReplyNotice.retry => 'story.replyRetry',
+      null => null,
+    };
+    final text = noticeKey == null ? error : tr(context, noticeKey);
+    final retry =
+        replyNotice == _StoryReplyNotice.retry && replyFailed && !sendingReply;
+    final corners = BorderRadius.circular(SocoTokens.radiusXl);
+    return IgnorePointer(
+      ignoring: !retry,
+      child: AnimatedSwitcher(
+        layoutBuilder: (current, outgoing) => Stack(
+          alignment: Alignment.center,
+          children: [
+            for (final child in outgoing)
+              ExcludeSemantics(child: IgnorePointer(child: child)),
+            ?current,
+          ],
+        ),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : SocoTokens.motionNormal,
+        transitionBuilder: (child, animation) => FadeTransition(
+          opacity: animation,
+          child: SlideTransition(
+            position: Tween(
+              begin: const Offset(0, .2),
+              end: Offset.zero,
+            ).animate(animation),
+            child: child,
+          ),
+        ),
+        child: text.isEmpty
+            ? const SizedBox.shrink(key: ValueKey('empty-notice'))
+            : Align(
+                key: ValueKey(replyNotice ?? error),
+                alignment: Alignment.bottomCenter,
+                child: Semantics(
+                  key: const ValueKey('story-reply-feedback'),
+                  container: true,
+                  liveRegion: true,
+                  button: retry,
+                  label: text,
+                  onTap: retry ? _sendReply : null,
+                  excludeSemantics: true,
+                  child: Material(
+                    color: Colors.black87,
+                    borderRadius: corners,
+                    child: InkWell(
+                      borderRadius: corners,
+                      onTap: retry ? _sendReply : null,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(minHeight: retry ? 44 : 0),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
                           ),
-                          onTap: replyFailed && !sendingReply
-                              ? _sendReply
-                              : null,
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (replyNotice == 'Đã gửi tin nhắn') ...[
-                                  const AppIcon(
-                                    LucideIcons.check,
-                                    color: Colors.white,
-                                    size: 16,
-                                  ),
-                                  const SizedBox(width: 8),
-                                ],
-                                Flexible(
-                                  child: Text(
-                                    replyNotice ?? error,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: SocoTokens.caption,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          child: Text(
+                            text,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: SocoTokens.caption,
                             ),
                           ),
                         ),
                       ),
                     ),
-            ),
-          ),
-        ),
-      ],
-    ),
-  );
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Dialog.fullscreen(
-    backgroundColor: Colors.black,
+    backgroundColor: const Color(0xff0b1120),
     child: SafeArea(
       child: Column(
         children: [
@@ -1551,7 +1650,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           if (!widget.highlightMode)
             SizedBox(
               height:
-                  112 +
+                  122 +
                   (MediaQuery.textScalerOf(context).scale(SocoTokens.body) -
                               SocoTokens.body)
                           .clamp(0.0, 48.0) *
@@ -1597,11 +1696,23 @@ class _StoryReactionButtonState extends State<_StoryReactionButton> {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : SocoTokens.motionFast;
+    final labelKey = switch (widget.emoji) {
+      '👍' => 'story.reactionLike',
+      '❤️' => 'story.reactionLove',
+      '😂' => 'story.reactionLaugh',
+      '😮' => 'story.reactionWow',
+      '😢' => 'story.reactionSad',
+      '😡' => 'story.reactionAngry',
+      _ => null,
+    };
     return Semantics(
+      container: true,
+      excludeSemantics: true,
       button: true,
       selected: widget.selected,
-      label: widget.emoji,
+      label: labelKey == null ? widget.emoji : tr(context, labelKey),
       enabled: widget.onPressed != null,
+      onTap: widget.onPressed,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: widget.onPressed == null
@@ -1623,10 +1734,14 @@ class _StoryReactionButtonState extends State<_StoryReactionButton> {
               curve: Curves.easeOutBack,
               child: AnimatedContainer(
                 duration: duration,
-                padding: const EdgeInsets.all(6),
+                width: SocoTokens.touch,
+                height: SocoTokens.touch,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: widget.selected ? Colors.white24 : Colors.transparent,
+                  color: widget.selected
+                      ? Colors.white24
+                      : const Color(0x990b1222),
                 ),
                 child: Text(widget.emoji, style: const TextStyle(fontSize: 25)),
               ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'core/widgets/app_icon.dart';
 import 'media_viewer.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -631,7 +632,13 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
             Expanded(
               child: TabBarView(
                 controller: controller,
-                children: [_items('media'), _items('files'), _items('links')],
+                children: [
+                  for (final kind in const ['media', 'files', 'links'])
+                    KeyedSubtree(
+                      key: ValueKey('chat-shared-page-$kind'),
+                      child: _items(kind),
+                    ),
+                ],
               ),
             ),
           ],
@@ -640,25 +647,60 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     );
   }
 
+  Widget _scrollableState({
+    required IconData icon,
+    required String title,
+    required String description,
+  }) => LayoutBuilder(
+    builder: (context, constraints) => SingleChildScrollView(
+      primary: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: constraints.maxHeight),
+        child: constraints.maxHeight >= 200
+            ? EmptyState(icon: icon, title: title, description: description)
+            : Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      textAlign: TextAlign.center,
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                  ],
+                ),
+              ),
+      ),
+    ),
+  );
+
+  Widget _emptyState() => _scrollableState(
+    icon: Icons.collections_outlined,
+    title: 'Chưa có nội dung',
+    description: 'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
+  );
+
   Widget _items(String kind) {
     final items = values[kind];
     if (loading && items == null) {
       return const Center(child: CircularProgressIndicator());
     }
     if (error.isNotEmpty && items == null) {
-      return EmptyState(
+      return _scrollableState(
         icon: Icons.cloud_off_outlined,
         title: 'Chưa tải được nội dung',
         description: error,
       );
     }
     if (items == null || items.isEmpty) {
-      return const EmptyState(
-        icon: Icons.collections_outlined,
-        title: 'Chưa có nội dung',
-        description:
-            'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
-      );
+      return _emptyState();
     }
     if (kind == 'links') {
       final links = items
@@ -666,32 +708,32 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
             (message) => RegExp(r'https?://[^\s<>"]+', caseSensitive: false)
                 .allMatches(message['text']?.toString() ?? '')
                 .map(
-                  (match) => {
-                    'url': match
+                  (match) => (
+                    url: match
                         .group(0)!
                         .replaceFirst(RegExp(r'[),.!?;:]+$'), ''),
-                    'sender': message['sender'],
-                  },
+                    sender: message['sender']?.toString().trim() ?? '',
+                  ),
                 ),
           )
           .toList();
-      return ListView(
-        padding: const EdgeInsets.all(14),
-        children: [
-          for (final item in links)
-            ListTile(
-              leading: const Icon(Icons.link_rounded),
-              title: Text(
-                item['url']?.toString() ?? '',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              subtitle: Text('@${item['sender']}'),
-              trailing: const Icon(Icons.open_in_new_rounded),
-              onTap: () =>
-                  openAttachment(context, {'kind': 'file', 'url': item['url']}),
-            ),
-        ],
+      if (links.isEmpty) return _emptyState();
+      return ListView.separated(
+        key: const ValueKey('chat-shared-links'),
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
+        itemCount: links.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 6),
+        itemBuilder: (context, index) {
+          final item = links[index];
+          return _SharedContentRow(
+            key: ValueKey('chat-shared-link-$index'),
+            glyph: LucideIcons.link,
+            title: item.url,
+            subtitle: item.sender.isEmpty ? '' : '@${item.sender}',
+            onOpen: () =>
+                openAttachment(context, {'kind': 'file', 'url': item.url}),
+          );
+        },
       );
     }
     final attachments = items
@@ -705,19 +747,24 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
         .toList();
     if (kind == 'media') {
       return GridView.builder(
+        key: const ValueKey('chat-shared-media-grid'),
         padding: const EdgeInsets.all(14),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 180,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
+          maxCrossAxisExtent: 136,
+          crossAxisSpacing: 6,
+          mainAxisSpacing: 6,
+          childAspectRatio: 115 / 102,
         ),
         itemCount: attachments.length,
         itemBuilder: (context, index) {
           final item = attachments[index];
+          final radius = BorderRadius.circular(12);
           return InkWell(
+            key: ValueKey('chat-shared-media-$index'),
+            borderRadius: radius,
             onTap: () => openAttachment(context, item),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: radius,
               child: item['kind'] == 'image'
                   ? Image.network(
                       item['url']?.toString() ?? '',
@@ -727,9 +774,30 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                     )
                   : const ColoredBox(
                       color: socoNavy,
-                      child: Icon(
-                        Icons.play_circle_outline,
-                        color: Colors.white,
+                      child: Align(
+                        alignment: Alignment.bottomRight,
+                        child: Padding(
+                          padding: EdgeInsets.all(6),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.all(
+                                Radius.circular(10),
+                              ),
+                            ),
+                            child: SizedBox(
+                              width: 28,
+                              height: 20,
+                              child: Center(
+                                child: AppIcon(
+                                  LucideIcons.play,
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
             ),
@@ -737,20 +805,146 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
         },
       );
     }
-    return ListView(
+    return ListView.separated(
       padding: const EdgeInsets.all(14),
-      children: [
-        for (final item in attachments)
-          ListTile(
-            leading: Icon(
-              kind == 'links' ? Icons.link_rounded : Icons.description_outlined,
+      itemCount: attachments.length,
+      separatorBuilder: (_, _) => const SizedBox(height: 6),
+      itemBuilder: (context, index) {
+        final item = attachments[index];
+        return _SharedFileRow(
+          key: ValueKey('chat-shared-file-$index'),
+          title: item['name']?.toString() ?? 'Nội dung',
+          sizeBytes: item['sizeBytes'],
+          host: Uri.tryParse(item['url']?.toString() ?? '')?.host ?? '',
+          onOpen: () => openAttachment(context, item),
+        );
+      },
+    );
+  }
+}
+
+class _SharedFileRow extends StatelessWidget {
+  const _SharedFileRow({
+    super.key,
+    required this.title,
+    required this.sizeBytes,
+    required this.host,
+    required this.onOpen,
+  });
+
+  final String title;
+  final Object? sizeBytes;
+  final String host;
+  final VoidCallback onOpen;
+
+  String? get _formattedSize {
+    final bytes = sizeBytes;
+    if (bytes is! int || bytes <= 0) return null;
+    if (bytes < 1000) return '$bytes B';
+    const units = ['KB', 'MB', 'GB', 'TB'];
+    var value = bytes / 1000;
+    var unit = 0;
+    while (value >= 1000 && unit < units.length - 1) {
+      value /= 1000;
+      unit++;
+    }
+    return '${value.toStringAsFixed(value < 10 ? 1 : 0)} ${units[unit]}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final size = _formattedSize;
+    return _SharedContentRow(
+      glyph: LucideIcons.fileText,
+      title: title,
+      subtitle: [?size, if (host.isNotEmpty) host].join(' · '),
+      onOpen: onOpen,
+    );
+  }
+}
+
+class _SharedContentRow extends StatelessWidget {
+  const _SharedContentRow({
+    super.key,
+    required this.glyph,
+    required this.title,
+    required this.subtitle,
+    required this.onOpen,
+  });
+
+  final IconData glyph;
+  final String title;
+  final String subtitle;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(12);
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 58),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: colors.secondaryContainer,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  alignment: Alignment.center,
+                  child: AppIcon(
+                    glyph,
+                    size: 18,
+                    color: colors.onSecondaryContainer,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (subtitle.isNotEmpty)
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                AppIcon(
+                  LucideIcons.externalLink,
+                  size: 16,
+                  color: colors.primary,
+                ),
+              ],
             ),
-            title: Text(item['name']?.toString() ?? 'Nội dung'),
-            subtitle: Text(item['url']?.toString() ?? ''),
-            trailing: const Icon(Icons.open_in_new_rounded),
-            onTap: () => openAttachment(context, item),
           ),
-      ],
+        ),
+      ),
     );
   }
 }

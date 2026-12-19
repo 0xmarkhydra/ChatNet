@@ -5,10 +5,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:soco/state/app_providers.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/feed_post_detail.dart';
+import 'package:soco/widgets.dart' show UserAvatar;
 
 void main() {
-  Future<void> openDetail(WidgetTester tester, {bool quick = false}) async {
-    tester.view.physicalSize = const Size(390, 844);
+  Future<void> openDetail(
+    WidgetTester tester, {
+    bool quick = false,
+    List<Map<String, Object?>> comments = const [],
+    Size size = const Size(390, 844),
+  }) async {
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final api = DemoApi();
@@ -16,25 +22,28 @@ void main() {
       ProviderScope(
         overrides: [apiProvider.overrideWithValue(api)],
         child: MaterialApp(
-        home: FeedPostDetail(
-          api: api,
-          initialPost: {
-            'id': 1,
-            'author': 'alex',
-            'content': 'Hello',
-            'likes': 0,
-            'commentCount': 42,
-            'comments': [],
-            if (quick) 'repostKind': 'quick',
-          },
-          onUpdate: (_) {},
-          onShare: (_) async {},
-          onPostAction: (_, _) async {},
-          onCommentAction: (_, _, _) async => null,
-        ),
+          home: FeedPostDetail(
+            api: api,
+            initialPost: {
+              'id': 1,
+              'author': 'alex',
+              'content': 'Hello',
+              'likes': 0,
+              'commentCount': 42,
+              'comments': comments,
+              if (quick) 'repostKind': 'quick',
+            },
+            onUpdate: (_) {},
+            onShare: (_) async {},
+            onPostAction: (_, _) async {},
+            onCommentAction: (_, _, _) async => null,
+          ),
         ),
       ),
     );
+    // DemoApi resolves preferences on a 160 ms timer; settling frames alone
+    // does not drain a timer that has not scheduled a frame yet.
+    await tester.pump(const Duration(milliseconds: 160));
     await tester.pumpAndSettle();
     // Demo preferences finish on the fake clock, even without another frame.
     await tester.pump(const Duration(milliseconds: 160));
@@ -72,5 +81,45 @@ void main() {
       find.byKey(const ValueKey('post-detail-comment-input')),
       findsNothing,
     );
+  });
+  testWidgets('FigCraft thread keeps the reply indented and composer usable', (
+    tester,
+  ) async {
+    await openDetail(
+      tester,
+      size: const Size(320, 568),
+      comments: const [
+        {'id': 71, 'author': 'root-user', 'content': 'Root fixture'},
+        {
+          'id': 72,
+          'parentId': 71,
+          'author': 'reply-user',
+          'content': 'Reply fixture',
+        },
+      ],
+    );
+    Finder avatar(int id) => find.descendant(
+      of: find.byKey(ValueKey('post-comment-$id')),
+      matching: find.byType(UserAvatar),
+    );
+    final root = avatar(71);
+    final reply = avatar(72);
+    expect(tester.widget<UserAvatar>(root).size, 32);
+    expect(tester.widget<UserAvatar>(reply).size, 26);
+    expect(
+      tester.getTopLeft(reply).dx,
+      greaterThan(tester.getTopLeft(root).dx),
+    );
+    expect(
+      tester
+          .getSize(find.byKey(const ValueKey('post-detail-composer-pill')))
+          .height,
+      greaterThanOrEqualTo(52),
+    );
+    expect(
+      find.byKey(const ValueKey('post-detail-comment-input')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

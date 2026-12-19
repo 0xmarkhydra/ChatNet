@@ -44,4 +44,51 @@ void main() {
     await tester.tap(find.text('Linh'));
     expect(opened, ['linh']);
   });
+  testWidgets('FigCraft chat sheet shows the actual count in a compact dock', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final messages = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.dark(useMaterial3: true),
+        home: Scaffold(
+          body: ReactionParticipantsSheet(
+            api: _ReactionApi(),
+            id: 1,
+            isPost: false,
+            reactions: const [
+              {'emoji': '❤️', 'count': 7},
+              {'emoji': '👍', 'count': 3},
+            ],
+            onMessage: messages.add,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final sheet = find.byKey(const ValueKey('chat-reaction-sheet'));
+    expect(tester.getSize(sheet).height, closeTo(550, 0.1));
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('chat-reaction-total')))
+          .data,
+      '10',
+    );
+    await tester.tap(find.text('👍 3'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '👍 3'))
+          .selected,
+      isTrue,
+    );
+    await tester.tap(find.byKey(const ValueKey('reaction-message-linh')));
+    expect(messages, ['linh']);
+    expect(tester.takeException(), isNull);
+  });
 }

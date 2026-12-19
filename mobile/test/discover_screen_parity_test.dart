@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
+import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/discover_screen.dart';
 import 'package:soco/explore_screen.dart';
+import 'package:soco/features/map/presentation/soco_map_view.dart';
 import 'package:soco/presentation/explore_nearby_posts.dart';
 
 class StopFailureDemoApi extends DemoApi {
@@ -97,19 +99,19 @@ void main() {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: ExploreScreen(api: DemoApi(), query: ''),
-          ),
-        ),
-      );
+      await tester.pumpWidget(SocoApp(api: DemoApi()));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsNothing,
       );
-      await openCompactExploreInterpretation(tester);
+      final shortcut = find.byKey(
+        const ValueKey('global-interpretation-shortcut'),
+      );
+      expect(shortcut.hitTestable(), findsOneWidget);
+      expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
+      await tester.tap(shortcut);
+      await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsOneWidget,
@@ -129,7 +131,12 @@ void main() {
       await tester.tap(find.byTooltip('Toàn màn hình'));
       await tester.pumpAndSettle();
       expect(find.byType(Dialog), findsOneWidget);
-      await tester.tap(find.byIcon(Icons.close).last);
+      final close = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byTooltip('Đóng'),
+      );
+      expect(close.hitTestable(), findsOneWidget);
+      await tester.tap(close);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const ValueKey('explore-tab-all')));
       await tester.tap(find.byKey(const ValueKey('explore-tab-all')));
@@ -143,14 +150,47 @@ void main() {
     },
   );
 
+  testWidgets('AI-01 compact interpretation shortcut has a usable edge', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+
+    final shortcut = find.byKey(
+      const ValueKey('global-interpretation-shortcut'),
+    );
+    expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
+    await tester.tapAt(tester.getCenter(shortcut) + const Offset(-21, 0));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ambient-interpretation-screen')),
+      findsOneWidget,
+    );
+    expect(find.text('Dừng nghe'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Explore remains usable at 320 logical pixels', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final api = DemoApi();
+    final requests = ValueNotifier(0);
+    addTearDown(requests.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ExploreScreen(api: DemoApi(), query: ''),
+          body: ValueListenableBuilder<int>(
+            valueListenable: requests,
+            builder: (context, request, _) => ExploreScreen(
+              api: api,
+              query: '',
+              interpretationRequest: request,
+            ),
+          ),
         ),
       ),
     );
@@ -420,5 +460,38 @@ void main() {
     query.value = '';
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('nearby-person-2')), findsOneWidget);
+  });
+
+  testWidgets('DC-01 map header exposes the actual destination at 320px', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dispatch = tester.binding.platformDispatcher;
+    dispatch.textScaleFactorTestValue = 1.35;
+    addTearDown(dispatch.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExploreScreen(api: DemoApi(), query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final entry = find.byTooltip('Mở bản đồ');
+    final button = find.byKey(const ValueKey('explore-map'));
+    expect(entry.hitTestable(), findsOneWidget);
+    expect(button.hitTestable(), findsOneWidget);
+    expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(44));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(SocoMapView), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SocoMapView), findsNothing);
+    expect(entry.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -174,9 +174,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                 : const Color(0xFF2963F0),
             foregroundColor: chat ? const Color(0xFF315FE8) : Colors.white,
             disabledBackgroundColor: const Color(0xFFE7EBF3),
-            fixedSize: const Size(42, 42),
-            minimumSize: const Size(42, 42),
-            maximumSize: const Size(42, 42),
+            fixedSize: const Size.square(44),
+            minimumSize: const Size.square(44),
+            maximumSize: const Size.square(44),
             padding: EdgeInsets.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: RoundedRectangleBorder(
@@ -234,9 +234,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                         style: IconButton.styleFrom(
                           backgroundColor: const Color(0xFFF0F3FC),
                           foregroundColor: const Color(0xFF455A7C),
-                          fixedSize: const Size(36, 36),
-                          minimumSize: const Size(36, 36),
-                          maximumSize: const Size(36, 36),
+                          fixedSize: const Size.square(44),
+                          minimumSize: const Size.square(44),
+                          maximumSize: const Size.square(44),
                           padding: EdgeInsets.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
@@ -265,6 +265,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                   const SizedBox(height: 4),
                   Text(
                     '${call['mediaType'] == 'video' ? 'Video' : 'Gọi thoại'} · ${_status(call)}',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
                       color: missed
@@ -273,22 +274,39 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  const Divider(height: 1, color: Color(0xFFEDF1F8)),
-                  const SizedBox(height: 5),
-                  detail('Thời điểm bắt đầu', _formatDate(call['createdAt'])),
-                  detail('Thời lượng', _duration(call)),
-                  detail(
-                    'Người tham gia',
-                    '${call['participantCount'] ?? 0} người đã kết nối',
-                  ),
-                  detail(
-                    'Loại cuộc gọi',
-                    call['isGroup'] == true ? 'Cuộc gọi nhóm' : 'Cá nhân',
+                  Container(
+                    key: const ValueKey('call-details-facts'),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: Theme.of(
+                        dialogContext,
+                      ).colorScheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: [
+                        detail(
+                          'Thời điểm bắt đầu',
+                          _formatDate(call['createdAt']),
+                        ),
+                        detail('Thời lượng', _duration(call)),
+                        detail(
+                          'Người tham gia',
+                          '${call['participantCount'] ?? 0} người đã kết nối',
+                        ),
+                        detail(
+                          'Loại cuộc gọi',
+                          call['isGroup'] == true ? 'Cuộc gọi nhóm' : 'Cá nhân',
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 15),
                   if (room != null)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 10,
+                      runSpacing: 8,
                       children: [
                         action(
                           'call-details-audio',
@@ -296,14 +314,12 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                           Icons.call_outlined,
                           blocked ? null : () => callAgain(false),
                         ),
-                        const SizedBox(width: 10),
                         action(
                           'call-details-video',
                           'Gọi video',
                           Icons.videocam_outlined,
                           blocked ? null : () => callAgain(true),
                         ),
-                        const SizedBox(width: 10),
                         action(
                           'call-details-chat',
                           'Mở tin nhắn',
@@ -563,75 +579,91 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
                           ),
-                          child: ListTile(
-                            dense: true,
-                            minTileHeight: 54,
-                            minVerticalPadding: 2,
-                            visualDensity: VisualDensity.compact,
-                            key: ValueKey('call-history-row-${call['id']}'),
-                            onTap: () => _openDetails(call),
-                            leading: UserAvatar(
-                              name: _callName(call),
-                              username: _room(
-                                call,
-                              )?['otherUsername']?.toString(),
-                              group: call['isGroup'] == true,
-                              size: 40,
-                              fetchProfileImage: !widget.api.isDemo,
-                            ),
-                            title: Text(
-                              _callName(call),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                color: missed
-                                    ? const Color(0xFFE0525D)
-                                    : socoNavy,
-                                fontWeight: FontWeight.w700,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 64),
+                            child: ListTile(
+                              dense: true,
+                              minTileHeight: 64,
+                              minVerticalPadding: 6,
+                              minLeadingWidth: 42,
+                              horizontalTitleGap: 10,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 10,
                               ),
-                            ),
-                            subtitle: Row(
-                              children: [
-                                Icon(
-                                  _outgoing(call)
-                                      ? Icons.call_made_rounded
-                                      : missed
-                                      ? Icons.call_missed_rounded
-                                      : Icons.call_received_rounded,
-                                  size: 15,
+                              visualDensity: VisualDensity.standard,
+                              key: ValueKey('call-history-row-${call['id']}'),
+                              onTap: () => _openDetails(call),
+                              leading: UserAvatar(
+                                name: _callName(call),
+                                username: _room(
+                                  call,
+                                )?['otherUsername']?.toString(),
+                                group: call['isGroup'] == true,
+                                size: 42,
+                                fetchProfileImage: !widget.api.isDemo,
+                              ),
+                              title: Text(
+                                _callName(call),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
                                   color: missed
                                       ? const Color(0xFFE0525D)
-                                      : socoMuted,
+                                      : socoNavy,
+                                  fontWeight: FontWeight.w700,
                                 ),
-                                const SizedBox(width: 5),
-                                Expanded(
-                                  child: Text(
-                                    '${call['isGroup'] == true ? 'Nhóm · ' : ''}${call['mediaType'] == 'video' ? 'Video' : 'Thoại'} · ${_status(call)} · ${_duration(call)}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                              ),
+                              subtitle: Row(
+                                children: [
+                                  Icon(
+                                    _outgoing(call)
+                                        ? Icons.call_made_rounded
+                                        : missed
+                                        ? Icons.call_missed_rounded
+                                        : Icons.call_received_rounded,
+                                    size: 15,
+                                    color: missed
+                                        ? const Color(0xFFE0525D)
+                                        : socoMuted,
                                   ),
-                                ),
-                              ],
-                            ),
-                            trailing: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  call['mediaType'] == 'video'
-                                      ? Icons.videocam_outlined
-                                      : Icons.call_outlined,
-                                  color: socoBlue,
-                                  size: 21,
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  displayTime(call['createdAt']),
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: socoMuted,
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Text(
+                                      '${call['isGroup'] == true ? 'Nhóm · ' : ''}${call['mediaType'] == 'video' ? 'Video' : 'Thoại'} · ${_status(call)} · ${_duration(call)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
                                   ),
-                                ),
-                              ],
+                                ],
+                              ),
+                              trailing: Flex(
+                                direction:
+                                    MediaQuery.textScalerOf(
+                                          context,
+                                        ).scale(11) >=
+                                        18
+                                    ? Axis.horizontal
+                                    : Axis.vertical,
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    call['mediaType'] == 'video'
+                                        ? Icons.videocam_outlined
+                                        : Icons.call_outlined,
+                                    color: socoBlue,
+                                    size: 21,
+                                  ),
+                                  const SizedBox(width: 3, height: 3),
+                                  Text(
+                                    displayTime(call['createdAt']),
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      color: socoMuted,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
                         );

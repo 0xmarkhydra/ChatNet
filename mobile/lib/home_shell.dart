@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -6,6 +7,7 @@ import 'presentation/mobile_shell_state.dart';
 import 'presentation/mobile_header_search.dart';
 import 'presentation/mobile_header_menu.dart';
 import 'presentation/mobile_scroll_chrome.dart';
+import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
 
 import 'api.dart';
@@ -186,10 +188,26 @@ class HomeShellState extends ConsumerState<HomeShell> {
       _hideChromeOnScroll &&
       _scrollChrome.hidden &&
       !(tab == SocoTab.chat && _topicPickerOpen);
+  bool get _usesCollapsibleFeedNavigation =>
+      tab == SocoTab.feed && !feedCommunitiesOpen;
   SocoTab? _lastChromeTab;
   bool _lastConversationOpen = false;
   bool _chromeFramePending = false;
+  PointerScrollEvent? _feedWheel;
   late final TextEditingController searchController = TextEditingController();
+
+  void _onFeedPointerSignal(PointerSignalEvent signal) {
+    if (signal is! PointerScrollEvent ||
+        signal.scrollDelta.dy.abs() <= signal.scrollDelta.dx.abs()) {
+      return;
+    }
+    _feedWheel = signal;
+    // Scrollable resolves the signal during dispatch. Do not let a later
+    // layout correction or a nested horizontal scroller reuse it.
+    scheduleMicrotask(() {
+      if (identical(_feedWheel, signal)) _feedWheel = null;
+    });
+  }
 
   void _onMobileScroll(
     ScrollNotification notification, {
@@ -213,13 +231,24 @@ class HomeShellState extends ConsumerState<HomeShell> {
       OverscrollNotification overscroll => overscroll.dragDetails != null,
       _ => false,
     };
+    final wheelDelta = _feedWheel?.scrollDelta.dy;
+    final isDirectFeedWheel =
+        _usesCollapsibleFeedNavigation &&
+        notification is ScrollUpdateNotification &&
+        !isUserDrag &&
+        wheelDelta != null &&
+        wheelDelta.sign == delta.sign &&
+        delta.abs() <= wheelDelta.abs() + .01;
+    if (isDirectFeedWheel) _feedWheel = null;
     final metrics = notification.metrics;
     if (_scrollChrome.update(
       offset: metrics.pixels - metrics.minScrollExtent,
       scrollRange: metrics.maxScrollExtent - metrics.minScrollExtent,
       delta: delta,
       isUserDrag: isUserDrag,
+      isDirectWheel: isDirectFeedWheel,
       isChat: tab == SocoTab.chat,
+      hideOffset: _usesCollapsibleFeedNavigation ? 48 : null,
       source: source,
     )) {
       // Scroll notifications arrive during layout; rebuild after this frame.
@@ -1138,9 +1167,15 @@ class HomeShellState extends ConsumerState<HomeShell> {
                                 }
                                 return false;
                               },
-                              child: KeyedSubtree(
-                                key: contentKey,
-                                child: _screens(compact),
+                              child: Listener(
+                                onPointerSignal:
+                                    compact && _usesCollapsibleFeedNavigation
+                                    ? _onFeedPointerSignal
+                                    : null,
+                                child: KeyedSubtree(
+                                  key: contentKey,
+                                  child: _screens(compact),
+                                ),
                               ),
                             ),
                           ),
@@ -1166,6 +1201,24 @@ class HomeShellState extends ConsumerState<HomeShell> {
                             tooltip: tr(context, 'calls.ambientTab'),
                             onPressed: _openInterpretation,
                             child: const Icon(Icons.translate_rounded),
+                          ),
+                        ),
+                      if (compact &&
+                          _usesCollapsibleFeedNavigation &&
+                          _chromeHidden &&
+                          !_mobileSearchOpen)
+                        Positioned(
+                          key: const ValueKey('collapsed-navigation-slot'),
+                          bottom: navBottom,
+                          left: navLeft,
+                          right: navRight,
+                          child: Center(
+                            child: SocoCollapsedFeedNavigation(
+                              key: const ValueKey('feed-collapsed-navigation'),
+                              onExpand: () {
+                                if (_scrollChrome.reveal()) setState(() {});
+                              },
+                            ),
                           ),
                         ),
                       // Share scroll visibility with the header without resizing content.

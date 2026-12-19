@@ -600,7 +600,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
       _autoPageBlocked = true;
       _show(err.toString());
     } finally {
-      if (mounted && revision == _feedRevision) setState(() => loadingMore = false);
+      if (mounted && revision == _feedRevision)
+        setState(() => loadingMore = false);
     }
   }
 
@@ -752,8 +753,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     }
     final visibility = topics == null ? postVisibility : 'public';
     final place = selectedPlace;
-    final placeId = visibility == 'public' && place != null && place['name'] == checkInLocation
-        ? place['id'] : null;
+    final placeId =
+        visibility == 'public' &&
+            place != null &&
+            place['name'] == checkInLocation
+        ? place['id']
+        : null;
     final payloadAttachments = List<Json>.of(attachments);
     final background = postBackground;
     setState(() => posting = true);
@@ -790,6 +795,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         taggedUsernames = [];
       });
       return true;
+    } on PublicPostLocationPermissionDenied {
+      rethrow;
     } catch (value) {
       _show(value.toString());
       return false;
@@ -957,13 +964,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   void _openDiscovery([String? topic]) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => FeedDiscoveryPage(
-        api: widget.api,
-        topic: topic,
-        onOpenPost: (id) => _openOriginalPost({'id': id}),
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => FeedDiscoveryPage(
+          api: widget.api,
+          topic: topic,
+          onOpenPost: (id) => _openOriginalPost({'id': id}),
+        ),
       ),
-    ));
+    );
   }
 
   Future<void> _openOriginalPost(Json original) async {
@@ -1034,14 +1043,18 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     final seen = ref.watch(seenStoriesProvider).value ?? const <int>{};
     final groups = _storyGroups(seen);
     final user = widget.api.user;
+    final labelHeight =
+        (MediaQuery.textScalerOf(context).scale(_feedStoryLabelSize) *
+                _feedStoryLabelLineHeight)
+            .ceilToDouble();
     return ColoredBox(
       color: Theme.of(context).colorScheme.surface,
       child: SizedBox(
-        height: 98,
+        height: _feedStoryFrameSize + _feedStoryLabelGap + labelHeight + 10,
         child: ListView(
           key: const PageStorageKey('feed-story-tray'),
           scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+          padding: const EdgeInsets.fromLTRB(16, 5, 8, 5),
           children: [
             _StoryCard(
               key: const ValueKey('story-create-card'),
@@ -1185,9 +1198,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           'targetId': commentId,
           'reason': reason,
         });
-        _show('Đã gửi báo cáo.');
-      } catch (err) {
-        _show(err.toString());
+        if (mounted) _show(tr(context, 'feed.reportSubmitted'));
+      } catch (cause) {
+        _showReportError(cause);
       }
       return null;
     }
@@ -1476,27 +1489,29 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             'targetId': id,
             'reason': reason,
           });
-          _show('Đã gửi báo cáo.');
-        } catch (err) {
-          _show(err.toString());
+          if (mounted) _show(tr(context, 'feed.reportSubmitted'));
+        } catch (cause) {
+          _showReportError(cause);
         }
         return;
       case 'edit':
         var editCheckIn = namedPostCheckIn(post);
         String? editPlaceId;
         final rawContent = post['content']?.toString() ?? '';
-        final editor = TextEditingController(
-          text: editCheckIn.isEmpty
-              ? rawContent
-              : rawContent
-                    .replaceAll('\r\n', '\n')
-                    .split('\n')
-                    .skip(1)
-                    .join('\n'),
-        );
+        final initialText = editCheckIn.isEmpty
+            ? rawContent
+            : rawContent
+                  .replaceAll('\r\n', '\n')
+                  .split('\n')
+                  .skip(1)
+                  .join('\n');
+        var editedText = initialText;
         var visibility = post['visibility']?.toString() ?? 'public';
         var background = post['background']?.toString() ?? '';
         var busy = false;
+        var locationDenied = false;
+        final requiresLocationForPublic =
+            post['visibility'] != null && post['visibility'] != 'public';
         await showModalBottomSheet<void>(
           context: context,
           isScrollControlled: true,
@@ -1518,8 +1533,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       style: Theme.of(ctx).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 16),
-                    TextField(
-                      controller: editor,
+                    TextFormField(
+                      initialValue: initialText,
+                      onChanged: (value) => editedText = value,
                       maxLines: 5,
                       minLines: 2,
                       maxLength: 5000,
@@ -1549,7 +1565,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           ? null
                           : (value) {
                               if (value != null) {
-                                setSheetState(() => visibility = value);
+                                setSheetState(() {
+                                  visibility = value;
+                                  locationDenied = false;
+                                });
                               }
                             },
                     ),
@@ -1574,24 +1593,43 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       ],
                     ),
                     if (visibility == 'public')
-                      Wrap(children: [
-                        TextButton.icon(
-                          icon: const AppIcon(LucideIcons.mapPin),
-                          label: Text(editCheckIn.isEmpty ? tr(ctx,'discover.places') : editCheckIn),
-                          onPressed: busy ? null : () async {
-                            final place = await pickPlace(ctx, widget.api);
-                            if (ctx.mounted && place != null) {
-                              setSheetState(() {
-                                editCheckIn = place['name'] as String;
-                                editPlaceId = place['id'] as String;
-                              });
-                            }
-                          },
-                        ),
-                        if (editCheckIn.isNotEmpty)
-                          IconButton(tooltip: tr(ctx,'ui.delete'), icon: const AppIcon(LucideIcons.x),
-                            onPressed: busy ? null : () => setSheetState(() {editCheckIn = ''; editPlaceId = ''; })),
-                      ]),
+                      Wrap(
+                        children: [
+                          TextButton.icon(
+                            icon: const AppIcon(LucideIcons.mapPin),
+                            label: Text(
+                              editCheckIn.isEmpty
+                                  ? tr(ctx, 'discover.places')
+                                  : editCheckIn,
+                            ),
+                            onPressed: busy
+                                ? null
+                                : () async {
+                                    final place = await pickPlace(
+                                      ctx,
+                                      widget.api,
+                                    );
+                                    if (ctx.mounted && place != null) {
+                                      setSheetState(() {
+                                        editCheckIn = place['name'] as String;
+                                        editPlaceId = place['id'] as String;
+                                      });
+                                    }
+                                  },
+                          ),
+                          if (editCheckIn.isNotEmpty)
+                            IconButton(
+                              tooltip: tr(ctx, 'ui.delete'),
+                              icon: const AppIcon(LucideIcons.x),
+                              onPressed: busy
+                                  ? null
+                                  : () => setSheetState(() {
+                                      editCheckIn = '';
+                                      editPlaceId = '';
+                                    }),
+                            ),
+                        ],
+                      ),
                     if (visibility != 'public')
                       OutlinedButton.icon(
                         onPressed: busy
@@ -1602,7 +1640,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   editCheckIn,
                                 );
                                 if (result != null && ctx.mounted) {
-                                  setSheetState(() { editCheckIn = result; editPlaceId = ''; });
+                                  setSheetState(() {
+                                    editCheckIn = result;
+                                    editPlaceId = '';
+                                  });
                                 }
                               },
                         icon: const Icon(Icons.location_on_outlined),
@@ -1612,21 +1653,35 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                               : checkInDisplayName(editCheckIn),
                         ),
                       ),
-                    if (visibility == 'public' &&
-                        post['visibility'] != null &&
-                        post['visibility'] != 'public')
+                    if (visibility == 'public' && requiresLocationForPublic)
                       const Text(publicPostLocationNotice),
+                    if (locationDenied && visibility == 'public')
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Semantics(
+                          key: const ValueKey('feed-edit-location-denied'),
+                          liveRegion: true,
+                          child: Text(
+                            tr(ctx, 'feed.publicEditLocationDenied'),
+                            style: TextStyle(
+                              color: Theme.of(ctx).colorScheme.error,
+                            ),
+                          ),
+                        ),
+                      ),
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: busy
                           ? null
                           : () async {
-                              setSheetState(() => busy = true);
+                              setSheetState(() {
+                                busy = true;
+                                locationDenied = false;
+                              });
                               try {
                                 final location =
                                     visibility == 'public' &&
-                                        post['visibility'] != null &&
-                                        post['visibility'] != 'public'
+                                        requiresLocationForPublic
                                     ? await capturePublicPostLocation()
                                     : null;
                                 if (!ctx.mounted) return;
@@ -1638,19 +1693,28 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       'content': [
                                         if (editCheckIn.isNotEmpty)
                                           '📍 $editCheckIn',
-                                        if (editor.text.trim().isNotEmpty)
-                                          editor.text.trim(),
+                                        if (editedText.trim().isNotEmpty)
+                                          editedText.trim(),
                                       ].join('\n'),
                                       'visibility': visibility,
                                       'background': background,
                                       'publishLocation': ?location,
-                                      if (visibility == 'public' && editPlaceId != null) 'placeId': editPlaceId,
+                                      if (visibility == 'public' &&
+                                          editPlaceId != null)
+                                        'placeId': editPlaceId,
                                     },
                                   ),
                                 );
                                 _applyUpdatedPost(updated);
                                 if (ctx.mounted) Navigator.pop(ctx);
                                 _show('Đã cập nhật bài viết.');
+                              } on PublicPostLocationPermissionDenied {
+                                if (ctx.mounted) {
+                                  setSheetState(() {
+                                    locationDenied = true;
+                                    busy = false;
+                                  });
+                                }
                               } catch (err) {
                                 _show(err.toString());
                                 if (ctx.mounted) {
@@ -1666,9 +1730,21 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             ),
           ),
         );
-        editor.dispose();
         return;
     }
+  }
+
+  void _showReportError(Object cause) {
+    if (!mounted) return;
+    final status = cause is ApiError ? cause.status : null;
+    final key = switch (status) {
+      401 => 'feed.reportAuthRequired',
+      404 => 'feed.reportTargetUnavailable',
+      429 => 'feed.reportRateLimited',
+      int code when code >= 400 && code < 500 => 'feed.reportRejected',
+      _ => 'feed.reportSubmitFailed',
+    };
+    _show(tr(context, key));
   }
 
   void _show(String text) {
@@ -1788,7 +1864,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
     if (postTopic == null && postVisibility != 'public') {
       final result = await choosePostMapLocation(context, checkInLocation);
       if (result != null && mounted) {
-        setState(() { checkInLocation = result; selectedPlace = null; });
+        setState(() {
+          checkInLocation = result;
+          selectedPlace = null;
+        });
         refreshSheet(() {});
       }
       return;
@@ -1805,7 +1884,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           children: [
             TextFormField(
               initialValue: locationName,
-              onChanged: (value) { locationName = value; choice = null; },
+              onChanged: (value) {
+                locationName = value;
+                choice = null;
+              },
               autofocus: true,
               maxLength: 120,
               decoration: const InputDecoration(hintText: 'Nhập tên địa điểm'),
@@ -1855,6 +1937,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   Future<void> _openComposer() async {
     if (!mounted) return;
     var confirming = false;
+    var locationDenied = false;
     await Navigator.of(context).push<void>(
       MaterialPageRoute(
         fullscreenDialog: true,
@@ -1913,6 +1996,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   context: sheetContext,
                   builder: (ctx) => AlertDialog(
                     title: const Text('Chia sẻ bài viết?'),
+                    scrollable: effectiveVisibility == 'public',
                     content: Column(
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1944,7 +2028,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 );
                 if (confirmed != true || !sheetContext.mounted) return;
                 final future = _createPost();
-                refreshSheet(() {});
+                refreshSheet(() => locationDenied = false);
                 final published = await future;
                 if (!sheetContext.mounted) return;
                 if (published) {
@@ -1952,6 +2036,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                 } else {
                   refreshSheet(() {});
                 }
+              } on PublicPostLocationPermissionDenied {
+                refreshSheet(() => locationDenied = true);
               } finally {
                 confirming = false;
               }
@@ -2011,13 +2097,35 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ),
             );
 
+            Widget advanceButton() => ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 138),
+              child: FilledButton(
+                key: const ValueKey('feed-post-compose-next'),
+                onPressed: enabled && hasContent && topicsValid
+                    ? publish
+                    : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(76, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(
+                  posting ? 'Đang đăng...' : 'Tiếp',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            );
+
             return PopScope(
               canPop: enabled,
               child: Scaffold(
                 backgroundColor: socoCanvas,
                 appBar: AppBar(
                   automaticallyImplyLeading: false,
-                  centerTitle: true,
+                  centerTitle: false,
+                  actions: [advanceButton(), const SizedBox(width: 12)],
                   leading: IconButton(
                     tooltip: 'Đóng',
                     onPressed: enabled
@@ -2027,6 +2135,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   ),
                   title: const Text(
                     'Bài viết mới',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
                   ),
                 ),
@@ -2042,7 +2152,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             UserAvatar(
                               name: name,
                               username: widget.api.user['username']?.toString(),
-                              size: 44,
+                              size: 42,
                               circular: true,
                               fetchProfileImage: !widget.api.isDemo,
                             ),
@@ -2061,11 +2171,16 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   PopupMenuButton<String>(
+                                    key: const ValueKey(
+                                      'feed-post-compose-audience',
+                                    ),
                                     enabled: enabled && postTopic == null,
                                     initialValue: effectiveVisibility,
                                     onSelected: (value) {
                                       setState(() => postVisibility = value);
-                                      refreshSheet(() {});
+                                      refreshSheet(
+                                        () => locationDenied = false,
+                                      );
                                     },
                                     itemBuilder: (_) => const [
                                       PopupMenuItem(
@@ -2082,6 +2197,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                       ),
                                     ],
                                     child: Container(
+                                      constraints: const BoxConstraints(
+                                        minHeight: 44,
+                                      ),
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                         vertical: 6,
@@ -2095,11 +2213,15 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         children: [
                                           AppIcon(audienceIcon, size: 14),
                                           const SizedBox(width: 4),
-                                          Text(
-                                            audience,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
+                                          Flexible(
+                                            child: Text(
+                                              audience,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w600,
+                                              ),
                                             ),
                                           ),
                                           const SizedBox(width: 4),
@@ -2212,6 +2334,26 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
+                              if (locationDenied &&
+                                  effectiveVisibility == 'public')
+                                Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: Semantics(
+                                    key: const ValueKey(
+                                      'feed-compose-location-denied',
+                                    ),
+                                    liveRegion: true,
+                                    child: Text(
+                                      tr(
+                                        sheetContext,
+                                        postTopic == null
+                                            ? 'feed.publicLocationDenied'
+                                            : 'feed.publicLocationDeniedTopic',
+                                      ),
+                                      style: TextStyle(color: colors.error),
+                                    ),
+                                  ),
+                                ),
                               const Text(
                                 'Nơi đăng bài',
                                 style: TextStyle(
@@ -2258,34 +2400,39 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   },
                                 ),
                               const SizedBox(height: 12),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: socoLine),
+                              TextField(
+                                key: const ValueKey('feed-post-compose-input'),
+                                controller: postController,
+                                focusNode: postFocusNode,
+                                enabled: enabled,
+                                maxLines: null,
+                                minLines: 5,
+                                maxLength: 5000,
+                                onChanged: (_) => refreshSheet(() {}),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  height: 1.2,
+                                  color: colors.onSurface,
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: TextField(
-                                    controller: postController,
-                                    focusNode: postFocusNode,
-                                    enabled: enabled,
-                                    maxLines: null,
-                                    minLines: 5,
-                                    maxLength: 5000,
-                                    onChanged: (_) => refreshSheet(() {}),
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      color: colors.onSurface,
+                                decoration: InputDecoration(
+                                  hintText: 'Bạn đang nghĩ gì?',
+                                  filled: true,
+                                  fillColor: colors.surface,
+                                  contentPadding: const EdgeInsets.all(14),
+                                  counterText: '',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide(
+                                      color: colors.outlineVariant,
                                     ),
-                                    decoration: const InputDecoration(
-                                      hintText: 'Bạn đang nghĩ gì?',
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      filled: false,
-                                      contentPadding: EdgeInsets.zero,
-                                      counterText: '',
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide(
+                                      color: colors.primary,
                                     ),
                                   ),
                                 ),
@@ -2330,7 +2477,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   onDeleted: !enabled
                                       ? null
                                       : () {
-                                          setState(() { checkInLocation = ''; selectedPlace = null; });
+                                          setState(() {
+                                            checkInLocation = '';
+                                            selectedPlace = null;
+                                          });
                                           refreshSheet(() {});
                                         },
                                 ),
@@ -2377,36 +2527,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     strokeWidth: 2,
                                   ),
                                 ),
-                              const Spacer(),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  gradient: enabled && hasContent && topicsValid
-                                      ? socoGradient
-                                      : null,
-                                  borderRadius: BorderRadius.circular(24),
-                                ),
-                                child: FilledButton(
-                                  onPressed:
-                                      enabled && hasContent && topicsValid
-                                      ? publish
-                                      : null,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: Colors.transparent,
-                                    disabledBackgroundColor: const Color(
-                                      0xFFE2E8F0,
-                                    ),
-                                    foregroundColor: Colors.white,
-                                    minimumSize: const Size(96, 44),
-                                    shape: const StadiumBorder(),
-                                  ),
-                                  child: Text(
-                                    posting ? 'Đang đăng...' : 'Tiếp',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ),
@@ -2667,14 +2787,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                 ),
                                 ActionChip(
                                   label: Text(tr(context, 'feed.nearbyPosts')),
-                                  avatar: const AppIcon(LucideIcons.mapPin, size: 16),
+                                  avatar: const AppIcon(
+                                    LucideIcons.mapPin,
+                                    size: 16,
+                                  ),
                                   onPressed: () => _openDiscovery(),
                                 ),
                               ],
                             ),
                           ),
-                        if (!showingSaved && !showingFollowing &&
-                            !showingLatest && !_searchActive)
+                        if (!showingSaved &&
+                            !showingFollowing &&
+                            !showingLatest &&
+                            !_searchActive)
                           TopicOnboarding(
                             key: ValueKey((widget.api, widget.api.user['id'])),
                             api: widget.api,
@@ -2778,6 +2903,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _post(Json post) {
+    final compactAuthor = MediaQuery.sizeOf(context).width <= 760;
     final media = objects(post['attachments']);
     final original = post['originalPost'] is Map
         ? object(post['originalPost'])
@@ -2815,24 +2941,32 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             key: ValueKey('feed-post-author-${post['id']}'),
             onTap: () => _openVisitor(post['author']?.toString() ?? ''),
             borderRadius: BorderRadius.circular(50),
-            child: UserAvatar(
-              name: post['authorDisplayName']?.toString().isNotEmpty == true
-                  ? post['authorDisplayName'].toString()
-                  : post['author']?.toString() ?? '',
-              username: post['author']?.toString(),
-              size: 40,
-              circular: true,
-              showShadow: false,
-              fetchProfileImage: !widget.api.isDemo,
+            child: SizedBox.square(
+              dimension: compactAuthor ? SocoTokens.touch : 40,
+              child: Center(
+                child: UserAvatar(
+                  name: post['authorDisplayName']?.toString().isNotEmpty == true
+                      ? post['authorDisplayName'].toString()
+                      : post['author']?.toString() ?? '',
+                  username: post['author']?.toString(),
+                  size: compactAuthor ? 38 : 40,
+                  circular: true,
+                  showShadow: false,
+                  fetchProfileImage: !widget.api.isDemo,
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: compactAuthor ? 8 : 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PostPlaceLink(api: widget.api, post: post,
-                  onOpenPost: (id) => _openOriginalPost({'id': id})),
+                PostPlaceLink(
+                  api: widget.api,
+                  post: post,
+                  onOpenPost: (id) => _openOriginalPost({'id': id}),
+                ),
                 TopicLinks(post: post, onOpen: _openDiscovery),
                 if (post['communityName'] != null)
                   Padding(
@@ -2876,6 +3010,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           FeedPostAuthorLine(
+                            stacked: compactAuthor,
                             name:
                                 post['authorDisplayName']
                                         ?.toString()
@@ -2905,7 +3040,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       ),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.transparent,
-                        minimumSize: const Size.square(SocoTokens.controlMd),
+                        minimumSize: Size.square(
+                          compactAuthor
+                              ? SocoTokens.touch
+                              : SocoTokens.controlMd,
+                        ),
                         padding: EdgeInsets.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
@@ -3211,6 +3350,11 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 }
 
+const _feedStoryFrameSize = 50.0;
+const _feedStoryLabelGap = 3.0;
+const _feedStoryLabelSize = 11.0;
+const _feedStoryLabelLineHeight = 1.18;
+
 class _StoryCard extends StatelessWidget {
   const _StoryCard({
     super.key,
@@ -3236,19 +3380,19 @@ class _StoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.only(right: 12),
+      padding: const EdgeInsets.only(right: 10),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(12),
         child: SizedBox(
-          width: 60,
+          width: create ? 54 : _feedStoryFrameSize,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               if (create)
                 Container(
-                  width: 56,
-                  height: 56,
+                  width: _feedStoryFrameSize,
+                  height: _feedStoryFrameSize,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
@@ -3267,24 +3411,30 @@ class _StoryCard extends StatelessWidget {
                         ),
                 )
               else
-                UserAvatar(
-                  name: displayName,
-                  username: author,
-                  size: 56,
-                  circular: true,
-                  storyStatus: unseen
-                      ? AvatarStoryStatus.unseen
-                      : AvatarStoryStatus.seen,
-                  fetchProfileImage: !demo,
+                SizedBox.square(
+                  dimension: _feedStoryFrameSize,
+                  child: Center(
+                    child: UserAvatar(
+                      name: displayName,
+                      username: author,
+                      size: 40,
+                      circular: true,
+                      storyStatus: unseen
+                          ? AvatarStoryStatus.unseen
+                          : AvatarStoryStatus.seen,
+                      fetchProfileImage: !demo,
+                    ),
+                  ),
                 ),
-              const SizedBox(height: 5),
+              const SizedBox(height: _feedStoryLabelGap),
               Text(
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: _feedStoryLabelSize,
+                  height: _feedStoryLabelLineHeight,
                   fontWeight: create || unseen
                       ? FontWeight.w700
                       : FontWeight.w500,

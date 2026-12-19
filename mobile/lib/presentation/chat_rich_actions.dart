@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../state/app_providers.dart';
+import '../core/widgets/app_icon.dart';
 import '../api.dart';
 import '../data/chat_local_state.dart';
 import '../theme.dart';
+import '../features/chat/presentation/widgets/group_poll_choice.dart';
 
 // Group-scoped activity snapshot shared by timeline and pinned preview.
 final groupActivitySnapshotProvider = FutureProvider.autoDispose
@@ -195,6 +197,121 @@ class _ScheduledChatState extends State<_ScheduledChat> {
     });
   }
 
+  Future<void> _reschedule(Json row) async {
+    final value = await pickChatDateTime(
+      context,
+      DateTime.tryParse(row['sendAt'].toString())?.toLocal() ?? sendAt,
+    );
+    if (!current || value == null) return;
+    if (!validScheduleTime(value, DateTime.now())) {
+      setState(() => error = 'Thời gian không hợp lệ.');
+      return;
+    }
+    await _perform(() async {
+      await widget.api.request('PATCH', '$path/${row['id']}', {
+        'sendAt': value.toUtc().toIso8601String(),
+      });
+    });
+  }
+
+  Future<void> _cancel(Json row) async {
+    final yes = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Hủy lịch gửi?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Không'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Hủy lịch'),
+          ),
+        ],
+      ),
+    );
+    if (yes == true && current) {
+      await _perform(() async {
+        await widget.api.request('DELETE', '$path/${row['id']}');
+      });
+    }
+  }
+
+  Widget _scheduledRow(Json row) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final instant = DateTime.tryParse(row['sendAt']?.toString() ?? '');
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          row['text']?.toString() ?? '',
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium,
+        ),
+        if (instant != null)
+          Text(
+            chatDateTime(instant),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+    final actions = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton(
+          tooltip: 'Đổi thời gian gửi',
+          style: IconButton.styleFrom(minimumSize: const Size.square(44)),
+          onPressed: busy ? null : () => _reschedule(row),
+          icon: const AppIcon(LucideIcons.calendarClock),
+        ),
+        IconButton(
+          tooltip: 'Hủy lịch gửi',
+          style: IconButton.styleFrom(minimumSize: const Size.square(44)),
+          onPressed: busy ? null : () => _cancel(row),
+          icon: const AppIcon(LucideIcons.trash2),
+        ),
+      ],
+    );
+    return Card(
+      key: ValueKey('scheduled-message-${row['id']}'),
+      margin: const EdgeInsets.only(top: 6),
+      color: colors.surfaceContainerLow,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 4, 4),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final stack =
+                constraints.maxWidth < 320 ||
+                MediaQuery.textScalerOf(context).scale(14) > 17;
+            return stack
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      content,
+                      Align(
+                        alignment: AlignmentDirectional.centerEnd,
+                        child: actions,
+                      ),
+                    ],
+                  )
+                : Row(
+                    children: [
+                      Expanded(child: content),
+                      actions,
+                    ],
+                  );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => PopScope(
     canPop: !busy,
@@ -241,6 +358,7 @@ class _ScheduledChatState extends State<_ScheduledChat> {
                 ),
               ),
               OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: busy
                     ? null
                     : () async {
@@ -249,10 +367,11 @@ class _ScheduledChatState extends State<_ScheduledChat> {
                           setState(() => sendAt = value);
                         }
                       },
-                icon: const Icon(Icons.schedule),
+                icon: const AppIcon(LucideIcons.calendarClock),
                 label: Text(chatDateTime(sendAt)),
               ),
               FilledButton(
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 48)),
                 onPressed: busy || loading ? null : _create,
                 child: const Text('Tạo lịch gửi'),
               ),
@@ -272,90 +391,7 @@ class _ScheduledChatState extends State<_ScheduledChat> {
                   padding: EdgeInsets.all(12),
                   child: Text('Chưa có lịch gửi'),
                 ),
-              for (final row in rows)
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(
-                    row['text']?.toString() ?? '',
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  subtitle: Text(
-                    DateTime.tryParse(row['sendAt']?.toString() ?? '') == null
-                        ? ''
-                        : chatDateTime(
-                            DateTime.parse(row['sendAt'].toString()),
-                          ),
-                  ),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        tooltip: 'Đổi thời gian gửi',
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                final value = await pickChatDateTime(
-                                  context,
-                                  DateTime.tryParse(
-                                        row['sendAt'].toString(),
-                                      )?.toLocal() ??
-                                      sendAt,
-                                );
-                                if (!current || value == null) return;
-                                if (!validScheduleTime(value, DateTime.now())) {
-                                  setState(
-                                    () => error = 'Thời gian không hợp lệ.',
-                                  );
-                                  return;
-                                }
-                                await _perform(() async {
-                                  await widget.api.request(
-                                    'PATCH',
-                                    '$path/${row['id']}',
-                                    {'sendAt': value.toUtc().toIso8601String()},
-                                  );
-                                });
-                              },
-                        icon: const Icon(Icons.edit_calendar_outlined),
-                      ),
-                      IconButton(
-                        tooltip: 'Hủy lịch gửi',
-                        onPressed: busy
-                            ? null
-                            : () async {
-                                final yes = await showDialog<bool>(
-                                  context: context,
-                                  builder: (ctx) => AlertDialog(
-                                    title: const Text('Hủy lịch gửi?'),
-                                    actions: [
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, false),
-                                        child: const Text('Không'),
-                                      ),
-                                      TextButton(
-                                        onPressed: () =>
-                                            Navigator.pop(ctx, true),
-                                        child: const Text('Hủy lịch'),
-                                      ),
-                                    ],
-                                  ),
-                                );
-                                if (yes == true && current) {
-                                  await _perform(() async {
-                                    await widget.api.request(
-                                      'DELETE',
-                                      '$path/${row['id']}',
-                                    );
-                                  });
-                                }
-                              },
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
-                  ),
-                ),
+              for (final row in rows) _scheduledRow(row),
             ],
           ),
         ),
@@ -504,8 +540,17 @@ class _ActivitiesState extends ConsumerState<_Activities> {
   Widget _activity(Json item) {
     final kind = item['kind']?.toString() ?? '';
     final choices = (item['options'] as List?) ?? [];
-    final counts = (item['counts'] as List?) ?? [];
-    final total = counts.whereType<num>().fold<num>(0, (a, b) => a + b);
+    final rawCounts = (item['counts'] as List?) ?? [];
+    final counts = [
+      for (var i = 0; i < choices.length; i++)
+        if (i < rawCounts.length &&
+            rawCounts[i] is num &&
+            (rawCounts[i] as num) >= 0)
+          (rawCounts[i] as num).toInt()
+        else
+          0,
+    ];
+    final total = counts.fold<int>(0, (a, b) => a + b);
     final isPinned =
         item['pinnedAt'] != null && item['pinnedAt'].toString().isNotEmpty;
     final date = DateTime.tryParse(item['scheduledAt']?.toString() ?? '');
@@ -548,8 +593,13 @@ class _ActivitiesState extends ConsumerState<_Activities> {
               for (var i = 0; i < choices.length; i++)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: OutlinedButton(
-                    onPressed: busy || item['myVote'] == i
+                  child: GroupPollChoice(
+                    key: ValueKey('group-poll-${item['id']}-$i'),
+                    label: choices[i].toString(),
+                    count: counts[i],
+                    total: total,
+                    selected: item['myVote'] == i,
+                    onVote: busy || item['myVote'] == i
                         ? null
                         : () => _perform(() async {
                             await widget.api.request(
@@ -558,19 +608,6 @@ class _ActivitiesState extends ConsumerState<_Activities> {
                               {'optionIndex': i},
                             );
                           }),
-                    child: Row(
-                      children: [
-                        Icon(
-                          item['myVote'] == i
-                              ? Icons.radio_button_checked
-                              : Icons.radio_button_unchecked,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(choices[i].toString())),
-                        Text('${i < counts.length ? counts[i] : 0} phiếu'),
-                      ],
-                    ),
                   ),
                 ),
             ],

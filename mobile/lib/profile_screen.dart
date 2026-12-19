@@ -21,9 +21,86 @@ import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
 import 'core/widgets/mobile_page_header.dart';
+import 'core/widgets/app_icon.dart';
 import 'theme.dart';
 import 'widgets.dart';
-import './core/widgets/app_icon.dart';
+
+class _AppearanceSetting extends StatelessWidget {
+  const _AppearanceSetting({super.key, required this.onChanged});
+
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          tr(context, 'profile.appearance'),
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: socoNavy,
+          ),
+        ),
+        const SizedBox(height: 8),
+        ValueListenableBuilder<bool>(
+          valueListenable: darkModeNotifier,
+          builder: (context, dark, _) => SegmentedButton<bool>(
+            segments: [
+              ButtonSegment(
+                value: false,
+                label: _AppearanceLabel(
+                  icon: LucideIcons.sun,
+                  text: tr(context, 'profile.appearanceLight'),
+                ),
+              ),
+              ButtonSegment(
+                value: true,
+                label: _AppearanceLabel(
+                  icon: LucideIcons.moon,
+                  text: tr(context, 'profile.appearanceDark'),
+                ),
+              ),
+            ],
+            selected: {dark},
+            showSelectedIcon: false,
+            onSelectionChanged: (selection) => onChanged(selection.single),
+            style: SegmentedButton.styleFrom(
+              minimumSize: const Size(0, 60),
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+              selectedBackgroundColor: socoBlue,
+              selectedForegroundColor: Colors.white,
+              foregroundColor: socoNavy,
+              side: const BorderSide(color: Color(0xFFEDF1F7)),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(14),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _AppearanceLabel extends StatelessWidget {
+  const _AppearanceLabel({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      AppIcon(icon, size: 18),
+      const SizedBox(height: 4),
+      Text(text, textAlign: TextAlign.center),
+    ],
+  );
+}
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({
@@ -402,7 +479,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     'application/octet-stream',
                 bytes,
               );
-              return _publishStory({'attachment': attachment});
+              return await _publishStory({'attachment': attachment});
             } catch (error) {
               _show(error.toString());
               return false;
@@ -684,6 +761,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     slivers: [
                       SliverToBoxAdapter(
                         child: ProfileMasthead(
+                          compactOwner: MediaQuery.sizeOf(context).width <= 760,
                           displayName: displayName,
                           username: username,
                           fetchProfileImage: !widget.api.isDemo,
@@ -1135,32 +1213,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     onTap: onTap,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      child: Row(
-        children: [
-          _settingIcon(icon, color),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: socoNavy,
-                  ),
-                ),
-                if (subtitle != null)
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            _settingIcon(icon, color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 12, color: socoMuted),
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: socoNavy,
+                    ),
                   ),
-              ],
+                  if (subtitle != null)
+                    Text(
+                      subtitle,
+                      style: const TextStyle(fontSize: 12, color: socoMuted),
+                    ),
+                ],
+              ),
             ),
-          ),
-          trailing ?? const Icon(Icons.chevron_right_rounded, color: socoMuted),
-        ],
+            if (trailing != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+                child: trailing,
+              )
+            else
+              const Icon(Icons.chevron_right_rounded, color: socoMuted),
+          ],
+        ),
       ),
     ),
   );
@@ -1168,12 +1254,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget _valueTrailing(String value) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(
-        value,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: socoBlue,
+      Flexible(
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: socoBlue,
+          ),
         ),
       ),
       const Icon(Icons.chevron_right_rounded, color: socoMuted),
@@ -1424,20 +1513,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           subtitle: 'Tin nhắn, đơn hàng, tin 24h',
           onTap: widget.onNotifications,
         ),
-      if (match('Giao diện hiển thị'))
-        _settingRow(
+      if (match('Giao diện hiển thị') ||
+          match(tr(context, 'profile.appearance')))
+        _AppearanceSetting(
           key: const ValueKey('profile-settings-theme'),
-          icon: LucideIcons.sun,
-          color: const Color(0xFFD97706),
-          title: 'Giao diện tối',
-          trailing: ValueListenableBuilder<bool>(
-            valueListenable: darkModeNotifier,
-            builder: (context, dark, _) => Switch.adaptive(
-              value: dark,
-              onChanged: (value) => setDarkMode(widget.api, value),
-            ),
-          ),
-          onTap: () => setDarkMode(widget.api, !darkModeNotifier.value),
+          onChanged: (dark) => setDarkMode(widget.api, dark),
         ),
       if (match('Trợ giúp & Điều khoản'))
         _settingRow(
@@ -1552,39 +1632,55 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     String? helper,
     bool counter = false,
     bool autocorrect = true,
-  }) => Padding(
-    padding: const EdgeInsets.only(bottom: 14),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          style: const TextStyle(
-            color: Color(0xFF465676),
-            fontSize: 13,
-            fontWeight: FontWeight.w700,
+    double? designHeight,
+  }) {
+    final scheme = Theme.of(context).colorScheme;
+    final styled = designHeight != null;
+    OutlineInputBorder fieldBorder(Color color) => OutlineInputBorder(
+      borderRadius: BorderRadius.circular(14),
+      borderSide: BorderSide(color: color),
+    );
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFF465676),
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        const SizedBox(height: 6),
-        TextField(
-          key: fieldKey,
-          controller: controller,
-          enabled: !saving,
-          maxLength: maxLength,
-          autocorrect: autocorrect,
-          onChanged: (_) => setState(() {}),
-          decoration: InputDecoration(
-            hintText: hint,
-            prefixText: prefix,
-            counterText: counter ? null : '',
-            prefixIcon: AppIcon(icon, size: 20, color: socoMuted),
-            helperText: helper,
-            helperStyle: const TextStyle(color: socoMuted, fontSize: 11),
+          const SizedBox(height: 6),
+          TextField(
+            key: fieldKey,
+            controller: controller,
+            enabled: !saving,
+            maxLength: maxLength,
+            autocorrect: autocorrect,
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              hintText: hint,
+              constraints: designHeight == null
+                  ? null
+                  : BoxConstraints(minHeight: designHeight),
+              filled: styled ? true : null,
+              fillColor: styled ? scheme.surfaceContainerLow : null,
+              enabledBorder: styled ? fieldBorder(scheme.outlineVariant) : null,
+              focusedBorder: styled ? fieldBorder(scheme.primary) : null,
+              prefixText: prefix,
+              counterText: counter ? null : '',
+              prefixIcon: AppIcon(icon, size: 20, color: socoMuted),
+              helperText: helper,
+              helperStyle: const TextStyle(color: socoMuted, fontSize: 11),
+            ),
           ),
-        ),
-      ],
-    ),
-  );
+        ],
+      ),
+    );
+  }
 
   Widget _editorGroup(String title, List<Widget> children) => Container(
     margin: const EdgeInsets.fromLTRB(14, 0, 14, 14),
@@ -1700,7 +1796,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           child: UserAvatar(
                             name: displayName,
                             username: username,
-                            size: 84,
+                            size: 78,
                             imageUrl: avatarUrl,
                             fetchProfileImage: !widget.api.isDemo,
                           ),
@@ -1737,6 +1833,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             controller: displayNameController,
             hint: 'Nhập tên hiển thị',
             icon: LucideIcons.badge,
+            fieldKey: const ValueKey('profile-display-name'),
+            designHeight: 56,
           ),
           _editorField(
             label: 'Tên người dùng',
@@ -1753,6 +1851,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
             hint: 'Một chút giới thiệu về bạn',
             icon: LucideIcons.notebookText,
             fieldKey: const ValueKey('profile-bio'),
+            designHeight: 74,
             maxLength: 160,
             counter: true,
           ),

@@ -1,0 +1,345 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
+import 'package:soco/app.dart';
+import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/demo.dart';
+import 'package:soco/group_tools.dart';
+import 'package:soco/media_viewer.dart';
+
+class _SharedApi extends DemoApi {
+  final requests = <Uri>[];
+  List<Json>? linkItems;
+  bool linkFailure = false;
+  static const image = 'https://fixture.invalid/shared-1.png';
+  static const longName =
+      'Tên tài liệu rất dài của nhóm về chuyến đi cần xem trên màn hình hẹp.pdf';
+  static const longUrl = 'https://fixture.invalid/long.pdf?ticket=synthetic';
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    final uri = Uri.parse(path);
+    if (method != 'GET' || !uri.path.endsWith('/shared')) {
+      return super.request(method, path, body);
+    }
+    requests.add(uri);
+    if (uri.queryParameters['limit'] == '24') return {'items': <Json>[]};
+    if (uri.queryParameters['kind'] == 'links' && linkFailure) {
+      throw StateError('fixture link request failed');
+    }
+    final items = switch (uri.queryParameters['kind']) {
+      'media' => [
+        {
+          'attachments': [
+            {'kind': 'image', 'url': image},
+            {'kind': 'video', 'url': 'https://fixture.invalid/shared.mp4'},
+            {'kind': 'image', 'url': 'https://fixture.invalid/shared-2.png'},
+            {'kind': 'image', 'url': 'https://fixture.invalid/shared-3.png'},
+          ],
+        },
+      ],
+      'files' => [
+        {
+          'attachments': [
+            {
+              'kind': 'file',
+              'name': 'Kế hoạch.pdf',
+              'url': 'https://fixture.invalid/plan.pdf',
+              'sizeBytes': 240000,
+            },
+            {'kind': 'file', 'name': longName, 'url': longUrl},
+            {
+              'kind': 'audio',
+              'name': 'Ghi chú thoại.m4a',
+              'url': 'https://fixture.invalid/note.m4a',
+            },
+          ],
+        },
+      ],
+      'links' =>
+        linkItems ??
+            [
+              {
+                'text': 'https://fixture.invalid/article',
+                'sender': 'linhnguyen',
+              },
+            ],
+      _ => <Json>[],
+    };
+    return {'items': items};
+  }
+}
+
+Finder _tile(int index) => find.byKey(ValueKey('chat-shared-media-$index'));
+
+void _expectGrid(WidgetTester tester) {
+  final tile0 = tester.getRect(_tile(0));
+  final tile1 = tester.getRect(_tile(1));
+  final tile2 = tester.getRect(_tile(2));
+  final tile3 = tester.getRect(_tile(3));
+  expect(tile0.top, tile1.top);
+  expect(tile0.top, tile2.top);
+  expect(tile1.left - tile0.right, closeTo(6, .01));
+  expect(tile2.left - tile1.right, closeTo(6, .01));
+  expect(tile3.top - tile0.bottom, closeTo(6, .01));
+  expect(tile3.left, tile0.left);
+  expect(tile0.width / tile0.height, closeTo(115 / 102, .01));
+  expect(tile0.width, greaterThanOrEqualTo(44));
+  expect(
+    tester
+        .widget<AppIcon>(
+          find.descendant(of: _tile(1), matching: find.byType(AppIcon)),
+        )
+        .icon,
+    LucideIcons.play,
+  );
+}
+
+Future<void> _openLinks(WidgetTester tester, DemoApi api) async {
+  tester.view.physicalSize = const Size(320, 420);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final dispatcher = tester.binding.platformDispatcher;
+  dispatcher.textScaleFactorTestValue = 1.6;
+  addTearDown(dispatcher.clearTextScaleFactorTestValue);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder: (context) => TextButton(
+            onPressed: () =>
+                showSharedContent(context, api, {'id': 22}, channelId: 7),
+            child: const Text('Open links'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open links'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Liên kết'));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('CH-06c opens shared media and keeps the three real tabs', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _SharedApi()..stories.clear();
+    await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    await tester.pumpAndSettle();
+    final entry = find.text('File phương tiện');
+    await Scrollable.ensureVisible(tester.element(entry), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(entry.hitTestable());
+    await tester.pumpAndSettle();
+    _expectGrid(tester);
+    expect(find.text('Ghi âm'), findsNothing);
+
+    await tester.tap(_tile(0));
+    await tester.pumpAndSettle();
+    final viewer = tester.widget<AttachmentView>(find.byType(AttachmentView));
+    expect(viewer.attachment['url'], _SharedApi.image);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AttachmentView), findsNothing);
+
+    await tester.tap(find.text('Tệp'));
+    await tester.pumpAndSettle();
+    expect(find.text('Kế hoạch.pdf'), findsOneWidget);
+    expect(find.text('240 KB · fixture.invalid'), findsOneWidget);
+    await tester.tap(find.text('Liên kết'));
+    await tester.pumpAndSettle();
+    expect(find.text('https://fixture.invalid/article'), findsOneWidget);
+    final collection = api.requests.where(
+      (uri) => uri.queryParameters['limit'] == '48',
+    );
+    expect(collection.map((uri) => uri.path).toSet(), {
+      '/api/conversations/2/shared',
+    });
+    expect(collection.map((uri) => uri.queryParameters['kind']).toList(), [
+      'media',
+      'files',
+      'links',
+    ]);
+    expect(collection.map((uri) => uri.queryParameters['channelId']).toSet(), {
+      '0',
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CH-06c fits three columns on a narrow channel sheet', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _SharedApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showSharedContent(context, api, {'id': 22}, channelId: 7),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    _expectGrid(tester);
+    expect(api.requests.single.queryParameters['channelId'], '7');
+    expect(api.requests.single.path, '/api/conversations/22/shared');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('CH-06c file rows keep long names and open the original URL', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final launched = <String>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(launcher, (call) async {
+      if (call.method == 'launch') {
+        launched.add((call.arguments as Map)['url'] as String);
+        return true;
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+    final api = _SharedApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showSharedContent(context, api, {'id': 22}, channelId: 7),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tệp'));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('chat-shared-file-1'));
+    final title = find.descendant(
+      of: row,
+      matching: find.text(_SharedApi.longName),
+    );
+    final label = tester.widget<Text>(title);
+    expect(label.maxLines, 2);
+    expect(label.overflow, TextOverflow.ellipsis);
+    expect(tester.getSize(row).height, greaterThanOrEqualTo(58));
+    expect(
+      find.descendant(of: row, matching: find.text('fixture.invalid')),
+      findsOneWidget,
+    );
+    expect(find.textContaining('ticket=synthetic'), findsNothing);
+    expect(find.text('Ghi chú thoại.m4a'), findsOneWidget);
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(launched, [_SharedApi.longUrl]);
+    expect(api.requests.last.queryParameters['channelId'], '7');
+    expect(api.requests.last.queryParameters['kind'], 'files');
+  });
+  testWidgets(
+    'CH-06c links preserve their exact destination on a narrow screen',
+    (tester) async {
+      const url =
+          'https://fixture.invalid/a/very/long/article?view=full&next=%2Fhelp#part';
+      final api = _SharedApi()
+        ..linkItems = [
+          {'text': 'Xem ($url).', 'sender': 'linhnguyen'},
+          {'text': 'https://fixture.invalid/other'},
+        ];
+      final launched = <String>[];
+      const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(launcher, (call) async {
+        if (call.method != 'launch') return null;
+        launched.add((call.arguments as Map)['url'] as String);
+        return true;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(launcher, null));
+      await _openLinks(tester, api);
+      final row = find.byKey(const ValueKey('chat-shared-link-0'));
+      expect(tester.getSize(row).height, greaterThanOrEqualTo(58));
+      final label = tester.widget<Text>(find.text(url));
+      expect(label.maxLines, 2);
+      expect(label.overflow, TextOverflow.ellipsis);
+      expect(find.text('@linhnguyen'), findsOneWidget);
+      await tester.tap(row.hitTestable());
+      await tester.pumpAndSettle();
+      expect(launched, [url]);
+      final other = find.text('https://fixture.invalid/other');
+      await tester.scrollUntilVisible(
+        other,
+        65,
+        scrollable: find.descendant(
+          of: find.byKey(const ValueKey('chat-shared-links')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(other, findsOneWidget);
+      expect(find.text('@null'), findsNothing);
+      expect(api.requests.last.queryParameters['channelId'], '7');
+      expect(api.requests.last.queryParameters['kind'], 'links');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final fails in [false, true]) {
+    testWidgets(
+      'CH-06c links state stays readable short and narrow (fails=$fails)',
+      (tester) async {
+        final api = _SharedApi()
+          ..linkFailure = fails
+          ..linkItems = [
+            {'text': 'Không có địa chỉ', 'sender': 'linhnguyen'},
+          ];
+        await _openLinks(tester, api);
+        final title = find.descendant(
+          of: find.byKey(const ValueKey('chat-shared-page-links')),
+          matching: find.text(
+            fails ? 'Chưa tải được nội dung' : 'Chưa có nội dung',
+          ),
+        );
+        expect(title, findsOneWidget);
+        final viewport = tester.getRect(find.byType(TabBarView));
+        final center = tester.getCenter(title);
+        expect(
+          viewport.contains(center),
+          isTrue,
+          reason: '$center in $viewport',
+        );
+        expect(find.byKey(const ValueKey('chat-shared-link-0')), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+}

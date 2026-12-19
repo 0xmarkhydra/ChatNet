@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 
 import '../../../api.dart';
-import '../../../theme.dart';
-import '../../../widgets.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../../../localization.dart';
+import '../../../theme.dart';
+import '../../../widgets.dart';
 
 enum MarketSection { products, cart, orders, sell }
 
@@ -78,7 +78,7 @@ class _MarketScreenState extends State<MarketScreen> {
 
   bool loading = true;
   bool busy = false;
-  String error = '';
+  bool _loadFailed = false;
 
   final titleController = TextEditingController();
   final descriptionController = TextEditingController();
@@ -123,7 +123,7 @@ class _MarketScreenState extends State<MarketScreen> {
   Future<void> _loadAll() async {
     setState(() {
       loading = true;
-      error = '';
+      _loadFailed = false;
     });
     try {
       final results = await Future.wait([
@@ -144,11 +144,11 @@ class _MarketScreenState extends State<MarketScreen> {
         myProducts = objects(object(results[3])['products']);
         loading = false;
       });
-    } catch (cause) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         loading = false;
-        error = 'Không thể tải Chợ Sovo: $cause';
+        _loadFailed = true;
       });
     }
   }
@@ -156,6 +156,11 @@ class _MarketScreenState extends State<MarketScreen> {
   void _toast(String text) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
+
+  void _toastLocalized(String key) {
+    if (!mounted) return;
+    _toast(tr(context, key));
   }
 
   Future<void> _addToCart(Json product, {int delta = 1}) async {
@@ -171,8 +176,8 @@ class _MarketScreenState extends State<MarketScreen> {
       });
       await _loadAll();
       _toast('Đã cập nhật giỏ hàng.');
-    } catch (cause) {
-      _toast('Không thể thêm vào giỏ: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionAddFailed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -189,8 +194,8 @@ class _MarketScreenState extends State<MarketScreen> {
         );
       }
       await _loadAll();
-    } catch (cause) {
-      _toast('Không xóa được giỏ hàng: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionClearFailed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -209,8 +214,8 @@ class _MarketScreenState extends State<MarketScreen> {
         });
       }
       await _loadAll();
-    } catch (cause) {
-      _toast('Không cập nhật được số lượng: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionQuantityFailed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -229,8 +234,8 @@ class _MarketScreenState extends State<MarketScreen> {
       if (!mounted) return;
       setState(() => section = MarketSection.orders);
       _toast('Đã tạo đơn kiểm thử (chưa thu tiền online).');
-    } catch (cause) {
-      _toast('Không thể tạo đơn: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionOrderUnconfirmed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -269,8 +274,8 @@ class _MarketScreenState extends State<MarketScreen> {
       setState(() => stockDraft = 1);
       await _loadAll();
       _toast('Đã tạo bản nháp sản phẩm.');
-    } catch (cause) {
-      _toast('Không thể tạo bản nháp: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionDraftUnconfirmed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -283,8 +288,8 @@ class _MarketScreenState extends State<MarketScreen> {
       await widget.api.request('POST', '/api/marketplace/products/$id/publish');
       await _loadAll();
       _toast('Đã đăng bán sản phẩm lên Chợ Sovo.');
-    } catch (cause) {
-      _toast('Không thể đăng bán: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionPublishUnconfirmed');
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -303,8 +308,8 @@ class _MarketScreenState extends State<MarketScreen> {
         }),
       );
       widget.onOpenConversation?.call(room);
-    } catch (cause) {
-      _toast('Không thể mở chat với shop: $cause');
+    } catch (_) {
+      _toastLocalized('market.actionChatFailed');
     }
   }
 
@@ -319,7 +324,9 @@ class _MarketScreenState extends State<MarketScreen> {
         .toLowerCase();
     return products.where((item) {
       final matchCat =
-          selectedCategory == 'Tất cả' || item['category'] == selectedCategory;
+          !widget.api.isDemo ||
+          selectedCategory == 'Tất cả' ||
+          item['category'] == selectedCategory;
       final matchQ =
           q.isEmpty ||
           item['title'].toString().toLowerCase().contains(q) ||
@@ -443,123 +450,94 @@ class _MarketScreenState extends State<MarketScreen> {
       key: const ValueKey('market-products-list'),
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 104),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 48,
-                child: TextField(
-                  key: const ValueKey('market-local-search'),
-                  onChanged: (value) => setState(() => localQuery = value),
-                  style: const TextStyle(fontSize: 13.5),
-                  decoration: InputDecoration(
-                    hintText: tr(context, 'market.searchHint'),
-                    hintStyle: const TextStyle(
-                      fontSize: 13.5,
-                      color: socoMuted,
-                    ),
-                    prefixIcon: const AppIcon(
-                      LucideIcons.search,
-                      size: 18,
-                      color: socoMuted,
-                    ),
-                    isDense: true,
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(color: socoLine),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(color: socoLine),
-                    ),
-                  ),
-                ),
+        SizedBox(
+          height: 48,
+          child: TextField(
+            key: const ValueKey('market-local-search'),
+            onChanged: (value) => setState(() => localQuery = value),
+            style: const TextStyle(fontSize: 13.5),
+            decoration: InputDecoration(
+              hintText: tr(context, 'market.searchHint'),
+              hintStyle: const TextStyle(fontSize: 13.5, color: socoMuted),
+              prefixIcon: const AppIcon(
+                LucideIcons.search,
+                size: 18,
+                color: socoMuted,
+              ),
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+                borderSide: const BorderSide(color: socoLine),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+                borderSide: const BorderSide(color: socoLine),
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              key: const ValueKey('market-location-chip'),
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: socoSoftBlue,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Text(
-                tr(context, 'market.radius'),
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: socoBlue,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final cat in _categories)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(cat),
-                    showCheckmark: false,
-                    selected: selectedCategory == cat,
-                    onSelected: (_) => setState(() => selectedCategory = cat),
-                    selectedColor: socoBlue,
-                    labelStyle: TextStyle(
-                      color: selectedCategory == cat ? Colors.white : socoText,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                    backgroundColor: Colors.white,
-                    side: BorderSide(
-                      color: selectedCategory == cat ? socoBlue : socoLine,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                ),
-            ],
           ),
         ),
+        if (widget.api.isDemo) ...[
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final cat in _categories)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(cat),
+                      showCheckmark: false,
+                      selected: selectedCategory == cat,
+                      onSelected: (_) => setState(() => selectedCategory = cat),
+                      selectedColor: socoBlue,
+                      labelStyle: TextStyle(
+                        color: selectedCategory == cat
+                            ? Colors.white
+                            : socoText,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                      backgroundColor: Colors.white,
+                      side: BorderSide(
+                        color: selectedCategory == cat ? socoBlue : socoLine,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                tr(context, 'market.featuredNearby'),
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: socoText,
-                ),
-              ),
+        Semantics(
+          header: true,
+          child: Text(
+            tr(context, 'market.productsHeading'),
+            key: const ValueKey('market-products-heading'),
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: socoText,
             ),
-            Text(
-              tr(context, 'market.viewMap'),
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: socoBlue,
-              ),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 8),
         if (items.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: LucideIcons.store,
-            title: 'Chưa có sản phẩm phù hợp',
-            description: 'Thử đổi danh mục hoặc đăng bán sản phẩm đầu tiên.',
+            title: tr(context, 'market.catalogNoMatch'),
+            description: tr(
+              context,
+              widget.api.isDemo
+                  ? 'market.catalogEmptyDemoHint'
+                  : 'market.catalogEmptySearchHint',
+            ),
           )
         else
           GridView.builder(
@@ -580,6 +558,7 @@ class _MarketScreenState extends State<MarketScreen> {
               );
               return _ProductCard(
                 product: item,
+                showSamplePhoto: widget.api.isDemo,
                 formattedPrice: price,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -603,6 +582,24 @@ class _MarketScreenState extends State<MarketScreen> {
             },
           ),
       ],
+    );
+  }
+
+  Widget _transactionThumbnail(Json item) {
+    final placeholder = Semantics(
+      key: const ValueKey('market-item-photo-placeholder'),
+      label: tr(context, 'market.photoUnavailable'),
+      child: const ColoredBox(
+        color: socoSoftBlue,
+        child: AppIcon(LucideIcons.shoppingBag, color: socoBlue),
+      ),
+    );
+    if (!widget.api.isDemo) return placeholder;
+    final index = ((item['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1;
+    return Image.asset(
+      'assets/market-$index.png',
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => placeholder,
     );
   }
 
@@ -725,17 +722,7 @@ class _MarketScreenState extends State<MarketScreen> {
                             child: SizedBox(
                               width: 52,
                               height: 52,
-                              child: Image.asset(
-                                'assets/market-${((line['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1}.png',
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => const ColoredBox(
-                                  color: socoSoftBlue,
-                                  child: AppIcon(
-                                    LucideIcons.shoppingBag,
-                                    color: socoBlue,
-                                  ),
-                                ),
-                              ),
+                              child: _transactionThumbnail(line),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -874,15 +861,25 @@ class _MarketScreenState extends State<MarketScreen> {
   }
 
   Widget _summaryRow(String label, String value) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      Text(label, style: const TextStyle(color: socoMuted, fontSize: 12.5)),
-      Text(
-        value,
-        style: const TextStyle(
-          color: socoText,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
+      Expanded(
+        flex: 3,
+        child: Text(
+          label,
+          style: const TextStyle(color: socoMuted, fontSize: 12.5),
+        ),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        flex: 2,
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: const TextStyle(
+            color: socoText,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     ],
@@ -1024,14 +1021,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 child: SizedBox(
                   width: 56,
                   height: 56,
-                  child: Image.asset(
-                    'assets/market-${((order['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1}.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const ColoredBox(
-                      color: socoSoftBlue,
-                      child: AppIcon(LucideIcons.shoppingBag, color: socoBlue),
-                    ),
-                  ),
+                  child: _transactionThumbnail(order),
                 ),
               ),
               const SizedBox(width: 10),
@@ -1183,52 +1173,65 @@ class _MarketScreenState extends State<MarketScreen> {
           fg: socoBlue,
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          height: 78,
-          child: Row(
-            children: [
-              InkWell(
-                key: const ValueKey('sell-add-photo'),
-                onTap: () => _toast('Chọn ảnh/video sẽ có ở bản sau.'),
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  width: 78,
-                  decoration: BoxDecoration(
-                    color: socoSoftBlue,
+        if (widget.api.isDemo)
+          SizedBox(
+            height: 78,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  InkWell(
+                    key: const ValueKey('sell-add-photo'),
+                    onTap: () => _toast('Chọn ảnh/video sẽ có ở bản sau.'),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: socoBlue),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AppIcon(LucideIcons.imagePlus, color: socoBlue),
-                      SizedBox(height: 4),
-                      Text(
-                        tr(context, 'market.media'),
-                        style: TextStyle(fontSize: 11, color: socoBlue),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              for (final i in [1, 2, 3])
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.asset(
-                      'assets/market-$i.png',
+                    child: Container(
                       width: 78,
-                      height: 78,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          const SizedBox(width: 78, height: 78),
+                      decoration: BoxDecoration(
+                        color: socoSoftBlue,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: socoBlue),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          AppIcon(
+                            LucideIcons.images,
+                            size: 24,
+                            color: socoBlue,
+                          ),
+                          SizedBox(height: 4),
+                          Text(
+                            tr(context, 'market.media'),
+                            style: TextStyle(fontSize: 11, color: socoBlue),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+                  for (final i in [1, 2, 3])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.asset(
+                          'assets/market-$i.png',
+                          width: 78,
+                          height: 78,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const SizedBox(width: 78, height: 78),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          )
+        else
+          Text(
+            tr(context, 'market.draftUploadsUnavailable'),
+            style: const TextStyle(color: socoMuted),
           ),
-        ),
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(14),
@@ -1530,11 +1533,11 @@ class _MarketScreenState extends State<MarketScreen> {
           Expanded(
             child: loading
                 ? const Center(child: CircularProgressIndicator())
-                : error.isNotEmpty
+                : _loadFailed
                 ? EmptyState(
                     icon: LucideIcons.cloudOff,
                     title: 'Chợ Sovo tạm gián đoạn',
-                    description: error,
+                    description: tr(context, 'market.catalogUnavailable'),
                     action: FilledButton(
                       onPressed: _loadAll,
                       child: Text(tr(context, 'ui.retry')),
@@ -1556,12 +1559,14 @@ class _MarketScreenState extends State<MarketScreen> {
 class _ProductCard extends StatelessWidget {
   const _ProductCard({
     required this.product,
+    required this.showSamplePhoto,
     required this.formattedPrice,
     required this.onTap,
     required this.onQuickCart,
   });
 
   final Json product;
+  final bool showSamplePhoto;
   final String formattedPrice;
   final VoidCallback onTap;
   final VoidCallback onQuickCart;
@@ -1594,17 +1599,31 @@ class _ProductCard extends StatelessWidget {
                       colors: [Color(0xFFEFF4FF), Color(0xFFF3EEFF)],
                     ),
                   ),
-                  child: Image.asset(
-                    'assets/market-$imageIndex.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Center(
-                      child: AppIcon(
-                        LucideIcons.shoppingBag,
-                        size: 36,
-                        color: socoBlue,
-                      ),
-                    ),
-                  ),
+                  child: showSamplePhoto
+                      ? Image.asset(
+                          'assets/market-$imageIndex.png',
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Center(
+                            child: AppIcon(
+                              LucideIcons.shoppingBag,
+                              size: 36,
+                              color: socoBlue,
+                            ),
+                          ),
+                        )
+                      : Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              tr(context, 'market.photoUnavailable'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: socoMuted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ),
                 ),
                 Positioned(
                   top: 8,
@@ -1765,6 +1784,8 @@ class MarketProductDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final demo = api.isDemo;
+    final stock = product['stock'];
     final sellerName =
         product['sellerName']?.toString() ??
         'Gian hàng #${product['sellerId']}';
@@ -1773,8 +1794,17 @@ class MarketProductDetailScreen extends StatelessWidget {
       (product['priceAmount'] as num?)?.toInt() ?? 0,
       product['priceUnit']?.toString() ?? 'VND',
     );
-    // The hero asset already draws share and heart; those keep only the hit
-    // area (transparent). Back is drawn here.
+    final noPhoto = ColoredBox(
+      color: socoSoftBlue,
+      child: Center(
+        child: Text(
+          tr(context, 'market.photoUnavailable'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: socoMuted),
+        ),
+      ),
+    );
+    // The demo hero already draws its share and heart decorations.
     Widget circle(
       IconData icon,
       VoidCallback? onTap, {
@@ -1802,18 +1832,14 @@ class MarketProductDetailScreen extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  'assets/market-detail-hero.png',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const ColoredBox(
-                    color: socoSoftBlue,
-                    child: AppIcon(
-                      LucideIcons.shoppingBag,
-                      size: 64,
-                      color: socoBlue,
-                    ),
-                  ),
-                ),
+                if (demo)
+                  Image.asset(
+                    'assets/market-detail-hero.png',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => noPhoto,
+                  )
+                else
+                  noPhoto,
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 40, 12, 0),
@@ -1827,18 +1853,20 @@ class MarketProductDetailScreen extends StatelessWidget {
                             tooltip: tr(context, 'ui.back'),
                             visible: true,
                           ),
-                          const Spacer(),
-                          circle(
-                            LucideIcons.share2,
-                            null,
-                            tooltip: tr(context, 'ui.share'),
-                          ),
-                          const SizedBox(width: 8),
-                          circle(
-                            LucideIcons.heart,
-                            null,
-                            tooltip: tr(context, 'ui.favorite'),
-                          ),
+                          if (demo) ...[
+                            const Spacer(),
+                            circle(
+                              LucideIcons.share2,
+                              null,
+                              tooltip: tr(context, 'ui.share'),
+                            ),
+                            const SizedBox(width: 8),
+                            circle(
+                              LucideIcons.heart,
+                              null,
+                              tooltip: tr(context, 'ui.favorite'),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1864,24 +1892,25 @@ class MarketProductDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCFCE7),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        tr(context, 'market.condition'),
-                        style: TextStyle(
-                          color: Color(0xFF16A34A),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                    if (demo)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          tr(context, 'market.condition'),
+                          style: TextStyle(
+                            color: Color(0xFF16A34A),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -1894,12 +1923,11 @@ class MarketProductDetailScreen extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // TODO(backend): location, distance and posted time are not in
-                // the product payload yet.
-                Text(
-                  tr(context, 'market.demoLocation'),
-                  style: TextStyle(color: socoMuted, fontSize: 12),
-                ),
+                if (demo)
+                  Text(
+                    tr(context, 'market.demoLocation'),
+                    style: TextStyle(color: socoMuted, fontSize: 12),
+                  ),
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -1930,14 +1958,16 @@ class MarketProductDetailScreen extends StatelessWidget {
                                 color: socoText,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              '4,9 ★ (34 đánh giá) · 98% phản hồi',
-                              style: TextStyle(
-                                color: socoMuted,
-                                fontSize: 11.5,
+                            if (demo) ...[
+                              const SizedBox(height: 2),
+                              const Text(
+                                '4,9 ★ (34 đánh giá) · 98% phản hồi',
+                                style: TextStyle(
+                                  color: socoMuted,
+                                  fontSize: 11.5,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -1977,15 +2007,17 @@ class MarketProductDetailScreen extends StatelessWidget {
                       : 'Sản phẩm được niêm yết trên Chợ Sovo.',
                   style: const TextStyle(color: socoMuted, height: 1.45),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  'Còn lại: ${product['stock'] ?? 1}',
-                  style: const TextStyle(
-                    color: socoMuted,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+                if (stock is num) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Còn lại: $stock',
+                    style: const TextStyle(
+                      color: socoMuted,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
-                ),
+                ],
                 const SizedBox(height: 12),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -2059,6 +2091,7 @@ class MarketShopScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final demo = api.isDemo;
     Widget stat(String value, String label) => Expanded(
       child: Column(
         children: [
@@ -2111,81 +2144,107 @@ class MarketShopScreen extends StatelessWidget {
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          // TODO(backend): rating and shop stats are static.
-                          const Text(
-                            '4,9 ★ (34 đánh giá) · Phản hồi trong 1 giờ',
-                            style: TextStyle(color: socoMuted, fontSize: 11.5),
-                          ),
+                          if (demo) ...[
+                            const SizedBox(height: 2),
+                            const Text(
+                              '4,9 ★ (34 đánh giá) · Phản hồi trong 1 giờ',
+                              style: TextStyle(
+                                color: socoMuted,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    stat('${products.length}', 'Đang bán'),
-                    stat('42', 'Đã bán'),
-                    stat('98%', 'Phản hồi'),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: onChatSeller,
-                        child: Text(tr(context, 'market.messageOwner')),
+                if (demo) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      stat('${products.length}', 'Đang bán'),
+                      stat('42', 'Đã bán'),
+                      stat('98%', 'Phản hồi'),
+                    ],
+                  ),
+                ],
+                if (demo || onChatSeller != null) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: onChatSeller,
+                          child: Text(tr(context, 'market.messageOwner')),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () =>
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(tr(context, 'ui.comingSoon')),
-                              ),
-                            ),
-                        child: Text(tr(context, 'market.followShop')),
-                      ),
-                    ),
-                  ],
-                ),
+                      if (demo) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () =>
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(tr(context, 'ui.comingSoon')),
+                                  ),
+                                ),
+                            child: Text(tr(context, 'market.followShop')),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              for (final (i, label) in [
-                'Đang bán (${products.length})',
-                'Đánh giá (26)',
-                'Giới thiệu',
-              ].indexed)
-                Container(
-                  margin: const EdgeInsets.only(right: 8),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: i == 0 ? socoBlue : Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: i == 0 ? socoBlue : socoLine),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: i == 0 ? Colors.white : socoMuted,
+          if (demo)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final (i, label) in [
+                    'Đang bán (${products.length})',
+                    'Đánh giá (26)',
+                    'Giới thiệu',
+                  ].indexed)
+                    Container(
+                      margin: const EdgeInsets.only(right: 8),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: i == 0 ? socoBlue : Colors.white,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: i == 0 ? socoBlue : socoLine),
+                      ),
+                      child: Text(
+                        label,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: i == 0 ? Colors.white : socoMuted,
+                        ),
+                      ),
                     ),
-                  ),
+                ],
+              ),
+            )
+          else
+            Semantics(
+              header: true,
+              child: Text(
+                tr(context, 'market.productsHeading'),
+                style: const TextStyle(
+                  color: socoText,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
                 ),
-            ],
-          ),
+              ),
+            ),
           const SizedBox(height: 12),
           if (products.isEmpty)
             const EmptyState(
@@ -2205,6 +2264,7 @@ class MarketShopScreen extends StatelessWidget {
                 for (final p in products)
                   _ProductCard(
                     product: p,
+                    showSamplePhoto: api.isDemo,
                     formattedPrice: formatMarketPrice(
                       (p['priceAmount'] as num?)?.toInt() ?? 0,
                       p['priceUnit']?.toString() ?? 'VND',
