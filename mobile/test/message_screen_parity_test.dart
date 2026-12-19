@@ -85,8 +85,12 @@ void main() {
   ) async {
     final api = _FriendReadApi();
     api.preferences['autoTranslate'] = false;
+    // Keep unrelated unread-count refreshes out of the cache assertion.
+    for (final room in api.rooms) {
+      room['unreadCount'] = 0;
+    }
     await openChatParityDemo(tester, api);
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
     await tester.pumpAndSettle();
     final friendReads = api.friendReads;
     final requestReads = api.requestReads;
@@ -94,7 +98,10 @@ void main() {
     expect(requestReads, greaterThan(0));
     await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
+    await tester.pumpAndSettle();
+    // Await the reopened room's deferred demo pin read before asserting.
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.pumpAndSettle();
     expect(api.friendReads, friendReads);
     expect(api.requestReads, requestReads);
