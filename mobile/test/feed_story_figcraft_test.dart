@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:soco/api.dart';
@@ -44,11 +46,35 @@ class _StoryReplyFailureApi extends DemoApi {
   }
 }
 
+class _StoryReplyExpiryApi extends DemoApi {
+  final recipient = Completer<void>();
+  int recipientReads = 0;
+  int messageWrites = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/conversations/direct') {
+      recipientReads++;
+      await recipient.future;
+      return {'id': 2, 'type': 'direct', 'otherUsername': 'fixture-sender'};
+    }
+    if (method == 'GET' && path == '/api/conversations/2/e2ee/status') {
+      return {'mode': 'legacy', 'autoEnabled': false};
+    }
+    if (method == 'POST' && path.endsWith('/messages')) {
+      messageWrites++;
+      throw StateError('No message should be sent by this fixture');
+    }
+    return super.request(method, path, body);
+  }
+}
+
 Future<void> _showStory(
   WidgetTester tester,
   Size size,
   double scale, {
   DemoApi? fixture,
+  DateTime Function() replyNow = DateTime.now,
   String locale = 'vi',
   List<Json> stories = const [
     {
@@ -84,6 +110,7 @@ Future<void> _showStory(
               builder: (_) => FeedStoryViewer(
                 api: api,
                 stories: stories,
+                replyNow: replyNow,
                 initialIndex: 0,
                 onSeen: (_) {},
                 onDelete: (_) {},
@@ -341,6 +368,70 @@ void main() {
           expect(state.storyReplyDrafts[901]?.clientId, previous);
           expect(tester.widget<TextField>(field).controller!.text, draft);
         }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 300));
+      },
+    );
+  }
+
+  for (final lookupSucceeds in [true, false]) {
+    testWidgets(
+      'Story expires during reply lookup (success: $lookupSucceeds)',
+      (tester) async {
+        final api = _StoryReplyExpiryApi();
+        var now = DateTime(2026, 12, 19, 12);
+        final expiresAt = now.add(const Duration(seconds: 1));
+        await _showStory(
+          tester,
+          const Size(320, 568),
+          1.5,
+          fixture: api,
+          replyNow: () => now,
+          stories: [
+            {
+              'id': 902,
+              'author': 'fixture-sender',
+              'authorDisplayName': 'Story author',
+              'text': 'Synthetic expiring story',
+              'createdAt': now
+                  .subtract(const Duration(minutes: 2))
+                  .toIso8601String(),
+              'expiresAt': expiresAt.toIso8601String(),
+            },
+          ],
+        );
+        final field = find.byType(TextField);
+        const draft = 'Giữ phản hồi chưa gửi';
+        await tester.enterText(field, draft);
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('story-reply-send')));
+        await tester.pump();
+        expect(api.recipientReads, 1);
+        final feedback = find.byKey(const ValueKey('story-reply-feedback'));
+        expect(
+          tester.getSemantics(feedback).getSemanticsData().label,
+          'Đang gửi...',
+        );
+
+        now = expiresAt;
+        if (lookupSucceeds) {
+          api.recipient.complete();
+        } else {
+          api.recipient.completeError(
+            const ApiError('fixture lookup failure', 503),
+          );
+        }
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        final notice = tester.getSemantics(feedback).getSemanticsData();
+        expect(notice.label, 'Tin này không còn nhận phản hồi.');
+        expect(notice.hasAction(SemanticsAction.tap), isFalse);
+        expect(tester.widget<TextField>(field).controller!.text, draft);
+        expect(api.messageWrites, 0);
+        expect(ChatLocalState.shared(api).outbox, isEmpty);
+        expect(api.recipientReads, 1);
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump(const Duration(milliseconds: 300));
