@@ -2724,6 +2724,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       context: context,
       isScrollControlled: true,
       builder: (context) {
+        String actionLabel(String key) => tr(context, 'chat.actions.$key');
         final scheme = Theme.of(context).colorScheme;
         return SafeArea(
           child: ConstrainedBox(
@@ -2786,7 +2787,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ),
                     ListTile(
                       leading: const Icon(Icons.push_pin_outlined),
-                      title: const Text('Ghim / Bỏ ghim tin nhắn'),
+                      title: Text(actionLabel('pin')),
                       onTap: () {
                         Navigator.pop(context);
                         _toggleMessagePin(message);
@@ -2794,7 +2795,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ),
                     ListTile(
                       leading: const Icon(Icons.forward_rounded),
-                      title: const Text('Chuyển tiếp'),
+                      title: Text(actionLabel('forward')),
                       onTap: () {
                         Navigator.pop(context);
                         _forwardMessage(message);
@@ -2802,7 +2803,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     ),
                     ListTile(
                       leading: const Icon(Icons.reply_rounded),
-                      title: const Text('Trả lời'),
+                      title: Text(actionLabel('reply')),
                       onTap: () {
                         Navigator.pop(context);
                         setState(() => replyingTo = message);
@@ -2812,13 +2813,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     if (message['text']?.toString().isNotEmpty ?? false)
                       ListTile(
                         leading: const Icon(Icons.copy_rounded),
-                        title: const Text('Sao chép'),
+                        title: Text(actionLabel('copy')),
                         onTap: () async {
+                          final copied = actionLabel('copied');
                           Navigator.pop(context);
                           await Clipboard.setData(
                             ClipboardData(text: message['text'].toString()),
                           );
-                          _show('Đã sao chép tin nhắn.');
+                          _show(copied);
                         },
                       ),
                     if (_canTranslateMessage(message))
@@ -2826,10 +2828,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         leading: const AppIcon(LucideIcons.languages),
                         title: Text(
                           _showsTranslation(message)
-                              ? 'Xem bản gốc'
+                              ? actionLabel('original')
                               : _hasDistinctTranslation(message)
-                              ? 'Xem bản dịch'
-                              : 'Dịch',
+                              ? actionLabel('translation')
+                              : actionLabel('translate'),
                         ),
                         onTap: () {
                           Navigator.pop(context);
@@ -2850,7 +2852,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                         (message['text']?.toString().isNotEmpty ?? false))
                       ListTile(
                         leading: const Icon(Icons.edit_outlined),
-                        title: const Text('Sửa'),
+                        title: Text(actionLabel('edit')),
                         onTap: () {
                           Navigator.pop(context);
                           _edit(message);
@@ -2863,7 +2865,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                           color: scheme.error,
                         ),
                         title: Text(
-                          'Thu hồi',
+                          actionLabel('recall'),
                           style: TextStyle(color: scheme.error),
                         ),
                         onTap: () {
