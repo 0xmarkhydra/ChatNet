@@ -1,11 +1,11 @@
 ---
 document_id: QA-CI-001
 title: ChatNet CI and Quality Gates
-version: 1.0.0
+version: 1.1.0
 status: Draft
 owner: Build and Quality Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -17,11 +17,11 @@ Phân biệt manifest, workflow, run CI cá nhân, run GitHub và nghiệm thu t
 
 ## 1. Workflow inventory
 
-The committed source baseline contains two GitHub Actions workflow definitions.
+The committed source baseline contains four GitHub Actions workflow definitions.
 
 ### Web/PWA quality gates
 
-Source: .github/workflows/web-pwa-ci.yml
+Source: [web-pwa-ci.yml](../../.github/workflows/web-pwa-ci.yml)
 
 Triggers:
 - push to main, dev and feat/chatnet-* branches;
@@ -32,7 +32,7 @@ The workflow includes frontend lint/architecture checks, baseline ratchet checks
 
 ### Desktop foundation CI
 
-Source: .github/workflows/desktop-foundation-ci.yml
+Source: [desktop-foundation-ci.yml](../../.github/workflows/desktop-foundation-ci.yml)
 
 Triggers:
 - push to feat/chatnet-desktop-electron;
@@ -40,6 +40,16 @@ Triggers:
 - manual workflow dispatch.
 
 The workflow defines a platform matrix for macOS arm64, macOS Intel x64 and Windows x64. It installs frontend/Desktop dependencies, runs dependency audits, Desktop tests, frontend build, Desktop build, shell smoke and platform packaging. A backend job runs contract and disposable database integration checks.
+
+### Flutter Web release checks
+
+[flutter-web-ci.yml](../../.github/workflows/flutter-web-ci.yml) runs for main PRs/pushes touching `mobile/**` or the workflow, plus manual dispatch. It builds the Docker release image, starts Nginx on a non-default port, and checks health, Flutter bootstrap, nested-route SPA fallback, asset cache headers, Wasm MIME type, and 404 for missing JS/assets. It neither deploys nor tests on physical devices. A docs-only diff does not match its path filters.
+
+### Mobile engineering policy
+
+[mobile-policy-ci.yml](../../.github/workflows/mobile-policy-ci.yml) applies to pushes or PRs targeting main/dev, plus manual dispatch, with no path filter. Node 24 runs the policy self-test; the actual diff gate applies to PRs against their base SHA and eligible pushes against their previous SHA. It is different from Dart analysis or Flutter widget tests. See [policy checker](../../scripts/mobile-policy-check.mjs), [self-test](../../scripts/mobile-policy-check.test.mjs) and [repository instructions](../../AGENTS.md).
+
+Web/PWA likewise has no docs-only exclusion at the workflow trigger level. Its frontend job includes PR Tailwind and authenticated app composition gates and outbox/browser checks; branch or event guards still apply to individual steps. Status of a specific PR is established from GitHub check results, not from this list.
 
 ## 2. Local baseline commands
 
@@ -90,3 +100,5 @@ When workflow files or package scripts change, update this document and TEST_CAT
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+
+- 1.1.0 (2026-12-15) — Ghi đủ bốn workflow, bộ lọc trigger và giới hạn kiểm chứng.

@@ -1,11 +1,11 @@
 ---
 document_id: PRIV-AI-001
 title: AI and Call Translation Privacy
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Privacy and Realtime Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -59,6 +59,11 @@ Source-level consent controls do not establish provider-side deletion, contractu
 
 See [Calls and translation](../04-backend/CALLS_AND_TRANSLATION.md).
 
+## Distinct audio processing paths
+
+Treat [in-call translation](../../backend/cmd/call/translation.go) and [standalone interpretation](../../backend/cmd/call/interpretation.go) as separately initiated flows. The participant consent rules in this document refer to in-call processing; they should not be assumed to describe the standalone flow or certify provider retention. [Text/UI translation](../../backend/cmd/translate/main.go) is a separate service integration from call media.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.

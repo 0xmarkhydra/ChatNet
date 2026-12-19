@@ -1,11 +1,11 @@
 ---
 document_id: DESK-ARC-001
 title: Sovo Desktop Electron Architecture
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Desktop Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 42010:2022"
 ---
 
@@ -109,6 +109,11 @@ Desktop tests are in desktop/test and cover auth, media permissions, notificatio
 
 A current successful build does not prove signing, notarization, Windows runtime acceptance, updater safety or cross-device notification/call behavior.
 
+### Feature ownership
+
+[Electron Main](../../desktop/src/main.cjs) and [Preload](../../desktop/src/preload.cjs) own desktop-native notifications, screenshot/capture and session integration. Messaging, contacts, Feed/Story and profile remain shared renderer features; their presence in the Web source does not establish native packaging or release acceptance. Use the [desktop workflow](../../.github/workflows/desktop-foundation-ci.yml) and platform-specific evidence independently.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

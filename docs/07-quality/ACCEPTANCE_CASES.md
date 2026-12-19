@@ -1,11 +1,11 @@
 ---
 document_id: QA-ACC-001
 title: Các ca nghiệm thu theo yêu cầu
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Quality Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: "ISO/IEC/IEEE 29119-3:2021"
 ---
 
@@ -182,6 +182,17 @@ Dùng trình tự và môi trường ở bảng trên để thiết lập fixtur
 
 Khi chạy, ghi mã ca và checkpoint, build SHA, OS/browser/kiến trúc, thời gian, môi trường, dữ liệu thử, kết quả thực tế, bằng chứng, lỗi còn lại và người kiểm. Xem [ma trận truy vết](TRACEABILITY_MATRIX.md).
 
+## Baseline regression additions
+
+These are candidate execution cases, not new SRS requirements or recorded results.
+
+| ID | Scenario and expected result | Baseline evidence | Result |
+|---|---|---|---|
+| TC-TRAVEL-BASELINE | Owner and non-owner sessions: verify passport visibility, publishing through eligible posts, and consistency after reload; do not test branch-only private API. | [Travel routes](../../backend/cmd/feed/travel_routes.go), [privacy integration](../../backend/cmd/feed/travel_privacy_integration_test.go) | NOT RUN |
+| TC-CONTACTS-PRESENCE | Two sessions: refresh online friends after a presence event; isolate optimistic accept/decline results across users, including an individual failure. | [Presence tests](../../backend/cmd/chat/presence_test.go), [Flutter widget cases](../../mobile/test/contacts_screen_parity_test.dart) | NOT RUN |
+| TC-CHAT-RECONCILE | Reconnect a Web client with a pending send and recover by its matching receipt without duplicate delivery. Switch sessions and verify old receipts do not clear a new user's queue. | [Outbox reconciliation tests](../../frontend/src/features/chat/hooks/useChatOutboxReceiptReconciliation.test.tsx), [reconnect tests](../../frontend/src/app/hooks/useAppRealtime.reconnect.test.tsx) | NOT RUN |
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Bản nháp đối chiếu theo baseline. Bổ sung điều kiện đạt riêng cho từng yêu cầu.
+- 1.0.1 (2026-12-15) — Đối chiếu nguồn và phạm vi bằng chứng theo baseline 16071abb.

@@ -1,11 +1,11 @@
 ---
 document_id: SEC-E2EE-001
 title: ChatNet E2EE and MLS Status
-version: 1.0.0
+version: 1.0.1
 status: Draft
 owner: Cryptography and Security Engineering
-baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
-last_updated: 2026-11-19
+baseline_commit: 16071abb866ca2483818fd154038063e6f3d56fd
+last_updated: 2026-12-15
 normative_basis: IETF RFC 9420
 ---
 
@@ -77,6 +77,11 @@ IETF RFC 9420 defines Messaging Layer Security. The application must be reviewed
 
 The detailed implementation history and pilot plan remain in docs/E2EE_IMPLEMENTATION_MASTER_PLAN.md. This status document is the concise current summary and must be re-baselined with source/test evidence.
 
+## Relationship to the baseline
+
+The [Auth entrypoint](../../backend/cmd/auth/main.go) mounts device and KeyPackage operations; [Chat MLS relay source](../../backend/cmd/chat/e2ee_mls.go) implements the feature-specific message path. Neither the ordinary chat [outbox](../../frontend/src/features/chat/lib/chatOutbox.ts) nor SSE reconnect behavior is proof of MLS coverage. Review opt-in policy and client key lifecycle separately from transport reliability.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Chuẩn hóa nội dung và đối chiếu baseline.
+- 1.0.1 (2026-12-15) — Reconciled architecture and security evidence with source at commit 16071abb.
