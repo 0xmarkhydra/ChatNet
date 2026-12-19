@@ -251,7 +251,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    final friend = find.byKey(const ValueKey('friend-row-2'));
+    for (var step = 0; step < 12; step++) {
+      if (friend.evaluate().isNotEmpty) break;
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(friend.hitTestable(), findsOneWidget);
+    await tester.tap(friend);
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('friend-profile-content')),
@@ -267,6 +273,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-more')));
     await tester.pumpAndSettle();
+    expect(find.text('Xem bản gốc'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
@@ -275,6 +282,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('message-context-more')));
     await tester.pumpAndSettle();
+    expect(find.text('Xem bản dịch'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('message-context-translate')));
     await tester.pumpAndSettle();
     expect(find.textContaining('Bản dịch minh họa.'), findsOneWidget);
