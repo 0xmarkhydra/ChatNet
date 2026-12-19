@@ -31,10 +31,13 @@ final _sheet = find.byKey(const ValueKey('chat-translation-sheet'));
 final _language = find.byKey(const ValueKey('chat-translation-language'));
 final _toggle = find.byKey(const ValueKey('chat-auto-translate'));
 
-Future<void> _openSettings(WidgetTester tester) async {
+Future<void> _openSettings(
+  WidgetTester tester, {
+  String entryLabel = 'Dịch AI',
+}) async {
   await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
   await tester.pumpAndSettle();
-  final entry = find.text('Dịch AI');
+  final entry = find.text(entryLabel);
   await tester.scrollUntilVisible(
     entry,
     85,
@@ -148,5 +151,43 @@ void main() {
         await tester.pump(const Duration(milliseconds: 400));
       },
     );
+  }
+
+  for (final (locale, entry, title) in [
+    ('en', 'AI translation', 'AI translation settings'),
+    ('ja', 'AI翻訳', 'AI翻訳の設定'),
+    ('zh', 'AI 翻译', 'AI 翻译设置'),
+    ('ko', 'AI 번역', 'AI 번역 설정'),
+  ]) {
+    testWidgets('ST-02b translation sheet follows app locale: $locale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 740);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _TranslationApi()..preferences['appLocale'] = locale;
+      await tester.pumpWidget(SocoApp(api: api));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      await _openSettings(tester, entryLabel: entry);
+      expect(
+        find.descendant(of: _sheet, matching: find.text(title)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: _sheet, matching: find.text('Cài đặt dịch AI')),
+        findsNothing,
+      );
+      expect(tester.widget<Switch>(_toggle).value, isFalse);
+      expect(api.writes, isEmpty);
+      await tester.tap(find.byKey(const ValueKey('chat-translation-close')));
+      await tester.pumpAndSettle();
+      expect(_sheet, findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 400));
+    });
   }
 }

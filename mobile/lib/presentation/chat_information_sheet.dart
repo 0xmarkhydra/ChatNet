@@ -323,7 +323,7 @@ Future<ChatInfoAction?> showChatInformationSheet(
                       option(
                         ChatInfoAction.translation,
                         LucideIcons.languages,
-                        'Dịch AI',
+                        label('chat.translationMenu', 'Dịch AI'),
                       ),
                     ]),
                     const SizedBox(height: 12),
