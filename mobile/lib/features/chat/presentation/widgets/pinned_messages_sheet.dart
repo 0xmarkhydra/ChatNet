@@ -83,34 +83,50 @@ class PinnedMessagesSheet extends StatelessWidget {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      message['forwarded'] == true
-                                          ? (vi
-                                                ? '$author đã chuyển tiếp một tin nhắn'
-                                                : '$author forwarded a message')
-                                          : author,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: colors.onSurfaceVariant,
-                                      ),
+                              LayoutBuilder(
+                                builder: (context, constraints) {
+                                  final authorText = Text(
+                                    message['forwarded'] == true
+                                        ? (vi
+                                              ? '$author đã chuyển tiếp một tin nhắn'
+                                              : '$author forwarded a message')
+                                        : author,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      color: colors.onSurfaceVariant,
                                     ),
-                                  ),
-                                  if (date != null)
-                                    Text(
-                                      MaterialLocalizations.of(
+                                  );
+                                  if (date == null) return authorText;
+                                  final dateText = Text(
+                                    MaterialLocalizations.of(
+                                      context,
+                                    ).formatShortDate(date),
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      color: colors.onSurfaceVariant,
+                                    ),
+                                  );
+                                  final largeText =
+                                      MediaQuery.textScalerOf(
                                         context,
-                                      ).formatShortDate(date),
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: colors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                ],
+                                      ).scale(12) >
+                                      18;
+                                  if (constraints.maxWidth < 185 || largeText) {
+                                    return Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [authorText, dateText],
+                                    );
+                                  }
+                                  return Row(
+                                    children: [
+                                      Expanded(child: authorText),
+                                      Flexible(child: dateText),
+                                    ],
+                                  );
+                                },
                               ),
                               const SizedBox(height: 9),
                               Stack(
