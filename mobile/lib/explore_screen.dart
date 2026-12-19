@@ -276,6 +276,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
       if (!mounted) return;
       setState(() {
         communities.removeWhere((entry) => entry['id'] == id);
+        final selectedTopic = topic;
+        if (selectedTopic != null &&
+            !communities.any(
+              (entry) => entry['topic']?.toString().trim() == selectedTopic,
+            )) {
+          topic = null;
+        }
         notice = result['status'] == 'member'
             ? 'Đã tham gia cộng đồng.'
             : 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.';
