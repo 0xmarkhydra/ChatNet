@@ -534,6 +534,11 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _mediaControlMessages = <String, Map<String, String>>{
   'vi': {
+    'qr.cameraDenied': 'Bạn chưa cấp quyền camera.',
+    'qr.cameraUnavailable': 'Không mở được camera.',
+    'qr.cameraAlternativeNative':
+        'Bạn vẫn có thể chọn ảnh QR hoặc dán link hồ sơ.',
+    'qr.cameraAlternativeWeb': 'Bạn vẫn có thể dán link hồ sơ để kết nối.',
     'media.play': 'Phát',
     'media.pause': 'Tạm dừng',
     'media.mute': 'Tắt âm thanh',
@@ -546,6 +551,11 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'qr.cameraDenied': 'Camera permission was denied.',
+    'qr.cameraUnavailable': 'Could not open the camera.',
+    'qr.cameraAlternativeNative':
+        'You can still choose a QR image or paste a profile link.',
+    'qr.cameraAlternativeWeb': 'You can still paste a profile link to connect.',
     'media.play': 'Play',
     'media.pause': 'Pause',
     'media.mute': 'Mute',
@@ -558,6 +568,10 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'qr.cameraDenied': '相机权限未获允许。',
+    'qr.cameraUnavailable': '无法打开相机。',
+    'qr.cameraAlternativeNative': '你仍可选择二维码图片或粘贴个人主页链接。',
+    'qr.cameraAlternativeWeb': '你仍可粘贴个人主页链接进行连接。',
     'media.play': '播放',
     'media.pause': '暂停',
     'media.mute': '静音',
@@ -570,6 +584,10 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'qr.cameraDenied': 'カメラへのアクセスが許可されていません。',
+    'qr.cameraUnavailable': 'カメラを開けませんでした。',
+    'qr.cameraAlternativeNative': 'QRコード画像を選ぶか、プロフィールリンクを貼り付けられます。',
+    'qr.cameraAlternativeWeb': 'プロフィールリンクを貼り付けてつながることができます。',
     'media.play': '再生',
     'media.pause': '一時停止',
     'media.mute': 'ミュート',
@@ -582,6 +600,10 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'qr.cameraDenied': '카메라 권한이 거부되었습니다.',
+    'qr.cameraUnavailable': '카메라를 열 수 없습니다.',
+    'qr.cameraAlternativeNative': 'QR 이미지 또는 프로필 링크로 계속할 수 있습니다.',
+    'qr.cameraAlternativeWeb': '프로필 링크를 붙여넣어 연결할 수 있습니다.',
     'media.play': '재생',
     'media.pause': '일시정지',
     'media.mute': '음소거',

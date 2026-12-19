@@ -8,6 +8,7 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'api.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
+import 'localization.dart';
 import 'theme.dart';
 
 Future<void> showProfileQr(
@@ -83,6 +84,35 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
   bool reading = false;
 
   String get url => '${Api.siteUrl}/?connect=${widget.username}';
+
+  Widget _cameraError(BuildContext context, MobileScannerException error) {
+    final title = tr(
+      context,
+      error.errorCode == MobileScannerErrorCode.permissionDenied
+          ? 'qr.cameraDenied'
+          : 'qr.cameraUnavailable',
+    );
+    final alternative = tr(
+      context,
+      kIsWeb ? 'qr.cameraAlternativeWeb' : 'qr.cameraAlternativeNative',
+    );
+    return ColoredBox(
+      color: socoNavy,
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 36),
+          child: Semantics(
+            liveRegion: true,
+            child: Text(
+              '$title\n$alternative',
+              style: const TextStyle(color: Colors.white),
+              textAlign: TextAlign.center,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   void _read() {
     _readValue(controller.text);
@@ -310,30 +340,18 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
                           MobileScanner(
                             controller: scanner,
                             onDetect: _detect,
-                            errorBuilder: (_, error) => ColoredBox(
-                              color: socoNavy,
-                              child: Center(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(20),
-                                  child: Text(
-                                    'Không mở được camera: ${error.errorCode.name}',
-                                    style: const TextStyle(color: Colors.white),
-                                    textAlign: TextAlign.center,
+                            errorBuilder: _cameraError,
+                            overlayBuilder: (_, _) => Center(
+                              child: Container(
+                                width: 190,
+                                height: 190,
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 3,
                                   ),
+                                  borderRadius: BorderRadius.circular(18),
                                 ),
-                              ),
-                            ),
-                          ),
-                          Center(
-                            child: Container(
-                              width: 190,
-                              height: 190,
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 3,
-                                ),
-                                borderRadius: BorderRadius.circular(18),
                               ),
                             ),
                           ),
@@ -359,10 +377,7 @@ class _ProfileQrDialogState extends State<_ProfileQrDialog> {
                   )
                 else
                   OutlinedButton.icon(
-                    onPressed: () {
-                      setState(() => camera = true);
-                      scanner.start();
-                    },
+                    onPressed: () => setState(() => camera = true),
                     icon: const Icon(Icons.photo_camera_outlined),
                     label: const Text('Mở camera quét QR'),
                   ),
