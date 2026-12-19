@@ -1,8 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/app.dart';
+import 'package:soco/demo.dart';
 import 'package:soco/features/chat/presentation/widgets/pinned_messages_sheet.dart';
 
 void main() {
+  testWidgets('Pinned panel users see localized count for current channel', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 720);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = DemoApi()..preferences['appLocale'] = 'en';
+    api.stories.clear();
+    final prototype = api.messages[2]!.first;
+    for (final (id, channel) in [(70, 0), (71, 0), (72, 7)]) {
+      api.messages[2]!.add({
+        ...prototype,
+        'id': id,
+        'channelId': channel,
+        'text': '',
+      });
+      api.pinnedMessageIds.add(id);
+    }
+    await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('View all 2 pinned messages'), findsOneWidget);
+    expect(find.text('Message with attachment'), findsOneWidget);
+    expect(api.pinnedMessageIds.containsAll([70, 71, 72]), isTrue);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
+  });
+
   for (final (width, scale) in [(390.0, 1.0), (320.0, 1.8)]) {
     testWidgets(
       'pinned sheet scrolls and returns exact message: $width / $scale',

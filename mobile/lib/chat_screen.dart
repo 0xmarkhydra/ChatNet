@@ -2233,7 +2233,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         title: Text(
           message['text']?.toString().trim().isNotEmpty == true
               ? message['text'].toString()
-              : 'Tin nhắn có tệp đính kèm',
+              : tr(context, 'chat.pins.attachment'),
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
         ),
@@ -2241,7 +2241,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         trailing: pins.length > 1
             ? IconButton(
                 key: const ValueKey('pinned-messages-expand'),
-                tooltip: 'Xem tất cả tin đã ghim',
+                tooltip: tr(
+                  context,
+                  'chat.pins.expand',
+                ).replaceFirst('{count}', '${pins.length}'),
                 style: IconButton.styleFrom(
                   backgroundColor: Colors.transparent,
                   side: BorderSide.none,
@@ -4657,7 +4660,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   Widget _mobileInboxHeaderSlot() {
-    final height = mobileToolbarHeight + (widget.mobileHeaderSearching ? 0 : 60);
+    final height =
+        mobileToolbarHeight + (widget.mobileHeaderSearching ? 0 : 60);
     final hidden = widget.mobileChromeHidden;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
@@ -5948,7 +5952,10 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                             SizedBox(width: actionGap),
                             _chatAction(
                               key: const ValueKey('chat-translation-action'),
-                              tooltip: tr(context, 'chat.translationSettingsTitle'),
+                              tooltip: tr(
+                                context,
+                                'chat.translationSettingsTitle',
+                              ),
                               compact: compact,
                               veryNarrow: veryNarrow,
                               onPressed: _showTranslationSettings,

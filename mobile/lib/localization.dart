@@ -534,6 +534,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _mediaControlMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.pins.expand': 'Xem tất cả {count} tin đã ghim',
+    'chat.pins.attachment': 'Tin nhắn có tệp đính kèm',
     'map.illustration': 'Bản minh họa',
     'map.locationUnavailable': 'Không lấy được vị trí hiện tại.',
     'map.locationLastKnown':
@@ -660,6 +662,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'chat.pins.expand': 'View all {count} pinned messages',
+    'chat.pins.attachment': 'Message with attachment',
     'map.illustration': 'Demo data',
     'map.locationUnavailable': 'Could not get your current location.',
     'map.locationLastKnown':
@@ -789,6 +793,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'chat.pins.expand': '查看全部 {count} 条置顶消息',
+    'chat.pins.attachment': '带附件的消息',
     'map.illustration': '演示数据',
     'map.locationUnavailable': '无法获取你的当前位置。',
     'map.locationLastKnown': '无法获取你的当前位置。正在显示上次获取的位置。',
@@ -903,6 +909,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'chat.pins.expand': 'ピン留めした{count}件のメッセージをすべて表示',
+    'chat.pins.attachment': '添付ファイル付きメッセージ',
     'map.illustration': 'デモデータ',
     'map.locationUnavailable': '現在地を取得できませんでした。',
     'map.locationLastKnown': '現在地を取得できませんでした。最後に確認できた位置を表示しています。',
@@ -1018,6 +1026,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'chat.pins.expand': '고정 메시지 {count}개 모두 보기',
+    'chat.pins.attachment': '첨부파일이 있는 메시지',
     'map.illustration': '데모 데이터',
     'map.locationUnavailable': '현재 위치를 가져오지 못했습니다.',
     'map.locationLastKnown': '현재 위치를 가져오지 못했습니다. 마지막으로 확인한 위치를 표시합니다.',
