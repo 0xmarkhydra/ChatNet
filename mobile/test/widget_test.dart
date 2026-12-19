@@ -65,7 +65,11 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-market')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('header-explore')).hitTestable(),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('nav-feed')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-profile')), findsOneWidget);
     // Allow pending demo requests to finish independently of dock animations.
@@ -156,6 +160,10 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('web-appbar')), findsOneWidget);
     expect(find.byKey(const ValueKey('connect-action')), findsOneWidget);
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('web parity controls stay visible across primary tabs', (
