@@ -439,7 +439,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ),
   );
 
-  Widget _link(String label, VoidCallback onTap, {bool primary = false}) =>
+  Widget _link(String label, VoidCallback? onTap, {bool primary = false}) =>
       SizedBox(
         width: double.infinity,
         child: OutlinedButton(
@@ -616,12 +616,6 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ],
       );
     }
-    if (communities.isEmpty) {
-      return const Text(
-        'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
-        style: TextStyle(color: muted),
-      );
-    }
     final topics = communities
         .map((g) => (g['topic']?.toString() ?? '').trim())
         .where((s) => s.isNotEmpty)
@@ -642,7 +636,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
         if (notice.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
-            child: Text(notice, style: const TextStyle(color: purple)),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(notice, style: const TextStyle(color: purple)),
+            ),
+          ),
+        if (communities.isEmpty)
+          const Text(
+            'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
+            style: TextStyle(color: muted),
           ),
         if (topics.isNotEmpty) ...[
           SizedBox(
@@ -733,7 +735,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   const SizedBox(height: 8),
                   _link(
                     joiningId == group['id'] ? 'Đang xử lý…' : 'Tham gia',
-                    () => _join(group),
+                    joiningId == null ? () => _join(group) : null,
                     primary: true,
                   ),
                 ],
