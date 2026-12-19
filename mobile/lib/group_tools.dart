@@ -739,17 +739,20 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       return GridView.builder(
         padding: const EdgeInsets.all(14),
         gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 180,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
+          maxCrossAxisExtent: 136,
+          crossAxisSpacing: 6,
+          mainAxisSpacing: 6,
+          childAspectRatio: 115 / 102,
         ),
         itemCount: attachments.length,
         itemBuilder: (context, index) {
           final item = attachments[index];
+          final radius = BorderRadius.circular(12);
           return InkWell(
+            borderRadius: radius,
             onTap: () => openAttachment(context, item),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: radius,
               child: item['kind'] == 'image'
                   ? Image.network(
                       item['url']?.toString() ?? '',
@@ -759,9 +762,28 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                     )
                   : const ColoredBox(
                       color: socoNavy,
-                      child: Icon(
-                        Icons.play_circle_outline,
-                        color: Colors.white,
+                      child: Align(
+                        alignment: Alignment.bottomRight,
+                        child: Padding(
+                          padding: EdgeInsets.all(6),
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.all(Radius.circular(10)),
+                            ),
+                            child: SizedBox(
+                              width: 28,
+                              height: 20,
+                              child: Center(
+                                child: AppIcon(
+                                  LucideIcons.play,
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
             ),
