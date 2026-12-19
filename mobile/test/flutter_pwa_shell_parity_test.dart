@@ -6,7 +6,7 @@ import 'package:soco/demo.dart';
 import 'package:soco/explore_screen.dart';
 
 void main() {
-  testWidgets('all five Flutter tabs inherit identical PWA 52px header', (
+  testWidgets('all five Flutter tabs inherit identical PWA 48px header', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -25,7 +25,7 @@ void main() {
       );
       expect(
         tester.getSize(find.byKey(const ValueKey('web-appbar'))).height,
-        52,
+        48,
       );
       expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
       expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);

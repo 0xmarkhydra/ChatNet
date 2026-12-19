@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'core/theme/soco_tokens.dart';
 
-const mobileToolbarHeight = SocoTokens.touch + 2 * SocoTokens.space1;
+const mobileToolbarHeight = SocoTokens.touch + SocoTokens.space1;
 const mobileHeaderSurface = Color(0xFFF5F8FF);
 
 const socoBlue = Color(0xFF2563EB);
