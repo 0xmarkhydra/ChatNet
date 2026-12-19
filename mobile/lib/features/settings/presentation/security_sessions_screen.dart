@@ -69,11 +69,11 @@ class _SecuritySessionsScreenState extends State<SecuritySessionsScreen> {
     setState(() => busy = true);
     try {
       await action();
-    } catch (value) {
+    } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(value.toString())));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(tr(context, 'security.actionUnconfirmed'))),
+        );
       }
     } finally {
       if (mounted) setState(() => busy = false);

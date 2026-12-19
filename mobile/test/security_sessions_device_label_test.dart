@@ -50,6 +50,19 @@ class _SessionsFixture extends DemoApi {
   }
 }
 
+class _RejectingRevocation extends _SessionsFixture {
+  int rejected = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'POST' && path == '/api/auth/sessions/revoke') {
+      rejected++;
+      throw StateError('internal-session-action-fixture');
+    }
+    return super.request(method, path, body);
+  }
+}
+
 Future<void> _openDeviceStates(
   WidgetTester tester,
   _SessionsFixture api,
@@ -74,6 +87,30 @@ Future<void> _openDeviceStates(
 }
 
 void main() {
+  testWidgets('failed revoke shows safe copy and keeps the device listed', (
+    tester,
+  ) async {
+    final api = _RejectingRevocation();
+    await _openDeviceStates(tester, api);
+    final tile = find.byKey(const ValueKey('security-session-device-other'));
+    final revoke = find.descendant(of: tile, matching: find.byType(TextButton));
+    await tester.ensureVisible(revoke);
+    await tester.tap(revoke.hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+
+    expect(api.rejected, 1);
+    expect(api.revoked, isEmpty);
+    expect(api.listReads, 1);
+    expect(tile, findsOneWidget);
+    expect(tester.widget<TextButton>(revoke).onPressed, isNotNull);
+    expect(
+      find.text('Không thể xác nhận thay đổi. Hãy kiểm tra lại cài đặt.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('internal-session-action-fixture'), findsNothing);
+  });
+
   for (final (size, locale, scale, unknown) in [
     (const Size(390, 844), 'vi', 1.0, 'Thiết bị chưa rõ'),
     (const Size(320, 568), 'en', 1.6, 'Unknown device'),
