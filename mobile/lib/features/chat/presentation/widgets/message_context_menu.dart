@@ -19,6 +19,7 @@ const _actionLabels = <String, Map<String, String>>{
     'forward': 'Chuyển tiếp',
     'pin': 'Ghim',
     'unpin': 'Bỏ ghim',
+    'recall': 'Thu hồi',
   },
   'en': {
     'translate': 'Translate',
@@ -27,6 +28,7 @@ const _actionLabels = <String, Map<String, String>>{
     'forward': 'Forward',
     'pin': 'Pin',
     'unpin': 'Unpin',
+    'recall': 'Unsend',
   },
   'zh': {
     'translate': '翻译',
@@ -35,6 +37,7 @@ const _actionLabels = <String, Map<String, String>>{
     'forward': '转发',
     'pin': '置顶',
     'unpin': '取消置顶',
+    'recall': '撤回',
   },
   'ja': {
     'translate': '翻訳',
@@ -43,6 +46,7 @@ const _actionLabels = <String, Map<String, String>>{
     'forward': '転送',
     'pin': '固定',
     'unpin': '固定解除',
+    'recall': '送信を取り消す',
   },
   'ko': {
     'translate': '번역',
@@ -51,6 +55,7 @@ const _actionLabels = <String, Map<String, String>>{
     'forward': '전달',
     'pin': '고정',
     'unpin': '고정 해제',
+    'recall': '보내기 취소',
   },
 };
 
@@ -374,9 +379,7 @@ Future<String?> showMessageContextMenu(
                                                 ],
                                                 separator(),
                                                 action(
-                                                  locale == 'vi'
-                                                      ? 'Thu hồi'
-                                                      : 'Unsend',
+                                                  labels['recall']!,
                                                   LucideIcons.trash2,
                                                   'recall',
                                                   destructive: true,

@@ -2,7 +2,71 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/features/chat/presentation/widgets/message_context_menu.dart';
 
+import 'package:soco/localization.dart';
+
 void main() {
+  const recallCopy = <String, String>{
+    'vi': 'Thu hồi',
+    'en': 'Unsend',
+    'zh': '撤回',
+    'ja': '送信を取り消す',
+    'ko': '보내기 취소',
+  };
+  for (final entry in recallCopy.entries) {
+    testWidgets('recall visibility and copy match ${entry.key}', (
+      tester,
+    ) async {
+      var mine = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => UiTranslations(
+            messages: const {},
+            locale: entry.key,
+            child: child!,
+          ),
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => showMessageContextMenu(
+                  context,
+                  preview: const Text('Fixture'),
+                  position: const Offset(300, 220),
+                  canCopy: true,
+                  isPinned: false,
+                  mine: mine,
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> openMore() async {
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('message-context-more')));
+        await tester.pumpAndSettle();
+      }
+
+      final recall = find.byKey(const ValueKey('message-context-recall'));
+      await openMore();
+      expect(
+        find.descendant(of: recall, matching: find.text(entry.value)),
+        findsOneWidget,
+      );
+      await tester.tapAt(const Offset(4, 4));
+      await tester.pumpAndSettle();
+
+      mine = false;
+      await openMore();
+      expect(recall, findsNothing);
+      expect(
+        find.byKey(const ValueKey('message-context-forward')),
+        findsOneWidget,
+      );
+    });
+  }
+
   testWidgets('blank layout and preview taps dismiss the context menu', (
     tester,
   ) async {
