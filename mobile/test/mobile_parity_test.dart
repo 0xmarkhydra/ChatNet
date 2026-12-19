@@ -432,6 +432,11 @@ void main() {
       find.byKey(const ValueKey('contacts'), skipOffstage: false),
       findsOneWidget,
     );
+    // Contact suggestions finish asynchronously even after changing tabs.
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('chat searches sender text without leaving the conversation', (

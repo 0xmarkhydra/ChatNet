@@ -390,10 +390,13 @@ void main() {
     expect(find.text('Quản lý thư mục'), findsOneWidget);
     await tester.tapAt(const Offset(380, 650));
     await tester.pumpAndSettle();
+    final direct = find.byKey(const ValueKey('rail-room-2'));
+    expect(direct.hitTestable(), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-folder-groups')));
     await tester.pumpAndSettle();
-    expect(find.text('Sovo Design Team'), findsOneWidget);
-    expect(find.text('Linh Nguyễn'), findsNothing);
+    expect(find.byKey(const ValueKey('rail-room-1')).hitTestable(), findsOneWidget);
+    // The independent avatar strip may still show a person's display name.
+    expect(direct, findsNothing);
   });
 
   testWidgets('nearby places has offline demo results', (tester) async {
