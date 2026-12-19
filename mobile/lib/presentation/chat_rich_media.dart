@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:record/record.dart';
+
 import '../theme.dart';
+import '../core/audio/pcm_wav.dart';
 import '../core/widgets/app_icon.dart';
 import '../localization.dart';
 
@@ -510,31 +513,7 @@ class _GiphyPickerState extends State<_GiphyPicker> {
   );
 }
 
-/// Wrap PCM16 mono at 16 kHz into a portable WAV container.
-Uint8List pcmVoiceWav(Uint8List pcm) {
-  if (pcm.isEmpty || pcm.length.isOdd || pcm.length > 16000 * 2 * 120) {
-    throw ArgumentError('Bản ghi không hợp lệ');
-  }
-  final bytes = Uint8List(44 + pcm.length);
-  final data = ByteData.sublistView(bytes);
-  void tag(int offset, String value) =>
-      bytes.setRange(offset, offset + value.length, ascii.encode(value));
-  tag(0, 'RIFF');
-  data.setUint32(4, 36 + pcm.length, Endian.little);
-  tag(8, 'WAVE');
-  tag(12, 'fmt ');
-  data.setUint32(16, 16, Endian.little);
-  data.setUint16(20, 1, Endian.little);
-  data.setUint16(22, 1, Endian.little);
-  data.setUint32(24, 16000, Endian.little);
-  data.setUint32(28, 32000, Endian.little);
-  data.setUint16(32, 2, Endian.little);
-  data.setUint16(34, 16, Endian.little);
-  tag(36, 'data');
-  data.setUint32(40, pcm.length, Endian.little);
-  bytes.setRange(44, bytes.length, pcm);
-  return bytes;
-}
+Uint8List pcmVoiceWav(Uint8List pcm) => pcmWav(pcm, sampleRate: 16000);
 
 Future<Uint8List?> showVoiceRecorder(BuildContext context) =>
     showModalBottomSheet<Uint8List>(

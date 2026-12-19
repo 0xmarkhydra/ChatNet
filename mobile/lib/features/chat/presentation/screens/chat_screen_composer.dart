@@ -137,14 +137,23 @@ mixin _ChatComposer on _ChatScreenBase {
       unawaited(_runComposerAction(action));
     }
 
+    final viewport = MediaQuery.sizeOf(context);
+    final available = viewport.height - MediaQuery.viewInsetsOf(context).bottom;
+    final compact = viewport.width <= 760;
     return Container(
       key: const ValueKey('composer-menu-panel'),
+      constraints: compact ? BoxConstraints(maxHeight: available * 0.4) : null,
       color: Colors.white,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       child: GridView.count(
         shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
+        primary: false,
         crossAxisCount: 3,
+        mainAxisExtent: compact
+            ? SocoTokens.iconLg +
+                  SocoTokens.space4 +
+                  MediaQuery.textScalerOf(context).scale(SocoTokens.caption) * 3
+            : null,
         childAspectRatio: 1.35,
         mainAxisSpacing: SocoTokens.space2,
         crossAxisSpacing: SocoTokens.space2,
@@ -194,6 +203,7 @@ mixin _ChatComposer on _ChatScreenBase {
     );
   }
 
+  @override
   bool _composerMenuOpen = false;
 
   /// The full menu sits under the composer so the input stays visible;

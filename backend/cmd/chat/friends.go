@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
 	"chatnet/internal/authx"
@@ -19,6 +20,7 @@ type friendConnection struct {
 	Username       string    `json:"username"`
 	DisplayName    string    `json:"displayName"`
 	Online         bool      `json:"online"`
+	OfflineSince   int64     `json:"offlineSince,omitempty"`
 	Status         string    `json:"status"`
 	Direction      string    `json:"direction,omitempty"`
 	BlockedByMe    bool      `json:"blockedByMe,omitempty"`
@@ -77,20 +79,38 @@ const friendPresenceBatchSize = 128
 func (s *server) fillListedFriendPresence(ctx context.Context, items []friendConnection, eligible []int) {
 	for start := 0; start < len(eligible) && ctx.Err() == nil; start += friendPresenceBatchSize {
 		indices := eligible[start:min(start+friendPresenceBatchSize, len(eligible))]
+		// One round trip per batch keeps each friend's online flag and last
+		// offline time from the same moment.
 		pipe := s.redis.Pipeline()
-		commands := make([]*redis.IntCmd, len(indices))
+		online := make([]*redis.IntCmd, len(indices))
+		since := make([]*redis.SliceCmd, len(indices))
 		for i, idx := range indices {
-			commands[i] = pipe.Exists(ctx, presenceKey(items[idx].ID))
+			key := presenceKey(items[idx].ID)
+			online[i] = pipe.Exists(ctx, key)
+			// MGET reports a missing key as nil instead of failing the batch.
+			since[i] = pipe.MGet(ctx, key+":offlineSince")
 		}
 		_, err := pipe.Exec(ctx)
 		var replyErr redis.Error
 		if ctx.Err() != nil || (err != nil && !errors.As(err, &replyErr)) {
 			continue
 		}
-		for i, cmd := range commands {
-			items[indices[i]].Online = cmd.Err() == nil && cmd.Val() > 0
+		for i, idx := range indices {
+			item := &items[idx]
+			item.Online = online[i].Err() == nil && online[i].Val() > 0
+			if raw, ok := firstString(since[i]); ok && !item.Online {
+				item.OfflineSince, _ = strconv.ParseInt(raw, 10, 64)
+			}
 		}
 	}
+}
+
+func firstString(cmd *redis.SliceCmd) (string, bool) {
+	if cmd.Err() != nil || len(cmd.Val()) == 0 {
+		return "", false
+	}
+	raw, ok := cmd.Val()[0].(string)
+	return raw, ok
 }
 
 func (s *server) listFriends(w http.ResponseWriter, r *http.Request) {

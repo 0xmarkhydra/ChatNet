@@ -19,10 +19,24 @@ export default function JourneyPassportBook({ passport, username, onCheckIn, onP
   const events = journeyEvents(passport, locale)
   const domestic = events.filter(v => !v.world)
   const international = events.filter(v => v.world)
+  const abroad = international.filter(v => v.code !== "VN")
   const active = events.find(v => (v.world ? 'world:' : 'vn:') + v.code === selected)
   const number = (n: number | null | undefined) => n == null ? '—' : formatUiNumber(n, locale)
   const date = (value: string) => Number.isFinite(Date.parse(value)) ? formatUiDate(value, locale, { dateStyle: 'medium', timeZone: 'UTC' }) : ''
-  return <section className="grid min-w-0 gap-3">
+  return <section className="grid min-w-0 gap-4">
+    {abroad.length > 0 && <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="m-0 text-ui-section font-bold">{t('profile.travelAbroad')}</h3>
+        <Button variant="ghost" className="text-primary" onClick={onPlaces}>{t('profile.travelViewAll')}</Button>
+      </div>
+      <div className="grid gap-3 @min-[600px]:grid-cols-3">
+        {abroad.slice(0,3).map(v=><button type="button" key={v.code} onClick={()=>setSelected('world:'+v.code)}
+          className="flex min-w-0 cursor-pointer items-center gap-3 rounded-ui-xl border border-solid border-border-subtle bg-card p-4 text-start text-foreground hover:border-primary">
+          <span className="grid size-14 shrink-0 -rotate-6 place-items-center rounded-full border-2 border-dashed border-primary/40 bg-accent font-bold text-primary">{v.code}</span>
+          <span className="grid min-w-0 gap-1"><strong className="truncate text-ui-body">{v.label}</strong><time className="text-ui-caption text-muted-foreground" dateTime={v.firstVisitedAt}>{date(v.firstVisitedAt)}</time></span>
+        </button>)}
+      </div>
+    </div>}
     <div className="grid min-w-0 overflow-hidden rounded-ui-xl border-4 border-solid border-slate-700 bg-slate-800 p-1.5 shadow-ui-md sm:p-2.5">
       <div className="grid min-w-0 gap-px overflow-hidden rounded-ui-md bg-amber-900/25 @passport-spread:grid-cols-2">
         <div className="relative isolate grid min-w-0 content-start gap-5 bg-passport-paper p-5 text-slate-800 sm:p-7 dark:bg-slate-900 dark:text-slate-100">

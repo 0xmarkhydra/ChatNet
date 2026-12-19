@@ -12,8 +12,11 @@ import '../../../localization.dart';
 import '../../../core/widgets/app_icon.dart';
 import '../data/interpretation_speech.dart';
 import '../data/ambient_live.dart';
+import '../data/interpretation_playback.dart';
 import '../data/interpretation_languages.dart';
 import '../data/interpretation_preview.dart';
+
+part 'live_interpretation.dart';
 
 const _languages = interpretationLanguages;
 
@@ -67,9 +70,11 @@ class InterpretationScreen extends StatefulWidget {
     super.key,
     required this.api,
     required this.visible,
+    this.liveTarget,
   });
   final Api api;
   final bool visible;
+  final String? liveTarget;
 
   @override
   State<InterpretationScreen> createState() => _InterpretationScreenState();
@@ -88,6 +93,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   bool get _conversation => _mode == 'conversation';
   bool get _auto => _mode == 'auto';
   bool _preferVoice = true;
+  bool get _liveDialog => widget.liveTarget != null;
+  bool _audioEnabled = true, _audioUnavailable = false, _playing = false;
+  Timer? _reconnect;
   bool _settingsExpanded = true;
   bool get _voiceSupported => canDistinguishSpeakers(_source, _target);
   bool get _voiceMode => _auto && _preferVoice && _voiceSupported;
@@ -128,6 +136,17 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   @override
   void initState() {
     super.initState();
+    final target = widget.liveTarget?.toLowerCase();
+    if (target != null) {
+      _preferVoice = false;
+      final pair = interpretationPair(
+        'auto',
+        interpretationLanguageBase(target) == 'en' ? 'vi' : 'en',
+        target,
+      );
+      _source = pair.$1;
+      _target = pair.$2;
+    }
     WidgetsBinding.instance.addObserver(this);
   }
 
@@ -201,10 +220,11 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     await _listen(generation);
   }
 
-  Future<void> _startAuto() async {
+  Future<void> _startAuto({bool retry = false}) async {
     final generation = ++_generation;
     _liveOpen.clear();
     _update(() {
+      _audioUnavailable = false;
       _connecting = true;
       _error = null;
       _calibration = _voiceMode ? 'self' : null;
@@ -215,6 +235,18 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       source: _source,
       target: _target,
       speakerAware: _voiceMode,
+      playback: _liveDialog
+          ? InterpretationPlayback(
+              enabled: _audioEnabled,
+              onSpeaking: (value) {
+                if (generation == _generation) _update(() => _playing = value);
+              },
+              onUnavailable: () {
+                if (generation == _generation)
+                  _update(() => _audioUnavailable = true);
+              },
+            )
+          : null,
       onCalibration: (phase) {
         if (!mounted || generation != _generation || !widget.visible) return;
         _update(() => _calibration = phase);
@@ -240,6 +272,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           _connecting = false;
           _active = true;
         });
+        if (_liveDialog) return;
         _clock?.cancel();
         _clock = Timer.periodic(
           const Duration(seconds: 1),
@@ -248,9 +281,19 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       },
       onError: (code) {
         if (!mounted || generation != _generation) return;
+        if (_liveDialog &&
+            _active &&
+            !retry &&
+            (code == 'network_disconnected' ||
+                code == 'provider_disconnected')) {
+          unawaited(_retryLive());
+          return;
+        }
         unawaited(_stop());
         _update(
           () => _error = switch (code) {
+            'microphone_permission' => 'calls.ambientSpeechError',
+            _ when _liveDialog => 'calls.ambientModalError',
             'speaker_calibration' ||
             'speaker_sample_timeout' => 'calls.ambientVoiceCalibrationError',
             'speaker_busy' => 'calls.ambientBusy',
@@ -378,8 +421,29 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     });
   }
 
+  Future<void> _retryLive() async {
+    final stopping = _stop();
+    final generation = _generation;
+    _update(() => _connecting = true);
+    await stopping;
+    if (!mounted || generation != _generation || !_connecting) return;
+    _reconnect = Timer(const Duration(milliseconds: 1200), () {
+      if (mounted &&
+          widget.visible &&
+          generation == _generation &&
+          _connecting) {
+        unawaited(_startAuto(retry: true));
+      }
+    });
+  }
+
   Future<void> _stop() {
-    if (_stopping != null) return _stopping!;
+    _reconnect?.cancel();
+    _playing = false;
+    if (_stopping != null) {
+      if (_connecting) _update(() => _connecting = false);
+      return _stopping!;
+    }
     ++_generation;
     _requestingSpeech = false;
     final live = _live;
@@ -556,9 +620,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         value: jsonEncode(list.take(10).toList()),
       );
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(t('common.saved'))));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(t('common.saved'))));
       }
     } catch (_) {
       _update(() => _error = 'calls.ambientActionError');
@@ -907,6 +970,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         _stopping != null) {
       return;
     }
+    if (picked == value) return;
+    if (_liveDialog) _clear();
     _update(() {
       if (source) {
         if (interpretationLanguageBase(picked) ==
@@ -1487,9 +1552,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                     if (!item.unknown) ...[
                       Text(
                         '${_languages[item.source]!.$5} ${_languages[item.source]!.$2}',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: colors.onSurfaceVariant),
                       ),
                       Icon(
                         Icons.arrow_forward,
@@ -1498,9 +1562,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       ),
                       Text(
                         '${_languages[item.target]!.$5} ${_languages[item.target]!.$2}',
-                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: colors.onSurfaceVariant,
-                        ),
+                        style: Theme.of(context).textTheme.labelSmall
+                            ?.copyWith(color: colors.onSurfaceVariant),
                       ),
                     ],
                   ],
@@ -2174,6 +2237,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_liveDialog) return _liveView();
     final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -2361,6 +2425,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   @override
   void dispose() {
     _disposed = true;
+    _reconnect?.cancel();
     _preview.reset(notify: false);
     final live = _live;
     if (live != null) unawaited(live.stop());

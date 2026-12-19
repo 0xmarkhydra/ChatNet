@@ -254,6 +254,7 @@ mixin _ChatTimelineLoading on _ChatScreenBase {
       }
       if (changedConversation) {
         _composerToolsExpanded = false;
+        _composerMenuOpen = false;
         _clearTranslationChoices();
         messages = warm ?? [];
         hasOlderMessages = false;

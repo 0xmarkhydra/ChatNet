@@ -1,13 +1,19 @@
 // @vitest-environment jsdom
 import { act } from 'react'
 import { createRoot } from 'react-dom/client'
-import { afterAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createUiTranslator, UiLocaleContext } from '@/shared/i18n/locale'
 import type { Post } from '../../feed'
 import ProfileTravelPlaces from './ProfileTravelPlaces'
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-afterAll(() => vi.unstubAllGlobals())
+const originalScrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo')
+beforeAll(() => Object.defineProperty(HTMLElement.prototype, 'scrollTo', { configurable: true, value: vi.fn() }))
+afterAll(() => {
+  vi.unstubAllGlobals()
+  if (originalScrollTo) Object.defineProperty(HTMLElement.prototype, 'scrollTo', originalScrollTo)
+  else Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo')
+})
 
 const posts = [
   { id: 1, visibility: 'public', content: '📍 Hội An', createdAt: '2026-12-01T08:00:00Z',
@@ -55,7 +61,8 @@ describe('journey gallery mixed media filters', () => {
       act(() => open!.click())
       const video = document.querySelector<HTMLVideoElement>('[role="dialog"] video')
       expect(video?.getAttribute('src')).toContain('movie.mp4')
-      expect(video?.controls).toBe(true)
+      expect(video?.controls).toBe(false)
+      expect(document.querySelector('[data-slot="custom-video-player"]')).not.toBeNull()
       expect(onOpen).not.toHaveBeenCalled()
       act(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })))
       expect(document.querySelector('[role="dialog"]')).toBeNull()

@@ -20,16 +20,21 @@ end
 local last = redis.call('ZREVRANGE', KEYS[2], 0, 0, 'WITHSCORES')
 if #last == 0 then
   redis.call('DEL', KEYS[1])
+  if before == 1 then
+    redis.call('SET', KEYS[3], now, 'EX', 604801)
+  end
   return -before
 end
 redis.call('EXPIREAT', KEYS[2], last[2])
 redis.call('SET', KEYS[1], '1', 'EXAT', last[2])
+-- An interrupted stream goes offline at lease expiry. Keep seven days of history.
+redis.call('SET', KEYS[3], last[2], 'EXAT', tonumber(last[2]) + 604801)
 return 1 - before
 `)
 
 func (s *server) updatePresence(ctx context.Context, uid int64, connection string, connected bool) {
 	key := presenceKey(uid)
-	change, err := presenceLease.Run(ctx, s.redis, []string{key, key + ":streams"}, connection, connected).Int()
+	change, err := presenceLease.Run(ctx, s.redis, []string{key, key + ":streams", key + ":offlineSince"}, connection, connected).Int()
 	if err != nil {
 		if ctx.Err() == nil {
 			log.Printf("presence lease: %v", err)

@@ -31,6 +31,7 @@ it('keeps keyboard focus inside the media dialog and restores it on close', asyn
     />)
   })
   const dialog = document.querySelector('[role="dialog"]') as HTMLElement
+  expect(dialog.querySelector('[data-slot="media-caption"]')).toBeNull()
   const controls = Array.from(dialog.querySelectorAll<HTMLElement>('a[href], button'))
   expect(controls[1].getAttribute('aria-label')).toBe('Tải ảnh')
   expect(document.activeElement).toBe(controls[2])

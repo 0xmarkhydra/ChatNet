@@ -36,6 +36,7 @@ it('localizes the grouped desktop profile while preserving personal details', ()
     const markup = renderToStaticMarkup(<UiLocaleContext.Provider value={{ locale }}>
       <ProfileDetailsCard grouped username="demo" city="Hà Nội" workplace="Đội sản phẩm" friendCount={4} hasPrivateEmail onEdit={() => {}} />
     </UiLocaleContext.Provider>)
-    for (const value of [t('profile.personalInfo'), t('profile.work'), t('profile.education'), t('profile.friendCount', { count: 4 }), t('profile.privateEmail'), t('profile.editWork'), 'Hà Nội', 'Đội sản phẩm', '@demo']) expect(markup).toContain(value)
+    expect(markup).not.toContain(t('profile.notUpdated'))
+    for (const value of [t('profile.personalInfo'), t('profile.work'), t('profile.school'), t('profile.friendCount', { count: 4 }), t('profile.privateEmail'), t('common.editInfo'), 'Hà Nội', 'Đội sản phẩm', '@demo']) expect(markup).toContain(value)
   }
 })

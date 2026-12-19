@@ -1,9 +1,5 @@
-import ProfileTravelManager from './ProfileTravelManager'
-import ProfileTravelRegions from './ProfileTravelRegions'
-import ProfileCurrentTrip from './ProfileCurrentTrip'
+import ProfileJourney, {JourneySummary} from './ProfileJourney'
 import { useTravelPassport } from '../hooks/useTravelPassport'
-import ProfileTravelCollection from './ProfileTravelCollection'
-import ProfileTravelPlaces from './ProfileTravelPlaces'
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { Link } from "react-router-dom";
 import { StoryHighlights } from '../../feed'
@@ -39,6 +35,7 @@ import { type Post } from "../../feed";
 import type { UserPrivacy, ProfileMediaState } from "../types";
 import { type Session } from "../../../shared/types/session";
 import { useState, type SetStateAction } from "react";
+import { useProfileTabRoute } from "../hooks/useProfileTabRoute";
 import type { Tab } from "../../../shared/types/navigation";
 import { UI_MESSAGES } from "../../i18n";
 import type { LanguageOption } from "../../i18n";
@@ -248,7 +245,7 @@ export default function ProfileSection({
   const [avatarPicker, setAvatarPicker] = useState<{ opener: HTMLButtonElement | null } | null>(null);
   const openAvatarPicker = (opener: HTMLButtonElement | null) => setAvatarPicker({ opener });
   const displayName = userLabel(profileMedia?.displayName || session.user.displayName, name);
-  const [timelineView, setTimelineView] = useState<"posts" | "image" | "video" | "travel" | "about" | "friends">("posts");
+  const [timelineView, setTimelineView] = useProfileTabRoute(name);
   const mobileTabs = useProfileContentTabs({ travel: 'owner', about: true, friends: true });
   const mobileTimeline = profileTimelineOpen && !isProfileDesktop;
   const passport = useTravelPassport({ request: apiFetch, username: name, sessionKey: session.sessionId, owner: true, enabled: mobileTimeline, revision: JSON.stringify((profilePosts ?? []).map(post => [post.id, post.visibility, post.content, post.publishLocation])) });
@@ -542,7 +539,7 @@ export default function ProfileSection({
             {mobileTimeline && (
               <div className="sticky top-[var(--cover-header-offset)] z-20 w-full shrink-0" style={{ "--cover-header-offset": COVER_HEADER_OFFSET } as CSSProperties}>
                 <ProfileMobileTabs tabs={mobileTabs} active={timelineView} onChange={tab => {
-                  if (tab !== "places") setTimelineView(tab);
+                  if (tab !== "places") setTimelineView(tab)
                 }} className="relative top-auto z-auto"
                   action={<Button variant="ghost" size="icon" className="profile-mobile-settings size-control-touch shrink-0" aria-label={trUi("common.settings")} onClick={closeProfileTimeline}><Settings size={20} aria-hidden="true" /></Button>} />
               </div>
@@ -571,6 +568,10 @@ export default function ProfileSection({
                 {profileHasMore && <Button variant="outline" disabled={profilePostsBusy}
                   onClick={() => void loadProfilePosts(true)}>{trUi("profile.olderPosts")}</Button>}
               </section>
+            ) : mobileTimeline && timelineView === "travel" ? (
+              <div className="min-w-0 px-ui-4 pt-ui-3 pb-24">
+                <ProfileJourney key={session.sessionId+":"+name} owner sessionKey={session.sessionId} request={apiFetch} username={name} passport={passport} feed={{showMap:false,posts:profilePosts,busy:profilePostsBusy,error:profilePostsError,more:profileHasMore,onRetry:()=>void loadProfilePosts(false,true),onMore:()=>void loadProfilePosts(true),onOpen:post=>onOpenPost(post.id)}}/>
+              </div>
             ) : profileTimelineOpen ? (
               <section
                 className={mobileTimeline ? "personal-timeline-content profile-mobile-posts" : "personal-timeline-content"}
@@ -580,9 +581,10 @@ export default function ProfileSection({
                   <ProfileDetailsCard username={name} bio={mobileTimeline ? undefined : profileMedia?.bio} city={profileMedia?.city}
                     workplace={profileMedia?.workplace} school={profileMedia?.school} iconEdit={mobileTimeline}
                     hasPrivateEmail={Boolean(session.user.email)} onEdit={() => mobileTimeline ? openEdit(false) : setProfileEditorOpen(true)} />
+                  {mobileTimeline && <JourneySummary owner passport={passport} onOpen={()=>setTimelineView("travel")}/>}
                   {mobileTimeline && <ProfileFriendsPreview friends={profileFriends.friends} loading={profileFriends.loading} error={profileFriends.error}
                     onRetry={() => void profileFriends.reload()} onViewFriend={onViewFriend} onViewAll={() => switchTab("contacts")} />}
-                  <StoryHighlights key={session.sessionId + ":" + name} request={apiFetch} username={name} className={mobileTimeline ? undefined : "profile-page-about"} owner mobileProfile={mobileTimeline} />
+                  <StoryHighlights onCreateStory={onCreateStory} key={session.sessionId + ":" + name} request={apiFetch} username={name} className={mobileTimeline ? undefined : "profile-page-about"} owner mobileProfile={mobileTimeline} />
                 </div>
                 {mobileTimeline ? (
                   <div className="profile-mobile-full-bleed min-w-0">
@@ -619,16 +621,7 @@ export default function ProfileSection({
                   </button>
                 </div>
                 )}
-                {mobileTimeline && timelineView === "travel" && (
-                  <div className="grid min-w-0 gap-4 py-ui-4">
-                    <div className="flex justify-end"><ProfileTravelManager key={session.sessionId + ":" + name} sessionKey={session.sessionId} request={apiFetch} username={name} passport={passport} /></div>
-                    <ProfileCurrentTrip trip={passport.data?.currentTrip} />
-                    <ProfileTravelRegions passport={passport} />
-                    <ProfileTravelPlaces showMap={false} posts={profilePosts} busy={profilePostsBusy} error={profilePostsError} more={profileHasMore} onRetry={() => void loadProfilePosts(false, true)} onMore={() => void loadProfilePosts(true)} onOpen={post => onOpenPost(post.id)} />
-                    <ProfileTravelCollection passport={passport} kind="trips" />
-                    <ProfileTravelCollection passport={passport} kind="badges" />
-                  </div>
-                )}
+
                 {!mobileTimeline && (
                 <div className="personal-timeline-label">
                   <h2>{trUi("profile.timeline")}</h2>

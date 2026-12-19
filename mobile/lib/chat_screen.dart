@@ -324,6 +324,7 @@ class _ChatScreenState extends _ChatScreenBase
       _pinJumpRevision++;
       _pinJumpLoading = false;
       _composerToolsExpanded = false;
+      _composerMenuOpen = false;
       _friendSnapshotEpoch = null;
       friendConnection = null;
       friendActionBusy = false;

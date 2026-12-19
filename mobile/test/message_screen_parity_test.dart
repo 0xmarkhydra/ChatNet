@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
@@ -251,7 +252,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.byKey(const ValueKey('composer-voice-action')),
+        find.byKey(const ValueKey('composer-plus-action')),
         findsOneWidget,
       );
       await tester.tap(
@@ -618,6 +619,26 @@ void main() {
     }
   });
 
+  testWidgets('inbox pen opens chat choices directly, folders stay in menu', (
+    tester,
+  ) async {
+    await openChatParityDemo(tester, DemoApi());
+    final pen = find.byKey(const ValueKey('quick-create'));
+    expect(tester.widget<IconButton>(pen).tooltip, 'Nhắn tin');
+    await tester.tap(pen);
+    await tester.pumpAndSettle();
+    expect(find.text('Chat riêng'), findsOneWidget);
+    expect(find.text('Tạo nhóm'), findsOneWidget);
+    expect(find.text('Tạo thư mục'), findsNothing);
+    Navigator.of(tester.element(find.text('Chat riêng'))).pop();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('mobile-chat-menu')));
+    await tester.pumpAndSettle();
+    expect(find.text('Tạo thư mục'), findsOneWidget);
+    expect(find.text('Quản lý thư mục'), findsOneWidget);
+    expect(find.text('Tạo mới'), findsNothing);
+  });
+
   testWidgets(
     'composer expands with keyboard or draft and retains the send slot',
     (tester) async {
@@ -630,9 +651,9 @@ void main() {
       final media = find.byKey(const ValueKey('composer-quick-media'));
       final voice = find.byKey(const ValueKey('composer-voice-action'));
       final emoji = find.byKey(const ValueKey('composer-emoji-action'));
-      expect(media, findsOneWidget);
-      expect(voice, findsOneWidget);
-      expect(emoji, findsOneWidget);
+      expect(media, findsNothing);
+      expect(voice, findsNothing);
+      expect(emoji, findsNothing);
       expect(find.byTooltip('Gửi Like'), findsOneWidget);
       final idleWidth = tester.getSize(input).width;
       final initialSize = tester.getSize(action);
@@ -644,28 +665,23 @@ void main() {
       await tester.pumpAndSettle();
       expect(media, findsNothing);
       expect(voice, findsNothing);
-      expect(tester.getSize(input).width, greaterThan(idleWidth + 60));
-      expect(emoji, findsOneWidget);
+      expect(tester.getSize(input).width, idleWidth);
+      expect(emoji, findsNothing);
       await tester.enterText(input, 'Bản nháp');
       await tester.pumpAndSettle();
       expect(find.byTooltip('Gửi tin nhắn'), findsOneWidget);
       expect(tester.getSize(action), initialSize);
       expect(tester.getTopLeft(action).dx, initialX);
       final toggle = find.byKey(const ValueKey('composer-plus-action'));
-      expect(find.byTooltip('Hiện công cụ'), findsOneWidget);
       await tester.tap(toggle);
       await tester.pumpAndSettle();
-      expect(media, findsOneWidget);
-      expect(voice, findsOneWidget);
+      expect(find.text('Ghi âm').hitTestable(), findsOneWidget);
       expect(tester.getSize(input).width, idleWidth);
       expect(tester.widget<TextField>(input).focusNode!.hasFocus, isTrue);
       expect(tester.widget<TextField>(input).controller?.text, 'Bản nháp');
-      expect(find.byTooltip('Thêm ảnh, file, emoji'), findsOneWidget);
       await tester.tap(input);
       await tester.pumpAndSettle();
-      expect(media, findsNothing);
-      expect(voice, findsNothing);
-      expect(find.byTooltip('Hiện công cụ'), findsOneWidget);
+      expect(find.byKey(const ValueKey('composer-menu-panel')), findsNothing);
       tester.view.resetViewInsets();
       await tester.pumpAndSettle();
       expect(tester.getSize(input).width, greaterThan(idleWidth + 60));
@@ -688,16 +704,14 @@ void main() {
     },
   );
 
-  testWidgets('emoji button inside composer opens existing emoji picker', (
-    tester,
-  ) async {
+  testWidgets('plus menu opens existing emoji picker', (tester) async {
     await openChatParityDemo(tester, DemoApi());
     await tester.tap(find.byKey(const ValueKey('rail-room-2')));
     await tester.pumpAndSettle();
     final input = find.byKey(const ValueKey('composer-message-input'));
-    final emoji = find.byKey(const ValueKey('composer-emoji-action'));
-    expect(find.descendant(of: input, matching: emoji), findsOneWidget);
-    await tester.tap(emoji);
+    await tester.tap(find.byKey(const ValueKey('composer-plus-action')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Emoji'));
     await tester.pumpAndSettle();
     expect(find.text('Sticker'), findsOneWidget);
     expect(find.text('GIF'), findsOneWidget);
@@ -731,6 +745,41 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(milliseconds: 300));
   });
+
+  for (final width in [320.0, 390.0]) {
+    testWidgets('compact tools at $width with large text and keyboard', (
+      tester,
+    ) async {
+      await openChatParityDemo(tester, DemoApi());
+      await tester.tap(find.text('Linh Nguyễn').first);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = Size(width, 844);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final input = find.byKey(const ValueKey('composer-message-input'));
+      await tester.enterText(input, 'Nháp');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(input).width, greaterThan(width - 140));
+      expect(find.byKey(const ValueKey('composer-file-action')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('composer-plus-action')));
+      await tester.pumpAndSettle();
+      for (final label in [
+        'Ảnh / video',
+        'Tệp',
+        'Ghi âm',
+        'Emoji',
+        'Tin nhắn nhanh',
+      ]) {
+        final tool = find.text(label);
+        await tester.ensureVisible(tool);
+        await tester.pumpAndSettle();
+        expect(tool.hitTestable(), findsOneWidget);
+      }
+      expect(tester.widget<TextField>(input).controller?.text, 'Nháp');
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets(
     'channel picker shows topic, preview, unread, and searches both',

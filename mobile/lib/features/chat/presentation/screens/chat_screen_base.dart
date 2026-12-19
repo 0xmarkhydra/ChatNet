@@ -19,6 +19,7 @@ abstract class _ChatScreenBase extends ConsumerState<ChatScreen> {
   bool get channelsLoading;
   set channelsLoading(bool value);
   bool get chatVisible;
+  set _composerMenuOpen(bool value);
   set _composerToolsExpanded(bool value);
   bool get conversationBlocked;
   ScrollController get conversationListScrollController;

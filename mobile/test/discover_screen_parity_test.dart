@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:soco/features/map/presentation/soco_map_view.dart';
+import 'package:soco/app.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
-import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/discover_screen.dart';
 import 'package:soco/explore_screen.dart';
-import 'package:soco/features/map/presentation/soco_map_view.dart';
 import 'package:soco/presentation/explore_nearby_posts.dart';
 
 class StopFailureDemoApi extends DemoApi {
@@ -72,45 +72,28 @@ class NearbyPostsDemoApi extends DemoApi {
   }
 }
 
-Future<void> openCompactExploreInterpretation(WidgetTester tester) async {
-  final all = find.byKey(const ValueKey('explore-compact-all'));
-  final tabs = find.byKey(const ValueKey('explore-fixed-tabs'));
-  expect(all, findsOneWidget);
-  expect(tabs, findsNothing);
-
-  await tester.fling(all, const Offset(-220, 0), 1000);
-  await tester.pumpAndSettle();
-  expect(all, findsNothing);
-  expect(tabs, findsOneWidget);
-
-  final interpretation = find.byKey(
-    const ValueKey('explore-tab-interpretation'),
-  );
-  await tester.ensureVisible(interpretation);
-  await tester.pumpAndSettle();
-  await tester.tap(interpretation);
-  await tester.pumpAndSettle();
-}
-
 void main() {
   testWidgets(
-    'Explore interpretation opens without starting the microphone and unmounts on tab change',
+    'Explore opens the live interpreter without starting the mic or changing tabs',
     (tester) async {
       tester.view.physicalSize = const Size(390, 844);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(SocoApp(api: DemoApi()));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ExploreScreen(api: DemoApi(), query: ''),
+          ),
+        ),
+      );
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
         findsNothing,
       );
-      final shortcut = find.byKey(
-        const ValueKey('global-interpretation-shortcut'),
-      );
-      expect(shortcut.hitTestable(), findsOneWidget);
-      expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
-      await tester.tap(shortcut);
+      final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
+      await tester.ensureVisible(tab);
+      await tester.tap(tab);
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
@@ -122,24 +105,13 @@ void main() {
       );
       expect(find.text('Bắt đầu phiên dịch'), findsOneWidget);
       expect(find.text('Dừng nghe'), findsNothing);
-      await tester.tap(
-        find.byKey(const ValueKey('interpretation-mode-conversation')),
+      expect(
+        find.byKey(const ValueKey('live-interpretation-log')),
+        findsOneWidget,
       );
-      await tester.pumpAndSettle();
-      expect(find.text('Bạn'), findsWidgets);
-      expect(find.text('Đối phương'), findsWidgets);
-      await tester.tap(find.byTooltip('Toàn màn hình'));
-      await tester.pumpAndSettle();
-      expect(find.byType(Dialog), findsOneWidget);
-      final close = find.descendant(
-        of: find.byType(Dialog),
-        matching: find.byTooltip('Đóng'),
-      );
-      expect(close.hitTestable(), findsOneWidget);
-      await tester.tap(close);
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(find.byKey(const ValueKey('explore-tab-all')));
-      await tester.tap(find.byKey(const ValueKey('explore-tab-all')));
+      expect(find.byTooltip('Cài đặt'), findsNothing);
+      expect(find.byKey(const ValueKey('live-advanced')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('live-close')));
       await tester.pumpAndSettle();
       expect(
         find.byKey(const ValueKey('ambient-interpretation-screen')),
@@ -150,54 +122,24 @@ void main() {
     },
   );
 
-  testWidgets('AI-01 compact interpretation shortcut has a usable edge', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 640);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(SocoApp(api: DemoApi()));
-    await tester.pumpAndSettle();
-
-    final shortcut = find.byKey(
-      const ValueKey('global-interpretation-shortcut'),
-    );
-    expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
-    await tester.tapAt(tester.getCenter(shortcut) + const Offset(-21, 0));
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('ambient-interpretation-screen')),
-      findsOneWidget,
-    );
-    expect(find.text('Dừng nghe'), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('Explore remains usable at 320 logical pixels', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    final api = DemoApi();
-    final requests = ValueNotifier(0);
-    addTearDown(requests.dispose);
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: ValueListenableBuilder<int>(
-            valueListenable: requests,
-            builder: (context, request, _) => ExploreScreen(
-              api: api,
-              query: '',
-              interpretationRequest: request,
-            ),
-          ),
+          body: ExploreScreen(api: DemoApi(), query: ''),
         ),
       ),
     );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('explore-compact-all')), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await openCompactExploreInterpretation(tester);
+    final tab = find.byKey(const ValueKey('explore-tab-interpretation'));
+    await tester.ensureVisible(tab);
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('ambient-interpretation-screen')),
       findsOneWidget,
@@ -460,6 +402,29 @@ void main() {
     query.value = '';
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('nearby-person-2')), findsOneWidget);
+  });
+
+  testWidgets('AI-01 compact interpretation shortcut has a usable edge', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+
+    final shortcut = find.byKey(
+      const ValueKey('global-interpretation-shortcut'),
+    );
+    expect(tester.getSize(shortcut).shortestSide, greaterThanOrEqualTo(44));
+    await tester.tapAt(tester.getCenter(shortcut) + const Offset(-21, 0));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('ambient-interpretation-screen')),
+      findsOneWidget,
+    );
+    expect(find.text('Dừng nghe'), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('DC-01 map header exposes the actual destination at 320px', (

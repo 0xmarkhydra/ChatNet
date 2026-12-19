@@ -225,6 +225,19 @@ func TestFriendPresenceListCharacterizationIntegration(t *testing.T) {
 	}; !reflect.DeepEqual(friends, want) {
 		t.Fatalf("accepted friend rows = %+v, want %+v", friends, want)
 	}
+	sinceKey := presenceKey(ids[2]) + ":offlineSince"
+	if err := rdb.Set(ctx, sinceKey, "123", time.Minute).Err(); err != nil {
+		t.Fatal(err)
+	}
+	defer rdb.Del(context.Background(), sinceKey)
+	for _, item := range load("/api/friends", s.listFriends) {
+		if want := map[int64]int64{ids[2]: 123}[item.ID]; item.OfflineSince != want {
+			t.Fatalf("friend %d offlineSince = %d, want %d", item.ID, item.OfflineSince, want)
+		}
+	}
+	// Drop the extra lookup above so the batch checks below stay exact.
+	probe.batches = probe.batches[:1]
+	probe.acquired = probe.acquired[:1]
 	requests := project(load("/api/friends/requests", s.listFriendRequests), "pending")
 	if want := []row{
 		{id: ids[6], online: true, direction: "incoming"},

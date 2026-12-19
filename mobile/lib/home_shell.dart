@@ -16,6 +16,7 @@ import 'chat_screen.dart';
 import 'localization.dart';
 import 'contacts_screen.dart';
 import 'explore_screen.dart';
+import 'features/interpretation/presentation/interpretation_screen.dart';
 import 'feed_screen.dart';
 import 'features/market/presentation/market_screen.dart';
 import 'features/search/presentation/global_search_screen.dart';
@@ -50,8 +51,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
   SocoTab get tab => ref.read(mobileShellProvider).tab;
   bool get conversationOpen => ref.read(mobileShellProvider).conversationOpen;
   bool _topicPickerOpen = false;
-  int _interpretationRequest = 0;
-  bool _exploreInterpretationSelected = false;
+  Offset? _shortcutPosition;
+
   int get unreadTotal => ref.read(mobileShellProvider).unreadTotal;
   late NotificationStore notificationStore;
   Timer? notificationPoll;
@@ -291,13 +292,99 @@ class HomeShellState extends ConsumerState<HomeShell> {
     });
   }
 
-  void _openInterpretation() {
-    _select(SocoTab.discover.index);
-    setState(() {
-      _interpretationRequest++;
-      _exploreInterpretationSelected = true;
-    });
+  bool _openingInterpreter = false;
+
+  Future<void> _openInterpretation() async {
+    if (_openingInterpreter) return;
+    _openingInterpreter = true;
+    final origin = tab;
+    final api = widget.api;
+    try {
+      var target = 'vi';
+      try {
+        final preferences = await ref
+            .read(preferencesProvider.future)
+            .timeout(const Duration(milliseconds: 500));
+        target = preferences.targetLanguage;
+      } catch (_) {
+        // The language picker stays available when preferences are offline.
+      }
+      if (!mounted ||
+          widget.api != api ||
+          tab != origin ||
+          ModalRoute.of(context)?.isCurrent != true)
+        return;
+      await showLiveInterpretation(context, api, initialTarget: target);
+    } finally {
+      _openingInterpreter = false;
+    }
   }
+
+  // The stack is already inside SafeArea and resizes with the keyboard.
+  Widget _shortcut(double header, double dock) => Positioned.fill(
+    child: LayoutBuilder(
+      builder: (context, area) {
+        const size = 44.0;
+        final media = MediaQuery.of(context);
+        if (area.maxHeight < size || area.maxWidth < size) {
+          return const SizedBox.shrink();
+        }
+        final right = area.maxWidth - size;
+        final bottom = area.maxHeight - size;
+        final minX = 12.0.clamp(0.0, right / 2);
+        final maxY = (bottom - dock).clamp(0.0, bottom);
+        final minY = (header + 12).clamp(0.0, maxY);
+        Offset constrain(Offset point) => Offset(
+          point.dx.clamp(minX, right - minX).toDouble(),
+          point.dy.clamp(minY, maxY).toDouble(),
+        );
+        var pos = constrain(
+          _shortcutPosition ?? Offset(right - 16, maxY.toDouble()),
+        );
+        return StatefulBuilder(
+          builder: (context, rebuild) {
+            return Stack(
+              children: [
+                Positioned(
+                  left: pos.dx,
+                  top: pos.dy,
+                  width: size,
+                  height: size,
+                  // Match the web shortcut's 6px drag threshold. Keep normal
+                  // tap tolerance on the button and elsewhere in the shell.
+                  child: MediaQuery(
+                    data: media.copyWith(
+                      gestureSettings: const DeviceGestureSettings(
+                        touchSlop: 3,
+                      ),
+                    ),
+                    child: GestureDetector(
+                      dragStartBehavior: DragStartBehavior.down,
+                      onPanUpdate: (event) => rebuild(() {
+                        pos = constrain(pos + event.delta);
+                        _shortcutPosition = pos;
+                      }),
+                      child: MediaQuery(
+                        data: media,
+                        child: FloatingActionButton.small(
+                          key: const ValueKey('global-interpretation-shortcut'),
+                          heroTag: null,
+                          shape: const CircleBorder(),
+                          tooltip: tr(context, 'calls.ambientTab'),
+                          onPressed: _openInterpretation,
+                          child: const AppIcon(LucideIcons.languages, size: 22),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    ),
+  );
 
   void _openChat(Json room) {
     if (!mounted) return;
@@ -548,19 +635,10 @@ class HomeShellState extends ConsumerState<HomeShell> {
           compact,
           () => ExploreScreen(
             key: const ValueKey('discover'),
+            onInterpretation: _openInterpretation,
             api: widget.api,
             query: tab == SocoTab.discover ? search : '',
             visible: tab == SocoTab.discover,
-            interpretationRequest: _interpretationRequest,
-            interpretationBottomInset: compact ? 86 : 0,
-            onCategoryChanged: (category) {
-              if (mounted) {
-                setState(
-                  () => _exploreInterpretationSelected =
-                      category == ExploreCategory.interpretation,
-                );
-              }
-            },
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onBack: () => _select(_discoverFrom.index),
@@ -669,38 +747,32 @@ class HomeShellState extends ConsumerState<HomeShell> {
                 ),
               ),
 
+              IconButton(
+                key: const ValueKey('quick-create'),
+                style: MobilePageHeader.actionStyle,
+                tooltip: tr(context, 'chat.message'),
+                onPressed: _createChat,
+                icon: const AppIcon(
+                  LucideIcons.squarePen,
+                  size: 20,
+                  color: socoBlue,
+                ),
+              ),
               MobileHeaderMenu(
                 key: const ValueKey('mobile-chat-menu'),
-                tooltip: 'Menu hội thoại',
-                title: 'Tùy chọn hội thoại',
-
+                tooltip: tr(context, 'ui.moreOptions'),
+                title: tr(context, 'folders.title'),
                 onSelected: (action) {
                   switch (action) {
-                    case 'create':
-                      _createChat();
                     case 'folder-create':
                       setState(() => createFolderRequest++);
                     case 'folders':
                       setState(() => folderMenuRequest++);
                     case 'restore-picker':
                       onRestorePicker?.call();
-                    case 'qr':
-                      _showQr(initialScan: true);
-                    case 'notifications':
-                      _showNotifications();
-                    case 'settings':
-                      _select(SocoTab.profile.index);
-                      _resetSearchScope();
-                      setState(() => profileSettingsRequest++);
                   }
                 },
                 items: [
-                  const MobileHeaderMenuItem(
-                    'create',
-                    'Tạo mới',
-                    Icons.add_comment_outlined,
-                    key: ValueKey('quick-create'),
-                  ),
                   const MobileHeaderMenuItem(
                     'folder-create',
                     'Tạo thư mục',
@@ -719,7 +791,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                     ),
                 ],
                 triggerIcon: const AppIcon(
-                  LucideIcons.squarePen,
+                  LucideIcons.ellipsis,
                   size: 20,
                   color: socoBlue,
                 ),
@@ -1184,25 +1256,8 @@ class HomeShellState extends ConsumerState<HomeShell> {
                         ],
                       ),
                       if (tab != SocoTab.profile &&
-                          !(tab == SocoTab.chat && conversationOpen) &&
-                          !(tab == SocoTab.discover &&
-                              _exploreInterpretationSelected))
-                        Positioned(
-                          right: 16,
-                          bottom: compact
-                              ? (hideBottomNav ? 144 : navBottom + 90)
-                              : 88,
-                          child: FloatingActionButton.small(
-                            key: const ValueKey(
-                              'global-interpretation-shortcut',
-                            ),
-                            heroTag: null,
-                            shape: const CircleBorder(),
-                            tooltip: tr(context, 'calls.ambientTab'),
-                            onPressed: _openInterpretation,
-                            child: const Icon(Icons.translate_rounded),
-                          ),
-                        ),
+                          !(tab == SocoTab.chat && conversationOpen))
+                        _shortcut(headerHeight, compact ? navBottom + 90 : 88),
                       if (compact &&
                           _usesCollapsibleFeedNavigation &&
                           _chromeHidden &&

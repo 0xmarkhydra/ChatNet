@@ -88,6 +88,7 @@ mixin _ChatNavigation on _ChatScreenBase {
     if (localReady) unawaited(_persistDraft());
     setState(() {
       _composerToolsExpanded = false;
+      _composerMenuOpen = false;
       active = null;
       messageLoadGeneration++;
       pickerGroup = room;

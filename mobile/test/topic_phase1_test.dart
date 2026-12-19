@@ -77,15 +77,43 @@ void main() {
     }
   });
 
+  testWidgets('closing interests on a small screen does not skip or save', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _Api();
+    await tester.pumpWidget(_screen(TopicOnboarding(api: api)));
+    await tester.pumpAndSettle();
+    final open = find.byKey(const ValueKey('feed-interests-open'));
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Hiking'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(IconButton));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(open, findsOneWidget);
+    expect(api.writes, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('skip never follows or refreshes, muted choices stay hidden', (
     tester,
   ) async {
     final api = _Api();
     await tester.pumpWidget(_screen(TopicOnboarding(api: api)));
     await tester.pumpAndSettle();
+    expect(find.text('Hiking'), findsNothing);
+    await tester.tap(find.text('Bạn quan tâm điều gì?'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
     expect(find.text('Camping'), findsNothing);
     await tester.tap(find.text('Bỏ qua'));
     await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('Bạn quan tâm điều gì?'), findsNothing);
     expect(api.lastBody, {'keys': []});
     expect(api.topicRevision.value, 0);
     expect(find.text('Hiking'), findsNothing);
@@ -94,17 +122,39 @@ void main() {
   testWidgets('failed save keeps selection, successful retry refreshes once', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(320, 480);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final api = _Api()..reject = true;
     await tester.pumpWidget(_screen(TopicOnboarding(api: api)));
     await tester.pumpAndSettle();
+    expect(find.text('Hiking'), findsNothing);
+    await tester.tap(find.text('Bạn quan tâm điều gì?'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.ensureVisible(find.text('Hiking'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Hiking'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Lưu sở thích'));
+    final save = find.text('Lưu sở thích');
+    expect(save.hitTestable(), findsOneWidget);
+    await tester.tap(save);
     await tester.pumpAndSettle();
     expect(api.topicRevision.value, 0);
+    expect(api.lastBody, {
+      'keys': ['hike'],
+    });
+    expect(find.text('Không thể cập nhật chủ đề.'), findsOneWidget);
+    expect(tester.widget<FilterChip>(find.byType(FilterChip)).selected, isTrue);
+    expect(save.hitTestable(), findsOneWidget);
     api.reject = false;
-    await tester.tap(find.text('Lưu sở thích'));
+    await tester.tap(save);
     await tester.pumpAndSettle();
+    expect(api.writes, hasLength(2));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
     expect(api.lastBody, {
       'keys': ['hike'],
     });

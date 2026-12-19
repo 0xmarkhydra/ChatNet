@@ -1,4 +1,6 @@
 import type { ProfileRequest } from './profile'
+import { TravelRequestError } from '@/shared/api/travelCollections'
+export { TravelRequestError } from '@/shared/api/travelCollections'
 
 export type TravelVisibility = 'private' | 'counts' | 'details'
 export type GeographyStatus = 'ready' | 'partial' | 'unavailable' | 'limit_exceeded' | 'hidden'
@@ -69,11 +71,6 @@ export async function readTravelCatalog(request: ProfileRequest, signal: AbortSi
     isRecord(value) && typeof value.code === 'string' && typeof value.name === 'string')
   if (!provinces || count(raw.provincesTotal) !== provinces.length) throw new Error('Invalid catalog')
   return { version: raw.version, provincesTotal: provinces.length, provinces }
-}
-
-export class TravelRequestError extends Error {
-  readonly status: number
-  constructor(status: number) { super('Travel request failed'); this.status = status }
 }
 
 async function requireSuccess(response: Response) {
