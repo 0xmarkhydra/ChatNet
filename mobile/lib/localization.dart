@@ -534,6 +534,14 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _mediaControlMessages = <String, Map<String, String>>{
   'vi': {
+    'feed.reportAuthRequired': 'Vui lòng đăng nhập lại để gửi báo cáo.',
+    'feed.reportTargetUnavailable':
+        'Nội dung này không còn khả dụng để báo cáo.',
+    'feed.reportRateLimited':
+        'Bạn đã gửi quá nhiều báo cáo. Vui lòng chờ trước khi gửi lại.',
+    'feed.reportRejected': 'Không thể gửi báo cáo này.',
+    'feed.reportSubmitted': 'Đã gửi báo cáo.',
+    'feed.reportSubmitFailed': 'Không gửi được báo cáo. Vui lòng thử lại.',
     'market.draftUploadsUnavailable': 'Tải ảnh hoặc video chưa được hỗ trợ.',
     'market.photoUnavailable': 'Ảnh sản phẩm chưa khả dụng',
     'market.catalogNoMatch': 'Chưa có sản phẩm phù hợp',
@@ -707,6 +715,14 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'feed.reportAuthRequired': 'Sign in again to send the report.',
+    'feed.reportTargetUnavailable':
+        'This content is no longer available to report.',
+    'feed.reportRateLimited':
+        'You have sent too many reports. Wait before trying again.',
+    'feed.reportRejected': 'This report could not be sent.',
+    'feed.reportSubmitted': 'Report sent.',
+    'feed.reportSubmitFailed': 'Could not send the report. Please try again.',
     'market.draftUploadsUnavailable':
         'Photo and video uploads are not available yet.',
     'market.photoUnavailable': 'Product photo unavailable',
@@ -884,6 +900,12 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'feed.reportAuthRequired': '请重新登录后再提交举报。',
+    'feed.reportTargetUnavailable': '此内容已无法举报。',
+    'feed.reportRateLimited': '举报次数过多。请稍后再提交。',
+    'feed.reportRejected': '无法提交此举报。',
+    'feed.reportSubmitted': '举报已发送。',
+    'feed.reportSubmitFailed': '无法发送举报，请重试。',
     'market.draftUploadsUnavailable': '暂不支持上传图片或视频。',
     'market.photoUnavailable': '暂无商品图片',
     'market.catalogNoMatch': '没有符合条件的商品',
@@ -1043,6 +1065,12 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'feed.reportAuthRequired': '報告を送信するには再度ログインしてください。',
+    'feed.reportTargetUnavailable': 'このコンテンツは報告できなくなりました。',
+    'feed.reportRateLimited': '報告の送信回数が多すぎます。時間をおいて再度お試しください。',
+    'feed.reportRejected': 'この報告を送信できませんでした。',
+    'feed.reportSubmitted': '報告を送信しました。',
+    'feed.reportSubmitFailed': '報告を送信できませんでした。もう一度お試しください。',
     'market.draftUploadsUnavailable': '写真や動画はまだアップロードできません。',
     'market.photoUnavailable': '商品画像はありません',
     'market.catalogNoMatch': '条件に合う商品がありません',
@@ -1203,6 +1231,12 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'feed.reportAuthRequired': '신고를 보내려면 다시 로그인해 주세요.',
+    'feed.reportTargetUnavailable': '이 콘텐츠는 더 이상 신고할 수 없습니다.',
+    'feed.reportRateLimited': '신고를 너무 많이 보냈습니다. 잠시 후 다시 시도해 주세요.',
+    'feed.reportRejected': '이 신고를 보낼 수 없습니다.',
+    'feed.reportSubmitted': '신고를 보냈습니다.',
+    'feed.reportSubmitFailed': '신고를 보내지 못했습니다. 다시 시도해 주세요.',
     'market.draftUploadsUnavailable': '사진이나 동영상 업로드는 아직 지원되지 않습니다.',
     'market.photoUnavailable': '상품 사진이 없습니다',
     'market.catalogNoMatch': '조건에 맞는 상품이 없습니다',

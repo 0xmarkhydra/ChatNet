@@ -1213,9 +1213,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           'targetId': commentId,
           'reason': reason,
         });
-        _show('Đã gửi báo cáo.');
-      } catch (err) {
-        _show(err.toString());
+        if (mounted) _show(tr(context, 'feed.reportSubmitted'));
+      } catch (cause) {
+        _showReportError(cause);
       }
       return null;
     }
@@ -1504,9 +1504,9 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             'targetId': id,
             'reason': reason,
           });
-          _show('Đã gửi báo cáo.');
-        } catch (err) {
-          _show(err.toString());
+          if (mounted) _show(tr(context, 'feed.reportSubmitted'));
+        } catch (cause) {
+          _showReportError(cause);
         }
         return;
       case 'edit':
@@ -1697,6 +1697,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         editor.dispose();
         return;
     }
+  }
+
+  void _showReportError(Object cause) {
+    if (!mounted) return;
+    final status = cause is ApiError ? cause.status : null;
+    final key = switch (status) {
+      401 => 'feed.reportAuthRequired',
+      404 => 'feed.reportTargetUnavailable',
+      429 => 'feed.reportRateLimited',
+      int code when code >= 400 && code < 500 => 'feed.reportRejected',
+      _ => 'feed.reportSubmitFailed',
+    };
+    _show(tr(context, key));
   }
 
   void _show(String text) {
