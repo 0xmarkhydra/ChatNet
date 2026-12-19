@@ -150,15 +150,27 @@ void main() {
     expect(tester.widget<IconButton>(video).onPressed, isNotNull);
   });
 
-  testWidgets('directory has all six PWA subpages, including AI calls', (
+  testWidgets('mobile directory opens AI call settings from the More menu', (
     tester,
   ) async {
-    await openContacts(tester, DemoApi());
-    for (var tab = 0; tab < 6; tab++) {
+    await openContacts(tester, DemoApi()..stories.clear());
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    await tester.pumpAndSettle();
+    for (final tab in [0, 2]) {
       expect(find.byKey(ValueKey('contacts-tab-$tab')), findsOneWidget);
     }
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-5')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-5')));
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is PopupMenuButton<int> && w.tooltip == 'Thêm',
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final label in ['Nhóm chat', 'Cuộc gọi', 'Khám phá', 'Dịch AI']) {
+      expect(find.widgetWithText(PopupMenuItem<int>, label), findsOneWidget);
+    }
+    await tester.tap(find.widgetWithText(PopupMenuItem<int>, 'Dịch AI'));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('call-translation-screen')),
@@ -176,6 +188,8 @@ void main() {
       ),
     );
     expect(find.text('Xem trước phụ đề'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 400));
   });
 
   testWidgets('Live interpretation is no longer a Contacts tab', (

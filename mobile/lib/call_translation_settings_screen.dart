@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
 import 'api.dart';
+import 'localization.dart';
+import 'core/widgets/app_icon.dart';
 import 'theme.dart';
 
 /// Matches the PWA CallCenter translation settings nested under Danh bạ.
@@ -63,6 +65,11 @@ class _CallTranslationSettingsScreenState
         setState(() {
           enabled = saved[0] == 'true';
           language = saved[1] ?? 'vi';
+          if (language.isNotEmpty) {
+            languages = [
+              ...{...languages, language},
+            ];
+          }
           captions = saved[2] ?? 'both';
         });
       }
@@ -178,58 +185,91 @@ class _CallTranslationSettingsScreenState
                   onChanged: (next) => setState(() => enabled = next),
                 ),
                 const Divider(),
-                field(
-                  'Ngôn ngữ nói',
-                  const InputDecorator(
-                    decoration: InputDecoration(
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 10,
-                      ),
-                      border: OutlineInputBorder(),
-                    ),
-                    child: Text(
-                      'Tự động nhận diện giọng nói',
-                      style: TextStyle(color: socoMuted),
-                    ),
-                  ),
-                ),
-                field(
-                  'Ngôn ngữ nhận bản dịch',
-                  DropdownButtonFormField<String>(
-                    key: const ValueKey('call-translation-language'),
-                    initialValue: languages.contains(language)
-                        ? language
-                        : languages.first,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 9,
-                      ),
-                      border: OutlineInputBorder(),
-                    ),
-                    style: const TextStyle(fontSize: 12, color: socoNavy),
-                    items: [
-                      for (final code in languages)
-                        DropdownMenuItem<String>(
-                          value: code,
-                          child: Text(labels[code] ?? code),
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    final spoken = field(
+                      tr(context, 'calls.spokenLanguage'),
+                      const InputDecorator(
+                        decoration: InputDecoration(
+                          constraints: BoxConstraints(minHeight: 48),
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 9,
+                          ),
+                          border: OutlineInputBorder(),
                         ),
-                    ],
-                    onChanged: (value) {
-                      if (value != null) setState(() => language = value);
-                    },
-                  ),
-                  hint: 'Danh sách ngôn ngữ do dịch vụ dịch cung cấp.',
+                        child: Text(
+                          'Tự động nhận diện giọng nói',
+                          style: TextStyle(color: socoMuted),
+                        ),
+                      ),
+                    );
+                    final target = field(
+                      tr(context, 'calls.targetLanguage'),
+                      DropdownButtonFormField<String>(
+                        key: const ValueKey('call-translation-language'),
+                        initialValue: languages.contains(language)
+                            ? language
+                            : languages.first,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          constraints: BoxConstraints(minHeight: 48),
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 9,
+                          ),
+                          border: OutlineInputBorder(),
+                        ),
+                        style: const TextStyle(fontSize: 12, color: socoNavy),
+                        items: [
+                          for (final code in languages)
+                            DropdownMenuItem<String>(
+                              value: code,
+                              child: Text(
+                                labels[code] ?? code,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          if (value != null) setState(() => language = value);
+                        },
+                      ),
+                      hint: 'Danh sách ngôn ngữ do dịch vụ dịch cung cấp.',
+                    );
+                    final sideBySide =
+                        constraints.maxWidth >= 308 &&
+                        MediaQuery.textScalerOf(context).scale(14) <= 16;
+                    return sideBySide
+                        ? Row(
+                            key: const ValueKey(
+                              'call-translation-language-pair',
+                            ),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Expanded(child: spoken),
+                              const SizedBox(width: 10),
+                              Expanded(child: target),
+                            ],
+                          )
+                        : Column(
+                            key: const ValueKey(
+                              'call-translation-language-pair',
+                            ),
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [spoken, target],
+                          );
+                  },
                 ),
                 field(
                   'Chế độ phụ đề',
                   DropdownButtonFormField<String>(
                     key: const ValueKey('call-translation-captions'),
                     initialValue: captions,
+                    isExpanded: true,
                     decoration: const InputDecoration(
                       isDense: true,
                       contentPadding: EdgeInsets.symmetric(
@@ -280,7 +320,7 @@ class _CallTranslationSettingsScreenState
                       style: TextButton.styleFrom(
                         backgroundColor: const Color(0xFFF2F4F8),
                         foregroundColor: socoMuted,
-                        minimumSize: const Size(0, 34),
+                        minimumSize: const Size(0, 44),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
@@ -289,20 +329,19 @@ class _CallTranslationSettingsScreenState
                       onPressed: widget.onBack,
                       child: const Text('Hủy'),
                     ),
-                    const SizedBox(width: 8),
                     FilledButton.icon(
                       key: const ValueKey('call-translation-save'),
                       style: FilledButton.styleFrom(
                         backgroundColor: socoBlue,
                         foregroundColor: Colors.white,
-                        minimumSize: const Size(0, 34),
+                        minimumSize: const Size(0, 44),
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(10),
                         ),
                       ),
                       onPressed: saving ? null : _save,
-                      icon: const Icon(Icons.check_rounded),
+                      icon: const AppIcon(LucideIcons.check),
                       label: Text(saving ? 'Đang lưu...' : 'Áp dụng thay đổi'),
                     ),
                   ],
