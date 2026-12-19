@@ -27,6 +27,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
   int revision = 0;
   int offset = 0;
   bool topicsMore = false;
+  bool _retryAppend = false;
 
   bool started = false;
   Future<void> refresh() async {
@@ -74,6 +75,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
     setState(() {
       loading = true;
       failed = false;
+      _retryAppend = false;
       if (!append) {
         posts = [];
         more = false;
@@ -110,7 +112,12 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
         }
       });
     } catch (_) {
-      if (mounted && current == revision) setState(() => failed = true);
+      if (mounted && current == revision) {
+        setState(() {
+          failed = true;
+          _retryAppend = append;
+        });
+      }
     } finally {
       if (mounted && current == revision) setState(() => loading = false);
     }
@@ -179,7 +186,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
           ),
         if (!loading && !failed && posts.isEmpty)
           const Text('Chưa có bài viết.'),
-        if (more)
+        if (more && !failed)
           TextButton(
             onPressed: loading ? null : () => _load(append: true),
             child: const Text('Tải thêm'),
@@ -188,7 +195,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
       if (loading) const LinearProgressIndicator(),
       if (failed)
         TextButton(
-          onPressed: () => _load(),
+          onPressed: () => _load(append: _retryAppend),
           child: const Text('Không tải được chủ đề. Thử lại'),
         ),
     ],
