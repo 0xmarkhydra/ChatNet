@@ -695,6 +695,44 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
   });
 
+  testWidgets('compact emoji tabs stay visible with larger text', (
+    tester,
+  ) async {
+    await openChatParityDemo(tester, DemoApi());
+    tester.view.physicalSize = const Size(320, 844);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('composer-emoji-action')).hitTestable(),
+    );
+    await tester.pumpAndSettle();
+
+    final sheet = find.byType(BottomSheet);
+    expect(sheet, findsOneWidget);
+    final sheetBounds = tester.getRect(sheet);
+    final tabs = <Rect>[];
+    for (final label in ['Emoji', 'Sticker', 'GIF']) {
+      final tab = find.descendant(
+        of: sheet,
+        matching: find.widgetWithText(ChoiceChip, label),
+      );
+      expect(tab.hitTestable(), findsOneWidget);
+      expect(tester.widget<ChoiceChip>(tab).selected, label == 'Emoji');
+      final bounds = tester.getRect(tab);
+      expect(bounds.left, greaterThanOrEqualTo(sheetBounds.left));
+      expect(bounds.right, lessThanOrEqualTo(sheetBounds.right));
+      expect(tabs.any((other) => other.overlaps(bounds)), isFalse);
+      tabs.add(bounds);
+    }
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 350));
+  });
+
   testWidgets('composer exposes PWA separate file, media and emoji actions', (
     tester,
   ) async {
