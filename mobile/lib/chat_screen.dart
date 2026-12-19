@@ -2627,53 +2627,108 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       builder: (sheetContext) => StatefulBuilder(
-        builder: (context, setSheetState) => SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(18, 6, 18, 18),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.auto_awesome_rounded),
-                  title: const Text(
-                    'Dịch AI',
-                    style: TextStyle(fontWeight: FontWeight.w800),
+        builder: (context, setSheetState) {
+          final scheme = Theme.of(context).colorScheme;
+          return SafeArea(
+            child: ConstrainedBox(
+              key: const ValueKey('chat-translation-sheet'),
+              constraints: BoxConstraints(
+                maxHeight: MediaQuery.sizeOf(context).height * .8,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ChatSheetHeader(
+                    title: 'Cài đặt dịch AI',
+                    closeKey: const ValueKey('chat-translation-close'),
+                    onClose: () => Navigator.pop(sheetContext),
                   ),
-                  subtitle: const Text('Dịch tự động tin nhắn nhận được'),
-                  trailing: Switch(
-                    key: const ValueKey('chat-auto-translate'),
-                    value: enabled,
-                    onChanged: (value) {
-                      setSheetState(() => enabled = value);
-                      _saveTranslationSettings(enabled: value);
-                    },
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                      child: Material(
+                        color: scheme.surfaceContainerLow,
+                        borderRadius: BorderRadius.circular(12),
+                        clipBehavior: Clip.antiAlias,
+                        child: ListTileTheme(
+                          data: ListTileThemeData(
+                            minTileHeight: 56,
+                            visualDensity: VisualDensity.standard,
+                            iconColor: scheme.primary,
+                            subtitleTextStyle: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ListTile(
+                                minTileHeight: 56,
+                                visualDensity: VisualDensity.standard,
+                                leading: const AppIcon(LucideIcons.sparkles),
+                                title: Text(tr(context, 'translation.title')),
+                                subtitle: Text(
+                                  tr(context, 'translation.subtitle'),
+                                ),
+                                trailing: Switch(
+                                  key: const ValueKey('chat-auto-translate'),
+                                  value: enabled,
+                                  onChanged: (value) {
+                                    setSheetState(() => enabled = value);
+                                    _saveTranslationSettings(enabled: value);
+                                  },
+                                ),
+                              ),
+                              const Divider(height: 1),
+                              ConstrainedBox(
+                                key: const ValueKey(
+                                  'chat-translation-language',
+                                ),
+                                constraints: const BoxConstraints(
+                                  minHeight: 56,
+                                ),
+                                child: ListTile(
+                                  leading: const AppIcon(LucideIcons.languages),
+                                  title: Text(
+                                    tr(context, 'profile.translationLanguage'),
+                                  ),
+                                  subtitle: Text(languageName(selected)),
+                                  trailing: const AppIcon(
+                                    LucideIcons.chevronRight,
+                                  ),
+                                  onTap: () async {
+                                    final target = await showLanguagePicker(
+                                      sheetContext,
+                                      selected: selected,
+                                      title: tr(
+                                        sheetContext,
+                                        'profile.translationLanguage',
+                                      ),
+                                    );
+                                    if (target == null || !context.mounted) {
+                                      return;
+                                    }
+                                    setSheetState(() => selected = target);
+                                    await _saveTranslationSettings(
+                                      target: target,
+                                    );
+                                  },
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                ),
-                const Divider(),
-                ListTile(
-                  key: const ValueKey('chat-translation-language'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.translate_rounded),
-                  title: const Text('Ngôn ngữ dịch'),
-                  subtitle: Text(languageName(selected)),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () async {
-                    final target = await showLanguagePicker(
-                      sheetContext,
-                      selected: selected,
-                      title: 'Ngôn ngữ dịch',
-                    );
-                    if (target == null) return;
-                    setSheetState(() => selected = target);
-                    await _saveTranslationSettings(target: target);
-                  },
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }
