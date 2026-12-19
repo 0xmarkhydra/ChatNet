@@ -1849,18 +1849,20 @@ class MarketProductDetailScreen extends StatelessWidget {
                             tooltip: tr(context, 'ui.back'),
                             visible: true,
                           ),
-                          const Spacer(),
-                          circle(
-                            LucideIcons.share2,
-                            null,
-                            tooltip: tr(context, 'ui.share'),
-                          ),
-                          const SizedBox(width: 8),
-                          circle(
-                            LucideIcons.heart,
-                            null,
-                            tooltip: tr(context, 'ui.favorite'),
-                          ),
+                          if (api.isDemo) ...[
+                            const Spacer(),
+                            circle(
+                              LucideIcons.share2,
+                              null,
+                              tooltip: tr(context, 'ui.share'),
+                            ),
+                            const SizedBox(width: 8),
+                            circle(
+                              LucideIcons.heart,
+                              null,
+                              tooltip: tr(context, 'ui.favorite'),
+                            ),
+                          ],
                         ],
                       ),
                     ),
@@ -1886,24 +1888,25 @@ class MarketProductDetailScreen extends StatelessWidget {
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFDCFCE7),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(
-                        tr(context, 'market.condition'),
-                        style: TextStyle(
-                          color: Color(0xFF16A34A),
-                          fontSize: 11,
-                          fontWeight: FontWeight.w800,
+                    if (api.isDemo)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFDCFCE7),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          tr(context, 'market.condition'),
+                          style: TextStyle(
+                            color: Color(0xFF16A34A),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
-                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -1915,13 +1918,15 @@ class MarketProductDetailScreen extends StatelessWidget {
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                const SizedBox(height: 8),
-                // TODO(backend): location, distance and posted time are not in
-                // the product payload yet.
-                Text(
-                  tr(context, 'market.demoLocation'),
-                  style: TextStyle(color: socoMuted, fontSize: 12),
-                ),
+                if (api.isDemo) ...[
+                  const SizedBox(height: 8),
+                  // TODO(backend): location, distance and posted time are not in
+                  // the product payload yet.
+                  Text(
+                    tr(context, 'market.demoLocation'),
+                    style: TextStyle(color: socoMuted, fontSize: 12),
+                  ),
+                ],
                 const SizedBox(height: 14),
                 Container(
                   padding: const EdgeInsets.all(12),
@@ -1952,14 +1957,16 @@ class MarketProductDetailScreen extends StatelessWidget {
                                 color: socoText,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            const Text(
-                              '4,9 ★ (34 đánh giá) · 98% phản hồi',
-                              style: TextStyle(
-                                color: socoMuted,
-                                fontSize: 11.5,
+                            if (api.isDemo) ...[
+                              const SizedBox(height: 2),
+                              const Text(
+                                '4,9 ★ (34 đánh giá) · 98% phản hồi',
+                                style: TextStyle(
+                                  color: socoMuted,
+                                  fontSize: 11.5,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
@@ -2086,6 +2093,7 @@ class MarketShopScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final demo = api.isDemo;
     Widget stat(String value, String label) => Expanded(
       child: Column(
         children: [
@@ -2138,53 +2146,64 @@ class MarketShopScreen extends StatelessWidget {
                               fontWeight: FontWeight.w800,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          // TODO(backend): rating and shop stats are static.
-                          const Text(
-                            '4,9 ★ (34 đánh giá) · Phản hồi trong 1 giờ',
-                            style: TextStyle(color: socoMuted, fontSize: 11.5),
-                          ),
+                          if (demo) ...[
+                            const SizedBox(height: 2),
+                            // TODO(backend): rating and shop stats are static.
+                            const Text(
+                              '4,9 ★ (34 đánh giá) · Phản hồi trong 1 giờ',
+                              style: TextStyle(color: socoMuted, fontSize: 11.5),
+                            ),
+                          ],
                         ],
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    stat('${products.length}', 'Đang bán'),
-                    stat('42', 'Đã bán'),
-                    stat('98%', 'Phản hồi'),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: OutlinedButton(
-                        onPressed: onChatSeller,
-                        child: Text(tr(context, 'market.messageOwner')),
+                if (demo) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      stat('${products.length}', 'Đang bán'),
+                      stat('42', 'Đã bán'),
+                      stat('98%', 'Phản hồi'),
+                    ],
+                  ),
+                ],
+                if (demo || onChatSeller != null) ...[
+                  const SizedBox(height: 14),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: OutlinedButton(
+                          onPressed: onChatSeller,
+                          child: Text(tr(context, 'market.messageOwner')),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton(
-                        onPressed: () =>
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(tr(context, 'ui.comingSoon')),
-                              ),
-                            ),
-                        child: Text(tr(context, 'market.followShop')),
-                      ),
-                    ),
-                  ],
-                ),
+                      if (demo) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () =>
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text(tr(context, 'ui.comingSoon')),
+                                  ),
+                                ),
+                            child: Text(tr(context, 'market.followShop')),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
           const SizedBox(height: 14),
-          Row(
+          if (demo)
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
             children: [
               for (final (i, label) in [
                 'Đang bán (${products.length})',
@@ -2213,6 +2232,19 @@ class MarketShopScreen extends StatelessWidget {
                 ),
             ],
           ),
+            )
+          else
+            Semantics(
+              header: true,
+              child: Text(
+                tr(context, 'market.productsHeading'),
+                style: const TextStyle(
+                  color: socoText,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
           const SizedBox(height: 12),
           if (products.isEmpty)
             const EmptyState(
@@ -2227,7 +2259,11 @@ class MarketShopScreen extends StatelessWidget {
               crossAxisCount: 2,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: .68,
+              // Keep space for price, title and seller below the fixed media
+              // header on compact storefronts.
+              childAspectRatio: MediaQuery.sizeOf(context).width <= 360
+                  ? .58
+                  : .68,
               children: [
                 for (final p in products)
                   _ProductCard(
