@@ -32,6 +32,7 @@ import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
 import 'features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
 import 'features/chat/presentation/widgets/composer_reply_preview.dart';
+import 'features/chat/presentation/widgets/pending_composer_attachment.dart';
 import 'features/chat/presentation/widgets/composer_mention_suggestions.dart';
 import 'presentation/conversation_photo_editor.dart';
 import 'presentation/chat_rich_actions.dart';
@@ -7191,37 +7192,49 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
               },
             ),
           if (pendingAttachments.isNotEmpty)
-            SizedBox(
-              height: 58,
-              child: ListView.separated(
-                key: const ValueKey('composer-pending-attachments'),
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.only(bottom: 5),
-                itemCount: pendingAttachments.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
-                itemBuilder: (context, index) {
-                  final attachment = pendingAttachments[index];
-                  return InputChip(
-                    avatar: const Icon(
-                      Icons.insert_drive_file_outlined,
-                      size: 18,
-                    ),
-                    label: Text(
-                      attachment['name']?.toString() ??
-                          attachment['fileName']?.toString() ??
-                          'Tệp đính kèm',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    onDeleted: uploading
-                        ? null
-                        : () {
-                            setState(() => pendingAttachments.removeAt(index));
-                            _saveDraftSoon();
-                          },
-                  );
-                },
-              ),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final scaled = MediaQuery.textScalerOf(context).scale(12);
+                final rowHeight = (scaled * 2.6 + 10)
+                    .clamp(48.0, 86.0)
+                    .toDouble();
+                return SizedBox(
+                  height: rowHeight + 5,
+                  child: ListView.separated(
+                    key: const ValueKey('composer-pending-attachments'),
+                    primary: false,
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.only(bottom: 5),
+                    itemCount: pendingAttachments.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 6),
+                    itemBuilder: (context, index) {
+                      final attachment = pendingAttachments[index];
+                      return SizedBox(
+                        width: constraints.maxWidth
+                            .clamp(0.0, 240.0)
+                            .toDouble(),
+                        child: PendingComposerAttachment(
+                          key: ObjectKey(attachment),
+                          name:
+                              (attachment['name'] ??
+                                      attachment['fileName'] ??
+                                      '')
+                                  .toString()
+                                  .trim(),
+                          onRemove: uploading
+                              ? null
+                              : () {
+                                  setState(
+                                    () => pendingAttachments.removeAt(index),
+                                  );
+                                  _saveDraftSoon();
+                                },
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
             ),
           if (RegExp(
             r'^/[a-z0-9_-]*$',

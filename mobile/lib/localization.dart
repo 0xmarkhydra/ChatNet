@@ -542,6 +542,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.pendingAttachment': 'Tệp đính kèm',
+    'chat.removePendingAttachment': 'Bỏ tệp {name}',
     'chat.voicePlaybackPlay': 'Phát tin nhắn thoại',
     'chat.voicePlaybackPause': 'Tạm dừng',
     'chat.mentionSuggestions': 'Nhắc tên',
@@ -563,6 +565,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'chat.pendingAttachment': 'Attachment',
+    'chat.removePendingAttachment': 'Remove attachment {name}',
     'chat.voicePlaybackPlay': 'Play voice message',
     'chat.voicePlaybackPause': 'Pause',
     'chat.mentionSuggestions': 'Mention suggestions',
@@ -584,6 +588,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'chat.pendingAttachment': '附件',
+    'chat.removePendingAttachment': '移除附件 {name}',
     'chat.voicePlaybackPlay': '播放语音消息',
     'chat.voicePlaybackPause': '暂停',
     'chat.mentionSuggestions': '提及建议',
@@ -605,6 +611,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'chat.pendingAttachment': '添付ファイル',
+    'chat.removePendingAttachment': '添付ファイル {name} を削除',
     'chat.voicePlaybackPlay': '音声メッセージを再生',
     'chat.voicePlaybackPause': '一時停止',
     'chat.mentionSuggestions': 'メンション候補',
@@ -626,6 +634,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'chat.pendingAttachment': '첨부 파일',
+    'chat.removePendingAttachment': '첨부 파일 {name} 제거',
     'chat.voicePlaybackPlay': '음성 메시지 재생',
     'chat.voicePlaybackPause': '일시 정지',
     'chat.mentionSuggestions': '멘션 추천',
