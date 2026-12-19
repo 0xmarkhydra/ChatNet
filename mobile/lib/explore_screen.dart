@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'core/theme/soco_tokens.dart';
+import 'core/widgets/app_icon.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 
 import 'api.dart';
@@ -951,7 +953,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     child: Row(
       children: [
         _roundButton(
-          Icons.arrow_back_rounded,
+          LucideIcons.arrowLeft,
           'Quay lại',
           widget.onBack ?? () {},
           key: const ValueKey('explore-back'),
@@ -968,8 +970,8 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
         ),
         _roundButton(
-          Icons.place_outlined,
-          'Gần đây',
+          LucideIcons.mapPin,
+          tr(context, 'map.openMap'),
           _openMap,
           key: const ValueKey('explore-map'),
         ),
@@ -982,16 +984,22 @@ class _ExploreScreenState extends State<ExploreScreen> {
     String label,
     VoidCallback onTap, {
     Key? key,
-  }) => Material(
-    color: Colors.white,
-    shape: const CircleBorder(side: BorderSide(color: Color(0xFFEDF1F7))),
-    child: InkWell(
-      key: key,
-      customBorder: const CircleBorder(),
-      onTap: onTap,
-      child: SizedBox.square(
-        dimension: 40,
-        child: Icon(icon, size: 21, color: socoBlue, semanticLabel: label),
+  }) => Semantics(
+    button: true,
+    child: Tooltip(
+      message: label,
+      child: Material(
+        color: Colors.white,
+        shape: const CircleBorder(side: BorderSide(color: Color(0xFFEDF1F7))),
+        child: InkWell(
+          key: key,
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox.square(
+            dimension: SocoTokens.touch,
+            child: AppIcon(icon, size: 21, color: socoBlue),
+          ),
+        ),
       ),
     ),
   );

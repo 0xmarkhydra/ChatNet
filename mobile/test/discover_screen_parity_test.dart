@@ -5,6 +5,7 @@ import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/discover_screen.dart';
 import 'package:soco/explore_screen.dart';
+import 'package:soco/soco_map_view.dart';
 import 'package:soco/presentation/explore_nearby_posts.dart';
 
 class StopFailureDemoApi extends DemoApi {
@@ -447,5 +448,38 @@ void main() {
     query.value = '';
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('nearby-person-2')), findsOneWidget);
+  });
+
+  testWidgets('DC-01 map header exposes the actual destination at 320px', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dispatch = tester.binding.platformDispatcher;
+    dispatch.textScaleFactorTestValue = 1.35;
+    addTearDown(dispatch.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExploreScreen(api: DemoApi(), query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final entry = find.byTooltip('Mở bản đồ');
+    final button = find.byKey(const ValueKey('explore-map'));
+    expect(entry.hitTestable(), findsOneWidget);
+    expect(button.hitTestable(), findsOneWidget);
+    expect(tester.getSize(button).shortestSide, greaterThanOrEqualTo(44));
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(find.byType(SocoMapView), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SocoMapView), findsNothing);
+    expect(entry.hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
