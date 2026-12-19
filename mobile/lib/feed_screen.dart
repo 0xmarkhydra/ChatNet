@@ -1072,8 +1072,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
           'reason': reason,
         });
         if (mounted) _show(tr(context, 'feed.reportSubmitted'));
-      } catch (_) {
-        if (mounted) _show(tr(context, 'feed.reportSubmitFailed'));
+      } catch (cause) {
+        _showReportError(cause);
       }
       return null;
     }
@@ -1363,8 +1363,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             'reason': reason,
           });
           if (mounted) _show(tr(context, 'feed.reportSubmitted'));
-        } catch (_) {
-          if (mounted) _show(tr(context, 'feed.reportSubmitFailed'));
+        } catch (cause) {
+          _showReportError(cause);
         }
         return;
       case 'edit':
@@ -1560,6 +1560,19 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
         );
         return;
     }
+  }
+
+  void _showReportError(Object cause) {
+    if (!mounted) return;
+    final status = cause is ApiError ? cause.status : null;
+    final key = switch (status) {
+      401 => 'feed.reportAuthRequired',
+      404 => 'feed.reportTargetUnavailable',
+      429 => 'feed.reportRateLimited',
+      int code when code >= 400 && code < 500 => 'feed.reportRejected',
+      _ => 'feed.reportSubmitFailed',
+    };
+    _show(tr(context, key));
   }
 
   void _show(String text) {

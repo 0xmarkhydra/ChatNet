@@ -559,6 +559,12 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityDirectoryUnavailable':
         'Không tải được cộng đồng công khai. Vui lòng thử lại.',
     'explore.noMatchingChatGroups': 'Không có nhóm chat khớp với bộ lọc.',
+    'feed.reportAuthRequired': 'Vui lòng đăng nhập lại để gửi báo cáo.',
+    'feed.reportTargetUnavailable':
+        'Nội dung này không còn khả dụng để báo cáo.',
+    'feed.reportRateLimited':
+        'Bạn đã gửi quá nhiều báo cáo. Vui lòng chờ trước khi gửi lại.',
+    'feed.reportRejected': 'Không thể gửi báo cáo này.',
     'feed.reportSubmitted': 'Đã gửi báo cáo.',
     'feed.reportSubmitFailed': 'Không gửi được báo cáo. Vui lòng thử lại.',
     'market.catalogUnavailable': 'Không tải được Chợ Sovo. Vui lòng thử lại.',
@@ -637,6 +643,12 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityDirectoryUnavailable':
         'Public communities could not be loaded. Please try again.',
     'explore.noMatchingChatGroups': 'No chat groups match these filters.',
+    'feed.reportAuthRequired': 'Sign in again to send the report.',
+    'feed.reportTargetUnavailable':
+        'This content is no longer available to report.',
+    'feed.reportRateLimited':
+        'You have sent too many reports. Wait before trying again.',
+    'feed.reportRejected': 'This report could not be sent.',
     'feed.reportSubmitted': 'Report sent.',
     'feed.reportSubmitFailed': 'Could not send the report. Please try again.',
     'market.catalogUnavailable':
@@ -713,6 +725,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityJoinFailed': '无法加入社区。请重试。',
     'explore.communityDirectoryUnavailable': '无法加载公开社区。请重试。',
     'explore.noMatchingChatGroups': '没有符合筛选条件的聊天群组。',
+    'feed.reportAuthRequired': '请重新登录后再提交举报。',
+    'feed.reportTargetUnavailable': '此内容已无法举报。',
+    'feed.reportRateLimited': '举报次数过多。请稍后再提交。',
+    'feed.reportRejected': '无法提交此举报。',
     'feed.reportSubmitted': '举报已发送。',
     'feed.reportSubmitFailed': '无法发送举报，请重试。',
     'market.catalogUnavailable': '无法加载 Sovo 市场，请重试。',
@@ -783,6 +799,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityJoinFailed': 'コミュニティに参加できませんでした。もう一度お試しください。',
     'explore.communityDirectoryUnavailable': '公開コミュニティを読み込めませんでした。もう一度お試しください。',
     'explore.noMatchingChatGroups': '条件に一致するチャットグループはありません。',
+    'feed.reportAuthRequired': '報告を送信するには再度ログインしてください。',
+    'feed.reportTargetUnavailable': 'このコンテンツは報告できなくなりました。',
+    'feed.reportRateLimited': '報告の送信回数が多すぎます。時間をおいて再度お試しください。',
+    'feed.reportRejected': 'この報告を送信できませんでした。',
     'feed.reportSubmitted': '報告を送信しました。',
     'feed.reportSubmitFailed': '報告を送信できませんでした。もう一度お試しください。',
     'market.catalogUnavailable': 'Sovo マーケットを読み込めませんでした。もう一度お試しください。',
@@ -856,6 +876,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityJoinFailed': '커뮤니티에 가입하지 못했습니다. 다시 시도해 주세요.',
     'explore.communityDirectoryUnavailable': '공개 커뮤니티를 불러오지 못했습니다. 다시 시도해 주세요.',
     'explore.noMatchingChatGroups': '필터에 맞는 채팅 그룹이 없습니다.',
+    'feed.reportAuthRequired': '신고를 보내려면 다시 로그인해 주세요.',
+    'feed.reportTargetUnavailable': '이 콘텐츠는 더 이상 신고할 수 없습니다.',
+    'feed.reportRateLimited': '신고를 너무 많이 보냈습니다. 잠시 후 다시 시도해 주세요.',
+    'feed.reportRejected': '이 신고를 보낼 수 없습니다.',
     'feed.reportSubmitted': '신고를 보냈습니다.',
     'feed.reportSubmitFailed': '신고를 보내지 못했습니다. 다시 시도해 주세요.',
     'market.catalogUnavailable': 'Sovo 마켓을 불러오지 못했습니다. 다시 시도해 주세요.',
