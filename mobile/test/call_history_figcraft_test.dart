@@ -55,13 +55,9 @@ Future<void> _openHistory(
   await tester.tap(_key('nav-contacts'));
   await tester.pump(const Duration(milliseconds: 400));
   await tester.pumpAndSettle();
-  await tester.tap(
-    find.byWidgetPredicate(
-      (widget) => widget is PopupMenuButton<int> && widget.tooltip == 'Thêm',
-    ),
-  );
+  await tester.tap(_key('contacts-sections-menu'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Cuộc gọi'));
+  await tester.tap(_key('contacts-section-3'));
   await tester.pumpAndSettle();
   await tester.pump(const Duration(milliseconds: 400));
   await tester.pumpAndSettle();

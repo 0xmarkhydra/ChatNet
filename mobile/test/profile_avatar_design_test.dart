@@ -135,10 +135,10 @@ void main() {
     (tester) async {
       final api = DemoApi();
       await openProfile(tester, api);
-      final avatar = find.byKey(const ValueKey('profile-avatar-change'));
-      expect(avatar, findsOneWidget);
-      expect(tester.widget<InkWell>(avatar).onTap, isNotNull);
-      final hero = find.byKey(const ValueKey('profile-cover-hero'));
+      // The overview avatar is display-only; changing it happens in the
+      // profile editor, which keeps the camera badge off the hero.
+      final hero = find.byKey(const ValueKey('profile-avatar-wrap'));
+      expect(hero, findsOneWidget);
       expect(
         find.descendant(
           of: hero,
@@ -153,6 +153,13 @@ void main() {
         ),
         findsOneWidget,
       );
+      final edit = find.byKey(const ValueKey('profile-edit-open'));
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      final avatar = find.byKey(const ValueKey('profile-avatar-edit'));
+      expect(avatar, findsOneWidget);
+      expect(tester.widget<GestureDetector>(avatar).onTap, isNotNull);
     },
   );
 }

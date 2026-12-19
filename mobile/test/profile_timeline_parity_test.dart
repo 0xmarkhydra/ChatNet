@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/widgets/profile_cover_wave_clipper.dart';
 import 'package:soco/demo.dart';
 
 Future<void> openProfile(WidgetTester tester, DemoApi api) async {
@@ -20,13 +21,14 @@ void main() {
     final api = DemoApi();
     await openProfile(tester, api);
     expect(find.byKey(const ValueKey('profile-timeline')), findsOneWidget);
+    // Sovo hero geometry: 272 px cover image and a 104 px avatar frame.
     expect(
       tester.getSize(find.byKey(const ValueKey('profile-cover'))).height,
-      250,
+      ProfileHeroGeometry.own.imageHeight,
     );
     expect(
       tester.getSize(find.byKey(const ValueKey('profile-avatar-wrap'))),
-      const Size(180, 180),
+      const Size.square(ProfileHeroGeometry.avatarSize),
     );
     for (final section in ['posts', 'image', 'video']) {
       expect(find.byKey(ValueKey('profile-tab-$section')), findsOneWidget);

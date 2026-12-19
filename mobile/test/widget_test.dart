@@ -7,6 +7,8 @@ import 'package:soco/profile_qr.dart';
 import 'package:soco/call_surface.dart';
 import 'package:soco/api.dart';
 
+import 'support/shell_navigation.dart';
+
 void main() {
   testWidgets('real mobile calls do not show a simulated connection', (
     tester,
@@ -49,7 +51,9 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
+    // Explore moved from the bottom navigation to the chat header.
+    expect(find.byKey(const ValueKey('nav-market')), findsOneWidget);
+    expect(find.byKey(const ValueKey('header-explore')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-feed')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-profile')), findsOneWidget);
     // Allow pending demo requests to finish independently of dock animations.
@@ -65,13 +69,21 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    for (final tab in ['chat', 'contacts', 'discover', 'feed', 'profile']) {
-      await tester.tap(find.byKey(ValueKey('nav-$tab')));
-      await tester.pumpAndSettle();
+    // Chat and Contacts show a full-width search field under their header;
+    // Feed and Profile keep a header icon. Market and Explore search inside
+    // their own pages.
+    const targets = {
+      'chat': Size(358, 44),
+      'contacts': Size(358, 44),
+      'feed': Size(44, 44),
+      'profile': Size(44, 44),
+    };
+    for (final MapEntry(key: tab, value: size) in targets.entries) {
+      await openShellTab(tester, tab);
       expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
       expect(
         tester.getSize(find.byKey(const ValueKey('header-search-open'))),
-        tab == 'profile' ? const Size(48, 48) : const Size(42, 42),
+        size,
         reason: 'search target on $tab',
       );
       await tester.tap(find.byKey(const ValueKey('header-search-open')));
@@ -158,8 +170,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
     expect(find.text('Bạn bè'), findsWidgets);
-    expect(find.text('Nhóm chat'), findsWidgets);
     expect(find.text('Lời mời'), findsWidgets);
+    // Groups and the other subpages moved into the header sections menu.
+    await tester.tap(find.byKey(const ValueKey('contacts-sections-menu')));
+    await tester.pumpAndSettle();
+    expect(find.text('Nhóm chat'), findsWidgets);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
     // Contacts uses the shared header search rather than a duplicate input.
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('header-search-open')));
@@ -178,9 +195,9 @@ void main() {
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('feed-composer-open')));
     await tester.pumpAndSettle();
-    // The composer renders these actions as icon buttons with tooltips.
-    final tag = find.byTooltip('Gắn thẻ');
-    final location = find.byTooltip('Vị trí');
+    // The composer renders these actions as labelled chips.
+    final tag = find.text('Gắn thẻ');
+    final location = find.text('Vị trí');
     expect(tag.hitTestable(), findsOneWidget);
     expect(location.hitTestable(), findsOneWidget);
     await tester.tap(tag);
@@ -190,14 +207,20 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(location);
     await tester.pumpAndSettle();
-    expect(find.text('Gắn thẻ vị trí'), findsOneWidget);
+    // New posts default to public, so the check-in dialog opens.
+    expect(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text('Địa điểm'),
+      ),
+      findsOneWidget,
+    );
     await tester.tap(find.text('Hủy'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Đóng').last);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
-    await tester.pumpAndSettle();
+    await openShellTab(tester, 'discover');
     // PWA parity: Discover opens on 'Tất cả'; Nearby is its fifth tab.
     await tester.drag(
       find.byKey(const ValueKey('explore-horizontal-tabs')),
@@ -212,12 +235,9 @@ void main() {
     );
     expect(find.text('5 km'), findsOneWidget);
     expect(find.text('Bật và tìm người').hitTestable(), findsOneWidget);
-    // Nearby filtering also uses the common header rather than a local field.
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('shell-global-search')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
-    await tester.pumpAndSettle();
+    // Phone Explore has its own page header without the shell search.
+    expect(find.byKey(const ValueKey('explore-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('header-search-open')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -299,7 +319,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(inboxRoom('Linh Nguyễn'));
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('chat-more-actions')), findsOneWidget);
@@ -369,7 +389,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(inboxRoom('Linh Nguyễn'));
     await tester.pumpAndSettle();
     await tester.longPress(find.textContaining('Bản dịch minh họa.'));
     await tester.pumpAndSettle();
@@ -399,8 +419,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('chat-folder-groups')));
     await tester.pumpAndSettle();
+    final rail = find.byKey(const ValueKey('mobile-avatar-rail'));
     expect(find.text('Sovo Design Team'), findsOneWidget);
-    expect(find.text('Linh Nguyễn'), findsNothing);
+    // The stories strip above the inbox is not filtered by chat folders.
+    expect(
+      find.descendant(of: rail, matching: find.text('Linh Nguyễn')),
+      findsNothing,
+    );
   });
 
   testWidgets('nearby places has offline demo results', (tester) async {
@@ -410,8 +435,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('nav-discover')));
-    await tester.pumpAndSettle();
+    await openShellTab(tester, 'discover');
     // PWA parity: Discover opens on 'Tất cả'; Nearby is its fifth tab.
     await tester.drag(
       find.byKey(const ValueKey('explore-horizontal-tabs')),
@@ -437,7 +461,7 @@ void main() {
 
     await tester.pumpWidget(SocoApp(api: DemoApi()));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Linh Nguyễn').first);
+    await tester.tap(inboxRoom('Linh Nguyễn'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Gọi video'));
     await tester.pump(const Duration(milliseconds: 200));

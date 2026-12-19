@@ -96,10 +96,11 @@ void main() {
           'isFavorite': true,
         },
       ];
+      // A-Z keeps online friends first, as the Contacts list shows them.
       expect(filterFriends(people).map((p) => p['username']), [
         'anh',
-        'binh',
         'cuong',
+        'binh',
       ]);
       expect(
         filterFriends(
@@ -200,14 +201,25 @@ void main() {
     );
     await tester.tap(contactsLabel);
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField).first, 'hoang');
+    // People search lives on the Discover subpage, opened from the menu.
+    await tester.tap(find.byKey(const ValueKey('contacts-sections-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('contacts-section-4')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('shell-global-search')),
+      'hoang',
+    );
     // The 320ms debounce timer does not itself schedule a Flutter frame.
     await tester.pump(const Duration(milliseconds: 350));
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
     expect(find.text('Kết quả tìm kiếm'), findsOneWidget);
-    expect(find.text('@hoangnam'), findsWidgets);
+    // Result rows show the display name; '@username' is only a fallback.
+    expect(find.text('Hoàng Nam'), findsWidgets);
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
   });
 
@@ -265,9 +277,14 @@ void main() {
             tester.getCenter(indicator).dx,
             closeTo(tester.getCenter(button).dx, .5),
           );
+          // The FigCraft selection pill holds both the icon and the label.
           expect(
             tester.getTopLeft(text).dy,
-            greaterThan(tester.getBottomLeft(indicator).dy),
+            greaterThanOrEqualTo(tester.getTopLeft(indicator).dy),
+          );
+          expect(
+            tester.getBottomLeft(text).dy,
+            lessThanOrEqualTo(tester.getBottomLeft(indicator).dy),
           );
           expect(
             tester.getTopLeft(text).dx,

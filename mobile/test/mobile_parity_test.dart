@@ -7,8 +7,8 @@ import 'package:soco/demo.dart';
 import 'package:soco/feed_post_links.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_post_author_line.dart';
 import 'package:soco/core/widgets/app_icon.dart';
-import 'package:soco/core/widgets/app_outline_button.dart';
-import 'package:shadcn_ui/shadcn_ui.dart' show ShadInput;
+
+import 'support/shell_navigation.dart';
 
 Future<void> openMobile(WidgetTester tester, DemoApi api) async {
   tester.view.physicalSize = const Size(390, 844);
@@ -19,7 +19,7 @@ Future<void> openMobile(WidgetTester tester, DemoApi api) async {
 }
 
 Future<void> openDirectChat(WidgetTester tester) async {
-  await tester.tap(find.text('Linh Nguyễn').first);
+  await tester.tap(inboxRoom('Linh Nguyễn'));
   await tester.pumpAndSettle();
 }
 
@@ -86,11 +86,15 @@ void main() {
     'a new group opens a normal chat until its owner creates a topic',
     (tester) async {
       final api = DemoApi();
+      // DemoApi waits on a timer, which never fires in the fake test zone
+      // before the first pump, so seed the group with real async.
       final room = object(
-        await api.request('POST', '/api/conversations/groups', {
-          'name': 'Nhóm mới không topic',
-          'usernames': <String>[],
-        }),
+        await tester.runAsync(
+          () => api.request('POST', '/api/conversations/groups', {
+            'name': 'Nhóm mới không topic',
+            'usernames': <String>[],
+          }),
+        ),
       );
       final id = (room['id'] as num).toInt();
       expect(room['hasTopics'], isFalse);
@@ -103,7 +107,18 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
       await tester.pumpAndSettle();
       final create = find.text('Tạo kênh');
-      await tester.ensureVisible(create);
+      // The information panel builds its lower sections lazily.
+      await tester.scrollUntilVisible(
+        create,
+        200,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('chat-info-panel')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
       await tester.tap(create);
       await tester.pumpAndSettle();
       await tester.enterText(
@@ -186,7 +201,7 @@ void main() {
     await tester.enterText(composer(), 'Nháp riêng Linh');
     await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Alex Chen').first);
+    await tester.tap(inboxRoom('Alex Chen'));
     await tester.pumpAndSettle();
     expect(text(), '');
     await tester.enterText(composer(), 'Nháp riêng Alex');
@@ -233,14 +248,15 @@ void main() {
       await tester.pump();
       await tester.tap(find.byTooltip('Gửi tin nhắn'));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsOneWidget);
+      // A lost response keeps the row pending until the outbox resends it.
+      expect(find.text('Đang gửi'), findsOneWidget);
       expect(api.messages[2]!.length, before + 1);
       api.loseResponse = false;
       api.emit({'type': 'reconnect'});
       await tester.pump();
       for (
         var i = 0;
-        i < 12 && find.text('Chờ kết nối').evaluate().isNotEmpty;
+        i < 12 && find.text('Đang gửi').evaluate().isNotEmpty;
         i++
       ) {
         await tester.pump(const Duration(milliseconds: 250));
@@ -248,7 +264,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
-      expect(find.text('Chờ kết nối'), findsNothing);
+      expect(find.text('Đang gửi'), findsNothing);
       expect(api.attempts.length, 2);
       expect(api.attempts.toSet().length, 1);
       expect(api.messages[2]!.length, before + 1);
@@ -745,7 +761,13 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('@hoangnam').last);
     await tester.pumpAndSettle();
-    expect(find.text('Nhắn tin'), findsOneWidget);
+    // The composer hint also reads "Nhắn tin", so look inside the profile.
+    final hint = find.descendant(
+      of: find.byKey(const ValueKey('conversation-composer')),
+      matching: find.text('Nhắn tin'),
+    );
+    expect(hint, findsOneWidget);
+    expect(find.text('Nhắn tin'), findsNWidgets(2));
   });
 
   testWidgets('older groups remain reachable beyond the first PWA page', (
@@ -821,7 +843,9 @@ void main() {
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip('Thêm bạn'));
+    // Phones open invitations from the "Lời mời" segment; the header's
+    // person-plus action starts a chat instead.
+    await tester.tap(find.byKey(const ValueKey('contacts-tab-2')));
     await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('friend-invitation-screen')),
@@ -925,8 +949,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Linh Nguyễn').first);
     await tester.pumpAndSettle();
-    expect(find.text('@Linh Nguyễn'), findsOneWidget);
-    await tester.tap(find.byTooltip('Đóng').last);
+    // The viewer header shows the author's avatar and name, not a handle.
+    expect(find.byKey(const ValueKey('story-author-profile')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('feed-story-viewer-close')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
   });
@@ -954,7 +979,8 @@ void main() {
       await openMobile(tester, api);
       await tester.tap(find.byKey(const ValueKey('nav-feed')));
       await tester.pumpAndSettle();
-      expect(find.byType(AppOutlineButton), findsOneWidget);
+      // The Sovo redesign replaced the outline entry with the composer row.
+      expect(find.byKey(const ValueKey('feed-composer-open')), findsOneWidget);
       final commentAction = find.byKey(const ValueKey('feed-post-comment-1'));
       await tester.scrollUntilVisible(
         commentAction,
@@ -973,7 +999,10 @@ void main() {
       );
       await tester.tap(commentAction);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+      expect(
+        find.byKey(const PageStorageKey('post-detail-content')),
+        findsOneWidget,
+      );
       expect(find.byKey(const ValueKey('post-detail-like')), findsOneWidget);
       expect(find.byKey(const ValueKey('post-detail-share')), findsOneWidget);
       expect(
@@ -982,8 +1011,11 @@ void main() {
       );
 
       final input = find.byKey(const ValueKey('post-detail-comment-input'));
-      expect(tester.widget(input), isA<ShadInput>());
+      // The comment box is a plain Material field after the Sovo redesign.
+      expect(tester.widget(input), isA<TextField>());
       await tester.enterText(input, 'Bình luận từ Flutter Dart');
+      // The send button enables on the next frame.
+      await tester.pump();
       await tester.tap(find.byKey(const ValueKey('post-detail-send-comment')));
       await tester.pumpAndSettle();
       expect(
@@ -1023,7 +1055,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('post-detail-author')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(
+      find.byKey(const PageStorageKey('post-detail-content')),
+      findsNothing,
+    );
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
@@ -1041,15 +1076,20 @@ void main() {
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-feed')));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Bình luận').first);
+    // Post actions are icon buttons; open the first post's comments.
+    final comments = find.byKey(const ValueKey('feed-post-comment-1'));
+    await tester.ensureVisible(comments);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Bình luận').first);
+    await tester.tap(comments);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Alex Chen').last);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Alex Chen').last);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsNothing);
+    expect(
+      find.byKey(const PageStorageKey('post-detail-content')),
+      findsNothing,
+    );
     expect(
       find.byKey(const ValueKey('visitor-profile-content')),
       findsOneWidget,
@@ -1087,7 +1127,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(visitorPost);
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('post-detail-content')), findsOneWidget);
+    expect(
+      find.byKey(const PageStorageKey('post-detail-content')),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey('close-post-detail')));
     await tester.pumpAndSettle();
     expect(
@@ -1101,13 +1144,9 @@ void main() {
     await openMobile(tester, api);
     await tester.tap(find.byKey(const ValueKey('nav-contacts')));
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byWidgetPredicate(
-        (widget) => widget is PopupMenuButton<int> && widget.tooltip == 'Thêm',
-      ),
-    );
+    await tester.tap(find.byKey(const ValueKey('contacts-sections-menu')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Cuộc gọi'));
+    await tester.tap(find.byKey(const ValueKey('contacts-section-3')));
     await tester.pumpAndSettle();
     expect(find.text('Cuộc gọi gần đây'), findsOneWidget);
     expect(find.text('Linh Nguyễn'), findsWidgets);

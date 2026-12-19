@@ -4,6 +4,9 @@ import 'dart:typed_data';
 import 'api.dart';
 
 class DemoApi extends Api {
+  /// Simulated network latency for demo mode.
+  static Duration latency = const Duration(milliseconds: 160);
+
   DemoApi() {
     session = {
       'user': {
@@ -347,7 +350,7 @@ class DemoApi extends Api {
         path != '/api/conversations?limit=100' &&
         !path.endsWith('/read') &&
         !path.endsWith('/channel-read')) {
-      await Future<void>.delayed(const Duration(milliseconds: 160));
+      await Future<void>.delayed(DemoApi.latency);
     }
     final uri = Uri.parse(path);
     final parts = uri.path.split('/').where((s) => s.isNotEmpty).toList();

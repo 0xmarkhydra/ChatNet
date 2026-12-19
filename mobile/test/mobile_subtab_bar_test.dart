@@ -171,7 +171,7 @@ void main() {
       final friends = key('contacts-tab-0');
       final invites = key('contacts-tab-2');
       final scroll = key('contacts-friends-scroll');
-      final more = find.byTooltip('Thêm');
+      final more = key('contacts-sections-menu');
       final friendsRect = tester.getRect(friends);
       final invitesRect = tester.getRect(invites);
       expect(friendsRect.height, 36);
@@ -231,7 +231,9 @@ void main() {
 
       expect(overview.hitTestable(), findsOneWidget);
       expect(back.hitTestable(), findsOneWidget);
-      expect(strip, findsNothing);
+      // Main keeps the category strip on the overview too, so the live
+      // interpretation tab stays one tap away.
+      expect(tester.getSize(strip).height, 46);
       expect(find.text('Fixture Person 0'), findsOneWidget);
       await tester.enterText(search, 'query-not-matching-anyone');
       await settleNav(tester);

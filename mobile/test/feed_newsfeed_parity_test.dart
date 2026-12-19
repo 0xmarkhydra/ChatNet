@@ -20,7 +20,11 @@ Future<void> openFeed(WidgetTester tester, DemoApi api) async {
 }
 
 Future<void> scrollToPostActions(WidgetTester tester) async {
-  await tester.drag(find.text('Bài viết mới'), const Offset(0, -540));
+  // Drag from the composer entry at the top of the newsfeed.
+  await tester.drag(
+    find.byKey(const ValueKey('feed-composer-open')),
+    const Offset(0, -540),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -333,10 +337,18 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('feed-communities-toggle')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('feed-community-1')), findsOneWidget);
-    expect(
-      find.byKey(const ValueKey('feed-communities-search')),
-      findsOneWidget,
+    // The community list filters with the shared header search.
+    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('shell-global-search')),
+      'không có cộng đồng',
     );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('feed-community-1')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('feed-community-1')), findsOneWidget);
     expect(find.byKey(const ValueKey('feed-composer-open')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('feed-communities-back')));
     await tester.pumpAndSettle();
@@ -409,6 +421,11 @@ void main() {
     await tester.ensureVisible(room);
     await tester.tap(room);
     await tester.pumpAndSettle();
-    expect(api.messages[2]!.last['text'], postShareUri(1).toString());
+    // Like the PWA share sheet, the link carries the author's profile path.
+    final author = api.posts.firstWhere((post) => post['id'] == 1)['author'];
+    expect(
+      api.messages[2]!.last['text'],
+      postShareUri(1, username: author as String).toString(),
+    );
   });
 }

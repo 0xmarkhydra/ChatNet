@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/core/theme/dark_mode.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/soco_story_ring.dart';
@@ -123,7 +124,8 @@ void main() {
     expect(find.text('AL'), findsOneWidget);
     expect(find.text('NT'), findsOneWidget);
     expect(find.text('?'), findsOneWidget);
-    expect(find.byIcon(Icons.groups_rounded), findsOneWidget);
+    // Group fallbacks use the shared Lucide icon set.
+    expect(find.byIcon(LucideIcons.users), findsOneWidget);
   });
 
   test('GIPHY-only previews match PWA without rewriting normal links', () {
