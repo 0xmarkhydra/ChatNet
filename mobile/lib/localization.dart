@@ -542,6 +542,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'nav.unreadOne': '1 tin nhắn chưa đọc',
+    'nav.unreadCount': '{count} tin nhắn chưa đọc',
     'chat.pendingAttachment': 'Tệp đính kèm',
     'chat.removePendingAttachment': 'Bỏ tệp {name}',
     'chat.voicePlaybackPlay': 'Phát tin nhắn thoại',
@@ -565,6 +567,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'nav.unreadOne': '1 unread message',
+    'nav.unreadCount': '{count} unread messages',
     'chat.pendingAttachment': 'Attachment',
     'chat.removePendingAttachment': 'Remove attachment {name}',
     'chat.voicePlaybackPlay': 'Play voice message',
@@ -588,6 +592,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'nav.unreadOne': '1 条未读消息',
+    'nav.unreadCount': '{count} 条未读消息',
     'chat.pendingAttachment': '附件',
     'chat.removePendingAttachment': '移除附件 {name}',
     'chat.voicePlaybackPlay': '播放语音消息',
@@ -611,6 +617,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'nav.unreadOne': '未読メッセージ1件',
+    'nav.unreadCount': '未読メッセージ{count}件',
     'chat.pendingAttachment': '添付ファイル',
     'chat.removePendingAttachment': '添付ファイル {name} を削除',
     'chat.voicePlaybackPlay': '音声メッセージを再生',
@@ -634,6 +642,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'nav.unreadOne': '읽지 않은 메시지 1개',
+    'nav.unreadCount': '읽지 않은 메시지 {count}개',
     'chat.pendingAttachment': '첨부 파일',
     'chat.removePendingAttachment': '첨부 파일 {name} 제거',
     'chat.voicePlaybackPlay': '음성 메시지 재생',

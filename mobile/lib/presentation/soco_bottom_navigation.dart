@@ -47,6 +47,12 @@ class SocoBottomNavigationBar extends StatelessWidget {
         ),
       ];
 
+  String? _unreadSemanticsValue(BuildContext context, SocoTab tab) {
+    if (tab != SocoTab.chat || unreadTotal <= 0) return null;
+    final key = unreadTotal == 1 ? 'nav.unreadOne' : 'nav.unreadCount';
+    return tr(context, key).replaceAll('{count}', '$unreadTotal');
+  }
+
   @override
   Widget build(BuildContext context) {
     if (compact) return _buildFloatingBar(context);
@@ -136,6 +142,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                         button: true,
                         selected: selected == item.tab,
                         label: tr(context, item.label),
+                        value: _unreadSemanticsValue(context, item.tab),
                         child: InkWell(
                           key: ValueKey('nav-${item.tab.name}'),
                           onTap: () => onSelected(item.tab),
@@ -186,15 +193,17 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                               12,
                                             ),
                                           ),
-                                          child: Text(
-                                            unreadTotal > 99
-                                                ? '99+'
-                                                : '$unreadTotal',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 9,
-                                              height: 1,
-                                              fontWeight: FontWeight.w800,
+                                          child: ExcludeSemantics(
+                                            child: Text(
+                                              unreadTotal > 99
+                                                  ? '99+'
+                                                  : '$unreadTotal',
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 9,
+                                                height: 1,
+                                                fontWeight: FontWeight.w800,
+                                              ),
                                             ),
                                           ),
                                         ),
@@ -207,19 +216,21 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 2,
                                 ),
-                                child: Text(
-                                  tr(context, item.label),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: compact ? 10 : 11,
-                                    height: 1.1,
-                                    color: selected == item.tab
-                                        ? socoBlue
-                                        : socoMuted,
-                                    fontWeight: selected == item.tab
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
+                                child: ExcludeSemantics(
+                                  child: Text(
+                                    tr(context, item.label),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: compact ? 10 : 11,
+                                      height: 1.1,
+                                      color: selected == item.tab
+                                          ? socoBlue
+                                          : socoMuted,
+                                      fontWeight: selected == item.tab
+                                          ? FontWeight.w800
+                                          : FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -324,6 +335,10 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                   button: true,
                                   selected: selected == item.tab,
                                   label: tr(context, item.label),
+                                  value: _unreadSemanticsValue(
+                                    context,
+                                    item.tab,
+                                  ),
                                   child: _DockButton(
                                     key: ValueKey('nav-${item.tab.name}'),
                                     onTap: () => onSelected(item.tab),
@@ -408,13 +423,15 @@ class SocoBottomNavigationBar extends StatelessWidget {
                   ? null
                   : Border.all(color: Colors.white, width: 1.5),
             ),
-            child: Text(
-              unreadTotal > 99 ? '99+' : '$unreadTotal',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 9,
-                height: 1,
-                fontWeight: FontWeight.w700,
+            child: ExcludeSemantics(
+              child: Text(
+                unreadTotal > 99 ? '99+' : '$unreadTotal',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  height: 1,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),
