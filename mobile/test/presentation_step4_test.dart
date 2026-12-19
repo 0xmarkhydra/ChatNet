@@ -96,10 +96,11 @@ void main() {
           'isFavorite': true,
         },
       ];
-      expect(filterFriends(people).map((p) => p['username']), [
+      // The default tab sorts online first, then by label within each group.
+      expect(filterFriends(people.reversed).map((p) => p['username']), [
         'anh',
-        'binh',
         'cuong',
+        'binh',
       ]);
       expect(
         filterFriends(
