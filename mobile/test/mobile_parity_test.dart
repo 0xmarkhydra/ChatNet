@@ -81,10 +81,16 @@ void main() {
 
   testWidgets('a new group opens a normal chat until its owner creates a topic', (tester) async {
     final api = DemoApi();
-    final room = object(await api.request('POST', '/api/conversations/groups', {
+    Json? created;
+    final setup = api.request('POST', '/api/conversations/groups', {
       'name': 'Nhóm mới không topic',
       'usernames': <String>[],
-    }));
+    }).then((value) => created = object(value));
+    // DemoApi completes after 160 ms on the widget test's fake clock.
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(created, isNotNull, reason: 'demo group setup must complete');
+    await setup;
+    final room = created!;
     final id = (room['id'] as num).toInt();
     expect(room['hasTopics'], isFalse);
     await openMobile(tester, api);
@@ -94,20 +100,39 @@ void main() {
     expect(find.text('Nhóm mới không topic'), findsOneWidget);
     expect(find.text('Thảo luận chung'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+    final panel = find.byKey(const ValueKey('chat-info-panel'));
+    // The real menu waits for the mocked owner membership and avatar reads.
+    for (var step = 0; step < 12; step++) {
+      if (panel.evaluate().isNotEmpty) break;
+      await tester.pump(const Duration(milliseconds: 200));
+    }
     await tester.pumpAndSettle();
-    final create = find.text('Tạo kênh');
-    await tester.ensureVisible(create);
-    await tester.tap(create);
+    expect(panel, findsOneWidget);
+    final create = find.descendant(of: panel, matching: find.text('Tạo kênh'));
+    final options = find.descendant(of: panel, matching: find.byType(Scrollable));
+    await tester.scrollUntilVisible(create, 200, scrollable: options.first);
+    await Scrollable.ensureVisible(tester.element(create), alignment: .5);
+    await tester.pumpAndSettle();
+    await tester.tap(create.hitTestable());
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('channel-create-name')), 'Công việc');
     await tester.tap(find.text('Tạo kênh').last);
     await tester.pumpAndSettle();
     expect(api.channels[id]!.where((item) => item['id'] != 0).single['name'], 'Công việc');
-    expect(find.text('Công việc'), findsWidgets);
+    final createdTopic = find.text('Công việc');
+    for (var step = 0; step < 12; step++) {
+      if (createdTopic.evaluate().isNotEmpty) break;
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    await tester.pumpAndSettle();
+    expect(createdTopic, findsWidgets);
     await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsOneWidget);
     expect(find.text('Thảo luận chung'), findsOneWidget);
+    // Returning to the picker schedules its demo topic permission read.
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
   });
 
