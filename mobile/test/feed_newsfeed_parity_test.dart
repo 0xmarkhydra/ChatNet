@@ -18,10 +18,12 @@ Future<void> openFeed(WidgetTester tester, DemoApi api) async {
 
 Future<void> scrollToPostActions(WidgetTester tester) async {
   final actions = find.byKey(const ValueKey('feed-post-share-1'));
-  final feedScroll = find.descendant(
-    of: find.byType(CustomScrollView),
-    matching: find.byType(Scrollable),
-  ).first;
+  final feedScroll = find
+      .descendant(
+        of: find.byType(CustomScrollView),
+        matching: find.byType(Scrollable),
+      )
+      .first;
   await tester.scrollUntilVisible(actions, 250, scrollable: feedScroll);
   await tester.pumpAndSettle();
 }
@@ -283,6 +285,10 @@ void main() {
     tester,
   ) async {
     final api = DemoApi();
+    // Feed responses store the username in author, not the display name.
+    api.posts.first
+      ..['author'] = 'linhnguyen'
+      ..['authorDisplayName'] = 'Linh Nguyễn';
     await openFeed(tester, api);
     await scrollToPostActions(tester);
     await tester.ensureVisible(find.byKey(const ValueKey('feed-post-share-1')));
@@ -294,6 +300,10 @@ void main() {
     await tester.ensureVisible(room);
     await tester.tap(room);
     await tester.pumpAndSettle();
-    expect(api.messages[2]!.last['text'], postShareUri(1).toString());
+    final text = api.messages[2]!.last['text'] as String;
+    expect(text, 'https://chat.codelocal.cloud/linhnguyen/post/1?ref=share');
+    final link = feedPostLinkFromUri(Uri.parse(text));
+    expect(link?.postId, 1);
+    expect(link?.username, 'linhnguyen');
   });
 }
