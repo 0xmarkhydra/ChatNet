@@ -31,21 +31,44 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final cover = tester.getRect(
-          find.byKey(const ValueKey('profile-cover')),
-        );
-        final avatar = tester.getRect(
-          find.byKey(const ValueKey('profile-avatar-wrap')),
-        );
-        expect(cover.size, Size(width, 250));
-        expect(avatar.size, const Size(180, 180));
-        expect(avatar.center.dx, closeTo(cover.center.dx, 0.1));
-        expect(avatar.top, lessThan(cover.bottom));
-        expect(avatar.bottom, greaterThan(cover.bottom));
-        expect(find.text('Một ngày mới'), findsOneWidget);
-        await tester.tap(find.byKey(const ValueKey('test-cover-action')));
+        final coverBox = find.byKey(const ValueKey('profile-cover'));
+        final avatarBox = find.byKey(const ValueKey('profile-avatar-wrap'));
+        final coverAction = find.byKey(const ValueKey('test-cover-action'));
+        void expectMasthead() {
+          final cover = tester.getRect(coverBox);
+          final avatar = tester.getRect(avatarBox);
+          final clip = tester.widget<ClipPath>(
+            find.ancestor(of: coverBox, matching: find.byType(ClipPath)),
+          );
+          final visibleBottom = clip.clipper!
+              .getClip(cover.size)
+              .getBounds()
+              .bottom;
+          // The 272px image is clipped at the 222px wave edge.
+          expect(cover.size, Size(width, 272));
+          expect(visibleBottom, closeTo(222, .01));
+          expect(avatar.size, const Size(104, 104));
+          expect(avatar.left - cover.left, closeTo(16, .01));
+          expect(avatar.top - cover.top, closeTo(160, .01));
+          expect(avatar.top, lessThan(cover.top + visibleBottom));
+          expect(avatar.bottom, greaterThan(cover.top + visibleBottom));
+          expect(find.text('Một ngày mới'), findsOneWidget);
+          expect(coverAction.hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+
+        expectMasthead();
+        await tester.tap(coverAction);
         expect(edits, 1);
-        expect(tester.takeException(), isNull);
+
+        final dispatcher = tester.binding.platformDispatcher;
+        dispatcher.textScaleFactorTestValue = 1.6;
+        addTearDown(dispatcher.clearTextScaleFactorTestValue);
+        await tester.pumpAndSettle();
+        expect(MediaQuery.textScalerOf(tester.element(coverBox)).scale(10), 16);
+        expectMasthead();
+        await tester.tap(coverAction);
+        expect(edits, 2);
       },
     );
   }
