@@ -39,6 +39,21 @@ class _CommunityFixture extends DemoApi {
   }
 }
 
+class _FailingDirectoryFixture extends _CommunityFixture {
+  int directoryReads = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path.startsWith('/api/groups/public?')) {
+      directoryReads++;
+      if (directoryReads == 1) {
+        throw StateError('fixture directory diagnostic 12345');
+      }
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
   for (final (width, status, result) in [
     (320.0, 'member', 'Đã tham gia cộng đồng.'),
@@ -188,6 +203,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(empty, findsNothing);
     expect(group, findsOneWidget);
+    expect(api.requests, isEmpty);
+  });
+
+  testWidgets('DC-05 directory failure has safe copy and a working retry', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _FailingDirectoryFixture();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExploreScreen(api: api, query: ''),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final compact = find.byKey(const ValueKey('explore-compact-all'));
+    final trending = find.byKey(const ValueKey('explore-topic-0'));
+    await tester.scrollUntilVisible(
+      trending,
+      140,
+      scrollable: find.descendant(
+        of: compact,
+        matching: find.byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        ),
+      ),
+    );
+    await Scrollable.ensureVisible(tester.element(trending), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(trending.hitTestable());
+    await tester.pumpAndSettle();
+
+    expect(api.directoryReads, 1);
+    expect(
+      find.text('Không tải được cộng đồng công khai. Vui lòng thử lại.'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('fixture directory diagnostic 12345'),
+      findsNothing,
+    );
+    expect(find.text('Bảo tàng cuối tuần'), findsNothing);
+
+    final list = find.byKey(const ValueKey('explore-scroll-communities'));
+    final retry = find.descendant(of: list, matching: find.text('Thử lại'));
+    await Scrollable.ensureVisible(tester.element(retry), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(retry.hitTestable());
+    await tester.pumpAndSettle();
+
+    expect(api.directoryReads, 2);
+    expect(find.text('Bảo tàng cuối tuần'), findsOneWidget);
+    expect(retry, findsNothing);
     expect(api.requests, isEmpty);
   });
 }
