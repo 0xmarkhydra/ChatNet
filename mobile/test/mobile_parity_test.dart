@@ -433,6 +433,11 @@ void main() {
       find.byKey(const ValueKey('contacts'), skipOffstage: false),
       findsOneWidget,
     );
+    // Contact suggestions finish asynchronously even after changing tabs.
+    for (var step = 0; step < 3; step++) {
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+    }
   });
 
   testWidgets('chat searches sender text without leaving the conversation', (
@@ -791,6 +796,9 @@ void main() {
     expect(find.text('Nhóm thảo luận cũ'), findsWidgets);
     expect(find.text('Thảo luận chung'), findsNothing);
     expect(find.byKey(const ValueKey('mobile-channel-picker')), findsNothing);
+    // The fake transport keeps the initial pin request pending after opening.
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('muting groups preserves @mention notifications like PWA', (
