@@ -542,6 +542,10 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _localControlMessages = <String, Map<String, String>>{
   'vi': {
+    'feed.publicLocationDenied':
+        'Bạn chưa cấp quyền vị trí. Nội dung vẫn còn; bạn có thể chọn Bạn bè hoặc Chỉ mình tôi để đăng mà không chia sẻ vị trí.',
+    'feed.publicLocationDeniedTopic':
+        'Bạn chưa cấp quyền vị trí. Đăng vào chủ đề cần vị trí; nội dung bạn vừa nhập vẫn còn.',
     'qr.cameraDenied': 'Bạn chưa cấp quyền camera.',
     'qr.cameraUnavailable': 'Không mở được camera.',
     'qr.cameraAlternativeNative':
@@ -573,6 +577,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'feed.publicLocationDenied':
+        'Location permission was denied. Your draft is still here. You can choose Friends or Only me to post without sharing your location.',
+    'feed.publicLocationDeniedTopic':
+        'Location permission was denied. Posting to a topic needs location access. Your draft is still here.',
     'qr.cameraDenied': 'Camera permission was denied.',
     'qr.cameraUnavailable': 'Could not open the camera.',
     'qr.cameraAlternativeNative':
@@ -604,6 +612,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'feed.publicLocationDenied': '未获得位置权限。草稿仍保留；可选择好友或仅自己可见，无需分享位置。',
+    'feed.publicLocationDeniedTopic': '未获得位置权限。发布到话题需要位置权限，草稿仍保留。',
     'qr.cameraDenied': '相机权限未获允许。',
     'qr.cameraUnavailable': '无法打开相机。',
     'qr.cameraAlternativeNative': '你仍可选择二维码图片或粘贴个人主页链接。',
@@ -634,6 +644,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'feed.publicLocationDenied':
+        '位置情報の利用が許可されていません。下書きは残っています。「友達」または「自分のみ」を選ぶと、位置情報を共有せずに投稿できます。',
+    'feed.publicLocationDeniedTopic':
+        '位置情報の利用が許可されていません。トピックへの投稿には位置情報の許可が必要です。下書きは残っています。',
     'qr.cameraDenied': 'カメラへのアクセスが許可されていません。',
     'qr.cameraUnavailable': 'カメラを開けませんでした。',
     'qr.cameraAlternativeNative': 'QRコード画像を選ぶか、プロフィールリンクを貼り付けられます。',
@@ -664,6 +678,10 @@ const _localControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'feed.publicLocationDenied':
+        '위치 권한이 거부되었습니다. 작성 내용은 그대로이며, 친구 또는 나만 보기를 선택하면 위치를 공유하지 않고 게시할 수 있습니다.',
+    'feed.publicLocationDeniedTopic':
+        '위치 권한이 거부되었습니다. 주제에 게시하려면 위치 권한이 필요하며, 작성 내용은 그대로입니다.',
     'qr.cameraDenied': '카메라 권한이 거부되었습니다.',
     'qr.cameraUnavailable': '카메라를 열 수 없습니다.',
     'qr.cameraAlternativeNative': 'QR 이미지 또는 프로필 링크로 계속할 수 있습니다.',
