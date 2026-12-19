@@ -572,6 +572,24 @@ class _MarketScreenState extends State<MarketScreen> {
     );
   }
 
+  Widget _transactionThumbnail(Json item) {
+    final placeholder = Semantics(
+      key: const ValueKey('market-item-photo-placeholder'),
+      label: tr(context, 'market.photoUnavailable'),
+      child: const ColoredBox(
+        color: socoSoftBlue,
+        child: Icon(Icons.shopping_bag_outlined, color: socoBlue),
+      ),
+    );
+    if (!widget.api.isDemo) return placeholder;
+    final index = ((item['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1;
+    return Image.asset(
+      'assets/market-$index.png',
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => placeholder,
+    );
+  }
+
   Widget _buildCartView() {
     final grouped = <int, List<Json>>{};
     for (final line in cart) {
@@ -691,17 +709,7 @@ class _MarketScreenState extends State<MarketScreen> {
                             child: SizedBox(
                               width: 52,
                               height: 52,
-                              child: Image.asset(
-                                'assets/market-${((line['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1}.png',
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => const ColoredBox(
-                                  color: socoSoftBlue,
-                                  child: Icon(
-                                    Icons.shopping_bag_outlined,
-                                    color: socoBlue,
-                                  ),
-                                ),
-                              ),
+                              child: _transactionThumbnail(line),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -840,15 +848,25 @@ class _MarketScreenState extends State<MarketScreen> {
   }
 
   Widget _summaryRow(String label, String value) => Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
     children: [
-      Text(label, style: const TextStyle(color: socoMuted, fontSize: 12.5)),
-      Text(
-        value,
-        style: const TextStyle(
-          color: socoText,
-          fontSize: 12.5,
-          fontWeight: FontWeight.w700,
+      Expanded(
+        flex: 3,
+        child: Text(
+          label,
+          style: const TextStyle(color: socoMuted, fontSize: 12.5),
+        ),
+      ),
+      const SizedBox(width: 8),
+      Expanded(
+        flex: 2,
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: const TextStyle(
+            color: socoText,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w700,
+          ),
         ),
       ),
     ],
@@ -990,14 +1008,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 child: SizedBox(
                   width: 56,
                   height: 56,
-                  child: Image.asset(
-                    'assets/market-${((order['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1}.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const ColoredBox(
-                      color: socoSoftBlue,
-                      child: Icon(Icons.shopping_bag_outlined, color: socoBlue),
-                    ),
-                  ),
+                  child: _transactionThumbnail(order),
                 ),
               ),
               const SizedBox(width: 10),
