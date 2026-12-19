@@ -246,6 +246,27 @@ void main() {
     expect(find.byKey(const ValueKey('friend-row-3')), findsNothing);
   });
 
+  testWidgets('FigCraft contact rows preserve actions and fit at 390 px', (
+    tester,
+  ) async {
+    await openContacts(tester, DemoApi());
+    // The shell can settle before DemoApi has returned the contacts.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('friend-row-2'));
+    expect(find.byKey(const ValueKey('contacts-search-open')), findsOneWidget);
+    expect(tester.getSize(row), const Size(355, 60));
+    for (final action in ['chat', 'call']) {
+      expect(
+        tester.getSize(find.byKey(ValueKey('friend-$action-2'))),
+        const Size.square(44),
+      );
+    }
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('friend-profile-dialog')), findsOneWidget);
+  });
+
   testWidgets('mobile contacts keeps compact rows and search controls', (
     tester,
   ) async {
