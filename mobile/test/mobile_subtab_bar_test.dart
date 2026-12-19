@@ -120,7 +120,7 @@ void main() {
   });
 
   testWidgets(
-    'contacts tabs stay visible and body swipe changes only the subpage',
+    'contacts header stays fixed and body swipe changes the subpage',
     (tester) async {
       final api = DemoApi();
       for (var i = 0; i < 14; i++) {
@@ -138,20 +138,29 @@ void main() {
       for (var i = 0; i < 15; i++) {
         await tester.pump(const Duration(milliseconds: 200));
       }
-      final strip = key('contacts-fixed-tabs');
+      final friendsTab = key('contacts-tab-0');
+      final invitations = key('contacts-tab-2');
       final scroll = key('contacts-friends-scroll');
-      final header = key('mobile-header-slot');
-      final originalHeight = tester.getSize(strip).height;
-      expect(originalHeight, 46);
+      final header = key('web-appbar');
+      final headerTop = tester.getTopLeft(header).dy;
+      final friendsTop = tester.getTopLeft(friendsTab).dy;
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(of: scroll, matching: find.byType(Scrollable)).first,
+          )
+          .position;
+      final originalOffset = position.pixels;
       await tester.drag(scroll, const Offset(0, -430));
       await tester.pumpAndSettle();
-      expect(tester.getSize(header).height, 0);
-      expect(tester.getSize(strip).height, originalHeight);
-      expect(tester.getTopLeft(strip).dy, 0);
+      expect(position.pixels, greaterThan(originalOffset));
+      expect(tester.getTopLeft(header).dy, headerTop);
+      expect(tester.getTopLeft(friendsTab).dy, friendsTop);
+      expect(invitations.hitTestable(), findsOneWidget);
       await tester.fling(scroll, const Offset(-240, 0), 1000);
       await tester.pumpAndSettle();
       expect(key('contacts-groups-screen'), findsOneWidget);
-      expect(tester.getSize(strip).height, originalHeight);
+      expect(tester.getTopLeft(header).dy, headerTop);
+      expect(friendsTab, findsNothing);
       await tester.fling(
         key('contacts-groups-screen'),
         const Offset(240, 0),
@@ -163,28 +172,35 @@ void main() {
     },
   );
 
-  testWidgets('explore swipe keeps tabs fixed and clears scoped search', (
+  testWidgets('explore swipe keeps tabs fixed and leaves the overview search behind', (
     tester,
   ) async {
     await open(tester, DemoApi());
-    await tap(tester, 'nav-discover');
+    await tap(tester, 'header-explore');
     final strip = key('explore-fixed-tabs');
+    final overview = key('explore-compact-all');
     final originalHeight = tester.getSize(strip).height;
+    final stripTop = tester.getTopLeft(strip).dy;
     expect(originalHeight, 46);
-    await tester.drag(key('explore-scroll-all'), const Offset(0, -450));
+    await tester.drag(overview, const Offset(0, -450));
     await tester.pumpAndSettle();
     expect(tester.getSize(strip).height, originalHeight);
-    expect(tester.getSize(key('mobile-header-slot')).height, 0);
-    await tester.drag(key('explore-scroll-all'), const Offset(0, 280));
+    expect(tester.getTopLeft(strip).dy, stripTop);
+    expect(key('explore-back').hitTestable(), findsOneWidget);
+    await tester.drag(overview, const Offset(0, 650));
     await tester.pumpAndSettle();
-    await tap(tester, 'header-search-open');
-    await tester.enterText(key('shell-global-search'), 'not a person');
+    final search = key('explore-compact-search');
+    await tester.ensureVisible(search);
+    await tester.enterText(search, 'not a person');
     await tester.pumpAndSettle();
-    await tester.fling(key('explore-scroll-all'), const Offset(-220, 0), 1000);
+    expect(key('shell-global-search'), findsNothing);
+    await tester.fling(overview, const Offset(-220, 0), 1000);
     await tester.pumpAndSettle();
     expect(key('explore-scroll-people'), findsOneWidget);
+    expect(search, findsNothing);
     expect(key('shell-global-search'), findsNothing);
     expect(tester.getSize(strip).height, originalHeight);
+    expect(tester.getTopLeft(strip).dy, stripTop);
     await tester.fling(
       key('explore-scroll-people'),
       const Offset(-220, 0),
