@@ -4,6 +4,13 @@ import 'package:soco/api.dart';
 import 'package:soco/market_screen.dart';
 
 class _MarketBrowseFixture extends Api {
+  _MarketBrowseFixture({this.demo = false});
+
+  final bool demo;
+
+  @override
+  bool get isDemo => demo;
+
   final calls = <(String, String)>[];
 
   @override
@@ -77,5 +84,73 @@ void main() {
       ('GET', '/api/marketplace/products/mine'),
     ]);
     expect(tester.takeException(), isNull);
+  });
+
+  for (final demo in [false, true]) {
+    testWidgets('MK-01 card only shows sample photos in demo: $demo', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _MarketBrowseFixture(demo: demo);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: MarketScreen(api: api)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final sample = find.byWidgetPredicate(
+        (w) =>
+            w is Image &&
+            w.image is AssetImage &&
+            (w.image as AssetImage).assetName.startsWith('assets/market-'),
+      );
+      expect(sample, demo ? findsOneWidget : findsNothing);
+      if (!demo) {
+        expect(find.text('Ảnh sản phẩm chưa khả dụng'), findsOneWidget);
+      }
+      expect(find.text('Sổ tay'), findsOneWidget);
+      expect(find.byKey(const ValueKey('market-card-cart-81')), findsOneWidget);
+      expect(api.calls.length, 4);
+      expect(api.calls.every((call) => call.$1 == 'GET'), isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('MK-01 seller grid also uses the neutral photo state', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MarketBrowseFixture();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MarketShopScreen(
+          api: api,
+          sellerName: 'Nhà sách mẫu',
+          products: const [
+            {
+              'id': 81,
+              'title': 'Sổ tay',
+              'priceAmount': 32000,
+              'priceUnit': 'VND',
+            },
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final product = find.text('Sổ tay');
+    await tester.scrollUntilVisible(
+      product,
+      180,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(product, findsOneWidget);
+    expect(find.text('Ảnh sản phẩm chưa khả dụng'), findsOneWidget);
+    expect(api.calls, isEmpty);
   });
 }

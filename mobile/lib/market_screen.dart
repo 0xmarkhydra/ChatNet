@@ -545,6 +545,7 @@ class _MarketScreenState extends State<MarketScreen> {
               );
               return _ProductCard(
                 product: item,
+                showSamplePhoto: widget.api.isDemo,
                 formattedPrice: price,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -1525,12 +1526,14 @@ class _MarketScreenState extends State<MarketScreen> {
 class _ProductCard extends StatelessWidget {
   const _ProductCard({
     required this.product,
+    required this.showSamplePhoto,
     required this.formattedPrice,
     required this.onTap,
     required this.onQuickCart,
   });
 
   final Json product;
+  final bool showSamplePhoto;
   final String formattedPrice;
   final VoidCallback onTap;
   final VoidCallback onQuickCart;
@@ -1563,17 +1566,31 @@ class _ProductCard extends StatelessWidget {
                       colors: [Color(0xFFEFF4FF), Color(0xFFF3EEFF)],
                     ),
                   ),
-                  child: Image.asset(
-                    'assets/market-$imageIndex.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Center(
-                      child: Icon(
-                        Icons.shopping_bag_outlined,
-                        size: 36,
-                        color: socoBlue,
-                      ),
-                    ),
-                  ),
+                  child: showSamplePhoto
+                      ? Image.asset(
+                          'assets/market-$imageIndex.png',
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Center(
+                            child: Icon(
+                              Icons.shopping_bag_outlined,
+                              size: 36,
+                              color: socoBlue,
+                            ),
+                          ),
+                        )
+                      : Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              tr(context, 'market.photoUnavailable'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                color: socoMuted,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                        ),
                 ),
                 Positioned(
                   top: 8,
@@ -2142,34 +2159,37 @@ class MarketShopScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          Row(
-            children: [
-              for (final (i, label) in [
-                'Đang bán (${products.length})',
-                'Đánh giá (26)',
-                'Giới thiệu',
-              ].indexed)
-                Container(
-                  margin: const EdgeInsets.only(right: 8),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: i == 0 ? socoBlue : Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: i == 0 ? socoBlue : socoLine),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: i == 0 ? Colors.white : socoMuted,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final (i, label) in [
+                  'Đang bán (${products.length})',
+                  'Đánh giá (26)',
+                  'Giới thiệu',
+                ].indexed)
+                  Container(
+                    margin: const EdgeInsets.only(right: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: i == 0 ? socoBlue : Colors.white,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: i == 0 ? socoBlue : socoLine),
+                    ),
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: i == 0 ? Colors.white : socoMuted,
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 12),
           if (products.isEmpty)
@@ -2190,6 +2210,7 @@ class MarketShopScreen extends StatelessWidget {
                 for (final p in products)
                   _ProductCard(
                     product: p,
+                    showSamplePhoto: api.isDemo,
                     formattedPrice: formatMarketPrice(
                       (p['priceAmount'] as num?)?.toInt() ?? 0,
                       p['priceUnit']?.toString() ?? 'VND',
