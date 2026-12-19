@@ -159,6 +159,9 @@ class Api {
   final http.Client Function() _eventClientFactory;
   bool _isDisposed = false;
   bool _terminalRevoked = false;
+  // The server publishes the revocation frame before answering logout; a
+  // user-initiated logout must still finish its own local cleanup.
+  bool _loggingOut = false;
   final sessionRevocations = ValueNotifier<int>(0);
   final _legacyChatScopeUpgrades = ValueNotifier<int>(0);
   ValueListenable<int> get legacyChatScopeUpgrades => _legacyChatScopeUpgrades;
@@ -353,9 +356,14 @@ class Api {
     final epoch = generation;
     // Clear locally only after server acknowledges revocation.
     if (session != null) {
-      await request('POST', '/api/auth/logout', {
-        'refreshToken': session!['refreshToken'],
-      });
+      _loggingOut = true;
+      try {
+        await request('POST', '/api/auth/logout', {
+          'refreshToken': session!['refreshToken'],
+        });
+      } finally {
+        _loggingOut = false;
+      }
     }
     if (generation != epoch) return;
     final chatKey = chatStateStorageKey;
@@ -379,7 +387,9 @@ class Api {
 
   Future<void> _revokeSession(int epoch) async {
     final previous = session;
-    if (previous == null || generation != epoch || _isDisposed) return;
+    if (previous == null || generation != epoch || _isDisposed || _loggingOut) {
+      return;
+    }
     final scope = chatStateStorageKey;
     generation++;
     _terminalRevoked = true;
