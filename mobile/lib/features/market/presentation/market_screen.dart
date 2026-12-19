@@ -324,7 +324,9 @@ class _MarketScreenState extends State<MarketScreen> {
         .toLowerCase();
     return products.where((item) {
       final matchCat =
-          selectedCategory == 'Tất cả' || item['category'] == selectedCategory;
+          !widget.api.isDemo ||
+          selectedCategory == 'Tất cả' ||
+          item['category'] == selectedCategory;
       final matchQ =
           q.isEmpty ||
           item['title'].toString().toLowerCase().contains(q) ||
@@ -448,123 +450,94 @@ class _MarketScreenState extends State<MarketScreen> {
       key: const ValueKey('market-products-list'),
       padding: const EdgeInsets.fromLTRB(20, 6, 20, 104),
       children: [
-        Row(
-          children: [
-            Expanded(
-              child: SizedBox(
-                height: 48,
-                child: TextField(
-                  key: const ValueKey('market-local-search'),
-                  onChanged: (value) => setState(() => localQuery = value),
-                  style: const TextStyle(fontSize: 13.5),
-                  decoration: InputDecoration(
-                    hintText: tr(context, 'market.searchHint'),
-                    hintStyle: const TextStyle(
-                      fontSize: 13.5,
-                      color: socoMuted,
-                    ),
-                    prefixIcon: const AppIcon(
-                      LucideIcons.search,
-                      size: 18,
-                      color: socoMuted,
-                    ),
-                    isDense: true,
-                    filled: true,
-                    fillColor: Colors.white,
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(color: socoLine),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(24),
-                      borderSide: const BorderSide(color: socoLine),
-                    ),
-                  ),
-                ),
+        SizedBox(
+          height: 48,
+          child: TextField(
+            key: const ValueKey('market-local-search'),
+            onChanged: (value) => setState(() => localQuery = value),
+            style: const TextStyle(fontSize: 13.5),
+            decoration: InputDecoration(
+              hintText: tr(context, 'market.searchHint'),
+              hintStyle: const TextStyle(fontSize: 13.5, color: socoMuted),
+              prefixIcon: const AppIcon(
+                LucideIcons.search,
+                size: 18,
+                color: socoMuted,
+              ),
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(vertical: 8),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+                borderSide: const BorderSide(color: socoLine),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(24),
+                borderSide: const BorderSide(color: socoLine),
               ),
             ),
-            const SizedBox(width: 8),
-            Container(
-              key: const ValueKey('market-location-chip'),
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: socoSoftBlue,
-                borderRadius: BorderRadius.circular(18),
-              ),
-              child: Text(
-                tr(context, 'market.radius'),
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  color: socoBlue,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: [
-              for (final cat in _categories)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text(cat),
-                    showCheckmark: false,
-                    selected: selectedCategory == cat,
-                    onSelected: (_) => setState(() => selectedCategory = cat),
-                    selectedColor: socoBlue,
-                    labelStyle: TextStyle(
-                      color: selectedCategory == cat ? Colors.white : socoText,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                    backgroundColor: Colors.white,
-                    side: BorderSide(
-                      color: selectedCategory == cat ? socoBlue : socoLine,
-                    ),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                  ),
-                ),
-            ],
           ),
         ),
+        if (widget.api.isDemo) ...[
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final cat in _categories)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(cat),
+                      showCheckmark: false,
+                      selected: selectedCategory == cat,
+                      onSelected: (_) => setState(() => selectedCategory = cat),
+                      selectedColor: socoBlue,
+                      labelStyle: TextStyle(
+                        color: selectedCategory == cat
+                            ? Colors.white
+                            : socoText,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                      backgroundColor: Colors.white,
+                      side: BorderSide(
+                        color: selectedCategory == cat ? socoBlue : socoLine,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                tr(context, 'market.featuredNearby'),
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                  color: socoText,
-                ),
-              ),
+        Semantics(
+          header: true,
+          child: Text(
+            tr(context, 'market.productsHeading'),
+            key: const ValueKey('market-products-heading'),
+            style: const TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w800,
+              color: socoText,
             ),
-            Text(
-              tr(context, 'market.viewMap'),
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w700,
-                color: socoBlue,
-              ),
-            ),
-          ],
+          ),
         ),
         const SizedBox(height: 8),
         if (items.isEmpty)
-          const EmptyState(
+          EmptyState(
             icon: LucideIcons.store,
-            title: 'Chưa có sản phẩm phù hợp',
-            description: 'Thử đổi danh mục hoặc đăng bán sản phẩm đầu tiên.',
+            title: tr(context, 'market.catalogNoMatch'),
+            description: tr(
+              context,
+              widget.api.isDemo
+                  ? 'market.catalogEmptyDemoHint'
+                  : 'market.catalogEmptySearchHint',
+            ),
           )
         else
           GridView.builder(
