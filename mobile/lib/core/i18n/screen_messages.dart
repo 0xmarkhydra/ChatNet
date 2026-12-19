@@ -2,6 +2,8 @@
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'chat.replyPreviewTitle': 'Trả lời {name}',
+    'chat.replyPreviewClear': 'Bỏ trả lời',
     'chat.pendingAttachment': 'Tệp đính kèm',
     'chat.removePendingAttachment': 'Bỏ tệp {name}',
     'nav.unreadOne': '1 tin nhắn chưa đọc',
@@ -260,6 +262,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'en': {
+    'chat.replyPreviewTitle': 'Replying to {name}',
+    'chat.replyPreviewClear': 'Clear reply',
     'chat.pendingAttachment': 'Attachment',
     'chat.removePendingAttachment': 'Remove attachment {name}',
     'nav.unreadOne': '1 unread message',
@@ -515,6 +519,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'zh': {
+    'chat.replyPreviewTitle': '回复 {name}',
+    'chat.replyPreviewClear': '取消回复',
     'chat.pendingAttachment': '附件',
     'chat.removePendingAttachment': '移除附件 {name}',
     'nav.unreadOne': '1 条未读消息',
@@ -761,6 +767,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ja': {
+    'chat.replyPreviewTitle': '{name} に返信',
+    'chat.replyPreviewClear': '返信を取り消す',
     'chat.pendingAttachment': '添付ファイル',
     'chat.removePendingAttachment': '添付ファイル {name} を削除',
     'nav.unreadOne': '未読メッセージ1件',
@@ -1009,6 +1017,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ko': {
+    'chat.replyPreviewTitle': '{name}님에게 답장',
+    'chat.replyPreviewClear': '답장 취소',
     'chat.pendingAttachment': '첨부 파일',
     'chat.removePendingAttachment': '첨부 파일 {name} 제거',
     'nav.unreadOne': '읽지 않은 메시지 1개',
