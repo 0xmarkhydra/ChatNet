@@ -19,6 +19,14 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
   await tester.pumpAndSettle();
 }
 
+Future<void> waitForDirectoryRow(WidgetTester tester, Finder row) async {
+  for (var step = 0; step < 12; step++) {
+    if (row.evaluate().isNotEmpty) break;
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  expect(row.hitTestable(), findsOneWidget);
+}
+
 class PresenceDemo extends DemoApi {
   final eventsController = StreamController<void>();
   @override
@@ -236,11 +244,7 @@ void main() {
     api.friends[0]['displayName'] = 'Phương Thảo';
     await openContacts(tester, api);
     final friendRow = find.byKey(const ValueKey('friend-row-2'));
-    for (var step = 0; step < 12; step++) {
-      if (friendRow.evaluate().isNotEmpty) break;
-      await tester.pump(const Duration(milliseconds: 200));
-    }
-    expect(friendRow.hitTestable(), findsOneWidget);
+    await waitForDirectoryRow(tester, friendRow);
     final search = find.byKey(const ValueKey('contacts-search-open'));
     expect(search.hitTestable(), findsOneWidget);
     await tester.tap(search);
@@ -486,7 +490,9 @@ void main() {
   ) async {
     final api = DemoApi();
     await openContacts(tester, api);
-    await tester.tap(find.byKey(const ValueKey('friend-row-2')));
+    final friend = find.byKey(const ValueKey('friend-row-2'));
+    await waitForDirectoryRow(tester, friend);
+    await tester.tap(friend);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('Đặt biệt danh'));
     await tester.tap(find.text('Đặt biệt danh'));
@@ -506,7 +512,14 @@ void main() {
     await tester.tap(find.text('Ghim'));
     await tester.pumpAndSettle();
     expect(api.contactMetadata[2]?['favorite'], isTrue);
-    await tester.tap(find.text('Yêu thích'));
+
+    // Favorites filtering is exposed in the wide directory.
+    tester.view.physicalSize = const Size(1000, 844);
+    await tester.pumpAndSettle();
+    await waitForDirectoryRow(tester, friend);
+    final favorites = find.widgetWithText(TextButton, 'Yêu thích');
+    expect(favorites.hitTestable(), findsOneWidget);
+    await tester.tap(favorites);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('friend-row-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('friend-row-3')), findsNothing);
