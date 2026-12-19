@@ -6,27 +6,35 @@ import 'package:soco/features/feed/presentation/widgets/feed_attachment_image.da
 import 'package:soco/presentation/profile_timeline.dart';
 
 class _PostsApi extends DemoApi {
-  _PostsApi({this.includeMedia = false});
+  _PostsApi({
+    this.includeMedia = false,
+    this.includeValid = true,
+    this.malformed = const [],
+  });
 
   final bool includeMedia;
+  final bool includeValid;
+  final List<Json> malformed;
   final requests = <String>[];
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     requests.add('$method $path');
     return [
-      {
-        'id': 401,
-        'author': 'fixture',
-        'authorDisplayName': 'Fixture Author',
-        'content': 'Bài viết đã lưu để đọc lại',
-        'createdAt': '2026-12-19T00:00:00Z',
-        if (includeMedia)
-          'attachments': [
-            {'kind': 'video', 'url': 'https://fixture.invalid/video.mp4'},
-            {'kind': 'image', 'url': 'https://fixture.invalid/photo.png'},
-          ],
-      },
+      ...malformed,
+      if (includeValid)
+        {
+          'id': 401,
+          'author': 'fixture',
+          'authorDisplayName': 'Fixture Author',
+          'content': 'Bài viết đã lưu để đọc lại',
+          'createdAt': '2026-12-19T00:00:00Z',
+          if (includeMedia)
+            'attachments': [
+              {'kind': 'video', 'url': 'https://fixture.invalid/video.mp4'},
+              {'kind': 'image', 'url': 'https://fixture.invalid/photo.png'},
+            ],
+        },
     ];
   }
 }
@@ -140,4 +148,50 @@ void main() {
     );
     expect(find.byKey(const ValueKey('profile-post-401')), findsOneWidget);
   });
+
+  for (final includeValid in [false, true]) {
+    testWidgets(
+      'FD-10 ignores saved rows with bad ids (valid: $includeValid)',
+      (tester) async {
+        final api = _PostsApi(
+          includeValid: includeValid,
+          malformed: const [
+            {'content': 'missing-id fixture'},
+            {'id': '401', 'content': 'string-id fixture'},
+            {'id': 401.7, 'content': 'fractional-id fixture'},
+            {'id': 0, 'content': 'zero-id fixture'},
+          ],
+        );
+        final opened = <int>[];
+        await _open(
+          tester,
+          api,
+          savedOnly: true,
+          width: 320,
+          scale: 1.6,
+          onOpen: opened.add,
+        );
+        expect(tester.takeException(), isNull);
+        for (final label in [
+          'missing-id fixture',
+          'string-id fixture',
+          'fractional-id fixture',
+          'zero-id fixture',
+        ]) {
+          expect(find.text(label), findsNothing);
+        }
+        expect(api.requests, ['GET /api/posts?scope=saved&limit=15']);
+        final valid = find.byKey(const ValueKey('profile-post-401'));
+        if (includeValid) {
+          expect(valid, findsOneWidget);
+          await tester.tap(valid);
+          expect(opened, [401]);
+        } else {
+          expect(valid, findsNothing);
+          expect(find.text('Chưa có bài viết đã lưu.'), findsOneWidget);
+          expect(opened, isEmpty);
+        }
+      },
+    );
+  }
 }

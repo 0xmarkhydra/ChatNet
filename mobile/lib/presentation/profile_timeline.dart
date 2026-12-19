@@ -107,7 +107,14 @@ class _ProfileTimelineState extends State<ProfileTimeline> {
       final result = objects(response);
       if (!mounted) return;
       final seen = append ? posts.map((p) => p['id']).toSet() : <Object?>{};
-      final fresh = result.where((p) => seen.add(p['id'])).toList();
+      final fresh = result.where((post) {
+        final id = post['id'];
+        if (widget.savedOnly &&
+            (id is! num || !id.isFinite || id <= 0 || id % 1 != 0)) {
+          return false;
+        }
+        return seen.add(id);
+      }).toList();
       setState(() {
         posts = append ? [...posts, ...fresh] : fresh;
         hasMore = result.length == pageSize && fresh.isNotEmpty;
