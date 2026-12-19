@@ -63,3 +63,67 @@ func (s *server) setConversationReadState(w http.ResponseWriter, r *http.Request
 	w.Header().Set("Cache-Control", "no-store")
 	httpx.JSON(w, 200, map[string]any{"conversationId": id, "manualUnread": *input.Unread})
 }
+
+func (s *server) markRead(w http.ResponseWriter, r *http.Request) {
+	claims, _ := authx.ClaimsFromContext(r.Context())
+	conversationID, ok := parseID(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+
+	var previousReadID int64
+	if err := s.db.QueryRow(r.Context(), `
+		SELECT last_read_message_id
+		FROM conversation_members
+		WHERE conversation_id=$1 AND user_id=$2
+	`, conversationID, claims.UserID).Scan(&previousReadID); err != nil {
+		httpx.Error(w, http.StatusForbidden, "not a conversation member")
+		return
+	}
+
+	if !s.allowDirectConversation(w, r, conversationID, claims.UserID) {
+		return
+	}
+
+	var maxID int64
+	if err := s.db.QueryRow(r.Context(), `
+		SELECT COALESCE(MAX(m.id),0)
+		FROM messages m
+		WHERE m.conversation_id=$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		  (b.blocker_id=$2 AND b.blocked_id=m.user_id) OR
+		  (b.blocked_id=$2 AND b.blocker_id=m.user_id))
+	`, conversationID, claims.UserID).Scan(&maxID); err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify read policy")
+		return
+	}
+
+	if tag, err := s.db.Exec(r.Context(), `UPDATE conversation_members SET manual_unread=FALSE WHERE conversation_id=$1 AND user_id=$2 AND manual_unread`, conversationID, claims.UserID); err != nil {
+		httpx.Error(w, 500, "cannot clear unread marker")
+		return
+	} else if tag.RowsAffected() > 0 {
+		s.publishConversationEvent(r.Context(), []int64{claims.UserID}, realtimeEvent{Type: "conversation.updated", ConversationID: conversationID})
+	}
+	lastReadID := previousReadID
+	if maxID > previousReadID {
+		if err := s.db.QueryRow(r.Context(), `
+			UPDATE conversation_members
+			SET last_read_message_id=GREATEST(last_read_message_id,$1)
+			WHERE conversation_id=$2 AND user_id=$3
+			RETURNING last_read_message_id
+		`, maxID, conversationID, claims.UserID).Scan(&lastReadID); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "cannot update read state")
+			return
+		}
+		s.publishConversationEvent(r.Context(), s.memberIDs(r.Context(), conversationID), realtimeEvent{
+			Type:              "conversation.read",
+			ConversationID:    conversationID,
+			ReaderID:          claims.UserID,
+			LastReadMessageID: lastReadID,
+		})
+	}
+
+	httpx.JSON(w, http.StatusOK, map[string]any{
+		"conversationId":    conversationID,
+		"lastReadMessageId": lastReadID,
+	})
+}

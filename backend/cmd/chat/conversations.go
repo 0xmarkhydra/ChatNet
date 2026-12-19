@@ -1,0 +1,481 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"chatnet/internal/authx"
+	"chatnet/internal/httpx"
+	"chatnet/internal/onesignalx"
+	"chatnet/internal/searchx"
+)
+
+type conversation struct {
+	BlockedByMe         bool       `json:"blockedByMe,omitempty"`
+	BlockedByOther      bool       `json:"blockedByOther,omitempty"`
+	CategoryID          *int64     `json:"categoryId,omitempty"`
+	PinnedAt            *time.Time `json:"pinnedAt,omitempty"`
+	ID                  int64      `json:"id"`
+	Type                string     `json:"type"`
+	Name                string     `json:"name"`
+	OtherUserID         *int64     `json:"otherUserId,omitempty"`
+	OtherUsername       string     `json:"otherUsername,omitempty"`
+	MemberCount         int        `json:"memberCount"`
+	UnreadCount         int        `json:"unreadCount"`
+	ManualUnread        bool       `json:"manualUnread"`
+	Wallpaper           string     `json:"wallpaper,omitempty"`
+	LastMessage         string     `json:"lastMessage"`
+	LastMessageAt       *time.Time `json:"lastMessageAt,omitempty"`
+	HasTopics           bool       `json:"hasTopics"`
+	TopicNames          []string   `json:"topicNames,omitempty"`
+	LastMessageTopic    string     `json:"lastMessageTopic,omitempty"`
+	LastMessageSender   string     `json:"lastMessageSender,omitempty"`
+	LastMessageSenderID int64      `json:"lastMessageSenderId,omitempty"`
+	AvatarURL           string     `json:"avatarUrl,omitempty"`
+	AvatarMembers       []string   `json:"avatarMembers,omitempty"`
+	Muted               bool       `json:"muted"`
+
+	Online    bool      `json:"online"`
+	CreatedAt time.Time `json:"createdAt"`
+}
+
+func (s *server) listConversations(w http.ResponseWriter, r *http.Request) {
+	claims, _ := authx.ClaimsFromContext(r.Context())
+	// Optional exact lookup reuses the same membership/privacy projection as the list.
+	conversationID := int64(0)
+	if raw := r.URL.Query().Get("id"); raw != "" {
+		var err error
+		conversationID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || conversationID <= 0 {
+			httpx.Error(w, http.StatusBadRequest, "invalid conversation id")
+			return
+		}
+	}
+	limit := 2147483647 // Preserve the original unpaginated response for older app versions.
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 1 || n > 100 {
+			httpx.Error(w, http.StatusBadRequest, "invalid limit (1-100)")
+			return
+		}
+		limit = n
+	}
+	offset := 0
+	if raw := r.URL.Query().Get("offset"); raw != "" {
+		n, err := strconv.Atoi(raw)
+		if err != nil || n < 0 || n > 1000000 {
+			httpx.Error(w, http.StatusBadRequest, "invalid offset")
+			return
+		}
+		offset = n
+	}
+	keyword := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len([]rune(keyword)) > 120 {
+		httpx.Error(w, http.StatusBadRequest, "search query too long")
+		return
+	}
+	categoryID := int64(-1)
+	if raw := r.URL.Query().Get("category"); raw != "" {
+		var err error
+		categoryID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil || categoryID < 0 {
+			httpx.Error(w, 400, "invalid category")
+			return
+		}
+	}
+	unreadOnly := false
+	if raw := r.URL.Query().Get("unread"); raw != "" {
+		var err error
+		unreadOnly, err = strconv.ParseBool(raw)
+		if err != nil {
+			httpx.Error(w, http.StatusBadRequest, "invalid unread filter")
+			return
+		}
+	}
+	conversationType := r.URL.Query().Get("type")
+	if conversationType != "" && conversationType != "direct" && conversationType != "group" {
+		httpx.Error(w, http.StatusBadRequest, "invalid conversation type")
+		return
+	}
+	rows, err := s.db.Query(r.Context(), `
+		SELECT ca.category_id,c.id,c.type,COALESCE(c.name,''),c.created_at,cm.last_read_message_id,cm.pinned_at,cm.manual_unread,cm.chat_wallpaper,
+		       COALESCE((SELECT COUNT(*) FROM conversation_members x WHERE x.conversation_id=c.id),0),
+		       COALESCE(CASE WHEN BTRIM(latest.text) <> '' THEN latest.text ELSE (
+		           SELECT CASE ma.kind
+		               WHEN 'image' THEN '[Ảnh]'
+		               WHEN 'video' THEN '[Video]'
+		               WHEN 'audio' THEN '[Âm thanh]'
+		               ELSE '[Tệp]' END
+		           FROM message_attachments ma WHERE ma.message_id=latest.id
+		           ORDER BY ma.position,ma.id LIMIT 1
+		       ) END,''),
+		       COALESCE(latest.created_at,c.created_at),
+		       CASE WHEN c.type='group' THEN ARRAY(SELECT gc.name::text FROM group_channels gc WHERE gc.conversation_id=c.id AND gc.deleted_at IS NULL ORDER BY gc.id) ELSE ARRAY[]::text[] END,
+		       CASE WHEN c.type='group' AND latest.id IS NOT NULL THEN COALESCE(topic.name,'Thảo luận chung') ELSE '' END,
+		       COALESCE(NULLIF(BTRIM(sender.display_name),''),sender.username,''),
+		       COALESCE(latest.user_id,0),
+		       COALESCE((SELECT COUNT(*) FROM messages m WHERE m.conversation_id=c.id
+             AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
+             AND m.id>CASE WHEN c.type='group' THEN COALESCE((
+               SELECT gcr.last_read_message_id FROM group_channel_reads gcr
+               WHERE gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(m.channel_id,0)
+             ),cm.last_read_message_id) ELSE cm.last_read_message_id END
+             AND m.id>cm.cleared_through_message_id AND m.user_id<>$1 AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		         (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id))),0), COALESCE(c.group_avatar_ref,''),
+             CASE WHEN c.type='group' THEN ARRAY(
+               SELECT u.username
+               FROM conversation_members avatar_member
+               JOIN users u ON u.id=avatar_member.user_id
+               WHERE avatar_member.conversation_id=c.id
+               ORDER BY CASE WHEN avatar_member.user_id=$1 THEN 1 ELSE 0 END, avatar_member.user_id
+               LIMIT 3
+             ) ELSE ARRAY[]::text[] END,
+             COALESCE((SELECT NOT p.message_notifications OR COALESCE(p.muted_until>NOW(),FALSE)
+               FROM group_notification_preferences p
+               WHERE p.conversation_id=c.id AND p.user_id=$1),FALSE)
+
+		FROM conversations c
+		JOIN conversation_members cm ON cm.conversation_id=c.id
+		LEFT JOIN conversation_category_assignments ca ON ca.conversation_id=c.id AND ca.user_id=$1
+        LEFT JOIN LATERAL (
+          SELECT m.id,m.text,m.created_at,m.user_id,m.channel_id
+          FROM messages m
+          WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id
+            AND (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL))
+            AND (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+              (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))
+          ORDER BY m.id DESC LIMIT 1
+        ) latest ON TRUE
+        LEFT JOIN users sender ON sender.id=latest.user_id
+        LEFT JOIN group_channels topic ON topic.id=latest.channel_id AND topic.conversation_id=c.id AND topic.deleted_at IS NULL
+        WHERE cm.user_id=$1
+          AND ($5::bigint=0 OR c.id=$5)
+          AND (NOT cm.history_hidden OR EXISTS (
+            SELECT 1 FROM messages visible_message
+            WHERE visible_message.conversation_id=c.id AND visible_message.id>cm.cleared_through_message_id
+              AND (visible_message.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=visible_message.channel_id AND active_channel.deleted_at IS NULL))
+              AND (c.type='direct' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+                (b.blocker_id=$1 AND b.blocked_id=visible_message.user_id) OR (b.blocked_id=$1 AND b.blocker_id=visible_message.user_id)))
+          ))
+          AND ($4::bigint=-1 OR ($4=0 AND ca.category_id IS NULL) OR ca.category_id=$4)
+		  AND ($8::text='' OR c.type=$8)
+		  AND ($7::boolean=FALSE OR cm.manual_unread OR EXISTS (
+		    SELECT 1 FROM messages unread
+		    WHERE unread.conversation_id=c.id
+              AND unread.id>CASE WHEN c.type='group' THEN COALESCE((
+                SELECT gcr.last_read_message_id FROM group_channel_reads gcr
+                WHERE gcr.conversation_id=c.id AND gcr.user_id=$1 AND gcr.channel_id=COALESCE(unread.channel_id,0)
+              ),cm.last_read_message_id) ELSE cm.last_read_message_id END
+              AND unread.id>cm.cleared_through_message_id AND unread.user_id<>$1
+              AND (unread.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=unread.channel_id AND active_channel.deleted_at IS NULL))
+		      AND NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		        (b.blocker_id=$1 AND b.blocked_id=unread.user_id) OR (b.blocked_id=$1 AND b.blocker_id=unread.user_id))
+		  ))
+		  AND ($6::text='' OR strpos(`+searchx.FoldSQL("COALESCE(c.name,'')")+`, `+searchx.FoldSQL("$6")+`)>0
+		    OR EXISTS (SELECT 1 FROM conversation_members other
+		       JOIN users u ON u.id=other.user_id
+		       LEFT JOIN friend_contact_metadata meta ON meta.owner_id=$1 AND meta.contact_id=other.user_id
+		       WHERE other.conversation_id=c.id AND other.user_id<>$1
+		         AND (strpos(`+searchx.FoldSQL("u.username")+`, `+searchx.FoldSQL("$6")+`)>0 OR strpos(`+searchx.FoldSQL("u.display_name")+`, `+searchx.FoldSQL("$6")+`)>0 OR strpos(`+searchx.FoldSQL("meta.nickname")+`, `+searchx.FoldSQL("$6")+`)>0))
+		    OR EXISTS (SELECT 1 FROM messages msg WHERE msg.conversation_id=c.id AND msg.id>cm.cleared_through_message_id
+		       AND msg.deleted_at IS NULL
+               AND (msg.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=msg.channel_id AND active_channel.deleted_at IS NULL))
+               AND strpos(`+searchx.FoldSQL("msg.text")+`, `+searchx.FoldSQL("$6")+`)>0
+		       AND (c.type='direct' OR NOT EXISTS (SELECT 1 FROM user_blocks b WHERE
+		         (b.blocker_id=$1 AND b.blocked_id=msg.user_id) OR (b.blocked_id=$1 AND b.blocker_id=msg.user_id)))))
+		ORDER BY (cm.pinned_at IS NOT NULL) DESC,cm.pinned_at DESC,COALESCE((SELECT MAX(m.created_at) FROM messages m WHERE m.conversation_id=c.id AND m.id>cm.cleared_through_message_id AND
+                 (m.channel_id IS NULL OR EXISTS (SELECT 1 FROM group_channels active_channel WHERE active_channel.id=m.channel_id AND active_channel.deleted_at IS NULL)) AND
+		         (c.type='direct' OR NOT EXISTS(SELECT 1 FROM user_blocks b WHERE
+		           (b.blocker_id=$1 AND b.blocked_id=m.user_id) OR (b.blocked_id=$1 AND b.blocker_id=m.user_id)))), c.created_at) DESC, c.id DESC
+		LIMIT $2 OFFSET $3`,
+		claims.UserID, limit, offset, categoryID, conversationID, keyword, unreadOnly, conversationType)
+	if err != nil {
+		log.Printf("list conversations query failed: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
+		return
+	}
+	defer rows.Close()
+
+	items := []conversation{}
+	for rows.Next() {
+		var c conversation
+		var lastRead, memberCount, unreadCount int64
+		var groupAvatarRef string
+		var lastMessageAt time.Time
+		if err := rows.Scan(&c.CategoryID, &c.ID, &c.Type, &c.Name, &c.CreatedAt, &lastRead, &c.PinnedAt, &c.ManualUnread, &c.Wallpaper, &memberCount, &c.LastMessage, &lastMessageAt, &c.TopicNames, &c.LastMessageTopic, &c.LastMessageSender, &c.LastMessageSenderID, &unreadCount, &groupAvatarRef, &c.AvatarMembers, &c.Muted); err != nil {
+			log.Printf("list conversations scan failed: %v", err)
+			httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
+			return
+		}
+		c.HasTopics = len(c.TopicNames) > 0
+		c.MemberCount = int(memberCount)
+		c.UnreadCount = int(unreadCount)
+		c.LastMessageAt = &lastMessageAt
+		if c.Type == "group" && groupAvatarRef != "" && s.storage != nil && s.storage.Configured() {
+			c.AvatarURL, _ = s.storage.SignedGetURL(groupAvatarRef, time.Hour)
+		}
+
+		if c.Type == "direct" {
+			var otherID int64
+			var username, displayName string
+			var showOnline bool
+			err := s.db.QueryRow(r.Context(), `
+				SELECT u.id,u.username,COALESCE(NULLIF(BTRIM(meta.nickname),''),NULLIF(BTRIM(u.display_name),''),u.username),u.show_online_status,
+				       EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=$2 AND b.blocked_id=u.id),
+				       EXISTS(SELECT 1 FROM user_blocks b WHERE b.blocker_id=u.id AND b.blocked_id=$2)
+				FROM conversation_members cm
+				JOIN users u ON u.id=cm.user_id
+				LEFT JOIN friend_contact_metadata meta ON meta.owner_id=$2 AND meta.contact_id=u.id
+				  AND EXISTS (SELECT 1 FROM friend_connections fc WHERE fc.user_low=LEAST($2::bigint,u.id)
+				    AND fc.user_high=GREATEST($2::bigint,u.id) AND fc.status='accepted')
+				WHERE cm.conversation_id=$1 AND cm.user_id<>$2 LIMIT 1`,
+				c.ID, claims.UserID).Scan(&otherID, &username, &displayName, &showOnline, &c.BlockedByMe, &c.BlockedByOther)
+			if err == nil {
+				c.Name = displayName
+				c.OtherUsername = username
+				c.OtherUserID = &otherID
+				c.Online = !c.BlockedByMe && !c.BlockedByOther && showOnline && s.redis.Exists(r.Context(), presenceKey(otherID)).Val() > 0
+			}
+		}
+		items = append(items, c)
+	}
+	if err := rows.Err(); err != nil {
+		log.Printf("list conversations rows failed: %v", err)
+		httpx.Error(w, http.StatusInternalServerError, "cannot load conversations")
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.JSON(w, http.StatusOK, items)
+}
+
+func (s *server) createDirect(w http.ResponseWriter, r *http.Request) {
+	claims, _ := authx.ClaimsFromContext(r.Context())
+	var body struct {
+		Username string `json:"username"`
+	}
+	if json.NewDecoder(r.Body).Decode(&body) != nil {
+		httpx.Error(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	username := strings.ToLower(strings.TrimSpace(body.Username))
+	if username == "" || username == claims.Username {
+		httpx.Error(w, http.StatusBadRequest, "invalid username")
+		return
+	}
+
+	var otherID int64
+	var otherName, otherUsername string
+	var showOnline bool
+	if err := s.db.QueryRow(r.Context(),
+		`SELECT id,username,COALESCE(NULLIF(BTRIM(display_name),''),username),show_online_status FROM users WHERE username=$1`, username,
+	).Scan(&otherID, &otherUsername, &otherName, &showOnline); err != nil {
+		httpx.Error(w, http.StatusNotFound, "user not found")
+		return
+	}
+	blocked, err := s.blockedPair(r.Context(), claims.UserID, otherID)
+	if err != nil {
+		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify contact policy")
+		return
+	}
+	if blocked {
+		httpx.Error(w, http.StatusForbidden, "direct contact is blocked")
+		return
+	}
+
+	ids := []int64{claims.UserID, otherID}
+	key := directKey(claims.UserID, otherID)
+
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot create conversation")
+		return
+	}
+	defer tx.Rollback(r.Context())
+
+	var id int64
+	var createdAt time.Time
+	err = tx.QueryRow(r.Context(), `
+		INSERT INTO conversations(type,direct_key,created_by)
+		VALUES('direct',$1,$2)
+		ON CONFLICT(direct_key) DO UPDATE SET direct_key=EXCLUDED.direct_key
+		RETURNING id,created_at`, key, claims.UserID).Scan(&id, &createdAt)
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot create conversation")
+		return
+	}
+
+	for _, uid := range ids {
+		if _, err := tx.Exec(r.Context(), `
+			INSERT INTO conversation_members(conversation_id,user_id,role)
+			VALUES($1,$2,'member') ON CONFLICT DO NOTHING`, id, uid); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "cannot add member")
+			return
+		}
+	}
+
+	// Explicitly reopening a direct chat restores it only for the requester.
+	if _, err := tx.Exec(r.Context(), `UPDATE conversation_members SET history_hidden=FALSE WHERE conversation_id=$1 AND user_id=$2`, id, claims.UserID); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot reopen conversation")
+		return
+	}
+
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot save conversation")
+		return
+	}
+
+	c := conversation{
+		ID: id, Type: "direct", Name: otherName, OtherUserID: &otherID, OtherUsername: otherUsername,
+		MemberCount: 2, CreatedAt: createdAt,
+		Online: showOnline && s.redis.Exists(r.Context(), presenceKey(otherID)).Val() > 0,
+	}
+	s.publishConversationEvent(r.Context(), ids, realtimeEvent{Type: "conversation.created", ConversationID: id, Conversation: &c})
+	httpx.JSON(w, http.StatusCreated, c)
+}
+
+func (s *server) createGroup(w http.ResponseWriter, r *http.Request) {
+	claims, _ := authx.ClaimsFromContext(r.Context())
+	var body struct {
+		Name        string   `json:"name"`
+		Usernames   []string `json:"usernames"`
+		Description string   `json:"description"`
+		Topic       string   `json:"topic"`
+		Rules       string   `json:"rules"`
+		Visibility  string   `json:"visibility"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 32768)).Decode(&body) != nil {
+		httpx.Error(w, http.StatusBadRequest, "invalid body")
+		return
+	}
+	name := strings.TrimSpace(body.Name)
+	if name == "" || len(name) > 120 {
+		httpx.Error(w, http.StatusBadRequest, "group name is required and must be <= 120 characters")
+		return
+	}
+	if body.Visibility == "" {
+		body.Visibility = "private"
+	}
+	if !validCommunityFields(communityFields{body.Description, body.Topic, body.Rules, body.Visibility}) {
+		httpx.Error(w, http.StatusBadRequest, "invalid community fields")
+		return
+	}
+	if len(body.Usernames) > 50 {
+		httpx.Error(w, 400, "maximum 50 invited members")
+		return
+	}
+
+	userIDs, missing := s.resolveGroupMembers(r.Context(), claims.UserID, claims.Username, body.Usernames)
+	if len(missing) > 0 {
+		httpx.Error(w, http.StatusBadRequest, "users not found: "+strings.Join(missing, ", "))
+		return
+	}
+	if len(userIDs) < 1 {
+		httpx.Error(w, http.StatusBadRequest, "group owner is required")
+		return
+	}
+
+	tx, err := s.db.Begin(r.Context())
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot create group")
+		return
+	}
+	defer tx.Rollback(r.Context())
+
+	// Direct group creation can include only the creator's accepted friends.
+	// Validate before creating the group, preventing partial membership writes.
+	for _, candidateID := range userIDs {
+		if candidateID == claims.UserID {
+			continue
+		}
+		allowed, err := groupMemberInvitationEligible(r.Context(), tx, claims.UserID, candidateID)
+		if err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "cannot verify friendship")
+			return
+		}
+		if !allowed {
+			httpx.Error(w, http.StatusForbidden, "chỉ có thể tạo nhóm với bạn bè đã kết bạn")
+			return
+		}
+	}
+
+	var id int64
+	var createdAt time.Time
+	if err := tx.QueryRow(r.Context(), `
+		INSERT INTO conversations(type,name,created_by,group_description,group_topic,group_rules,group_visibility)
+		VALUES('group',$1,$2,$3,$4,$5,$6) RETURNING id,created_at`,
+		name, claims.UserID, strings.TrimSpace(body.Description), strings.TrimSpace(body.Topic), strings.TrimSpace(body.Rules), body.Visibility).Scan(&id, &createdAt); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot create group")
+		return
+	}
+
+	for _, uid := range userIDs {
+		role := "member"
+		if uid == claims.UserID {
+			role = "owner"
+		}
+		if _, err := tx.Exec(r.Context(), `
+			INSERT INTO conversation_members(conversation_id,user_id,role)
+			VALUES($1,$2,$3)`, id, uid, role); err != nil {
+			httpx.Error(w, http.StatusInternalServerError, "cannot add group member")
+			return
+		}
+	}
+	if err := tx.Commit(r.Context()); err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot save group")
+		return
+	}
+
+	c := conversation{ID: id, Type: "group", Name: name, MemberCount: len(userIDs), CreatedAt: createdAt}
+	s.publishConversationEvent(r.Context(), userIDs, realtimeEvent{Type: "conversation.created", ConversationID: id, Conversation: &c})
+
+	recipients := make([]int64, 0, len(userIDs))
+	for _, uid := range userIDs {
+		if uid != claims.UserID {
+			recipients = append(recipients, uid)
+		}
+	}
+	s.sendPushAsync(recipients, onesignalx.Notification{
+		Title: "ChatNet",
+		Body:  "Bạn vừa được thêm vào một nhóm chat mới.",
+		URL:   fmt.Sprintf("https://chat.codelocal.cloud/?conversation=%d", id),
+		Data:  map[string]any{"type": "conversation.created", "conversationId": id},
+	})
+
+	httpx.JSON(w, http.StatusCreated, c)
+}
+
+func (s *server) resolveGroupMembers(ctx context.Context, ownerID int64, ownerUsername string, usernames []string) ([]int64, []string) {
+	userIDs := []int64{ownerID}
+	seen := map[int64]bool{ownerID: true}
+	missing := []string{}
+
+	for _, raw := range usernames {
+		username := strings.ToLower(strings.TrimSpace(raw))
+		if username == "" || username == ownerUsername {
+			continue
+		}
+		var id int64
+		if err := s.db.QueryRow(ctx, `SELECT id FROM users WHERE username=$1`, username).Scan(&id); err != nil {
+			missing = append(missing, username)
+			continue
+		}
+		if !seen[id] {
+			seen[id] = true
+			userIDs = append(userIDs, id)
+		}
+	}
+	return userIDs, missing
+}
+
+func directKey(a, b int64) string {
+	if a > b {
+		a, b = b, a
+	}
+	return fmt.Sprintf("%d:%d", a, b)
+}
