@@ -124,21 +124,25 @@ class ContactFriendProfileSheet extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(13, 0, 13, 15),
                 children: [
                   Container(
-                    height: 80,
-                    decoration: BoxDecoration(
-                      gradient: socoGradient,
-                      borderRadius: BorderRadius.circular(11),
+                    key: const ValueKey('friend-profile-hero'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 18,
                     ),
-                  ),
-                  Transform.translate(
-                    offset: const Offset(0, -29),
+                    decoration: BoxDecoration(
+                      color: socoSurfaceMuted,
+                      border: Border.all(color: socoLine),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
                     child: Column(
                       children: [
                         UserAvatar(
+                          key: const ValueKey('friend-profile-avatar'),
                           name: name,
                           username: person['username']?.toString(),
                           online: person['online'] == true && !blocked,
-                          size: 72,
+                          size: 76,
+                          circular: true,
                           fetchProfileImage: !api.isDemo,
                         ),
                         const SizedBox(height: 7),
@@ -146,7 +150,7 @@ class ContactFriendProfileSheet extends StatelessWidget {
                           name,
                           style: const TextStyle(
                             color: socoNavy,
-                            fontSize: 17,
+                            fontSize: 20,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
@@ -227,6 +231,7 @@ class ContactFriendProfileSheet extends StatelessWidget {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 12),
                   const Divider(color: Color(0xFFE7EDF7), height: 1),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
