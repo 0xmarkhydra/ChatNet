@@ -558,6 +558,7 @@ class _MarketScreenState extends State<MarketScreen> {
               );
               return _ProductCard(
                 product: item,
+                showSamplePhoto: widget.api.isDemo,
                 formattedPrice: price,
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute(
@@ -581,6 +582,24 @@ class _MarketScreenState extends State<MarketScreen> {
             },
           ),
       ],
+    );
+  }
+
+  Widget _transactionThumbnail(Json item) {
+    final placeholder = Semantics(
+      key: const ValueKey('market-item-photo-placeholder'),
+      label: tr(context, 'market.photoUnavailable'),
+      child: const ColoredBox(
+        color: socoSoftBlue,
+        child: AppIcon(LucideIcons.shoppingBag, color: socoBlue),
+      ),
+    );
+    if (!widget.api.isDemo) return placeholder;
+    final index = ((item['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1;
+    return Image.asset(
+      'assets/market-$index.png',
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => placeholder,
     );
   }
 
@@ -703,17 +722,7 @@ class _MarketScreenState extends State<MarketScreen> {
                             child: SizedBox(
                               width: 52,
                               height: 52,
-                              child: Image.asset(
-                                'assets/market-${((line['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1}.png',
-                                fit: BoxFit.cover,
-                                errorBuilder: (_, _, _) => const ColoredBox(
-                                  color: socoSoftBlue,
-                                  child: AppIcon(
-                                    LucideIcons.shoppingBag,
-                                    color: socoBlue,
-                                  ),
-                                ),
-                              ),
+                              child: _transactionThumbnail(line),
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -1012,14 +1021,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 child: SizedBox(
                   width: 56,
                   height: 56,
-                  child: Image.asset(
-                    'assets/market-${((order['id'] as num?)?.toInt() ?? 0).abs() % 6 + 1}.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const ColoredBox(
-                      color: socoSoftBlue,
-                      child: AppIcon(LucideIcons.shoppingBag, color: socoBlue),
-                    ),
-                  ),
+                  child: _transactionThumbnail(order),
                 ),
               ),
               const SizedBox(width: 10),
@@ -1171,52 +1173,65 @@ class _MarketScreenState extends State<MarketScreen> {
           fg: socoBlue,
         ),
         const SizedBox(height: 12),
-        SizedBox(
-          height: 78,
-          child: Row(
-            children: [
-              InkWell(
-                key: const ValueKey('sell-add-photo'),
-                onTap: () => _toast('Chọn ảnh/video sẽ có ở bản sau.'),
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  width: 78,
-                  decoration: BoxDecoration(
-                    color: socoSoftBlue,
+        if (widget.api.isDemo)
+          SizedBox(
+            height: 78,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  InkWell(
+                    key: const ValueKey('sell-add-photo'),
+                    onTap: () => _toast('Chọn ảnh/video sẽ có ở bản sau.'),
                     borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: socoBlue),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      AppIcon(LucideIcons.imagePlus, color: socoBlue),
-                      SizedBox(height: 4),
-                      Text(
-                        tr(context, 'market.media'),
-                        style: TextStyle(fontSize: 11, color: socoBlue),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              for (final i in [1, 2, 3])
-                Padding(
-                  padding: const EdgeInsets.only(left: 8),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: Image.asset(
-                      'assets/market-$i.png',
+                    child: Container(
                       width: 78,
-                      height: 78,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) =>
-                          const SizedBox(width: 78, height: 78),
+                      decoration: BoxDecoration(
+                        color: socoSoftBlue,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: socoBlue),
+                      ),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const AppIcon(
+                            LucideIcons.images,
+                            size: 24,
+                            color: socoBlue,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            tr(context, 'market.media'),
+                            style: const TextStyle(fontSize: 11, color: socoBlue),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-            ],
+                  for (final i in [1, 2, 3])
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Image.asset(
+                          'assets/market-$i.png',
+                          width: 78,
+                          height: 78,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) =>
+                              const SizedBox(width: 78, height: 78),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          )
+        else
+          Text(
+            tr(context, 'market.draftUploadsUnavailable'),
+            style: const TextStyle(color: socoMuted),
           ),
-        ),
         const SizedBox(height: 12),
         Container(
           padding: const EdgeInsets.all(14),
@@ -1544,12 +1559,14 @@ class _MarketScreenState extends State<MarketScreen> {
 class _ProductCard extends StatelessWidget {
   const _ProductCard({
     required this.product,
+    required this.showSamplePhoto,
     required this.formattedPrice,
     required this.onTap,
     required this.onQuickCart,
   });
 
   final Json product;
+  final bool showSamplePhoto;
   final String formattedPrice;
   final VoidCallback onTap;
   final VoidCallback onQuickCart;
@@ -1582,17 +1599,28 @@ class _ProductCard extends StatelessWidget {
                       colors: [Color(0xFFEFF4FF), Color(0xFFF3EEFF)],
                     ),
                   ),
-                  child: Image.asset(
-                    'assets/market-$imageIndex.png',
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const Center(
-                      child: AppIcon(
-                        LucideIcons.shoppingBag,
-                        size: 36,
-                        color: socoBlue,
-                      ),
-                    ),
-                  ),
+                  child: showSamplePhoto
+                      ? Image.asset(
+                          'assets/market-$imageIndex.png',
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => const Center(
+                            child: AppIcon(
+                              LucideIcons.shoppingBag,
+                              size: 36,
+                              color: socoBlue,
+                            ),
+                          ),
+                        )
+                      : Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              tr(context, 'market.photoUnavailable'),
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: socoMuted, fontSize: 12),
+                            ),
+                          ),
+                        ),
                 ),
                 Positioned(
                   top: 8,
@@ -1763,6 +1791,16 @@ class MarketProductDetailScreen extends StatelessWidget {
     );
     // The hero asset already draws share and heart; those keep only the hit
     // area (transparent). Back is drawn here.
+    final noPhoto = ColoredBox(
+      color: socoSoftBlue,
+      child: Center(
+        child: Text(
+          tr(context, 'market.photoUnavailable'),
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: socoMuted),
+        ),
+      ),
+    );
     Widget circle(
       IconData icon,
       VoidCallback? onTap, {
@@ -1790,18 +1828,14 @@ class MarketProductDetailScreen extends StatelessWidget {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                Image.asset(
-                  'assets/market-detail-hero.png',
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, _, _) => const ColoredBox(
-                    color: socoSoftBlue,
-                    child: AppIcon(
-                      LucideIcons.shoppingBag,
-                      size: 64,
-                      color: socoBlue,
-                    ),
-                  ),
-                ),
+                if (api.isDemo)
+                  Image.asset(
+                    'assets/market-detail-hero.png',
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => noPhoto,
+                  )
+                else
+                  noPhoto,
                 SafeArea(
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(12, 40, 12, 0),
@@ -2198,6 +2232,7 @@ class MarketShopScreen extends StatelessWidget {
                 for (final p in products)
                   _ProductCard(
                     product: p,
+                    showSamplePhoto: api.isDemo,
                     formattedPrice: formatMarketPrice(
                       (p['priceAmount'] as num?)?.toInt() ?? 0,
                       p['priceUnit']?.toString() ?? 'VND',

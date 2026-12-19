@@ -534,6 +534,8 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _mediaControlMessages = <String, Map<String, String>>{
   'vi': {
+    'market.draftUploadsUnavailable': 'Tải ảnh hoặc video chưa được hỗ trợ.',
+    'market.photoUnavailable': 'Ảnh sản phẩm chưa khả dụng',
     'market.catalogNoMatch': 'Chưa có sản phẩm phù hợp',
     'market.catalogEmptyDemoHint':
         'Thử đổi danh mục hoặc đăng bán sản phẩm đầu tiên.',
@@ -705,6 +707,9 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'market.draftUploadsUnavailable':
+        'Photo and video uploads are not available yet.',
+    'market.photoUnavailable': 'Product photo unavailable',
     'market.catalogNoMatch': 'No matching products',
     'market.catalogEmptyDemoHint':
         'Try another category or list the first product.',
@@ -879,6 +884,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'market.draftUploadsUnavailable': '暂不支持上传图片或视频。',
+    'market.photoUnavailable': '暂无商品图片',
     'market.catalogNoMatch': '没有符合条件的商品',
     'market.catalogEmptyDemoHint': '请尝试其他分类，或发布第一件商品。',
     'market.catalogEmptySearchHint': '请尝试其他关键词，或发布第一件商品。',
@@ -1036,6 +1043,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'market.draftUploadsUnavailable': '写真や動画はまだアップロードできません。',
+    'market.photoUnavailable': '商品画像はありません',
     'market.catalogNoMatch': '条件に合う商品がありません',
     'market.catalogEmptyDemoHint': '別のカテゴリを選ぶか、最初の商品を出品してください。',
     'market.catalogEmptySearchHint': '別のキーワードで検索するか、最初の商品を出品してください。',
@@ -1194,6 +1203,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'market.draftUploadsUnavailable': '사진이나 동영상 업로드는 아직 지원되지 않습니다.',
+    'market.photoUnavailable': '상품 사진이 없습니다',
     'market.catalogNoMatch': '조건에 맞는 상품이 없습니다',
     'market.catalogEmptyDemoHint': '다른 카테고리를 선택하거나 첫 상품을 등록해 보세요.',
     'market.catalogEmptySearchHint': '다른 검색어를 입력하거나 첫 상품을 등록해 보세요.',
