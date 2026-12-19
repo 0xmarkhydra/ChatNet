@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/localization.dart';
 import 'package:soco/reaction_participants_sheet.dart';
 
 class _ReactionApi extends DemoApi {
@@ -14,7 +15,88 @@ class _ReactionApi extends DemoApi {
   };
 }
 
+class _RetryReactionApi extends _ReactionApi {
+  static const marker = 'fixture-internal-reaction-error';
+  bool unavailable = true;
+  int loads = 0;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method != 'GET') throw StateError('No mutation in reaction fixture');
+    if (Uri.parse(path).path.endsWith('/reactions')) {
+      loads++;
+      if (unavailable) throw const ApiError(marker, 503);
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  for (final (locale, chat, title, all, retry, failed, message) in [
+    (
+      'en',
+      true,
+      'Message reactions',
+      'All 1',
+      'Try again',
+      'Could not load reactions.',
+      'Message',
+    ),
+    ('zh', false, '帖子表情回应', '全部 1', '重试', '无法加载表情回应。', '发消息'),
+    (
+      'ja',
+      true,
+      'メッセージへのリアクション',
+      'すべて 1',
+      '再試行',
+      'リアクションを読み込めませんでした。',
+      'メッセージ',
+    ),
+    ('ko', false, '게시물 반응', '전체 1', '다시 시도', '반응을 불러오지 못했습니다.', '메시지 보내기'),
+  ]) {
+    testWidgets('Reaction sheet copy and retry follow $locale', (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _RetryReactionApi();
+      addTearDown(api.dispose);
+      final contacted = <String>[];
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: locale,
+          messages: const {},
+          child: MaterialApp(
+            home: Scaffold(
+              body: ReactionParticipantsSheet(
+                api: api,
+                id: 1,
+                isPost: !chat,
+                reactions: const [
+                  {'emoji': '👍', 'count': 1},
+                ],
+                onMessage: contacted.add,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+      expect(find.text(all), findsOneWidget);
+      expect(find.text(failed), findsOneWidget);
+      expect(find.textContaining(_RetryReactionApi.marker), findsNothing);
+      expect(api.loads, 1);
+      api.unavailable = false;
+      await tester.tap(find.text(retry));
+      await tester.pumpAndSettle();
+      expect(api.loads, 2);
+      expect(find.text('Linh'), findsOneWidget);
+      expect(find.text(message), findsOneWidget);
+      expect(contacted, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('reaction row offers profile and message actions', (
     tester,
   ) async {
