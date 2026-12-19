@@ -405,8 +405,8 @@ void main() {
     await openChatParityDemo(tester, api);
     final groupRow = find.byKey(const ValueKey('rail-room-1'));
     expect(groupRow, findsOneWidget);
-    // Topic-enabled rooms reserve a third preview line in the current inbox.
-    expect(tester.getSize(groupRow).height, closeTo(84, 1));
+    // Topic-enabled rows use the reviewed FigCraft height with a topic line.
+    expect(tester.getSize(groupRow).height, closeTo(73, 1));
     final cluster = find.descendant(
       of: groupRow,
       matching: find.byType(ConversationAvatarView),
