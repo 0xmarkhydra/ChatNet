@@ -3916,6 +3916,45 @@ class _ChatScreenState extends _ChatScreenBase
                 visualDensity: VisualDensity.standard,
                 shape: const CircleBorder(),
               );
+              final Widget tools = !showTools
+                  ? const SizedBox.shrink()
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: const ValueKey('composer-quick-media'),
+                          tooltip: 'Đính kèm ảnh hoặc video',
+                          style: actionStyle,
+                          onPressed: disabled
+                              ? null
+                              : () => _pickAttachment(mediaOnly: true),
+                          icon: const AppIcon(
+                            LucideIcons.images,
+                            size: 21,
+                          ),
+                        ),
+                        IconButton(
+                          key: const ValueKey('composer-file-action'),
+                          tooltip: tr(context, 'ui.attachFile'),
+                          style: actionStyle,
+                          onPressed: disabled ? null : _pickAttachment,
+                          icon: const AppIcon(
+                            LucideIcons.paperclip,
+                            size: 21,
+                          ),
+                        ),
+                        IconButton(
+                          key: const ValueKey('composer-voice-action'),
+                          tooltip: _voiceTooltip(),
+                          style: actionStyle,
+                          onPressed: disabled ? null : _recordVoice,
+                          icon: const AppIcon(
+                            LucideIcons.mic,
+                            size: 21,
+                          ),
+                        ),
+                      ],
+                    );
               return TextFieldTapRegion(
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
@@ -3943,50 +3982,17 @@ class _ChatScreenState extends _ChatScreenBase
                               size: 24,
                             ),
                     ),
-                    AnimatedSize(
-                      duration: duration,
-                      curve: Curves.easeInOutCubic,
-                      alignment: Alignment.centerLeft,
-                      child: !showTools
-                          ? const SizedBox.shrink()
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                IconButton(
-                                  key: const ValueKey('composer-quick-media'),
-                                  tooltip: 'Đính kèm ảnh hoặc video',
-                                  style: actionStyle,
-                                  onPressed: disabled
-                                      ? null
-                                      : () => _pickAttachment(mediaOnly: true),
-                                  icon: const AppIcon(
-                                    LucideIcons.images,
-                                    size: 21,
-                                  ),
-                                ),
-                                IconButton(
-                                  key: const ValueKey('composer-file-action'),
-                                  tooltip: tr(context, 'ui.attachFile'),
-                                  style: actionStyle,
-                                  onPressed: disabled ? null : _pickAttachment,
-                                  icon: const AppIcon(
-                                    LucideIcons.paperclip,
-                                    size: 21,
-                                  ),
-                                ),
-                                IconButton(
-                                  key: const ValueKey('composer-voice-action'),
-                                  tooltip: _voiceTooltip(),
-                                  style: actionStyle,
-                                  onPressed: disabled ? null : _recordVoice,
-                                  icon: const AppIcon(
-                                    LucideIcons.mic,
-                                    size: 21,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
+                    // A zero-length AnimatedSize relayouts itself mid-layout,
+                    // so reduced motion swaps the tools without it.
+                    if (duration == Duration.zero)
+                      tools
+                    else
+                      AnimatedSize(
+                        duration: duration,
+                        curve: Curves.easeInOutCubic,
+                        alignment: Alignment.centerLeft,
+                        child: tools,
+                      ),
                     const SizedBox(width: SocoTokens.space1),
                     Expanded(
                       child: TextField(
