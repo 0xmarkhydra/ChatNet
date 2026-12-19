@@ -13,6 +13,39 @@ Future<void> openContacts(WidgetTester tester, DemoApi api) async {
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('nav-contacts')));
   await tester.pumpAndSettle();
+  final friend = find.byKey(const ValueKey('friend-row-2'));
+  // The directory awaits friends, suggestions, invitations and metadata.
+  for (var step = 0; step < 12 && friend.evaluate().isEmpty; step++) {
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  expect(friend, findsOneWidget);
+  await tester.pump(const Duration(milliseconds: 250));
+  await tester.pumpAndSettle();
+}
+
+Future<void> selectContactSection(WidgetTester tester, int index) async {
+  const moreLabels = {
+    1: 'Nhóm chat',
+    3: 'Cuộc gọi',
+    4: 'Khám phá',
+    5: 'Dịch AI',
+  };
+  if (moreLabels.containsKey(index)) {
+    final more = find.byWidgetPredicate(
+      (widget) => widget is PopupMenuButton<int> && widget.tooltip == 'Thêm',
+    );
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final option = find.widgetWithText(PopupMenuItem<int>, moreLabels[index]!);
+    expect(option.hitTestable(), findsOneWidget);
+    await tester.tap(option);
+  } else {
+    final segment = find.byKey(ValueKey('contacts-tab-$index'));
+    expect(segment.hitTestable(), findsOneWidget);
+    await tester.tap(segment);
+  }
+  await tester.pump(const Duration(milliseconds: 250));
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -43,12 +76,12 @@ void main() {
     await openContacts(tester, DemoApi());
     final tab = find.byKey(const ValueKey('contacts-tab-0'));
     final row = find.byKey(const ValueKey('friend-row-2'));
-    final add = find.byKey(const ValueKey('friends-add-button'));
-    expect(tester.getSize(tab).height, lessThanOrEqualTo(36));
-    expect(tester.getSize(row).height, lessThanOrEqualTo(56));
-    expect(tester.getSize(add).height, lessThanOrEqualTo(32));
+    final add = find.byKey(const ValueKey('contacts-add-friend'));
+    expect(tester.getSize(tab).height, 36);
+    expect(tester.getSize(row), const Size(355, 60));
+    expect(tester.getSize(add), const Size.square(40));
     expect(find.byKey(const ValueKey('friends-local-search')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.tap(find.byKey(const ValueKey('contacts-search-open')));
     await tester.pumpAndSettle();
     final search = find.byKey(const ValueKey('shell-global-search'));
     expect(tester.getSize(search).height, lessThanOrEqualTo(48));
@@ -98,10 +131,13 @@ void main() {
       'Dịch AI cuộc gọi',
     ];
     for (var tab = 0; tab < 6; tab++) {
-      final target = find.byKey(ValueKey('contacts-tab-$tab'));
-      await tester.ensureVisible(target);
-      await tester.tap(target);
-      await tester.pumpAndSettle();
+      if ([0, 2].contains(tab) &&
+          find.byKey(ValueKey('contacts-tab-$tab')).evaluate().isEmpty) {
+        // A secondary page replaces the compact segments with Back.
+        await tester.tap(find.byTooltip('Quay lại'));
+        await tester.pumpAndSettle();
+      }
+      await selectContactSection(tester, tab);
       for (final header in headers) {
         // Discovery intentionally retains its invitation section heading.
         if (tab == 4 && header == 'Lời mời kết bạn') continue;
@@ -139,8 +175,7 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-1')));
-    await tester.pumpAndSettle();
+    await selectContactSection(tester, 1);
     final voice = find.byKey(const ValueKey('contact-group-call-1-audio'));
     final video = find.byKey(const ValueKey('contact-group-call-1-video'));
     expect(find.textContaining('Nhóm của bạn ·'), findsOneWidget);
@@ -264,7 +299,12 @@ void main() {
     await tester.tap(find.text('Ghim'));
     await tester.pumpAndSettle();
     expect(api.contactMetadata[2]?['favorite'], isTrue);
-    await tester.tap(find.text('Yêu thích'));
+    // Favorites filtering is exposed by the wide directory, not the mobile header.
+    tester.view.physicalSize = const Size(1024, 844);
+    await tester.pumpAndSettle();
+    final favorites = find.widgetWithText(TextButton, 'Yêu thích');
+    expect(favorites.hitTestable(), findsOneWidget);
+    await tester.tap(favorites);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('friend-row-2')), findsOneWidget);
     expect(find.byKey(const ValueKey('friend-row-3')), findsNothing);
@@ -274,8 +314,7 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.tap(find.text('Kết bạn mới'));
-    await tester.pumpAndSettle();
+    await selectContactSection(tester, 2);
     expect(
       find.byKey(const ValueKey('friend-invitation-screen')),
       findsOneWidget,
@@ -298,9 +337,7 @@ void main() {
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-4')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-4')));
-    await tester.pumpAndSettle();
+    await selectContactSection(tester, 4);
     expect(
       find.byKey(const ValueKey('contacts-discovery-stats')),
       findsOneWidget,
@@ -318,71 +355,73 @@ void main() {
     );
   });
 
-  testWidgets('header search stays in the active contact subpage', (
+  testWidgets('Contacts search resets on subpage change and filters Groups', (
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    await tester.tap(find.byKey(const ValueKey('contacts-search-open')));
     await tester.pumpAndSettle();
-    final search = find.byKey(const ValueKey('shell-global-search'));
-    await tester.enterText(search, 'không có ai');
+    final compactSearch = find.byKey(const ValueKey('shell-global-search'));
+    await tester.enterText(compactSearch, 'không có ai');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
-    final groups = find.byKey(const ValueKey('contacts-tab-1'));
-    await tester.ensureVisible(groups);
-    await tester.tap(groups);
-    await tester.pumpAndSettle();
-    expect(search, findsNothing);
+
+    await selectContactSection(tester, 1);
+    expect(compactSearch, findsNothing);
     expect(find.byKey(const ValueKey('contacts-group-search')), findsNothing);
     expect(
       find.byKey(const ValueKey('contacts-groups-screen')),
       findsOneWidget,
     );
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+    expect(find.text('Sovo Design Team'), findsOneWidget);
+
+    // The wide shell offers a shared search while the Groups page is active.
+    tester.view.physicalSize = const Size(1024, 844);
     await tester.pumpAndSettle();
+    final search = find.descendant(
+      of: find.byKey(const ValueKey('web-appbar')),
+      matching: find.byType(TextField),
+    );
     expect(tester.widget<TextField>(search).controller!.text, isEmpty);
     await tester.enterText(search, 'không có nhóm nào');
     await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('contacts-groups-screen')),
-      findsOneWidget,
-    );
+    expect(find.text('Sovo Design Team'), findsNothing);
+    expect(find.text('Không có kết quả phù hợp'), findsOneWidget);
     expect(find.byKey(const ValueKey('friend-row-2')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
-    await tester.pumpAndSettle();
   });
 
-  testWidgets('call history has statistics, search and details', (
+  testWidgets('call history shows mobile stats and filters from wide search', (
     tester,
   ) async {
     await openContacts(tester, DemoApi());
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.pumpAndSettle();
+    await selectContactSection(tester, 3);
     expect(find.byKey(const ValueKey('calls-statistics')), findsOneWidget);
     expect(find.text('Cuộc gọi tháng này'), findsOneWidget);
     expect(find.text('Thời lượng cuộc gọi gần nhất'), findsOneWidget);
     expect(find.text('Cuộc gọi nhỡ'), findsWidgets);
     expect(find.byKey(const ValueKey('calls-local-search')), findsNothing);
-    await tester.tap(find.byKey(const ValueKey('header-search-open')));
+
+    tester.view.physicalSize = const Size(1024, 844);
     await tester.pumpAndSettle();
-    await tester.enterText(
-      find.byKey(const ValueKey('shell-global-search')),
-      'không có ai',
+    final header = find.byKey(const ValueKey('web-appbar'));
+    final search = find.descendant(
+      of: header,
+      matching: find.byType(TextField),
     );
+    await tester.enterText(search, 'không có ai');
     await tester.pumpAndSettle();
     expect(find.text('Không có kết quả phù hợp'), findsOneWidget);
     expect(find.text('Mở danh bạ'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('header-search-close')));
+    await tester.tap(
+      find.descendant(of: header, matching: find.byIcon(Icons.close_rounded)),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Cuộc gọi gần đây'), findsOneWidget);
   });
 
   testWidgets('tapping a call opens a centered PWA popup', (tester) async {
     await openContacts(tester, DemoApi());
-    await tester.ensureVisible(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.tap(find.byKey(const ValueKey('contacts-tab-3')));
-    await tester.pumpAndSettle();
+    await selectContactSection(tester, 3);
     final row = find
         .byWidgetPredicate(
           (widget) =>
