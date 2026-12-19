@@ -9,8 +9,12 @@ import 'package:soco/contacts_screen.dart';
 import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
 
-Future<void> openContacts(WidgetTester tester, DemoApi api) async {
-  tester.view.physicalSize = const Size(390, 844);
+Future<void> openContacts(
+  WidgetTester tester,
+  DemoApi api, {
+  double width = 390,
+}) async {
+  tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(SocoApp(api: api));
@@ -349,7 +353,7 @@ void main() {
   });
 
   testWidgets('contacts subpages omit redundant page headers', (tester) async {
-    await openContacts(tester, DemoApi());
+    await openContacts(tester, DemoApi(), width: 1120);
     final headers = [
       'Danh sách bạn bè',
       'Danh sách nhóm',
@@ -417,7 +421,7 @@ void main() {
   testWidgets('directory has all six PWA subpages, including AI calls', (
     tester,
   ) async {
-    await openContacts(tester, DemoApi());
+    await openContacts(tester, DemoApi(), width: 1120);
     for (var tab = 0; tab < 6; tab++) {
       expect(find.byKey(ValueKey('contacts-tab-$tab')), findsOneWidget);
     }
