@@ -84,4 +84,54 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
     },
   );
+
+  testWidgets('FD-12 comment reports show the same safe failure', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _ReportFeedbackFixture();
+    final post = api.posts.first;
+    ((post['comments'] as List).first as Map)['id'] = 981;
+    await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('nav-feed')));
+    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
+
+    final comments = find.byKey(ValueKey('feed-post-comment-${post['id']}'));
+    await Scrollable.ensureVisible(tester.element(comments), alignment: 0.5);
+    await tester.pumpAndSettle();
+    await tester.tap(comments.hitTestable());
+    await tester.pumpAndSettle();
+    final row = find.byKey(const ValueKey('post-comment-981'));
+    final menu = find.descendant(
+      of: row,
+      matching: find.byType(PopupMenuButton<String>),
+    );
+    await tester.ensureVisible(menu);
+    await tester.pumpAndSettle();
+    await tester.tap(menu.hitTestable());
+    await tester.pumpAndSettle();
+    final report = find.byWidgetPredicate(
+      (w) => w is PopupMenuItem<String> && w.value == 'report',
+    );
+    await tester.tap(report.hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SimpleDialogOption, 'Nội dung spam'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining(_ReportFeedbackFixture.marker), findsNothing);
+    expect(
+      find.text('Không gửi được báo cáo. Vui lòng thử lại.'),
+      findsOneWidget,
+    );
+    expect(find.text('Đã gửi báo cáo.'), findsNothing);
+    expect(api.reports, [
+      {'targetType': 'comment', 'targetId': 981, 'reason': 'Nội dung spam'},
+    ]);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 300));
+  });
 }
