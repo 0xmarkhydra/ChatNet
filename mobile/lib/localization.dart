@@ -534,6 +534,11 @@ const demoEnglishBundle = <String, String>{
 // bundle, which already exceeds the backend's 160-entry limit.
 const _mediaControlMessages = <String, Map<String, String>>{
   'vi': {
+    'map.illustration': 'Bản minh họa',
+    'map.locationUnavailable': 'Không lấy được vị trí hiện tại.',
+    'map.locationLastKnown':
+        'Không lấy được vị trí hiện tại. Đang hiển thị vị trí gần nhất.',
+    'map.noNearbyData': 'Chưa có dữ liệu địa điểm gần bạn.',
     'calls.detail.title': 'Chi tiết cuộc gọi',
     'calls.detail.close': 'Đóng chi tiết cuộc gọi',
     'calls.detail.started': 'Thời điểm bắt đầu',
@@ -655,6 +660,11 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Chia sẻ',
   },
   'en': {
+    'map.illustration': 'Demo data',
+    'map.locationUnavailable': 'Could not get your current location.',
+    'map.locationLastKnown':
+        'Could not get your current location. Showing your last known position.',
+    'map.noNearbyData': 'Nearby places are not available on this map yet.',
     'calls.detail.title': 'Call details',
     'calls.detail.close': 'Close call details',
     'calls.detail.started': 'Start time',
@@ -779,6 +789,10 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': 'Share',
   },
   'zh': {
+    'map.illustration': '演示数据',
+    'map.locationUnavailable': '无法获取你的当前位置。',
+    'map.locationLastKnown': '无法获取你的当前位置。正在显示上次获取的位置。',
+    'map.noNearbyData': '此地图暂时没有附近地点数据。',
     'calls.detail.title': '通话详情',
     'calls.detail.close': '关闭通话详情',
     'calls.detail.started': '开始时间',
@@ -889,6 +903,10 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '分享',
   },
   'ja': {
+    'map.illustration': 'デモデータ',
+    'map.locationUnavailable': '現在地を取得できませんでした。',
+    'map.locationLastKnown': '現在地を取得できませんでした。最後に確認できた位置を表示しています。',
+    'map.noNearbyData': 'この地図にはまだ周辺スポットのデータがありません。',
     'calls.detail.title': '通話の詳細',
     'calls.detail.close': '通話の詳細を閉じる',
     'calls.detail.started': '開始時刻',
@@ -1000,6 +1018,10 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'media.share': '共有',
   },
   'ko': {
+    'map.illustration': '데모 데이터',
+    'map.locationUnavailable': '현재 위치를 가져오지 못했습니다.',
+    'map.locationLastKnown': '현재 위치를 가져오지 못했습니다. 마지막으로 확인한 위치를 표시합니다.',
+    'map.noNearbyData': '이 지도에는 아직 주변 장소 데이터가 없습니다.',
     'calls.detail.title': '통화 상세 정보',
     'calls.detail.close': '통화 상세 정보 닫기',
     'calls.detail.started': '시작 시간',
