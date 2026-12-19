@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'core/widgets/app_icon.dart';
 import 'media_viewer.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -740,17 +741,56 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     return ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        for (final item in attachments)
-          ListTile(
-            leading: Icon(
-              kind == 'links' ? Icons.link_rounded : Icons.description_outlined,
-            ),
-            title: Text(item['name']?.toString() ?? 'Nội dung'),
-            subtitle: Text(item['url']?.toString() ?? ''),
-            trailing: const Icon(Icons.open_in_new_rounded),
-            onTap: () => openAttachment(context, item),
-          ),
+        for (final item in attachments) _sharedFileTile(context, item),
       ],
     );
   }
+}
+
+Widget _sharedFileTile(BuildContext context, Json item) {
+  final uri = Uri.tryParse(item['url']?.toString() ?? '');
+  final host = uri?.scheme == 'https' || uri?.scheme == 'http'
+      ? uri!.host
+      : '';
+  final details = [
+    ?_sharedFileSize(item['sizeBytes']),
+    if (host.isNotEmpty) host,
+  ];
+  return ListTile(
+    leading: const AppIcon(Icons.description_outlined),
+    title: Text(item['name']?.toString() ?? 'Nội dung'),
+    subtitle: details.isEmpty
+        ? null
+        : Text(
+            details.join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+    trailing: const AppIcon(Icons.open_in_new_rounded),
+    onTap: () => openAttachment(context, item),
+  );
+}
+
+String? _sharedFileSize(Object? raw) {
+  const maxExactBytes = 9007199254740991; // Exact integer on Flutter Web.
+  final bytes = switch (raw) {
+    num value
+        when value.isFinite &&
+            value > 0 &&
+            value <= maxExactBytes &&
+            value % 1 == 0 =>
+      value.toInt(),
+    String value => int.tryParse(value.trim(), radix: 10),
+    _ => null,
+  };
+  if (bytes == null || bytes <= 0 || bytes > maxExactBytes) return null;
+  if (bytes < 1000) return '$bytes B';
+  const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
+  var value = bytes / 1000;
+  var unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  return '${value.toStringAsFixed(value < 10 ? 1 : 0)} ${units[unit]}';
 }
