@@ -2,6 +2,7 @@ import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
+import '../core/theme/soco_dark_theme.dart';
 import '../localization.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -268,9 +269,9 @@ class SocoBottomNavigationBar extends StatelessWidget {
     final dark = Theme.of(context).brightness == Brightness.dark;
     final index = _currentIndex;
     final tint = dark
-        ? (highContrast ? const Color(0xff0f172a) : const Color(0xc20f172a))
+        ? (highContrast ? const Color(0xFF0F172A) : SocoDarkColors.navSurface)
         : (highContrast ? Colors.white : const Color(0xccffffff));
-    final inactive = dark ? const Color(0xffdbe5fa) : const Color(0xff3f4e6e);
+    final inactive = dark ? SocoDarkColors.navMuted : const Color(0xff3f4e6e);
 
     return SizedBox(
       key: const ValueKey('bottom-navigation'),
@@ -298,7 +299,9 @@ class SocoBottomNavigationBar extends StatelessWidget {
                       borderRadius: BorderRadius.circular(32),
                       border: Border.all(
                         color: dark
-                            ? Colors.white24
+                            ? (highContrast
+                                  ? SocoDarkColors.navMuted
+                                  : SocoDarkColors.line)
                             : (highContrast ? socoLine : Colors.white70),
                         width: highContrast ? 1.5 : 1,
                       ),
