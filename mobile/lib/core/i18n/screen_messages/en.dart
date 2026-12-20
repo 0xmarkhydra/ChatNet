@@ -344,4 +344,11 @@ const screenMessagesEn = <String, String>{
   'profile.travelprivate': 'Only me',
   'profile.travelcounts': 'Counts only',
   'profile.traveldetails': 'Details',
+  'story.highlightAdd': 'Add to Highlights',
+  'story.highlightTitle': 'Title',
+  'story.highlightSave': 'Save',
+  'story.viewersLoadMore': 'Load more',
+  'story.reportTitle': 'Report story',
+  'story.reportReasonHint': 'Reason for the report (5–500 characters)',
+  'story.reportSubmit': 'Send report',
 };

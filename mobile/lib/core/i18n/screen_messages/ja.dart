@@ -254,4 +254,11 @@ const screenMessagesJa = <String, String>{
   'chat.textChannels': 'テキストチャンネル',
   'chat.message': 'メッセージ',
   'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
+  'story.highlightAdd': 'ハイライトに追加',
+  'story.highlightTitle': 'タイトル',
+  'story.highlightSave': '保存',
+  'story.viewersLoadMore': 'さらに読み込む',
+  'story.reportTitle': 'ストーリーを報告',
+  'story.reportReasonHint': '報告の理由（5〜500文字）',
+  'story.reportSubmit': '報告を送信',
 };

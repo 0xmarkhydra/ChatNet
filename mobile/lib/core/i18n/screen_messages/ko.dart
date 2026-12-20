@@ -254,4 +254,11 @@ const screenMessagesKo = <String, String>{
   'chat.textChannels': '텍스트 채널',
   'chat.message': '메시지 보내기',
   'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
+  'story.highlightAdd': '하이라이트에 추가',
+  'story.highlightTitle': '제목',
+  'story.highlightSave': '저장',
+  'story.viewersLoadMore': '더 보기',
+  'story.reportTitle': '스토리 신고',
+  'story.reportReasonHint': '신고 사유(5~500자)',
+  'story.reportSubmit': '신고 보내기',
 };

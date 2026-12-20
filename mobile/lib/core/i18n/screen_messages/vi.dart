@@ -345,4 +345,11 @@ const screenMessagesVi = <String, String>{
   'profile.travelprivate': 'Chỉ mình tôi',
   'profile.travelcounts': 'Chỉ số liệu',
   'profile.traveldetails': 'Chi tiết',
+  'story.highlightAdd': 'Thêm vào Tin nổi bật',
+  'story.highlightTitle': 'Tiêu đề',
+  'story.highlightSave': 'Lưu',
+  'story.viewersLoadMore': 'Tải thêm',
+  'story.reportTitle': 'Báo cáo Story',
+  'story.reportReasonHint': 'Lý do báo cáo (5–500 ký tự)',
+  'story.reportSubmit': 'Gửi báo cáo',
 };

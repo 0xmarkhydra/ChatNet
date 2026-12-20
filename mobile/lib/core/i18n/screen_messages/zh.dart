@@ -252,4 +252,11 @@ const screenMessagesZh = <String, String>{
   'chat.textChannels': '文字频道',
   'chat.message': '发消息',
   'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
+  'story.highlightAdd': '添加到精选',
+  'story.highlightTitle': '标题',
+  'story.highlightSave': '保存',
+  'story.viewersLoadMore': '加载更多',
+  'story.reportTitle': '举报快拍',
+  'story.reportReasonHint': '举报原因（5–500 个字符）',
+  'story.reportSubmit': '提交举报',
 };
