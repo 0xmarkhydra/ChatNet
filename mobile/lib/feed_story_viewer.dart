@@ -1154,7 +1154,6 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final target = index + delta;
     if (widget.referenceMode ||
         target < 0 ||
-        target >= widget.stories.length ||
         busy ||
         sendingReply ||
         closing ||
@@ -1165,7 +1164,14 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     return Semantics(
       container: true,
       button: true,
-      label: tr(context, delta < 0 ? 'story.previous' : 'story.next'),
+      label: tr(
+        context,
+        delta < 0
+            ? 'story.previous'
+            : target >= widget.stories.length
+            ? 'story.finish'
+            : 'story.next',
+      ),
       onTap: () => _move(delta),
       child: const SizedBox.expand(),
     );

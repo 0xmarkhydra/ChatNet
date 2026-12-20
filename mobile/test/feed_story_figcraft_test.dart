@@ -258,6 +258,7 @@ void main() {
       await _showStory(tester, const Size(320, 568), 1.5, stories: data);
       final next = find.bySemanticsLabel('Tin tiếp theo');
       final previous = find.bySemanticsLabel('Tin trước');
+      final finish = find.bySemanticsLabel('Kết thúc xem tin');
       final close = find.byKey(const ValueKey('feed-story-viewer-close'));
 
       Future<void> activate(Finder target) async {
@@ -271,6 +272,7 @@ void main() {
 
       expect(find.text('Story page 1'), findsOneWidget);
       expect(previous, findsNothing);
+      expect(finish, findsNothing);
       await activate(next);
       expect(find.text('Story page 2'), findsOneWidget);
       await activate(previous);
@@ -289,9 +291,7 @@ void main() {
       expect(next, findsNothing);
       expect(previous, findsOneWidget);
       expect(close, findsOneWidget);
-      await tester.tap(close);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
+      await activate(finish);
       expect(find.byType(FeedStoryViewer), findsNothing);
       expect(tester.takeException(), isNull);
     },
