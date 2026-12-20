@@ -13,7 +13,7 @@ Lưu ý gate: MASTER.md ghi "chưa phê duyệt triển khai" và bản review C
 | SOCCO-280 Product Vision | PD-001–004 | 0 | 0 | 0 | 4 |
 | SOCCO-281 User Experience | UX-001–007 | 1 | 5 | 1 | 0 |
 | SOCCO-282 Navigation | IA-001–010 | 4 | 6 | 0 | 0 |
-| SOCCO-283 Design System | DS-001–012 | 2 | 8 | 1 | 1 |
+| SOCCO-283 Design System | DS-001–012 | 3 | 7 | 1 | 1 |
 | SOCCO-284 Messaging & Calling | MSG-001–014 | 2 | 9 | 3 | 0 |
 | SOCCO-285 Social & Community | SOC-001–016 | 0 | 13 | 3 | 0 |
 | SOCCO-286 AI & Interpretation | AI-001–016 | 1 | 9 | 6 | 0 |
@@ -69,7 +69,7 @@ Số liệu tính sau các commit đợt này.
 | DS-004 | MỘT PHẦN | `lucide_icons_flutter`; `presentation/soco_nav_icons.dart` | Còn icon Material rải rác (policy check báo) | Icon tab đang chọn được tô (`e16d7a33`) |
 | DS-005 | MỘT PHẦN | `core/theme/soco_tokens.dart` radius | ~298 `BorderRadius.circular` viết tay | |
 | DS-006 | XONG | bề mặt phẳng, shadow nhẹ | Chưa có shadow token | |
-| DS-007 | MỘT PHẦN | `core/theme/dark_mode.dart` (đảo màu); bộ chọn FigCraft `profile_screen.dart` | Không có "Theo hệ thống"; test FigCraft đã duyệt khẳng định không có lựa chọn này. Tối bằng ma trận đảo màu, chưa có theme tối thật | Chưa sửa, cần Master chọn |
+| DS-007 | XONG | `core/theme/dark_mode.dart` Sáng/Tối/Theo hệ thống, đổi theo máy khi đang chạy; bộ chọn `profile_screen.dart` | Tối vẫn bằng ma trận đảo màu, chưa có theme tối thiết kế từ token (REL-004) | Master chọn thêm Theo hệ thống 20/12; đã làm |
 | DS-008 | CHƯA CÓ | | Bảng màu nhấn | |
 | DS-009 | MỘT PHẦN | `features/chat/presentation/widgets/chat_wallpaper_sheet.dart` | Ảnh cá nhân làm hình nền | |
 | DS-010 | MỘT PHẦN | gửi tin hiện ngay (pending) | Skeleton; đang dùng spinner | |
@@ -218,6 +218,6 @@ Mobile và web đều chưa có màn Travel. Backend đã có passport, trips, b
 ## Cần chủ sản phẩm quyết định
 
 1. **IA-001 thanh tab:** đã chốt 20/12, Master chọn Khám phá. Đã làm.
-2. **DS-007 Theo hệ thống:** spec yêu cầu Sáng/Tối/Hệ thống, bộ chọn FigCraft 19/12 và test đã duyệt chỉ có Sáng/Tối.
+2. **DS-007 Theo hệ thống:** đã chốt 20/12, Master chọn thêm. Đã làm.
 3. **Gate triển khai:** MASTER.md chưa duyệt và review chặn S06+/S10. Các tính năng mới lớn (Travel, Saved Messages, gọi thật LiveKit, E2EE, phrasebook, companion) cần duyệt phạm vi, API và package trước khi code.
 4. **Package mới** cho gọi thật (LiveKit SDK), font Be Vietnam Pro đóng gói, crash reporting: cần duyệt license.
