@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/theme/dark_mode.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 
 class _PostApi extends DemoApi {
@@ -17,6 +20,62 @@ class _PostApi extends DemoApi {
 }
 
 void main() {
+  testWidgets(
+    'DM-15 OLED composer keeps the draft on cancel without publishing',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final dispatcher = tester.binding.platformDispatcher;
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      dispatcher.textScaleFactorTestValue = 1.6;
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      addTearDown(dispatcher.clearTextScaleFactorTestValue);
+      FlutterSecureStorage.setMockInitialValues({'soco.theme.dark': '1'});
+      addTearDown(() {
+        FlutterSecureStorage.setMockInitialValues({});
+        appearanceNotifier.value = SocoAppearance.light;
+        darkModeNotifier.value = false;
+      });
+      final api = _PostApi();
+      await tester.pumpWidget(SocoApp(api: api, oledPreview: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('nav-feed')));
+      await tester.pumpAndSettle();
+      final launcher = find.byKey(const ValueKey('feed-composer-open'));
+      await tester.tap(launcher.hitTestable());
+      await tester.pumpAndSettle();
+      final canvas = tester.widget<Scaffold>(
+        find.byKey(const ValueKey('feed-compose-canvas')),
+      );
+      final tools = tester.widget<ColoredBox>(
+        find.byKey(const ValueKey('feed-compose-media-tools')),
+      );
+      expect(canvas.backgroundColor, SocoDarkColors.canvas);
+      expect(tools.color, SocoDarkColors.surface);
+      final draft = find.byKey(const ValueKey('feed-post-compose-input'));
+      await tester.ensureVisible(draft);
+      await tester.enterText(draft, 'OLED fixture draft');
+      await tester.pumpAndSettle();
+      final next = find.byKey(const ValueKey('feed-post-compose-next'));
+      expect(tester.getSize(next).height, greaterThanOrEqualTo(44));
+      await tester.tap(next);
+      await tester.pumpAndSettle();
+      expect(api.published, isEmpty);
+      await tester.tap(find.text('Quay lại'));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(draft).controller!.text,
+        'OLED fixture draft',
+      );
+      expect(api.published, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 350));
+    },
+  );
+
   for (final (locale, nextLabel, confirmLabel, backLabel) in [
     ('vi', 'Tiếp', 'Chia sẻ bài viết?', 'Quay lại'),
     ('en', 'Next', 'Share post?', 'Go back'),

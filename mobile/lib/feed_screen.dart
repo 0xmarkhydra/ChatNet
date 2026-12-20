@@ -1769,7 +1769,14 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               if (sheetContext.mounted) setComposerState(update);
             }
 
-            final colors = Theme.of(sheetContext).colorScheme;
+            final theme = Theme.of(sheetContext);
+            final colors = theme.colorScheme;
+            final dark = theme.brightness == Brightness.dark;
+            final optionSurface = dark ? colors.surface : Colors.white;
+            final activeSurface = dark
+                ? colors.surfaceContainer
+                : colors.primaryContainer;
+            final optionAccent = dark ? colors.secondary : colors.primary;
             final enabled = !posting && !uploading;
             final hasContent =
                 postController.text.trim().isNotEmpty ||
@@ -1792,14 +1799,12 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       (name) =>
                           name.trim().isNotEmpty && name.runes.length <= 80,
                     ));
-            String audienceLabel(BuildContext ctx, String visibility) => tr(
-              ctx,
-              switch (visibility) {
-                'friends' => 'feed.postCompose.friends',
-                'private' => 'feed.postCompose.private',
-                _ => 'feed.postCompose.public',
-              },
-            );
+            String audienceLabel(BuildContext ctx, String visibility) =>
+                tr(ctx, switch (visibility) {
+                  'friends' => 'feed.postCompose.friends',
+                  'private' => 'feed.postCompose.private',
+                  _ => 'feed.postCompose.public',
+                });
             final audience = audienceLabel(sheetContext, effectiveVisibility);
             final audienceIcon = switch (effectiveVisibility) {
               'friends' => LucideIcons.users,
@@ -1885,10 +1890,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             }) => Padding(
               padding: const EdgeInsets.only(right: 8),
               child: Material(
-                color: active ? colors.primaryContainer : Colors.white,
+                color: active ? activeSurface : optionSurface,
                 shape: StadiumBorder(
                   side: BorderSide(
-                    color: active ? colors.primary : colors.outlineVariant,
+                    color: active ? optionAccent : colors.outlineVariant,
                   ),
                 ),
                 child: InkWell(
@@ -1905,7 +1910,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         AppIcon(
                           icon,
                           size: 18,
-                          color: active ? colors.primary : colors.onSurface,
+                          color: active ? optionAccent : colors.onSurface,
                         ),
                         const SizedBox(width: 6),
                         Text(
@@ -1913,7 +1918,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                           style: TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
-                            color: active ? colors.primary : colors.onSurface,
+                            color: active ? optionAccent : colors.onSurface,
                           ),
                         ),
                       ],
@@ -1952,7 +1957,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             return PopScope(
               canPop: enabled,
               child: Scaffold(
-                backgroundColor: socoCanvas,
+                key: const ValueKey('feed-compose-canvas'),
+                backgroundColor: dark
+                    ? theme.scaffoldBackgroundColor
+                    : socoCanvas,
                 appBar: AppBar(
                   automaticallyImplyLeading: false,
                   centerTitle: false,
@@ -2077,7 +2085,10 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                               ),
                                             ),
                                             content: Text(
-                                              tr(ctx, 'feed.publicLocationNotice'),
+                                              tr(
+                                                ctx,
+                                                'feed.publicLocationNotice',
+                                              ),
                                             ),
                                             actions: [
                                               TextButton(
@@ -2339,7 +2350,8 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       ),
                       const Divider(height: 1),
                       ColoredBox(
-                        color: Colors.white,
+                        key: const ValueKey('feed-compose-media-tools'),
+                        color: optionSurface,
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,
