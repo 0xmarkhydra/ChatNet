@@ -721,7 +721,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityJoin': 'Tham gia',
     'explore.communityJoining': 'Đang xử lý…',
     'explore.communityJoined': 'Đã tham gia cộng đồng.',
-    'explore.communityJoinRequested': 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.',
+    'explore.communityJoinRequested':
+        'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.',
     'explore.communityDirectoryUnavailable':
         'Không tải được cộng đồng công khai. Vui lòng thử lại.',
     'explore.noMatchingChatGroups': 'Không có nhóm chat khớp với bộ lọc.',
@@ -788,7 +789,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.expiry': 'Hết hạn sau',
     'group.invites.expiry1d': '1 ngày',
     'group.invites.expiry7d': '7 ngày',
-    'group.invites.created': 'Đã tạo link mời. Link chỉ hiện một lần, hãy sao chép hoặc chia sẻ ngay.',
+    'group.invites.created':
+        'Đã tạo link mời. Link chỉ hiện một lần, hãy sao chép hoặc chia sẻ ngay.',
     'group.invites.copy': 'Sao chép',
     'group.invites.share': 'Chia sẻ',
     'group.invites.copied': 'Đã sao chép link',
@@ -797,7 +799,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.revoked': 'Đã thu hồi',
     'group.invites.uses': 'Đã dùng {used}/{max}',
     'group.invites.revoke': 'Thu hồi',
-    'group.invites.revokeConfirm': 'Thu hồi link này? Người chưa vào nhóm sẽ không dùng được nữa.',
+    'group.invites.revokeConfirm':
+        'Thu hồi link này? Người chưa vào nhóm sẽ không dùng được nữa.',
     'group.invites.cancel': 'Hủy',
     'group.invites.noLinks': 'Chưa có link mời.',
     'group.invites.requestsHeading': 'Yêu cầu vào nhóm',
@@ -807,7 +810,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.noPermission': 'Bạn không có quyền với mục này.',
     'group.invites.loadFailed': 'Không tải được. Kéo xuống để thử lại.',
     'group.invites.actionFailed': 'Không thực hiện được. Thử lại sau.',
-    'calls.ambientLimit': 'Bạn đã dùng hết lượt phiên dịch trong lúc này. Thử lại sau ít phút.',
+    'calls.ambientLimit':
+        'Bạn đã dùng hết lượt phiên dịch trong lúc này. Thử lại sau ít phút.',
     'calls.ambientReadSpeed': 'Tốc độ đọc {rate}',
     'nav.contactsTab': 'Danh bạ',
     'nav.exploreTab': 'Khám phá',
@@ -854,6 +858,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'profile.shop': 'Cửa hàng',
     'common.back': 'Quay lại',
     'common.close': 'Đóng',
+    'common.settings': 'Cài đặt',
     'common.clearSearch': 'Xóa tìm kiếm',
     'contacts.addFriend': 'Thêm bạn',
     'contacts.messageFriend': 'Nhắn tin cho {name}',
@@ -866,7 +871,8 @@ const _localControlMessages = <String, Map<String, String>>{
   },
   'en': {
     'chat.voiceRecord.title': 'Voice message',
-    'chat.voiceRecord.consent': 'Up to 2 minutes · Uploaded only after you confirm',
+    'chat.voiceRecord.consent':
+        'Up to 2 minutes · Uploaded only after you confirm',
     'chat.voiceRecord.start': 'Start recording',
     'chat.voiceRecord.stop': 'Stop recording',
     'chat.voiceRecord.preview': 'Preview',
@@ -875,7 +881,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'chat.voiceRecord.retake': 'Record again',
     'chat.voiceRecord.cancel': 'Cancel',
     'chat.voiceRecord.permission': 'Microphone permission is required.',
-    'chat.voiceRecord.unsupported': 'This device does not support PCM recording.',
+    'chat.voiceRecord.unsupported':
+        'This device does not support PCM recording.',
     'chat.voiceRecord.interrupted': 'Recording was interrupted.',
     'chat.voiceRecord.recording': 'Could not record. Try again.',
     'chat.voiceRecord.playback': 'Could not play the recording on this device.',
@@ -1044,7 +1051,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityJoin': 'Join',
     'explore.communityJoining': 'Joining…',
     'explore.communityJoined': 'You joined the community.',
-    'explore.communityJoinRequested': 'Request sent. Waiting for an admin to approve.',
+    'explore.communityJoinRequested':
+        'Request sent. Waiting for an admin to approve.',
     'explore.communityDirectoryUnavailable':
         'Public communities could not be loaded. Please try again.',
     'explore.noMatchingChatGroups': 'No chat groups match these filters.',
@@ -1113,7 +1121,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.expiry': 'Expires after',
     'group.invites.expiry1d': '1 day',
     'group.invites.expiry7d': '7 days',
-    'group.invites.created': 'Invite link created. It is shown only once, so copy or share it now.',
+    'group.invites.created':
+        'Invite link created. It is shown only once, so copy or share it now.',
     'group.invites.copy': 'Copy',
     'group.invites.share': 'Share',
     'group.invites.copied': 'Link copied',
@@ -1122,17 +1131,20 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.revoked': 'Revoked',
     'group.invites.uses': 'Used {used}/{max}',
     'group.invites.revoke': 'Revoke',
-    'group.invites.revokeConfirm': 'Revoke this link? People who have not joined yet can no longer use it.',
+    'group.invites.revokeConfirm':
+        'Revoke this link? People who have not joined yet can no longer use it.',
     'group.invites.cancel': 'Cancel',
     'group.invites.noLinks': 'No invite links yet.',
     'group.invites.requestsHeading': 'Join requests',
     'group.invites.noRequests': 'No pending requests.',
     'group.invites.approve': 'Approve',
     'group.invites.reject': 'Decline',
-    'group.invites.noPermission': 'You do not have permission for this section.',
+    'group.invites.noPermission':
+        'You do not have permission for this section.',
     'group.invites.loadFailed': 'Could not load. Pull down to try again.',
     'group.invites.actionFailed': 'That did not work. Try again later.',
-    'calls.ambientLimit': 'You have reached the interpretation limit for now. Try again in a few minutes.',
+    'calls.ambientLimit':
+        'You have reached the interpretation limit for now. Try again in a few minutes.',
     'calls.ambientReadSpeed': 'Reading speed {rate}',
     'nav.contactsTab': 'Contacts',
     'nav.exploreTab': 'Explore',
@@ -1140,7 +1152,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.marketHint': 'Shop, orders and your store',
     'feed.translateComment': 'Translate comment',
     'feed.commentOriginal': 'Hide translation',
-    'feed.commentTranslateFailed': 'Could not translate the comment. Try again later.',
+    'feed.commentTranslateFailed':
+        'Could not translate the comment. Try again later.',
     'chat.callHistory': 'Call history',
     'chat.voicePlaybackProgress': 'Voice message progress',
     'chat.mentionSuggestions': 'Mention suggestions',
@@ -1179,6 +1192,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'profile.shop': 'Shop',
     'common.back': 'Back',
     'common.close': 'Close',
+    'common.settings': 'Settings',
     'common.clearSearch': 'Clear search',
     'contacts.addFriend': 'Add friend',
     'contacts.messageFriend': 'Message {name}',
@@ -1480,6 +1494,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'profile.shop': '店铺',
     'common.back': '返回',
     'common.close': '关闭',
+    'common.settings': '设置',
     'common.clearSearch': '清除搜索',
     'contacts.addFriend': '添加好友',
     'contacts.messageFriend': '给 {name} 发消息',
@@ -1784,6 +1799,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'profile.shop': 'ショップ',
     'common.back': '戻る',
     'common.close': '閉じる',
+    'common.settings': '設定',
     'common.clearSearch': '検索をクリア',
     'contacts.addFriend': '友だちを追加',
     'contacts.messageFriend': '{name} にメッセージ',
@@ -2031,7 +2047,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'group.invites.revoked': '무효화됨',
     'group.invites.uses': '사용 {used}/{max}',
     'group.invites.revoke': '무효화',
-    'group.invites.revokeConfirm': '이 링크를 무효화할까요? 아직 가입하지 않은 사람은 더 이상 사용할 수 없습니다.',
+    'group.invites.revokeConfirm':
+        '이 링크를 무효화할까요? 아직 가입하지 않은 사람은 더 이상 사용할 수 없습니다.',
     'group.invites.cancel': '취소',
     'group.invites.noLinks': '아직 초대 링크가 없습니다.',
     'group.invites.requestsHeading': '가입 요청',
@@ -2088,6 +2105,7 @@ const _localControlMessages = <String, Map<String, String>>{
     'profile.shop': '상점',
     'common.back': '뒤로',
     'common.close': '닫기',
+    'common.settings': '설정',
     'common.clearSearch': '검색 지우기',
     'contacts.addFriend': '친구 추가',
     'contacts.messageFriend': '{name}에게 메시지',
@@ -2106,7 +2124,8 @@ const _securityFallback = <String, Map<String, String>>{
     'security.noDevices': 'Chưa có thiết bị đăng nhập để hiển thị.',
     'security.loadFailed': 'Không tải được bảo mật và thiết bị.',
     'security.retry': 'Thử lại',
-    'security.actionUnconfirmed': 'Không thể xác nhận thay đổi. Hãy kiểm tra lại cài đặt.',
+    'security.actionUnconfirmed':
+        'Không thể xác nhận thay đổi. Hãy kiểm tra lại cài đặt.',
     'security.title': 'Bảo mật và thiết bị',
     'security.sessions': 'Thiết bị đăng nhập',
     'security.revokeOthers': 'Đăng xuất thiết bị khác',
@@ -2130,7 +2149,8 @@ const _securityFallback = <String, Map<String, String>>{
     'security.noDevices': 'There are no signed-in devices to display.',
     'security.loadFailed': 'Could not load security settings and devices.',
     'security.retry': 'Try again',
-    'security.actionUnconfirmed': 'Could not confirm the change. Check your settings.',
+    'security.actionUnconfirmed':
+        'Could not confirm the change. Check your settings.',
     'security.title': 'Security and devices',
     'security.sessions': 'Signed-in devices',
     'security.revokeOthers': 'Sign out other devices',
