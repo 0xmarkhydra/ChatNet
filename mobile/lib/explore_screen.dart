@@ -174,9 +174,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   String _friendLabel(Json user) => switch (_relationship(user)) {
     'accepted' => 'Nhắn tin',
-    'incoming' => 'Chấp nhận',
-    'outgoing' => 'Hủy lời mời',
-    _ => 'Kết bạn',
+    'incoming' => tr(context, 'explore.friendAccept'),
+    'outgoing' => tr(context, 'explore.friendCancel'),
+    _ => tr(context, 'explore.friendInvite'),
   };
 
   Future<void> _friend(Json user) async {
@@ -1077,38 +1077,46 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          SizedBox(
-            height: 38,
-            child: Material(
-              color: filled ? socoBlue : Colors.white,
-              shape: StadiumBorder(
-                side: BorderSide(
-                  color: filled ? socoBlue : const Color(0xFFD5DDF0),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 38),
+              child: Material(
+                color: filled ? socoBlue : Colors.white,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: filled ? socoBlue : const Color(0xFFD5DDF0),
+                  ),
                 ),
-              ),
-              child: InkWell(
-                key: ValueKey('explore-person-${user['id']}'),
-                customBorder: const StadiumBorder(),
-                onTap: friendBusyId != null ? null : () => _friend(user),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: busy
-                        ? SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: filled ? Colors.white : socoBlue,
+                child: InkWell(
+                  key: ValueKey('explore-person-${user['id']}'),
+                  customBorder: const StadiumBorder(),
+                  onTap: friendBusyId != null ? null : () => _friend(user),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: busy
+                          ? SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: filled ? Colors.white : socoBlue,
+                              ),
+                            )
+                          : Text(
+                              _friendLabel(user),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: filled ? Colors.white : socoBlue,
+                              ),
                             ),
-                          )
-                        : Text(
-                            _friendLabel(user),
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: filled ? Colors.white : socoBlue,
-                            ),
-                          ),
+                    ),
                   ),
                 ),
               ),
