@@ -18,6 +18,7 @@ import 'features/chat/presentation/widgets/message_reply_preview.dart';
 import 'features/chat/presentation/widgets/pinned_messages_sheet.dart';
 import 'features/chat/presentation/widgets/message_pin_badge.dart';
 import 'features/chat/models/message_reaction.dart';
+import 'features/chat/presentation/widgets/message_reaction_badge.dart';
 import 'features/chat/presentation/widgets/story_reply_preview_scope.dart';
 import 'feed_story_create_sheet.dart' show storyBackgrounds;
 import 'feed_story_viewer.dart';
@@ -6753,45 +6754,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                   ],
                 ),
                 if (reactions.isNotEmpty)
-                  Transform.translate(
-                    offset: const Offset(0, -10),
-                    child: Material(
-                      key: ValueKey('chat-reaction-badge-${message['id']}'),
-                      color: Theme.of(context).colorScheme.surface,
-                      shape: StadiumBorder(
-                        side: BorderSide(
-                          color: Theme.of(context).colorScheme.outlineVariant,
+                  Wrap(
+                    key: ValueKey('chat-reaction-badge-${message['id']}'),
+                    spacing: 4,
+                    runSpacing: 4,
+                    children: [
+                      for (final reaction in reactions)
+                        MessageReactionBadge(
+                          label: '${reaction['emoji']} ${reaction['count']}',
+                          onPressed: () => showReactionParticipants(
+                            context,
+                            api: widget.api,
+                            id: (message['id'] as num).toInt(),
+                            isPost: false,
+                            initialEmoji: reaction['emoji'].toString(),
+                            reactions: reactions,
+                          ),
                         ),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: Wrap(
-                        children: [
-                          for (final reaction in reactions)
-                            InkWell(
-                              onTap: () => showReactionParticipants(
-                                context,
-                                api: widget.api,
-                                id: (message['id'] as num).toInt(),
-                                isPost: false,
-                                initialEmoji: reaction['emoji'].toString(),
-                                reactions: reactions,
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 3,
-                                ),
-                                child: Text(
-                                  '${reaction['emoji']}${(reaction['count'] as num? ?? 0) > 1 ? " ${reaction['count']}" : ""}',
-                                  style: Theme.of(
-                                    context,
-                                  ).textTheme.bodySmall?.copyWith(fontSize: 13),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
+                    ],
                   ),
               ],
             ),
