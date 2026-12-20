@@ -176,9 +176,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                 : const Color(0xFF2963F0),
             foregroundColor: chat ? const Color(0xFF315FE8) : Colors.white,
             disabledBackgroundColor: const Color(0xFFE7EBF3),
-            fixedSize: const Size(42, 42),
-            minimumSize: const Size(42, 42),
-            maximumSize: const Size(42, 42),
+            fixedSize: const Size.square(44),
+            minimumSize: const Size.square(44),
+            maximumSize: const Size.square(44),
             padding: EdgeInsets.zero,
             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             shape: RoundedRectangleBorder(
@@ -236,9 +236,9 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                         style: IconButton.styleFrom(
                           backgroundColor: const Color(0xFFF0F3FC),
                           foregroundColor: const Color(0xFF455A7C),
-                          fixedSize: const Size(36, 36),
-                          minimumSize: const Size(36, 36),
-                          maximumSize: const Size(36, 36),
+                          fixedSize: const Size.square(44),
+                          minimumSize: const Size.square(44),
+                          maximumSize: const Size.square(44),
                           padding: EdgeInsets.zero,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         ),
@@ -267,6 +267,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                   const SizedBox(height: 4),
                   Text(
                     '${call['mediaType'] == 'video' ? 'Video' : 'Gọi thoại'} · ${_status(call)}',
+                    textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 11,
                       color: missed
@@ -275,25 +276,37 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  const Divider(height: 1, color: Color(0xFFEDF1F8)),
-                  const SizedBox(height: 5),
-                  detail(t('started'), _formatDate(call['createdAt'])),
-                  detail(t('duration'), _duration(call)),
-                  detail(
-                    t('participants'),
-                    t('joined').replaceFirst(
-                      '{count}',
-                      '${call['participantCount'] ?? 0}',
+                  Container(
+                    key: const ValueKey('call-details-facts'),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(
+                      color: Theme.of(dialogContext).colorScheme.surfaceContainerLow,
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                  ),
-                  detail(
-                    t('type'),
-                    t(call['isGroup'] == true ? 'group' : 'direct'),
+                    child: Column(
+                      children: [
+                        detail(t('started'), _formatDate(call['createdAt'])),
+                        detail(t('duration'), _duration(call)),
+                        detail(
+                          t('participants'),
+                          t('joined').replaceFirst(
+                            '{count}',
+                            '${call['participantCount'] ?? 0}',
+                          ),
+                        ),
+                        detail(
+                          t('type'),
+                          t(call['isGroup'] == true ? 'group' : 'direct'),
+                        ),
+                      ],
+                    ),
                   ),
                   const SizedBox(height: 15),
                   if (room != null)
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 10,
+                      runSpacing: 8,
                       children: [
                         action(
                           'call-details-audio',
@@ -301,14 +314,12 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                           Icons.call_outlined,
                           blocked ? null : () => callAgain(false),
                         ),
-                        const SizedBox(width: 10),
                         action(
                           'call-details-video',
                           t('video'),
                           Icons.videocam_outlined,
                           blocked ? null : () => callAgain(true),
                         ),
-                        const SizedBox(width: 10),
                         action(
                           'call-details-chat',
                           t('chat'),
@@ -626,7 +637,11 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                                   ),
                                 ],
                               ),
-                              trailing: Column(
+                              trailing: Flex(
+                                direction: MediaQuery.textScalerOf(context).scale(11) >= 18
+                                    ? Axis.horizontal
+                                    : Axis.vertical,
+                                mainAxisSize: MainAxisSize.min,
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
                                   Icon(
@@ -636,7 +651,7 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
                                     color: socoBlue,
                                     size: 21,
                                   ),
-                                  const SizedBox(height: 3),
+                                  const SizedBox(width: 3, height: 3),
                                   Text(
                                     displayTime(call['createdAt']),
                                     style: const TextStyle(

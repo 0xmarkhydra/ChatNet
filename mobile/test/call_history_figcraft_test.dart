@@ -87,6 +87,10 @@ void main() {
     await _tapVisible(tester, row);
     expect(_key('call-details-dialog'), findsOneWidget);
     expect(find.text('Thời lượng'), findsOneWidget);
+    expect(_key('call-details-facts'), findsOneWidget);
+    for (final action in ['audio', 'video', 'chat', 'close']) {
+      expect(tester.getSize(_key('call-details-$action')), const Size.square(44));
+    }
     expect(
       tester.widget<IconButton>(_key('call-details-audio')).onPressed,
       isNotNull,
@@ -132,7 +136,17 @@ void main() {
           isNull,
         );
       }
+      tester.view.physicalSize = const Size(320, 420);
+      dispatcher.textScaleFactorTestValue = 1.7;
+      await tester.pumpAndSettle();
+      final chat = _key('call-details-chat');
+      await Scrollable.ensureVisible(tester.element(chat), alignment: .8);
+      await tester.pumpAndSettle();
+      expect(chat.hitTestable(), findsOneWidget);
+      expect(tester.getSize(chat), const Size.square(44));
+      expect(tester.takeException(), isNull);
       await _tapVisible(tester, _key('call-details-close'));
+      expect(_key('call-details-dialog'), findsNothing);
       await _close(tester);
     },
   );
