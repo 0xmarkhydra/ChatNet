@@ -61,3 +61,20 @@ Khi đổi tab, giữ stack, scroll, filter và draft của từng tab. Back đ�
 | Lỗi tải | Giữ nội dung đã tải, hiển thị lỗi và nút thử lại. Không mở dữ liệu chưa được cấp quyền. |
 
 Định dạng URL và hợp đồng deep link cần thiết kế kỹ thuật riêng. Không thay route, API hoặc thứ tự tab trong bước này.
+
+## Đặc tả màn hình điều hướng
+
+Thứ tự tab IA-001 đã được duyệt. Các hành vi còn lại dưới đây là đề xuất thiết kế theo [MASTER](MASTER.md#3-navigation). Dùng graph và bảng lối vào/ra ở trên để đối chiếu. Các trạng thái cần kiểm trên bản thiết kế trước khi triển khai.
+
+| Mã | Màn hình và bố cục | Hành vi và kiểm tra thiết kế |
+| --- | --- | --- |
+| IA-001 | App shell có Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân theo thứ tự đã duyệt. Chợ nằm trong Khám phá. | Chọn tab hiển thị màn hình tương ứng. Mở Chợ rồi Back về Khám phá. |
+| IA-002 | Header theo tab và thanh tab thích ứng chiều rộng. | Kiểm màn hẹp và rộng. Nhãn, nút Back và hành động chính vẫn truy cập được. |
+| IA-003 | Thanh compact mặc định, có lựa chọn mật độ trong cài đặt. | Đổi mật độ giữ tab hiện tại. Hiển thị lựa chọn đang dùng. |
+| IA-004 | Tìm kiếm chung trong header, bộ lọc theo module trên màn kết quả. | Kiểm trạng thái rỗng, đang tải, lỗi và thử lại. Back về màn đã mở tìm kiếm. |
+| IA-005 | Quick Actions mở từ shell, có lối vào AI và Travel. | Chọn hành động mở đúng ngữ cảnh. Travel cần sự đồng ý trước khi bật. Đóng sheet giữ màn hiện tại. |
+| IA-006 | Mỗi tab giữ màn con, vị trí cuộn, bộ lọc và bản nháp. | Đổi tab rồi quay lại giữ trạng thái. Back đóng sheet trước, sau đó đóng màn con. |
+| IA-007 | Cử chỉ vuốt Back và nhấn giữ có nút Back hoặc menu tương đương. | Thử cả cử chỉ và nút. Nhãn truy cập mô tả hành động. Phản hồi rung tuân theo cài đặt thiết bị. |
+| IA-008 | Dùng chung cấu trúc tab và token trên iOS/Android. | Kiểm vùng an toàn, cỡ chữ lớn và thứ tự đọc trên cả hai nền tảng. |
+| IA-009 | Sheet cho Quick Actions và menu theo đối tượng đang chọn. | Mở đúng ngữ cảnh. Nút đóng và Back trả về màn trước, giữ bản nháp. |
+| IA-010 | Chuyển tab và mở sheet có chuyển động ngắn. | Bật Reduce Motion để bỏ chuyển động không cần thiết. Giữ trạng thái chọn và khả năng thao tác. |
