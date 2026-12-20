@@ -9,11 +9,11 @@ import 'package:flutter/services.dart';
 import 'api.dart';
 import 'data/chat_local_state.dart';
 import 'feed_story_create_sheet.dart';
+import 'localization.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'features/feed/presentation/widgets/story_card_stack.dart';
-import 'localization.dart';
 import 'widgets.dart';
 
 enum _StoryReplyNotice { unavailable, tooLong, sending, queued, retry }
@@ -1154,7 +1154,6 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
     final target = index + delta;
     if (widget.referenceMode ||
         target < 0 ||
-        target >= widget.stories.length ||
         busy ||
         sendingReply ||
         closing ||
@@ -1162,10 +1161,15 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         dragging) {
       return const SizedBox.expand();
     }
+    final label = delta < 0
+        ? 'story.previous'
+        : target >= widget.stories.length
+        ? 'story.finish'
+        : 'story.next';
     return Semantics(
       container: true,
       button: true,
-      label: tr(context, delta < 0 ? 'story.previous' : 'story.next'),
+      label: tr(context, label),
       onTap: () => _move(delta),
       child: const SizedBox.expand(),
     );

@@ -2273,7 +2273,11 @@ class MarketShopScreen extends StatelessWidget {
               crossAxisCount: 2,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
-              childAspectRatio: .68,
+              // Keep space for price, title and seller below the fixed media
+              // header on compact storefronts.
+              childAspectRatio: MediaQuery.sizeOf(context).width <= 360
+                  ? .58
+                  : .68,
               children: [
                 for (final p in products)
                   _ProductCard(

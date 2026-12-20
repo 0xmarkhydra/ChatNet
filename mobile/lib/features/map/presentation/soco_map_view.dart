@@ -233,7 +233,8 @@ class _SocoMapViewState extends State<SocoMapView> {
                         ),
                       ),
                     ),
-                  if (demo || _hasDevicePosition)
+                  // Demo pins are not a device position, so demo shows no own marker.
+                  if (_hasDevicePosition)
                     Marker(
                       point: centre,
                       width: 24,

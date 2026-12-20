@@ -1160,12 +1160,12 @@ class HomeShellState extends ConsumerState<HomeShell> {
             compact && !MediaQuery.disableAnimationsOf(context)
             ? const Duration(milliseconds: 540)
             : Duration.zero;
-        const chromeCurve = Curves.easeInOutCubic;
         final handoffFeedDock =
             compact &&
             _usesCollapsibleFeedNavigation &&
             !_mobileSearchOpen &&
             chromeDuration != Duration.zero;
+        const chromeCurve = Curves.easeInOutCubic;
         final safeInsets = MediaQuery.viewPaddingOf(context);
         final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
         final navLeft = (20 - safeInsets.left).clamp(0.0, 20.0).toDouble();

@@ -538,18 +538,25 @@ class _ActivitiesState extends ConsumerState<_Activities> {
     });
   }
 
+  int _validPollCount(Object? value) {
+    const maxExactCount = 9007199254740991;
+    if (value is! num ||
+        !value.isFinite ||
+        value < 0 ||
+        value > maxExactCount ||
+        value % 1 != 0) {
+      return 0;
+    }
+    return value.toInt();
+  }
+
   Widget _activity(Json item) {
     final kind = item['kind']?.toString() ?? '';
     final choices = (item['options'] as List?) ?? [];
     final rawCounts = (item['counts'] as List?) ?? [];
     final counts = [
       for (var i = 0; i < choices.length; i++)
-        if (i < rawCounts.length &&
-            rawCounts[i] is num &&
-            (rawCounts[i] as num) >= 0)
-          (rawCounts[i] as num).toInt()
-        else
-          0,
+        i < rawCounts.length ? _validPollCount(rawCounts[i]) : 0,
     ];
     final total = counts.fold<int>(0, (a, b) => a + b);
     final isPinned =

@@ -104,6 +104,12 @@ void main() {
       );
       expect(api.toggles, 1);
       expect(api.reads, 1);
+      // Let the fake recovery read finish, then verify it did not replay.
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(icon().selected, isFalse);
+      expect(api.toggles, 1);
+      expect(api.reads, 1);
     },
   );
 }

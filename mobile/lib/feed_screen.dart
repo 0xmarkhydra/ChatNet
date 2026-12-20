@@ -2161,7 +2161,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                   centerTitle: false,
                   actions: [advanceButton(), const SizedBox(width: 12)],
                   leading: IconButton(
-                    tooltip: 'Đóng',
+                    tooltip: tr(sheetContext, 'feed.postCompose.close'),
                     onPressed: enabled
                         ? () => Navigator.pop(sheetContext)
                         : null,

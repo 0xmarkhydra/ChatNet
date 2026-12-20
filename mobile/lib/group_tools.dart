@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
-import 'localization.dart';
 import 'core/widgets/app_icon.dart';
+import 'localization.dart';
 import 'media_viewer.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -374,7 +374,6 @@ class _GroupSettingsSheetState extends State<_GroupSettingsSheet> {
                     ),
                   ),
                   IconButton(
-                    tooltip: tr(context, 'common.close'),
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close_rounded),
                   ),
@@ -558,8 +557,8 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     with SingleTickerProviderStateMixin {
   late final controller = TabController(length: 3, vsync: this);
   final values = <String, List<Json>>{};
-  bool loading = false;
-  String error = '';
+  final loadingKinds = <String>{};
+  final retryableFailures = <String, bool>{};
 
   @override
   void initState() {
@@ -572,11 +571,15 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     });
   }
 
-  Future<void> _load(String kind) async {
-    if (values.containsKey(kind) || loading) return;
+  Future<void> _load(String kind, {bool retry = false}) async {
+    if (values.containsKey(kind) ||
+        loadingKinds.contains(kind) ||
+        (!retry && retryableFailures.containsKey(kind))) {
+      return;
+    }
     setState(() {
-      loading = true;
-      error = '';
+      loadingKinds.add(kind);
+      retryableFailures.remove(kind);
     });
     try {
       final result = object(
@@ -587,9 +590,11 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       );
       if (mounted) setState(() => values[kind] = objects(result['items']));
     } catch (value) {
-      if (mounted) setState(() => error = value.toString());
+      final status = value is ApiError ? value.status : null;
+      final retryable = status == null || status == 408 || status >= 500;
+      if (mounted) setState(() => retryableFailures[kind] = retryable);
     } finally {
-      if (mounted) setState(() => loading = false);
+      if (mounted) setState(() => loadingKinds.remove(kind));
     }
   }
 
@@ -612,13 +617,13 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                 children: [
                   Expanded(
                     child: Text(
-                      'Nội dung đã chia sẻ',
+                      tr(context, 'chat.shared.title'),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                   ),
                   IconButton(
-                    tooltip: tr(context, 'common.close'),
                     onPressed: () => Navigator.pop(context),
+                    tooltip: tr(context, 'chat.shared.close'),
                     icon: const Icon(Icons.close_rounded),
                   ),
                 ],
@@ -626,10 +631,10 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
             ),
             TabBar(
               controller: controller,
-              tabs: const [
-                Tab(text: 'Ảnh & video'),
-                Tab(text: 'Tệp'),
-                Tab(text: 'Liên kết'),
+              tabs: [
+                Tab(text: tr(context, 'chat.shared.media')),
+                Tab(text: tr(context, 'chat.shared.files')),
+                Tab(text: tr(context, 'chat.shared.links')),
               ],
             ),
             Expanded(
@@ -650,60 +655,32 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     );
   }
 
-  Widget _scrollableState({
-    required IconData icon,
-    required String title,
-    required String description,
-  }) => LayoutBuilder(
-    builder: (context, constraints) => SingleChildScrollView(
-      primary: false,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: constraints.maxHeight),
-        child: constraints.maxHeight >= 200
-            ? EmptyState(icon: icon, title: title, description: description)
-            : Padding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      description,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-      ),
-    ),
-  );
-
-  Widget _emptyState() => _scrollableState(
-    icon: Icons.collections_outlined,
-    title: 'Chưa có nội dung',
-    description: 'Nội dung được chia sẻ trong cuộc trò chuyện sẽ hiện ở đây.',
-  );
-
   Widget _items(String kind) {
     final items = values[kind];
-    if (loading && items == null) {
+    if (loadingKinds.contains(kind) && items == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (error.isNotEmpty && items == null) {
-      return _scrollableState(
+    final retryable = retryableFailures[kind];
+    if (retryable != null && items == null) {
+      return _sharedStatus(
+        context,
         icon: Icons.cloud_off_outlined,
-        title: 'Chưa tải được nội dung',
-        description: error,
+        title: tr(context, 'chat.shared.loadFailed'),
+        description: tr(
+          context,
+          retryable ? 'chat.shared.temporary' : 'chat.shared.unavailable',
+        ),
+        action: retryable
+            ? FilledButton(
+                onPressed: () => _load(kind, retry: true),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                child: Text(tr(context, 'chat.shared.retry')),
+              )
+            : null,
       );
     }
     if (items == null || items.isEmpty) {
-      return _emptyState();
+      return _sharedEmptyStatus(context);
     }
     if (kind == 'links') {
       final links = items
@@ -720,7 +697,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                 ),
           )
           .toList();
-      if (links.isEmpty) return _emptyState();
+      if (links.isEmpty) return _sharedEmptyStatus(context);
       return ListView.separated(
         key: const ValueKey('chat-shared-links'),
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
@@ -812,68 +789,87 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       padding: const EdgeInsets.all(14),
       itemCount: attachments.length,
       separatorBuilder: (_, _) => const SizedBox(height: 6),
-      itemBuilder: (context, index) {
-        final item = attachments[index];
-        return _SharedFileRow(
-          key: ValueKey('chat-shared-file-$index'),
-          title: item['name']?.toString() ?? 'Nội dung',
-          sizeBytes: item['sizeBytes'],
-          host: Uri.tryParse(item['url']?.toString() ?? '')?.host ?? '',
-          onOpen: () => openAttachment(context, item),
-        );
-      },
+      itemBuilder: (context, index) =>
+          _sharedFileTile(context, attachments[index], index),
     );
   }
 }
 
-class _SharedFileRow extends StatelessWidget {
-  const _SharedFileRow({
-    super.key,
-    required this.title,
-    required this.sizeBytes,
-    required this.host,
-    required this.onOpen,
-  });
+Widget _sharedEmptyStatus(BuildContext context) => _sharedStatus(
+  context,
+  icon: Icons.collections_outlined,
+  title: tr(context, 'chat.shared.emptyTitle'),
+  description: tr(context, 'chat.shared.emptyBody'),
+);
 
-  final String title;
-  final Object? sizeBytes;
-  final String host;
-  final VoidCallback onOpen;
-
-  String? get _formattedSize {
-    final bytes = switch (sizeBytes) {
-      int value => value,
-      num value
-          when value.isFinite &&
-              value > 0 &&
-              value < 9223372036854775808.0 &&
-              value % 1 == 0 =>
-        value.toInt(),
-      String value => int.tryParse(value.trim(), radix: 10),
-      _ => null,
-    };
-    if (bytes == null || bytes <= 0) return null;
-    if (bytes < 1000) return '$bytes B';
-    const units = ['KB', 'MB', 'GB', 'TB'];
-    var value = bytes / 1000;
-    var unit = 0;
-    while (value >= 1000 && unit < units.length - 1) {
-      value /= 1000;
-      unit++;
+/// Empty and error states for one shared-content tab. Short sheets (under
+/// 200 px) get a compact layout so the title stays inside the viewport;
+/// taller ones keep the action pinned below the scrollable message.
+Widget _sharedStatus(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String description,
+  Widget? action,
+}) => LayoutBuilder(
+  builder: (context, constraints) {
+    if (constraints.maxHeight < 200) {
+      return SingleChildScrollView(
+        primary: false,
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              title,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              description,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            if (action != null) ...[const SizedBox(height: 8), action],
+          ],
+        ),
+      );
     }
-    return '${value.toStringAsFixed(value < 10 ? 1 : 0)} ${units[unit]}';
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final size = _formattedSize;
-    return _SharedContentRow(
-      glyph: LucideIcons.fileText,
-      title: title,
-      subtitle: [?size, if (host.isNotEmpty) host].join(' · '),
-      onOpen: onOpen,
+    final status = Center(
+      child: SingleChildScrollView(
+        primary: false,
+        child: EmptyState(icon: icon, title: title, description: description),
+      ),
     );
-  }
+    if (action == null) return status;
+    return Column(
+      children: [
+        Expanded(child: status),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: action,
+        ),
+      ],
+    );
+  },
+);
+
+Widget _sharedFileTile(BuildContext context, Json item, int index) {
+  final uri = Uri.tryParse(item['url']?.toString() ?? '');
+  final host = uri?.scheme == 'https' || uri?.scheme == 'http' ? uri!.host : '';
+  final details = [
+    ?_sharedFileSize(item['sizeBytes']),
+    if (host.isNotEmpty) host,
+  ];
+  return _SharedContentRow(
+    key: ValueKey('chat-shared-file-$index'),
+    glyph: LucideIcons.fileText,
+    title: item['name']?.toString() ?? tr(context, 'chat.shared.unnamed'),
+    subtitle: details.join(' · '),
+    onOpen: () => openAttachment(context, item),
+  );
 }
 
 class _SharedContentRow extends StatelessWidget {
@@ -960,4 +956,28 @@ class _SharedContentRow extends StatelessWidget {
       ),
     );
   }
+}
+
+String? _sharedFileSize(Object? raw) {
+  const maxExactBytes = 9007199254740991; // Exact integer on Flutter Web.
+  final bytes = switch (raw) {
+    num value
+        when value.isFinite &&
+            value > 0 &&
+            value <= maxExactBytes &&
+            value % 1 == 0 =>
+      value.toInt(),
+    String value => int.tryParse(value.trim(), radix: 10),
+    _ => null,
+  };
+  if (bytes == null || bytes <= 0 || bytes > maxExactBytes) return null;
+  if (bytes < 1000) return '$bytes B';
+  const units = ['KB', 'MB', 'GB', 'TB', 'PB'];
+  var value = bytes / 1000;
+  var unit = 0;
+  while (value >= 1000 && unit < units.length - 1) {
+    value /= 1000;
+    unit++;
+  }
+  return '${value.toStringAsFixed(value < 10 ? 1 : 0)} ${units[unit]}';
 }

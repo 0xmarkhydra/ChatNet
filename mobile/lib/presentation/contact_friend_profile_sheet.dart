@@ -192,6 +192,15 @@ class ContactFriendProfileSheet extends StatelessWidget {
                                   ? null
                                   : () async {
                                       try {
+                                        if (!api.isDemo) {
+                                          await showCallSurface(
+                                            context,
+                                            api: api,
+                                            conversation: const {},
+                                            video: false,
+                                          );
+                                          return;
+                                        }
                                         final conversation = object(
                                           await api.request(
                                             'POST',

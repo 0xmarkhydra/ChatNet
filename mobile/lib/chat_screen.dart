@@ -34,8 +34,8 @@ import 'presentation/conversation_avatar.dart';
 import 'presentation/chat_information_sheet.dart';
 import 'features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
 import 'features/chat/presentation/widgets/composer_reply_preview.dart';
-import 'features/chat/presentation/widgets/pending_composer_attachment.dart';
 import 'features/chat/presentation/widgets/composer_mention_suggestions.dart';
+import 'features/chat/presentation/widgets/pending_composer_attachment.dart';
 import 'presentation/conversation_photo_editor.dart';
 import 'presentation/chat_rich_actions.dart';
 import 'presentation/chat_rich_media.dart';
@@ -1057,7 +1057,7 @@ class _ChatScreenState extends _ChatScreenBase
     final controller = TextEditingController(
       text: channel[field]?.toString() ?? '',
     );
-    final value = await showDialog<String>(
+    final route = DialogRoute<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(name ? 'Đổi tên kênh' : 'Sửa chủ đề kênh'),
@@ -1082,6 +1082,8 @@ class _ChatScreenState extends _ChatScreenBase
         ],
       ),
     );
+    final value = await Navigator.of(context, rootNavigator: true).push(route);
+    await route.completed;
     controller.dispose();
     if (value == null ||
         (name && value.isEmpty) ||
@@ -1150,6 +1152,7 @@ class _ChatScreenState extends _ChatScreenBase
     return Material(
       color: Colors.white,
       child: Container(
+        key: const ValueKey('topic-group-header'),
         constraints: const BoxConstraints(minHeight: 55),
         decoration: const BoxDecoration(
           border: Border(bottom: BorderSide(color: Color(0xFFE8E8E8))),
@@ -1948,75 +1951,89 @@ class _ChatScreenState extends _ChatScreenBase
                                                 CrossAxisAlignment.start,
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: Row(
-                                                      children: [
-                                                        Flexible(
-                                                          child: Text(
-                                                            room['name']
-                                                                    ?.toString() ??
-                                                                '',
-                                                            maxLines: 1,
-                                                            overflow:
-                                                                TextOverflow
-                                                                    .ellipsis,
-                                                            style: TextStyle(
-                                                              fontSize: 15,
-                                                              height: 1.2,
-                                                              fontWeight:
-                                                                  unread > 0
-                                                                  ? FontWeight
-                                                                        .w700
-                                                                  : FontWeight
-                                                                        .w600,
-                                                              color: socoText,
+                                              LayoutBuilder(
+                                                builder: (context, bounds) => Row(
+                                                  children: [
+                                                    Expanded(
+                                                      child: Row(
+                                                        children: [
+                                                          Flexible(
+                                                            child: Text(
+                                                              room['name']
+                                                                      ?.toString() ??
+                                                                  '',
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style: TextStyle(
+                                                                fontSize: 15,
+                                                                height: 1.2,
+                                                                fontWeight:
+                                                                    unread > 0
+                                                                    ? FontWeight
+                                                                          .w700
+                                                                    : FontWeight
+                                                                          .w600,
+                                                                color: socoText,
+                                                              ),
                                                             ),
                                                           ),
+                                                          if (muted) ...[
+                                                            const SizedBox(
+                                                              width: 4,
+                                                            ),
+                                                            const Icon(
+                                                              Icons
+                                                                  .notifications_off_outlined,
+                                                              size: 14,
+                                                              color: socoMuted,
+                                                            ),
+                                                          ],
+                                                          if (pinned) ...[
+                                                            const SizedBox(
+                                                              width: 3,
+                                                            ),
+                                                            const Icon(
+                                                              Icons
+                                                                  .push_pin_rounded,
+                                                              size: 13,
+                                                              color: socoMuted,
+                                                            ),
+                                                          ],
+                                                        ],
+                                                      ),
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    ConstrainedBox(
+                                                      // Large text keeps the timestamp to half the row.
+                                                      constraints:
+                                                          BoxConstraints(
+                                                            maxWidth:
+                                                                bounds
+                                                                    .maxWidth *
+                                                                .5,
+                                                          ),
+                                                      child: Text(
+                                                        conversationPreviewTime(
+                                                          room['lastMessageAt'],
+                                                          locale:
+                                                              UiTranslations.localeOf(
+                                                                context,
+                                                              ),
                                                         ),
-                                                        if (muted) ...[
-                                                          const SizedBox(
-                                                            width: 4,
-                                                          ),
-                                                          const Icon(
-                                                            Icons
-                                                                .notifications_off_outlined,
-                                                            size: 14,
-                                                            color: socoMuted,
-                                                          ),
-                                                        ],
-                                                        if (pinned) ...[
-                                                          const SizedBox(
-                                                            width: 3,
-                                                          ),
-                                                          const Icon(
-                                                            Icons
-                                                                .push_pin_rounded,
-                                                            size: 13,
-                                                            color: socoMuted,
-                                                          ),
-                                                        ],
-                                                      ],
+                                                        maxLines: 1,
+                                                        overflow: TextOverflow
+                                                            .ellipsis,
+                                                        style: TextStyle(
+                                                          color: secondaryLabel,
+                                                          fontSize: 12,
+                                                          height: 1.2,
+                                                        ),
+                                                      ),
                                                     ),
-                                                  ),
-                                                  const SizedBox(width: 8),
-                                                  Text(
-                                                    conversationPreviewTime(
-                                                      room['lastMessageAt'],
-                                                      locale:
-                                                          UiTranslations.localeOf(
-                                                            context,
-                                                          ),
-                                                    ),
-                                                    maxLines: 1,
-                                                    style: TextStyle(
-                                                      color: secondaryLabel,
-                                                      fontSize: 12,
-                                                      height: 1.2,
-                                                    ),
-                                                  ),
-                                                ],
+                                                  ],
+                                                ),
                                               ),
                                               const SizedBox(height: 2),
                                               if (hasTopics) ...[
@@ -2589,7 +2606,9 @@ class _ChatScreenState extends _ChatScreenBase
                                 backgroundColor: Colors.transparent,
                                 foregroundColor: socoBlue,
                                 fixedSize: const Size.square(SocoTokens.touch),
-                                minimumSize: const Size.square(SocoTokens.touch),
+                                minimumSize: const Size.square(
+                                  SocoTokens.touch,
+                                ),
                                 padding: EdgeInsets.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 shape: const CircleBorder(),
