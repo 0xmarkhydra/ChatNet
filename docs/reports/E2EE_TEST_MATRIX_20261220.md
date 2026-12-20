@@ -14,12 +14,12 @@ Ký hiệu: **Có** là có test tự động và đang pass. **Thiếu** là ch
 | 4 | KeyPackage: kiểm tra chứng minh, nhận và trao đổi | Có: `TestE2EEKeyPackageProofAndValidation`, `TestE2EEKeyPackageExchangeIntegration` | Thiếu | N/A | N/A |
 | 5 | Thu hồi thiết bị gắn với phiên và chủ tài khoản | Có: `TestE2EERevocationProofBoundToDeviceSessionAndOwner` | Thiếu | N/A | N/A |
 | 6 | Chuyển tiếp bản ghi MLS giữa 3 tài khoản | Có: `TestMLSRelayThreeAccountsIntegration`, `TestMLSTransportProofAndValidation` | Thiếu | N/A | N/A |
-| 7 | Không bao giờ gửi bản rõ vào phòng đã mã hóa | N/A | Có: `useMessageSender.test.ts`, `useOutboxDelivery.test.ts`, `sendSharedPostLink.test.ts` | Có một phần: trả lời story kiểm tra trạng thái mã hóa trước khi lưu (`chat_local_state.dart`) | N/A |
+| 7 | Không bao giờ gửi bản rõ vào phòng đã mã hóa | N/A | Có: `useMessageSender.test.ts`, `useOutboxDelivery.test.ts`, `sendSharedPostLink.test.ts` | Có một phần: trả lời story kiểm tra trạng thái mã hóa trước khi lưu (`story_reply_reference_test.dart`, `story_reply_expiry_integration_test.dart`) | N/A |
 | 8 | Không rõ trạng thái mã hóa thì không gửi | N/A | Có: "fails closed if encryption status is unknown" | Có một phần, như mục 7 | N/A |
 | 9 | Đổi tài khoản giữa lúc kiểm tra mã hóa | N/A | Có: "ignores stale encryption approval after A → B → A" | Thiếu | N/A |
 | 10 | Mã hóa tệp đính kèm: từ chối bản bị sửa, cắt, khóa lạ; mỗi tệp một khóa | N/A | Có: `attachmentCrypto.test.ts` | N/A | N/A |
 | 11 | Gọi điện: chỉ nhận khóa P-256, giới hạn envelope, mã thế hệ khóa | Có: `TestE2EEPublicKeyValidationOnlyAcceptsP256`, `TestEncryptedEnvelopeBounds`, `TestKeyGenerationIdentifierIsConstrained` | Thiếu | N/A | N/A |
-| 12 | Chỉ người đã vào cuộc gọi mới nhận khóa media | Có một phần: `joinedCallUserIDs` dùng trong test tích hợp call; chưa có test riêng | Thiếu | N/A | N/A |
+| 12 | Chỉ người đã vào cuộc gọi mới nhận khóa media | Thiếu test riêng; mã `joinedCallUserIDs` chỉ lấy người đã vào và chưa rời | Thiếu | N/A | N/A |
 | 13 | Nhóm: đổi thành viên và đổi khóa (rekey) | Thiếu | Thiếu | N/A | N/A |
 | 14 | Nhiều thiết bị trên một tài khoản | Thiếu | Thiếu | N/A | N/A |
 | 15 | KeyPackage hết hạn và bổ sung | Thiếu | Thiếu | N/A | N/A |
