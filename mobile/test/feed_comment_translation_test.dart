@@ -21,9 +21,11 @@ void main() {
   testWidgets('SOC-008 comments translate on request and keep the original', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(390, 844);
+    tester.view.physicalSize = const Size(320, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final api = _CountingTranslateApi();
     await tester.pumpWidget(
       ProviderScope(
@@ -53,7 +55,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.translateBodies, isEmpty);
 
-    await tester.tap(find.byKey(const ValueKey('post-comment-menu-71')));
+    final options = find.byKey(const ValueKey('post-comment-menu-71'));
+    expect(tester.getSize(options), const Size.square(44));
+    await tester.tapAt(tester.getTopLeft(options) + const Offset(7, 7));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Dịch bình luận'));
     await tester.pumpAndSettle();

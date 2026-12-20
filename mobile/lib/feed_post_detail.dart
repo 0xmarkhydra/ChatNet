@@ -860,11 +860,11 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                           style: IconButton.styleFrom(
                             backgroundColor: Colors.transparent,
                             foregroundColor: socoMuted,
-                            minimumSize: const Size.square(24),
-                            maximumSize: const Size.square(24),
+                            minimumSize: const Size.square(SocoTokens.touch),
+                            maximumSize: const Size.square(SocoTokens.touch),
                             padding: EdgeInsets.zero,
                             tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                            visualDensity: VisualDensity.compact,
+                            visualDensity: VisualDensity.standard,
                           ),
                           icon: const AppIcon(
                             LucideIcons.ellipsis,
