@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_tokens.dart';
 import 'core/widgets/app_icon.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
@@ -1033,13 +1034,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
           ),
           const SizedBox(width: 12),
         ],
-        const Expanded(
+        Expanded(
           child: Text(
             'Khám phá',
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: socoText,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? SocoDarkColors.ink
+                  : socoText,
             ),
           ),
         ),
@@ -1081,15 +1084,29 @@ class _ExploreScreenState extends State<ExploreScreen> {
     child: Tooltip(
       message: label,
       child: Material(
-        color: Colors.white,
-        shape: const CircleBorder(side: BorderSide(color: Color(0xFFEDF1F7))),
+        color: Theme.of(context).brightness == Brightness.dark
+            ? SocoDarkColors.surface
+            : Colors.white,
+        shape: CircleBorder(
+          side: BorderSide(
+            color: Theme.of(context).brightness == Brightness.dark
+                ? SocoDarkColors.line
+                : const Color(0xFFEDF1F7),
+          ),
+        ),
         child: InkWell(
           key: key,
           customBorder: const CircleBorder(),
           onTap: onTap,
           child: SizedBox.square(
             dimension: SocoTokens.touch,
-            child: AppIcon(icon, size: 21, color: socoBlue),
+            child: AppIcon(
+              icon,
+              size: 21,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? SocoDarkColors.accentText
+                  : socoBlue,
+            ),
           ),
         ),
       ),

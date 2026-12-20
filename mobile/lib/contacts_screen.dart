@@ -1803,6 +1803,16 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       '';
 
   Widget _buildCompactFriends(List<Json> filtered) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final canvas = dark ? SocoDarkColors.canvas : socoCanvas;
+    final panel = dark ? SocoDarkColors.surface : Colors.white;
+    final line = dark ? SocoDarkColors.line : socoLine;
+    final ink = dark ? SocoDarkColors.ink : const Color(0xFF0F172A);
+    final actionInk = dark ? SocoDarkColors.ink : socoNavy;
+    final actionAccent = dark ? SocoDarkColors.accentText : socoBlue;
+    final actionSoft = dark ? SocoDarkColors.surfaceSoft : socoSoftBlue;
+    final online = dark ? SocoDarkColors.emeraldText : const Color(0xFF16A34A);
+    final offline = dark ? SocoDarkColors.muted : const Color(0xFF94A3B8);
     Widget action(
       Key key,
       IconData icon,
@@ -1827,13 +1837,13 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   height: 36,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    color: soft ? socoSoftBlue : Colors.white,
-                    border: soft ? null : Border.all(color: socoLine),
+                    color: soft ? actionSoft : panel,
+                    border: soft ? null : Border.all(color: line),
                   ),
                   child: Icon(
                     icon,
                     size: 18,
-                    color: soft ? socoBlue : socoNavy,
+                    color: soft ? actionAccent : actionInk,
                   ),
                 ),
               ),
@@ -1843,7 +1853,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
       ),
     );
     return ColoredBox(
-      color: socoCanvas,
+      key: const ValueKey('contacts-compact-friends-surface'),
+      color: canvas,
       child: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
@@ -1859,8 +1870,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     Expanded(
                       child: Text(
                         error,
-                        style: const TextStyle(
-                          color: Color(0xFFA23535),
+                        style: TextStyle(
+                          color: dark
+                              ? SocoDarkColors.reactionLike
+                              : const Color(0xFFA23535),
                           fontSize: 12,
                         ),
                       ),
@@ -1892,8 +1905,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         ? 'Bạn chưa có bạn bè. Nhấn nút thêm bạn để kết nối.'
                         : 'Không có bạn bè phù hợp.',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      color: Color(0xFF8795AD),
+                    style: TextStyle(
+                      color: dark
+                          ? SocoDarkColors.muted
+                          : const Color(0xFF8795AD),
                       fontSize: 13,
                     ),
                   ),
@@ -1930,9 +1945,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                   '',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 15,
-                                color: Color(0xFF0F172A),
+                                color: ink,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -1952,8 +1967,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                     ? FontWeight.w700
                                     : FontWeight.w500,
                                 color: person['online'] == true
-                                    ? const Color(0xFF16A34A)
-                                    : const Color(0xFF94A3B8),
+                                    ? online
+                                    : offline,
                               ),
                             ),
                           ],
