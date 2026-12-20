@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_dark_theme.dart';
+import 'core/theme/soco_motion_preference.dart';
 import 'core/theme/soco_shad_theme.dart';
 import 'core/i18n/ui_bundle_loader.dart';
 
@@ -32,6 +33,7 @@ class SocoApp extends StatefulWidget {
 
 class _SocoAppState extends State<SocoApp> {
   late Api api = widget.api;
+  late final _motion = SocoMotionPreference(widget.api);
   Map<String, String> messages = uiSourceMessages;
   String uiLocale = 'vi';
   int localeRequest = 0;
@@ -40,7 +42,14 @@ class _SocoAppState extends State<SocoApp> {
   void initState() {
     super.initState();
     unawaited(loadDarkMode(api));
+    unawaited(_motion.restore());
     if (api.session != null) unawaited(_loadLocale());
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
   }
 
   void _authenticated(Api next) {
@@ -227,14 +236,19 @@ class _SocoAppState extends State<SocoApp> {
         theme: buildSocoTheme(),
         darkTheme: previewAppearance == null ? null : buildSocoDarkTheme(),
         themeMode: mode,
-        builder: (context, child) => DarkModeScope(
-          legacyFilter: previewAppearance == null,
-          child: kIsWeb && kDebugMode
-              ? child!
-              : ShadTheme(
-                  data: socoShadTheme,
-                  child: ShadAppBuilder(child: child),
-                ),
+        builder: (context, child) => SocoMotionScope(
+          preference: _motion,
+          child: SocoMotionMedia(
+            child: DarkModeScope(
+              legacyFilter: previewAppearance == null,
+              child: kIsWeb && kDebugMode
+                  ? child!
+                  : ShadTheme(
+                      data: socoShadTheme,
+                      child: ShadAppBuilder(child: child),
+                    ),
+            ),
+          ),
         ),
         home: api.session == null
             ? AuthScreen(

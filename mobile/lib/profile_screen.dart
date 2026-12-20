@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/dark_mode.dart';
 import 'core/theme/soco_dark_theme.dart';
+import 'core/theme/soco_motion_preference.dart';
 import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
@@ -1371,6 +1372,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   }
 
   List<Widget> _settingsGroups() {
+    final motion = SocoMotionScope.maybeOf(context);
     if (privacy == null && !privacyLoading && privacyError.isEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && privacy == null && !privacyLoading) _loadPrivacy();
@@ -1566,6 +1568,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         _AppearanceSetting(
           key: const ValueKey('profile-settings-theme'),
           onChanged: (value) => setAppearance(widget.api, value),
+        ),
+      if (motion != null && match(tr(context, 'profile.reduceMotion')))
+        _settingRow(
+          key: const ValueKey('profile-settings-reduced-motion'),
+          icon: LucideIcons.move,
+          color: socoBlue,
+          title: tr(context, 'profile.reduceMotion'),
+          trailing: Switch.adaptive(
+            value: motion.value,
+            onChanged: (value) => unawaited(motion.setReduced(value)),
+          ),
         ),
       if (match('Trợ giúp & Điều khoản'))
         _settingRow(
