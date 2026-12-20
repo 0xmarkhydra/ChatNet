@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 
 import '../../../state/app_providers.dart';
 import '../../../theme.dart';
@@ -13,6 +14,9 @@ class InboxStoriesStrip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final foreground = dark ? SocoDarkColors.ink : socoText;
+    final accent = dark ? SocoDarkColors.accentText : socoBlue;
     final stories = ref.watch(storiesProvider).value ?? const [];
     final statuses = ref.watch(avatarStoryStatusesProvider);
     final authors = <String, String>{};
@@ -36,22 +40,24 @@ class InboxStoriesStrip extends ConsumerWidget {
           _tile(
             key: const ValueKey('inbox-story-add'),
             label: 'Đăng tin',
+            foreground: foreground,
             child: Container(
               width: 52,
               height: 52,
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: socoSoftBlue,
-                border: Border.all(color: socoBlue.withValues(alpha: .4)),
+                color: dark ? SocoDarkColors.surfaceSoft : socoSoftBlue,
+                border: Border.all(color: accent.withValues(alpha: .4)),
               ),
-              child: const Icon(Icons.add, color: socoBlue, size: 22),
+              child: Icon(Icons.add, color: accent, size: 22),
             ),
           ),
           for (final entry in authors.entries)
             _tile(
               key: ValueKey('inbox-story-${entry.key}'),
               label: entry.value,
+              foreground: foreground,
               child: UserAvatar(
                 name: entry.value,
                 username: entry.key,
@@ -69,6 +75,7 @@ class InboxStoriesStrip extends ConsumerWidget {
   Widget _tile({
     required Key key,
     required String label,
+    required Color foreground,
     required Widget child,
   }) => InkWell(
     key: key,
@@ -85,10 +92,10 @@ class InboxStoriesStrip extends ConsumerWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10,
               fontWeight: FontWeight.w600,
-              color: socoText,
+              color: foreground,
             ),
           ),
         ],
