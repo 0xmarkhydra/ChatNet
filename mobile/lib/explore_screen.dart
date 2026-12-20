@@ -617,7 +617,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             style: const TextStyle(color: muted),
           ),
           const SizedBox(height: 10),
-          _link('Thử lại', _loadCommunities),
+          _link(tr(context, 'explore.communityRetry'), _loadCommunities),
         ],
       );
     }
@@ -628,9 +628,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
             child: Text(notice, style: const TextStyle(color: purple)),
           );
     if (communities.isEmpty) {
-      const empty = Text(
-        'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
-        style: TextStyle(color: muted),
+      final empty = Text(
+        tr(context, 'explore.communityDirectoryEmpty'),
+        style: const TextStyle(color: muted),
       );
       if (feedback == null) return empty;
       return Column(
@@ -663,7 +663,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               scrollDirection: Axis.horizontal,
               children: [
                 ChoiceChip(
-                  label: const Text('Tất cả'),
+                  label: Text(tr(context, 'explore.communityAllTopics')),
                   selected: topic == null,
                   onSelected: (_) {
                     if (topic == null) return;
@@ -739,12 +739,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ],
                   const SizedBox(height: 8),
                   Text(
-                    '${group['memberCount'] ?? 0} thành viên',
+                    tr(context, 'explore.communityMemberCount').replaceAll(
+                      '{count}',
+                      (group['memberCount'] ?? 0).toString(),
+                    ),
                     style: const TextStyle(color: muted, fontSize: 12),
                   ),
                   const SizedBox(height: 8),
                   _link(
-                    joiningId == group['id'] ? 'Đang xử lý…' : 'Tham gia',
+                    tr(
+                      context,
+                      joiningId == group['id']
+                          ? 'explore.communityJoining'
+                          : 'explore.communityJoin',
+                    ),
                     () => _join(group),
                     primary: true,
                   ),

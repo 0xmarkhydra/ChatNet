@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -62,7 +64,80 @@ class _SoloCommunityApi extends _TopicsIntegrationApi {
   }
 }
 
+class _LocalizedDirectoryApi extends DemoApi {
+  final joins = <String>[];
+  final joinReply = Completer<Json>();
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && Uri.parse(path).path == '/api/groups/public') {
+      return <Json>[
+        {
+          'id': 711,
+          'name': 'fixture single member',
+          'topic': 'Study',
+          'visibility': 'public',
+          'memberCount': 1,
+        },
+      ];
+    }
+    if (method == 'POST' && path == '/api/groups/711/join') {
+      joins.add(path);
+      return joinReply.future;
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  const localizedDirectory = {
+    'en': ('All', 'Members: 1', 'Join', 'Joining…'),
+    'zh': ('全部', '1 位成员', '加入', '正在处理…'),
+    'ja': ('すべて', 'メンバー：1 人', '参加', '処理中…'),
+    'ko': ('전체', '멤버 1명', '가입', '처리 중…'),
+  };
+  for (final entry in localizedDirectory.entries) {
+    testWidgets('Community directory localized controls: ${entry.key}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(760, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _LocalizedDirectoryApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: entry.key,
+          messages: const {},
+          child: MaterialApp(
+            home: Scaffold(body: ExploreScreen(api: api, query: 'fixture')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final tab = find.byKey(const ValueKey('explore-tab-communities'));
+      await tester.ensureVisible(tab);
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+
+      final (all, members, join, working) = entry.value;
+      expect(find.widgetWithText(ChoiceChip, all), findsOneWidget);
+      expect(find.text(members), findsOneWidget);
+      final joinButton = find.widgetWithText(OutlinedButton, join);
+      await tester.ensureVisible(joinButton);
+      await tester.tap(joinButton);
+      await tester.pump();
+      final workingButton = find.widgetWithText(OutlinedButton, working);
+      expect(workingButton, findsOneWidget);
+      await tester.tap(workingButton);
+      expect(api.joins, ['/api/groups/711/join']);
+      api.joinReply.complete({'status': 'member'});
+      await tester.pumpAndSettle();
+      expect(find.text('fixture single member'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final pending in [false, true]) {
     testWidgets('Last community keeps feedback: pending=$pending', (tester) async {
       tester.view.physicalSize = const Size(760, 860);
@@ -88,7 +163,7 @@ void main() {
       expect(topic, findsOneWidget);
       await tester.tap(topic);
       await tester.pumpAndSettle();
-      final join = find.widgetWithText(OutlinedButton, 'Tham gia');
+      final join = find.widgetWithText(OutlinedButton, 'Join');
       await tester.ensureVisible(join);
       await tester.tap(join);
       await tester.pumpAndSettle();
@@ -97,7 +172,7 @@ void main() {
       expect(find.text('fixture first'), findsNothing);
       expect(topic, findsNothing);
       expect(
-        find.text('Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.'),
+        find.text('No public communities to suggest right now.'),
         findsOneWidget,
       );
       expect(
@@ -148,7 +223,10 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.widgetWithText(ChoiceChip, 'Study'));
           await tester.pumpAndSettle();
-          final join = find.widgetWithText(OutlinedButton, 'Tham gia').first;
+          final join = find.widgetWithText(
+            OutlinedButton,
+            localizedDirectory[entry.key]!.$3,
+          ).first;
           await tester.ensureVisible(join);
           await tester.tap(join);
           await tester.pumpAndSettle();

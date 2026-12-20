@@ -66,13 +66,13 @@ void main() {
       expect(api.loads, 1);
       expect(api.joins, 0);
       api.failList = false;
-      final retry = find.text('Thử lại');
+      final retry = find.text('Try again');
       await tester.ensureVisible(retry);
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(api.loads, 2);
       expect(find.text('fixture group'), findsOneWidget);
-      final join = find.text('Tham gia');
+      final join = find.text('Join');
       await tester.ensureVisible(join);
       await tester.tap(join);
       await tester.pumpAndSettle();
