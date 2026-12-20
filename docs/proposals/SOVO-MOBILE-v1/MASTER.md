@@ -55,6 +55,20 @@ Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude revie
 - **DS-011** — Accessibility, screen reader, Reduce Motion, mục tiêu WCAG 2.2 AA phù hợp mobile.
 - **DS-012** — figCraft tokens, variants, interaction states, developer handoff.
 
+### DS-005 — Thang radius theo component
+
+Dùng logical px theo SocoTokens và SocCO Web tokens hiện có.
+
+| Component | Token | Radius |
+| --- | --- | --- |
+| Chip, badge chữ | radiusSm | 8 |
+| Button, input, menu item | radiusMd | 12 |
+| Card, panel, dialog | radiusLg | 16 |
+| Brand card | radiusXl | 22 |
+| Avatar tròn | Hình tròn | 50% cạnh |
+
+Giữ variant đã duyệt cho bubble và navigation. Ghi rõ ngoại lệ khi thiết kế cần radius khác thang trên.
+
 ## 5. Messaging & Calling
 
 - **MSG-001** — Bộ lọc mặc định và thư mục hội thoại tùy chỉnh.
