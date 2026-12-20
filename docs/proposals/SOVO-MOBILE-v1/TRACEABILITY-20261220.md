@@ -12,7 +12,7 @@ Lưu ý gate: MASTER.md ghi "chưa phê duyệt triển khai" và bản review C
 |---|---|---|---|---|---|
 | SOCCO-280 Product Vision | PD-001–004 | 0 | 0 | 0 | 4 |
 | SOCCO-281 User Experience | UX-001–007 | 1 | 5 | 1 | 0 |
-| SOCCO-282 Navigation | IA-001–010 | 3 | 7 | 0 | 0 |
+| SOCCO-282 Navigation | IA-001–010 | 4 | 6 | 0 | 0 |
 | SOCCO-283 Design System | DS-001–012 | 2 | 8 | 1 | 1 |
 | SOCCO-284 Messaging & Calling | MSG-001–014 | 2 | 9 | 3 | 0 |
 | SOCCO-285 Social & Community | SOC-001–016 | 0 | 13 | 3 | 0 |
@@ -48,7 +48,7 @@ Số liệu tính sau các commit đợt này.
 
 | Mã | Trạng thái | Bằng chứng | Còn thiếu | Đợt này |
 |---|---|---|---|---|
-| IA-001 | MỘT PHẦN | `presentation/soco_bottom_navigation.dart`; `presentation/mobile_shell_state.dart` | Code: Tin nhắn, Bạn bè, Bảng tin, **Chợ**, Cá nhân. Spec: Chat, Danh bạ, **Khám phá**, Bảng tin, Cá nhân. Cần Master chọn | |
+| IA-001 | XONG | `presentation/soco_bottom_navigation.dart` thứ tự Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân; `explore_screen.dart` nút Chợ | Chợ không còn ở thanh tab; mở từ Khám phá, Back quay về Khám phá | Master chọn đổi sang Khám phá 20/12; đã đổi thanh tab và đưa Chợ vào Khám phá |
 | IA-002 | XONG | `home_shell.dart` header theo tab; `core/widgets/soco_scroll_dock.dart` | | |
 | IA-003 | MỘT PHẦN | `home_shell.dart` compact theo độ rộng | Cài đặt mật độ cho người dùng | |
 | IA-004 | XONG | `features/search/presentation/global_search_screen.dart`; tìm theo module ở header | Tìm toàn cục chưa lọc sản phẩm chợ theo từ khoá | |
@@ -217,7 +217,7 @@ Mobile và web đều chưa có màn Travel. Backend đã có passport, trips, b
 
 ## Cần chủ sản phẩm quyết định
 
-1. **IA-001 thanh tab:** giữ Chợ như code hiện tại hay đổi sang Khám phá đúng spec (Chợ chuyển vào Khám phá). Đổi nhãn "Bạn bè" thành "Danh bạ"?
+1. **IA-001 thanh tab:** đã chốt 20/12, Master chọn Khám phá. Đã làm.
 2. **DS-007 Theo hệ thống:** spec yêu cầu Sáng/Tối/Hệ thống, bộ chọn FigCraft 19/12 và test đã duyệt chỉ có Sáng/Tối.
 3. **Gate triển khai:** MASTER.md chưa duyệt và review chặn S06+/S10. Các tính năng mới lớn (Travel, Saved Messages, gọi thật LiveKit, E2EE, phrasebook, companion) cần duyệt phạm vi, API và package trước khi code.
 4. **Package mới** cho gọi thật (LiveKit SDK), font Be Vietnam Pro đóng gói, crash reporting: cần duyệt license.
