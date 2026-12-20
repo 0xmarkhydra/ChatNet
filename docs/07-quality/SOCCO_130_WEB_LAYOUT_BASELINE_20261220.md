@@ -22,3 +22,11 @@ The [screenshots](./socco-130-baseline/) were captured with Google Chrome and Pl
 ## Limits
 
 The signed-in fixture is synthetic. Some endpoints return an empty object and show error states, including Feed and Discover. The images show those states as observed. The existing layout check also failed on its initial conversation visibility assertion because the mobile list was hidden. Interactive states, signed-out screens, and full fixture coverage remain open.
+
+## Additional states
+
+- Feed and Discover with populated fixtures.
+- Marketplace with an empty catalog.
+- Signed-out login screen.
+
+Each state has both viewport sizes. The original route captures include error states. The screenshots establish a visual baseline. Detailed interaction coverage remains outside this capture.
