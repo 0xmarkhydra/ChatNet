@@ -143,3 +143,42 @@ it('cancels the previous session upload without clearing a new session upload', 
     vi.unstubAllGlobals()
   }
 })
+
+it('releases local previews of finished chat files when another file in the batch fails', async () => {
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
+  const created: string[] = []
+  const revoked: string[] = []
+  vi.stubGlobal('URL', Object.assign(Object.create(URL), {
+    createObjectURL: () => { const url = `blob:preview-${created.length}`; created.push(url); return url },
+    revokeObjectURL: (url: string) => { revoked.push(url) },
+  }))
+  const root = createRoot(document.createElement('div'))
+  const sessionRef = { current: session }
+  let state!: ReturnType<typeof useMediaUploadController>
+  function Probe() { state = useMediaUploadController({ apiFetch: vi.fn(), session, sessionRef }); return null }
+  const ok = new File(['ok'], 'ok.png', { type: 'image/png' })
+  const bad = new File(['bad'], 'bad.png', { type: 'image/png' })
+  presign.mockImplementation(async () => ticket())
+  put.mockImplementation(async (_url, file: File) => {
+    if (file.name === 'bad.png') {
+      await new Promise(resolve => setTimeout(resolve, 5))
+      throw new Error('upload failed')
+    }
+  })
+  try {
+    await act(async () => root.render(<Probe />))
+    let error: unknown
+    await act(async () => {
+      error = await state.uploadMediaFiles([ok, bad], 'chat').catch(reason => reason)
+    })
+    expect(error).toMatchObject({ message: 'upload failed' })
+    expect(created).toEqual(['blob:preview-0'])
+    expect(revoked).toEqual(created)
+    expect(state.mediaUploading).toBeNull()
+  } finally {
+    await act(async () => root.unmount())
+    presign.mockReset()
+    put.mockReset()
+    vi.unstubAllGlobals()
+  }
+})

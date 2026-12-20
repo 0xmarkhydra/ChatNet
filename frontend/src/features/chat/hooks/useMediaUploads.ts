@@ -34,6 +34,12 @@ export type UseMediaUploadsDeps = Omit<MediaUploadControllerDeps, "apiFetch"> & 
   setPostAttachments: Dispatch<SetStateAction<MediaAttachment[]>>;
 };
 
+function releaseLocalPreviews(items: Array<MediaAttachment | undefined>) {
+  for (const item of items) {
+    if (item?.url?.startsWith("blob:")) URL.revokeObjectURL(item.url);
+  }
+}
+
 /** One upload lock and transport for Chat, Feed, Story and Profile. */
 export function useMediaUploadController({ apiFetch, session, sessionRef }: MediaUploadControllerDeps) {
   const sessionId = session?.sessionId ?? null;
@@ -174,7 +180,13 @@ export function useMediaUploadController({ apiFetch, session, sessionRef }: Medi
               item.reason.name === "AbortError"
             ),
         ) ?? errors[0];
-      if (firstError) throw firstError.reason;
+      if (firstError) {
+        // The batch is dropped, so local previews of files that did finish
+        // would never be released. Their objects stay unattached on the
+        // server, where the orphan sweep removes them.
+        releaseLocalPreviews(result);
+        throw firstError.reason;
+      }
       return result;
     } finally {
       if (mediaUploadAbort.current === controller) {
