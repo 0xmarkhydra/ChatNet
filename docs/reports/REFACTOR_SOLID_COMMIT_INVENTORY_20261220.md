@@ -294,3 +294,40 @@ Phạm vi bổ sung là `f925e5eb..a5ff260a`, gồm 44 commit không merge và 3
 Commit merge trong delta: `5deb2efe`, `d174f250`, `0a3d88cf`.
 
 Cần xác nhận người rà từng khu vực và owner duyệt bảng. Chưa có bằng chứng duyệt.
+
+## Delta đến `8fd4c409` (SOCCO-216)
+
+`a5ff260a..8fd4c409` gồm 9 commit không merge, 0 merge. Đối chiếu từng commit với danh sách tệp thay đổi.
+
+| Commit | Khu vực | Nội dung |
+| --- | --- | --- |
+| `d18ad775` | Backend call | Tách SQL vòng đời cuộc gọi vào store và bổ sung test. |
+| `89e99c2c` | Backend chat | Tách SQL yêu cầu kết bạn vào friend store. |
+| `1b70ef72` | Backend feed | Tách SQL lưu bài, bình luận và báo cáo vào engagement store. |
+| `1a037512` | Flutter | Test quy tắc lưu ảnh nhóm/kênh. |
+| `b8405601` | Flutter | Test ACK đọc tin và unread badge. |
+| `470d98b1` | Flutter | Chuyển ACK đọc tin qua chat repository. |
+| `6831feab` | Flutter, Tài liệu | Chuyển gửi chuyển tiếp qua chat repository, cập nhật báo cáo trách nhiệm màn chat. |
+| `431a04dc` | Tài liệu | Ghi trách nhiệm chat_screen.dart sau khi tách. |
+| `8fd4c409` | Web/PWA | Chuyển lưu bài qua session mutation engine. |
+
+Tại ngày kiểm tra, `origin/main` là `fc932eb07eed61bf6dadd8e157d0faf0eccbbea9`, `origin/refactor/solid` là `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`, merge-base là `fc932eb0`. Phạm vi **toàn bộ** `origin/main..origin/refactor/solid` gồm 578 commit (554 không merge, 24 merge), bao gồm các nhánh đã đưa vào refactor/solid. Khác với danh sách 122 commit đã loại trừ các nhánh liên quan ở đầu báo cáo, nên không dùng phép cộng các bảng delta để tính 578.
+
+Phân nhóm 554 commit không merge theo đường dẫn tệp, mỗi commit có thể có nhiều khu vực. Bảng dùng `git log --no-merges --name-only origin/main..origin/refactor/solid` và nhóm `backend/cmd/<service>`, `backend/` còn lại, `frontend/`, `mobile/`, `desktop/`, `docs/`, `scripts/` hoặc `.github/`, và các đường dẫn khác.
+
+| Khu vực | Số commit | Người rà xác nhận |
+| --- | ---: | --- |
+| Flutter | 422 | Chưa xác nhận |
+| Web/PWA | 55 | Chưa xác nhận |
+| Tài liệu | 34 | Chưa xác nhận |
+| Backend chat | 16 | Chưa xác nhận |
+| Backend feed | 14 | Chưa xác nhận |
+| Backend chung | 11 | Chưa xác nhận |
+| CI/build | 11 | Chưa xác nhận |
+| Backend auth | 7 | Chưa xác nhận |
+| Backend call | 7 | Chưa xác nhận |
+| Backend translate | 7 | Chưa xác nhận |
+| Khác | 6 | Chưa xác nhận |
+| Desktop | 2 | Chưa xác nhận |
+
+Danh sách 9 commit mới và số lượng toàn phạm vi đã được đối chiếu. Chưa có xác nhận người rà theo khu vực hoặc phê duyệt của owner.
