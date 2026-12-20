@@ -67,8 +67,17 @@ class _GovernanceApi extends DemoApi {
   }
 }
 
-Future<void> _pump(WidgetTester tester, Api api) async {
-  tester.view.physicalSize = const Size(390, 844);
+Future<void> _pump(
+  WidgetTester tester,
+  Api api, {
+  Size viewport = const Size(390, 844),
+  double? textScale,
+}) async {
+  tester.view.physicalSize = viewport;
+  if (textScale != null) {
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+  }
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -173,6 +182,48 @@ void main() {
     expect(find.byKey(const ValueKey('group-invite-create')), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final approve in [true, false]) {
+    testWidgets(
+      'MSG-007 compact large-text join action submits once: approve=$approve',
+      (tester) async {
+        final api = _GovernanceApi();
+        await _pump(
+          tester,
+          api,
+          viewport: const Size(320, 568),
+          textScale: 1.6,
+        );
+        final action = approve ? 'approve' : 'reject';
+        final control = find.byKey(ValueKey('group-join-$action-9'));
+        final scrollingList = find
+            .descendant(
+              of: find.byKey(const ValueKey('group-invites-list')),
+              matching: find.byType(Scrollable),
+            )
+            .first;
+        await tester.scrollUntilVisible(control, 64, scrollable: scrollingList);
+        await tester.pumpAndSettle();
+        expect(control.hitTestable(), findsOneWidget);
+        await tester.tap(control);
+        await tester.pumpAndSettle();
+        final matching = <int>[
+          for (var i = 0; i < api.calls.length; i++)
+            if (api.calls[i].startsWith('POST ') &&
+                api.calls[i].split('/').reversed.take(2).join(':') ==
+                    '9:join-requests')
+              i,
+        ];
+        expect(matching, hasLength(1));
+        expect(api.bodies[matching.single], {'approve': approve});
+        expect(
+          find.byKey(const ValueKey('group-join-request-9')),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
     testWidgets('MSG-007 copy exists in $locale', (tester) async {

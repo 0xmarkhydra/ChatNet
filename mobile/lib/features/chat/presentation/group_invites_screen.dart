@@ -277,31 +277,58 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
   Widget _requestRow(Json request) {
     final name = request['displayName']?.toString().trim();
     final username = request['username']?.toString() ?? '';
-    return ListTile(
+    final avatar = UserAvatar(
+      name: name?.isNotEmpty == true ? name! : username,
+      username: username,
+      size: 40,
+    );
+    final title = Text(name?.isNotEmpty == true ? name! : username);
+    final subtitle = Text('@$username');
+    final actions = Wrap(
+      spacing: 4,
+      runSpacing: 4,
+      alignment: WrapAlignment.end,
+      children: [
+        TextButton(
+          key: ValueKey('group-join-reject-${request['id']}'),
+          onPressed: busy ? null : () => _review(request, false),
+          child: Text(t('group.invites.reject')),
+        ),
+        FilledButton(
+          key: ValueKey('group-join-approve-${request['id']}'),
+          onPressed: busy ? null : () => _review(request, true),
+          child: Text(t('group.invites.approve')),
+        ),
+      ],
+    );
+    return LayoutBuilder(
       key: ValueKey('group-join-request-${request['id']}'),
-      contentPadding: EdgeInsets.zero,
-      leading: UserAvatar(
-        name: name?.isNotEmpty == true ? name! : username,
-        username: username,
-        size: 40,
-      ),
-      title: Text(name?.isNotEmpty == true ? name! : username),
-      subtitle: Text('@$username'),
-      trailing: Wrap(
-        spacing: 4,
-        children: [
-          TextButton(
-            key: ValueKey('group-join-reject-${request['id']}'),
-            onPressed: busy ? null : () => _review(request, false),
-            child: Text(t('group.invites.reject')),
-          ),
-          FilledButton(
-            key: ValueKey('group-join-approve-${request['id']}'),
-            onPressed: busy ? null : () => _review(request, true),
-            child: Text(t('group.invites.approve')),
-          ),
-        ],
-      ),
+      builder: (context, constraints) {
+        final needsRoom =
+            constraints.maxWidth < 320 ||
+            MediaQuery.textScalerOf(context).scale(14) > 18;
+        if (!needsRoom) {
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: avatar,
+            title: title,
+            subtitle: subtitle,
+            trailing: actions,
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: avatar,
+              title: title,
+              subtitle: subtitle,
+            ),
+            Align(alignment: AlignmentDirectional.centerEnd, child: actions),
+          ],
+        );
+      },
     );
   }
 
