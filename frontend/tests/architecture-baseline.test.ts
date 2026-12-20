@@ -37,6 +37,8 @@ describe('architecture baseline integrity', () => {
   })
 
   it('does not preserve legacy violations that have disappeared', () => {
+    // No legacy entries can be stale when the baseline is empty.
+    if (baseline.violations.length === 0) return
     const report = execFileSync(process.execPath, [checkPath, '--report'], { encoding: 'utf8' })
     const current = new Set(report.split('\n').filter(line =>
       /^(api-ownership|chat-root|dependency-cycle|feature-entrypoint|reverse-import): /.test(line),
