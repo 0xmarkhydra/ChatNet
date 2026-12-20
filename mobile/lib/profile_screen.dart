@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/theme/dark_mode.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
@@ -703,6 +704,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         .map((friend) => friend.toJson())
         .toList();
     if (section == 'overview') {
+      final dark = Theme.of(context).brightness == Brightness.dark;
+      final solidBar = dark ? SocoDarkColors.surface : Colors.white;
+      final solidIcon = dark ? SocoDarkColors.ink : socoNavy;
       return ColoredBox(
         color: Colors.white,
         child: Center(
@@ -871,10 +875,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   left: 0,
                   right: 0,
                   child: AnimatedContainer(
+                    key: const ValueKey('profile-appearance-topbar'),
                     duration: const Duration(milliseconds: 120),
                     height: 48,
                     color: _coverHeaderSolid || widget.headerSearch != null
-                        ? Colors.white
+                        ? solidBar
                         : Colors.transparent,
                     child: widget.headerSearch != null
                         ? Padding(
@@ -888,7 +893,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 tooltip: tr(context, 'profile.qr'),
                                 onPressed: _showQr,
                                 color: _coverHeaderSolid
-                                    ? socoNavy
+                                    ? solidIcon
                                     : Colors.white,
                                 style: IconButton.styleFrom(
                                   backgroundColor: Colors.transparent,
@@ -904,7 +909,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                   tooltip: tr(context, 'common.search'),
                                   onPressed: widget.onSearchRequested,
                                   color: _coverHeaderSolid
-                                      ? socoNavy
+                                      ? solidIcon
                                       : Colors.white,
                                   style: IconButton.styleFrom(
                                     backgroundColor: Colors.transparent,
@@ -919,7 +924,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 tooltip: tr(context, 'profile.settings'),
                                 onPressed: () => _changeSection('settings'),
                                 color: _coverHeaderSolid
-                                    ? socoNavy
+                                    ? solidIcon
                                     : Colors.white,
                                 style: IconButton.styleFrom(
                                   backgroundColor: Colors.transparent,
