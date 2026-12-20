@@ -84,10 +84,10 @@ Số liệu tính sau các commit đợt này.
 | MSG-002 | XONG | `chat_screen.dart` gom tin cùng người ≤5 phút | | |
 | MSG-003 | MỘT PHẦN | lưới đính kèm trong composer | AI viết, dịch trước khi gửi | |
 | MSG-004 | MỘT PHẦN | ghim, chuyển tiếp, sửa, thu hồi, hẹn giờ | Nhắc lại, lưu cá nhân, xoá phía tôi | |
-| MSG-005 | MỘT PHẦN | dịch theo cấu hình chung; xem bản gốc trong menu | Theo từng hội thoại (backend chung) | |
+| MSG-005 | MỘT PHẦN | dịch theo cấu hình chung; nút Xem bản gốc/Xem bản dịch ngay dưới tin (`chat_screen.dart`) | Theo từng hội thoại (backend chung) | Nút chuyển bản gốc ngay trong tin (`df6a1f40`) |
 | MSG-006 | MỘT PHẦN | `presentation/chat_rich_media.dart` | Waveform thật, chép lời, dịch (chưa có API) | Tốc độ 1×/1.5×/2× và thanh tiến độ (`b7f20071`) |
 | MSG-007 | MỘT PHẦN | `group_tools.dart` vai trò; kênh; bình chọn | UI cho invites, join-requests, admin-audit đã có API | |
-| MSG-008 | MỘT PHẦN | `group_tools.dart` tab media/tệp/link | Tìm kiếm, quản lý dung lượng | |
+| MSG-008 | MỘT PHẦN | `group_tools.dart` tab media/tệp/link | Tìm kiếm, quản lý dung lượng. Đã thử thêm ô tìm nhưng làm vỡ bố cục FigCraft đã duyệt ở màn hẹp; cần thiết kế chỗ đặt | |
 | MSG-009 | CHƯA CÓ | | Saved Messages (chưa có API) | |
 | MSG-010 | CHƯA CÓ | `call_surface.dart` báo chưa hỗ trợ gọi trên mobile | LiveKit SDK, thu nhỏ, PiP | |
 | MSG-011 | MỘT PHẦN | `call_translation_settings_screen.dart`; phiên dịch độc lập | Phụ đề trong cuộc gọi (phụ thuộc MSG-010) | |
@@ -130,10 +130,10 @@ Số liệu tính sau các commit đợt này.
 | AI-008 | CHƯA CÓ | | Travel Assistant | |
 | AI-009 | MỘT PHẦN | lịch sử cục bộ tối đa 10, xoá từng mục | Tìm, yêu thích, đồng bộ tuỳ chọn | |
 | AI-010 | CHƯA CÓ | | Phrasebook | |
-| AI-011 | MỘT PHẦN | đọc bằng flutter_tts | Chọn giọng, tốc độ | |
+| AI-011 | MỘT PHẦN | đọc bằng flutter_tts; nút tốc độ 0.75×/1×/1.25× cạnh nút đọc, lưu cùng cặp ngôn ngữ | Chọn giọng | Tốc độ đọc (`8ddf8200`) |
 | AI-012 | CHƯA CÓ | | Chất lượng/override | |
 | AI-013 | MỘT PHẦN | đồng ý trước khi bắt đầu; hộp minh bạch dữ liệu | Màn kiểm soát dữ liệu | |
-| AI-014 | MỘT PHẦN | đọc lịch sử đã lưu | Phrasebook offline; thông báo giới hạn rõ | |
+| AI-014 | MỘT PHẦN | đọc lịch sử đã lưu; báo rõ khi hết lượt (HTTP 429) | Phrasebook offline | Thông báo hết lượt (`4296c811`) |
 | AI-015 | MỘT PHẦN | đồng ý trước phiên | AI chưa có hành động tác động nào khác cần xác nhận | |
 | AI-016 | CHƯA CÓ | backend có lỗi quota | Hiện quota/usage/chi phí | |
 
