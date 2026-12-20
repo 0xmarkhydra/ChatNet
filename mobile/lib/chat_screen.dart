@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'state/app_providers.dart';
 import 'data/chat_local_state.dart';
+import 'features/chat/presentation/widgets/chat_message_attachments.dart';
 import 'data/chatnet_repositories.dart';
 import 'features/chat/data/story_reply_reference_repository.dart';
 import 'features/chat/models/story_reply_reference.dart';
@@ -52,7 +53,6 @@ import 'call_surface.dart';
 import 'group_tools.dart';
 import 'language_picker.dart';
 import 'localization.dart';
-import 'media_viewer.dart';
 import 'reaction_participants_sheet.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -3544,55 +3544,7 @@ class _ChatScreenState extends _ChatScreenBase
     );
   }
 
-  Widget _attachments(List<Json> items) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 5),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 6,
-        children: [
-          for (final item in items)
-            if (item['kind'] == 'audio' && item['url'] is String)
-              ChatAudioAttachment(
-                key: ValueKey(item['storageRef'] ?? item['url']),
-                url: item['url'],
-                name: item['name']?.toString(),
-              )
-            else if (item['kind'] == 'image' && item['url'] is String)
-              InkWell(
-                onTap: () => openAttachment(context, item),
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: Image.network(
-                    item['url'],
-                    width: 210,
-                    height: 150,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => const SizedBox(
-                      width: 210,
-                      height: 150,
-                      child: Center(child: Icon(Icons.broken_image_outlined)),
-                    ),
-                  ),
-                ),
-              )
-            else
-              ActionChip(
-                onPressed: () => openAttachment(context, item),
-                avatar: Icon(
-                  item['kind'] == 'video'
-                      ? Icons.videocam_outlined
-                      : item['kind'] == 'audio'
-                      ? Icons.graphic_eq_rounded
-                      : Icons.description_outlined,
-                  size: 18,
-                ),
-                label: Text(item['name']?.toString() ?? 'Tệp'),
-              ),
-        ],
-      ),
-    );
-  }
+  Widget _attachments(List<Json> items) => ChatMessageAttachments(items: items);
 
   @override
   Future<void> _showQuickReplies({String? query}) async {
