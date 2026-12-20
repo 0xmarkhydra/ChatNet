@@ -8,10 +8,7 @@ mixin _ChatConversationSettings on _ChatScreenBase {
     final pinned = room['pinnedAt']?.toString().isNotEmpty == true;
     setState(() => pinBusy = true);
     try {
-      await widget.api.request(
-        pinned ? 'DELETE' : 'PUT',
-        '/api/conversations/${id.toInt()}/pin',
-      );
+      await ChatRepository(widget.api).setPinned(id.toInt(), !pinned);
       await _refresh();
       if (mounted) {
         _show(
@@ -35,41 +32,12 @@ mixin _ChatConversationSettings on _ChatScreenBase {
     setState(() => notificationBusy = true);
     final nextMuted = muteMinutes != null || room['muted'] != true;
     try {
-      var mentionNotifications = muteMinutes != null || !nextMuted;
-      final group = room['type'] == 'group';
-      if (group) {
-        final current = object(
-          await widget.api.request(
-            'GET',
-            '/api/conversations/$id/notification-settings',
-          ),
-        );
-        if (current['mentionNotifications'] is! bool) {
-          throw const ApiError('Không đọc được cấu hình @Tag của nhóm.');
-        }
-        // Muting normal messages does NOT mute explicit @mentions.
-        mentionNotifications = current['mentionNotifications'] == true;
-      }
-      final result = object(
-        await widget.api
-            .request('PUT', '/api/conversations/$id/notification-settings', {
-              'messageNotifications': muteMinutes != null || !nextMuted,
-              'mentionNotifications': mentionNotifications,
-              'muteMinutes': ?muteMinutes,
-            }),
+      final muted = await ChatRepository(widget.api).setNotifications(
+        id,
+        group: room['type'] == 'group',
+        mute: nextMuted,
+        muteMinutes: muteMinutes,
       );
-      if (result['messageNotifications'] is! bool) {
-        throw const ApiError('Backend chưa hỗ trợ cấu hình thông báo.');
-      }
-      if (muteMinutes != null && result['messageNotifications'] == true) {
-        throw const ApiError(
-          'Backend chưa hỗ trợ tắt thông báo theo thời hạn.',
-        );
-      }
-      final muted = (group || muteMinutes != null)
-          ? result['messageNotifications'] != true
-          : result['messageNotifications'] != true &&
-                result['mentionNotifications'] != true;
       if (!mounted) return;
       setState(() {
         for (final conversation in conversations) {
@@ -91,11 +59,9 @@ mixin _ChatConversationSettings on _ChatScreenBase {
 
   Future<void> _setReadState(Json room, bool unread) async {
     try {
-      await widget.api.request(
-        'PUT',
-        '/api/conversations/${room['id']}/read-state',
-        {'unread': unread},
-      );
+      await ChatRepository(
+        widget.api,
+      ).setReadState((room['id'] as num).toInt(), unread: unread);
       if (!mounted) return;
       setState(() {
         for (final item in conversations) {

@@ -79,6 +79,59 @@ class ChatRepository {
     });
   }
 
+  Future<void> setPinned(int conversationId, bool pinned) async {
+    await api.request(
+      pinned ? 'PUT' : 'DELETE',
+      '/api/conversations/$conversationId/pin',
+    );
+  }
+
+  Future<void> setReadState(int conversationId, {required bool unread}) async {
+    await api.request('PUT', '/api/conversations/$conversationId/read-state', {
+      'unread': unread,
+    });
+  }
+
+  /// Turns message notifications for a conversation on or off and returns
+  /// whether it is muted afterwards. In a group, muting messages leaves the
+  /// member's @mention setting as it is. [muteMinutes] mutes for that long.
+  Future<bool> setNotifications(
+    int conversationId, {
+    required bool group,
+    required bool mute,
+    int? muteMinutes,
+  }) async {
+    final path = '/api/conversations/$conversationId/notification-settings';
+    // A timed mute is sent as notifications-on plus muteMinutes; a backend
+    // that supports it answers with messageNotifications false.
+    final messages = muteMinutes != null || !mute;
+    var mentions = messages;
+    if (group) {
+      final current = object(await api.request('GET', path));
+      if (current['mentionNotifications'] is! bool) {
+        throw const ApiError('Không đọc được cấu hình @Tag của nhóm.');
+      }
+      mentions = current['mentionNotifications'] == true;
+    }
+    final result = object(
+      await api.request('PUT', path, {
+        'messageNotifications': messages,
+        'mentionNotifications': mentions,
+        'muteMinutes': ?muteMinutes,
+      }),
+    );
+    if (result['messageNotifications'] is! bool) {
+      throw const ApiError('Backend chưa hỗ trợ cấu hình thông báo.');
+    }
+    if (muteMinutes != null && result['messageNotifications'] == true) {
+      throw const ApiError('Backend chưa hỗ trợ tắt thông báo theo thời hạn.');
+    }
+    return (group || muteMinutes != null)
+        ? result['messageNotifications'] != true
+        : result['messageNotifications'] != true &&
+              result['mentionNotifications'] != true;
+  }
+
   Future<List<GroupMember>> members(int conversationId) async {
     final result = objects(
       await api.request('GET', '/api/conversations/$conversationId/members'),
