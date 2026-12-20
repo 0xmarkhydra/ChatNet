@@ -79,7 +79,194 @@ class _DelayedSendApi extends DemoApi {
   }
 }
 
+class _ChannelRenameRecordingApi extends DemoApi {
+  final channelPatches = <Json>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'PATCH' &&
+        path.startsWith('/api/conversations/') &&
+        path.contains('/channels/')) {
+      channelPatches.add({
+        'path': path,
+        'body': {...?body},
+      });
+    }
+    return super.request(method, path, body);
+  }
+}
+
+class _ConversationSettingsRecordingApi extends DemoApi {
+  final requests = <Json>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (path == '/api/conversations/2/notification-settings' ||
+        path == '/api/conversations/2/pin') {
+      requests.add({'method': method, 'path': path, 'body': body});
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  for (final shouldSave in [true, false]) {
+    testWidgets(
+      'compact channel rename sends a PATCH only on save: $shouldSave',
+      (tester) async {
+        final api = _ChannelRenameRecordingApi();
+        addTearDown(api.dispose);
+        final channel = api.channels[1]!.singleWhere((item) => item['id'] == 5);
+        channel['description'] = 'Nội dung mô tả giữ nguyên';
+        await openChatParityDemo(tester, api);
+        await tester.tap(find.text('Sovo Design Team').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('mobile-channel-5')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        final panel = find.byKey(const ValueKey('chat-info-panel'));
+        final rename = find.descendant(
+          of: panel,
+          matching: find.text('Đổi tên kênh'),
+        );
+        await tester.scrollUntilVisible(
+          rename,
+          160,
+          scrollable: find
+              .descendant(of: panel, matching: find.byType(Scrollable))
+              .first,
+        );
+        await Scrollable.ensureVisible(tester.element(rename), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(rename.hitTestable());
+        await tester.pumpAndSettle();
+        final dialog = find.byType(AlertDialog);
+        final input = find.descendant(
+          of: dialog,
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(input, '  Thiết kế ứng dụng  ');
+        await tester.tap(
+          find.descendant(
+            of: dialog,
+            matching: find.text(shouldSave ? 'Lưu' : 'Hủy'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        if (shouldSave) {
+          expect(api.channelPatches, [
+            {
+              'path': '/api/conversations/1/channels/5',
+              'body': {
+                'name': 'Thiết kế ứng dụng',
+                'description': 'Nội dung mô tả giữ nguyên',
+              },
+            },
+          ]);
+          expect(
+            api.channels[1]!.singleWhere((item) => item['id'] == 5)['name'],
+            'Thiết kế ứng dụng',
+          );
+        } else {
+          expect(api.channelPatches, isEmpty);
+          expect(
+            api.channels[1]!.singleWhere((item) => item['id'] == 5)['name'],
+            'Thiết kế UI',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('direct chat toggles notifications with one PUT per action', (
+    tester,
+  ) async {
+    final api = _ConversationSettingsRecordingApi();
+    addTearDown(api.dispose);
+    final room = api.rooms.singleWhere((room) => room['id'] == 2);
+    room['muted'] = false;
+    await openChatParityDemo(tester, api);
+    await tester.tap(find.byKey(const ValueKey('rail-room-2')).hitTestable());
+    await tester.pumpAndSettle();
+    for (final enabled in [false, true]) {
+      await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.pumpAndSettle();
+      final panel = find.byKey(const ValueKey('chat-info-panel'));
+      final action = find.descendant(
+        of: panel,
+        matching: find.text(
+          enabled ? 'Bật thông báo hội thoại' : 'Tắt thông báo hội thoại',
+        ),
+      );
+      await tester.scrollUntilVisible(
+        action,
+        160,
+        scrollable: find
+            .descendant(of: panel, matching: find.byType(Scrollable))
+            .first,
+      );
+      await Scrollable.ensureVisible(tester.element(action), alignment: .5);
+      await tester.pumpAndSettle();
+      await tester.tap(action.hitTestable());
+      await tester.pumpAndSettle();
+      expect(room['muted'], !enabled);
+      expect(api.requests, [
+        for (final state in [false, if (enabled) true])
+          {
+            'method': 'PUT',
+            'path': '/api/conversations/2/notification-settings',
+            'body': {
+              'messageNotifications': state,
+              'mentionNotifications': state,
+            },
+          },
+      ]);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('pin and unpin direct chat persist after reloading inbox', (
+    tester,
+  ) async {
+    final api = _ConversationSettingsRecordingApi();
+    addTearDown(api.dispose);
+    final room = api.rooms.singleWhere((room) => room['id'] == 2);
+    room.remove('pinnedAt');
+    await openChatParityDemo(tester, api);
+    final row = find.byKey(const ValueKey('rail-room-2'));
+    for (final pin in [true, false]) {
+      await tester.longPress(row.hitTestable());
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(pin ? 'Ghim hội thoại' : 'Bỏ ghim hội thoại'));
+      await tester.pumpAndSettle();
+      expect(room['pinnedAt'] != null, pin);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await openChatParityDemo(tester, api);
+      await tester.longPress(row.hitTestable());
+      await tester.pumpAndSettle();
+      expect(
+        find.text(pin ? 'Bỏ ghim hội thoại' : 'Ghim hội thoại'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Mở cuộc trò chuyện'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
+    }
+    expect(api.requests, [
+      {'method': 'PUT', 'path': '/api/conversations/2/pin', 'body': null},
+      {'method': 'DELETE', 'path': '/api/conversations/2/pin', 'body': null},
+    ]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('reopening a direct chat reuses the friend snapshot', (
     tester,
   ) async {
@@ -190,7 +377,10 @@ void main() {
       );
       expect(tester.getSize(retry).width, greaterThanOrEqualTo(44));
       expect(tester.getSize(retry).height, greaterThanOrEqualTo(44));
-      expect(find.descendant(of: retry, matching: find.text('Thử lại')), findsOneWidget);
+      expect(
+        find.descendant(of: retry, matching: find.text('Thử lại')),
+        findsOneWidget,
+      );
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(api.sent.map((row) => row['clientId']).toList(), [client, client]);
