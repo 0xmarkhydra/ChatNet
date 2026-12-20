@@ -106,6 +106,8 @@ class AmbientLive {
             ? 'backend_missing'
             : e.status == 503
             ? 'provider_unavailable'
+            : e.status == 429
+            ? 'rate_limited'
             : null,
       );
     } catch (_) {

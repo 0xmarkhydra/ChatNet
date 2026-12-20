@@ -93,7 +93,7 @@ void main() {
   });
 
   for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
-    testWidgets('IA-001 and DS-007 labels exist in $locale', (
+    testWidgets('Sovo labels added on 20/12 exist in $locale', (
       tester,
     ) async {
       late BuildContext captured;
@@ -115,6 +115,8 @@ void main() {
         'explore.marketTitle',
         'explore.marketHint',
         'profile.appearanceSystem',
+        'calls.ambientLimit',
+        'calls.ambientReadSpeed',
       ]) {
         expect(tr(captured, key), isNot(key));
       }

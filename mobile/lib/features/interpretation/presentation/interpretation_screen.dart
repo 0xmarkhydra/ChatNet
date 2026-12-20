@@ -309,6 +309,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             'speaker_calibration' ||
             'speaker_sample_timeout' => 'calls.ambientVoiceCalibrationError',
             'speaker_busy' => 'calls.ambientBusy',
+            // AI-014/016: say plainly that a usage limit was reached.
+            'rate_limited' || 'quota_exceeded' => 'calls.ambientLimit',
             'speaker_provider' ||
             'provider_unavailable' ||
             'backend_missing' => 'calls.ambientVoiceProviderError',
@@ -501,9 +503,14 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       if (_pending.contains(item) && _segments.contains(item)) {
         _update(() => item.translation = text, followTranscript: true);
       }
-    } catch (_) {
+    } catch (error) {
       if (_pending.contains(item) && _segments.contains(item)) {
-        _update(() => item.failed = true);
+        _update(() {
+          item.failed = true;
+          if (error is ApiError && error.status == 429) {
+            _error = 'calls.ambientLimit';
+          }
+        });
       }
     } finally {
       _pending.remove(item);
