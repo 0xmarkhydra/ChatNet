@@ -145,7 +145,7 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
     final items = _items;
     Widget tile(int index, BoxFit fit) {
       final item = items[index];
-      return InkWell(
+      final media = InkWell(
         key: ValueKey('feed-media-$index'),
         onTap: () => _open(context, index),
         child: ClipRRect(
@@ -193,6 +193,14 @@ class _FeedPostMediaState extends State<FeedPostMedia> {
                     ),
                   ),
                 ),
+        ),
+      );
+      if (item['kind'] != 'video') return media;
+      return Builder(
+        builder: (context) => Semantics(
+          button: true,
+          label: tr(context, 'media.play'),
+          child: media,
         ),
       );
     }

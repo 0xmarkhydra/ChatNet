@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/media_viewer.dart';
 import 'package:soco/localization.dart';
+import 'package:soco/features/feed/presentation/widgets/feed_post_media.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_video_preview.dart';
+import 'package:soco/features/feed/presentation/widgets/feed_video_engagement_bar.dart';
 import 'package:video_player/video_player.dart';
 
 class FakeVideo extends VideoPlayerController {
@@ -92,6 +94,7 @@ void main() {
     WidgetTester tester,
     FakeVideo video, {
     ValueChanged<String?>? onResult,
+    Widget Function(ValueChanged<String>)? buildActions,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -110,11 +113,13 @@ void main() {
                         },
                         fullscreenVideo: true,
                         createVideoController: (_) => video,
-                        buildActions: (close) => TextButton(
-                          key: const ValueKey('viewer-action'),
-                          onPressed: () => close('share'),
-                          child: const Text('Action'),
-                        ),
+                        buildActions:
+                            buildActions ??
+                            (close) => TextButton(
+                              key: const ValueKey('viewer-action'),
+                              onPressed: () => close('share'),
+                              child: const Text('Action'),
+                            ),
                       ),
                     ),
                   );
@@ -207,6 +212,140 @@ void main() {
     expect(video.disposed, isTrue);
   });
 
+  testWidgets('FD-02 video actions keep true counts and viewer callbacks', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.textScaleFactorTestValue = 1.35;
+    addTearDown(dispatcher.clearTextScaleFactorTestValue);
+    final video = FakeVideo();
+    final results = <String?>[];
+    var likes = 0;
+    await openViewer(
+      tester,
+      video,
+      onResult: results.add,
+      buildActions: (close) => FeedVideoEngagementBar(
+        post: const {
+          'likes': 8,
+          'myReaction': '❤️',
+          'commentCount': 3,
+          'repostCount': 2,
+        },
+        onLike: () => likes++,
+        onAction: close,
+      ),
+    );
+    await tester.tap(find.byKey(toggle));
+    await tester.pumpAndSettle();
+    Finder action(String name) => find.byKey(ValueKey('video-action-$name'));
+    for (final name in ['like', 'comment', 'repost', 'share']) {
+      expect(action(name).hitTestable(), findsOneWidget);
+      expect(tester.getSize(action(name)).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(action(name)).height, greaterThanOrEqualTo(44));
+    }
+    for (final (name, count) in [
+      ('like', '8'),
+      ('comment', '3'),
+      ('repost', '2'),
+    ]) {
+      expect(
+        find.descendant(of: action(name), matching: find.text(count)),
+        findsOneWidget,
+      );
+    }
+    await tester.tap(action('like'));
+    await tester.pumpAndSettle();
+    expect(likes, 1);
+    expect(results, isEmpty);
+    expect(find.byType(AttachmentView), findsOneWidget);
+    await tester.tap(action('comment'));
+    await tester.pumpAndSettle();
+    expect(results, ['comment']);
+    expect(video.disposed, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('FD-02 quick repost keeps only its existing viewer actions', (
+    tester,
+  ) async {
+    final actions = <String>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FeedVideoEngagementBar(
+            post: const {
+              'repostKind': 'quick',
+              'likes': 81,
+              'commentCount': 71,
+            },
+            onLike: null,
+            onAction: actions.add,
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey('video-action-like')), findsNothing);
+    expect(find.byKey(const ValueKey('video-action-comment')), findsNothing);
+    expect(find.text('81'), findsNothing);
+    expect(find.text('71'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('video-action-repost')));
+    await tester.tap(find.byKey(const ValueKey('video-action-share')));
+    expect(actions, ['repost', 'share']);
+  });
+
+  testWidgets('FD-02 preview opens the corresponding Feed video', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // Unparseable fixture URLs exercise routing without starting a platform player.
+    const firstUrl = 'http://[invalid-first';
+    const secondUrl = 'http://[invalid-second';
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: FeedPostMedia(
+            items: [
+              {'kind': 'video', 'url': firstUrl},
+              {'kind': 'video', 'url': secondUrl},
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final semantics = tester.ensureSemantics();
+    try {
+      expect(find.bySemanticsLabel('Phát'), findsWidgets);
+    } finally {
+      semantics.dispose();
+    }
+    final second = find.byKey(const ValueKey('feed-media-1'));
+    await Scrollable.ensureVisible(tester.element(second));
+    await tester.pumpAndSettle();
+    final badge = find.descendant(
+      of: second,
+      matching: find.byKey(const ValueKey('feed-video-preview-badge')),
+    );
+    expect(tester.getSize(badge), const Size.square(44));
+    await tester.tap(badge.hitTestable());
+    await tester.pumpAndSettle();
+    final viewer = tester.widget<AttachmentView>(find.byType(AttachmentView));
+    expect(viewer.fullscreenVideo, isTrue);
+    expect(viewer.attachment['url'], secondUrl);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(AttachmentView), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'feed preview budget is three and queued preview starts after disposal',
     (tester) async {
@@ -236,6 +375,10 @@ void main() {
       await tester.pumpWidget(previews([1, 2, 3, 4, 5]));
       await tester.pumpAndSettle();
       expect(videos.length, 3);
+      final badges = find.byKey(const ValueKey('feed-video-preview-badge'));
+      expect(badges, findsNWidgets(5));
+      expect(tester.getSize(badges.last), const Size.square(44));
+      expect(find.text('0:20'), findsNWidgets(3));
       await tester.pumpWidget(previews([2, 3, 4, 5]));
       await tester.pumpAndSettle();
       expect(videos.length, 4);
