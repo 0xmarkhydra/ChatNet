@@ -18,8 +18,12 @@ class CallHistoryScreen extends ConsumerStatefulWidget {
     this.query = '',
     this.onOpenContacts,
     this.onSearchScopeChanged,
+    this.conversationId,
   });
 
+  /// MSG-012: when set, only calls of this conversation are listed, so the
+  /// same history opens from a chat's information panel.
+  final int? conversationId;
   final Api api;
   final ValueChanged<Json> onOpenConversation;
   final String query;
@@ -406,7 +410,12 @@ class _CallHistoryScreenState extends ConsumerState<CallHistoryScreen> {
       );
     }
     final query = widget.query.toLowerCase().trim();
+    final scoped = widget.conversationId;
     final visible = calls.where((call) {
+      if (scoped != null &&
+          (call['conversationId'] as num?)?.toInt() != scoped) {
+        return false;
+      }
       final matches =
           query.isEmpty || _callName(call).toLowerCase().contains(query);
       if (!matches) return false;

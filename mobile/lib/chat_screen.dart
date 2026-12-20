@@ -46,6 +46,7 @@ import 'package:mime/mime.dart';
 import 'api.dart';
 import 'chat_mentions.dart';
 import 'chat_mention_text.dart';
+import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'group_tools.dart';
 import 'language_picker.dart';
@@ -4267,6 +4268,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         _openConversationSearch();
       case ChatInfoAction.translation:
         await _showTranslationSettings();
+      case ChatInfoAction.callHistory:
+        final conversationId = (room['id'] as num?)?.toInt();
+        if (conversationId != null) {
+          await Navigator.of(context).push<void>(
+            MaterialPageRoute<void>(
+              builder: (routeContext) => Scaffold(
+                appBar: AppBar(
+                  title: Text(tr(routeContext, 'chat.callHistory')),
+                ),
+                body: CallHistoryScreen(
+                  api: widget.api,
+                  conversationId: conversationId,
+                  onOpenConversation: (_) => Navigator.of(routeContext).pop(),
+                ),
+              ),
+            ),
+          );
+        }
       case ChatInfoAction.editPhoto:
         if (canEditPhoto && roomId != null) {
           await _editConversationPhoto(room, channelId, channel);
@@ -5595,7 +5614,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                 backgroundColor: Colors.transparent,
                                 foregroundColor: socoBlue,
                                 fixedSize: const Size.square(SocoTokens.touch),
-                                minimumSize: const Size.square(SocoTokens.touch),
+                                minimumSize: const Size.square(
+                                  SocoTokens.touch,
+                                ),
                                 padding: EdgeInsets.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 shape: const CircleBorder(),
