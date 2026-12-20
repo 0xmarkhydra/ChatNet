@@ -1,0 +1,179 @@
+package database
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// SOCCO-237: every table has one owning service. Another service may touch it
+// only through an entry in crossServiceAccess, which says why. The list may
+// shrink as access moves behind service APIs or events; a new cross-service
+// query fails this test until someone writes down the reason.
+
+// ownerOverride names the owner of tables that more than one service writes.
+// Every other table is owned by its only writer (or only reader).
+var ownerOverride = map[string]string{
+	"activity_notifications": "feed",
+	"call_revocations":       "call",
+	"conversations":          "chat",
+	"message_translations":   "translate",
+	"users":                  "auth",
+}
+
+// crossServiceAccess: "table service mode" -> reason. mode is r or w.
+var crossServiceAccess = map[string]string{
+	"conversations feed r":             "posts shared into groups and group moderation read the group",
+	"message_translations chat r":      "messages are listed with the caller's saved translation",
+	"users chat r":                     "profiles, search and member lists read accounts",
+	"activity_notifications chat w":    "group activity events notify members in the same transaction",
+	"call_revocations chat w":          "removing a member or blocking a user revokes call access atomically",
+	"conversation_members auth r":      "E2EE key packages are released only to fellow members",
+	"conversation_members call r":      "only members may start or join a conversation call",
+	"conversation_members feed r":      "sharing a post into a chat checks membership",
+	"conversation_members translate r": "a message is translated only for a member of its conversation",
+	"conversations call r":             "calls need the conversation type",
+	"conversations feed w":             "feed moderation makes a reported public group private",
+	"e2ee_devices chat r":              "MLS bootstrap reads the registered devices",
+	"friend_connections feed r":        "friends-only posts and stories",
+	"group_activities feed r":          "activity notifications link to the activity",
+	"message_translations chat w":      "editing or deleting a message drops its stale translations",
+	"messages translate r":             "translating a stored message reads its text",
+	"push_subscriptions call r":        "incoming call push notifications",
+	"push_subscriptions feed r":        "feed push notifications",
+	"stories chat r":                   "story replies render inside chat",
+	"user_blocks call r":               "blocked users cannot call",
+	"user_blocks feed r":               "blocked users cannot see or react to posts",
+	"users chat w":                     "profile and privacy columns are edited in the chat service",
+	"users feed r":                     "post authors and mentions show names and avatars",
+}
+
+var (
+	createTableRe = regexp.MustCompile(`(?i)CREATE TABLE (?:IF NOT EXISTS )?(\w+)`)
+	tableUseRe    = regexp.MustCompile(`(?i)\b(DELETE FROM|FROM|JOIN|INTO|UPDATE)\s+(\w+)`)
+)
+
+func knownTables(t *testing.T) map[string]bool {
+	t.Helper()
+	files, _ := filepath.Glob("migrations/*.sql")
+	files = append(files, "schema.sql")
+	tables := map[string]bool{}
+	for _, f := range files {
+		src, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range createTableRe.FindAllStringSubmatch(string(src), -1) {
+			if !strings.EqualFold(m[1], "IF") {
+				tables[m[1]] = true
+			}
+		}
+	}
+	return tables
+}
+
+// tableAccess returns table -> service -> set of modes from service sources.
+func tableAccess(t *testing.T, tables map[string]bool) map[string]map[string]map[string]bool {
+	t.Helper()
+	out := map[string]map[string]map[string]bool{}
+	dirs, _ := filepath.Glob("../../cmd/*")
+	for _, dir := range dirs {
+		service := filepath.Base(dir)
+		files, _ := filepath.Glob(filepath.Join(dir, "*.go"))
+		for _, f := range files {
+			if strings.HasSuffix(f, "_test.go") {
+				continue
+			}
+			src, err := os.ReadFile(f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, m := range tableUseRe.FindAllStringSubmatch(string(src), -1) {
+				table := m[2]
+				if !tables[table] {
+					continue
+				}
+				mode := "r"
+				switch strings.ToUpper(m[1]) {
+				case "INTO", "UPDATE", "DELETE FROM":
+					mode = "w"
+				}
+				if out[table] == nil {
+					out[table] = map[string]map[string]bool{}
+				}
+				if out[table][service] == nil {
+					out[table][service] = map[string]bool{}
+				}
+				out[table][service][mode] = true
+			}
+		}
+	}
+	return out
+}
+
+func owners(access map[string]map[string]map[string]bool) (map[string]string, []string) {
+	owner := map[string]string{}
+	var ambiguous []string
+	for table, services := range access {
+		if o, ok := ownerOverride[table]; ok {
+			owner[table] = o
+			continue
+		}
+		var writers, users []string
+		for svc, modes := range services {
+			users = append(users, svc)
+			if modes["w"] {
+				writers = append(writers, svc)
+			}
+		}
+		switch {
+		case len(writers) == 1:
+			owner[table] = writers[0]
+		case len(writers) == 0 && len(users) == 1:
+			owner[table] = users[0]
+		default:
+			ambiguous = append(ambiguous, table)
+		}
+	}
+	sort.Strings(ambiguous)
+	return owner, ambiguous
+}
+
+func TestEveryCrossServiceTableAccessIsDeclared(t *testing.T) {
+	access := tableAccess(t, knownTables(t))
+	if len(access) < 20 {
+		t.Fatalf("found only %d tables in service code; scanner broken?", len(access))
+	}
+	owner, ambiguous := owners(access)
+	for _, table := range ambiguous {
+		t.Errorf("table %s is written by several services; name its owner in ownerOverride", table)
+	}
+	seen := map[string]bool{}
+	for table, services := range access {
+		for svc, modes := range services {
+			if svc == owner[table] {
+				continue
+			}
+			for mode := range modes {
+				key := table + " " + svc + " " + mode
+				seen[key] = true
+				if _, ok := crossServiceAccess[key]; !ok {
+					t.Errorf("undeclared cross-service access: %s (owner %s); add a reason to crossServiceAccess or move it behind the owner", key, owner[table])
+				}
+			}
+		}
+	}
+	for key := range crossServiceAccess {
+		if !seen[key] {
+			t.Errorf("crossServiceAccess entry %q no longer happens; remove it", key)
+		}
+	}
+	for table, o := range ownerOverride {
+		if _, ok := access[table]; !ok {
+			t.Errorf("ownerOverride names %s (owner %s) but no service uses it", table, o)
+		}
+	}
+}
