@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/theme/dark_mode.dart';
 import 'package:soco/demo.dart';
@@ -108,7 +109,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('rail-room-3')),
-            matching: find.byIcon(Icons.notifications_off_outlined),
+            matching: find.byIcon(LucideIcons.bellOff),
           ),
           findsOneWidget,
         );

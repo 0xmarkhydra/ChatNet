@@ -293,7 +293,7 @@ void main() {
         expect(
           find.descendant(
             of: find.byKey(const ValueKey('rail-room-3')),
-            matching: find.byIcon(Icons.notifications_off_outlined),
+            matching: find.byIcon(LucideIcons.bellOff),
           ),
           findsOneWidget,
         );
