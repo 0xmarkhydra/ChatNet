@@ -12,6 +12,7 @@ import 'features/feed/presentation/widgets/soco_collapsed_feed_navigation.dart';
 import 'presentation/soco_bottom_navigation.dart';
 
 import 'api.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'data/chat_local_state.dart';
 import 'chat_screen.dart';
 import 'localization.dart';
@@ -602,6 +603,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   // PWA: one shared toolbar on all five primary tabs.
   bool get _showsHeader => true;
 
+  // Keep existing values for both the light UI and legacy filtered routes.
+  Color _shellColor(Color light, Color dark) =>
+      Theme.of(context).brightness == Brightness.dark ? dark : light;
+
   Widget _header(bool compact) {
     if (compact && tab == SocoTab.chat) return _inboxHeader();
     if (compact &&
@@ -614,10 +619,20 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       height: compact ? 68 : 76,
       padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
       decoration: BoxDecoration(
-        color: compact ? const Color(0xFFF5F8FF) : Colors.white,
+        color: _shellColor(
+          compact ? const Color(0xFFF5F8FF) : Colors.white,
+          compact ? SocoDarkColors.canvas : SocoDarkColors.surface,
+        ),
         border: compact
             ? null
-            : const Border(bottom: BorderSide(color: Color(0xFFE9EDF5))),
+            : Border(
+                bottom: BorderSide(
+                  color: _shellColor(
+                    const Color(0xFFE9EDF5),
+                    SocoDarkColors.line,
+                  ),
+                ),
+              ),
       ),
       child: compact && _mobileSearchOpen
           ? _expandedHeaderSearch()
@@ -637,11 +652,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                       },
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
                         letterSpacing: -.4,
-                        color: Color(0xFF0F172A),
+                        color: _shellColor(
+                          const Color(0xFF0F172A),
+                          SocoDarkColors.ink,
+                        ),
                       ),
                     ),
                   )
@@ -670,7 +688,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   }
 
   Widget _inboxHeader({VoidCallback? onRestorePicker}) {
-    const navy = Color(0xFF0F172A);
+    final titleColor = _shellColor(const Color(0xFF0F172A), SocoDarkColors.ink);
+    final controlColor = _shellColor(Colors.white, SocoDarkColors.surface);
+    final controlBorder = _shellColor(
+      const Color(0xFFE2E8F0),
+      SocoDarkColors.line,
+    );
     Widget circleButton({
       Key? key,
       required String tooltip,
@@ -679,8 +702,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     }) => Tooltip(
       message: tooltip,
       child: Material(
-        color: Colors.white,
-        shape: const CircleBorder(side: BorderSide(color: Color(0xFFE2E8F0))),
+        color: controlColor,
+        shape: CircleBorder(side: BorderSide(color: controlBorder)),
         child: InkWell(
           key: key,
           customBorder: const CircleBorder(),
@@ -691,7 +714,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     );
     return Container(
       key: const ValueKey('web-appbar'),
-      color: const Color(0xFFF5F8FF),
+      color: _shellColor(const Color(0xFFF5F8FF), SocoDarkColors.canvas),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: tab == SocoTab.chat && _mobileSearchOpen
           ? SizedBox(height: 48, child: _expandedHeaderSearch())
@@ -704,7 +727,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     children: [
                       const SocoLogo(size: 32),
                       const SizedBox(width: 10),
-                      const Expanded(
+                      Expanded(
                         child: Text(
                           'Tin nhắn',
                           maxLines: 1,
@@ -712,7 +735,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                           style: TextStyle(
                             fontSize: 24,
                             fontWeight: FontWeight.w800,
-                            color: navy,
+                            color: titleColor,
                             letterSpacing: -.4,
                           ),
                         ),
@@ -721,10 +744,13 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                         key: const ValueKey('header-explore'),
                         tooltip: tr(context, 'nav.discover'),
                         onPressed: () => _select(SocoTab.discover.index),
-                        icon: const Icon(
+                        icon: Icon(
                           Icons.explore_outlined,
                           size: 20,
-                          color: socoBlue,
+                          color: _shellColor(
+                            socoBlue,
+                            SocoDarkColors.accentText,
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -822,14 +848,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     height: 44,
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: controlColor,
                       borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      border: Border.all(color: controlBorder),
                     ),
-                    child: const Row(
+                    child: Row(
                       children: [
                         SocoIcon(SocoIconType.search, size: 19),
-                        SizedBox(width: 10),
+                        const SizedBox(width: 10),
                         Expanded(
                           child: Text(
                             'Tìm kiếm người quen, hội thoại...',
@@ -837,7 +863,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
                               fontSize: 14,
-                              color: Color(0xFF64748B),
+                              color: _shellColor(
+                                const Color(0xFF64748B),
+                                SocoDarkColors.muted,
+                              ),
                             ),
                           ),
                         ),
@@ -1213,8 +1242,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                     margin: framed ? const EdgeInsets.all(16) : EdgeInsets.zero,
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      border: framed ? Border.all(color: socoLine) : null,
+                      color: _shellColor(Colors.white, SocoDarkColors.surface),
+                      border: framed
+                          ? Border.all(
+                              color: _shellColor(socoLine, SocoDarkColors.line),
+                            )
+                          : null,
                       borderRadius: framed
                           ? BorderRadius.circular(22)
                           : BorderRadius.zero,
