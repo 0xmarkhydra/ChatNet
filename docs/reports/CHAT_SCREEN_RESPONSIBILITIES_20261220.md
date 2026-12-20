@@ -1,6 +1,6 @@
 # chat_screen.dart: what is still in it (FIX-005)
 
-Checked on refactor/solid, 20/12/2026. `mobile/lib/chat_screen.dart` has 4,134 non-blank lines. Eighteen part files under `features/chat/presentation/screens/` already hold 4,060 lines (timeline loading, settings, composer state, translation, folders, pins, message actions, base state, rendering, navigation, search, drafts, topics, inbox loading, history cache, friendship, rail, mentions).
+Checked on refactor/solid, 20/12/2026. `mobile/lib/chat_screen.dart` had 4,134 non-blank lines before this pass and has 4115 after forwarding moved out. Eighteen part files under `features/chat/presentation/screens/` already hold 4,060 lines (timeline loading, settings, composer state, translation, folders, pins, message actions, base state, rendering, navigation, search, drafts, topics, inbox loading, history cache, friendship, rail, mentions).
 
 ## What is left in the file
 
