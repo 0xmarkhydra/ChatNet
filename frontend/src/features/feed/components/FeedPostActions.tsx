@@ -1,6 +1,6 @@
 import { useUiTranslation } from '@/shared/i18n/locale'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { createMutationCoordinator } from '../../../shared/lib/mutationCoordinator'
+import { createSessionMutationEngine } from '../../../shared/lib/mutationEngine'
 import { isUncertainPostMutationFailure, PostMutationHttpError, readAuthoritativePostAfterFailure } from '../utils/postMutationReconciliation'
 import { useLatest } from '../../../shared/hooks/useLatest'
 import { useScopedState } from '../../../shared/hooks/useScopedState'
@@ -67,7 +67,7 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
   const [busy, setBusy] = useState(false)
   const actionInFlight = useRef(false)
   const [savedPreview, setSavedPreview] = useScopedState<boolean | null>(post.id, null)
-  const saveCoordinator = useMemo(() => createMutationCoordinator(), [])
+  const saveMutations = useMemo(() => createSessionMutationEngine(), [])
   const visit = useMemo(() => ({ id: post.id }), [post.id])
   const latestVisit = useLatest(visit)
   const latestPost = useLatest(post)
@@ -155,7 +155,7 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
       const isCurrent = () => latestVisit.current === visit
       try {
         try {
-          await saveCoordinator.run(`save:${post.id}`, {
+          await saveMutations.runOptimistic(`save:${post.id}`, {
             isCurrent,
             // /save is a toggle: never automatically repeat an ambiguous POST.
             preview: () => setSavedPreview(!saved),
@@ -175,10 +175,20 @@ export default function FeedPostActions<P extends FeedActionPost>({ post, mine, 
           })
         } catch (error) {
           if (isCurrent() && isUncertainPostMutationFailure(error)) {
-            const confirmed = await readAuthoritativePostAfterFailure(request, post.id)
+            // The toggle may have committed before its reply was lost; only
+            // the contract's authoritative GET may settle it, never a resend.
+            const confirmed = await saveMutations.reconcile({
+              method: 'POST',
+              path: '/api/posts/' + post.id + '/save',
+              isCurrent,
+              read: () => readAuthoritativePostAfterFailure(request, post.id),
+              commit: value => {
+                if (value && typeof value.saved === 'boolean')
+                  onUpdated({ ...latestPost.current, saved: value.saved })
+              },
+            }).catch(() => null)
             if (!isCurrent()) return
             if (confirmed && typeof confirmed.saved === 'boolean') {
-              onUpdated({ ...latestPost.current, saved: confirmed.saved })
               onFeedback(confirmed.saved === !saved
                 ? trUi('feed.saveVerified')
                 : trUi('feed.saveUnconfirmed'),
