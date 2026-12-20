@@ -1,12 +1,90 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
 import 'package:soco/app.dart';
-import 'package:soco/demo.dart';
 import 'package:soco/core/widgets/app_icon.dart';
+import 'package:soco/demo.dart';
 import 'package:soco/features/interpretation/data/interpretation_languages.dart';
 import 'package:soco/features/interpretation/presentation/interpretation_screen.dart';
 
+class _NoInterpretationNetwork extends DemoApi {
+  final requests = <String>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    requests.add('$method $path');
+    throw StateError('Privacy disclosure must not request translation.');
+  }
+}
+
 void main() {
+  testWidgets('AI-10 privacy disclosure is readable and closable at 180%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 490);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+    addTearDown(tester.view.reset);
+    final dispatch = tester.binding.platformDispatcher;
+    dispatch.textScaleFactorTestValue = 1.8;
+    addTearDown(dispatch.clearTextScaleFactorTestValue);
+    final api = _NoInterpretationNetwork();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final body = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+    final entry = find.widgetWithText(TextButton, 'Minh bạch về dữ liệu');
+    await tester.scrollUntilVisible(
+      entry,
+      150,
+      scrollable: find
+          .descendant(of: body, matching: find.byType(Scrollable))
+          .first,
+    );
+    await Scrollable.ensureVisible(tester.element(entry), alignment: 0.5);
+    await tester.pumpAndSettle();
+    expect(entry.hitTestable(), findsOneWidget);
+    await tester.tap(entry);
+    await tester.pumpAndSettle();
+
+    final dialog = find.byType(AlertDialog);
+    expect(tester.widget<AlertDialog>(dialog).scrollable, isTrue);
+    expect(
+      find.descendant(
+        of: dialog,
+        matching: find.textContaining('nhà cung cấp'),
+      ),
+      findsOneWidget,
+    );
+    final local = find.descendant(
+      of: dialog,
+      matching: find.textContaining('Chỉ lưu văn bản trên thiết bị này'),
+    );
+    await tester.scrollUntilVisible(
+      local,
+      130,
+      scrollable: find.descendant(
+        of: dialog,
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(local, findsOneWidget);
+    final close = find.descendant(
+      of: dialog,
+      matching: find.widgetWithText(TextButton, 'Đóng'),
+    );
+    expect(close.hitTestable(), findsOneWidget);
+    await tester.tap(close);
+    await tester.pumpAndSettle();
+    expect(dialog, findsNothing);
+    expect(api.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('drag, switch tabs and resize before tapping the interpreter', (
     tester,
   ) async {
