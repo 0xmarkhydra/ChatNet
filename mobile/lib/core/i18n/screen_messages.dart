@@ -2,6 +2,8 @@
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'story.replyPlaceholder': 'Gửi tin nhắn...',
+    'story.replySend': 'Gửi',
     'profile.appearance': 'Chế độ sáng / tối',
     'profile.appearanceLight': 'Sáng',
     'profile.appearanceDark': 'Tối',
@@ -267,6 +269,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'en': {
+    'story.replyPlaceholder': 'Send a message…',
+    'story.replySend': 'Send',
     'profile.appearance': 'Light / dark mode',
     'profile.appearanceLight': 'Light',
     'profile.appearanceDark': 'Dark',
@@ -529,6 +533,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'zh': {
+    'story.replyPlaceholder': '发送消息…',
+    'story.replySend': '发送',
     'profile.appearance': '浅色 / 深色模式',
     'profile.appearanceLight': '浅色',
     'profile.appearanceDark': '深色',
@@ -782,6 +788,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ja': {
+    'story.replyPlaceholder': 'メッセージを送信…',
+    'story.replySend': '送信',
     'profile.appearance': 'ライト / ダークモード',
     'profile.appearanceLight': 'ライト',
     'profile.appearanceDark': 'ダーク',
@@ -1037,6 +1045,8 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ko': {
+    'story.replyPlaceholder': '메시지 보내기…',
+    'story.replySend': '보내기',
     'profile.appearance': '라이트 / 다크 모드',
     'profile.appearanceLight': '라이트',
     'profile.appearanceDark': '다크',

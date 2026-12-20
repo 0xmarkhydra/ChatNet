@@ -1308,6 +1308,29 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                 fit: StackFit.expand,
                 children: [
                   RepaintBoundary(child: _content()),
+                  if (media.isNotEmpty)
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      height: 264,
+                      child: IgnorePointer(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              colors: [
+                                Color(0x000f172a),
+                                Color(0xd80f172a),
+                                Color(0xff0b1120),
+                              ],
+                              stops: [0, .4, 1],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   Positioned(
                     left: 0,
                     top: 0,
@@ -1324,7 +1347,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                             gradient: LinearGradient(
                               begin: Alignment.topCenter,
                               end: Alignment.bottomCenter,
-                              colors: [Colors.black54, Colors.transparent],
+                              colors: [Color(0xcc0f172a), Color(0x000f172a)],
                             ),
                           ),
                           child: _header(),
@@ -1363,8 +1386,9 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
         ),
       );
     }
+    final canSend = !busy && !sendingReply && reply.text.trim().isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1383,74 +1407,96 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
                 ),
             ],
           ),
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: reply,
-                  focusNode: replyFocus,
-                  enabled: !busy && !sendingReply,
-                  onChanged: (_) {
-                    setState(() {
-                      replyClientId = null;
-                      replyFailed = false;
-                      replyNotice = null;
-                    });
-                    _saveDraft();
-                    _playback();
-                  },
-                  style: const TextStyle(
+          const SizedBox(height: SocoTokens.space2),
+          DecoratedBox(
+            key: const ValueKey('story-reply-pill'),
+            decoration: BoxDecoration(
+              color: const Color(0xb80b1222),
+              border: Border.all(color: Colors.white24),
+              borderRadius: BorderRadius.circular(28),
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 50),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: reply,
+                      focusNode: replyFocus,
+                      enabled: !busy && !sendingReply,
+                      onChanged: (_) {
+                        setState(() {
+                          replyClientId = null;
+                          replyFailed = false;
+                          replyNotice = null;
+                        });
+                        _saveDraft();
+                        _playback();
+                      },
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: SocoTokens.body,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: tr(context, 'story.replyPlaceholder'),
+                        hintStyle: const TextStyle(color: Colors.white70),
+                        isDense: true,
+                        filled: false,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 12,
+                        ),
+                        border: InputBorder.none,
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(28),
+                          borderSide: const BorderSide(color: Colors.white70),
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('story-reply-send'),
+                    tooltip: tr(context, 'story.replySend'),
                     color: Colors.white,
-                    fontSize: SocoTokens.body,
-                  ),
-                  decoration: InputDecoration(
-                    hintText: 'Gửi tin nhắn...',
-                    hintStyle: const TextStyle(color: Colors.white70),
-                    isDense: true,
-                    filled: false,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
+                    style: IconButton.styleFrom(
+                      padding: EdgeInsets.zero,
+                      minimumSize: const Size.square(SocoTokens.touch),
                     ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: const BorderSide(color: Colors.white38),
-                    ),
-                    enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: const BorderSide(color: Colors.white38),
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(28),
-                      borderSide: const BorderSide(color: Colors.white70),
-                    ),
-                  ),
-                ),
-              ),
-              IconButton(
-                key: const ValueKey('story-reply-send'),
-                tooltip: 'Gửi',
-                color: Colors.white,
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                ),
-                onPressed: busy || sendingReply || reply.text.trim().isEmpty
-                    ? null
-                    : _sendReply,
-                icon: AnimatedSwitcher(
-                  duration: SocoTokens.motionFast,
-                  child: sendingReply
-                      ? const SizedBox.square(
-                          dimension: 18,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
+                    onPressed: canSend ? _sendReply : null,
+                    icon: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: canSend ? null : Colors.white12,
+                        gradient: canSend
+                            ? const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [Color(0xff2563eb), Color(0xff4f46e5)],
+                              )
+                            : null,
+                      ),
+                      child: SizedBox.square(
+                        dimension: 34,
+                        child: Center(
+                          child: AnimatedSwitcher(
+                            duration: SocoTokens.motionFast,
+                            child: sendingReply
+                                ? const SizedBox.square(
+                                    dimension: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      color: Colors.white,
+                                    ),
+                                  )
+                                : const AppIcon(LucideIcons.sendHorizontal),
                           ),
-                        )
-                      : const AppIcon(LucideIcons.sendHorizontal),
-                ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ],
       ),
@@ -1587,7 +1633,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
 
   @override
   Widget build(BuildContext context) => Dialog.fullscreen(
-    backgroundColor: Colors.black,
+    backgroundColor: const Color(0xff0b1120),
     child: SafeArea(
       child: Column(
         children: [
@@ -1600,7 +1646,7 @@ class _FeedStoryViewerState extends State<FeedStoryViewer>
           if (!widget.highlightMode)
             SizedBox(
               height:
-                  112 +
+                  122 +
                   (MediaQuery.textScalerOf(context).scale(SocoTokens.body) -
                               SocoTokens.body)
                           .clamp(0.0, 48.0) *
@@ -1684,10 +1730,14 @@ class _StoryReactionButtonState extends State<_StoryReactionButton> {
               curve: Curves.easeOutBack,
               child: AnimatedContainer(
                 duration: duration,
-                padding: const EdgeInsets.all(6),
+                width: SocoTokens.touch,
+                height: SocoTokens.touch,
+                alignment: Alignment.center,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  color: widget.selected ? Colors.white24 : Colors.transparent,
+                  color: widget.selected
+                      ? Colors.white24
+                      : const Color(0x990b1222),
                 ),
                 child: Text(widget.emoji, style: const TextStyle(fontSize: 25)),
               ),
