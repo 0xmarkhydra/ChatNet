@@ -173,7 +173,7 @@ test('comparison target is passed to adapters as a pinned sha', () => {
 test('backend reuses CI services only when both are set, and never reports the URL', () => {
   const plain = makeDeps();
   run(['--lanes', 'backend'], plain);
-  assert.deepEqual(plain.state.calls, [['node', 'scripts/ci/go-integration.mjs']]);
+  assert.deepEqual(plain.state.calls, [['node', 'scripts/ci/go-integration.mjs'], ['node', 'scripts/api-contract-check.mjs']]);
   const svc = makeDeps({ env: { CI_POSTGRES_URL: 'postgres://u:p@127.0.0.1/db', CI_REDIS_ADDR: '127.0.0.1:6379' } });
   const { report } = run(['--lanes', 'backend'], svc);
   assert.ok(svc.state.calls[0].includes('--postgres-url'));

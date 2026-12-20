@@ -119,7 +119,10 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: Script self-tests
         working-directory: .
-        run: node --test scripts/ci/go-integration.test.mjs
+        run: node --test scripts/ci/go-integration.test.mjs scripts/api-contract-check.test.mjs
+      - name: Client API paths match backend routes
+        working-directory: .
+        run: node scripts/api-contract-check.mjs
       - name: Go vet and every Go test, integration included (PostgreSQL + Redis)
         working-directory: .
         env:

@@ -8,7 +8,7 @@ SOCCO-222. Test infrastructure only: it does not deploy ChatNet, sign builds or 
 
 | Lane | What runs | Needs |
 | --- | --- | --- |
-| backend | `scripts/ci/go-integration.mjs`: `go vet` and every Go test, integration included, on disposable PostgreSQL + Redis | Go, PostgreSQL 16 server binaries, `redis-server`, `psql`; or `CI_POSTGRES_URL` + `CI_REDIS_ADDR` for service containers |
+| backend | `scripts/ci/go-integration.mjs`: `go vet` and every Go test, integration included, on disposable PostgreSQL + Redis; then `scripts/api-contract-check.mjs`: every `/api` path the Web, Flutter and Electron clients call matches a backend route | Go, PostgreSQL 16 server binaries, `redis-server`, `psql`; or `CI_POSTGRES_URL` + `CI_REDIS_ADDR` for service containers |
 | web | `check:i18n`, `lint`, `check:architecture`, `check:tailwind-policy`, `test:unit`, `build` | `npm ci --prefix frontend` |
 | mobile | `scripts/mobile-policy-check.mjs`, `flutter pub get --enforce-lockfile`, `flutter analyze --no-fatal-infos`, `flutter test` | Flutter on PATH |
 | desktop | `npm --prefix desktop test` | `npm ci --prefix desktop` |
@@ -22,7 +22,8 @@ The runner prints one JSON summary on stdout (child output goes to stderr). Exit
 Each adapter also runs alone:
 
 ```sh
-node --test scripts/ci/*.test.mjs scripts/source-size-check.test.mjs
+node --test scripts/ci/*.test.mjs scripts/source-size-check.test.mjs scripts/api-contract-check.test.mjs
+node scripts/api-contract-check.mjs
 node scripts/ci/go-integration.mjs [--race]          # must not run as root (initdb)
 node scripts/ci/security-scan.mjs --all              # full-repo secret baseline
 node scripts/source-size-check.mjs origin/main HEAD

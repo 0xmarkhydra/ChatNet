@@ -35,6 +35,7 @@ export function lanePlan(lane, { sha, targetSha, env = {} }) {
         ? ['--postgres-url', env.CI_POSTGRES_URL, '--redis-addr', env.CI_REDIS_ADDR] : [];
       return { requires: ['backend/go.mod'], steps: [
         { id: 'go-integration', ...node('scripts/ci/go-integration.mjs', reuse) },
+        { id: 'api-contract', ...node('scripts/api-contract-check.mjs', []) },
       ] };
     }
     case 'web':
