@@ -289,4 +289,3 @@ test('separates verified test FAIL from diagnosis BLOCKED and missing test evide
     { ...backendExpected, exitCode: 2 }
   ).reason, 'backend-prerequisite-blocked');
 });
-

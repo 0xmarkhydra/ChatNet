@@ -273,4 +273,3 @@ Các mục dưới đây không được duyệt ngầm theo tài liệu. Ngư�
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-12-20) — Chuẩn bị trình duyệt: thêm metadata và mốc `refactor/solid`, làm rõ PD-004 và IA-001 so với code và SRS, thống nhất cách viết FigCraft, thêm bảng quyết định cần chốt. Không đổi nội dung yêu cầu.
-
