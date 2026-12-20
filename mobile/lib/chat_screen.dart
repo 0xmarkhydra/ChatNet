@@ -5713,6 +5713,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                               inputKey: const ValueKey(
                                 'conversation-message-search',
                               ),
+                              inConversation: true,
                               controller: messageSearchController,
                               focusNode: _messageSearchFocus,
                               onChanged: (_) {

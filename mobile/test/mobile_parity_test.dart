@@ -475,6 +475,9 @@ void main() {
       const ValueKey('conversation-message-search'),
     );
     expect(tester.getSize(searchField).height, greaterThanOrEqualTo(44));
+    final input = tester.widget<TextField>(searchField);
+    final outline = input.decoration!.enabledBorder as OutlineInputBorder;
+    expect(outline.borderRadius, BorderRadius.circular(12));
     final date = find.widgetWithText(TextButton, 'Thời gian');
     expect(date.hitTestable(), findsOneWidget);
     expect(
