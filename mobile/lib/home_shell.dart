@@ -1364,8 +1364,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                                     travel: 74 + navBottom + 24,
                                     dock: _bottomNavigation(true),
                                     onExpand: () {
-                                      if (_scrollChrome.reveal())
+                                      if (_scrollChrome.reveal()) {
                                         setState(() {});
+                                      }
                                     },
                                   )
                                 : IgnorePointer(
