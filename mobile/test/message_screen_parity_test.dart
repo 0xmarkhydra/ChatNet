@@ -66,7 +66,97 @@ class _DelayedSendApi extends DemoApi {
   }
 }
 
+class _ChannelRenameRecordingApi extends DemoApi {
+  final channelPatches = <Json>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'PATCH' &&
+        path.startsWith('/api/conversations/') &&
+        path.contains('/channels/')) {
+      channelPatches.add({
+        'path': path,
+        'body': {...?body},
+      });
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  for (final shouldSave in [true, false]) {
+    testWidgets(
+      'compact channel rename sends a PATCH only on save: $shouldSave',
+      (tester) async {
+        final api = _ChannelRenameRecordingApi();
+        addTearDown(api.dispose);
+        final channel = api.channels[1]!.singleWhere((item) => item['id'] == 5);
+        channel['description'] = 'Nội dung mô tả giữ nguyên';
+        await openChatParityDemo(tester, api);
+        await tester.tap(find.text('Sovo Design Team').first);
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('mobile-channel-5')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('chat-more-actions')));
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        final panel = find.byKey(const ValueKey('chat-info-panel'));
+        final rename = find.descendant(
+          of: panel,
+          matching: find.text('Đổi tên kênh'),
+        );
+        await tester.scrollUntilVisible(
+          rename,
+          160,
+          scrollable: find
+              .descendant(of: panel, matching: find.byType(Scrollable))
+              .first,
+        );
+        await Scrollable.ensureVisible(tester.element(rename), alignment: .5);
+        await tester.pumpAndSettle();
+        await tester.tap(rename.hitTestable());
+        await tester.pumpAndSettle();
+        final dialog = find.byType(AlertDialog);
+        final input = find.descendant(
+          of: dialog,
+          matching: find.byType(TextField),
+        );
+        await tester.enterText(input, '  Thiết kế ứng dụng  ');
+        await tester.tap(
+          find.descendant(
+            of: dialog,
+            matching: find.text(shouldSave ? 'Lưu' : 'Hủy'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+        if (shouldSave) {
+          expect(api.channelPatches, [
+            {
+              'path': '/api/conversations/1/channels/5',
+              'body': {
+                'name': 'Thiết kế ứng dụng',
+                'description': 'Nội dung mô tả giữ nguyên',
+              },
+            },
+          ]);
+          expect(
+            api.channels[1]!.singleWhere((item) => item['id'] == 5)['name'],
+            'Thiết kế ứng dụng',
+          );
+        } else {
+          expect(api.channelPatches, isEmpty);
+          expect(
+            api.channels[1]!.singleWhere((item) => item['id'] == 5)['name'],
+            'Thiết kế UI',
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets(
     'outbox renders optimistic bubbles and reconciles without duplicates',
     (tester) async {

@@ -3500,7 +3500,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final controller = TextEditingController(
       text: channel[field]?.toString() ?? '',
     );
-    final value = await showDialog<String>(
+    final route = DialogRoute<String>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(name ? 'Đổi tên kênh' : 'Sửa chủ đề kênh'),
@@ -3525,6 +3525,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         ],
       ),
     );
+    final value = await Navigator.of(context, rootNavigator: true).push(route);
+    await route.completed;
     controller.dispose();
     if (value == null ||
         (name && value.isEmpty) ||
