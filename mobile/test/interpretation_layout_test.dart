@@ -72,6 +72,9 @@ Future<_NoInterpretationNetwork> _mountSavedInterpretation(
 }
 
 void main() {
+  // Interpreter preferences persist on the device; start each case clean.
+  setUp(() => FlutterSecureStorage.setMockInitialValues({}));
+
   for (final size in [
     const Size(320, 490),
     const Size(360, 640),

@@ -124,10 +124,61 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     return id is int && id > 0 ? 'chatnet.interpretation.history.$id' : null;
   }
 
+  /// AI-003: the chosen mode and language pair survive the next session.
+  String? get _prefsKey {
+    final id = widget.api.user['id'];
+    return id is int && id > 0 ? 'chatnet.interpretation.prefs.$id' : null;
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_restorePrefs());
+  }
+
+  bool get _settingsLocked =>
+      _active || _speaking || _connecting || _stopping != null;
+
+  Future<void> _restorePrefs() async {
+    final key = _prefsKey;
+    if (key == null) return;
+    try {
+      final raw = await widget.api.storage.read(key: key);
+      if (raw == null || !mounted || _disposed || _settingsLocked) return;
+      final saved = jsonDecode(raw);
+      if (saved is! Map) return;
+      final mode = saved['mode'];
+      const modes = ['auto', 'conversation', 'listen'];
+      if (mode is! String || !modes.contains(mode)) return;
+      final source = saved['source'], target = saved['target'];
+      if (source is! String || target is! String) return;
+      final pair = interpretationPair(mode, source, target);
+      _update(() {
+        _mode = mode;
+        _source = pair.$1;
+        _target = pair.$2;
+      });
+    } catch (_) {
+      /* Defaults stay when local storage is unavailable or malformed. */
+    }
+  }
+
+  void _savePrefs() {
+    final key = _prefsKey;
+    if (key == null) return;
+    unawaited(
+      widget.api.storage
+          .write(
+            key: key,
+            value: jsonEncode({
+              'mode': _mode,
+              'source': _source,
+              'target': _target,
+            }),
+          )
+          .catchError((Object _) {}),
+    );
   }
 
   void _update(VoidCallback fn, {bool followTranscript = false}) {
@@ -671,7 +722,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       _source = pair.$1;
       _target = pair.$2;
       _error = null;
-    });
+    });    _savePrefs();
   }
 
   String _foldLanguage(String text) {
@@ -935,6 +986,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         _target = picked;
       }
     });
+    _savePrefs();
   }
 
   Widget _language(String value, String label, bool source) {
@@ -1638,11 +1690,14 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       onPressed:
           _active || _speaking || _connecting || _stopping != null || !_canSwap
           ? null
-          : () => _update(() {
-              final source = _source;
-              _source = _target;
-              _target = source;
-            }),
+          : () {
+              _update(() {
+                final source = _source;
+                _source = _target;
+                _target = source;
+              });
+              _savePrefs();
+            },
       icon: Icon(wide ? Icons.swap_vert_rounded : Icons.swap_horiz_rounded),
     );
     return _panel(
