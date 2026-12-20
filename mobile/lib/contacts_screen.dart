@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/mobile_subtab_bar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
@@ -529,7 +530,16 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
   }
 
   Widget _compactContactsHeader(List<String> tabs, int incomingCount) {
-    const navy = Color(0xFF0F172A);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final navy = dark ? SocoDarkColors.ink : const Color(0xFF0F172A);
+    final canvas = dark ? SocoDarkColors.canvas : const Color(0xFFF5F8FF);
+    final panel = dark ? SocoDarkColors.surface : Colors.white;
+    final line = dark ? SocoDarkColors.line : const Color(0xFFE2E8F0);
+    final muted = dark ? SocoDarkColors.muted : const Color(0xFF64748B);
+    final accent = dark ? SocoDarkColors.accentText : socoBlue;
+    final selectedPanel = dark
+        ? SocoDarkColors.surfaceSoft
+        : const Color(0xFFE8EFFF);
     final onlineFriends = friends.where((f) => f['online'] == true).toList();
     final primary = contactTab == 0 || contactTab == 2;
     Widget segment(
@@ -548,7 +558,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
             height: 36,
             alignment: Alignment.center,
             decoration: BoxDecoration(
-              color: selected ? const Color(0xFFE8EFFF) : Colors.transparent,
+              color: selected ? selectedPanel : Colors.transparent,
               borderRadius: BorderRadius.circular(18),
             ),
             child: Stack(
@@ -560,7 +570,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                    color: selected ? socoBlue : const Color(0xFF64748B),
+                    color: selected ? accent : muted,
                   ),
                 ),
                 if (alert && count > 0)
@@ -579,11 +589,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       decoration: BoxDecoration(
                         color: const Color(0xFFEF4466),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.white, width: 1.5),
+                        border: Border.all(color: panel, width: 1.5),
                       ),
                       child: Text(
                         count > 99 ? '99+' : '$count',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: Colors.white,
                           fontSize: 9.5,
                           height: 1.1,
@@ -600,7 +610,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     }
 
     return ColoredBox(
-      color: const Color(0xFFF5F8FF),
+      key: const ValueKey('contacts-compact-header'),
+      color: canvas,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
         child: Column(
@@ -614,7 +625,8 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     IconButton(
                       tooltip: 'Quay lại',
                       onPressed: () => _selectContactTab(0),
-                      icon: const Icon(Icons.arrow_back_rounded, color: navy),
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      color: navy,
                     )
                   else ...[
                     const SocoLogo(size: 32),
@@ -625,7 +637,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       primary ? 'Bạn bè' : tabs[contactTab],
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
                         color: navy,
@@ -636,7 +648,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   PopupMenuButton<int>(
                     tooltip: 'Thêm',
                     offset: const Offset(0, 46),
-                    color: Colors.white,
+                    color: panel,
                     surfaceTintColor: Colors.transparent,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -653,9 +665,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       width: 40,
                       height: 40,
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: panel,
                         shape: BoxShape.circle,
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
+                        border: Border.all(color: line),
                       ),
                       child: const Icon(
                         Icons.explore_outlined,
@@ -701,11 +713,11 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                   height: 44,
                   padding: const EdgeInsets.symmetric(horizontal: 14),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: panel,
                     borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                    border: Border.all(color: line),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
                       SocoIcon(SocoIconType.search, size: 19),
                       SizedBox(width: 10),
@@ -714,10 +726,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                           'Tìm kiếm bạn bè, người quen...',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Color(0xFF64748B),
-                          ),
+                          style: TextStyle(fontSize: 14, color: muted),
                         ),
                       ),
                     ],
@@ -731,7 +740,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     Expanded(
                       child: Text(
                         'Đang hoạt động (${onlineFriends.length})',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w800,
                           color: navy,
@@ -743,12 +752,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                       onTap: () => setState(
                         () => friendFilter = FriendListFilter.online,
                       ),
-                      child: const Text(
+                      child: Text(
                         'Xem tất cả',
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
-                          color: socoBlue,
+                          color: accent,
                         ),
                       ),
                     ),
@@ -782,7 +791,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                 ),
                               ),
                               const SizedBox(height: 3),
-                              const Text(
+                              Text(
                                 'Thêm tin',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
@@ -790,7 +799,7 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                   fontSize: 11,
                                   height: 1.2,
                                   fontWeight: FontWeight.w700,
-                                  color: socoBlue,
+                                  color: accent,
                                 ),
                               ),
                             ],
@@ -821,10 +830,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                         .last,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 11,
                                       height: 1.2,
-                                      color: Color(0xFF475569),
+                                      color: dark
+                                          ? SocoDarkColors.muted
+                                          : const Color(0xFF475569),
                                     ),
                                   ),
                                 ],
@@ -840,9 +851,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: panel,
                   borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                  border: Border.all(color: line),
                 ),
                 child: Row(
                   children: [
