@@ -560,6 +560,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onBack: () => _select(_discoverFrom.index),
+            onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: _openFeedPost,
           ),
@@ -1075,6 +1076,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           suffixIcon: search.isEmpty
               ? null
               : IconButton(
+                  tooltip: tr(context, 'common.clearSearch'),
                   onPressed: () {
                     searchController.clear();
                   },

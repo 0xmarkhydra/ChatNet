@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../api.dart';
+import '../localization.dart';
 
 class ExploreTopicCommunities extends StatefulWidget {
   const ExploreTopicCommunities({
@@ -76,14 +77,11 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
       loading = true;
       failed = false;
       _retryAppend = false;
-      if (!append) {
+      // Keep the loaded topic list visible while it refreshes; it is replaced
+      // on success and stays (with Retry) if the refresh fails.
+      if (!append && topic != null) {
         posts = [];
         more = false;
-        if (topic == null) {
-          topics = [];
-          offset = 0;
-          topicsMore = false;
-        }
       }
     });
     try {
@@ -159,6 +157,7 @@ class ExploreTopicCommunitiesState extends State<ExploreTopicCommunities> {
       ] else ...[
         ListTile(
           leading: IconButton(
+            tooltip: tr(context, 'common.back'),
             icon: const Icon(Icons.arrow_back),
             onPressed: () {
               setState(() => selected = null);

@@ -32,6 +32,7 @@ class ExploreScreen extends StatefulWidget {
     this.interpretationBottomInset = 0,
     this.onCategoryChanged,
     this.onBack,
+    this.onSearchRequested,
   });
 
   final Api api;
@@ -45,6 +46,10 @@ class ExploreScreen extends StatefulWidget {
   final double interpretationBottomInset;
   final ValueChanged<ExploreCategory>? onCategoryChanged;
   final VoidCallback? onBack;
+
+  /// Opens the shared header search on compact layouts, where the shell
+  /// hides its toolbar on this tab.
+  final VoidCallback? onSearchRequested;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -406,8 +411,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (view != 'all' && view != 'communities') return list;
     return RefreshIndicator(
       onRefresh: () async {
-        await (view == 'all' ? topicPreviewKey : topicListKey).currentState
-            ?.refresh();
+        await Future.wait([
+          (view == 'all' ? topicPreviewKey : topicListKey).currentState
+                  ?.refresh() ??
+              Future<void>.value(),
+          if (view == 'all') _loadSuggestions(),
+          _loadCommunities(),
+        ]);
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
@@ -608,7 +618,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _communityList() {
-    if (loading) {
+    if (loading && communities.isEmpty) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(20),
@@ -616,7 +626,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       );
     }
-    if (communitiesLoadFailed) {
+    if (communitiesLoadFailed && communities.isEmpty) {
       return Column(
         children: [
           Text(
@@ -653,6 +663,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
               child: Text(notice, style: const TextStyle(color: purple)),
             ),
           ),
+        // A failed refresh keeps the last loaded directory and offers Retry.
+        if (communitiesLoadFailed) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              tr(context, 'explore.communityDirectoryUnavailable'),
+              key: const ValueKey('explore-community-stale-error'),
+              style: const TextStyle(color: muted),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _link(tr(context, 'common.retry'), _loadCommunities),
+          const SizedBox(height: 12),
+        ],
         if (communities.isEmpty)
           const Text(
             'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
@@ -984,6 +1008,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
         ),
+        if (widget.onSearchRequested case final onSearch?) ...[
+          _roundButton(
+            LucideIcons.search,
+            tr(context, 'common.search'),
+            onSearch,
+            key: const ValueKey('explore-search'),
+          ),
+          const SizedBox(width: 8),
+        ],
         _roundButton(
           LucideIcons.mapPin,
           tr(context, 'map.openMap'),
@@ -1256,6 +1289,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
           const Padding(
             padding: EdgeInsets.all(24),
             child: Center(child: CircularProgressIndicator()),
+          )
+        else if (suggestionsError.isNotEmpty && people.isEmpty)
+          Container(
+            key: const ValueKey('explore-compact-suggestions-error'),
+            padding: const EdgeInsets.all(18),
+            decoration: _card,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  suggestionsError,
+                  style: const TextStyle(color: socoMuted),
+                ),
+                const SizedBox(height: 12),
+                _link(tr(context, 'common.retry'), _loadSuggestions),
+              ],
+            ),
           )
         else if (people.isEmpty)
           Container(
