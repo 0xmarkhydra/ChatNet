@@ -742,10 +742,44 @@ class ChatAudioAttachment extends StatefulWidget {
   State<ChatAudioAttachment> createState() => _ChatAudioAttachmentState();
 }
 
+/// MSG-006: playback speeds offered for voice messages, in tap order.
+const voicePlaybackRates = <double>[1, 1.5, 2];
+
+double nextVoicePlaybackRate(double current) {
+  final index = voicePlaybackRates.indexOf(current);
+  return voicePlaybackRates[(index + 1) % voicePlaybackRates.length];
+}
+
+String voicePlaybackRateLabel(double rate) =>
+    '${rate == rate.roundToDouble() ? rate.toInt() : rate}×';
+
 class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
   AudioPlayer? player;
   StreamSubscription<void>? completion;
+  StreamSubscription<Duration>? positionSub, durationSub;
+  Duration position = Duration.zero, duration = Duration.zero;
+  double rate = 1;
   bool playing = false, busy = false;
+
+  void _listen(AudioPlayer p) {
+    positionSub ??= p.onPositionChanged.listen((value) {
+      if (mounted) setState(() => position = value);
+    });
+    durationSub ??= p.onDurationChanged.listen((value) {
+      if (mounted) setState(() => duration = value);
+    });
+  }
+
+  Future<void> _cycleRate() async {
+    final next = nextVoicePlaybackRate(rate);
+    setState(() => rate = next);
+    try {
+      await player?.setPlaybackRate(next);
+    } catch (_) {
+      /* Some platforms ignore playback rate; the label stays as chosen. */
+    }
+  }
+
   Future<void> _toggle() async {
     if (busy) return;
     final uri = Uri.tryParse(widget.url);
@@ -754,8 +788,14 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
     try {
       final p = player ??= AudioPlayer();
       completion ??= p.onPlayerComplete.listen((_) {
-        if (mounted) setState(() => playing = false);
+        if (mounted) {
+          setState(() {
+            playing = false;
+            position = Duration.zero;
+          });
+        }
       });
+      _listen(p);
       if (playing) {
         await p.pause();
         if (mounted) setState(() => playing = false);
@@ -765,6 +805,7 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
         } else {
           await p.play(UrlSource(widget.url));
         }
+        if (rate != 1) await p.setPlaybackRate(rate);
         if (mounted) setState(() => playing = true);
       }
     } catch (_) {
@@ -781,6 +822,8 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
   @override
   void dispose() {
     unawaited(completion?.cancel() ?? Future<void>.value());
+    unawaited(positionSub?.cancel() ?? Future<void>.value());
+    unawaited(durationSub?.cancel() ?? Future<void>.value());
     unawaited(player?.dispose() ?? Future<void>.value());
     super.dispose();
   }
@@ -793,6 +836,61 @@ class _ChatAudioAttachmentState extends State<ChatAudioAttachment> {
       playing ? 'chat.voicePlaybackPause' : 'chat.voicePlaybackPlay',
     );
     final name = widget.name?.trim();
+    final button = _playbackButton(context, colors, title, name);
+    if (!playing && position == Duration.zero) return button;
+    final progress = duration.inMilliseconds <= 0
+        ? null
+        : (position.inMilliseconds / duration.inMilliseconds).clamp(0.0, 1.0);
+    final rateLabel = voicePlaybackRateLabel(rate);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        button,
+        const SizedBox(height: 4),
+        Row(
+          children: [
+            Expanded(
+              child: Semantics(
+                label: tr(context, 'chat.voicePlaybackProgress'),
+                child: LinearProgressIndicator(
+                  key: const ValueKey('chat-audio-progress'),
+                  value: progress,
+                  minHeight: 4,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Semantics(
+              button: true,
+              label: tr(
+                context,
+                'chat.voicePlaybackSpeed',
+              ).replaceAll('{rate}', rateLabel),
+              excludeSemantics: true,
+              child: TextButton(
+                key: const ValueKey('chat-audio-speed'),
+                onPressed: _cycleRate,
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: Text(rateLabel),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _playbackButton(
+    BuildContext context,
+    ColorScheme colors,
+    String title,
+    String? name,
+  ) {
     return OutlinedButton(
       key: const ValueKey('chat-audio-playback'),
       onPressed: busy ? null : _toggle,
