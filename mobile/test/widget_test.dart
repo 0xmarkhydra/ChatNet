@@ -331,13 +331,13 @@ void main() {
     expect(find.text('Hiện bản gốc'), findsNothing);
     await tester.longPress(find.textContaining('Bản dịch minh họa.'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Xem bản gốc'));
+    await tester.tap(find.widgetWithText(ListTile, 'Xem bản gốc'));
     await tester.pumpAndSettle();
     expect(find.text('Mình vừa cập nhật bảng màu mới.'), findsOneWidget);
     expect(find.textContaining('Bản dịch minh họa.'), findsNothing);
     await tester.longPress(find.text('Mình vừa cập nhật bảng màu mới.'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Xem bản dịch'));
+    await tester.tap(find.widgetWithText(ListTile, 'Xem bản dịch'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Bản dịch minh họa.'), findsOneWidget);
     expect(find.text('Hai bạn đã là bạn bè'), findsNothing);

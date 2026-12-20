@@ -6549,6 +6549,40 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
           ),
+        // MSG-005: switch between the translation and the original in place.
+        if (pending == null &&
+            !deleted &&
+            _hasDistinctTranslation(message) &&
+            (showsTranslation ||
+                _originalMessageIds.contains((message['id'] as num).toInt())))
+          TextButton(
+            key: ValueKey('chat-translation-toggle-${message['id']}'),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(44, 32),
+              padding: const EdgeInsets.symmetric(horizontal: 5),
+              visualDensity: VisualDensity.compact,
+              textStyle: Theme.of(context).textTheme.bodySmall,
+            ),
+            onPressed: () {
+              final id = (message['id'] as num).toInt();
+              setState(() {
+                if (showsTranslation) {
+                  _originalMessageIds.add(id);
+                } else {
+                  _manualTranslationIds.add(id);
+                  _originalMessageIds.remove(id);
+                }
+              });
+            },
+            child: Text(
+              tr(
+                context,
+                showsTranslation
+                    ? 'chat.actions.original'
+                    : 'chat.actions.translation',
+              ),
+            ),
+          ),
       ],
     );
     return Align(
