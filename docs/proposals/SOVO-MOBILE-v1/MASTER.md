@@ -29,7 +29,7 @@ Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude revie
 
 ## 3. Navigation
 
-- **IA-001** — Giữ năm tab Chat, Dan bạ, Khám phá, Bảng tin, Cá nhân đúng thứ tự và chức năng; thiết kế lại nội bộ.
+- **IA-001** — Giữ năm tab Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân đúng thứ tự và chức năng; thiết kế lại nội bộ.
 - **IA-002** — Header và thanh tab linh hoạt theo màn hình.
 - **IA-003** — Compact mặc định, tùy chỉnh mật độ.
 - **IA-004** — Tìm kiếm toàn cục và theo module.
@@ -40,12 +40,14 @@ Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude revie
 - **IA-009** — Bottom sheet, context menu, Quick Actions.
 - **IA-010** — Animation nhanh mượt như Telegram, Reduce Motion.
 
+Bảng [feature và tab](FEATURE-TAB-MAP.md) ghi phương án theo IA-001. Chủ sản phẩm cần duyệt trước khi chốt S04.
+
 ## 4. Design System
 
 - **DS-001** — Minimal chủ đạo, Travel Lifestyle cho nội dung du lịch.
 - **DS-002** — Giữ màu chủ đạo, tinh chỉnh màu phụ.
-- **DS-003** — Một font thống nhất hỗ trợ tiếng Việt và đa ngôn ngữ.
-- **DS-004** — Lucide outline, filled cho active.
+- **DS-003** — Dùng Be Vietnam Pro trong thiết kế FigCraft. Với vi/en, ưu tiên font chính. Với zh/ja/ko hoặc ký tự thiếu glyph, dùng font hệ thống theo locale. Kiểm tra dấu tiếng Việt và độ rộng chữ trên từng nền tảng. Flutter hiện khai báo Be Vietnam Pro nhưng chưa đóng gói font trong pubspec.
+- **DS-004** — Dùng Lucide outline. Trạng thái active có màu và nền chọn. Heart/Bookmark giữ glyph tô đặc hiện có. Chỉ dùng icon tô đặc mới khi có asset chung được duyệt.
 - **DS-005** — Radius vừa phải theo component.
 - **DS-006** — Phẳng, shadow nhẹ khi cần phân lớp.
 - **DS-007** — Light, Dark, System.
@@ -54,6 +56,20 @@ Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude revie
 - **DS-010** — Skeleton, progressive loading, phản hồi tức thời phù hợp.
 - **DS-011** — Accessibility, screen reader, Reduce Motion, mục tiêu WCAG 2.2 AA phù hợp mobile.
 - **DS-012** — figCraft tokens, variants, interaction states, developer handoff.
+
+### DS-005 — Thang radius theo component
+
+Dùng logical px theo SocoTokens và SocCO Web tokens hiện có.
+
+| Component | Token | Radius |
+| --- | --- | --- |
+| Chip, badge chữ | radiusSm | 8 |
+| Button, input, menu item | radiusMd | 12 |
+| Card, panel, dialog | radiusLg | 16 |
+| Brand card | radiusXl | 22 |
+| Avatar tròn | Hình tròn | 50% cạnh |
+
+Giữ variant đã duyệt cho bubble và navigation. Ghi rõ ngoại lệ khi thiết kế cần radius khác thang trên.
 
 ## 5. Messaging & Calling
 
