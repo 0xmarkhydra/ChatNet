@@ -1,15 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
+import 'package:soco/core/theme/dark_mode.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/contacts_screen.dart';
 import 'package:soco/presentation/friend_list_presenter.dart';
 
-Future<void> openContacts(WidgetTester tester, DemoApi api) async {
+Future<void> openContacts(
+  WidgetTester tester,
+  DemoApi api, {
+  bool oledPreview = false,
+}) async {
   tester.view.physicalSize = const Size(390, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(SocoApp(api: api));
+  await tester.pumpWidget(SocoApp(api: api, oledPreview: oledPreview));
   await tester.pumpAndSettle();
   await tester.tap(find.byKey(const ValueKey('nav-contacts')));
   await tester.pumpAndSettle();
@@ -49,6 +56,47 @@ Future<void> selectContactSection(WidgetTester tester, int index) async {
 }
 
 void main() {
+  testWidgets(
+    'DM-02 invitations use OLED panels without changing the selected list',
+    (tester) async {
+      FlutterSecureStorage.setMockInitialValues({'soco.theme.dark': '1'});
+      addTearDown(() {
+        FlutterSecureStorage.setMockInitialValues({});
+        appearanceNotifier.value = SocoAppearance.light;
+        darkModeNotifier.value = false;
+      });
+      final api = DemoApi();
+      await openContacts(tester, api, oledPreview: true);
+      await selectContactSection(tester, 2);
+      final panel = tester.widget<Container>(
+        find.byKey(const ValueKey('contacts-invitation-panel')),
+      );
+      final decoration = panel.decoration! as BoxDecoration;
+      expect(decoration.color, SocoDarkColors.surface);
+      expect((decoration.border! as Border).top.color, SocoDarkColors.line);
+      final selected = find.descendant(
+        of: find.byKey(const ValueKey('invitation-incoming')),
+        matching: find.byType(AnimatedContainer),
+      );
+      expect(
+        (tester.widget<AnimatedContainer>(selected).decoration!
+                as BoxDecoration)
+            .color,
+        SocoDarkColors.surface,
+      );
+      await tester.tap(find.byKey(const ValueKey('invitation-sent')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('contacts-invitation-panel')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('contacts-own-qr')), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+    },
+  );
+
   testWidgets('FigCraft contact rows preserve actions and fit at 390 px', (
     tester,
   ) async {
@@ -138,6 +186,11 @@ void main() {
         await tester.pumpAndSettle();
       }
       await selectContactSection(tester, tab);
+      if (tab == 5) {
+        // Demo settings load can be scheduled after the route transition.
+        await tester.pump(const Duration(milliseconds: 200));
+        await tester.pumpAndSettle();
+      }
       for (final header in headers) {
         // Discovery intentionally retains its invitation section heading.
         if (tab == 4 && header == 'Lời mời kết bạn') continue;

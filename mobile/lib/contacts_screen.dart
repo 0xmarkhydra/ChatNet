@@ -886,7 +886,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     const selectedColor = Color(0xFF245DEB);
     const selectedBackground = Color(0xFFE9EFFF);
     return Material(
-      color: socoCanvas,
+      color: contactTab == 2
+          ? _inviteTone(socoCanvas, SocoDarkColors.canvas)
+          : socoCanvas,
       child: Column(
         children: [
           if (compact)
@@ -1016,6 +1018,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     );
   }
 
+  bool get _invitesOled => Theme.of(context).brightness == Brightness.dark;
+
+  Color _inviteTone(Color light, Color oled) => _invitesOled ? oled : light;
+
   Widget _buildInvites() {
     final incoming = requests
         .where(
@@ -1041,7 +1047,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(3),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFF1F4FB),
+                    color: _inviteTone(
+                      const Color(0xFFF1F4FB),
+                      SocoDarkColors.surfaceSoft,
+                    ),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -1065,7 +1074,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                               ),
                               decoration: BoxDecoration(
                                 color: invitationTab == entry.$1
-                                    ? Colors.white
+                                    ? _inviteTone(
+                                        Colors.white,
+                                        SocoDarkColors.surface,
+                                      )
                                     : Colors.transparent,
                                 borderRadius: BorderRadius.circular(10),
                                 boxShadow: invitationTab == entry.$1
@@ -1091,8 +1103,14 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                                       ? FontWeight.w800
                                       : FontWeight.w600,
                                   color: invitationTab == entry.$1
-                                      ? socoBlue
-                                      : socoMuted,
+                                      ? _inviteTone(
+                                          socoBlue,
+                                          SocoDarkColors.accentText,
+                                        )
+                                      : _inviteTone(
+                                          socoMuted,
+                                          SocoDarkColors.muted,
+                                        ),
                                 ),
                               ),
                             ),
@@ -1148,11 +1166,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     required String emptyText,
     required List<Widget> rows,
   }) => Container(
+    key: const ValueKey('contacts-invitation-panel'),
     margin: const EdgeInsets.fromLTRB(2, 6, 2, 0),
     padding: const EdgeInsets.symmetric(vertical: 8),
     decoration: BoxDecoration(
-      color: Colors.white,
-      border: Border.all(color: socoLine),
+      color: _inviteTone(Colors.white, SocoDarkColors.surface),
+      border: Border.all(color: _inviteTone(socoLine, SocoDarkColors.line)),
       borderRadius: BorderRadius.circular(19),
     ),
     child: Column(
@@ -1162,7 +1181,10 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
           padding: const EdgeInsets.fromLTRB(16, 6, 16, 6),
           child: Text(
             hint,
-            style: const TextStyle(color: socoMuted, fontSize: 12),
+            style: TextStyle(
+              color: _inviteTone(socoMuted, SocoDarkColors.muted),
+              fontSize: 12,
+            ),
           ),
         ),
         if (rows.isEmpty)
@@ -1173,7 +1195,12 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                 children: [
                   Icon(emptyIcon, size: 44, color: const Color(0xFFB8C2D6)),
                   const SizedBox(height: 10),
-                  Text(emptyText, style: const TextStyle(color: socoMuted)),
+                  Text(
+                    emptyText,
+                    style: TextStyle(
+                      color: _inviteTone(socoMuted, SocoDarkColors.muted),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -2193,13 +2220,21 @@ class _PersonRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     return InkWell(
       onTap: onProfile,
       child: Container(
         constraints: const BoxConstraints(minHeight: 54),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: Color(0xFFEDF0F2))),
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(
+              color: dark
+                  ? theme.colorScheme.outlineVariant
+                  : const Color(0xFFEDF0F2),
+            ),
+          ),
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -2227,8 +2262,8 @@ class _PersonRow extends StatelessWidget {
                             : '@${person['username']}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: socoNavy,
+                        style: TextStyle(
+                          color: dark ? theme.colorScheme.onSurface : socoNavy,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
