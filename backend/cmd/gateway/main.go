@@ -99,7 +99,7 @@ func main() {
 	port := config.Env("PORT", "8080")
 	server := &http.Server{
 		Addr:              ":" + port,
-		Handler:           cors(mux),
+		Handler:           securityHeaders(cors(mux)),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 	log.Printf("gateway listening on :%s", port)
