@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
+import 'package:soco/core/theme/soco_dark_theme.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'package:soco/presentation/profile_timeline.dart';
@@ -59,12 +60,14 @@ Future<void> _open(
   required double width,
   required double scale,
   required ValueChanged<int> onOpen,
+  bool dark = false,
 }) async {
   tester.view.physicalSize = Size(width, 844);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      theme: dark ? buildSocoDarkTheme() : null,
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(
           context,
@@ -91,6 +94,37 @@ Future<void> _open(
 }
 
 void main() {
+  testWidgets('DM-14 saved posts use OLED surfaces and open the same record', (
+    tester,
+  ) async {
+    final opened = <int>[];
+    final api = _PostsApi();
+    addTearDown(api.dispose);
+    await _open(
+      tester,
+      api,
+      savedOnly: true,
+      width: 320,
+      scale: 1.6,
+      dark: true,
+      onOpen: opened.add,
+    );
+    final timeline = tester.widget<Container>(
+      find.byKey(const ValueKey('profile-timeline')),
+    );
+    final post = find.byKey(const ValueKey('profile-post-401'));
+    final card = tester.widget<Card>(
+      find.ancestor(of: post, matching: find.byType(Card)).first,
+    );
+    final author = tester.widget<Text>(find.text('Fixture Author'));
+    expect(timeline.color, SocoDarkColors.canvas);
+    expect(card.color, SocoDarkColors.surface);
+    expect(author.style?.color, SocoDarkColors.muted);
+    await tester.tap(post);
+    expect(opened, [401]);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (width, scale) in [(390.0, 1.0), (320.0, 1.6)]) {
     testWidgets('FD-10 saved item opens real id at $width px', (tester) async {
       final api = _PostsApi();
