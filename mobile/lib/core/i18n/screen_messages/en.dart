@@ -207,6 +207,9 @@ const screenMessagesEn = <String, String>{
       'No connection suggestions yet. Try scanning in Nearby.',
   'chat.details': 'Conversation info',
   'folders.title': 'Conversation folders',
+  'folders.create': 'Create folder',
+  'folders.manage': 'Manage folders',
+  'home.collapseAvatarRail': 'Collapse avatar column',
   'folders.hint':
       'Only you can see these folders. Drag to change their order in the filter bar.',
   'folders.newHint': 'Create new folder',

@@ -31,6 +31,8 @@ import 'theme.dart';
 import 'widgets.dart';
 import './core/widgets/app_icon.dart';
 
+part 'features/chat/presentation/widgets/inbox_header.dart';
+
 class HomeShell extends ConsumerStatefulWidget {
   const HomeShell({
     super.key,
@@ -712,139 +714,13 @@ class HomeShellState extends ConsumerState<HomeShell> {
     );
   }
 
-  Widget _inboxHeader({VoidCallback? onRestorePicker}) {
-    final searching = tab == SocoTab.chat && _mobileSearchOpen;
-    return ColoredBox(
-      color: mobileHeaderSurface,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          MobilePageHeader(
-            title: tr(context, 'nav.chat'),
-            search: searching ? _expandedHeaderSearch() : null,
-            actions: [
-              IconButton(
-                style: MobilePageHeader.actionStyle,
-                key: const ValueKey('header-explore'),
-                tooltip: tr(context, 'nav.discover'),
-                onPressed: () => _select(SocoTab.discover.index),
-                icon: const AppIcon(
-                  LucideIcons.compass,
-                  size: 20,
-                  color: socoBlue,
-                ),
-              ),
-              IconButton(
-                style: MobilePageHeader.actionStyle,
-                key: const ValueKey('header-notifications'),
-                tooltip: 'Thông báo',
-                onPressed: _showNotifications,
-                icon: ListenableBuilder(
-                  listenable: notificationStore,
-                  builder: (context, _) => Badge(
-                    key: const ValueKey('header-notification-badge'),
-                    isLabelVisible: notificationStore.unread > 0,
-                    label: Text(
-                      notificationStore.unread > 99
-                          ? '99+'
-                          : '${notificationStore.unread}',
-                    ),
-                    backgroundColor: socoBlue,
-                    child: const SocoIcon(SocoIconType.bell, size: 20),
-                  ),
-                ),
-              ),
-
-              IconButton(
-                key: const ValueKey('quick-create'),
-                style: MobilePageHeader.actionStyle,
-                tooltip: tr(context, 'chat.message'),
-                onPressed: _createChat,
-                icon: const AppIcon(
-                  LucideIcons.squarePen,
-                  size: 20,
-                  color: socoBlue,
-                ),
-              ),
-              MobileHeaderMenu(
-                key: const ValueKey('mobile-chat-menu'),
-                tooltip: tr(context, 'ui.moreOptions'),
-                title: tr(context, 'folders.title'),
-                onSelected: (action) {
-                  switch (action) {
-                    case 'folder-create':
-                      setState(() => createFolderRequest++);
-                    case 'folders':
-                      setState(() => folderMenuRequest++);
-                    case 'restore-picker':
-                      onRestorePicker?.call();
-                  }
-                },
-                items: [
-                  const MobileHeaderMenuItem(
-                    'folder-create',
-                    'Tạo thư mục',
-                    Icons.create_new_folder_outlined,
-                  ),
-                  const MobileHeaderMenuItem(
-                    'folders',
-                    'Quản lý thư mục',
-                    Icons.folder_outlined,
-                  ),
-                  if (onRestorePicker != null)
-                    const MobileHeaderMenuItem(
-                      'restore-picker',
-                      'Thu gọn cột avatar',
-                      Icons.swap_horiz_rounded,
-                    ),
-                ],
-                triggerIcon: const AppIcon(
-                  LucideIcons.ellipsis,
-                  size: 20,
-                  color: socoBlue,
-                ),
-              ),
-            ],
-          ),
-          if (!searching)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-              child: InkWell(
-                key: const ValueKey('header-search-open'),
-                borderRadius: BorderRadius.circular(22),
-                onTap: _openMobileSearch,
-                child: Container(
-                  height: 44,
-                  padding: const EdgeInsets.symmetric(horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(color: const Color(0xFFE2E8F0)),
-                  ),
-                  child: Row(
-                    children: [
-                      SocoIcon(SocoIconType.search, size: 19),
-                      SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          tr(context, 'home.searchChats'),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: Color(0xFF64748B),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
-      ),
-    );
-  }
+  void _requestFolders({bool create = false}) => setState(() {
+    if (create) {
+      createFolderRequest++;
+    } else {
+      folderMenuRequest++;
+    }
+  });
 
   Widget _expandedHeaderSearch() => TweenAnimationBuilder<double>(
     tween: Tween(begin: 0, end: 1),

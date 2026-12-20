@@ -208,6 +208,9 @@ const screenMessagesVi = <String, String>{
   'explore.noSuggestions': 'Chưa có gợi ý kết nối. Hãy thử quét ở mục Gần đây.',
   'chat.details': 'Thông tin hội thoại',
   'folders.title': 'Thư mục hội thoại',
+  'folders.create': 'Tạo thư mục',
+  'folders.manage': 'Quản lý thư mục',
+  'home.collapseAvatarRail': 'Thu gọn cột avatar',
   'folders.hint':
       'Chỉ bạn nhìn thấy các thư mục này. Kéo thả để đổi thứ tự hiển thị trên thanh lọc.',
   'folders.newHint': 'Tạo thư mục mới',
