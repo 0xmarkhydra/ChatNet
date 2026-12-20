@@ -44,8 +44,8 @@ Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude revie
 
 - **DS-001** — Minimal chủ đạo, Travel Lifestyle cho nội dung du lịch.
 - **DS-002** — Giữ màu chủ đạo, tinh chỉnh màu phụ.
-- **DS-003** — Một font thống nhất hỗ trợ tiếng Việt và đa ngôn ngữ.
-- **DS-004** — Lucide outline, filled cho active.
+- **DS-003** — Dùng Be Vietnam Pro trong thiết kế FigCraft. Với vi/en, ưu tiên font chính. Với zh/ja/ko hoặc ký tự thiếu glyph, dùng font hệ thống theo locale. Kiểm tra dấu tiếng Việt và độ rộng chữ trên từng nền tảng. Flutter hiện khai báo Be Vietnam Pro nhưng chưa đóng gói font trong pubspec.
+- **DS-004** — Dùng Lucide outline. Trạng thái active có màu và nền chọn. Heart/Bookmark giữ glyph tô đặc hiện có. Chỉ dùng icon tô đặc mới khi có asset chung được duyệt.
 - **DS-005** — Radius vừa phải theo component.
 - **DS-006** — Phẳng, shadow nhẹ khi cần phân lớp.
 - **DS-007** — Light, Dark, System.
