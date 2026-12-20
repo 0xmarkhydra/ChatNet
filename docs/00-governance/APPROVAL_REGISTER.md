@@ -1,7 +1,7 @@
 ---
 document_id: GOV-APPR-001
 title: Sổ duyệt tài liệu ChatNet
-version: 1.0.2
+version: 1.0.3
 status: Draft
 owner: Engineering Governance
 baseline_commit: 40c1f1b35958ee22c1278986bf82ff57520137a1
@@ -113,6 +113,14 @@ Bảng này là danh sách các tài liệu có metadata quản lý phiên bản
 | ADR-0006 | [Phân quyền do từng dịch vụ backend thực thi, Gateway chỉ định tuyến](../09-decisions/0006-per-service-authorization.md) | 1.0.0 | System Architecture | | | |
 | ADR-INDEX-001 | [Hồ sơ quyết định kiến trúc](../09-decisions/README.md) | 1.1.0 | System Architecture | | | |
 
+### Bằng chứng review Sovo Mobile
+
+| Ngày ghi | Người chạy | Nguồn | Giới hạn |
+|---|---|---|---|
+| 2026-12-20 | Chưa xác minh từ transcript gốc | [Bản tóm tắt review Sovo Mobile](https://github.com/0xmarkhydra/ChatNet/commit/f4ff5cca366093aea9cb2f3492a8076d3f2be73b) | Chỉ review tài liệu và source. Chưa chạy code, test hoặc build; chưa mở SVG hoặc kiểm chứng FigCraft. Chưa có transcript gốc. |
+
+Hàng này ghi nhận bằng chứng hiện có. Quyết định phê duyệt vẫn để trống cho owner.
+
 ## 4. Phiên bản trước
 
 | ID | Tài liệu | Phiên bản | Owner | Người duyệt | Ngày | Quyết định / ghi chú |
@@ -122,6 +130,7 @@ Bảng này là danh sách các tài liệu có metadata quản lý phiên bản
 ## Lịch sử thay đổi
 
 - 1.0.2 (2026-12-20) — Ghi nhận quyết định phạm vi thiết kế SOVO Mobile.
+- 1.0.3 (2026-12-20) — Ghi nguồn và giới hạn của bản tóm tắt review Sovo Mobile.
 
 - 1.0.1 (2026-11-19) — Bổ sung chỉ mục còn thiếu và theo dõi phiên bản mới mà không đổi trạng thái duyệt.
 
