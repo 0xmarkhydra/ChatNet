@@ -3,6 +3,7 @@ import 'dart:html' as html;
 import 'dart:ui_web' as ui_web;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mime/mime.dart';
@@ -19,6 +20,10 @@ import '../theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Demo data only: never let a release or profile build start from here.
+  if (!kDebugMode) {
+    throw StateError('Preview hub requires a debug build.');
+  }
   final api = _PreviewApi();
   api.session = null;
   runApp(
@@ -126,7 +131,7 @@ class _PreviewHubState extends State<_PreviewHub> {
     setState(() {
       scene = _Scene.call;
       selected = 'call';
-      callName = name?.trim().isNotEmpty == true ? name! : 'Linh Nguyá»…n';
+      callName = name?.trim().isNotEmpty == true ? name! : 'Linh Nguyễn';
     });
   }
 
@@ -459,15 +464,15 @@ class _PreviewHubState extends State<_PreviewHub> {
           child: Scaffold(
             appBar: AppBar(
               toolbarHeight: 48,
-              title: const Text('Báº£ng tin'),
+              title: const Text('Bảng tin'),
               actions: [
                 IconButton(
-                  tooltip: 'Táº¡o Story',
+                  tooltip: 'Tạo Story',
                   onPressed: showStoryComposer,
                   icon: const Icon(Icons.add_circle_outline_rounded),
                 ),
                 IconButton(
-                  tooltip: 'Táº¡o bÃ i viáº¿t',
+                  tooltip: 'Tạo bài viết',
                   onPressed: showPostComposer,
                   icon: const Icon(Icons.edit_square),
                 ),
@@ -487,11 +492,11 @@ class _PreviewHubState extends State<_PreviewHub> {
           child: Scaffold(
             appBar: AppBar(
               toolbarHeight: 48,
-              title: const Text('Tin nháº¯n'),
+              title: const Text('Tin nhắn'),
               actions: [
                 IconButton(
-                  tooltip: 'Gá»i video',
-                  onPressed: () => showCall('Linh Nguyá»…n'),
+                  tooltip: 'Gọi video',
+                  onPressed: () => showCall('Linh Nguyễn'),
                   icon: const Icon(Icons.videocam_outlined),
                 ),
               ],
@@ -591,7 +596,7 @@ class _VideoCallPreviewState extends State<_VideoCallPreview> {
                       ),
                       const SizedBox(height: 6),
                       const Text(
-                        'Äang chá» ngÆ°á»i tham gia Â· Preview',
+                        'Đang chờ người tham gia · Preview',
                         style: TextStyle(color: Colors.white70, fontSize: 11),
                       ),
                     ],
@@ -611,7 +616,7 @@ class _VideoCallPreviewState extends State<_VideoCallPreview> {
               child: Row(
                 children: [
                   IconButton(
-                    tooltip: 'Káº¿t thÃºc preview',
+                    tooltip: 'Kết thúc preview',
                     onPressed: widget.onEnd,
                     style: IconButton.styleFrom(
                       foregroundColor: Colors.white,
@@ -653,7 +658,7 @@ class _VideoCallPreviewState extends State<_VideoCallPreview> {
               child: Column(
                 children: [
                   const Text(
-                    'Camera vÃ  micro chá»‰ cháº¡y trong báº£n preview nÃ y.',
+                    'Camera và micro chỉ chạy trong bản preview này.',
                     style: TextStyle(color: Colors.white60, fontSize: 10),
                   ),
                   const SizedBox(height: 12),
@@ -674,7 +679,7 @@ class _VideoCallPreviewState extends State<_VideoCallPreview> {
                           icon: micOn
                               ? Icons.mic_rounded
                               : Icons.mic_off_rounded,
-                          label: micOn ? 'Mic' : 'Mic táº¯t',
+                          label: micOn ? 'Mic' : 'Mic tắt',
                           active: micOn,
                           onTap: () => setState(() => micOn = !micOn),
                         ),
@@ -682,7 +687,7 @@ class _VideoCallPreviewState extends State<_VideoCallPreview> {
                           icon: cameraOn
                               ? Icons.videocam_rounded
                               : Icons.videocam_off_rounded,
-                          label: cameraOn ? 'Camera' : 'Cam táº¯t',
+                          label: cameraOn ? 'Camera' : 'Cam tắt',
                           active: cameraOn,
                           onTap: () => setState(() => cameraOn = !cameraOn),
                         ),
@@ -690,13 +695,13 @@ class _VideoCallPreviewState extends State<_VideoCallPreview> {
                           icon: speakerOn
                               ? Icons.volume_up_rounded
                               : Icons.volume_off_rounded,
-                          label: speakerOn ? 'Loa' : 'Im láº·ng',
+                          label: speakerOn ? 'Loa' : 'Im lặng',
                           active: speakerOn,
                           onTap: () => setState(() => speakerOn = !speakerOn),
                         ),
                         _CallControl(
                           icon: Icons.call_end_rounded,
-                          label: 'Káº¿t thÃºc',
+                          label: 'Kết thúc',
                           danger: true,
                           onTap: widget.onEnd,
                         ),
@@ -810,7 +815,7 @@ class _CameraTileState extends State<_CameraTile> {
     try {
       final devices = html.window.navigator.mediaDevices;
       if (devices == null) {
-        throw StateError('Browser khÃ´ng há»— trá»£ camera.');
+        throw StateError('Browser không hỗ trợ camera.');
       }
       final media = await devices.getUserMedia({
         'audio': false,
@@ -824,7 +829,7 @@ class _CameraTileState extends State<_CameraTile> {
       }
       stream = media;
       final element = video;
-      if (element == null) throw StateError('Camera view chÆ°a sáºµn sÃ ng.');
+      if (element == null) throw StateError('Camera view chưa sẵn sàng.');
       element.srcObject = media;
       await element.play();
     } catch (e) {
@@ -906,7 +911,7 @@ class _CameraTileState extends State<_CameraTile> {
                   TextButton(
                     onPressed: startCamera,
                     child: const Text(
-                      'Thá»­ láº¡i',
+                      'Thử lại',
                       style: TextStyle(fontSize: 10, color: Colors.white),
                     ),
                   ),
@@ -918,7 +923,7 @@ class _CameraTileState extends State<_CameraTile> {
           left: 7,
           bottom: 6,
           child: Text(
-            'Báº¡n',
+            'Bạn',
             style: TextStyle(
               color: Colors.white,
               fontSize: 10,
@@ -935,11 +940,11 @@ class _CameraTileState extends State<_CameraTile> {
 String cameraError(Object error) {
   final message = error.toString().toLowerCase();
   if (message.contains('notallowed') || message.contains('permission')) {
-    return 'ChÆ°a Ä‘Æ°á»£c cáº¥p quyá»n camera.';
+    return 'Chưa được cấp quyền camera.';
   }
-  if (message.contains('notfound')) return 'KhÃ´ng tÃ¬m tháº¥y camera.';
+  if (message.contains('notfound')) return 'Không tìm thấy camera.';
   if (message.contains('notreadable')) {
-    return 'Camera Ä‘ang Ä‘Æ°á»£c á»©ng dá»¥ng khÃ¡c sá»­ dá»¥ng.';
+    return 'Camera đang được ứng dụng khác sử dụng.';
   }
-  return 'KhÃ´ng má»Ÿ Ä‘Æ°á»£c camera. Kiá»ƒm tra thiáº¿t bá»‹ vÃ  quyá»n trÃ¬nh duyá»‡t.';
+  return 'Không mở được camera. Kiểm tra thiết bị và quyền trình duyệt.';
 }
