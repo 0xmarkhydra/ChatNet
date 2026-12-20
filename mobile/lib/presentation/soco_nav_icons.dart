@@ -3,18 +3,21 @@ import 'package:flutter_svg/flutter_svg.dart';
 
 import 'mobile_shell_state.dart';
 
-/// Lucide outline glyphs used by the floating liquid navigation.
+/// Lucide glyphs used by the floating liquid navigation: outline when idle
+/// and a tinted fill for the active destination (DS-004).
 class SocoNavIcon extends StatelessWidget {
   const SocoNavIcon({
     super.key,
     required this.tab,
     required this.color,
     this.size = 24,
+    this.filled = false,
   });
 
   final SocoTab tab;
   final Color color;
   final double size;
+  final bool filled;
 
   static const _paths = <SocoTab, String>{
     SocoTab.chat: '<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/>',
@@ -32,7 +35,8 @@ class SocoNavIcon extends StatelessWidget {
   Widget build(BuildContext context) {
     final hex = (color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
     final svg =
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" '
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" '
+        '${filled ? 'fill="#$hex" fill-opacity="0.28"' : 'fill="none"'} '
         'stroke="#$hex" stroke-width="1.8" stroke-linecap="round" '
         'stroke-linejoin="round">${_paths[tab] ?? _paths[SocoTab.profile]!}</svg>';
     return SvgPicture.string(svg, width: size, height: size);

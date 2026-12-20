@@ -403,6 +403,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
       tab: tab,
       size: 23,
       color: active ? Colors.white : inactive,
+      filled: active,
     );
     if (tab != SocoTab.chat || unreadTotal <= 0) return icon;
     return Stack(
