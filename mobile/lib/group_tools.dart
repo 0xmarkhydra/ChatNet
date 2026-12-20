@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'api.dart';
 import 'localization.dart';
 import 'core/widgets/app_icon.dart';
+import 'features/chat/presentation/group_invites_screen.dart';
 import 'media_viewer.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -420,6 +421,19 @@ class _GroupSettingsSheetState extends State<_GroupSettingsSheet> {
                       tooltip: 'Thêm thành viên',
                       onPressed: busy ? null : _invite,
                       icon: const Icon(Icons.person_add_alt_1_rounded),
+                    ),
+                    IconButton(
+                      key: const ValueKey('group-invites-open'),
+                      tooltip: tr(context, 'group.invites.title'),
+                      onPressed: () => Navigator.of(context).push<void>(
+                        MaterialPageRoute<void>(
+                          builder: (_) => GroupInvitesScreen(
+                            api: widget.api,
+                            conversationId: roomId,
+                          ),
+                        ),
+                      ),
+                      icon: const AppIcon(LucideIcons.link),
                     ),
                   ],
                 ),
