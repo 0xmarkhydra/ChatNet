@@ -29,3 +29,22 @@ The big builders still carry Vietnamese text and Material `Icons`. The mobile po
 4. Room menus and channel admin into sheets under `features/chat/presentation/sheets/`.
 
 Each step should keep `flutter test` at 100% and the mobile policy at 0 new findings.
+
+## Progress later the same day (SOCCO-240)
+
+`chat_screen.dart` is now 2,334 non-blank lines (from 4,134). Moved out, each with its flagged copy localized in all five locales and Material icons switched to `AppIcon`/Lucide:
+
+| Moved | Where |
+|---|---|
+| Message attachments | `features/chat/presentation/widgets/chat_message_attachments.dart` (stand-alone widget with tests) |
+| Message bubble | `screens/chat_screen_message_bubble.dart` |
+| Composer row | `screens/chat_screen_composer_view.dart` |
+| Phone inbox rail | `screens/chat_screen_conversation_rail.dart` |
+| Conversation pane | `screens/chat_screen_conversation_pane.dart` |
+| Message timeline | `screens/chat_screen_message_timeline.dart` |
+
+These are Dart extensions on the screen state, so they still read the state directly; `_update` wraps `setState` for them. The next step to make them testable alone is to pass explicit inputs, as was done for the attachments widget.
+
+The pane and timeline still hold some Vietnamese strings that the mobile policy does not flag (titles and descriptions passed as plain parameters, the group activity verbs). They should move to the catalog when that screen is next changed.
+
+Still in `chat_screen.dart`: lifecycle and build, room menus, channel admin, starting chats, the wide-screen conversation list, message search panel, friend bar and quick replies.
