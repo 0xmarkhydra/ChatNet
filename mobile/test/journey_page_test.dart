@@ -1,0 +1,254 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
+import 'package:soco/features/profile/presentation/journey_data.dart';
+import 'package:soco/features/profile/presentation/travel_screen.dart';
+import 'package:soco/features/profile/presentation/journey_visuals.dart';
+
+void main() {
+  test('only intentional check-ins contribute to the gallery', () {
+    final post = <String, dynamic>{
+      'id': 12,
+      'content': '📍 Hội An [map:15.88,108.33]\nHello',
+      'attachments': [
+        {'kind': 'image', 'url': 'https://example.org/photo'},
+        {'kind': 'file', 'url': 'https://example.org/file'},
+      ],
+    };
+    final places = checkIns([
+      post,
+      {...post, 'content': 'GPS only', 'latitude': 15},
+      {...post, 'repostKind': 'repost'},
+      {...post, 'communityId': 22},
+      {...post, 'originalPost': post},
+    ]);
+    expect(places, hasLength(1));
+    expect(placeName(places.single), 'Hội An');
+    expect(memories(places, []).single['postId'], 12);
+  });
+
+  testWidgets('overview works on narrow screens with no photos', (
+    tester,
+  ) async {
+    var target = -1;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 340,
+            child: JourneyHero(
+              groups: const {},
+              stats: const [
+                ('Countries', '—', 1),
+                ('Trips', '2', 2),
+                ('Memories', '0', 4),
+                ('Journal', '1', 5),
+              ],
+              go: (value) => target = value,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Dấu chân của tôi'), findsOneWidget);
+    await tester.tap(find.text('Chuyến đi'));
+    expect(target, 2);
+    expect(tester.takeException(), isNull);
+  });
+  test('recent albums sort by date and keep original post and memory IDs', () {
+    final albums = journeyAlbums([
+      {
+        'postId': 12,
+        'place': 'Hội An',
+        'kind': 'video',
+        'createdAt': '2026-12-01',
+      },
+      {
+        'postId': 12,
+        'place': 'Hội An',
+        'kind': 'image',
+        'createdAt': '2026-12-01',
+      },
+      {
+        'memoryId': 'saved',
+        'place': 'Hội An',
+        'kind': 'image',
+        'createdAt': '2026-12-10',
+      },
+    ]);
+    expect(albums.map((album) => album.key), ['memory:saved', 'post:12']);
+    expect(albums.last.media, hasLength(2));
+    expect(albums.last.cover['kind'], 'image');
+  });
+
+  test('next stop does not use past stops or depend on API order', () {
+    final rows = upcomingJourneyStages([
+      {'id': 'later', 'day': '2026-12-22'},
+      {'id': 'past', 'day': '2026-12-18'},
+      {'id': 'today', 'day': '2026-12-19'},
+      {'id': 'undated'},
+    ], '2026-12-19');
+    expect(rows.map((stage) => stage['id']), ['today', 'later']);
+  });
+
+  testWidgets('returning travelers see albums without an active trip', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 760);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(home: TravelScreen(api: _JourneyApi(memories: true))),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kỷ niệm gần đây'), findsOneWidget);
+    expect(find.byType(JourneyMemoryRail), findsOneWidget);
+    final rail = find.byType(JourneyMemoryRail);
+    expect(tester.getTopLeft(rail).dx, 0);
+    expect(tester.getSize(rail).width, 360);
+    final scrollable = find.descendant(
+      of: rail,
+      matching: find.byType(Scrollable),
+    );
+    await tester.drag(scrollable, const Offset(-150, 0));
+    await tester.pumpAndSettle();
+    final offset = tester.state<ScrollableState>(scrollable).position.pixels;
+    expect(offset, greaterThan(0));
+    await tester.tap(find.byKey(const ValueKey('memory:1')));
+    await tester.pumpAndSettle();
+    expect(find.text('Hội An 1'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(tester.state<ScrollableState>(scrollable).position.pixels, offset);
+    await tester.tap(find.text('Xem tất cả'));
+    await tester.pumpAndSettle();
+    expect(find.byType(JourneyMemoryRail), findsNothing);
+    expect(find.text('Hội An 1'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'current trip opens its own itinerary and highlights its next stop',
+    (tester) async {
+      final api = _JourneyApi(trip: true);
+      await tester.pumpWidget(MaterialApp(home: TravelScreen(api: api)));
+      await tester.pumpAndSettle();
+      expect(find.text('Kỷ niệm gần đây'), findsNothing);
+      expect(find.text('Tiếp theo hôm nay'), findsOneWidget);
+      await tester.tap(find.text('Tiếp theo hôm nay'));
+      await tester.pumpAndSettle();
+      expect(find.text('Lịch trình'), findsOneWidget);
+      expect(find.text('Bến cảng'), findsOneWidget);
+      expect(
+        api.requests.where((path) => path.endsWith('/trips/active/stages')),
+        hasLength(2),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('legacy trips and a new draft can have no cover', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(home: TravelScreen(api: _JourneyApi(legacyTrips: true))),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Chuyến đi').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Chuyến chưa có ảnh'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.text('Tạo chuyến'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextFormField), findsNWidgets(2));
+    expect(find.text('Chọn ảnh bìa'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'new account has check-in and create-trip actions but no empty photo strip',
+    (tester) async {
+      var checkedIn = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: TravelScreen(
+            api: _JourneyApi(),
+            onCheckIn: () => checkedIn = true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(JourneyMemoryRail), findsNothing);
+      await tester.tap(find.text('Check-in').last);
+      expect(checkedIn, isTrue);
+      await tester.tap(find.text('Tạo chuyến đi'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextFormField), findsWidgets);
+      expect(tester.takeException(), isNull);
+    },
+  );
+}
+
+class _JourneyApi extends Fake implements Api {
+  _JourneyApi({this.trip = false, this.memories = false, this.legacyTrips = false});
+  final bool trip, memories, legacyTrips;
+  final requests = <String>[];
+
+  @override
+  int get generation => 1;
+  @override
+  Json get user => {'username': 'will'};
+  @override
+  String? get chatStateStorageKey => null;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    requests.add(path);
+    if (path.endsWith('/passports/will')) {
+      return {
+        'isOwner': true,
+        if (trip) 'currentTrip': {'id': 'active', 'title': 'Hạ Long'},
+      };
+    }
+    if (path.contains('/api/posts?')) return <Json>[];
+    if (path.endsWith('/me/memories')) {
+      return {
+        'items': [
+          if (memories)
+            for (var i = 0; i < 5; i++)
+              {
+                'id': '$i',
+                'place': 'Hội An $i',
+                'createdAt': '2026-12-${20 - i}T12:00:00Z',
+                'media': {'kind': 'video', 'url': 'https://example.org/$i'},
+              },
+        ],
+      };
+    }
+    if (legacyTrips && path.endsWith('/passports/will/trips')) {
+      return {
+        'trips': [
+          {'id': 'legacy', 'title': 'Chuyến chưa có ảnh'},
+        ],
+      };
+    }
+    if (legacyTrips && path.endsWith('/catalog')) {
+      return {
+        'tripCoverPresets': ['coast', 'heritage', 'highlands'],
+        'tripCoverUpload': true,
+      };
+    }
+    if (path.endsWith('/trips/active/stages')) {
+      return {
+        'stages': [
+          {
+            'id': 'next',
+            'day': DateTime.now().toUtc().toIso8601String().substring(0, 10),
+            'placeName': 'Bến cảng',
+            'note': 'Ghé trước khi khởi hành',
+          },
+        ],
+      };
+    }
+    return <String, dynamic>{};
+  }
+}

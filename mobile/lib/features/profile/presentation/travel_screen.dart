@@ -1,11 +1,18 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:mime/mime.dart';
 import '../../../api.dart';
 import '../../../localization.dart';
+import '../../../core/widgets/app_icon.dart';
 import '../../../public_post_location.dart';
+import 'journey_page.dart';
+import 'trip_cover_art.dart';
+import 'journey_data.dart' show upcomingJourneyStages;
+
+part 'travel_trip_views.dart';
 
 const _base = '/api/feed/travel';
 String _id() {
@@ -21,77 +28,154 @@ String _today() => DateTime.now().toIso8601String().substring(0, 10);
 String _enc(Object? value) => Uri.encodeComponent(value.toString());
 
 class TravelScreen extends StatelessWidget {
-  const TravelScreen({super.key, required this.api, this.onOpenPost});
+  const TravelScreen({
+    super.key,
+    required this.api,
+    this.onOpenPost,
+    this.onCheckIn,
+  });
   final Api api;
   final ValueChanged<int>? onOpenPost;
+  final VoidCallback? onCheckIn;
   @override
   Widget build(BuildContext context) {
     final name = _enc(api.user['username']);
-    return DefaultTabController(
-      length: 4,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(tr(context, 'profile.travelJourney')),
-          bottom: TabBar(
-            isScrollable: true,
-            tabs: [
-              Tab(text: tr(context, 'profile.travelTrips')),
-              Tab(text: tr(context, 'profile.travelCollections')),
-              Tab(text: tr(context, 'profile.travelNotes')),
-              Tab(text: tr(context, 'profile.travelInvitations')),
-            ],
-          ),
-        ),
-        body: TabBarView(
-          children: [
-            _TravelList(
-              api: api,
-              kind: 'trips',
-              path: '$_base/passports/$name/trips',
-              writePath: '$_base/me/trips',
-              onOpenPost: onOpenPost,
-            ),
-            _TravelList(
-              api: api,
-              kind: 'collections',
-              path: '$_base/passports/$name/collections',
-              writePath: '$_base/me/collections',
-              onOpenPost: onOpenPost,
-            ),
-            _TravelList(
-              api: api,
-              kind: 'notes',
-              path: '$_base/passports/$name/journal',
-              writePath: '$_base/me/journal',
-            ),
-            _TravelList(
-              api: api,
-              kind: 'invitations',
-              path: '$_base/me/invitations',
-              writePath: '$_base/me/invitations',
-              onOpenPost: onOpenPost,
-            ),
-          ],
-        ),
+    return JourneyPage(
+      key: ValueKey((api.generation, name)),
+      api: api,
+      onOpenPost: onOpenPost,
+      onCheckIn: onCheckIn,
+      onOpenTrip: (context, trip, stageId) => _openTravelTrip(
+        context,
+        api,
+        trip,
+        onOpenPost,
+        focusStageId: stageId,
       ),
+      onCreateTrip: (context) => _createTrip(context, api),
+      tripsSection: (revision, coverTripId, coverUrl) => _TravelList(
+        key: ValueKey(('trips', revision)),
+        api: api,
+        kind: 'trips',
+        path: '$_base/passports/$name/trips',
+        writePath: '$_base/me/trips',
+        onOpenPost: onOpenPost,
+        coverTripId: coverTripId,
+        coverUrl: coverUrl,
+      ),
+      section: (kind) {
+        final path = kind == 'notes' ? 'journal' : kind;
+        return _TravelList(
+          key: ValueKey(kind),
+          api: api,
+          kind: kind,
+          path: kind == 'invitations'
+              ? '$_base/me/invitations'
+              : '$_base/passports/$name/$path',
+          writePath: '$_base/me/$path',
+          onOpenPost: onOpenPost,
+        );
+      },
     );
   }
 }
 
+Future<void> _openTravelTrip(
+  BuildContext context,
+  Api api,
+  Json row,
+  ValueChanged<int>? onOpenPost, {
+  Object? focusStageId,
+}) async {
+  final theme = Theme.of(context);
+  await Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => Theme(
+        data: theme,
+        child: _TripDetail(
+          api: api,
+          initial: row,
+          onOpenPost: onOpenPost,
+          focusStageId: focusStageId,
+        ),
+      ),
+    ),
+  );
+}
+
+Future<bool> _createTrip(BuildContext context, Api api) async {
+  final epoch = api.generation;
+  final accountKey = api.chatStateStorageKey;
+  final name = _enc(api.user['username']);
+  final draftKey = accountKey == null
+      ? null
+      : 'travel:$accountKey:$_base/passports/$name/trips:draft';
+  final initial = <String, dynamic>{};
+  if (draftKey != null) {
+    try {
+      final saved = await api.storage.read(key: draftKey);
+      if (saved != null) initial.addAll(object(jsonDecode(saved)));
+    } catch (_) {}
+  }
+  if (!context.mounted || api.generation != epoch) return false;
+  final id = (initial['id'] ?? _id()).toString();
+  initial['id'] = id;
+  final theme = Theme.of(context);
+  final result = await Navigator.of(context).push<bool>(
+    MaterialPageRoute(
+      builder: (editorContext) => Theme(
+        data: theme,
+        child: _TravelEditor(
+          api: api,
+          kind: 'trips',
+          initial: initial,
+          draftKey: draftKey,
+          creatingTrip: true,
+          save: (body) async {
+            if (api.generation != epoch) return false;
+            try {
+              await api.request('PUT', '$_base/me/trips/${_enc(id)}', body);
+              return api.generation == epoch;
+            } catch (_) {
+              if (editorContext.mounted && api.generation == epoch) {
+                ScaffoldMessenger.of(editorContext).showSnackBar(
+                  SnackBar(
+                    content: Text(tr(editorContext, 'profile.tripWriteFailed')),
+                  ),
+                );
+              }
+              return false;
+            }
+          },
+        ),
+      ),
+    ),
+  );
+  return result == true && api.generation == epoch;
+}
+
 class _TravelList extends StatefulWidget {
   const _TravelList({
+    super.key,
     required this.api,
     required this.kind,
     required this.path,
     required this.writePath,
     this.onOpenPost,
     this.trip,
+    this.focusStageId,
+    this.coverTripId,
+    this.coverUrl,
+    this.onStagesLoaded,
     this.shared = false,
   });
   final Api api;
   final String kind, path, writePath;
   final ValueChanged<int>? onOpenPost;
   final Json? trip;
+  final Object? focusStageId;
+  final String? coverTripId, coverUrl;
+  final ValueChanged<List<Json>>? onStagesLoaded;
   final bool shared;
   @override
   State<_TravelList> createState() => _TravelListState();
@@ -102,6 +186,8 @@ class _TravelListState extends State<_TravelList> {
   String? cursor;
   bool busy = true, failed = false, writing = false, offline = false;
   int revision = 0;
+  _TripFilter tripFilter = _TripFilter.all;
+  void filterTrips(_TripFilter value) => setState(() => tripFilter = value);
   late final int epoch = widget.api.generation;
   String? get _cacheKey => widget.api.chatStateStorageKey == null
       ? null
@@ -140,6 +226,7 @@ class _TravelListState extends State<_TravelList> {
         cursor = next;
         busy = false;
       });
+      widget.onStagesLoaded?.call(rows);
       final key = _cacheKey;
       if (_cacheable && key != null)
         try {
@@ -168,6 +255,7 @@ class _TravelListState extends State<_TravelList> {
         failed = true;
         offline = copy != null;
       });
+      widget.onStagesLoaded?.call(rows);
     }
   }
 
@@ -262,53 +350,7 @@ class _TravelListState extends State<_TravelList> {
         ),
       );
     } else if (widget.kind == 'trips') {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          builder: (_) => DefaultTabController(
-            length: 3,
-            child: Scaffold(
-              appBar: AppBar(
-                title: Text(row['title'].toString()),
-                bottom: TabBar(
-                  isScrollable: true,
-                  tabs: [
-                    Tab(text: tr(context, 'profile.previewItinerary')),
-                    Tab(text: tr(context, 'profile.travelRecap')),
-                    Tab(text: tr(context, 'profile.travelMembers')),
-                  ],
-                ),
-              ),
-              body: TabBarView(
-                children: [
-                  _TravelList(
-                    api: widget.api,
-                    kind: 'stages',
-                    path: '$_base/me/trips/$id/stages',
-                    writePath: '$_base/me/trips/$id/stages',
-                    trip: row,
-                    onOpenPost: widget.onOpenPost,
-                  ),
-                  _TravelList(
-                    api: widget.api,
-                    kind: 'recaps',
-                    path: '$_base/me/trips/$id/recaps',
-                    writePath: '$_base/me/trips/$id/recaps',
-                    trip: row,
-                    onOpenPost: widget.onOpenPost,
-                  ),
-                  _TravelList(
-                    api: widget.api,
-                    kind: 'members',
-                    path: '$_base/me/trips/$id/members',
-                    writePath: '$_base/me/trips/$id/members',
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
+      _openListedTrip(row);
     } else if (widget.kind == 'invitations' && row['accepted'] == true) {
       final owner = _enc(row['owner']);
       final path = '$_base/shared/$owner/$id/stages';
@@ -423,7 +465,9 @@ class _TravelListState extends State<_TravelList> {
   @override
   Widget build(BuildContext context) {
     final kind = widget.kind;
-    final editable = ['trips', 'collections', 'notes', 'stages'].contains(kind);
+    if (kind == 'trips') return _buildTrips();
+    if (kind == 'stages' && !widget.shared) return _buildStages();
+    final editable = ['collections', 'notes', 'stages'].contains(kind);
     final add =
         !widget.shared &&
         [
@@ -483,7 +527,15 @@ class _TravelListState extends State<_TravelList> {
               children: [
                 if (rows.isEmpty && !busy && !failed)
                   Center(child: Text(tr(context, 'profile.travelNoResults'))),
-                for (final row in rows)
+                for (final row in [
+                  if (widget.focusStageId != null)
+                    ...rows.where((row) => row['id'] == widget.focusStageId),
+                  ...rows.where(
+                    (row) =>
+                        widget.focusStageId == null ||
+                        row['id'] != widget.focusStageId,
+                  ),
+                ])
                   Card(
                     child: Padding(
                       padding: const EdgeInsets.all(12),
@@ -493,21 +545,36 @@ class _TravelListState extends State<_TravelList> {
                           ListTile(
                             contentPadding: EdgeInsets.zero,
                             title: Text(
-                              (row['title'] ??
-                                      row['note'] ??
-                                      row['placeName'] ??
-                                      row['username'] ??
-                                      row['id'])
+                              ((kind == 'stages' &&
+                                          (row['placeName'] ?? '')
+                                              .toString()
+                                              .trim()
+                                              .isNotEmpty)
+                                      ? row['placeName']
+                                      : row['title'] ??
+                                            row['note'] ??
+                                            row['placeName'] ??
+                                            row['username'] ??
+                                            row['id'])
                                   .toString(),
                             ),
                             subtitle: Text(
                               [
-                                row['day'],
-                                row['destination'],
-                                row['startDate'],
-                                row['endDate'],
-                                row['owner'],
-                              ].whereType<String>().join(' · '),
+                                    row['day'],
+                                    row['destination'],
+                                    row['startDate'],
+                                    row['endDate'],
+                                    row['owner'],
+                                    if (kind == 'stages' &&
+                                        (row['placeName'] ?? '')
+                                            .toString()
+                                            .trim()
+                                            .isNotEmpty)
+                                      row['note'],
+                                  ]
+                                  .whereType<String>()
+                                  .where((s) => s.trim().isNotEmpty)
+                                  .join(' · '),
                             ),
                             onTap: () => _open(row),
                           ),
@@ -631,6 +698,7 @@ class _TravelEditor extends StatefulWidget {
     this.trip,
     this.shared = false,
     this.draftKey,
+    this.creatingTrip = false,
   });
   final Api api;
   final String kind;
@@ -639,12 +707,18 @@ class _TravelEditor extends StatefulWidget {
   final Json? trip;
   final bool shared;
   final String? draftKey;
+  final bool creatingTrip;
   @override
   State<_TravelEditor> createState() => _TravelEditorState();
 }
 
 class _TravelEditorState extends State<_TravelEditor> {
   late Json draft = {...widget.initial};
+  final _tripFormKey = GlobalKey<FormState>();
+  List<String> tripPresets = const [];
+  bool tripCoverUpload = false, tripCoverChecking = false;
+  Uint8List? tripCoverBytes;
+  void _updateTripState(VoidCallback update) => setState(update);
   bool busy = false, failed = false, submitted = false;
   List<Json> places = [], posts = [];
   late final int epoch = widget.api.generation;
@@ -653,6 +727,7 @@ class _TravelEditorState extends State<_TravelEditor> {
   void initState() {
     super.initState();
     if (widget.kind == 'trips') {
+      _checkTripCover();
       draft['startDate'] ??= _today();
       draft['endDate'] ??= _today();
     }
@@ -797,6 +872,20 @@ class _TravelEditorState extends State<_TravelEditor> {
       );
   Future<void> _save() async {
     if (busy) return;
+    if (widget.kind == 'trips' &&
+        !(_tripFormKey.currentState?.validate() ?? false)) {
+      return;
+    }
+    if (widget.kind == 'trips' &&
+        widget.creatingTrip &&
+        tripPresets.isNotEmpty &&
+        !tripPresets.contains(draft['coverPreset']) &&
+        !(tripCoverUpload && draft['coverImage'] is Json)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(tr(context, 'profile.travelTripCoverRequired'))),
+      );
+      return;
+    }
     setState(() {
       busy = true;
       failed = false;
@@ -813,10 +902,18 @@ class _TravelEditorState extends State<_TravelEditor> {
             'startDate',
             'endDate',
           ])
-            k: draft[k],
+            k: k == 'title' || k == 'destination'
+                ? (draft[k] ?? '').toString().trim()
+                : draft[k],
           'shared': draft['shared'] == true,
           'current': draft['current'] == true,
           'lookingForCompanion': draft['lookingForCompanion'] == true,
+          if (tripPresets.contains(draft['coverPreset']))
+            'coverPreset': draft['coverPreset'],
+          if (tripCoverUpload && draft['coverImage'] is Json)
+            'coverImage': draft['coverImage'],
+          if (tripPresets.isNotEmpty && draft['clearCover'] == true)
+            'clearCover': true,
         };
       } else if (kind == 'collections') {
         body = {
@@ -901,6 +998,7 @@ class _TravelEditorState extends State<_TravelEditor> {
   @override
   Widget build(BuildContext context) {
     final kind = widget.kind;
+    if (kind == 'trips') return _buildTripEditor();
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -910,18 +1008,7 @@ class _TravelEditorState extends State<_TravelEditor> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          if (['trips', 'collections'].contains(kind))
-            field('title', 'profile.travelTitle'),
-          if (kind == 'trips') ...[
-            field('destination', 'profile.tripDestination', maxLength: 160),
-            day('startDate', 'profile.tripStart'),
-            day('endDate', 'profile.tripEnd'),
-            SwitchListTile(
-              title: Text(tr(context, 'profile.travelCurrentTrip')),
-              value: draft['current'] == true,
-              onChanged: busy ? null : (v) => change('current', v),
-            ),
-          ],
+          if (kind == 'collections') field('title', 'profile.travelTitle'),
           if (['notes', 'stages'].contains(kind)) ...[
             day('day', 'profile.previewDay'),
             field('note', 'profile.travelNotes', maxLength: 2000, lines: 4),
