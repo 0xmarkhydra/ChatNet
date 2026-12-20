@@ -8,7 +8,6 @@ import (
 	"net"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/livekit/protocol/livekit"
@@ -48,37 +47,11 @@ type revocableCall struct {
 }
 
 func (s *server) markParticipantLeftAndQueue(ctx context.Context, call callSession, userID int64, declined bool) error {
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	result, err := tx.Exec(ctx, `
-		UPDATE call_participants
-		SET left_at=NOW(),
-		    declined_at=CASE WHEN $3 THEN COALESCE(declined_at,NOW()) ELSE declined_at END
-		WHERE call_id=$1 AND user_id=$2 AND left_at IS NULL`, call.ID, userID, declined)
-	if err != nil {
-		return err
-	}
-	if result.RowsAffected() == 0 {
-		return tx.Commit(ctx)
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO call_revocations(reason,conversation_id,call_id,actor_user_id,target_user_id)
-		VALUES('participant_left',$1,$2,$3,$3)
-		ON CONFLICT DO NOTHING`, call.ConversationID, call.ID, userID); err != nil {
-		return err
-	}
-	return tx.Commit(ctx)
+	return s.revocationStore().markLeftAndEnqueue(ctx, call, userID, declined)
 }
 
 func (s *server) ensureCallFinishedJob(ctx context.Context, call callSession) error {
-	_, err := s.db.Exec(ctx, `
-		INSERT INTO call_revocations(reason,conversation_id,call_id,actor_user_id,target_user_id)
-		VALUES('call_finished',$1,$2,$3,$3)
-		ON CONFLICT DO NOTHING`, call.ConversationID, call.ID, call.CreatedBy)
-	return err
+	return s.revocationStore().enqueueCallFinished(ctx, call)
 }
 
 func (s *server) processCallRevocations(ctx context.Context) {
@@ -95,6 +68,7 @@ func (s *server) processCallRevocations(ctx context.Context) {
 }
 
 func (s *server) processPendingCallRevocation(ctx context.Context) {
+	store := s.revocationStore()
 	s.logCallRevocationQueueStats(ctx)
 	jobs, err := s.claimCallRevocations(ctx)
 	if err != nil {
@@ -122,22 +96,15 @@ func (s *server) processPendingCallRevocation(ctx context.Context) {
 				continue
 			}
 		}
-		if _, err := s.db.Exec(ctx, `
-			UPDATE call_revocations
-			SET processed_at=NOW(),locked_until=NULL,last_error=NULL
-			WHERE id=$1 AND processed_at IS NULL AND dead_lettered_at IS NULL`, job.ID); err != nil {
+		if err := store.complete(ctx, job.ID); err != nil {
 			log.Printf("complete call revocation failed id=%d code=%s", job.ID, safeCallErrorCode(err))
 		}
 	}
 }
 
 func (s *server) logCallRevocationQueueStats(ctx context.Context) {
-	var depth int
-	var oldest time.Time
-	if err := s.db.QueryRow(ctx, `
-		SELECT COUNT(*), COALESCE(MIN(available_at), NOW())
-		FROM call_revocations
-		WHERE processed_at IS NULL AND dead_lettered_at IS NULL`).Scan(&depth, &oldest); err != nil {
+	depth, oldest, err := s.revocationStore().queueStats(ctx)
+	if err != nil {
 		log.Printf("call revocation queue stats failed code=%s", safeCallErrorCode(err))
 		return
 	}
@@ -152,59 +119,22 @@ func (s *server) logCallRevocationQueueStats(ctx context.Context) {
 }
 
 func (s *server) claimCallRevocations(ctx context.Context) ([]callRevocation, error) {
-	rows, err := s.db.Query(ctx, fmt.Sprintf(`
-		WITH pending AS (
-			SELECT id FROM call_revocations
-			WHERE processed_at IS NULL AND available_at <= NOW()
-			  AND dead_lettered_at IS NULL
-			  AND (locked_until IS NULL OR locked_until <= NOW())
-			ORDER BY available_at, id
-			LIMIT %d
-			FOR UPDATE SKIP LOCKED
-		)
-		UPDATE call_revocations r
-			SET locked_until=NOW()+INTERVAL '10 minutes'
-		FROM pending
-		WHERE r.id=pending.id
-		RETURNING r.id,r.reason,COALESCE(r.conversation_id,0),COALESCE(r.call_id,''),r.actor_user_id,
-		          r.target_user_id,r.attempts,r.created_at,r.available_at,
-		          r.revocation_window_started_at`, callRevocationBatchSize))
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	jobs := make([]callRevocation, 0, callRevocationBatchSize)
-	for rows.Next() {
-		var job callRevocation
-		if err := rows.Scan(&job.ID, &job.Reason, &job.ConversationID, &job.CallID, &job.ActorUserID,
-			&job.TargetUserID, &job.Attempts, &job.CreatedAt, &job.AvailableAt,
-			&job.RevocationWindowStartedAt); err != nil {
-			return nil, err
-		}
-		jobs = append(jobs, job)
-	}
-	return jobs, rows.Err()
+	return s.revocationStore().claim(ctx, callRevocationBatchSize)
 }
 
 func (s *server) retryCallRevocation(ctx context.Context, job callRevocation, cause error) {
+	store := s.revocationStore()
 	availableAt := time.Now().Add(callRevocationRetryDelay(job.Attempts))
 	code := safeCallErrorCode(cause)
 	if job.Attempts+1 >= maxCallRevocationAttempts && shouldDeadLetterCallRevocation(job.Reason) {
-		if _, err := s.db.Exec(ctx, `
-			UPDATE call_revocations
-			SET locked_until=NULL,last_error=$2,attempts=attempts+1,dead_lettered_at=NOW()
-			WHERE id=$1 AND processed_at IS NULL AND dead_lettered_at IS NULL`, job.ID, code); err != nil {
+		if err := store.deadLetter(ctx, job.ID, code); err != nil {
 			log.Printf("dead-letter call revocation failed id=%d code=%s", job.ID, safeCallErrorCode(err))
 			return
 		}
 		log.Printf("call revocation dead-lettered id=%d reason=%s target=%d attempts=%d code=%s", job.ID, job.Reason, job.TargetUserID, job.Attempts+1, code)
 		return
 	}
-	if _, err := s.db.Exec(ctx, `
-		UPDATE call_revocations
-		SET locked_until=NULL,available_at=$2,last_error=$3,attempts=attempts+1,
-		    revocation_window_started_at=NULL
-		WHERE id=$1 AND processed_at IS NULL AND dead_lettered_at IS NULL`, job.ID, availableAt, code); err != nil {
+	if err := store.retry(ctx, job.ID, availableAt, code); err != nil {
 		log.Printf("schedule call revocation retry failed id=%d code=%s", job.ID, safeCallErrorCode(err))
 	}
 	log.Printf("call revocation failed id=%d reason=%s target=%d code=%s", job.ID, job.Reason, job.TargetUserID, code)
@@ -233,10 +163,7 @@ func shouldDeadLetterCallRevocation(reason string) bool {
 }
 
 func (s *server) deferCallRevocation(ctx context.Context, job callRevocation, retryAt, startedAt time.Time) {
-	if _, err := s.db.Exec(ctx, `
-		UPDATE call_revocations
-		SET locked_until=NULL,available_at=$2,last_error=NULL,revocation_window_started_at=$3
-		WHERE id=$1 AND processed_at IS NULL AND dead_lettered_at IS NULL`, job.ID, retryAt, startedAt); err != nil {
+	if err := s.revocationStore().deferUntil(ctx, job.ID, retryAt, startedAt); err != nil {
 		log.Printf("defer call revocation failed id=%d code=%s", job.ID, safeCallErrorCode(err))
 	}
 }
@@ -277,36 +204,10 @@ func (s *server) processCallRevocation(ctx context.Context, job callRevocation) 
 }
 
 func (s *server) revokeBlockedParticipant(ctx context.Context, job callRevocation) (bool, error) {
-	rows, err := s.db.Query(ctx, `
-		SELECT cs.id,cs.conversation_id,cs.created_by,cs.media_type,cs.status,cs.livekit_room,
-		       cs.created_at,cs.started_at,cs.ended_at,c.type
-		FROM call_sessions cs
-		JOIN conversations c ON c.id=cs.conversation_id
-		JOIN call_participants blocker ON blocker.call_id=cs.id AND blocker.user_id=$1
-		JOIN call_participants blocked ON blocked.call_id=cs.id AND blocked.user_id=$2
-		WHERE cs.created_at <= $3 AND (cs.status IN ('ringing','active')
-		       OR (cs.status IN ('ended','cancelled') AND cs.ended_at >= $3))`,
-		job.ActorUserID, job.TargetUserID, job.CreatedAt)
+	calls, err := s.revocationStore().blockedCalls(ctx, job)
 	if err != nil {
 		return false, err
 	}
-	calls := make([]revocableCall, 0)
-	for rows.Next() {
-		var call revocableCall
-		if err := rows.Scan(&call.ID, &call.ConversationID, &call.CreatedBy, &call.MediaType,
-			&call.Status, &call.RoomName, &call.CreatedAt, &call.StartedAt, &call.EndedAt,
-			&call.ConversationType); err != nil {
-			rows.Close()
-			return false, err
-		}
-		calls = append(calls, call)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return false, err
-	}
-	rows.Close()
-
 	for _, call := range calls {
 		if call.ConversationType == "direct" {
 			if call.Status == "ringing" || call.Status == "active" {
@@ -341,34 +242,10 @@ func (s *server) revokeBlockedParticipant(ctx context.Context, job callRevocatio
 }
 
 func (s *server) revokeRemovedMember(ctx context.Context, job callRevocation) (bool, error) {
-	rows, err := s.db.Query(ctx, `
-		SELECT cs.id,cs.conversation_id,cs.created_by,cs.media_type,cs.status,cs.livekit_room,
-		       cs.created_at,cs.started_at,cs.ended_at
-		FROM call_sessions cs
-		JOIN call_participants p ON p.call_id=cs.id AND p.user_id=$2
-		WHERE cs.conversation_id=$1 AND cs.created_at <= $3 AND (
-			cs.status IN ('ringing','active')
-			OR (cs.status IN ('ended','cancelled') AND cs.ended_at >= $3)
-		)`, job.ConversationID, job.TargetUserID, job.CreatedAt)
+	calls, err := s.revocationStore().removedMemberCalls(ctx, job)
 	if err != nil {
 		return false, err
 	}
-	calls := make([]callSession, 0)
-	for rows.Next() {
-		var call callSession
-		if err := rows.Scan(&call.ID, &call.ConversationID, &call.CreatedBy, &call.MediaType,
-			&call.Status, &call.RoomName, &call.CreatedAt, &call.StartedAt, &call.EndedAt); err != nil {
-			rows.Close()
-			return false, err
-		}
-		calls = append(calls, call)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return false, err
-	}
-	rows.Close()
-
 	for _, call := range calls {
 		if call.Status == "ended" || call.Status == "cancelled" {
 			if err := s.ensureCallFinishedJob(ctx, call); err != nil {
@@ -387,18 +264,8 @@ func (s *server) revokeRemovedMember(ctx context.Context, job callRevocation) (b
 }
 
 func (s *server) revokeLeftParticipant(ctx context.Context, job callRevocation) (bool, error) {
-	var call callSession
-	if err := s.db.QueryRow(ctx, `
-		SELECT cs.id,cs.conversation_id,cs.created_by,cs.media_type,cs.status,cs.livekit_room,
-		       cs.created_at,cs.started_at,cs.ended_at
-		FROM call_sessions cs
-		JOIN call_participants p ON p.call_id=cs.id AND p.user_id=$2 AND p.left_at IS NOT NULL
-		WHERE cs.id=$1`, job.CallID, job.TargetUserID).Scan(
-		&call.ID, &call.ConversationID, &call.CreatedBy, &call.MediaType, &call.Status,
-		&call.RoomName, &call.CreatedAt, &call.StartedAt, &call.EndedAt); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
+	call, found, err := s.revocationStore().leftParticipantCall(ctx, job)
+	if err != nil || !found {
 		return false, err
 	}
 	if err := s.revokeCallParticipant(ctx, call, job.TargetUserID); err != nil {
@@ -408,36 +275,10 @@ func (s *server) revokeLeftParticipant(ctx context.Context, job callRevocation) 
 }
 
 func (s *server) cleanupFinishedCall(ctx context.Context, job callRevocation) (bool, error) {
-	var call callSession
-	if err := s.db.QueryRow(ctx, `
-		SELECT id,conversation_id,created_by,media_type,status,livekit_room,
-		       created_at,started_at,ended_at
-		FROM call_sessions WHERE id=$1`, job.CallID).Scan(
-		&call.ID, &call.ConversationID, &call.CreatedBy, &call.MediaType, &call.Status,
-		&call.RoomName, &call.CreatedAt, &call.StartedAt, &call.EndedAt); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return false, nil
-		}
+	call, users, found, err := s.revocationStore().finishedCall(ctx, job)
+	if err != nil || !found {
 		return false, err
 	}
-	rows, err := s.db.Query(ctx, `SELECT user_id FROM call_participants WHERE call_id=$1 ORDER BY user_id`, call.ID)
-	if err != nil {
-		return false, err
-	}
-	users := make([]int64, 0)
-	for rows.Next() {
-		var userID int64
-		if err := rows.Scan(&userID); err != nil {
-			rows.Close()
-			return false, err
-		}
-		users = append(users, userID)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
-		return false, err
-	}
-	rows.Close()
 	for _, userID := range users {
 		if err := s.revokeCallParticipant(ctx, call, userID); err != nil {
 			return false, err
@@ -461,13 +302,11 @@ func (s *server) revokeCallParticipant(ctx context.Context, call callSession, us
 	if err := s.revokeCallTranslationConsent(ctx, call.ID, userID); err != nil {
 		return err
 	}
-	tag, err := s.db.Exec(ctx, `
-		UPDATE call_participants SET left_at=COALESCE(left_at,NOW())
-		WHERE call_id=$1 AND user_id=$2 AND left_at IS NULL`, call.ID, userID)
+	changed, err := s.revocationStore().markParticipantRevoked(ctx, call.ID, userID)
 	if err != nil {
 		return err
 	}
-	if tag.RowsAffected() > 0 {
+	if changed {
 		s.publishCallEvent(ctx, s.callUserIDs(ctx, call.ID), "call.updated", call)
 	}
 	return nil

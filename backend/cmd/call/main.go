@@ -38,6 +38,8 @@ type server struct {
 	webURL           string
 	push             *onesignalx.Client
 	limiter          ratelimit.Limiter
+	// revocations is nil in production; revocationStore() then uses db.
+	revocations revocationStore
 }
 
 func main() {
