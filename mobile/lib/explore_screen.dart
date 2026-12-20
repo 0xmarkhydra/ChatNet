@@ -621,10 +621,21 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ],
       );
     }
+    final feedback = notice.isEmpty
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(notice, style: const TextStyle(color: purple)),
+          );
     if (communities.isEmpty) {
-      return const Text(
+      const empty = Text(
         'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
         style: TextStyle(color: muted),
+      );
+      if (feedback == null) return empty;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [feedback, empty],
       );
     }
     final topics = communities
@@ -644,11 +655,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (notice.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(notice, style: const TextStyle(color: purple)),
-          ),
+        ?feedback,
         if (topics.isNotEmpty) ...[
           SizedBox(
             height: 42,

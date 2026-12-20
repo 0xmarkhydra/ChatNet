@@ -49,7 +49,66 @@ class _TopicsIntegrationApi extends DemoApi {
   }
 }
 
+class _SoloCommunityApi extends _TopicsIntegrationApi {
+  _SoloCommunityApi({required bool pending}) : super(hasPeer: pending);
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && Uri.parse(path).path == '/api/groups/public') {
+      final groups = (await super.request(method, path, body)) as List<Json>;
+      return groups.take(1).toList();
+    }
+    return super.request(method, path, body);
+  }
+}
+
 void main() {
+  for (final pending in [false, true]) {
+    testWidgets('Last community keeps feedback: pending=$pending', (tester) async {
+      tester.view.physicalSize = const Size(760, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _SoloCommunityApi(pending: pending);
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: 'en',
+          messages: const {},
+          child: MaterialApp(
+            home: Scaffold(body: ExploreScreen(api: api, query: 'fixture')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final tab = find.byKey(const ValueKey('explore-tab-communities'));
+      await tester.ensureVisible(tab);
+      await tester.tap(tab);
+      await tester.pumpAndSettle();
+      final topic = find.widgetWithText(ChoiceChip, 'Study');
+      expect(topic, findsOneWidget);
+      await tester.tap(topic);
+      await tester.pumpAndSettle();
+      final join = find.widgetWithText(OutlinedButton, 'Tham gia');
+      await tester.ensureVisible(join);
+      await tester.tap(join);
+      await tester.pumpAndSettle();
+
+      expect(api.joins, ['/api/groups/701/join']);
+      expect(find.text('fixture first'), findsNothing);
+      expect(topic, findsNothing);
+      expect(
+        find.text('Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text(pending
+            ? 'Request sent. Waiting for an admin to approve.'
+            : 'You joined the community.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   const localizedFeedback = {
     'en': (
