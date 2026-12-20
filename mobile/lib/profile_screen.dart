@@ -24,6 +24,25 @@ import 'core/widgets/app_icon.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
+bool _settingsUseOled(BuildContext context) =>
+    Theme.of(context).brightness == Brightness.dark;
+
+Color _settingsInk(BuildContext context) => _settingsUseOled(context)
+    ? Theme.of(context).colorScheme.onSurface
+    : socoNavy;
+
+Color _settingsMuted(BuildContext context) => _settingsUseOled(context)
+    ? Theme.of(context).colorScheme.onSurfaceVariant
+    : socoMuted;
+
+Color _settingsSurface(BuildContext context) => _settingsUseOled(context)
+    ? Theme.of(context).colorScheme.surface
+    : Colors.white;
+
+Color _settingsLine(BuildContext context) => _settingsUseOled(context)
+    ? Theme.of(context).colorScheme.outlineVariant
+    : const Color(0xFFEDF1F7);
+
 class _AppearanceSetting extends StatelessWidget {
   const _AppearanceSetting({super.key, required this.onChanged});
 
@@ -37,10 +56,10 @@ class _AppearanceSetting extends StatelessWidget {
       children: [
         Text(
           tr(context, 'profile.appearance'),
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: socoNavy,
+            color: _settingsInk(context),
           ),
         ),
         const SizedBox(height: 8),
@@ -78,8 +97,8 @@ class _AppearanceSetting extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
               selectedBackgroundColor: socoBlue,
               selectedForegroundColor: Colors.white,
-              foregroundColor: socoNavy,
-              side: const BorderSide(color: Color(0xFFEDF1F7)),
+              foregroundColor: _settingsInk(context),
+              side: BorderSide(color: _settingsLine(context)),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(14),
               ),
@@ -942,7 +961,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       );
     }
     return ColoredBox(
-      color: socoCanvas,
+      key: section == 'settings'
+          ? const ValueKey('profile-settings-canvas')
+          : null,
+      color: section == 'settings' && _settingsUseOled(context)
+          ? Theme.of(context).scaffoldBackgroundColor
+          : socoCanvas,
       child: ListView(
         padding: EdgeInsets.only(
           bottom: MediaQuery.sizeOf(context).width < 768 ? 88 : 34,
@@ -1252,16 +1276,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 children: [
                   Text(
                     title,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
-                      color: socoNavy,
+                      color: _settingsInk(context),
                     ),
                   ),
                   if (subtitle != null)
                     Text(
                       subtitle,
-                      style: const TextStyle(fontSize: 12, color: socoMuted),
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _settingsMuted(context),
+                      ),
                     ),
                 ],
               ),
@@ -1272,7 +1299,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                 child: trailing,
               )
             else
-              const Icon(Icons.chevron_right_rounded, color: socoMuted),
+              AppIcon(
+                Icons.chevron_right_rounded,
+                size: 24,
+                color: _settingsMuted(context),
+              ),
           ],
         ),
       ),
@@ -1286,14 +1317,20 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         child: Text(
           value,
           textAlign: TextAlign.end,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 13,
             fontWeight: FontWeight.w700,
-            color: socoBlue,
+            color: _settingsUseOled(context)
+                ? Theme.of(context).colorScheme.secondary
+                : socoBlue,
           ),
         ),
       ),
-      const Icon(Icons.chevron_right_rounded, color: socoMuted),
+      AppIcon(
+        Icons.chevron_right_rounded,
+        size: 24,
+        color: _settingsMuted(context),
+      ),
     ],
   );
 
@@ -1304,10 +1341,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       children: [
         _label(title),
         Container(
+          key: const ValueKey('profile-settings-group-surface'),
           margin: const EdgeInsets.fromLTRB(14, 0, 14, 16),
           decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: const Color(0xFFEDF1F7)),
+            color: _settingsSurface(context),
+            border: Border.all(color: _settingsLine(context)),
             borderRadius: BorderRadius.circular(20),
           ),
           clipBehavior: Clip.antiAlias,
@@ -1317,10 +1355,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               children: [
                 for (var i = 0; i < rows.length; i++) ...[
                   if (i > 0)
-                    const Divider(
+                    Divider(
                       height: 1,
                       indent: 62,
-                      color: Color(0xFFEDF1F7),
+                      color: _settingsLine(context),
                     ),
                   rows[i],
                 ],
@@ -1541,10 +1579,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     return [
       if (widget.query.trim().isEmpty)
         Container(
+          key: const ValueKey('profile-settings-group-surface'),
           margin: const EdgeInsets.fromLTRB(14, 0, 14, 16),
           decoration: BoxDecoration(
-            color: Colors.white,
-            border: Border.all(color: const Color(0xFFEDF1F7)),
+            color: _settingsSurface(context),
+            border: Border.all(color: _settingsLine(context)),
             borderRadius: BorderRadius.circular(20),
           ),
           clipBehavior: Clip.antiAlias,
@@ -1572,10 +1611,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 17,
                               fontWeight: FontWeight.w800,
-                              color: socoNavy,
+                              color: _settingsInk(context),
                             ),
                           ),
                           Text(
@@ -1585,15 +1624,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: socoMuted,
+                              color: _settingsMuted(context),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const Icon(Icons.chevron_right_rounded, color: socoMuted),
+                    AppIcon(
+                      Icons.chevron_right_rounded,
+                      size: 24,
+                      color: _settingsMuted(context),
+                    ),
                   ],
                 ),
               ),
@@ -1621,8 +1664,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       padding: const EdgeInsets.fromLTRB(18, 0, 18, 8),
       child: Text(
         text,
-        style: const TextStyle(
-          color: socoMuted,
+        style: TextStyle(
+          color: _settingsMuted(context),
           fontSize: 11,
           letterSpacing: 1.1,
           fontWeight: FontWeight.w800,
