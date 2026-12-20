@@ -59,7 +59,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool suggestionsLoading = true;
   List<Json> trendingTopics = [];
   final _compactSearch = TextEditingController();
-  String suggestionsError = '';
+  bool suggestionsLoadFailed = false;
 
   List<Json> get peopleItems =>
       <int, Json>{
@@ -124,7 +124,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Future<void> _loadSuggestions() async {
     setState(() {
       suggestionsLoading = true;
-      suggestionsError = '';
+      suggestionsLoadFailed = false;
     });
     try {
       final response = objects(
@@ -138,7 +138,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       );
     } catch (_) {
       if (mounted) {
-        setState(() => suggestionsError = 'Không tải được gợi ý kết nối.');
+        setState(() => suggestionsLoadFailed = true);
       }
     } finally {
       if (mounted) setState(() => suggestionsLoading = false);
@@ -517,19 +517,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ),
   );
 
+  Widget _suggestionsUnavailable() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(tr(context, 'explore.suggestionsLoadFailed')),
+      const SizedBox(height: 8),
+      _link(tr(context, 'explore.suggestionsRetry'), _loadSuggestions),
+    ],
+  );
+
   Widget _people({bool preview = false}) {
     if (suggestionsLoading && peopleItems.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (suggestionsError.isNotEmpty && peopleItems.isEmpty) {
+    if (suggestionsLoadFailed && peopleItems.isEmpty) {
       return _section(
         heading: 'Người nên kết nối',
-        child: Column(
-          children: [
-            Text(suggestionsError),
-            _link('Thử lại', _loadSuggestions),
-          ],
-        ),
+        child: _suggestionsUnavailable(),
       );
     }
     if (peopleItems.isEmpty) {
@@ -849,7 +853,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   communities.isEmpty &&
                   peopleItems.isEmpty &&
                   !suggestionsLoading &&
-                  suggestionsError.isEmpty)
+                  !suggestionsLoadFailed)
                 _section(
                   heading: 'Bắt đầu khám phá Sovo',
                   child: Column(
@@ -886,7 +890,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               ),
               if (peopleItems.isNotEmpty ||
                   suggestionsLoading ||
-                  suggestionsError.isNotEmpty)
+                  suggestionsLoadFailed)
                 _people(preview: true),
               _nearYou(),
               _section(
@@ -1242,6 +1246,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
           const Padding(
             padding: EdgeInsets.all(24),
             child: Center(child: CircularProgressIndicator()),
+          )
+        else if (suggestionsLoadFailed && peopleItems.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(18),
+            decoration: _card,
+            child: _suggestionsUnavailable(),
           )
         else if (people.isEmpty)
           Container(
