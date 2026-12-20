@@ -40,6 +40,8 @@ Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude revie
 - **IA-009** — Bottom sheet, context menu, Quick Actions.
 - **IA-010** — Animation nhanh mượt như Telegram, Reduce Motion.
 
+Bảng [feature và tab](FEATURE-TAB-MAP.md) ghi phương án theo IA-001. Chủ sản phẩm cần duyệt trước khi chốt S04.
+
 ## 4. Design System
 
 - **DS-001** — Minimal chủ đạo, Travel Lifestyle cho nội dung du lịch.
