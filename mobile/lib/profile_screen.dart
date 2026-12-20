@@ -11,6 +11,7 @@ import 'state/app_providers.dart';
 import 'presentation/profile_timeline.dart';
 import 'feed_visitor_profile.dart';
 import 'features/profile/profile.dart';
+import 'features/profile/presentation/travel_passport_summary_screen.dart';
 import 'package:mime/mime.dart';
 
 import 'api.dart';
@@ -1386,6 +1387,18 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     void soon() => _show('Tính năng đang phát triển.');
     final online = privacy?['showOnlineStatus'] == true;
     final account = <Widget>[
+      if (handle.isNotEmpty && match(tr(context, 'profile.travelPassport')))
+        _settingRow(
+          key: const ValueKey('profile-settings-travel-passport'),
+          icon: LucideIcons.map,
+          color: socoBlue,
+          title: tr(context, 'profile.travelPassport'),
+          onTap: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (_) => TravelPassportSummaryScreen(api: widget.api),
+            ),
+          ),
+        ),
       if (match('Định danh KYC'))
         _settingRow(
           key: const ValueKey('profile-settings-kyc'),
