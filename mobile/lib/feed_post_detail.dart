@@ -87,6 +87,50 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   late Json post;
   final _translations = <(String, String), Future<String>>{};
 
+  /// SOC-008: comment translations are fetched on request only, so reading a
+  /// long thread never spends translation quota by itself.
+  final _commentTranslations = <Object?, String>{};
+  final _commentTranslating = <Object?>{};
+
+  Future<void> _toggleCommentTranslation(Json comment) async {
+    final id = comment['id'];
+    if (_commentTranslations.containsKey(id)) {
+      setState(() => _commentTranslations.remove(id));
+      return;
+    }
+    final text = comment['content']?.toString() ?? '';
+    if (text.trim().isEmpty || _commentTranslating.contains(id)) return;
+    final preferred =
+        ref.read(preferencesProvider).value?.targetLanguage.trim() ?? '';
+    final target = preferred.isNotEmpty
+        ? preferred
+        : UiTranslations.localeOf(context);
+    final failedText = tr(context, 'feed.commentTranslateFailed');
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    setState(() => _commentTranslating.add(id));
+    try {
+      final key = (target, text);
+      final value = await _translations.putIfAbsent(key, () async {
+        final result = object(
+          await widget.api.request('POST', '/api/translate', {
+            'text': text,
+            'target': target,
+          }),
+        );
+        final translated = result['translatedText']?.toString() ?? '';
+        if (translated.trim().isEmpty) throw StateError('Empty translation');
+        return translated;
+      });
+      if (!mounted) return;
+      setState(() => _commentTranslations[id] = value);
+    } catch (_) {
+      _translations.remove((target, text));
+      messenger?.showSnackBar(SnackBar(content: Text(failedText)));
+    } finally {
+      if (mounted) setState(() => _commentTranslating.remove(id));
+    }
+  }
+
   String _relative(dynamic value) {
     final date = DateTime.tryParse(value?.toString() ?? '');
     if (date == null) return '';
@@ -637,6 +681,10 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
   }
 
   Future<void> _commentAction(Json comment, String action) async {
+    if (action == 'translate') {
+      await _toggleCommentTranslation(comment);
+      return;
+    }
     final updated = await widget.onCommentAction(post, comment, action);
     if (!mounted || updated == null) return;
     _update(updated);
@@ -824,6 +872,20 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                           ),
                           onSelected: (value) => _commentAction(comment, value),
                           itemBuilder: (_) => [
+                            if (content.trim().isNotEmpty)
+                              PopupMenuItem(
+                                value: 'translate',
+                                child: Text(
+                                  tr(
+                                    context,
+                                    _commentTranslations.containsKey(
+                                          comment['id'],
+                                        )
+                                        ? 'feed.commentOriginal'
+                                        : 'feed.translateComment',
+                                  ),
+                                ),
+                              ),
                             if (mine) ...[
                               PopupMenuItem(
                                 value: 'edit',
@@ -864,6 +926,35 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         style: const TextStyle(
                           fontSize: SocoTokens.body,
                           height: 1.4,
+                        ),
+                      ),
+                    if (_commentTranslating.contains(comment['id']))
+                      const Padding(
+                        padding: EdgeInsets.only(top: 6),
+                        child: SizedBox.square(
+                          dimension: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ),
+                      ),
+                    if (_commentTranslations[comment['id']]
+                        case final translated?)
+                      Container(
+                        key: ValueKey(
+                          'post-comment-translation-${comment['id']}',
+                        ),
+                        margin: const EdgeInsets.only(top: 6),
+                        padding: const EdgeInsets.only(left: 8),
+                        decoration: const BoxDecoration(
+                          border: Border(
+                            left: BorderSide(color: socoBlue, width: 2),
+                          ),
+                        ),
+                        child: Text(
+                          translated,
+                          style: const TextStyle(
+                            fontSize: SocoTokens.body,
+                            height: 1.4,
+                          ),
                         ),
                       ),
                     if (objects(comment['attachments']).isNotEmpty) ...[
