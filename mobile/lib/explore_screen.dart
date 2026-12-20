@@ -205,10 +205,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         }
         await _loadRelationships();
       }
-    } catch (cause) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thể cập nhật kết bạn: $cause')),
+          SnackBar(content: Text(tr(context, 'explore.friendActionFailed'))),
         );
       }
     } finally {
