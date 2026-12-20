@@ -86,12 +86,12 @@ Số liệu tính sau các commit đợt này.
 | MSG-004 | MỘT PHẦN | ghim, chuyển tiếp, sửa, thu hồi, hẹn giờ | Nhắc lại, lưu cá nhân, xoá phía tôi | |
 | MSG-005 | MỘT PHẦN | dịch theo cấu hình chung; nút Xem bản gốc/Xem bản dịch ngay dưới tin (`chat_screen.dart`) | Theo từng hội thoại (backend chung) | Nút chuyển bản gốc ngay trong tin (`df6a1f40`) |
 | MSG-006 | MỘT PHẦN | `presentation/chat_rich_media.dart` | Waveform thật, chép lời, dịch (chưa có API) | Tốc độ 1×/1.5×/2× và thanh tiến độ (`b7f20071`) |
-| MSG-007 | MỘT PHẦN | `group_tools.dart` vai trò; kênh; bình chọn | UI cho invites, join-requests, admin-audit đã có API | |
+| MSG-007 | MỘT PHẦN | `group_tools.dart` vai trò; kênh; bình chọn; `features/chat/presentation/group_invites_screen.dart` link mời và duyệt yêu cầu | Cài đặt nhóm nâng cao (bắt duyệt, quyền admin), nhật ký quản trị, tiện ích travel | Màn link mời (tạo 1/7 ngày, sao chép, chia sẻ, thu hồi có xác nhận) và duyệt/từ chối yêu cầu vào nhóm |
 | MSG-008 | MỘT PHẦN | `group_tools.dart` tab media/tệp/link | Tìm kiếm, quản lý dung lượng. Đã thử thêm ô tìm nhưng làm vỡ bố cục FigCraft đã duyệt ở màn hẹp; cần thiết kế chỗ đặt | |
 | MSG-009 | CHƯA CÓ | | Saved Messages (chưa có API) | |
 | MSG-010 | CHƯA CÓ | `call_surface.dart` báo chưa hỗ trợ gọi trên mobile | LiveKit SDK, thu nhỏ, PiP | |
 | MSG-011 | MỘT PHẦN | `call_translation_settings_screen.dart`; phiên dịch độc lập | Phụ đề trong cuộc gọi (phụ thuộc MSG-010) | |
-| MSG-012 | MỘT PHẦN | `call_history_screen.dart` | Từ hồ sơ liên hệ | Mở lịch sử cuộc gọi lọc theo hội thoại từ bảng thông tin chat (`6b749b46`) |
+| MSG-012 | MỘT PHẦN | `call_history_screen.dart` | Từ hồ sơ liên hệ: cần chọn chỗ đặt nút trong bố cục FigCraft | Mở lịch sử cuộc gọi lọc theo hội thoại từ bảng thông tin chat (`6b749b46`) |
 | MSG-013 | MỘT PHẦN | tắt thông báo, chỉ mention | Khoá hội thoại, tự huỷ, ẩn nội dung thông báo (chưa có API) | |
 | MSG-014 | CHƯA CÓ | | Vị trí có thời hạn (chưa có API) | |
 
