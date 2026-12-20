@@ -582,10 +582,12 @@ void main() {
           .clipper!
           .getClip(tester.getSize(rail))
           .width;
-      double channelVisibleWidth() =>
-          (320 - tester.widget<Transform>(channel).transform.getTranslation().x)
-              .clamp(0.0, 320.0)
-              .toDouble();
+      double channelVisibleWidth() {
+        final width = tester.getSize(channel).width;
+        final translation =
+            tester.widget<Transform>(channel).transform.getTranslation().x;
+        return (width - translation).clamp(0.0, width).toDouble();
+      }
       expect(railVisibleWidth(), closeTo(390, 1));
       final groupRow = find.byKey(const ValueKey('rail-room-1'));
       final expandedRowSize = tester.getSize(groupRow);
@@ -600,8 +602,8 @@ void main() {
         find.byKey(const ValueKey('mobile-channel-picker')),
         findsOneWidget,
       );
-      expect(railVisibleWidth(), closeTo(70, 1));
-      expect(tester.getSize(channel).width, closeTo(320, 1));
+      expect(railVisibleWidth(), closeTo(72, 1));
+      expect(tester.getSize(channel).width, closeTo(318, 1));
       expect(tester.getSize(rail).width, closeTo(390, 1));
       expect(tester.getSize(groupRow), expandedRowSize);
       expect(tester.element(groupRow), same(expandedRowElement));
@@ -609,12 +611,12 @@ void main() {
 
       expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
       await tester.tapAt(
-        tester.getTopLeft(groupRow) + Offset(35, expandedRowSize.height / 2),
+        tester.getTopLeft(groupRow) + Offset(36, expandedRowSize.height / 2),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
       final inFlightRail = railVisibleWidth();
-      expect(inFlightRail, greaterThan(70));
+      expect(inFlightRail, greaterThan(72));
       expect(inFlightRail, lessThan(390));
       expect(railVisibleWidth() + channelVisibleWidth(), closeTo(390, 1));
       expect(tester.getSize(groupRow), expandedRowSize);
@@ -646,7 +648,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Thu gọn cột avatar').last);
       await tester.pumpAndSettle();
-      expect(railVisibleWidth(), closeTo(70, 1));
+      expect(railVisibleWidth(), closeTo(72, 1));
       expect(find.byKey(const ValueKey('topic-group-back')), findsOneWidget);
       expect(find.byKey(const ValueKey('header-search-open')), findsNothing);
 
@@ -655,7 +657,7 @@ void main() {
       expect(find.byKey(const ValueKey('bottom-navigation')), findsNothing);
       await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
-      expect(railVisibleWidth(), closeTo(70, 1));
+      expect(railVisibleWidth(), closeTo(72, 1));
       expect(
         find.byKey(const ValueKey('mobile-channel-picker')),
         findsOneWidget,
@@ -686,30 +688,30 @@ void main() {
           .clipper!
           .getClip(tester.getSize(rail))
           .width;
-      expect(seam(), closeTo(70, 1));
+      expect(seam(), closeTo(72, 1));
       final other = find.byKey(const ValueKey('rail-room-4'));
       await tester.tapAt(
-        tester.getTopLeft(other) + Offset(35, tester.getSize(other).height / 2),
+        tester.getTopLeft(other) + Offset(36, tester.getSize(other).height / 2),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      expect(seam(), greaterThan(70));
+      expect(seam(), greaterThan(72));
       expect(seam(), lessThan(390));
       await tester.pump(const Duration(milliseconds: 200));
       expect(seam(), greaterThan(350));
       await tester.pumpAndSettle();
-      expect(seam(), closeTo(70, 1));
+      expect(seam(), closeTo(72, 1));
       expect(find.text('Kỹ thuật'), findsOneWidget);
       expect(find.text('Thiết kế UI'), findsNothing);
       // Direct users use the same outgoing slide before chat replaces the picker.
       final direct = find.byKey(const ValueKey('rail-room-2'));
       await tester.tapAt(
         tester.getTopLeft(direct) +
-            Offset(35, tester.getSize(direct).height / 2),
+            Offset(36, tester.getSize(direct).height / 2),
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      expect(seam(), greaterThan(70));
+      expect(seam(), greaterThan(72));
       expect(seam(), lessThan(390));
       expect(
         find.byKey(const ValueKey('mobile-channel-picker')),

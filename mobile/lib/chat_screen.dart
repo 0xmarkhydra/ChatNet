@@ -1837,6 +1837,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       final selected = await showChatChoiceSheet<int>(
         context,
         title: 'Chuyển vào thư mục',
+        compactOptions: true,
         options: [
           for (final category in [
             <String, dynamic>{'id': 0, 'name': 'Không thuộc thư mục'},
@@ -1845,7 +1846,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             ChatSheetChoice(
               value: (category['id'] as num).toInt(),
               label: category['name']?.toString() ?? '',
-              leading: const Icon(Icons.folder_outlined, color: socoBlue),
+              leading: const AppIcon(LucideIcons.folder, color: socoBlue, size: 16),
             ),
         ],
         selected: ((room['categoryId'] ?? 0) as num).toInt(),
@@ -1900,6 +1901,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final minutes = await showChatChoiceSheet<int>(
       context,
       title: 'Tắt thông báo',
+      compactOptions: true,
       options: [
         for (final duration in {
           60: '1 giờ',
@@ -1910,12 +1912,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           ChatSheetChoice(
             value: duration.key,
             label: duration.value,
-            leading: const Icon(Icons.timer_outlined, color: socoBlue),
+            leading: const AppIcon(LucideIcons.bellOff, color: socoBlue, size: 16),
           ),
         const ChatSheetChoice(
           value: 0,
           label: 'Vô thời hạn',
-          leading: Icon(Icons.notifications_off_outlined, color: socoBlue),
+          leading: AppIcon(LucideIcons.bellOff, color: socoBlue, size: 16),
         ),
       ],
     );
@@ -1936,8 +1938,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       context: context,
       showDragHandle: true,
       builder: (sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+        child: ListView(
+          shrinkWrap: true,
+          padding: EdgeInsets.zero,
           children: [
             ListTile(
               leading: ConversationAvatarView(
@@ -4538,7 +4541,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         final split = constraints.maxWidth > 760;
         if (!split) {
           final width = constraints.maxWidth;
-          const compactRailWidth = 70.0;
+          const compactRailWidth = 72.0;
           return MobileSwipeBack(
             onBack: _closeConversation,
             conversationKey: active == null
@@ -4771,7 +4774,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                                   return Align(
                                     alignment: Alignment.centerLeft,
                                     child: SizedBox(
-                                      width: 70,
+                                      width: 72,
                                       height: 48,
                                       child: IconButton(
                                         tooltip: 'Tải thêm hội thoại',

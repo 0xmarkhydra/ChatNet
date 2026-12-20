@@ -829,6 +829,7 @@ Future<T?> showChatChoiceSheet<T>(
   required String title,
   required List<ChatSheetChoice<T>> options,
   T? selected,
+  bool compactOptions = false,
 }) => showModalBottomSheet<T>(
   context: context,
   showDragHandle: true,
@@ -848,10 +849,20 @@ Future<T?> showChatChoiceSheet<T>(
         Flexible(
           child: ListView(
             shrinkWrap: true,
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: compactOptions
+                ? const EdgeInsets.fromLTRB(20, 0, 20, 12)
+                : const EdgeInsets.only(bottom: 12),
             children: [
               for (final option in options)
                 ListTile(
+                  minTileHeight: compactOptions ? 48 : null,
+                  visualDensity: compactOptions ? VisualDensity.standard : null,
+                  contentPadding: compactOptions
+                      ? const EdgeInsets.symmetric(horizontal: 10)
+                      : null,
+                  shape: compactOptions
+                      ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))
+                      : null,
                   leading: option.leading,
                   title: Text(option.label),
                   trailing: selected == option.value
