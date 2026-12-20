@@ -24,9 +24,12 @@ class _SuggestionsRetryApi extends DemoApi {
 }
 
 class _SuggestionsMetadataApi extends DemoApi {
+  int suggestionReads = 0;
+
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (method == 'GET' && path == '/api/users/suggestions') {
+      suggestionReads++;
       return <Json>[
         {
           'id': 81,
@@ -89,6 +92,40 @@ void main() {
         expect(find.textContaining('Mutual friends: 2'), findsNothing);
         expect(find.textContaining('Shared groups: 0'), findsNothing);
         expect(find.textContaining('2 nhóm chung'), findsNothing);
+        expect(api.suggestionReads, 1);
+        final screenState = tester.state(find.byType(ExploreScreen));
+        for (final (locale, groups, friends) in [
+          ('vi', '2 nhóm chung', '3 bạn chung'),
+          ('zh', '共同群组：2', '共同好友：3'),
+          ('ja', '共通のグループ：2', '共通の友だち：3'),
+          ('ko', '공통 그룹 2개', '공통 친구 3명'),
+          ('en', 'Shared groups: 2', 'Mutual friends: 3'),
+        ]) {
+          await tester.pumpWidget(
+            UiTranslations(
+              locale: locale,
+              messages: const {},
+              child: MaterialApp(
+                home: Scaffold(
+                  body: ExploreScreen(api: api, query: ''),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(tester.state(find.byType(ExploreScreen)), same(screenState));
+          expect(find.textContaining(groups), findsOneWidget);
+          expect(find.textContaining(friends), findsOneWidget);
+          expect(
+            find.textContaining(friends.replaceFirst('3', '2')),
+            findsNothing,
+          );
+          expect(
+            find.textContaining(groups.replaceFirst('2', '0')),
+            findsNothing,
+          );
+          expect(api.suggestionReads, 1);
+        }
         expect(tester.takeException(), isNull);
       },
     );
