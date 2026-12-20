@@ -751,7 +751,13 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
     final replyCount = objects(
       post['comments'],
     ).where((item) => item['parentId'] == comment['id']).length;
-    final connectorColor = Theme.of(context).dividerColor;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final dark = theme.brightness == Brightness.dark;
+    final connectorColor = theme.dividerColor;
+    final muted = dark ? scheme.onSurfaceVariant : socoMuted;
+    final accent = dark ? scheme.secondary : socoBlue;
+    final reaction = dark ? scheme.error : SocoTokens.reactionLike;
     return Stack(
       key: ValueKey('post-comment-${comment['id']}'),
       children: [
@@ -834,7 +840,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                                 onTap: () => _visit(username),
                                 child: Text(
                                   display,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: SocoTokens.body,
                                     fontWeight: FontWeight.w600,
                                     height: 1.3,
@@ -843,9 +849,9 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                               ),
                               Text(
                                 _relative(comment['createdAt']),
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontSize: SocoTokens.caption,
-                                  color: socoMuted,
+                                  color: muted,
                                   height: 1.5,
                                 ),
                               ),
@@ -859,7 +865,7 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                           constraints: const BoxConstraints(minWidth: 150),
                           style: IconButton.styleFrom(
                             backgroundColor: Colors.transparent,
-                            foregroundColor: socoMuted,
+                            foregroundColor: muted,
                             minimumSize: const Size.square(SocoTokens.touch),
                             maximumSize: const Size.square(SocoTokens.touch),
                             padding: EdgeInsets.zero,
@@ -911,8 +917,8 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                             if (hasMention)
                               TextSpan(
                                 text: _authorName(parent!),
-                                style: const TextStyle(
-                                  color: socoBlue,
+                                style: TextStyle(
+                                  color: accent,
                                   fontWeight: FontWeight.w600,
                                 ),
                               ),
@@ -944,14 +950,14 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                         ),
                         margin: const EdgeInsets.only(top: 6),
                         padding: const EdgeInsets.only(left: 8),
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           border: Border(
-                            left: BorderSide(color: socoBlue, width: 2),
+                            left: BorderSide(color: accent, width: 2),
                           ),
                         ),
                         child: Text(
                           translated,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: SocoTokens.body,
                             height: 1.4,
                           ),
@@ -976,16 +982,14 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                                 AppIcon(
                                   LucideIcons.heart,
                                   selected: liked,
-                                  color: liked
-                                      ? SocoTokens.reactionLike
-                                      : socoMuted,
+                                  color: liked ? reaction : muted,
                                 ),
                                 if (count > 0) ...[
                                   const SizedBox(width: 4),
                                   Text(
                                     '$count',
-                                    style: const TextStyle(
-                                      color: socoMuted,
+                                    style: TextStyle(
+                                      color: muted,
                                       fontSize: SocoTokens.caption,
                                     ),
                                   ),
@@ -1008,17 +1012,17 @@ class _FeedPostDetailState extends ConsumerState<FeedPostDetail> {
                               padding: const EdgeInsets.symmetric(vertical: 8),
                               child: Row(
                                 children: [
-                                  const AppIcon(
+                                  AppIcon(
                                     LucideIcons.messageCircle,
-                                    color: socoMuted,
+                                    color: muted,
                                   ),
                                   if (replyCount > 0) ...[
                                     const SizedBox(width: 4),
                                     Text(
                                       '$replyCount',
-                                      style: const TextStyle(
+                                      style: TextStyle(
                                         fontSize: SocoTokens.caption,
-                                        color: socoMuted,
+                                        color: muted,
                                       ),
                                     ),
                                   ],
