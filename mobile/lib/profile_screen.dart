@@ -26,7 +26,7 @@ import 'widgets.dart';
 class _AppearanceSetting extends StatelessWidget {
   const _AppearanceSetting({super.key, required this.onChanged});
 
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<SocoAppearance> onChanged;
 
   @override
   Widget build(BuildContext context) => Padding(
@@ -43,31 +43,38 @@ class _AppearanceSetting extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 8),
-        ValueListenableBuilder<bool>(
-          valueListenable: darkModeNotifier,
-          builder: (context, dark, _) => SegmentedButton<bool>(
+        ValueListenableBuilder<SocoAppearance>(
+          valueListenable: appearanceNotifier,
+          builder: (context, appearance, _) => SegmentedButton<SocoAppearance>(
             segments: [
               ButtonSegment(
-                value: false,
+                value: SocoAppearance.light,
                 label: _AppearanceLabel(
                   icon: LucideIcons.sun,
                   text: tr(context, 'profile.appearanceLight'),
                 ),
               ),
               ButtonSegment(
-                value: true,
+                value: SocoAppearance.dark,
                 label: _AppearanceLabel(
                   icon: LucideIcons.moon,
                   text: tr(context, 'profile.appearanceDark'),
                 ),
               ),
+              ButtonSegment(
+                value: SocoAppearance.system,
+                label: _AppearanceLabel(
+                  icon: LucideIcons.smartphone,
+                  text: tr(context, 'profile.appearanceSystem'),
+                ),
+              ),
             ],
-            selected: {dark},
+            selected: {appearance},
             showSelectedIcon: false,
             onSelectionChanged: (selection) => onChanged(selection.single),
             style: SegmentedButton.styleFrom(
               minimumSize: const Size(0, 60),
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 9),
               selectedBackgroundColor: socoBlue,
               selectedForegroundColor: Colors.white,
               foregroundColor: socoNavy,
@@ -1515,7 +1522,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           match(tr(context, 'profile.appearance')))
         _AppearanceSetting(
           key: const ValueKey('profile-settings-theme'),
-          onChanged: (dark) => setDarkMode(widget.api, dark),
+          onChanged: (value) => setAppearance(widget.api, value),
         ),
       if (match('Trợ giúp & Điều khoản'))
         _settingRow(

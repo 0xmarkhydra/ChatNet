@@ -93,7 +93,7 @@ void main() {
   });
 
   for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
-    testWidgets('IA-001 tab and market labels exist in $locale', (
+    testWidgets('IA-001 and DS-007 labels exist in $locale', (
       tester,
     ) async {
       late BuildContext captured;
@@ -114,6 +114,7 @@ void main() {
         'nav.exploreTab',
         'explore.marketTitle',
         'explore.marketHint',
+        'profile.appearanceSystem',
       ]) {
         expect(tr(captured, key), isNot(key));
       }

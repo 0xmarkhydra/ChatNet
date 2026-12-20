@@ -2,13 +2,33 @@ import 'package:flutter/material.dart';
 
 import '../../api.dart';
 
-/// App-wide dark appearance. The light UI is repainted through an
-/// invert + 180° hue-rotate matrix (brand blues stay blue), and photos are
-/// passed through the same matrix once more via [DarkImageGuard] so they keep
-/// their natural colours.
+/// DS-007: the appearance the person chose. [SocoAppearance.system] follows
+/// the device's light or dark setting.
+enum SocoAppearance { light, dark, system }
+
+final ValueNotifier<SocoAppearance> appearanceNotifier =
+    ValueNotifier<SocoAppearance>(SocoAppearance.light);
+
+/// App-wide dark appearance actually painted right now. The light UI is
+/// repainted through an invert + 180° hue-rotate matrix (brand blues stay
+/// blue), and photos are passed through the same matrix once more via
+/// [DarkImageGuard] so they keep their natural colours.
 final ValueNotifier<bool> darkModeNotifier = ValueNotifier<bool>(false);
 
 const _storageKey = 'soco.theme.dark';
+
+bool _platformIsDark() =>
+    WidgetsBinding.instance.platformDispatcher.platformBrightness ==
+    Brightness.dark;
+
+void _applyAppearance(SocoAppearance value) {
+  appearanceNotifier.value = value;
+  darkModeNotifier.value = switch (value) {
+    SocoAppearance.light => false,
+    SocoAppearance.dark => true,
+    SocoAppearance.system => _platformIsDark(),
+  };
+}
 
 const ColorFilter darkModeFilter = ColorFilter.matrix(<double>[
   0.574, -1.43, -0.144, 0, 255, //
@@ -19,29 +39,70 @@ const ColorFilter darkModeFilter = ColorFilter.matrix(<double>[
 
 Future<void> loadDarkMode(Api api) async {
   try {
-    darkModeNotifier.value = await api.storage.read(key: _storageKey) == '1';
+    final stored = await api.storage.read(key: _storageKey);
+    _applyAppearance(switch (stored) {
+      '1' => SocoAppearance.dark,
+      'system' => SocoAppearance.system,
+      _ => SocoAppearance.light,
+    });
   } catch (_) {
     /* The theme falls back to light without local storage. */
   }
 }
 
-Future<void> setDarkMode(Api api, bool value) async {
-  darkModeNotifier.value = value;
+Future<void> setAppearance(Api api, SocoAppearance value) async {
+  _applyAppearance(value);
   try {
-    await api.storage.write(key: _storageKey, value: value ? '1' : '0');
+    await api.storage.write(
+      key: _storageKey,
+      value: switch (value) {
+        SocoAppearance.light => '0',
+        SocoAppearance.dark => '1',
+        SocoAppearance.system => 'system',
+      },
+    );
   } catch (_) {
     /* Preference stays for this session only. */
   }
 }
 
-class DarkModeScope extends StatelessWidget {
+Future<void> setDarkMode(Api api, bool value) =>
+    setAppearance(api, value ? SocoAppearance.dark : SocoAppearance.light);
+
+class DarkModeScope extends StatefulWidget {
   const DarkModeScope({super.key, required this.child});
   final Widget child;
   @override
+  State<DarkModeScope> createState() => _DarkModeScopeState();
+}
+
+class _DarkModeScopeState extends State<DarkModeScope>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangePlatformBrightness() {
+    if (appearanceNotifier.value == SocoAppearance.system) {
+      darkModeNotifier.value = _platformIsDark();
+    }
+  }
+
+  @override
   Widget build(BuildContext context) => ValueListenableBuilder<bool>(
     valueListenable: darkModeNotifier,
-    builder: (context, dark, _) =>
-        dark ? ColorFiltered(colorFilter: darkModeFilter, child: child) : child,
+    builder: (context, dark, _) => dark
+        ? ColorFiltered(colorFilter: darkModeFilter, child: widget.child)
+        : widget.child,
   );
 }
 

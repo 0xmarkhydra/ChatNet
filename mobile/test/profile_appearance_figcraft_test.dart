@@ -20,11 +20,11 @@ Future<void> _openSettings(WidgetTester tester, DemoApi api) async {
 
 Finder _segments() => find.descendant(
   of: find.byKey(const ValueKey('profile-settings-theme')),
-  matching: find.byType(SegmentedButton<bool>),
+  matching: find.byType(SegmentedButton<SocoAppearance>),
 );
 
-Set<bool> _selection(WidgetTester tester) =>
-    tester.widget<SegmentedButton<bool>>(_segments()).selected;
+Set<SocoAppearance> _selection(WidgetTester tester) =>
+    tester.widget<SegmentedButton<SocoAppearance>>(_segments()).selected;
 
 Future<void> _unmount(WidgetTester tester) async {
   await tester.pumpWidget(const SizedBox.shrink());
@@ -37,7 +37,11 @@ void main() {
       tester,
     ) async {
       final oldDark = darkModeNotifier.value;
-      addTearDown(() => darkModeNotifier.value = oldDark);
+      final oldAppearance = appearanceNotifier.value;
+      addTearDown(() {
+        darkModeNotifier.value = oldDark;
+        appearanceNotifier.value = oldAppearance;
+      });
       FlutterSecureStorage.setMockInitialValues({_themeStorage: '0'});
       addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
       tester.view.physicalSize = Size(width, 844);
@@ -51,29 +55,77 @@ void main() {
       }
       final api = DemoApi();
       await _openSettings(tester, api);
-      expect(_selection(tester), {false});
+      expect(_selection(tester), {SocoAppearance.light});
       expect(tester.getSize(_segments()).height, greaterThanOrEqualTo(60));
       final dark = find.descendant(of: _segments(), matching: find.text('Tối'));
       await tapVisible(tester, dark);
-      expect(_selection(tester), {true});
+      expect(_selection(tester), {SocoAppearance.dark});
       expect(darkModeNotifier.value, isTrue);
       expect(await api.storage.read(key: _themeStorage), '1');
-      expect(find.text('Theo máy'), findsNothing);
+      // DS-007: the third option follows the device appearance.
+      expect(
+        find.descendant(of: _segments(), matching: find.text('Theo hệ thống')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
 
       await _unmount(tester);
       darkModeNotifier.value = false;
+      appearanceNotifier.value = SocoAppearance.light;
       await _openSettings(tester, DemoApi());
-      expect(_selection(tester), {true});
+      expect(_selection(tester), {SocoAppearance.dark});
       await tapVisible(
         tester,
         find.descendant(of: _segments(), matching: find.text('Sáng')),
       );
-      expect(_selection(tester), {false});
+      expect(_selection(tester), {SocoAppearance.light});
       expect(darkModeNotifier.value, isFalse);
       expect(await api.storage.read(key: _themeStorage), '0');
       expect(tester.takeException(), isNull);
       await _unmount(tester);
     });
   }
+
+  testWidgets('DS-007 Theo hệ thống follows and persists the device setting', (
+    tester,
+  ) async {
+    final oldDark = darkModeNotifier.value;
+    final oldAppearance = appearanceNotifier.value;
+    addTearDown(() {
+      darkModeNotifier.value = oldDark;
+      appearanceNotifier.value = oldAppearance;
+    });
+    final dispatcher = tester.binding.platformDispatcher;
+    dispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(dispatcher.clearPlatformBrightnessTestValue);
+    FlutterSecureStorage.setMockInitialValues({_themeStorage: '0'});
+    addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = DemoApi();
+    await _openSettings(tester, api);
+
+    await tapVisible(
+      tester,
+      find.descendant(of: _segments(), matching: find.text('Theo hệ thống')),
+    );
+    expect(_selection(tester), {SocoAppearance.system});
+    expect(darkModeNotifier.value, isTrue);
+    expect(await api.storage.read(key: _themeStorage), 'system');
+
+    dispatcher.platformBrightnessTestValue = Brightness.light;
+    await tester.pump();
+    expect(darkModeNotifier.value, isFalse);
+    expect(_selection(tester), {SocoAppearance.system});
+
+    await _unmount(tester);
+    appearanceNotifier.value = SocoAppearance.light;
+    dispatcher.platformBrightnessTestValue = Brightness.dark;
+    await _openSettings(tester, DemoApi());
+    expect(_selection(tester), {SocoAppearance.system});
+    expect(darkModeNotifier.value, isTrue);
+    expect(tester.takeException(), isNull);
+    await _unmount(tester);
+  });
 }
