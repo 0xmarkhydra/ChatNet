@@ -12,5 +12,10 @@ void main() {
   if (!kDebugMode) {
     throw StateError('Demo preview requires a debug build.');
   }
-  runApp(SocoApp(api: DemoApi()));
+  final url = Uri.base;
+  final oledPreview =
+      kIsWeb &&
+      url.host == '127.0.0.1' &&
+      url.queryParameters['theme'] == 'oled';
+  runApp(SocoApp(api: DemoApi(), oledPreview: oledPreview));
 }

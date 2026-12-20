@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
 import 'core/theme/dark_mode.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'core/theme/soco_shad_theme.dart';
 import 'core/i18n/ui_bundle_loader.dart';
 
@@ -20,9 +21,10 @@ import 'localization.dart';
 import 'theme.dart';
 
 class SocoApp extends StatefulWidget {
-  const SocoApp({super.key, required this.api});
+  const SocoApp({super.key, required this.api, this.oledPreview = false});
 
   final Api api;
+  final bool oledPreview;
 
   @override
   State<SocoApp> createState() => _SocoAppState();
@@ -213,36 +215,53 @@ class _SocoAppState extends State<SocoApp> {
 
   @override
   Widget build(BuildContext context) {
+    MaterialApp materialApp(SocoAppearance? previewAppearance) {
+      final mode = switch (previewAppearance) {
+        SocoAppearance.dark => ThemeMode.dark,
+        SocoAppearance.system => ThemeMode.system,
+        _ => ThemeMode.light,
+      };
+      return MaterialApp(
+        title: 'Sovo',
+        debugShowCheckedModeBanner: false,
+        theme: buildSocoTheme(),
+        darkTheme: previewAppearance == null ? null : buildSocoDarkTheme(),
+        themeMode: mode,
+        builder: (context, child) => DarkModeScope(
+          legacyFilter: previewAppearance == null,
+          child: kIsWeb && kDebugMode
+              ? child!
+              : ShadTheme(
+                  data: socoShadTheme,
+                  child: ShadAppBuilder(child: child),
+                ),
+        ),
+        home: api.session == null
+            ? AuthScreen(
+                api: api,
+                onAuthenticated: () => _authenticated(api),
+                onDemo: () => _authenticated(DemoApi()),
+              )
+            : HomeShell(
+                api: api,
+                onLogout: _logout,
+                onLocaleChanged: _loadLocale,
+              ),
+      );
+    }
+
     return ProviderScope(
       key: ValueKey(api),
       overrides: [apiProvider.overrideWithValue(api)],
       child: UiTranslations(
         messages: messages,
         locale: uiLocale,
-        child: MaterialApp(
-          title: 'Sovo',
-          debugShowCheckedModeBanner: false,
-          theme: buildSocoTheme(),
-          builder: (context, child) => DarkModeScope(
-            child: kIsWeb && kDebugMode
-                ? child!
-                : ShadTheme(
-                    data: socoShadTheme,
-                    child: ShadAppBuilder(child: child),
-                  ),
-          ),
-          home: api.session == null
-              ? AuthScreen(
-                  api: api,
-                  onAuthenticated: () => _authenticated(api),
-                  onDemo: () => _authenticated(DemoApi()),
-                )
-              : HomeShell(
-                  api: api,
-                  onLogout: _logout,
-                  onLocaleChanged: _loadLocale,
-                ),
-        ),
+        child: kDebugMode && widget.oledPreview
+            ? ValueListenableBuilder<SocoAppearance>(
+                valueListenable: appearanceNotifier,
+                builder: (_, appearance, _) => materialApp(appearance),
+              )
+            : materialApp(null),
       ),
     );
   }
