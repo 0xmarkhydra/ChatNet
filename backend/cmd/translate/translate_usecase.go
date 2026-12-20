@@ -43,10 +43,16 @@ type translationCache interface {
 	set(context.Context, string, string, time.Duration) error
 }
 
+// translationQuota caps provider calls per user; cache hits are free.
+type translationQuota interface {
+	allow(ctx context.Context, userID int64) (bool, error)
+}
+
 type translationUseCase struct {
 	provider translationProvider
 	messages translationMessages
 	cache    translationCache
+	quota    translationQuota
 }
 
 type translationResult struct {
@@ -60,7 +66,16 @@ var (
 	errInvalidText              = errors.New("text is required and must be <= 8000 characters")
 	errTranslationNotConfigured = errors.New("AI translation is not configured")
 	errTranslationProvider      = errors.New("AI translation failed")
+	errTranslationRateLimited   = errors.New("too many translations; try again later")
+	errProviderRateLimited      = errors.New("AI provider is limiting requests; try again later")
+	errTranslationQuotaDown     = errors.New("cannot check translation limit")
 )
+
+// providerRateLimited reports whether the AI provider answered HTTP 429.
+func providerRateLimited(err error) bool {
+	var callErr *aiCallError
+	return errors.As(err, &callErr) && callErr.Status == 429
+}
 
 func (u translationUseCase) translate(ctx context.Context, userID int64, input translateInput) (translationResult, error) {
 	target := languagecatalog.Normalize(input.Target)
@@ -104,9 +119,22 @@ func (u translationUseCase) translate(ctx context.Context, userID int64, input t
 		}
 	}
 
+	if u.quota != nil {
+		allowed, err := u.quota.allow(ctx, userID)
+		if err != nil {
+			return translationResult{}, errTranslationQuotaDown
+		}
+		if !allowed {
+			return translationResult{}, errTranslationRateLimited
+		}
+	}
+
 	translated, style, err := completeTranslation(ctx, u.provider, text, target)
 	if err != nil {
 		log.Printf("translate error provider=%s model=%s style=%s: %v", provider.name, provider.model, provider.style, err)
+		if providerRateLimited(err) {
+			return translationResult{}, errProviderRateLimited
+		}
 		return translationResult{}, errTranslationProvider
 	}
 

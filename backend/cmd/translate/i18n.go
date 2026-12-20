@@ -10,8 +10,10 @@ import (
 	"strings"
 	"time"
 
+	"chatnet/internal/authx"
 	"chatnet/internal/httpx"
 	"chatnet/internal/languagecatalog"
+	"chatnet/internal/ratelimit"
 )
 
 type uiBundleRequest struct {
@@ -162,6 +164,20 @@ func (s *server) translateUIBundle(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if s.redis != nil {
+		claims, _ := authx.ClaimsFromContext(r.Context())
+		quota := redisTranslationQuota{limiter: ratelimit.Limiter{Redis: s.redis}, scope: "translate:bundle", limit: bundleCallsPerMinute}
+		allowed, err := quota.allow(r.Context(), claims.UserID)
+		if err != nil {
+			writeTranslationError(w, errTranslationQuotaDown)
+			return
+		}
+		if !allowed {
+			writeTranslationError(w, errTranslationRateLimited)
+			return
+		}
+	}
+
 	raw, usedStyle, err := s.ai.complete(
 		r.Context(),
 		uiBundleInstructions(body.Locale),
@@ -169,6 +185,10 @@ func (s *server) translateUIBundle(w http.ResponseWriter, r *http.Request) {
 		5000,
 	)
 	if err != nil {
+		if providerRateLimited(err) {
+			writeTranslationError(w, errProviderRateLimited)
+			return
+		}
 		httpx.Error(w, http.StatusBadGateway, "AI localization failed")
 		return
 	}

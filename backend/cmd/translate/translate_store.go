@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"strconv"
 	"time"
 
+	"chatnet/internal/ratelimit"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/redis/go-redis/v9"
 )
@@ -16,8 +18,27 @@ func (s *server) translation() translationUseCase {
 	}
 	if s.redis != nil {
 		uc.cache = redisTranslationCache{client: s.redis}
+		uc.quota = redisTranslationQuota{limiter: ratelimit.Limiter{Redis: s.redis}, scope: "translate:text", limit: translateCallsPerMinute}
 	}
 	return uc
+}
+
+// Provider calls allowed per user per minute. Cache hits do not count, so a
+// chat that re-translates seen messages is not slowed down.
+const (
+	translateCallsPerMinute = 60
+	bundleCallsPerMinute    = 10
+)
+
+type redisTranslationQuota struct {
+	limiter ratelimit.Limiter
+	scope   string
+	limit   int64
+}
+
+func (q redisTranslationQuota) allow(ctx context.Context, userID int64) (bool, error) {
+	allowed, _, err := q.limiter.Allow(ctx, q.scope, strconv.FormatInt(userID, 10), q.limit, time.Minute)
+	return allowed, err
 }
 
 type postgresTranslationMessages struct {

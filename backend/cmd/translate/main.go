@@ -96,6 +96,32 @@ func (s *server) routes() *http.ServeMux {
 	return mux
 }
 
+// translationRetryAfter is the Retry-After hint for 429 answers, matching
+// the one-minute quota window.
+const translationRetryAfter = "60"
+
+func translationErrorStatus(err error) int {
+	switch err {
+	case errMessageNotFound:
+		return http.StatusNotFound
+	case errTranslationNotConfigured, errTranslationQuotaDown:
+		return http.StatusServiceUnavailable
+	case errTranslationProvider:
+		return http.StatusBadGateway
+	case errTranslationRateLimited, errProviderRateLimited:
+		return http.StatusTooManyRequests
+	}
+	return http.StatusBadRequest
+}
+
+func writeTranslationError(w http.ResponseWriter, err error) {
+	status := translationErrorStatus(err)
+	if status == http.StatusTooManyRequests {
+		w.Header().Set("Retry-After", translationRetryAfter)
+	}
+	httpx.Error(w, status, err.Error())
+}
+
 func (s *server) providerHealth(w http.ResponseWriter, r *http.Request) {
 	if !s.ai.info().configured {
 		httpx.JSON(w, http.StatusServiceUnavailable, map[string]string{
@@ -144,22 +170,9 @@ func (s *server) translate(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusBadRequest, "invalid body")
 		return
 	}
-	userID := int64(0)
-	if body.MessageID > 0 {
-		userID = claims.UserID
-	}
-	result, err := s.translation().translate(r.Context(), userID, body)
+	result, err := s.translation().translate(r.Context(), claims.UserID, body)
 	if err != nil {
-		status := http.StatusBadRequest
-		switch err {
-		case errMessageNotFound:
-			status = http.StatusNotFound
-		case errTranslationNotConfigured:
-			status = http.StatusServiceUnavailable
-		case errTranslationProvider:
-			status = http.StatusBadGateway
-		}
-		httpx.Error(w, status, err.Error())
+		writeTranslationError(w, err)
 		return
 	}
 
