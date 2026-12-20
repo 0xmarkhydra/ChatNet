@@ -48,9 +48,9 @@ Số liệu tính sau các commit đợt này.
 
 | Mã | Trạng thái | Bằng chứng | Còn thiếu | Đợt này |
 |---|---|---|---|---|
-| IA-001 | XONG | `presentation/soco_bottom_navigation.dart` thứ tự Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân; `explore_screen.dart` nút Chợ | Chợ không còn ở thanh tab; mở từ Khám phá, Back quay về Khám phá | Master chọn đổi sang Khám phá 20/12; đã đổi thanh tab và đưa Chợ vào Khám phá |
+| IA-001 | XONG | `presentation/soco_bottom_navigation.dart` thứ tự Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân; `explore_screen.dart` nút Chợ | Code còn nút `header-explore` trùng ở đầu Chat và nút túi mua sắm trên header Khám phá; thiết kế đã chốt ở FigCraft Page 09 `PL-03a/PL-03b` | Master chọn đổi sang Khám phá 20/12; đã đổi thanh tab và chốt vị trí Chợ (`PL-03b`) |
 | IA-002 | XONG | `home_shell.dart` header theo tab; `core/widgets/soco_scroll_dock.dart` | | |
-| IA-003 | MỘT PHẦN | `home_shell.dart` compact theo độ rộng | Cài đặt mật độ cho người dùng | |
+| IA-003 | MỘT PHẦN | `home_shell.dart` compact theo độ rộng | Đã có thiết kế 3 mức tại FigCraft Page 10 `DS-17c`; chưa triển khai code `soco.ui.density` | Thiết kế FigCraft `DS-17c` |
 | IA-004 | XONG | `features/search/presentation/global_search_screen.dart`; tìm theo module ở header | Tìm toàn cục chưa lọc sản phẩm chợ theo từ khoá | |
 | IA-005 | MỘT PHẦN | nút nổi phiên dịch trong `home_shell.dart` | Quick Actions cho AI/Travel | |
 | IA-006 | MỘT PHẦN | `home_shell.dart` IndexedStack; `mobile_shell_state.dart` | Ô tìm kiếm vẫn xoá khi đổi tab; chưa có Navigator lồng theo tab | Giữ hội thoại đang mở khi đổi tab, chỉ chạm lại tab Chat mới về hộp thư (`0d2350aa`) |
@@ -65,16 +65,16 @@ Số liệu tính sau các commit đợt này.
 |---|---|---|---|---|
 | DS-001 | MỘT PHẦN | `theme.dart` palette tối giản | Biến thể Travel Lifestyle | |
 | DS-002 | XONG | `theme.dart` socoBlue | | |
-| DS-003 | MỘT PHẦN | `theme.dart` khai báo 'Be Vietnam Pro' | Font chưa đóng gói trong `pubspec.yaml`, app rơi về font hệ thống | |
-| DS-004 | MỘT PHẦN | `lucide_icons_flutter`; `presentation/soco_nav_icons.dart` | Còn icon Material rải rác (policy check báo) | Icon tab đang chọn được tô (`e16d7a33`) |
-| DS-005 | MỘT PHẦN | `core/theme/soco_tokens.dart` radius | ~298 `BorderRadius.circular` viết tay | |
+| DS-003 | MỘT PHẦN | `theme.dart` khai báo 'Be Vietnam Pro' | Font chưa đóng gói trong `pubspec.yaml`; đặc tả đóng gói + CJK tại Page 10 `DS-12` (chờ duyệt license) | Đặc tả FigCraft `DS-12` |
+| DS-004 | MỘT PHẦN | `lucide_icons_flutter`; `presentation/soco_nav_icons.dart` | Kiểm toán `cbd47294`: 509 `Icons.*` vs 168 `LucideIcons.*`; bảng map tại Page 10 `DS-14` | Icon tab đang chọn được tô (`e16d7a33`); bảng map `DS-14` |
+| DS-005 | MỘT PHẦN | `core/theme/soco_tokens.dart` radius | Kiểm toán `cbd47294`: 299 `BorderRadius.circular` viết tay; bảng quy đổi tại Page 10 `DS-13` | Bảng map & variables `Sovo Scale Tokens` (`DS-13`) |
 | DS-006 | XONG | bề mặt phẳng, shadow nhẹ | Chưa có shadow token | |
-| DS-007 | XONG | `core/theme/dark_mode.dart` Sáng/Tối/Theo hệ thống, đổi theo máy khi đang chạy; bộ chọn `profile_screen.dart` | Tối vẫn bằng ma trận đảo màu, chưa có theme tối thiết kế từ token (REL-004) | Master chọn thêm Theo hệ thống 20/12; đã làm |
-| DS-008 | CHƯA CÓ | | Bảng màu nhấn | |
-| DS-009 | MỘT PHẦN | `features/chat/presentation/widgets/chat_wallpaper_sheet.dart` | Ảnh cá nhân làm hình nền | |
-| DS-010 | MỘT PHẦN | gửi tin hiện ngay (pending) | Skeleton; đang dùng spinner | |
-| DS-011 | MỘT PHẦN | Semantics ở 33 tệp; touch 44 | Chưa audit WCAG 2.2 cho mobile | Nhãn đọc màn hình cho tốc độ/tiến độ tin thoại |
-| DS-012 | TÀI LIỆU | `soco_tokens.dart` mirror CSS web | Chưa có export token figCraft/handoff | |
+| DS-007 | XONG | `core/theme/dark_mode.dart` Sáng/Tối/Theo hệ thống; bộ chọn `profile_screen.dart` | Tối vẫn bằng ma trận đảo màu; thiết kế theme tối thật + WCAG 2.2 AA tại Page 10 `DS-11/DS-11b`, adaptive 320px tại Page 09 `UP-05` | Master chọn Theo hệ thống 20/12; đã thiết kế `UP-05`, `DS-11/DS-11b` |
+| DS-008 | CHƯA CÓ | Chưa có code | Đã có thiết kế 5 bảng màu nhấn chuẩn AA tại Page 10 `DS-17a` (`paletteAccentTextAA`) | Thiết kế FigCraft `DS-17a` |
+| DS-009 | MỘT PHẦN | `features/chat/presentation/widgets/chat_wallpaper_sheet.dart` | Đã có thiết kế ảnh cá nhân + Dim/Blur tại Page 10 `DS-17b`; chưa làm code | Thiết kế FigCraft `DS-17b` |
+| DS-010 | MỘT PHẦN | gửi tin hiện ngay (pending) | Đã có thư viện Skeleton tại Page 10 `DS-15`; code vẫn dùng spinner | Thiết kế FigCraft `DS-15` |
+| DS-011 | MỘT PHẦN | Semantics ở 33 tệp; touch 44 | Còn các nút 24/30/32px (chi tiết Page 10 `DS-16` & `DESIGN_SYNC_20261220.md`) | Redline 44×44 `UP-02`, `UP-03`, `DS-16` |
+| DS-012 | TÀI LIỆU | `soco_tokens.dart` mirror CSS web; `docs/design/ChatNet-Mobile.figcraft` | Đã đồng bộ biến màu AA, `Sovo Scale Tokens` & `DESIGN_SYNC_20261220.md` | Cập nhật `ChatNet-Mobile.figcraft` (Page 09–10) |
 
 ## SOCCO-284 Messaging & Calling
 
@@ -84,14 +84,14 @@ Số liệu tính sau các commit đợt này.
 | MSG-002 | XONG | `chat_screen.dart` gom tin cùng người ≤5 phút | | |
 | MSG-003 | MỘT PHẦN | lưới đính kèm trong composer | AI viết, dịch trước khi gửi | |
 | MSG-004 | MỘT PHẦN | ghim, chuyển tiếp, sửa, thu hồi, hẹn giờ | Nhắc lại, lưu cá nhân, xoá phía tôi | |
-| MSG-005 | MỘT PHẦN | dịch theo cấu hình chung; nút Xem bản gốc/Xem bản dịch ngay dưới tin (`chat_screen.dart`) | Theo từng hội thoại (backend chung) | Nút chuyển bản gốc ngay trong tin (`df6a1f40`) |
-| MSG-006 | MỘT PHẦN | `presentation/chat_rich_media.dart` | Waveform thật, chép lời, dịch (chưa có API) | Tốc độ 1×/1.5×/2× và thanh tiến độ (`b7f20071`) |
-| MSG-007 | MỘT PHẦN | `group_tools.dart` vai trò; kênh; bình chọn; `features/chat/presentation/group_invites_screen.dart` link mời và duyệt yêu cầu | Cài đặt nhóm nâng cao (bắt duyệt, quyền admin), nhật ký quản trị, tiện ích travel | Màn link mời (tạo 1/7 ngày, sao chép, chia sẻ, thu hồi có xác nhận) và duyệt/từ chối yêu cầu vào nhóm |
-| MSG-008 | MỘT PHẦN | `group_tools.dart` tab media/tệp/link | Tìm kiếm, quản lý dung lượng. Đã thử thêm ô tìm nhưng làm vỡ bố cục FigCraft đã duyệt ở màn hẹp; cần thiết kế chỗ đặt | |
+| MSG-005 | MỘT PHẦN | dịch theo cấu hình chung; nút Xem bản gốc/Xem bản dịch (`chat_screen.dart`) | Nút hiện cao 32px; cần nâng 44px theo Page 09 `UP-02` | Chuyển bản gốc (`df6a1f40`); thiết kế `UP-02` |
+| MSG-006 | MỘT PHẦN | `presentation/chat_rich_media.dart` | Waveform thật, chép lời, dịch (chưa có API) | Tốc độ 1×/1.5×/2× (`b7f20071`); thiết kế `UP-01` |
+| MSG-007 | MỘT PHẦN | `group_tools.dart`; `features/chat/presentation/group_invites_screen.dart` | UI code đang là Material mặc định; thiết kế Sovo tại Page 09 `UP-06` | Link mời & duyệt (`c7a5f338`); thiết kế `UP-06` |
+| MSG-008 | MỘT PHẦN | `group_tools.dart` tab media/tệp/link | Đã chốt ô tìm thay thế dòng tiêu đề header (320px không đẩy danh sách) tại Page 09 `PL-01a/PL-01b` | Thiết kế `PL-01a/PL-01b` |
 | MSG-009 | CHƯA CÓ | | Saved Messages (chưa có API) | |
 | MSG-010 | CHƯA CÓ | `call_surface.dart` báo chưa hỗ trợ gọi trên mobile | LiveKit SDK, thu nhỏ, PiP | |
 | MSG-011 | MỘT PHẦN | `call_translation_settings_screen.dart`; phiên dịch độc lập | Phụ đề trong cuộc gọi (phụ thuộc MSG-010) | |
-| MSG-012 | MỘT PHẦN | `call_history_screen.dart` | Từ hồ sơ liên hệ: cần chọn chỗ đặt nút trong bố cục FigCraft | Mở lịch sử cuộc gọi lọc theo hội thoại từ bảng thông tin chat (`6b749b46`) |
+| MSG-012 | MỘT PHẦN | `call_history_screen.dart` | Đã chốt header Sovo tại `UP-07` và vị trí trong hồ sơ liên hệ (dòng đầu thẻ thông tin, giữ nguyên 4 nút tròn) tại `PL-02` | Mở từ thông tin chat (`6b749b46`); thiết kế `UP-07`, `PL-02` |
 | MSG-013 | MỘT PHẦN | tắt thông báo, chỉ mention | Khoá hội thoại, tự huỷ, ẩn nội dung thông báo (chưa có API) | |
 | MSG-014 | CHƯA CÓ | | Vị trí có thời hạn (chưa có API) | |
 
@@ -103,10 +103,10 @@ Số liệu tính sau các commit đợt này.
 | SOC-002 | CHƯA CÓ | | Chuyển thời gian/đề xuất | |
 | SOC-003 | MỘT PHẦN | ảnh, video, địa điểm, link | Poll, nhật ký | |
 | SOC-004 | MỘT PHẦN | `features/feed/presentation/widgets/feed_post_media.dart` | Ưu tiên ảnh du lịch | |
-| SOC-005 | MỘT PHẦN | story 24h, trả lời, highlights | Dịch story, địa điểm | |
+| SOC-005 | MỘT PHẦN | story 24h, trả lời, highlights | Đã chốt xử lý Story hết hạn tại Page 09 `UP-08` (chặn phát media, bỏ qua trong hàng đợi, thẻ thông báo khi mở từ link/reply); chưa làm code | Thiết kế `UP-08` |
 | SOC-006 | MỘT PHẦN | video trong feed | Trình xem video dọc | |
 | SOC-007 | MỘT PHẦN | reaction, bình luận phân cấp, chia sẻ | Mention tự do, collections | |
-| SOC-008 | MỘT PHẦN | dịch bài kèm xem bản gốc | Tự dịch bình luận theo cấu hình | Dịch bình luận khi người dùng chọn, ẩn lại được (`a22d157a`) |
+| SOC-008 | MỘT PHẦN | dịch bài kèm xem bản gốc | Nút menu `···` bình luận đang 24px → nâng 44px & skeleton 2 dòng theo Page 09 `UP-03` | Dịch bình luận (`a22d157a`); thiết kế `UP-03` |
 | SOC-009 | MỘT PHẦN | `presentation/explore_topic_communities.dart` | Duyệt theo địa điểm/quốc gia | |
 | SOC-010 | MỘT PHẦN | bài trong community | Topics, events | |
 | SOC-011 | MỘT PHẦN | công khai/bạn bè/chỉ mình tôi | Danh sách tuỳ chỉnh | |
@@ -130,7 +130,7 @@ Số liệu tính sau các commit đợt này.
 | AI-008 | CHƯA CÓ | | Travel Assistant | |
 | AI-009 | MỘT PHẦN | lịch sử cục bộ tối đa 10, xoá từng mục | Tìm, yêu thích, đồng bộ tuỳ chọn | |
 | AI-010 | CHƯA CÓ | | Phrasebook | |
-| AI-011 | MỘT PHẦN | đọc bằng flutter_tts; nút tốc độ 0.75×/1×/1.25× cạnh nút đọc, lưu cùng cặp ngôn ngữ | Chọn giọng | Tốc độ đọc (`8ddf8200`) |
+| AI-011 | MỘT PHẦN | đọc bằng flutter_tts; nút tốc độ 0.75×/1×/1.25× cạnh nút đọc, lưu cùng cặp ngôn ngữ | Chọn giọng | Tốc độ đọc (`8ddf8200`); thiết kế `UP-04` |
 | AI-012 | CHƯA CÓ | | Chất lượng/override | |
 | AI-013 | MỘT PHẦN | đồng ý trước khi bắt đầu; hộp minh bạch dữ liệu | Màn kiểm soát dữ liệu | |
 | AI-014 | MỘT PHẦN | đọc lịch sử đã lưu; báo rõ khi hết lượt (HTTP 429) | Phrasebook offline | Thông báo hết lượt (`4296c811`) |
@@ -196,7 +196,7 @@ Mobile và web đều chưa có màn Travel. Backend đã có passport, trips, b
 | REL-001 | MỘT PHẦN | MASTER.md "Screen inventory khởi tạo"; bảng này | Inventory màn hình có route/state/API (SOCCO-216 đang ở refactor/solid) |
 | REL-002 | MỘT PHẦN | test `*_figcraft_test.dart` | Tệp figCraft cho mọi màn |
 | REL-003 | TÀI LIỆU | | Wireframe, prototype |
-| REL-004 | MỘT PHẦN | `core/theme/dark_mode.dart` | Theme tối thiết kế từ token |
+| REL-004 | MỘT PHẦN | `core/theme/dark_mode.dart`; FigCraft Page 10 `DS-11/DS-11b` | Đã có đặc tả token tối & kiểm toán WCAG 2.2 AA; code còn dùng `darkModeFilter` |
 | REL-005 | MỘT PHẦN | SafeArea, LayoutBuilder; test 320/390 | Ma trận nhỏ/lớn/ngang |
 | REL-006 | TÀI LIỆU | | Prototype luồng |
 | REL-007 | MỘT PHẦN | `features/feed/data/feed_recovery_policy.dart`; tin chờ gửi | Ma trận trạng thái cho mọi module |
@@ -213,7 +213,7 @@ Mobile và web đều chưa có màn Travel. Backend đã có passport, trips, b
 | REL-018 | MỘT PHẦN | `docs/07-quality/TRACEABILITY_MATRIX.md` | Chưa có mã Sovo; bảng này là bước đầu |
 | REL-019 | CHƯA CÓ | | Tài liệu DoD |
 | REL-020 | TÀI LIỆU | `docs/00-governance/AGENT_WORKFLOW.md` | |
-| REL-021 | MỘT PHẦN | test FigCraft | Ghi figCraft là nguồn thiết kế chính |
+| REL-021 | MỘT PHẦN | `docs/design/ChatNet-Mobile.figcraft`; `docs/design/DESIGN_SYNC_20261220.md` | Đã đưa tệp nguồn FigCraft (13 trang) lên nhánh thiết kế mobile |
 
 ## Cần chủ sản phẩm quyết định
 
