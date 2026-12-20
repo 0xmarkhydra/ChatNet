@@ -69,7 +69,7 @@ Số liệu tính sau các commit đợt này.
 | DS-004 | MỘT PHẦN | `lucide_icons_flutter`; `presentation/soco_nav_icons.dart` | Kiểm toán `cbd47294`: 509 `Icons.*` vs 168 `LucideIcons.*`; bảng map tại Page 10 `DS-14` | Icon tab đang chọn được tô (`e16d7a33`); bảng map `DS-14` |
 | DS-005 | MỘT PHẦN | `core/theme/soco_tokens.dart` radius | Kiểm toán `cbd47294`: 299 `BorderRadius.circular` viết tay; bảng quy đổi tại Page 10 `DS-13` | Bảng map & variables `Sovo Scale Tokens` (`DS-13`) |
 | DS-006 | XONG | bề mặt phẳng, shadow nhẹ | Chưa có shadow token | |
-| DS-007 | XONG | `core/theme/dark_mode.dart` Sáng/Tối/Theo hệ thống; FigCraft Page 11 (`DM-01..DM-06`) & Page 03b (`CC-D1..CC-D3`) | Tối vẫn bằng ma trận đảo màu; đã có đủ 5 tab chính + Chợ Sovo + Danh thiếp Thẻ Doanh nhân bản tối đầy đủ trực quan & kiểm toán WCAG 2.2 AA (`DS-11/DS-11b`, `UP-05`) | Đủ 5 tab theme tối (Page 11) + `UP-05` |
+| DS-007 | XONG | `core/theme/dark_mode.dart` Sáng/Tối/Theo hệ thống; FigCraft Page 11 (`DM-01..DM-18`) & Page 03b (`CC-D1..CC-D3`) | Tối vẫn bằng ma trận đảo màu; đã có đủ 18 tab/màn hình theme tối + Danh thiếp Thẻ Doanh nhân bản tối đầy đủ trực quan & kiểm toán WCAG 2.2 AA (`DS-11/DS-11b`, `UP-05`) | Đủ 18 màn theme tối (Page 11) + `UP-05` |
 | DS-008 | CHƯA CÓ | Chưa có code | Đã có thiết kế 5 bảng màu nhấn chuẩn AA tại Page 10 `DS-17a` (`paletteAccentTextAA`) | Thiết kế FigCraft `DS-17a` |
 | DS-009 | MỘT PHẦN | `features/chat/presentation/widgets/chat_wallpaper_sheet.dart` | Đã có thiết kế ảnh cá nhân + Dim/Blur tại Page 10 `DS-17b`; chưa làm code | Thiết kế FigCraft `DS-17b` |
 | DS-010 | MỘT PHẦN | gửi tin hiện ngay (pending) | Đã có thư viện Skeleton tại Page 10 `DS-15`; code vẫn dùng spinner | Thiết kế FigCraft `DS-15` |
@@ -196,7 +196,7 @@ Mobile và web đều chưa có màn Travel. Backend đã có passport, trips, b
 | REL-001 | MỘT PHẦN | MASTER.md "Screen inventory khởi tạo"; bảng này | Inventory màn hình có route/state/API (SOCCO-216 đang ở refactor/solid) |
 | REL-002 | MỘT PHẦN | test `*_figcraft_test.dart` | Tệp figCraft cho mọi màn |
 | REL-003 | TÀI LIỆU | | Wireframe, prototype |
-| REL-004 | MỘT PHẦN | `core/theme/dark_mode.dart`; FigCraft Page 10 `DS-11/DS-11b` & Page 11 `DM-01..DM-06` | Đã đủ 5 tab + Chợ Sovo + Danh thiếp Dark Mode trực quan & WCAG 2.2 AA; code còn dùng `darkModeFilter` |
+| REL-004 | MỘT PHẦN | `core/theme/dark_mode.dart`; FigCraft Page 10 `DS-11/DS-11b` & Page 11 `DM-01..DM-18` | Đã đủ 18 tab/màn hình Dark Mode trực quan & WCAG 2.2 AA; code còn dùng `darkModeFilter` |
 | REL-005 | MỘT PHẦN | SafeArea, LayoutBuilder; test 320/390 | Ma trận nhỏ/lớn/ngang |
 | REL-006 | TÀI LIỆU | | Prototype luồng |
 | REL-007 | MỘT PHẦN | `features/feed/data/feed_recovery_policy.dart`; tin chờ gửi | Ma trận trạng thái cho mọi module |
