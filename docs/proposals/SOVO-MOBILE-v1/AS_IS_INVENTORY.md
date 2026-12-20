@@ -50,6 +50,24 @@ Nguồn: `8fd4c40916d707ccbd097bf1e4e0ba552aada2df`. Đây là kiểm kê source
 | Bài đã lưu `presentation/profile_timeline.dart:105` | Hồ sơ, danh sách đã lưu | `/api/posts?scope=saved` | Tải theo trang; phiên người dùng |
 | Ghi chú và Story nổi bật `profile_extras.dart:81,102,149,191` | Hồ sơ, mục phụ | `/api/profile/note`, `/api/stories/highlights` | Đọc và cập nhật; quyền sở hữu cần xác minh |
 | Thông báo kết bạn `notification_sheet.dart:114,115` | Mở bảng thông báo | `/api/friends/{id}`, `/api/friends/{id}/accept` | Đọc hoặc chấp nhận lời mời; phiên người nhận |
+## Màn và sheet bổ sung
+
+Ảnh thiết bị và quyền hệ điều hành đều `NOT RUN`. Lối vào và trạng thái dưới đây đối chiếu từ source.
+
+| Màn và source | Lối vào | API hoặc phụ thuộc | Trạng thái và quyền |
+| --- | --- | --- | --- |
+| Chi tiết bài `feed_post_detail.dart:30,93,175,1248` | Bảng tin, `feed_screen_interactions.dart:142` | `/api/posts/{id}/comments`, `/like`, `/save` | Đọc, phản ứng, lưu; quyền đối tượng cần xác minh |
+| Người phản ứng `reaction_participants_sheet.dart:46,113` | Chat hoặc chi tiết bài | `/api/{path}/{id}/reactions` | Tải theo loại; quyền đối tượng cần xác minh |
+| Soạn Story `feed_story_create_sheet.dart:32` | Bảng tin hoặc hồ sơ | Callback tạo media và chữ | Soạn, chọn ảnh, đăng; quyền media chưa kiểm tra |
+| Khám phá chủ đề `features/feed/presentation/widgets/topic_links.dart:34` | Liên kết chủ đề hoặc route trong `app.dart:292` | Dữ liệu chủ đề từ Bảng tin | Danh sách theo chủ đề; phiên |
+| Tạo và sửa nhóm `group_tools.dart:16,203,243,267` | Chat, tạo nhóm hoặc cài đặt nhóm | `/api/conversations/groups`, `/api/conversations/{id}/members` | Chọn thành viên, sửa nhóm; quyền quản trị cần xác minh |
+| Chọn và đổi nền chat `features/chat/presentation/widgets/chat_choice_sheet.dart:60`, `chat_wallpaper_sheet.dart:9` cùng thư mục | Cài đặt chat | Callback lựa chọn; `/api/conversations/{id}/wallpaper` | Chọn, hủy; phiên |
+| Thao tác tin `features/chat/presentation/widgets/message_actions_sheet.dart:11` | Chat, chọn tin | Trả hành động cho Chat | Sửa, ghim và xóa theo khả năng của tin; quyền server cần xác minh |
+| Hồ sơ liên hệ `presentation/contact_friend_profile_sheet.dart:10,207` | Danh bạ, mở hồ sơ | `/api/conversations/direct` | Xem hồ sơ, mở chat hoặc gọi; quyền liên hệ cần xác minh |
+| Cuộc gọi `call_surface.dart:9,29` | Chat hoặc lịch sử gọi | Thông tin hội thoại, tham số video | Giao diện thoại và video; thiết bị và quyền micro/camera chưa kiểm tra |
+| Hành trình `features/profile/presentation/journey_page.dart:23,68,114` | Du lịch, `travel_screen.dart:43` | Dữ liệu chuyến và callback từ màn Du lịch | Tải, đổi hiển thị; quyền chuyến cần xác minh |
+| Phiên dịch trực tiếp `features/interpretation/presentation/interpretation_screen.dart:24,139,421` | Luồng dịch trực tiếp | `POST /api/translate`, dịch vụ giọng nói | Bắt đầu, dừng, lỗi dịch; quyền micro và camera chưa kiểm tra |
+| Xem media `media_viewer.dart:1` | Ảnh hoặc video trong Chat và Bảng tin | Media từ màn gọi | Xem và đóng; quyền nội dung theo màn gọi |
 ## Bằng chứng và giới hạn
 
 `node scripts/api-contract-check.mjs` PASS tại SHA trên. Script nhận diện 271 route backend và 111 đường dẫn Flutter, không có đường dẫn Flutter chưa khớp. Kiểm tra này chỉ đối chiếu đường dẫn, chưa chứng minh quyền hoặc payload.
