@@ -6,6 +6,58 @@ import 'package:soco/feed_story_create_sheet.dart';
 import 'package:soco/localization.dart';
 
 void main() {
+  for (final (width, scale, locale, title) in [
+    (390.0, 1.0, 'vi', 'Tạo tin 24h'),
+    (320.0, 1.6, 'en', 'Create a story'),
+  ]) {
+    testWidgets('FD-06 choice layout at $width px, scale $scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var publishes = 0;
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: locale,
+          messages: const {},
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: child!,
+            ),
+            home: FeedStoryCreateSheet(
+              onCreateMedia: (_) async { publishes++; return false; },
+              onCreateText: (_, _) async { publishes++; return false; },
+            ),
+          ),
+        ),
+      );
+      expect(find.text(title), findsOneWidget);
+      final media = find.byKey(const ValueKey('story-media-choice'));
+      final text = find.byKey(const ValueKey('story-text-choice'));
+      expect(tester.getSize(media).width, greaterThanOrEqualTo(44));
+      final h = tester.getSize(text).height;
+      expect(h, inInclusiveRange(82, 141));
+      if (scale == 1.0) expect(h, 82);
+      await tester.tap(text);
+      await tester.pumpAndSettle();
+      final input = find.byKey(const ValueKey('story-text-input'));
+      expect(input, findsOneWidget);
+      await tester.enterText(input, 'Fixture draft, not posted');
+      await tester.pumpAndSettle();
+      final action = find.byKey(const ValueKey('story-text-publish'));
+      expect(
+        find.ancestor(of: action, matching: find.byType(OverflowBar)),
+        findsOneWidget,
+      );
+      expect(publishes, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final (locale, hint, counter, color, action, pending, failure) in [
     (
       'en',

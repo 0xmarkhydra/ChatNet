@@ -546,13 +546,15 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
             error,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
-        Row(
+        OverflowBar(
+          alignment: MainAxisAlignment.spaceBetween,
+          spacing: 8,
+          overflowSpacing: 8,
+          overflowAlignment: OverflowBarAlignment.end,
           children: [
-            Expanded(
-              child: Text(
-                tr(context, 'story.create.duration'),
-                style: const TextStyle(fontSize: SocoTokens.caption),
-              ),
+            Text(
+              tr(context, 'story.create.duration'),
+              style: const TextStyle(fontSize: SocoTokens.caption),
             ),
             FilledButton.icon(
               key: ValueKey(
@@ -637,26 +639,33 @@ class _FeedStoryCreateSheetState extends State<FeedStoryCreateSheet> {
     child: InkWell(
       key: key,
       onTap: onTap,
-      child: Ink(
-        height: 142,
-        decoration: BoxDecoration(gradient: LinearGradient(colors: colors)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            CircleAvatar(
-              backgroundColor: Colors.white,
-              child: AppIcon(icon, color: Colors.black87, size: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 82),
+        child: Ink(
+          decoration: BoxDecoration(gradient: LinearGradient(colors: colors)),
+          padding: const EdgeInsets.all(8),
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  radius: 18,
+                  backgroundColor: Colors.white,
+                  child: AppIcon(icon, color: Colors.black87, size: 18),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  title,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: SocoTokens.caption,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-                fontSize: SocoTokens.body,
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     ),
