@@ -474,11 +474,9 @@ mixin _ChatTimelineLoading on _ChatScreenBase {
     readInFlight.add(scope);
     try {
       final group = room['type'] == 'group';
-      await widget.api.request(
-        'POST',
-        '/api/conversations/${room['id']}/${group ? 'channel-read' : 'read'}',
-        {if (group) 'channelId': channel},
-      );
+      await ChatRepository(
+        widget.api,
+      ).markRead((room['id'] as num).toInt(), group: group, channelId: channel);
       if (!mounted || epoch != widget.api.generation) return;
       readAcknowledged[scope] = latest;
       if (!group ||

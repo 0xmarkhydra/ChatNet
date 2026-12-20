@@ -42,10 +42,18 @@ class ChatRepository {
     return List.unmodifiable(result.map(ChatMessage.fromJson));
   }
 
-  Future<void> markRead(int conversationId, {int channelId = 0}) async {
-    await api.request('POST', '/api/conversations/$conversationId/read', {
-      'channelId': channelId,
-    });
+  /// Acknowledges a direct chat, or one channel of a group. Groups keep a
+  /// read position per channel, so they use the channel-read endpoint.
+  Future<void> markRead(
+    int conversationId, {
+    required bool group,
+    int channelId = 0,
+  }) async {
+    await api.request(
+      'POST',
+      '/api/conversations/$conversationId/${group ? 'channel-read' : 'read'}',
+      {if (group) 'channelId': channelId},
+    );
   }
 
   Future<List<GroupMember>> members(int conversationId) async {
