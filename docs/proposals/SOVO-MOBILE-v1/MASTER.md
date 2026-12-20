@@ -59,7 +59,7 @@ Bảng [feature và tab](FEATURE-TAB-MAP.md) ghi phương án theo IA-001. Chủ
 
 ### DS-005 — Thang radius theo component
 
-Dùng logical px theo SocoTokens và SocCO Web tokens hiện có.
+Dùng logical px theo SocoTokens và Sovo Web tokens hiện có.
 
 | Component | Token | Radius |
 | --- | --- | --- |

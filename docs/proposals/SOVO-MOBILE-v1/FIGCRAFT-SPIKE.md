@@ -12,7 +12,7 @@ Nguồn kiểm tra là bản cục bộ `docs/design/ChatNet-Mobile.figcraft`, S
 | Variants | PASS | Tạo hai component State=Default/Selected, ghép thành set, tạo instance và đổi State. Sau khi mở lại, instance trỏ đến variant Selected. |
 | Export | PASS | Export F01 sang SVG trong bộ nhớ, nhận SVG 968×550 có nội dung vector. Chưa kiểm tra độ tương đương pixel ở Flutter. |
 | Prototype | PASS | Tạo hai frame, nối click navigate, tạo link bắt đầu. Sau khi mở lại, interaction vẫn trỏ đến frame đích. Chưa kiểm tra thao tác phát trên thiết bị. |
-| Handoff | PASS | Đọc design context và font của F01. Component playground trả thuộc tính variant và mã Flutter cho instance thử. Mã sinh chỉ để tham khảo; khi triển khai dùng SocCO tokens và widget hiện có. |
+| Handoff | PASS | Đọc design context và font của F01. Component playground trả thuộc tính variant và mã Flutter cho instance thử. Mã sinh chỉ để tham khảo; khi triển khai dùng Sovo tokens và widget hiện có. |
 
 ## Kết luận
 

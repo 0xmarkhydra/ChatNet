@@ -1,6 +1,6 @@
-# SocCO Flutter UI Standards
+# Sovo Flutter UI Standards
 
-**Status:** Quy chuẩn bắt buộc đối với UI Flutter mới hoặc được sửa. Áp dụng từng feature; không cho phép tự ý viết lại toàn bộ ứng dụng, cài dependency hoặc thay đổi API. Web/PWA và Flutter là hai implementation của cùng SocCO Design System.
+**Status:** Quy chuẩn bắt buộc đối với UI Flutter mới hoặc được sửa. Áp dụng từng feature; không cho phép tự ý viết lại toàn bộ ứng dụng, cài dependency hoặc thay đổi API. Web/PWA và Flutter là hai implementation của cùng Sovo Design System.
 
 ## 1. Nguồn chuẩn và phạm vi
 

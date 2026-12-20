@@ -11,7 +11,7 @@ Applies to every contributor, including agents resuming interrupted sessions. Th
 
 | Scope | Required sources and implementation |
 | --- | --- |
-| Web/PWA/Desktop renderer | FRONTEND_STANDARDS.md, FRONTEND_STRUCTURE.md, DESIGN_SYSTEM.md, UI_SKILL_ORCHESTRATION.md; React 19, strict TypeScript, existing router/state/API adapters, source-owned shadcn/Radix, Tailwind v4, SocCO semantic tokens, lucide-react, shared typed i18n |
+| Web/PWA/Desktop renderer | FRONTEND_STANDARDS.md, FRONTEND_STRUCTURE.md, DESIGN_SYSTEM.md, UI_SKILL_ORCHESTRATION.md; React 19, strict TypeScript, existing router/state/API adapters, source-owned shadcn/Radix, Tailwind v4, Sovo semantic tokens, lucide-react, shared typed i18n |
 | Mobile | FLUTTER_STRUCTURE.md, FLUTTER_UI_STANDARDS.md, DESIGN_SYSTEM.md; Flutter/Riverpod, shared core widgets, SocoTokens, AppIcon + LucideIcons, existing shadcn_ui adapter, existing tr() localization; PROMPT_JS_TO_DART.md for Web parity |
 | Emoji/sticker/GIF | docs/chat-sticker-library.md and actual Web/Mobile catalog/picker/transport; reuse approved GIPHY provider and IDs, preview and fallback; no alternate pack, hardcoded provider host in a feature, or emoji substitute for navigation icons |
 | Backend/API | Backend engineering skill, actual service contracts, ownership and tests; server-side authorization, validation, idempotency, safe errors, migrations, integration tests |
