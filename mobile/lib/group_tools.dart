@@ -570,7 +570,10 @@ class _SharedContentSheet extends StatefulWidget {
 
 class _SharedContentSheetState extends State<_SharedContentSheet>
     with SingleTickerProviderStateMixin {
-  late final controller = TabController(length: 3, vsync: this);
+  static const _tabs = ['media', 'files', 'links', 'audio'];
+  late final controller = TabController(length: _tabs.length, vsync: this);
+
+  String _requestKind(String tab) => tab == 'audio' ? 'files' : tab;
   final values = <String, List<Json>>{};
   final loading = <String>{};
   final errors = <String, String>{};
@@ -581,7 +584,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
     _load('media');
     controller.addListener(() {
       if (!controller.indexIsChanging) {
-        _load(const ['media', 'files', 'links'][controller.index]);
+        _load(_requestKind(_tabs[controller.index]));
       }
     });
   }
@@ -640,17 +643,21 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
             ),
             TabBar(
               controller: controller,
-              tabs: const [
-                Tab(text: 'Ảnh & video'),
-                Tab(text: 'Tệp'),
-                Tab(text: 'Liên kết'),
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
+              tabs: [
+                for (final tab in _tabs)
+                  Tab(
+                    key: ValueKey('chat-shared-tab-$tab'),
+                    text: tr(context, 'chat.sharedTab.$tab'),
+                  ),
               ],
             ),
             Expanded(
               child: TabBarView(
                 controller: controller,
                 children: [
-                  for (final kind in const ['media', 'files', 'links'])
+                  for (final kind in _tabs)
                     KeyedSubtree(
                       key: ValueKey('chat-shared-page-$kind'),
                       child: _items(kind),
@@ -705,11 +712,12 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
   );
 
   Widget _items(String kind) {
-    final items = values[kind];
-    if (loading.contains(kind) && items == null) {
+    final requestKind = _requestKind(kind);
+    final items = values[requestKind];
+    if (loading.contains(requestKind) && items == null) {
       return const Center(child: CircularProgressIndicator());
     }
-    final error = errors[kind];
+    final error = errors[requestKind];
     if (error != null && error.isNotEmpty && items == null) {
       return _scrollableState(
         icon: Icons.cloud_off_outlined,
@@ -758,11 +766,14 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
         .expand((message) => objects(message['attachments']))
         .where((attachment) {
           final attachmentKind = attachment['kind'];
-          return kind == 'media'
-              ? attachmentKind == 'image' || attachmentKind == 'video'
-              : attachmentKind == 'file' || attachmentKind == 'audio';
+          return switch (kind) {
+            'media' => attachmentKind == 'image' || attachmentKind == 'video',
+            'audio' => attachmentKind == 'audio',
+            _ => attachmentKind == 'file',
+          };
         })
         .toList();
+    if (attachments.isEmpty) return _emptyState();
     if (kind == 'media') {
       return GridView.builder(
         key: const ValueKey('chat-shared-media-grid'),
@@ -830,7 +841,9 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       itemBuilder: (context, index) {
         final item = attachments[index];
         return _SharedFileRow(
-          key: ValueKey('chat-shared-file-$index'),
+          key: ValueKey(
+            'chat-shared-${kind == 'audio' ? 'audio' : 'file'}-$index',
+          ),
           title: item['name']?.toString() ?? 'Nội dung',
           sizeBytes: item['sizeBytes'],
           host: Uri.tryParse(item['url']?.toString() ?? '')?.host ?? '',

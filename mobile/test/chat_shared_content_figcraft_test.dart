@@ -76,6 +76,15 @@ class _SharedApi extends DemoApi {
   }
 }
 
+Future<void> _tapSharedTab(WidgetTester tester, String kind) async {
+  final tab = find.byKey(ValueKey('chat-shared-tab-$kind'));
+  await tester.ensureVisible(tab);
+  await tester.pumpAndSettle();
+  expect(tab.hitTestable(), findsOneWidget);
+  await tester.tap(tab);
+  await tester.pumpAndSettle();
+}
+
 Finder _tile(int index) => find.byKey(ValueKey('chat-shared-media-$index'));
 
 void _expectGrid(WidgetTester tester) {
@@ -123,12 +132,12 @@ Future<void> _openLinks(WidgetTester tester, DemoApi api) async {
   );
   await tester.tap(find.text('Open links'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Liên kết'));
+  await _tapSharedTab(tester, 'links');
   await tester.pumpAndSettle();
 }
 
 void main() {
-  testWidgets('CH-06c opens shared media and keeps the three real tabs', (
+  testWidgets('CH-06c opens shared media and keeps the four real tabs', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -147,7 +156,7 @@ void main() {
     await tester.tap(entry.hitTestable());
     await tester.pumpAndSettle();
     _expectGrid(tester);
-    expect(find.text('Ghi âm'), findsNothing);
+    expect(find.byType(Tab), findsNWidgets(4));
 
     await tester.tap(_tile(0));
     await tester.pumpAndSettle();
@@ -157,11 +166,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AttachmentView), findsNothing);
 
-    await tester.tap(find.text('Tệp'));
+    await _tapSharedTab(tester, 'files');
     await tester.pumpAndSettle();
     expect(find.text('Kế hoạch.pdf'), findsOneWidget);
     expect(find.text('240 KB · fixture.invalid'), findsOneWidget);
-    await tester.tap(find.text('Liên kết'));
+    await _tapSharedTab(tester, 'links');
     await tester.pumpAndSettle();
     expect(find.text('https://fixture.invalid/article'), findsOneWidget);
     final collection = api.requests.where(
@@ -247,13 +256,20 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tệp'));
+    await _tapSharedTab(tester, 'files');
     await tester.pumpAndSettle();
 
     for (var index = 0; index < 6; index++) {
       final row = find.byKey(ValueKey('chat-shared-file-$index'));
       if (row.evaluate().isEmpty) {
-        await tester.scrollUntilVisible(row, 60);
+        await tester.scrollUntilVisible(
+          row,
+          60,
+          scrollable: find.descendant(
+            of: find.byKey(const ValueKey('chat-shared-page-files')),
+            matching: find.byType(Scrollable),
+          ),
+        );
         await tester.pumpAndSettle();
       }
       expect(
@@ -306,7 +322,7 @@ void main() {
     );
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Tệp'));
+    await _tapSharedTab(tester, 'files');
     await tester.pumpAndSettle();
     final row = find.byKey(const ValueKey('chat-shared-file-1'));
     final title = find.descendant(
@@ -322,12 +338,22 @@ void main() {
       findsOneWidget,
     );
     expect(find.textContaining('ticket=synthetic'), findsNothing);
-    expect(find.text('Ghi chú thoại.m4a'), findsOneWidget);
+    expect(find.text('Ghi chú thoại.m4a'), findsNothing);
     await tester.tap(row);
     await tester.pumpAndSettle();
     expect(launched, [_SharedApi.longUrl]);
-    expect(api.requests.last.queryParameters['channelId'], '7');
-    expect(api.requests.last.queryParameters['kind'], 'files');
+    final audioTab = find.byKey(const ValueKey('chat-shared-tab-audio'));
+    await tester.ensureVisible(audioTab);
+    await tester.pumpAndSettle();
+    await tester.tap(audioTab);
+    await tester.pumpAndSettle();
+    expect(find.text('Ghi chú thoại.m4a'), findsOneWidget);
+    expect(find.text(_SharedApi.longName), findsNothing);
+    final filesRequests = api.requests.where(
+      (request) => request.queryParameters['kind'] == 'files',
+    );
+    expect(filesRequests, hasLength(1));
+    expect(filesRequests.single.queryParameters['channelId'], '7');
   });
   testWidgets(
     'CH-06c links preserve their exact destination on a narrow screen',
