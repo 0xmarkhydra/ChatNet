@@ -1,0 +1,1 @@
+ALTER TABLE travel_trips ADD COLUMN IF NOT EXISTS cover JSONB;

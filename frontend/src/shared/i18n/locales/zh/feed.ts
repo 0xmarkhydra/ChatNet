@@ -192,6 +192,7 @@ export default {
   "feed.tripCreate": "打开旅程标签",
   "feed.tripPrivate": "私密行程。请在旅程标签中开启分享后再附加。",
   "feed.tripBack": "返回",
+  "feed.tripCompanion": "正在寻找旅伴",
   "feed.tripStatusPast": "已完成",
   "feed.tripStatusOngoing": "进行中",
   "feed.tripStatusUpcoming": "即将出发",

@@ -128,7 +128,7 @@ func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,
  current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date,
- looking_for_companion AND current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date
+ looking_for_companion AND current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date, cover
  FROM travel_trips WHERE user_id=$1 AND ($2 OR shared) AND ($3::uuid IS NULL OR id>$3::uuid)
  AND ($5='' OR strpos(`+searchx.FoldSQL("title || ' ' || destination")+`,`+searchx.FoldSQL("$5")+`)>0)
  AND ($6::int=0 OR extract(year FROM start_date)=$6) ORDER BY id LIMIT $4`, userID, owner, after, limit+1, query, year)
@@ -139,11 +139,13 @@ func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
 	items := []travelTrip{}
 	for rows.Next() {
 		var t travelTrip
-		if err := rows.Scan(&t.ID, &t.Title, &t.Destination, &t.StartDate, &t.EndDate, &t.Shared, &t.Current, &t.LookingForCompanion); err != nil {
+		var cover []byte
+		if err := rows.Scan(&t.ID, &t.Title, &t.Destination, &t.StartDate, &t.EndDate, &t.Shared, &t.Current, &t.LookingForCompanion, &cover); err != nil {
 			rows.Close()
 			httpx.Error(w, 503, "travel trips unavailable")
 			return
 		}
+		t.Cover = s.tripCoverRead(userID, cover)
 		items = append(items, t)
 	}
 	err = rows.Err()

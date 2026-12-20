@@ -192,6 +192,7 @@ export default {
   "feed.tripCreate": "旅タブを開く",
   "feed.tripPrivate": "非公開の旅行です。旅タブで共有をオンにすると添付できます。",
   "feed.tripBack": "戻る",
+  "feed.tripCompanion": "旅の仲間を募集中",
   "feed.tripStatusPast": "終了",
   "feed.tripStatusOngoing": "旅行中",
   "feed.tripStatusUpcoming": "これから",
