@@ -33,6 +33,7 @@ class ExploreScreen extends StatefulWidget {
     this.onCategoryChanged,
     this.onBack,
     this.onSearchRequested,
+    this.onOpenMarket,
   });
 
   final Api api;
@@ -45,7 +46,13 @@ class ExploreScreen extends StatefulWidget {
   final int interpretationRequest;
   final double interpretationBottomInset;
   final ValueChanged<ExploreCategory>? onCategoryChanged;
+
+  /// Shown only when Khám phá is opened as a secondary screen. As a bottom
+  /// tab (IA-001) it has no back button.
   final VoidCallback? onBack;
+
+  /// IA-001: the market lives inside Khám phá instead of the bottom bar.
+  final VoidCallback? onOpenMarket;
 
   /// Opens the shared header search on compact layouts, where the shell
   /// hides its toolbar on this tab.
@@ -864,6 +871,16 @@ class _ExploreScreenState extends State<ExploreScreen> {
             trailing: const Icon(Icons.arrow_forward, size: 16),
             onTap: () => _select(item.$1),
           ),
+        if (widget.onOpenMarket case final openMarket?)
+          ListTile(
+            key: const ValueKey('explore-shortcut-market'),
+            contentPadding: EdgeInsets.zero,
+            leading: const AppIcon(LucideIcons.shoppingBag, color: purple),
+            title: Text(tr(context, 'explore.marketTitle')),
+            subtitle: Text(tr(context, 'explore.marketHint')),
+            trailing: const AppIcon(LucideIcons.arrowRight, size: 16),
+            onTap: openMarket,
+          ),
       ],
     ),
   );
@@ -1007,13 +1024,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
     padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
     child: Row(
       children: [
-        _roundButton(
-          LucideIcons.arrowLeft,
-          'Quay lại',
-          widget.onBack ?? () {},
-          key: const ValueKey('explore-back'),
-        ),
-        const SizedBox(width: 12),
+        if (widget.onBack case final onBack?) ...[
+          _roundButton(
+            LucideIcons.arrowLeft,
+            'Quay lại',
+            onBack,
+            key: const ValueKey('explore-back'),
+          ),
+          const SizedBox(width: 12),
+        ],
         const Expanded(
           child: Text(
             'Khám phá',
@@ -1030,6 +1049,15 @@ class _ExploreScreenState extends State<ExploreScreen> {
             tr(context, 'common.search'),
             onSearch,
             key: const ValueKey('explore-search'),
+          ),
+          const SizedBox(width: 8),
+        ],
+        if (widget.onOpenMarket case final openMarket?) ...[
+          _roundButton(
+            LucideIcons.shoppingBag,
+            tr(context, 'explore.marketTitle'),
+            openMarket,
+            key: const ValueKey('explore-market'),
           ),
           const SizedBox(width: 8),
         ],

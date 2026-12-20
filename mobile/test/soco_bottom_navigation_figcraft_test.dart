@@ -133,7 +133,7 @@ void main() {
       expect(find.text('99+'), findsOneWidget);
       expect(find.byKey(const ValueKey('nav-profile-avatar')), findsOneWidget);
 
-      for (final name in ['chat', 'contacts', 'feed', 'market', 'profile']) {
+      for (final name in ['chat', 'contacts', 'discover', 'feed', 'profile']) {
         final tab = find.byKey(ValueKey('nav-$name'));
         expect(
           find.descendant(of: tab, matching: find.byType(Text)),
@@ -143,15 +143,17 @@ void main() {
         expect(tester.getSize(tab).width, greaterThanOrEqualTo(44));
       }
 
-      final market = find.byKey(const ValueKey('nav-market'));
-      await tester.tap(market);
+      // IA-001: Khám phá is the third tab; the market lives inside it.
+      expect(find.byKey(const ValueKey('nav-market')), findsNothing);
+      final discover = find.byKey(const ValueKey('nav-discover'));
+      await tester.tap(discover);
       await tester.pump();
       if (!highContrast) await tester.pumpAndSettle();
-      expect(selected, SocoTab.market);
+      expect(selected, SocoTab.discover);
       expect(tester.getSize(find.byKey(_indicator)).height, 54);
       expect(
         tester.getCenter(find.byKey(_indicator)).dx,
-        closeTo(tester.getCenter(market).dx, 0.5),
+        closeTo(tester.getCenter(discover).dx, 0.5),
       );
       expect(tester.takeException(), isNull);
     });

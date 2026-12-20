@@ -19,7 +19,9 @@ Future<void> openCompactNearby(WidgetTester tester) async {
   final strip = find.byKey(const ValueKey('explore-horizontal-tabs'));
   await tester.drag(strip, const Offset(-500, 0));
   await tester.pumpAndSettle();
-  await tester.tap(find.byKey(const ValueKey('explore-tab-recent')).hitTestable());
+  await tester.tap(
+    find.byKey(const ValueKey('explore-tab-recent')).hitTestable(),
+  );
   await tester.pumpAndSettle();
 }
 
@@ -65,8 +67,12 @@ void main() {
     expect(find.byKey(const ValueKey('bottom-navigation')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-chat')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-contacts')), findsOneWidget);
-    expect(find.byKey(const ValueKey('nav-market')), findsOneWidget);
-    expect(find.byKey(const ValueKey('header-explore')).hitTestable(), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-discover')), findsOneWidget);
+    expect(find.byKey(const ValueKey('nav-market')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('header-explore')).hitTestable(),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('nav-feed')), findsOneWidget);
     expect(find.byKey(const ValueKey('nav-profile')), findsOneWidget);
     // Allow pending demo requests to finish independently of dock animations.
@@ -108,13 +114,19 @@ void main() {
       await tester.pumpAndSettle();
       expect(search, findsNothing);
     }
-    await tester.tap(find.byKey(const ValueKey('nav-market')));
+    // IA-001: the market opens from inside Khám phá.
+    await tester.tap(find.byKey(const ValueKey('nav-discover')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('explore-market')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('market-local-search')), findsOneWidget);
     expect(search, findsNothing);
     await tester.tap(find.byKey(const ValueKey('market-header-explore')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('explore-compact-search')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('explore-compact-search')),
+      findsOneWidget,
+    );
     expect(search, findsNothing);
     for (var step = 0; step < 3; step++) {
       await tester.pump(const Duration(milliseconds: 200));
@@ -201,7 +213,10 @@ void main() {
     expect(friend.hitTestable(), findsOneWidget);
     await tester.tap(find.byType(PopupMenuButton<int>).hitTestable());
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(PopupMenuItem<int>, 'Nhóm chat'), findsOneWidget);
+    expect(
+      find.widgetWithText(PopupMenuItem<int>, 'Nhóm chat'),
+      findsOneWidget,
+    );
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     // Contacts uses the shared header search rather than a duplicate input.
@@ -251,9 +266,14 @@ void main() {
     final tabs = find.byKey(const ValueKey('explore-horizontal-tabs'));
     await tester.drag(tabs, const Offset(500, 0));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('explore-tab-all')).hitTestable());
+    await tester.tap(
+      find.byKey(const ValueKey('explore-tab-all')).hitTestable(),
+    );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('explore-compact-search')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('explore-compact-search')),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('shell-global-search')), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -434,7 +454,10 @@ void main() {
     expect(direct.hitTestable(), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('chat-folder-groups')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('rail-room-1')).hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('rail-room-1')).hitTestable(),
+      findsOneWidget,
+    );
     // The independent avatar strip may still show a person's display name.
     expect(direct, findsNothing);
   });

@@ -18,8 +18,8 @@ void main() {
     const headerControls = {
       'chat': 'header-explore',
       'contacts': 'contacts-search-open',
+      'discover': 'explore-market',
       'feed': 'header-search-open',
-      'market': 'market-header-explore',
       'profile': 'profile-settings-open',
     };
     for (final entry in headerControls.entries) {
@@ -41,11 +41,25 @@ void main() {
       if (entry.key == 'contacts' || entry.key == 'profile') {
         // These pages own their headers; the shell must not add a duplicate.
         expect(header, findsNothing, reason: entry.key);
+      } else if (entry.key == 'discover') {
+        // Khám phá draws its own compact header with the market entry.
+        expect(find.byKey(const ValueKey('explore-back')), findsNothing);
       } else {
         expect(header, findsOneWidget, reason: entry.key);
         expect(tester.getSize(header).height, greaterThanOrEqualTo(44));
       }
     }
+    // IA-001: the market is reached from Khám phá and keeps its header.
+    await tester.tap(find.byKey(const ValueKey('nav-discover')).hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(const ValueKey('explore-market')).hitTestable(),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('market-header-explore')).hitTestable(),
+      findsOneWidget,
+    );
     for (var step = 0; step < 3; step++) {
       await tester.pump(const Duration(milliseconds: 200));
       await tester.pumpAndSettle();
@@ -127,7 +141,7 @@ void main() {
     await tester.pump();
 
     final scroller = find.byKey(const ValueKey('explore-compact-all'));
-    expect(find.byKey(const ValueKey('explore-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-back')), findsNothing);
     expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsNothing);
 
     final footer = find.byKey(const ValueKey('bottom-navigation'));
@@ -145,7 +159,11 @@ void main() {
     // The scroll notification schedules a post-frame rebuild. Sample actual
     // animation frames rather than assuming the animation has already started.
     var midHeight = tester.getSize(header).height;
-    for (var frame = 0; frame < 60 && midHeight == visibleHeaderHeight; frame++) {
+    for (
+      var frame = 0;
+      frame < 60 && midHeight == visibleHeaderHeight;
+      frame++
+    ) {
       await tester.pump(const Duration(milliseconds: 16));
       midHeight = tester.getSize(header).height;
     }
@@ -161,7 +179,7 @@ void main() {
       tester.getSize(find.byKey(const ValueKey('mobile-header-slot'))).height,
       0,
     );
-    expect(find.byKey(const ValueKey('explore-back')), findsOneWidget);
+    expect(find.byKey(const ValueKey('explore-back')), findsNothing);
     expect(find.byKey(const ValueKey('explore-fixed-tabs')), findsNothing);
     expect(tester.getTopLeft(footer).dy, greaterThan(visibleFooterTop + 56));
     final reverse = await tester.startGesture(tester.getCenter(scroller));

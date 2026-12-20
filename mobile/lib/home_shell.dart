@@ -276,8 +276,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     if (_scrollChrome.reveal()) setState(() {});
   }
 
-  SocoTab _discoverFrom = SocoTab.chat;
-
   void _select(int index) {
     final destination = SocoTab.values[index];
     // IA-006: only a second tap on Chat returns to the inbox. Switching from
@@ -285,9 +283,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     final reselectedChat = destination == SocoTab.chat && tab == SocoTab.chat;
     // IA-007: light selection feedback when the destination changes.
     if (destination != tab) unawaited(HapticFeedback.selectionClick());
-    if (destination == SocoTab.discover && tab != SocoTab.discover) {
-      _discoverFrom = tab;
-    }
     ref.read(mobileShellProvider.notifier).select(destination);
     setState(() {
       _mobileSearchOpen = false;
@@ -313,7 +308,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       if (compact && conversationOpen) setState(() => chatHomeRequest++);
       return;
     }
-    _select(SocoTab.chat.index);
+    // The market opens from Khám phá, so back returns there first.
+    _select(
+      tab == SocoTab.market ? SocoTab.discover.index : SocoTab.chat.index,
+    );
   }
 
   void _openInterpretation() {
@@ -583,7 +581,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             },
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
-            onBack: () => _select(_discoverFrom.index),
+            onOpenMarket: () => _select(SocoTab.market.index),
             onSearchRequested: _openMobileSearch,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: _openFeedPost,

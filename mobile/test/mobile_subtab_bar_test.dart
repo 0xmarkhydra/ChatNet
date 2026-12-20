@@ -225,12 +225,16 @@ void main() {
       final overview = key('explore-compact-all');
       final search = key('explore-compact-search');
       final strip = key('explore-fixed-tabs');
+      // IA-001: Khám phá is a bottom tab, so it shows the market entry and
+      // no back button.
       final back = key('explore-back');
+      final market = key('explore-market');
       final people = key('explore-scroll-people');
       final posts = key('explore-scroll-posts');
 
       expect(overview.hitTestable(), findsOneWidget);
-      expect(back.hitTestable(), findsOneWidget);
+      expect(back, findsNothing);
+      expect(market.hitTestable(), findsOneWidget);
       expect(strip, findsNothing);
       expect(find.text('Fixture Person 0'), findsOneWidget);
       await tester.enterText(search, 'query-not-matching-anyone');
@@ -244,7 +248,8 @@ void main() {
       expect(search, findsNothing);
       expect(find.text('Fixture Person 0'), findsOneWidget);
       expect(tester.getSize(strip).height, 46);
-      expect(back.hitTestable(), findsOneWidget);
+      expect(back, findsNothing);
+      expect(market.hitTestable(), findsOneWidget);
       final peopleScroller = find
           .descendant(of: people, matching: find.byType(Scrollable))
           .first;

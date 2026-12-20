@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
+import 'package:soco/localization.dart';
 import 'package:soco/presentation/mobile_shell_state.dart';
 
 void main() {
@@ -57,4 +58,65 @@ void main() {
     expect(container.read(mobileShellProvider).tab, SocoTab.chat);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('IA-001 tabs follow the spec and the market sits in Explore', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(SocoApp(api: DemoApi()));
+    await tester.pumpAndSettle();
+    final names = ['chat', 'contacts', 'discover', 'feed', 'profile'];
+    final xs = [
+      for (final name in names)
+        tester.getCenter(find.byKey(ValueKey('nav-$name'))).dx,
+    ];
+    expect(xs, orderedEquals([...xs]..sort()));
+    expect(find.byKey(const ValueKey('nav-market')), findsNothing);
+    expect(find.text('Danh bạ'), findsOneWidget);
+    expect(find.text('Khám phá'), findsWidgets);
+
+    final container = ProviderScope.containerOf(
+      tester.element(find.byKey(const ValueKey('nav-discover'))),
+    );
+    await tester.tap(find.byKey(const ValueKey('nav-discover')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('explore-market')));
+    await tester.pumpAndSettle();
+    expect(container.read(mobileShellProvider).tab, SocoTab.market);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(container.read(mobileShellProvider).tab, SocoTab.discover);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
+    testWidgets('IA-001 tab and market labels exist in $locale', (
+      tester,
+    ) async {
+      late BuildContext captured;
+      await tester.pumpWidget(
+        UiTranslations(
+          messages: const {},
+          locale: locale,
+          child: Builder(
+            builder: (context) {
+              captured = context;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      for (final key in [
+        'nav.contactsTab',
+        'nav.exploreTab',
+        'explore.marketTitle',
+        'explore.marketHint',
+      ]) {
+        expect(tr(captured, key), isNot(key));
+      }
+    });
+  }
 }

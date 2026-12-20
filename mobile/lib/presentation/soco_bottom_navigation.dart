@@ -30,22 +30,34 @@ class SocoBottomNavigationBar extends StatelessWidget {
   final String displayName;
   final String? avatarUrl;
 
+  /// IA-001: Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân, in this order.
+  /// The market is reached inside Khám phá, so it highlights that tab.
   static const _destinations =
       <({SocoTab tab, String label, SocoIconType icon})>[
         (tab: SocoTab.chat, label: 'nav.chat', icon: SocoIconType.chat),
         (
           tab: SocoTab.contacts,
-          label: 'nav.contacts',
+          label: 'nav.contactsTab',
           icon: SocoIconType.contacts,
         ),
+        (
+          tab: SocoTab.discover,
+          label: 'nav.exploreTab',
+          icon: SocoIconType.discover,
+        ),
         (tab: SocoTab.feed, label: 'nav.feed', icon: SocoIconType.feed),
-        (tab: SocoTab.market, label: 'nav.market', icon: SocoIconType.discover),
         (
           tab: SocoTab.profile,
           label: 'nav.profile',
           icon: SocoIconType.profile,
         ),
       ];
+
+  SocoTab get _current =>
+      selected == SocoTab.market ? SocoTab.discover : selected;
+
+  int get _currentIndex =>
+      _destinations.indexWhere((item) => item.tab == _current);
 
   String? _unreadSemanticsValue(BuildContext context, SocoTab tab) {
     if (tab != SocoTab.chat || unreadTotal <= 0) return null;
@@ -56,7 +68,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (compact) return _buildFloatingBar(context);
-    final index = selected.index;
+    final index = _currentIndex;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     return Container(
       key: const ValueKey('bottom-navigation'),
@@ -140,7 +152,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                     Expanded(
                       child: Semantics(
                         button: true,
-                        selected: selected == item.tab,
+                        selected: _current == item.tab,
                         label: tr(context, item.label),
                         value: _unreadSemanticsValue(context, item.tab),
                         child: InkWell(
@@ -158,14 +170,14 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                   children: [
                                     IconTheme(
                                       data: IconThemeData(
-                                        color: selected == item.tab
+                                        color: _current == item.tab
                                             ? socoBlue
                                             : const Color(0xFF8893A9),
                                         size: 25,
                                       ),
                                       child: item.tab == SocoTab.profile
                                           ? _profileAvatar(
-                                              selected: selected == item.tab,
+                                              selected: _current == item.tab,
                                             )
                                           : SocoIcon(item.icon),
                                     ),
@@ -224,10 +236,10 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                     style: TextStyle(
                                       fontSize: compact ? 10 : 11,
                                       height: 1.1,
-                                      color: selected == item.tab
+                                      color: _current == item.tab
                                           ? socoBlue
                                           : socoMuted,
-                                      fontWeight: selected == item.tab
+                                      fontWeight: _current == item.tab
                                           ? FontWeight.w800
                                           : FontWeight.w600,
                                     ),
@@ -254,7 +266,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
     final highContrast = MediaQuery.highContrastOf(context);
     final dark = Theme.of(context).brightness == Brightness.dark;
-    final index = _destinations.indexWhere((item) => item.tab == selected);
+    final index = _currentIndex;
     final tint = dark
         ? (highContrast ? const Color(0xff0f172a) : const Color(0xc20f172a))
         : (highContrast ? Colors.white : const Color(0xccffffff));
@@ -333,7 +345,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                               Expanded(
                                 child: Semantics(
                                   button: true,
-                                  selected: selected == item.tab,
+                                  selected: _current == item.tab,
                                   label: tr(context, item.label),
                                   value: _unreadSemanticsValue(
                                     context,
@@ -349,7 +361,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                       children: [
                                         _navGlyph(
                                           item.tab,
-                                          active: selected == item.tab,
+                                          active: _current == item.tab,
                                           inactive: inactive,
                                         ),
                                         const SizedBox(height: 2),
@@ -364,7 +376,7 @@ class SocoBottomNavigationBar extends StatelessWidget {
                                                 maxLines: 1,
                                                 overflow: TextOverflow.ellipsis,
                                                 style: TextStyle(
-                                                  color: selected == item.tab
+                                                  color: _current == item.tab
                                                       ? Colors.white
                                                       : inactive,
                                                   fontSize: 10,
