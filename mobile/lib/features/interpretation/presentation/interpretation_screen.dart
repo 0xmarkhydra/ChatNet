@@ -124,6 +124,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     return id is int && id > 0 ? 'chatnet.interpretation.history.$id' : null;
   }
 
+  double _readSpeed = 1;
+
   /// AI-003: the chosen mode and language pair survive the next session.
   String? get _prefsKey {
     final id = widget.api.user['id'];
@@ -154,10 +156,12 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       final source = saved['source'], target = saved['target'];
       if (source is! String || target is! String) return;
       final pair = interpretationPair(mode, source, target);
+      final speed = (saved['readSpeed'] as num?)?.toDouble();
       _update(() {
         _mode = mode;
         _source = pair.$1;
         _target = pair.$2;
+        if (interpretationReadSpeeds.contains(speed)) _readSpeed = speed!;
       });
     } catch (_) {
       /* Defaults stay when local storage is unavailable or malformed. */
@@ -175,6 +179,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
               'mode': _mode,
               'source': _source,
               'target': _target,
+              'readSpeed': _readSpeed,
             }),
           )
           .catchError((Object _) {}),
@@ -549,6 +554,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         throw StateError('Voice unavailable');
       }
       await _tts.setLanguage(language);
+      await _tts.setSpeechRate(interpretationTtsRate(_readSpeed));
       if (!mounted || !widget.visible || generation != _playGeneration) return;
       await _tts.speak(item.translation!);
     } catch (_) {
@@ -722,7 +728,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       _source = pair.$1;
       _target = pair.$2;
       _error = null;
-    });    _savePrefs();
+    });
+    _savePrefs();
   }
 
   String _foldLanguage(String text) {
@@ -1600,6 +1607,30 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                         onPressed: _speaking ? null : () => _read(item),
                         icon: const Icon(Icons.volume_up_outlined, size: 18),
                       ),
+                      Semantics(
+                        button: true,
+                        label: t('calls.ambientReadSpeed').replaceAll(
+                          '{rate}',
+                          interpretationReadSpeedLabel(_readSpeed),
+                        ),
+                        excludeSemantics: true,
+                        child: TextButton(
+                          key: const ValueKey('interpretation-read-speed'),
+                          style: TextButton.styleFrom(
+                            minimumSize: const Size(44, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
+                          onPressed: () {
+                            _update(
+                              () => _readSpeed = nextInterpretationReadSpeed(
+                                _readSpeed,
+                              ),
+                            );
+                            _savePrefs();
+                          },
+                          child: Text(interpretationReadSpeedLabel(_readSpeed)),
+                        ),
+                      ),
                     ],
                   )
                 else if (item.failed)
@@ -2425,3 +2456,18 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     super.dispose();
   }
 }
+
+/// AI-011: read-aloud speeds shown to people, in tap order.
+const interpretationReadSpeeds = <double>[0.75, 1, 1.25];
+
+double nextInterpretationReadSpeed(double current) {
+  final index = interpretationReadSpeeds.indexOf(current);
+  final next = (index + 1) % interpretationReadSpeeds.length;
+  return interpretationReadSpeeds[next];
+}
+
+/// flutter_tts uses 0.5 as the normal rate on iOS and Android.
+double interpretationTtsRate(double speed) => 0.5 * speed;
+
+String interpretationReadSpeedLabel(double speed) =>
+    '${speed == speed.roundToDouble() ? speed.toInt() : speed}×';
