@@ -2923,6 +2923,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
   }
 
   Widget _post(Json post) {
+    final compactAuthor = MediaQuery.sizeOf(context).width <= 760;
     final media = objects(post['attachments']);
     final original = post['originalPost'] is Map
         ? object(post['originalPost'])
@@ -2960,18 +2961,23 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
             key: ValueKey('feed-post-author-${post['id']}'),
             onTap: () => _openVisitor(post['author']?.toString() ?? ''),
             borderRadius: BorderRadius.circular(50),
-            child: UserAvatar(
-              name: post['authorDisplayName']?.toString().isNotEmpty == true
-                  ? post['authorDisplayName'].toString()
-                  : post['author']?.toString() ?? '',
-              username: post['author']?.toString(),
-              size: 40,
-              circular: true,
-              showShadow: false,
-              fetchProfileImage: !widget.api.isDemo,
+            child: SizedBox.square(
+              dimension: compactAuthor ? SocoTokens.touch : 40,
+              child: Center(
+                child: UserAvatar(
+                  name: post['authorDisplayName']?.toString().isNotEmpty == true
+                      ? post['authorDisplayName'].toString()
+                      : post['author']?.toString() ?? '',
+                  username: post['author']?.toString(),
+                  size: compactAuthor ? 38 : 40,
+                  circular: true,
+                  showShadow: false,
+                  fetchProfileImage: !widget.api.isDemo,
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: compactAuthor ? 8 : 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3021,6 +3027,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           FeedPostAuthorLine(
+                            stacked: compactAuthor,
                             name:
                                 post['authorDisplayName']
                                         ?.toString()
@@ -3050,7 +3057,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                       ),
                       style: IconButton.styleFrom(
                         backgroundColor: Colors.transparent,
-                        minimumSize: const Size.square(SocoTokens.controlMd),
+                        minimumSize: Size.square(compactAuthor ? SocoTokens.touch : SocoTokens.controlMd),
                         padding: EdgeInsets.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
