@@ -68,6 +68,14 @@ func main() {
 		s.ai.apiStyle = "auto"
 	}
 
+	port := config.Env("PORT", "8084")
+	log.Printf("translate service listening on :%s provider=%s model=%s style=%s", port, s.ai.provider, s.ai.model, s.ai.apiStyle)
+	log.Fatal(http.ListenAndServe(":"+port, s.routes()))
+}
+
+// routes maps every endpoint. /health/provider makes a real provider call and
+// is not exposed by the gateway; keep it internal.
+func (s *server) routes() *http.ServeMux {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, _ *http.Request) {
 		status := "ok"
@@ -85,10 +93,7 @@ func main() {
 	mux.HandleFunc("GET /health/provider", s.providerHealth)
 	mux.Handle("POST /api/translate", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.translate)))
 	mux.Handle("POST /api/i18n/bundle", authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, http.HandlerFunc(s.translateUIBundle)))
-
-	port := config.Env("PORT", "8084")
-	log.Printf("translate service listening on :%s provider=%s model=%s style=%s", port, s.ai.provider, s.ai.model, s.ai.apiStyle)
-	log.Fatal(http.ListenAndServe(":"+port, mux))
+	return mux
 }
 
 func (s *server) providerHealth(w http.ResponseWriter, r *http.Request) {
