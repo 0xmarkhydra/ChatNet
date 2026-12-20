@@ -1,0 +1,160 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+var (
+	errCallAlreadyActive   = errors.New("conversation already has an active call")
+	errCallInviteFailed    = errors.New("cannot invite call participants")
+	errJoinPrivacyCheck    = errors.New("cannot verify call privacy")
+	errJoinNotAllowed      = errors.New("not allowed to join this call")
+	errJoinBlockedConflict = errors.New("blocked participants cannot join the same call")
+	errJoinFailed          = errors.New("cannot join call")
+)
+
+// callInvite is one row of call_participants written when a call starts.
+type callInvite struct {
+	UserID int64
+	Role   string
+	Joined bool
+}
+
+// callLifecycleStore writes the call_sessions and call_participants rows for
+// start, join, decline and finish. HTTP status mapping stays in calls.go.
+type callLifecycleStore struct {
+	db *pgxpool.Pool
+}
+
+func (s *server) callLifecycle() callLifecycleStore { return callLifecycleStore{db: s.db} }
+
+func (c callLifecycleStore) create(ctx context.Context, call callSession, invites []callInvite) (callSession, error) {
+	tx, err := c.db.Begin(ctx)
+	if err != nil {
+		return call, err
+	}
+	defer tx.Rollback(ctx)
+	err = tx.QueryRow(ctx, `
+		INSERT INTO call_sessions(id,conversation_id,created_by,media_type,status,livekit_room)
+		VALUES($1,$2,$3,$4,'ringing',$5)
+		ON CONFLICT DO NOTHING
+		RETURNING id,conversation_id,created_by,media_type,status,livekit_room,created_at,started_at,ended_at`,
+		call.ID, call.ConversationID, call.CreatedBy, call.MediaType, call.RoomName,
+	).Scan(
+		&call.ID, &call.ConversationID, &call.CreatedBy, &call.MediaType, &call.Status,
+		&call.RoomName, &call.CreatedAt, &call.StartedAt, &call.EndedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return call, errCallAlreadyActive
+	}
+	if err != nil {
+		return call, err
+	}
+	for _, invite := range invites {
+		var joinedAt any
+		if invite.Joined {
+			joinedAt = time.Now()
+		}
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at)
+			VALUES($1,$2,$3,$4,NULL,NULL)`, call.ID, invite.UserID, invite.Role, joinedAt); err != nil {
+			return call, errCallInviteFailed
+		}
+	}
+	return call, tx.Commit(ctx)
+}
+
+// join marks the participant joined under a per-call advisory lock, so two
+// blocked users can never be admitted to the same LiveKit room at once, even
+// across service instances.
+func (c callLifecycleStore) join(ctx context.Context, callID string, userID int64) error {
+	tx, err := c.db.Begin(ctx)
+	if err != nil {
+		return errJoinPrivacyCheck
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", callID); err != nil {
+		return errJoinPrivacyCheck
+	}
+	var stillAllowed bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(
+		SELECT 1 FROM call_sessions cs
+		JOIN conversations c ON c.id=cs.conversation_id
+		JOIN conversation_members cm ON cm.conversation_id=cs.conversation_id AND cm.user_id=$2
+		WHERE cs.id=$1 AND cs.status IN ('ringing','active')
+		  AND (c.type<>'direct' OR NOT EXISTS(
+		    SELECT 1 FROM conversation_members other JOIN user_blocks b ON
+		      (b.blocker_id=$2 AND b.blocked_id=other.user_id) OR
+		      (b.blocked_id=$2 AND b.blocker_id=other.user_id)
+		    WHERE other.conversation_id=c.id AND other.user_id<>$2
+		  ))
+	)`, callID, userID).Scan(&stillAllowed)
+	if err != nil {
+		return errJoinPrivacyCheck
+	}
+	if !stillAllowed {
+		return errJoinNotAllowed
+	}
+	var conflict bool
+	err = tx.QueryRow(ctx, `SELECT EXISTS(
+      SELECT 1 FROM call_participants cp JOIN user_blocks b ON
+        (b.blocker_id=$2 AND b.blocked_id=cp.user_id) OR
+        (b.blocked_id=$2 AND b.blocker_id=cp.user_id)
+      WHERE cp.call_id=$1 AND cp.user_id<>$2 AND cp.joined_at IS NOT NULL
+        AND cp.left_at IS NULL AND cp.declined_at IS NULL)`, callID, userID).Scan(&conflict)
+	if err != nil {
+		return errJoinPrivacyCheck
+	}
+	if conflict {
+		return errJoinBlockedConflict
+	}
+	tag, err := tx.Exec(ctx, `
+        UPDATE call_participants SET joined_at=COALESCE(joined_at,NOW()),left_at=NULL
+        WHERE call_id=$1 AND user_id=$2 AND declined_at IS NULL`, callID, userID)
+	if err != nil || tag.RowsAffected() == 0 || tx.Commit(ctx) != nil {
+		return errJoinFailed
+	}
+	return nil
+}
+
+// markActive is best effort: the call already works once the join committed.
+func (c callLifecycleStore) markActive(ctx context.Context, callID string) {
+	_, _ = c.db.Exec(ctx, `
+		UPDATE call_sessions SET status='active',started_at=COALESCE(started_at,NOW())
+		WHERE id=$1 AND status='ringing'`, callID)
+}
+
+func (c callLifecycleStore) decline(ctx context.Context, callID string, userID int64) error {
+	_, err := c.db.Exec(ctx, `
+		UPDATE call_participants SET declined_at=COALESCE(declined_at,NOW()),left_at=COALESCE(left_at,NOW())
+		WHERE call_id=$1 AND user_id=$2`, callID, userID)
+	return err
+}
+
+// finish ends the call, closes every participant row and queues the cleanup
+// job in one transaction.
+func (c callLifecycleStore) finish(ctx context.Context, call callSession, status string) error {
+	tx, err := c.db.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+	if _, err := tx.Exec(ctx, `UPDATE call_sessions SET status=$2,ended_at=NOW() WHERE id=$1`, call.ID, status); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE call_participants SET left_at=COALESCE(left_at,NOW()) WHERE call_id=$1`, call.ID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO call_revocations(reason,conversation_id,call_id,actor_user_id,target_user_id)
+		VALUES('call_finished',$1,$2,$3,$3)
+		ON CONFLICT DO NOTHING`, call.ConversationID, call.ID, call.CreatedBy); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}

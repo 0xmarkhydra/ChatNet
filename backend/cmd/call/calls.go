@@ -121,57 +121,31 @@ func (s *server) createCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tx, err := s.db.Begin(r.Context())
-	if err != nil {
-		httpx.Error(w, http.StatusInternalServerError, "cannot create call")
-		return
-	}
-	defer tx.Rollback(r.Context())
-
-	var call callSession
-	err = tx.QueryRow(r.Context(), `
-		INSERT INTO call_sessions(id,conversation_id,created_by,media_type,status,livekit_room)
-		VALUES($1,$2,$3,$4,'ringing',$5)
-		ON CONFLICT DO NOTHING
-		RETURNING id,conversation_id,created_by,media_type,status,livekit_room,created_at,started_at,ended_at`,
-		callID, body.ConversationID, claims.UserID, body.MediaType, roomName,
-	).Scan(
-		&call.ID, &call.ConversationID, &call.CreatedBy, &call.MediaType, &call.Status,
-		&call.RoomName, &call.CreatedAt, &call.StartedAt, &call.EndedAt,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		httpx.Error(w, http.StatusConflict, "conversation already has an active call")
-		return
-	}
-	if err != nil {
-		log.Printf("create call failed user=%d conversation=%d: %v", claims.UserID, body.ConversationID, err)
-		httpx.Error(w, http.StatusInternalServerError, "cannot create call")
-		return
-	}
-
+	invites := make([]callInvite, 0, len(members))
 	memberIDs := make([]int64, 0, len(members))
 	for _, item := range members {
-		role := "participant"
-		joined := false
+		invite := callInvite{UserID: item.UserID, Role: "participant"}
 		if item.UserID == claims.UserID {
-			role = "host"
-			joined = true
+			invite.Role, invite.Joined = "host", true
 		} else if item.Role == "owner" || item.Role == "admin" {
-			role = "cohost"
+			invite.Role = "cohost"
 		}
-		var joinedAt any
-		if joined {
-			joinedAt = time.Now()
-		}
-		if _, err := tx.Exec(r.Context(), `
-			INSERT INTO call_participants(call_id,user_id,role,joined_at,left_at,declined_at)
-			VALUES($1,$2,$3,$4,NULL,NULL)`, call.ID, item.UserID, role, joinedAt); err != nil {
-			httpx.Error(w, http.StatusInternalServerError, "cannot invite call participants")
-			return
-		}
+		invites = append(invites, invite)
 		memberIDs = append(memberIDs, item.UserID)
 	}
-	if err := tx.Commit(r.Context()); err != nil {
+	call, err := s.callLifecycle().create(r.Context(), callSession{
+		ID: callID, ConversationID: body.ConversationID, CreatedBy: claims.UserID,
+		MediaType: body.MediaType, RoomName: roomName,
+	}, invites)
+	switch {
+	case errors.Is(err, errCallAlreadyActive):
+		httpx.Error(w, http.StatusConflict, "conversation already has an active call")
+		return
+	case errors.Is(err, errCallInviteFailed):
+		httpx.Error(w, http.StatusInternalServerError, "cannot invite call participants")
+		return
+	case err != nil:
+		log.Printf("create call failed user=%d conversation=%d: %v", claims.UserID, body.ConversationID, err)
 		httpx.Error(w, http.StatusInternalServerError, "cannot create call")
 		return
 	}
@@ -235,65 +209,16 @@ func (s *server) joinCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Serialize simultaneous joins to prevent blocked users joining the same
-	// LiveKit room even when different service instances handle the requests.
-	tx, err := s.db.Begin(r.Context())
-	if err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify call privacy")
+	switch err := s.callLifecycle().join(r.Context(), call.ID, claims.UserID); {
+	case errors.Is(err, errJoinNotAllowed), errors.Is(err, errJoinBlockedConflict):
+		httpx.Error(w, http.StatusForbidden, err.Error())
 		return
-	}
-	defer tx.Rollback(r.Context())
-	if _, err := tx.Exec(r.Context(), "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", call.ID); err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify call privacy")
-		return
-	}
-	var stillAllowed bool
-	err = tx.QueryRow(r.Context(), `SELECT EXISTS(
-		SELECT 1 FROM call_sessions cs
-		JOIN conversations c ON c.id=cs.conversation_id
-		JOIN conversation_members cm ON cm.conversation_id=cs.conversation_id AND cm.user_id=$2
-		WHERE cs.id=$1 AND cs.status IN ('ringing','active')
-		  AND (c.type<>'direct' OR NOT EXISTS(
-		    SELECT 1 FROM conversation_members other JOIN user_blocks b ON
-		      (b.blocker_id=$2 AND b.blocked_id=other.user_id) OR
-		      (b.blocked_id=$2 AND b.blocker_id=other.user_id)
-		    WHERE other.conversation_id=c.id AND other.user_id<>$2
-		  ))
-	)`, call.ID, claims.UserID).Scan(&stillAllowed)
-	if err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify call privacy")
-		return
-	}
-	if !stillAllowed {
-		httpx.Error(w, http.StatusForbidden, "not allowed to join this call")
-		return
-	}
-	var conflict bool
-	err = tx.QueryRow(r.Context(), `SELECT EXISTS(
-      SELECT 1 FROM call_participants cp JOIN user_blocks b ON
-        (b.blocker_id=$2 AND b.blocked_id=cp.user_id) OR
-        (b.blocked_id=$2 AND b.blocker_id=cp.user_id)
-      WHERE cp.call_id=$1 AND cp.user_id<>$2 AND cp.joined_at IS NOT NULL
-        AND cp.left_at IS NULL AND cp.declined_at IS NULL)`, call.ID, claims.UserID).Scan(&conflict)
-	if err != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "cannot verify call privacy")
-		return
-	}
-	if conflict {
-		httpx.Error(w, http.StatusForbidden, "blocked participants cannot join the same call")
-		return
-	}
-	tag, err := tx.Exec(r.Context(), `
-        UPDATE call_participants SET joined_at=COALESCE(joined_at,NOW()),left_at=NULL
-        WHERE call_id=$1 AND user_id=$2 AND declined_at IS NULL`, call.ID, claims.UserID)
-	if err != nil || tag.RowsAffected() == 0 || tx.Commit(r.Context()) != nil {
-		httpx.Error(w, http.StatusServiceUnavailable, "cannot join call")
+	case err != nil:
+		httpx.Error(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
 	if claims.UserID != call.CreatedBy {
-		_, _ = s.db.Exec(r.Context(), `
-			UPDATE call_sessions SET status='active',started_at=COALESCE(started_at,NOW())
-			WHERE id=$1 AND status='ringing'`, call.ID)
+		s.callLifecycle().markActive(r.Context(), call.ID)
 		call.Status = "active"
 	}
 
@@ -330,9 +255,7 @@ func (s *server) declineCall(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if member.ConversationType == "direct" || claims.UserID == call.CreatedBy {
-		if _, err := s.db.Exec(r.Context(), `
-			UPDATE call_participants SET declined_at=COALESCE(declined_at,NOW()),left_at=COALESCE(left_at,NOW())
-			WHERE call_id=$1 AND user_id=$2`, call.ID, claims.UserID); err != nil {
+		if err := s.callLifecycle().decline(r.Context(), call.ID, claims.UserID); err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "cannot decline call")
 			return
 		}
@@ -408,24 +331,7 @@ func (s *server) endCall(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) finishCall(ctx context.Context, call *callSession, status string) error {
-	tx, err := s.db.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
-	if _, err := tx.Exec(ctx, `UPDATE call_sessions SET status=$2,ended_at=NOW() WHERE id=$1`, call.ID, status); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `UPDATE call_participants SET left_at=COALESCE(left_at,NOW()) WHERE call_id=$1`, call.ID); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(ctx, `
-		INSERT INTO call_revocations(reason,conversation_id,call_id,actor_user_id,target_user_id)
-		VALUES('call_finished',$1,$2,$3,$3)
-		ON CONFLICT DO NOTHING`, call.ConversationID, call.ID, call.CreatedBy); err != nil {
-		return err
-	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := s.callLifecycle().finish(ctx, *call, status); err != nil {
 		return err
 	}
 	call.Status = status
