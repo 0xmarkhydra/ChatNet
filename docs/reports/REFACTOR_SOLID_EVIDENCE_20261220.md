@@ -21,7 +21,7 @@ Head 0094112e on refactor/solid, compared with main fc932eb0. This file records 
 | Web unit tests | `vitest run` | PASS, 1,753 / 1,753 |
 | Web build | `npm run build` | PASS |
 | Flutter analyze | `flutter analyze` (Flutter 3.50.0) | 0 errors, 0 warnings |
-| Flutter tests | `flutter test` | PASS, 796 / 796 plus channel tests added after |
+| Flutter tests | `flutter test` | PASS, 799 / 799 |
 | Mobile policy | `node scripts/mobile-policy-check.mjs origin/main` | PASS, 0 new findings |
 | File size gate | `node scripts/source-size-check.mjs origin/main` | PASS |
 | Desktop (Electron) unit tests | `npm test` in desktop | PASS, 87 tests (earlier run today) |
