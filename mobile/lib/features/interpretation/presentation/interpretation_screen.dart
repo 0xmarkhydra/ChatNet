@@ -17,51 +17,7 @@ import '../data/interpretation_languages.dart';
 import '../data/interpretation_preview.dart';
 
 part 'live_interpretation.dart';
-
-const _languages = interpretationLanguages;
-
-class _Segment {
-  _Segment(
-    this.original,
-    this.source,
-    this.target,
-    this.self, {
-    this.translation,
-    this.unknown = false,
-    this.byLanguage = false,
-  });
-  String original;
-  String source, target;
-  bool self, unknown;
-  final bool byLanguage;
-  String? translation;
-  bool failed = false;
-  Json toJson() => {
-    'original': original,
-    'source': source,
-    'target': target,
-    'self': self,
-    'byLanguage': byLanguage,
-    'translation': translation,
-  };
-  static _Segment? fromJson(dynamic raw) {
-    if (raw is! Map ||
-        raw['original'] is! String ||
-        raw['translation'] is! String ||
-        !_languages.containsKey(raw['source']) ||
-        !_languages.containsKey(raw['target'])) {
-      return null;
-    }
-    return _Segment(
-      raw['original'] as String,
-      raw['source'] as String,
-      raw['target'] as String,
-      raw['self'] == true,
-      translation: raw['translation'] as String,
-      byLanguage: raw['byLanguage'] == true,
-    );
-  }
-}
+part 'interpretation_transcript.dart';
 
 /// The in-person interpreter is independent from call translation settings.
 /// Device recognition is turn-based; continuous mode restarts short sessions.
@@ -100,13 +56,6 @@ class _InterpretationScreenState extends State<InterpretationScreen>
   bool get _voiceSupported => canDistinguishSpeakers(_source, _target);
   bool get _voiceMode => _auto && _preferVoice && _voiceSupported;
   String? _calibration;
-  String get _calibrationKey => switch (_calibration) {
-    'self' => 'calls.ambientVoiceSelf',
-    'other' => 'calls.ambientVoiceOther',
-    'checking' => 'calls.ambientVoiceChecking',
-    'uncertain' => 'calls.ambientVoiceUncertain',
-    _ => 'calls.ambientVoiceReady',
-  };
   bool _active = false, _speaking = false, _self = false, _connecting = false;
   AmbientLive? _live;
   final _liveOpen = <String, _Segment>{};
@@ -620,17 +569,14 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         value: jsonEncode(list.take(10).toList()),
       );
       if (mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(t('common.saved'))));
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(t('common.saved'))));
       }
     } catch (_) {
       _update(() => _error = 'calls.ambientActionError');
     }
   }
-
-  String _historyTimestamp(Json item) => DateTime.fromMillisecondsSinceEpoch(
-    item['time'] is int ? item['time'] as int : 0,
-  ).toLocal().toString().split('.').first;
 
   Future<void> _showHistory() async {
     await _stop();
@@ -719,12 +665,6 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     }
   }
 
-  String _shortCode(String code) => switch (code) {
-    'zh-hant' => 'ZH-T',
-    'pt-pt' => 'PT-PT',
-    'tl' => 'FIL',
-    _ => code.toUpperCase(),
-  };
   bool get _canSwap =>
       interpretationOptions(_mode, true).contains(_target) &&
       interpretationOptions(_mode, false).contains(_source);
@@ -736,24 +676,6 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       _target = pair.$2;
       _error = null;
     });
-  }
-
-  String _foldLanguage(String text) {
-    const groups = [
-      'àáạảãâầấậẩẫăằắặẳẵ',
-      'èéẹẻẽêềếệểễ',
-      'ìíịỉĩ',
-      'òóọỏõôồốộổỗơờớợởỡ',
-      'ùúụủũưừứựửữ',
-      'ỳýỵỷỹ',
-      'đ',
-    ];
-    const replacements = ['a', 'e', 'i', 'o', 'u', 'y', 'd'];
-    var folded = text.toLowerCase();
-    for (var i = 0; i < groups.length; i++) {
-      folded = folded.replaceAll(RegExp('[${groups[i]}]'), replacements[i]);
-    }
-    return folded;
   }
 
   Future<void> _pickLanguage(String label, String value, bool source) async {
@@ -1088,7 +1010,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         ? 'calls.ambientConnecting'
         : _active
         ? (_voiceMode
-              ? _calibrationKey
+              ? _calibrationKeyFor(_calibration)
               : _auto
               ? 'calls.ambientAutoListening'
               : 'calls.listening')
@@ -1552,8 +1474,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                     if (!item.unknown) ...[
                       Text(
                         '${_languages[item.source]!.$5} ${_languages[item.source]!.$2}',
-                        style: Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(color: colors.onSurfaceVariant),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                       Icon(
                         Icons.arrow_forward,
@@ -1562,8 +1485,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       ),
                       Text(
                         '${_languages[item.target]!.$5} ${_languages[item.target]!.$2}',
-                        style: Theme.of(context).textTheme.labelSmall
-                            ?.copyWith(color: colors.onSurfaceVariant),
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colors.onSurfaceVariant,
+                        ),
                       ),
                     ],
                   ],
@@ -1624,19 +1548,6 @@ class _InterpretationScreenState extends State<InterpretationScreen>
           ),
         ),
       ],
-    );
-  }
-
-  Widget _panel(Widget child, {EdgeInsets padding = const EdgeInsets.all(12)}) {
-    final colors = Theme.of(context).colorScheme;
-    return Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: colors.surface,
-        border: Border.all(color: colors.outlineVariant),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: child,
     );
   }
 
@@ -1710,6 +1621,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       icon: Icon(wide ? Icons.swap_vert_rounded : Icons.swap_horiz_rounded),
     );
     return _panel(
+      context,
       Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2066,6 +1978,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       ),
     );
     return _panel(
+      context,
       Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -2190,6 +2103,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
       ),
     );
     return _panel(
+      context,
       Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -2249,6 +2163,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
             MediaQuery.textScalerOf(context).scale(14) >= 21;
         final padding = wide ? 12.0 : 6.0;
         final header = _panel(
+          context,
           Row(
             children: [
               Container(
