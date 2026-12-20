@@ -29,7 +29,7 @@ Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude revie
 
 ## 3. Navigation
 
-- **IA-001** — Giữ năm tab Chat, Dan bạ, Khám phá, Bảng tin, Cá nhân đúng thứ tự và chức năng; thiết kế lại nội bộ.
+- **IA-001** — Giữ năm tab Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân đúng thứ tự và chức năng; thiết kế lại nội bộ.
 - **IA-002** — Header và thanh tab linh hoạt theo màn hình.
 - **IA-003** — Compact mặc định, tùy chỉnh mật độ.
 - **IA-004** — Tìm kiếm toàn cục và theo module.
