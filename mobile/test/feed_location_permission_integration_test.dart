@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:geolocator/geolocator.dart';
@@ -5,6 +7,7 @@ import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/localization.dart';
+import 'package:soco/public_post_location.dart';
 
 class _DeniedLocation extends GeolocatorPlatform {
   _DeniedLocation(this.initial);
@@ -40,6 +43,25 @@ class _DeniedLocation extends GeolocatorPlatform {
   }
 }
 
+class _TransientLocation extends GeolocatorPlatform {
+  final positions = StreamController<Position>();
+
+  @override
+  Future<LocationPermission> checkPermission() async =>
+      LocationPermission.whileInUse;
+
+  @override
+  Future<Position> getCurrentPosition({
+    LocationSettings? locationSettings,
+  }) async {
+    throw TimeoutException('fixture temporary location error');
+  }
+
+  @override
+  Stream<Position> getPositionStream({LocationSettings? locationSettings}) =>
+      positions.stream;
+}
+
 class _PostApi extends DemoApi {
   final publishAttempts = <Json>[];
   final updateAttempts = <({String path, Json body})>[];
@@ -57,6 +79,42 @@ class _PostApi extends DemoApi {
 }
 
 void main() {
+  testWidgets('temporary location error retains best accepted position', (
+    tester,
+  ) async {
+    final previous = GeolocatorPlatform.instance;
+    final locator = _TransientLocation();
+    GeolocatorPlatform.instance = locator;
+    addTearDown(() async {
+      GeolocatorPlatform.instance = previous;
+      await locator.positions.close();
+    });
+    Position position(double latitude, double accuracy) => Position(
+      latitude: latitude,
+      longitude: 106.7,
+      timestamp: DateTime.now(),
+      accuracy: accuracy,
+      altitude: 0,
+      altitudeAccuracy: 0,
+      heading: 0,
+      headingAccuracy: 0,
+      speed: 0,
+      speedAccuracy: 0,
+    );
+    final capture = capturePublicPostLocation();
+    await tester.pump();
+    locator.positions.add(position(10.77, 25));
+    locator.positions.addError(TimeoutException('fixture stream error'));
+    locator.positions.add(position(10.78, 60));
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    final result = await capture;
+    expect(result['latitude'], 10.77);
+    expect(result['longitude'], 106.7);
+    expect(result['accuracy'], 25);
+  });
+
   for (final (width, scale, permission, audience, value) in [
     (390.0, 1.0, LocationPermission.denied, 'Bạn bè', 'friends'),
     (320.0, 1.35, LocationPermission.deniedForever, 'Chỉ mình tôi', 'private'),
