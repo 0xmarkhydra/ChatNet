@@ -163,7 +163,9 @@ function createMainWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => { if (url !== (dev ? DEV_URL : APP_URL)) event.preventDefault() })
   mainWindow.webContents.on('will-redirect', (event) => event.preventDefault())
   mainWindow.webContents.on('render-process-gone', resetNativeGrants)
-  mainWindow.webContents.on('did-start-navigation', resetNativeGrants)
+  mainWindow.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) resetNativeGrants()
+  })
   screenshots.attach(mainWindow)
   windowLifecycle.attach(mainWindow)
   mainWindow.on('closed', () => { resetNativeGrants(); mainWindow = undefined })
