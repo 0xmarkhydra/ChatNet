@@ -105,6 +105,19 @@ Phạm vi: branch `task/sovo-mobile-integration-20261219`, baseline `15121b2b2d4
 
 Bằng chứng cục bộ (không thuộc Git): `mobile/.dart_tool/socco-focused-final.log` (13 ca, exit 0), `mobile/.dart_tool/socco-integration-qa.log` (lần chạy trước sửa lỗi, FAIL), `mobile/.dart_tool/socco-analyze.log` (exit 1). Bằng chứng checkout sạch tại `.tmp/socco-qa-clean-9b37dab0/mobile/.dart_tool/`: `socco-clean-focused.log` (13/13, exit 0, SHA-256 `617944d146732610bd9ac5c6c4dbf2beb861335756eeaa1299ac7ba853465f0`), `socco-clean-feature-regression.log` (59/59, exit 0, SHA-256 `28bba6a82f28f183f8d0f7686a3d3f728ab278295820c0055c6fbcc459950092`), `socco-clean-analyze.log` (exit 1, 226 info, SHA-256 `847e9b2bd67704190d2ee89e4ca3b48bdf99f4e59e28dc7c7d4f0404aac0e280`). Các mã commit trong bảng chỉ tham chiếu mã nguồn và test; chỉ kết quả chạy được nêu rõ mới là bằng chứng. Không gọi backend thật, GPS thật hoặc triển khai.
 
+## Nghiệm thu bổ sung SOCCO-270 và SOCCO-135 — 2026-12-20
+
+Checkout fixture sạch `da8267c6fbf2541742ef55dfb99f599f1e3ec078`, branch nguồn `task/sovo-mobile-integration-20261219`. Các tệp Bạn bè chưa commit giữ nguyên ngoài checkout kiểm thử.
+
+| Yêu cầu | Commit | Tệp và ca kiểm thử | Kết quả | Phạm vi còn thiếu |
+|---|---|---|---|---|
+| SOCCO-270 — Hợp đồng gợi ý Khám phá | `bd5f4951`, `da8267c6` | `mobile/test/explore_suggestions_retry_integration_test.dart` — phân biệt nhóm chung và bạn chung, retry sau lỗi và chặn GET đồng thời; compact/full; chuyển vi/en/zh/ja/ko | PASS 4/4. Fixture dùng `mutualGroups: 2`, `mutualFriends: 3`, metadata bằng 0. Không gắn nhãn nhóm chung thành bạn chung. | Audit toàn bộ Mobile/API S02 và kiểm thử native ngoài phạm vi. |
+| SOCCO-135 — Phân trang tin nhắn | `61c675b0`, `da8267c6` | `mobile/test/message_pagination_integration_test.dart` — hai ca trang cũ, gồm trang ngắn có ID trùng/không đúng thứ tự và trang đủ 80 mục không có ID cũ hơn. | PASS 2/2. Cursor/limit/channel đúng; kích hoạt lặp khi pending chỉ một GET; ID duy nhất, thứ tự hiển thị tăng dần, bản tin hiện có giữ nguyên, không tải tiếp khi hết dữ liệu. | Ticket Plane còn các nhóm characterization khác và yêu cầu test trên main. |
+| SOCCO-243 — Full Flutter regression | `da8267c6` | `flutter test --no-pub --concurrency=4 --timeout=120s --dart-define=API_URL=http://127.0.0.1:1 --dart-define=WEB_URL=http://127.0.0.1:1 --reporter=json test` | PASS 567/567, 116 suite, exit 0, 0 fail, 0 skip. Đối chiếu inventory báo cáo baseline 558 ca: giữ đủ 558, thêm 9, mất 0. | Web/PWA React, Go, Desktop, native runtime NOT RUN ở SHA này. |
+| SOCCO-263 — Kiểm tra Mobile | `da8267c6` | `node --test scripts/mobile-policy-check.test.mjs`; `node scripts/mobile-policy-check.mjs origin/main`; `flutter analyze --no-pub` | Policy PASS 4/4, 0 phát hiện mới, merge base `af05c655`; analyze FAIL exit 1 với 226 info, 0 warning/error, không tăng số info so với lần kiểm tra sạch trước. | Build/release native và CI từ xa chưa có bằng chứng tại SHA này. |
+
+Bằng chứng từ checkout sạch `.tmp/socco-qa-clean-61c675b0/mobile/.dart_tool/`: `socco-full-regression-da8267c6.jsonl` (SHA-256 `cb09081ff62c49d2b0b0d02e49452f9bc3f53b8046f17680f42d76e32d9d7f7e`), `socco-analyze-da8267c6.log` (SHA-256 `229bf519b4547e87dc33d39a001817d8a954598f3a1f3aeb963cbb48e332ed03`). HEAD trước và sau regression trùng nhau, cây Git sạch. Mọi truy cập trong test dùng fixture hoặc loopback. Không chuyển kết quả sang SHA có mã ứng dụng khác.
+
 ## Lịch sử thay đổi
 
 - 1.0.0 (2026-11-19) — Một hàng và một checkpoint riêng cho mỗi ID.
