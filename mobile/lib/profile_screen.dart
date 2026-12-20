@@ -20,6 +20,7 @@ import 'profile_extras.dart';
 import 'features/feed/presentation/widgets/feed_attachment_image.dart';
 import 'feed_story_create_sheet.dart';
 import 'features/settings/presentation/security_sessions_screen.dart';
+import 'features/settings/presentation/widgets/profile_appearance_setting.dart';
 import 'core/widgets/mobile_page_header.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -1135,32 +1136,40 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     onTap: onTap,
     child: Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      child: Row(
-        children: [
-          _settingIcon(icon, color),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                    color: socoNavy,
-                  ),
-                ),
-                if (subtitle != null)
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            _settingIcon(icon, color),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
                   Text(
-                    subtitle,
-                    style: const TextStyle(fontSize: 12, color: socoMuted),
+                    title,
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: socoNavy,
+                    ),
                   ),
-              ],
+                  if (subtitle != null)
+                    Text(
+                      subtitle,
+                      style: const TextStyle(fontSize: 12, color: socoMuted),
+                    ),
+                ],
+              ),
             ),
-          ),
-          trailing ?? const Icon(Icons.chevron_right_rounded, color: socoMuted),
-        ],
+            if (trailing != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+                child: trailing,
+              )
+            else
+              const Icon(Icons.chevron_right_rounded, color: socoMuted),
+          ],
+        ),
       ),
     ),
   );
@@ -1168,12 +1177,15 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   Widget _valueTrailing(String value) => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      Text(
-        value,
-        style: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.w700,
-          color: socoBlue,
+      Flexible(
+        child: Text(
+          value,
+          textAlign: TextAlign.end,
+          style: const TextStyle(
+            fontSize: 13,
+            fontWeight: FontWeight.w700,
+            color: socoBlue,
+          ),
         ),
       ),
       const Icon(Icons.chevron_right_rounded, color: socoMuted),
@@ -1424,20 +1436,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           subtitle: 'Tin nhắn, đơn hàng, tin 24h',
           onTap: widget.onNotifications,
         ),
-      if (match('Giao diện hiển thị'))
-        _settingRow(
+      if (match('Giao diện hiển thị') ||
+          match(tr(context, 'profile.appearance')))
+        ProfileAppearanceSetting(
           key: const ValueKey('profile-settings-theme'),
-          icon: LucideIcons.sun,
-          color: const Color(0xFFD97706),
-          title: 'Giao diện tối',
-          trailing: ValueListenableBuilder<bool>(
-            valueListenable: darkModeNotifier,
-            builder: (context, dark, _) => Switch.adaptive(
-              value: dark,
-              onChanged: (value) => setDarkMode(widget.api, value),
-            ),
-          ),
-          onTap: () => setDarkMode(widget.api, !darkModeNotifier.value),
+          onChanged: (dark) => setDarkMode(widget.api, dark),
         ),
       if (match('Trợ giúp & Điều khoản'))
         _settingRow(

@@ -2,6 +2,9 @@
 /// controls) so the legacy server bundle stays under its 160-entry limit.
 const screenMessages = <String, Map<String, String>>{
   'vi': {
+    'profile.appearance': 'Chế độ sáng / tối',
+    'profile.appearanceLight': 'Sáng',
+    'profile.appearanceDark': 'Tối',
     'chat.pollVoteCount': '{count} phiếu',
     'chat.mentionSuggestions': 'Nhắc tên',
     'chat.replyPreviewTitle': 'Trả lời {name}',
@@ -264,6 +267,9 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'en': {
+    'profile.appearance': 'Light / dark mode',
+    'profile.appearanceLight': 'Light',
+    'profile.appearanceDark': 'Dark',
     'chat.pollVoteCount': '{count} votes',
     'chat.mentionSuggestions': 'Mention suggestions',
     'chat.replyPreviewTitle': 'Replying to {name}',
@@ -523,6 +529,9 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'zh': {
+    'profile.appearance': '浅色 / 深色模式',
+    'profile.appearanceLight': '浅色',
+    'profile.appearanceDark': '深色',
     'chat.pollVoteCount': '{count} 票',
     'chat.mentionSuggestions': '提及建议',
     'chat.replyPreviewTitle': '回复 {name}',
@@ -773,6 +782,9 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ja': {
+    'profile.appearance': 'ライト / ダークモード',
+    'profile.appearanceLight': 'ライト',
+    'profile.appearanceDark': 'ダーク',
     'chat.pollVoteCount': '{count}票',
     'chat.mentionSuggestions': 'メンション候補',
     'chat.replyPreviewTitle': '{name} に返信',
@@ -1025,6 +1037,9 @@ const screenMessages = <String, Map<String, String>>{
     'brand.tagline': 'Sovo v2.4 · Understand. Connect. Together.',
   },
   'ko': {
+    'profile.appearance': '라이트 / 다크 모드',
+    'profile.appearanceLight': '라이트',
+    'profile.appearanceDark': '다크',
     'chat.pollVoteCount': '{count}표',
     'chat.mentionSuggestions': '멘션 추천',
     'chat.replyPreviewTitle': '{name}님에게 답장',
