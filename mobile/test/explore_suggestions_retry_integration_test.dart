@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
@@ -8,13 +10,45 @@ import 'package:soco/localization.dart';
 class _SuggestionsRetryApi extends DemoApi {
   static const marker = 'fixture-suggestions-technical-detail';
   int suggestionReads = 0;
+  final retryResponse = Completer<List<Json>>();
 
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
     if (method == 'GET' && path == '/api/users/suggestions') {
       suggestionReads++;
       if (suggestionReads == 1) throw const ApiError(marker, 503);
-      return <Json>[];
+      return retryResponse.future;
+    }
+    return super.request(method, path, body);
+  }
+}
+
+class _SuggestionsMetadataApi extends DemoApi {
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    if (method == 'GET' && path == '/api/users/suggestions') {
+      return <Json>[
+        {
+          'id': 81,
+          'username': 'shared_groups_fixture',
+          'displayName': 'Group Fixture',
+          'online': false,
+          'mutualGroups': 2,
+          'reason': '2 nhóm chung',
+        },
+        {
+          'id': 82,
+          'username': 'mutual_friends_fixture',
+          'displayName': 'Friend Fixture',
+          'mutualFriends': 3,
+        },
+        {
+          'id': 83,
+          'username': 'no_connection_metadata_fixture',
+          'displayName': 'No Metadata Fixture',
+          'mutualGroups': 0,
+        },
+      ];
     }
     return super.request(method, path, body);
   }
@@ -22,6 +56,40 @@ class _SuggestionsRetryApi extends DemoApi {
 
 void main() {
   for (final compact in [false, true]) {
+    testWidgets('Explore distinguishes shared groups and mutual friends: compact=$compact', (
+      tester,
+    ) async {
+      tester.view.physicalSize =
+          compact ? const Size(320, 730) : const Size(760, 860);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _SuggestionsMetadataApi();
+      addTearDown(api.dispose);
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: 'en',
+          messages: const {},
+          child: MaterialApp(
+            home: Scaffold(body: ExploreScreen(api: api, query: '')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (!compact) {
+        final people = find.byKey(const ValueKey('explore-tab-people'));
+        await tester.ensureVisible(people);
+        await tester.tap(people);
+        await tester.pumpAndSettle();
+      }
+
+      expect(find.textContaining('Shared groups: 2'), findsOneWidget);
+      expect(find.textContaining('Mutual friends: 3'), findsOneWidget);
+      expect(find.textContaining('Mutual friends: 2'), findsNothing);
+      expect(find.textContaining('Shared groups: 0'), findsNothing);
+      expect(find.textContaining('2 nhóm chung'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Explore suggestion failure needs explicit retry: compact=$compact', (
       tester,
     ) async {
@@ -61,10 +129,14 @@ void main() {
       expect(find.textContaining(_SuggestionsRetryApi.marker), findsNothing);
       final retry = find.widgetWithText(OutlinedButton, 'Try again');
       await tester.ensureVisible(retry);
+      // Both activations arrive before the retry button is rebuilt away.
       await tester.tap(retry);
+      await tester.tap(retry);
+      final readsWhilePending = api.suggestionReads;
+      api.retryResponse.complete(<Json>[]);
       await tester.pumpAndSettle();
 
-      expect(api.suggestionReads, 2);
+      expect(readsWhilePending, 2);
       expect(error, findsNothing);
       expect(retry, findsNothing);
       expect(empty, findsOneWidget);

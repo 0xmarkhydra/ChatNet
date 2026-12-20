@@ -56,7 +56,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   List<Json> communities = [];
   List<Json> nearbyUsers = [];
   List<Json> suggestedUsers = [];
-  bool suggestionsLoading = true;
+  bool suggestionsLoading = false;
   List<Json> trendingTopics = [];
   final _compactSearch = TextEditingController();
   bool suggestionsLoadFailed = false;
@@ -122,6 +122,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Future<void> _loadSuggestions() async {
+    if (suggestionsLoading) return;
     setState(() {
       suggestionsLoading = true;
       suggestionsLoadFailed = false;
@@ -588,7 +589,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                     user['username']?.toString() ??
                     '',
               ),
-              subtitle: Text('@${user['username']}'),
+              subtitle: Text(_personSubtitle('@${user['username']}', user)),
               trailing: TextButton(
                 onPressed: friendBusyId != null ? null : () => _friend(user),
                 child: friendBusyId == user['id']
@@ -1036,13 +1037,28 @@ class _ExploreScreenState extends State<ExploreScreen> {
     border: Border.all(color: const Color(0xFFEDF1F7)),
   );
 
+  String _personSubtitle(String name, Json user) {
+    final sharedGroups = user['mutualGroups'];
+    final mutualFriends = user['mutualFriends'];
+    if (sharedGroups is int && sharedGroups > 0) {
+      final count = tr(context, 'explore.sharedGroupsCount')
+          .replaceAll('{count}', '$sharedGroups');
+      return name.isEmpty ? count : '$name · $count';
+    }
+    if (mutualFriends is int && mutualFriends > 0) {
+      final count = tr(context, 'explore.mutualFriendsCount')
+          .replaceAll('{count}', '$mutualFriends');
+      return name.isEmpty ? count : '$name · $count';
+    }
+    return name;
+  }
+
   Widget _personRow(Json user) {
     final relation = _relationship(user);
     final busy = friendBusyId == user['id'];
     final filled = relation == 'none' || relation == 'incoming';
     final name = user['displayName']?.toString() ?? '';
     final username = user['username']?.toString() ?? '';
-    final mutual = (user['mutualFriends'] as num?)?.toInt();
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
@@ -1070,9 +1086,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ),
                 ),
                 Text(
-                  mutual != null && mutual > 0
-                      ? '$name · $mutual bạn chung'
-                      : name,
+                  _personSubtitle(name, user),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(fontSize: 12.5, color: socoMuted),
