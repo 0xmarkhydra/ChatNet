@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'presentation/mobile_shell_state.dart';
@@ -279,6 +280,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
   void _select(int index) {
     final destination = SocoTab.values[index];
+    // IA-006: only a second tap on Chat returns to the inbox. Switching from
+    // another tab keeps the open conversation and its scroll position.
+    final reselectedChat = destination == SocoTab.chat && tab == SocoTab.chat;
+    // IA-007: light selection feedback when the destination changes.
+    if (destination != tab) unawaited(HapticFeedback.selectionClick());
     if (destination == SocoTab.discover && tab != SocoTab.discover) {
       _discoverFrom = tab;
     }
@@ -287,9 +293,27 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       _mobileSearchOpen = false;
       _headerSearchFocus.unfocus();
       searchController.clear();
-      if (destination == SocoTab.chat) chatHomeRequest++;
+      if (reselectedChat) chatHomeRequest++;
       if (destination == SocoTab.profile) profileVisitRequest++;
     });
+  }
+
+  bool _shellCanPop(bool compact) =>
+      !_mobileSearchOpen &&
+      tab == SocoTab.chat &&
+      !(compact && conversationOpen);
+
+  void _handleShellBack(bool compact) {
+    if (!mounted) return;
+    if (_mobileSearchOpen) {
+      _closeMobileSearch();
+      return;
+    }
+    if (tab == SocoTab.chat) {
+      if (compact && conversationOpen) setState(() => chatHomeRequest++);
+      return;
+    }
+    _select(SocoTab.chat.index);
   }
 
   void _openInterpretation() {
@@ -1175,186 +1199,197 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         final navRight = (20 - safeInsets.right).clamp(0.0, 20.0).toDouble();
         final hideBottomNav =
             compact && conversationOpen && tab == SocoTab.chat;
-        return Scaffold(
-          body: SafeArea(
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1440),
-                child: Container(
-                  margin: framed ? const EdgeInsets.all(16) : EdgeInsets.zero,
-                  clipBehavior: Clip.antiAlias,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    border: framed ? Border.all(color: socoLine) : null,
-                    borderRadius: framed
-                        ? BorderRadius.circular(22)
-                        : BorderRadius.zero,
-                    boxShadow: framed
-                        ? const [
-                            BoxShadow(
-                              color: Color(0x12213882),
-                              blurRadius: 34,
-                              offset: Offset(0, 12),
-                            ),
-                          ]
-                        : null,
-                  ),
-                  child: Stack(
-                    children: [
-                      Column(
-                        children: [
-                          if (_showsHeader &&
-                              !(compact &&
-                                  (tab == SocoTab.chat ||
-                                      tab == SocoTab.profile ||
-                                      (tab == SocoTab.contacts &&
-                                          !_mobileSearchOpen))))
-                            AnimatedContainer(
-                              key: const ValueKey('mobile-header-slot'),
-                              duration: chromeDuration,
-                              curve: chromeCurve,
-                              height: compact
-                                  ? (_chromeHidden && !_mobileSearchOpen
-                                        ? 0
-                                        : headerHeight)
-                                  : headerHeight,
-                              child: ClipRect(
-                                child: OverflowBox(
-                                  alignment: Alignment.bottomCenter,
-                                  minHeight: headerHeight,
-                                  maxHeight: headerHeight,
-                                  child: IgnorePointer(
-                                    ignoring:
-                                        compact &&
-                                        _chromeHidden &&
-                                        !_mobileSearchOpen,
-                                    child: AnimatedOpacity(
-                                      duration: chromeDuration,
-                                      curve: chromeCurve,
-                                      opacity:
-                                          compact &&
-                                              _chromeHidden &&
-                                              !_mobileSearchOpen
+        return PopScope(
+          // IA-007: Android back steps out of search, the open conversation
+          // and secondary tabs before the system may close the app.
+          canPop: _shellCanPop(compact),
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) _handleShellBack(compact);
+          },
+          child: Scaffold(
+            body: SafeArea(
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1440),
+                  child: Container(
+                    margin: framed ? const EdgeInsets.all(16) : EdgeInsets.zero,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      border: framed ? Border.all(color: socoLine) : null,
+                      borderRadius: framed
+                          ? BorderRadius.circular(22)
+                          : BorderRadius.zero,
+                      boxShadow: framed
+                          ? const [
+                              BoxShadow(
+                                color: Color(0x12213882),
+                                blurRadius: 34,
+                                offset: Offset(0, 12),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Stack(
+                      children: [
+                        Column(
+                          children: [
+                            if (_showsHeader &&
+                                !(compact &&
+                                    (tab == SocoTab.chat ||
+                                        tab == SocoTab.profile ||
+                                        (tab == SocoTab.contacts &&
+                                            !_mobileSearchOpen))))
+                              AnimatedContainer(
+                                key: const ValueKey('mobile-header-slot'),
+                                duration: chromeDuration,
+                                curve: chromeCurve,
+                                height: compact
+                                    ? (_chromeHidden && !_mobileSearchOpen
                                           ? 0
-                                          : 1,
-                                      child: ExcludeSemantics(
-                                        excluding:
+                                          : headerHeight)
+                                    : headerHeight,
+                                child: ClipRect(
+                                  child: OverflowBox(
+                                    alignment: Alignment.bottomCenter,
+                                    minHeight: headerHeight,
+                                    maxHeight: headerHeight,
+                                    child: IgnorePointer(
+                                      ignoring:
+                                          compact &&
+                                          _chromeHidden &&
+                                          !_mobileSearchOpen,
+                                      child: AnimatedOpacity(
+                                        duration: chromeDuration,
+                                        curve: chromeCurve,
+                                        opacity:
                                             compact &&
-                                            _chromeHidden &&
-                                            !_mobileSearchOpen,
-                                        child: _header(compact),
+                                                _chromeHidden &&
+                                                !_mobileSearchOpen
+                                            ? 0
+                                            : 1,
+                                        child: ExcludeSemantics(
+                                          excluding:
+                                              compact &&
+                                              _chromeHidden &&
+                                              !_mobileSearchOpen,
+                                          child: _header(compact),
+                                        ),
                                       ),
                                     ),
                                   ),
                                 ),
                               ),
-                            ),
-                          Expanded(
-                            child: NotificationListener<ScrollNotification>(
-                              onNotification: (notification) {
-                                if (compact &&
-                                    tab != SocoTab.chat &&
-                                    notification.depth == 0) {
-                                  _onMobileScroll(notification);
-                                }
-                                return false;
-                              },
-                              child: Listener(
-                                onPointerSignal:
-                                    compact && _usesCollapsibleFeedNavigation
-                                    ? _onFeedPointerSignal
-                                    : null,
-                                child: KeyedSubtree(
-                                  key: contentKey,
-                                  child: _screens(compact),
+                            Expanded(
+                              child: NotificationListener<ScrollNotification>(
+                                onNotification: (notification) {
+                                  if (compact &&
+                                      tab != SocoTab.chat &&
+                                      notification.depth == 0) {
+                                    _onMobileScroll(notification);
+                                  }
+                                  return false;
+                                },
+                                child: Listener(
+                                  onPointerSignal:
+                                      compact && _usesCollapsibleFeedNavigation
+                                      ? _onFeedPointerSignal
+                                      : null,
+                                  child: KeyedSubtree(
+                                    key: contentKey,
+                                    child: _screens(compact),
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                          if (!compact && !hideBottomNav)
-                            _bottomNavigation(compact),
-                        ],
-                      ),
-                      if (tab != SocoTab.profile &&
-                          !(tab == SocoTab.chat && conversationOpen) &&
-                          !(tab == SocoTab.discover &&
-                              _exploreInterpretationSelected))
-                        Positioned(
-                          right: 16,
-                          bottom: compact
-                              ? (hideBottomNav ? 144 : navBottom + 90)
-                              : 88,
-                          child: FloatingActionButton.small(
-                            key: const ValueKey(
-                              'global-interpretation-shortcut',
-                            ),
-                            heroTag: null,
-                            shape: const CircleBorder(),
-                            tooltip: tr(context, 'calls.ambientTab'),
-                            onPressed: _openInterpretation,
-                            child: const Icon(Icons.translate_rounded),
-                          ),
+                            if (!compact && !hideBottomNav)
+                              _bottomNavigation(compact),
+                          ],
                         ),
-                      if (compact &&
-                          _usesCollapsibleFeedNavigation &&
-                          !handoffFeedDock &&
-                          _chromeHidden &&
-                          !_mobileSearchOpen)
-                        Positioned(
-                          key: const ValueKey('collapsed-navigation-slot'),
-                          bottom: navBottom,
-                          left: navLeft,
-                          right: navRight,
-                          child: Center(
-                            child: SocoCollapsedFeedNavigation(
-                              key: const ValueKey('feed-collapsed-navigation'),
-                              onExpand: () {
-                                if (_scrollChrome.reveal()) setState(() {});
-                              },
+                        if (tab != SocoTab.profile &&
+                            !(tab == SocoTab.chat && conversationOpen) &&
+                            !(tab == SocoTab.discover &&
+                                _exploreInterpretationSelected))
+                          Positioned(
+                            right: 16,
+                            bottom: compact
+                                ? (hideBottomNav ? 144 : navBottom + 90)
+                                : 88,
+                            child: FloatingActionButton.small(
+                              key: const ValueKey(
+                                'global-interpretation-shortcut',
+                              ),
+                              heroTag: null,
+                              shape: const CircleBorder(),
+                              tooltip: tr(context, 'calls.ambientTab'),
+                              onPressed: _openInterpretation,
+                              child: const Icon(Icons.translate_rounded),
                             ),
                           ),
-                        ),
-                      // Share scroll visibility with the header without resizing content.
-                      // Keep the dock clear of physical display insets.
-                      if (compact && !hideBottomNav)
-                        Positioned(
-                          // Keyed so toggling the shortcut button above never
-                          // re-pairs this slot and resets the nav animation.
-                          key: const ValueKey('floating-navigation'),
-                          bottom: navBottom,
-                          left: navLeft,
-                          right: navRight,
-                          height: 74,
-                          child: handoffFeedDock
-                              ? SocoFeedDockHandoff(
-                                  collapsed: _chromeHidden,
-                                  travel: 74 + navBottom + 24,
-                                  dock: _bottomNavigation(true),
-                                  onExpand: () {
-                                    if (_scrollChrome.reveal()) setState(() {});
-                                  },
-                                )
-                              : IgnorePointer(
-                                  ignoring: _chromeHidden,
-                                  child: AnimatedSlide(
-                                    duration: chromeDuration,
-                                    curve: chromeCurve,
-                                    offset: _chromeHidden
-                                        ? Offset(0, 1 + (navBottom + 24) / 74)
-                                        : Offset.zero,
-                                    child: AnimatedOpacity(
+                        if (compact &&
+                            _usesCollapsibleFeedNavigation &&
+                            !handoffFeedDock &&
+                            _chromeHidden &&
+                            !_mobileSearchOpen)
+                          Positioned(
+                            key: const ValueKey('collapsed-navigation-slot'),
+                            bottom: navBottom,
+                            left: navLeft,
+                            right: navRight,
+                            child: Center(
+                              child: SocoCollapsedFeedNavigation(
+                                key: const ValueKey(
+                                  'feed-collapsed-navigation',
+                                ),
+                                onExpand: () {
+                                  if (_scrollChrome.reveal()) setState(() {});
+                                },
+                              ),
+                            ),
+                          ),
+                        // Share scroll visibility with the header without resizing content.
+                        // Keep the dock clear of physical display insets.
+                        if (compact && !hideBottomNav)
+                          Positioned(
+                            // Keyed so toggling the shortcut button above never
+                            // re-pairs this slot and resets the nav animation.
+                            key: const ValueKey('floating-navigation'),
+                            bottom: navBottom,
+                            left: navLeft,
+                            right: navRight,
+                            height: 74,
+                            child: handoffFeedDock
+                                ? SocoFeedDockHandoff(
+                                    collapsed: _chromeHidden,
+                                    travel: 74 + navBottom + 24,
+                                    dock: _bottomNavigation(true),
+                                    onExpand: () {
+                                      if (_scrollChrome.reveal())
+                                        setState(() {});
+                                    },
+                                  )
+                                : IgnorePointer(
+                                    ignoring: _chromeHidden,
+                                    child: AnimatedSlide(
                                       duration: chromeDuration,
                                       curve: chromeCurve,
-                                      opacity: _chromeHidden ? 0 : 1,
-                                      child: ExcludeSemantics(
-                                        excluding: _chromeHidden,
-                                        child: _bottomNavigation(true),
+                                      offset: _chromeHidden
+                                          ? Offset(0, 1 + (navBottom + 24) / 74)
+                                          : Offset.zero,
+                                      child: AnimatedOpacity(
+                                        duration: chromeDuration,
+                                        curve: chromeCurve,
+                                        opacity: _chromeHidden ? 0 : 1,
+                                        child: ExcludeSemantics(
+                                          excluding: _chromeHidden,
+                                          child: _bottomNavigation(true),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                        ),
-                    ],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
               ),
