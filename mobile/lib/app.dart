@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_ui/shadcn_ui.dart';
@@ -223,10 +224,12 @@ class _SocoAppState extends State<SocoApp> {
           debugShowCheckedModeBanner: false,
           theme: buildSocoTheme(),
           builder: (context, child) => DarkModeScope(
-            child: ShadTheme(
-              data: socoShadTheme,
-              child: ShadAppBuilder(child: child),
-            ),
+            child: kIsWeb && kDebugMode
+                ? child!
+                : ShadTheme(
+                    data: socoShadTheme,
+                    child: ShadAppBuilder(child: child),
+                  ),
           ),
           home: api.session == null
               ? AuthScreen(
