@@ -225,3 +225,72 @@ Không có commit riêng nào của refactor/solid thêm hoặc sửa migration.
 
 - `b9693ae9` 2026-12-16 refactor(desktop): snapshot the primary display once
 - `6a6bc40c` 2026-12-16 test(desktop): cover display lifecycle and listener cleanup
+
+## Delta đến `a5ff260a` (SOCCO-216)
+
+Phạm vi bổ sung là `f925e5eb..a5ff260a`, gồm 44 commit không merge và 3 commit merge. Phạm vi này tính mọi commit trong khoảng, kể cả nhánh được merge sau mốc cũ. Không cộng trực tiếp vào bảng 122 vì cách loại trừ nhánh khác nhau. Mỗi commit có thể thuộc nhiều khu vực.
+
+| Khu vực | Commit trong delta | Người rà |
+| --- | ---: | --- |
+| Backend auth | 3 | Chưa xác nhận |
+| Backend call | 2 | Chưa xác nhận |
+| Backend chat | 2 | Chưa xác nhận |
+| Backend chung | 7 | Chưa xác nhận |
+| Backend feed | 4 | Chưa xác nhận |
+| Backend translate | 3 | Chưa xác nhận |
+| CI/build | 8 | Chưa xác nhận |
+| Flutter | 16 | Chưa xác nhận |
+| Khác | 2 | Chưa xác nhận |
+| Tài liệu | 7 | Chưa xác nhận |
+| Web/PWA | 5 | Chưa xác nhận |
+
+| Commit | Khu vực | Nội dung |
+| --- | --- | --- |
+| `a5ff260a` | Backend call | refactor(call): move revocation queue SQL behind a store and unit test the worker |
+| `edad019c` | Flutter | refactor(mobile): move inbox header into a part and localize its menu |
+| `1ee1b067` | Flutter | refactor(mobile): move explore person row builders into a part |
+| `25d6cab9` | Flutter | refactor(mobile): move interpreter transcript model and pure helpers into a part |
+| `0d08e8b8` | Flutter | refactor(mobile): move profile settings building blocks into a mixin part |
+| `6efde89c` | Flutter | refactor(mobile): move story viewer side widgets out and localize their copy |
+| `5e66c3ce` | Flutter | refactor(mobile): move leaf widgets out of auth, contacts and post detail screens |
+| `336e42d2` | Flutter | refactor(mobile): move chat choice sheet widgets into the chat feature |
+| `c8050b9d` | Flutter | refactor(mobile): build demo sessions from one list |
+| `db921213` | Backend chung, Khác | chore: remove a stray Go build output and ignore backend binaries |
+| `c6d98046` | Flutter | refactor(mobile): move the shared content sheet into the chat feature |
+| `39760878` | Flutter | refactor(mobile): move feed-create journal and media transfer out of api.dart |
+| `2e4c2b93` | Flutter | refactor(mobile): split translation catalogues into per-locale files under core/i18n |
+| `d42fd604` | Web/PWA | refactor(feed): move comment thread grouping and ordering into a tested util |
+| `b488dc0c` | Backend chung, Backend feed, CI/build | style(backend): gofmt files from main and check gofmt in the Go lane |
+| `82d023e1` | Backend chung | test(database): fail when a migration file is not embedded or not applied |
+| `647378d3` | Web/PWA | fix(chat): release local previews when a multi-file upload fails |
+| `c252f17a` | Backend chung, Tài liệu | test(database): declare table owners and fail on undeclared cross-service access |
+| `49f7e5bf` | Backend auth | refactor(auth): move account and session SQL behind repository interfaces |
+| `71a0ddcf` | Backend auth | test(auth): characterize password and session HTTP flows |
+| `53223e90` | Backend chung | feat(backend): add idempotent local seed data command |
+| `75a10643` | Backend chung, CI/build | ci: check client API paths against backend routes |
+| `8ad3677c` | Backend translate | feat(translate): cap provider calls per user and answer 429 with Retry-After |
+| `601a3521` | CI/build | ci: align the CI image Flutter pin with mobile/pubspec.lock (3.50.0) |
+| `18f415de` | Backend auth, Backend call, Backend chat, Backend chung, Backend feed, Backend translate | test(backend): reject missing, forged, expired and revoked sessions on every route |
+| `d3955929` | Backend feed | fix(feed): check the live session on marketplace routes |
+| `766f1db3` | Backend translate | refactor(translate): move route wiring into server.routes |
+| `45409cc6` | CI/build | ci: wire all six lanes into the stage 1 runner |
+| `93391917` | CI/build | ci: add secret and dependency security scan |
+| `d7fc5e55` | Web/PWA | fix(deps): bump vite to 7.3.8 for GHSA-p4f5-76q4-ffq7 |
+| `f4c715f7` | CI/build | ci: add source size check that blocks new oversized files |
+| `b979d49d` | Backend chat, Backend feed, CI/build | ci(backend): run every Go test with disposable PostgreSQL and Redis |
+| `b3f36621` | CI/build, Tài liệu | chore: remove trailing blank lines flagged by git diff --check |
+| `868e3d7c` | Flutter | refactor(mobile): move marketplace detail, shop, order tracking and card widgets into their own files |
+| `c836577e` | Flutter | refactor(mobile): split feed screen loading, publishing, interactions and stories into mixins |
+| `4d2e1908` | Tài liệu | docs(mobile): prepare Sovo Mobile master spec for review |
+| `acb33b1a` | Khác, Tài liệu | docs: rename SocCO to Sovo in active documentation |
+| `64efebd7` | Tài liệu | docs(reports): reconcile task branches before cleanup |
+| `a1e7b34b` | Tài liệu | docs(reports): inventory refactor/solid commits by area |
+| `0dde2556` | Flutter | fix(mobile): keep channel editor alive through dialog close |
+| `65480f13` | Flutter | test(mobile): retain best location after transient failures |
+| `24d99134` | Flutter | fix(mobile): keep FigCraft suggestion retries consistent |
+| `84e21250` | Web/PWA | chore(wip): save travel passport page preview work |
+| `c66e703a` | Tài liệu, Web/PWA | chore(wip): save profile travel prompt and local helpers |
+
+Commit merge trong delta: `5deb2efe`, `d174f250`, `0a3d88cf`.
+
+Cần xác nhận người rà từng khu vực và owner duyệt bảng. Chưa có bằng chứng duyệt.
