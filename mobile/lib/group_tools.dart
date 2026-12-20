@@ -577,6 +577,23 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
   final values = <String, List<Json>>{};
   final loading = <String>{};
   final errors = <String, String>{};
+  bool _searchOpen = false;
+  String _query = '';
+
+  bool _matches(Iterable<Object?> fields) =>
+      _query.isEmpty ||
+      fields.any(
+        (field) => field?.toString().toLowerCase().contains(_query) == true,
+      );
+
+  Widget _searchEmpty() => KeyedSubtree(
+    key: const ValueKey('chat-shared-search-no-matches'),
+    child: _scrollableState(
+      icon: LucideIcons.search,
+      title: tr(context, 'chat.sharedSearch.empty'),
+      description: '',
+    ),
+  );
 
   @override
   void initState() {
@@ -634,6 +651,22 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                     ),
                   ),
                   IconButton(
+                    key: const ValueKey('chat-shared-search-toggle'),
+                    tooltip: tr(
+                      context,
+                      _searchOpen
+                          ? 'common.clearSearch'
+                          : 'chat.sharedSearch.hint',
+                    ),
+                    isSelected: _searchOpen,
+                    onPressed: () => setState(() {
+                      _searchOpen = !_searchOpen;
+                      if (!_searchOpen) _query = '';
+                    }),
+                    icon: const AppIcon(LucideIcons.search),
+                    selectedIcon: const AppIcon(LucideIcons.x),
+                  ),
+                  IconButton(
                     tooltip: tr(context, 'common.close'),
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close_rounded),
@@ -641,6 +674,21 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                 ],
               ),
             ),
+            if (_searchOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+                child: TextField(
+                  key: const ValueKey('chat-shared-search-field'),
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: tr(context, 'chat.sharedSearch.hint'),
+                  ),
+                  onChanged: (value) =>
+                      setState(() => _query = value.trim().toLowerCase()),
+                ),
+              ),
             TabBar(
               controller: controller,
               isScrollable: true,
@@ -726,7 +774,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       );
     }
     if (items == null || items.isEmpty) {
-      return _emptyState();
+      return _query.isEmpty ? _emptyState() : _searchEmpty();
     }
     if (kind == 'links') {
       final links = items
@@ -742,8 +790,9 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                   ),
                 ),
           )
+          .where((item) => _matches([item.url, item.sender]))
           .toList();
-      if (links.isEmpty) return _emptyState();
+      if (links.isEmpty) return _query.isEmpty ? _emptyState() : _searchEmpty();
       return ListView.separated(
         key: const ValueKey('chat-shared-links'),
         padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),
@@ -763,7 +812,15 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
       );
     }
     final attachments = items
-        .expand((message) => objects(message['attachments']))
+        .expand(
+          (message) => objects(message['attachments']).where(
+            (item) => _matches([
+              item['name'],
+              if (kind == 'media') message['text'],
+              Uri.tryParse(item['url']?.toString() ?? '')?.host,
+            ]),
+          ),
+        )
         .where((attachment) {
           final attachmentKind = attachment['kind'];
           return switch (kind) {
@@ -773,7 +830,8 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
           };
         })
         .toList();
-    if (attachments.isEmpty) return _emptyState();
+    if (attachments.isEmpty)
+      return _query.isEmpty ? _emptyState() : _searchEmpty();
     if (kind == 'media') {
       return GridView.builder(
         key: const ValueKey('chat-shared-media-grid'),

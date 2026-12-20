@@ -137,6 +137,63 @@ Future<void> _openLinks(WidgetTester tester, DemoApi api) async {
 }
 
 void main() {
+  testWidgets('DM-12 search filters loaded files without extra requests', (
+    tester,
+  ) async {
+    final api = _SharedApi();
+    addTearDown(api.dispose);
+    tester.view.physicalSize = const Size(320, 580);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    tester.binding.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(
+      tester.binding.platformDispatcher.clearTextScaleFactorTestValue,
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  showSharedContent(context, api, {'id': 22}, channelId: 7),
+              child: const Text('Open search fixture'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open search fixture'));
+    await tester.pumpAndSettle();
+    await _tapSharedTab(tester, 'files');
+    expect(find.byKey(const ValueKey('chat-shared-file-0')), findsOneWidget);
+    final count = api.requests.length;
+    final toggle = find.byKey(const ValueKey('chat-shared-search-toggle'));
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    final search = find.byKey(const ValueKey('chat-shared-search-field'));
+    await tester.enterText(search, ' FIXTURE.INVALID ');
+    await tester.pumpAndSettle();
+    expect(find.text(_SharedApi.longName), findsOneWidget);
+    await tester.enterText(search, 'missing-fixture-name');
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('chat-shared-search-no-matches')),
+      findsOneWidget,
+    );
+    expect(find.text(_SharedApi.longName), findsNothing);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(find.text(_SharedApi.longName), findsOneWidget);
+    expect(api.requests, hasLength(count));
+    expect(
+      api.requests.every((uri) => uri.queryParameters['channelId'] == '7'),
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+  });
+
   testWidgets('CH-06c opens shared media and keeps the four real tabs', (
     tester,
   ) async {
