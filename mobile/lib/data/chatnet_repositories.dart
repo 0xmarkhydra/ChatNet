@@ -1,3 +1,5 @@
+import 'package:mime/mime.dart';
+
 import '../api.dart';
 import '../models/models.dart';
 
@@ -54,6 +56,27 @@ class ChatRepository {
       '/api/conversations/$conversationId/${group ? 'channel-read' : 'read'}',
       {if (group) 'channelId': channelId},
     );
+  }
+
+  /// Forwards a message to another conversation. Attachments are copied
+  /// into new uploads so the copy never points at the source room's media.
+  Future<void> forwardMessage(Json message, int destinationId) async {
+    final attachments = <Json>[];
+    for (final item in objects(message['attachments'])) {
+      final bytes = await api.downloadForForward(item);
+      final name = item['name']?.toString() ?? 'attachment';
+      final type =
+          item['contentType']?.toString() ??
+          lookupMimeType(name, headerBytes: bytes) ??
+          'application/octet-stream';
+      attachments.add(await api.upload('chat', name, type, bytes));
+    }
+    await api.request('POST', '/api/conversations/$destinationId/messages', {
+      'clientId': DateTime.now().microsecondsSinceEpoch.toString(),
+      'text': message['text']?.toString() ?? '',
+      'forwarded': true,
+      'attachments': attachments,
+    });
   }
 
   Future<List<GroupMember>> members(int conversationId) async {

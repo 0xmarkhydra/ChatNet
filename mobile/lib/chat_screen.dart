@@ -726,28 +726,9 @@ class _ChatScreenState extends _ChatScreenBase
               failure = '';
             });
             try {
-              final attachments = <Json>[];
-              for (final item in objects(message['attachments'])) {
-                final bytes = await widget.api.downloadForForward(item);
-                final name = item['name']?.toString() ?? 'attachment';
-                final type =
-                    item['contentType']?.toString() ??
-                    lookupMimeType(name, headerBytes: bytes) ??
-                    'application/octet-stream';
-                attachments.add(
-                  await widget.api.upload('chat', name, type, bytes),
-                );
-              }
-              await widget.api.request(
-                'POST',
-                '/api/conversations/${destination['id']}/messages',
-                {
-                  'clientId': DateTime.now().microsecondsSinceEpoch.toString(),
-                  'text': message['text']?.toString() ?? '',
-                  'forwarded': true,
-                  'attachments': attachments,
-                },
-              );
+              await ChatRepository(
+                widget.api,
+              ).forwardMessage(message, (destination['id'] as num).toInt());
               if (!sheetContext.mounted) return;
               Navigator.pop(sheetContext);
               _show('Đã chuyển tiếp đến ${destination['name']}.');
