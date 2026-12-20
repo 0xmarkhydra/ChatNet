@@ -288,9 +288,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
             )) {
           topic = null;
         }
-        notice = result['status'] == 'member'
-            ? 'Đã tham gia cộng đồng.'
-            : 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.';
+        notice = tr(
+          context,
+          result['status'] == 'member'
+              ? 'explore.communityJoined'
+              : 'explore.communityJoinRequested',
+        );
       });
     } catch (_) {
       if (mounted) {
@@ -638,7 +641,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             style: const TextStyle(color: muted),
           ),
           const SizedBox(height: 10),
-          _link('Thử lại', _loadCommunities),
+          _link(tr(context, 'common.retry'), _loadCommunities),
         ],
       );
     }
@@ -682,9 +685,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
           const SizedBox(height: 12),
         ],
         if (communities.isEmpty)
-          const Text(
-            'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
-            style: TextStyle(color: muted),
+          Text(
+            tr(context, 'explore.communityDirectoryEmpty'),
+            style: const TextStyle(color: muted),
           )
         else if (groups.isEmpty)
           Text(
@@ -698,7 +701,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               scrollDirection: Axis.horizontal,
               children: [
                 ChoiceChip(
-                  label: const Text('Tất cả'),
+                  label: Text(tr(context, 'explore.communityAllTopics')),
                   selected: topic == null,
                   onSelected: (_) {
                     if (topic == null) return;
@@ -774,12 +777,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ],
                   const SizedBox(height: 8),
                   Text(
-                    '${group['memberCount'] ?? 0} thành viên',
+                    tr(context, 'explore.communityMemberCount').replaceAll(
+                      '{count}',
+                      (group['memberCount'] ?? 0).toString(),
+                    ),
                     style: const TextStyle(color: muted, fontSize: 12),
                   ),
                   const SizedBox(height: 8),
                   _link(
-                    joiningId == group['id'] ? 'Đang xử lý…' : 'Tham gia',
+                    tr(
+                      context,
+                      joiningId == group['id']
+                          ? 'explore.communityJoining'
+                          : 'explore.communityJoin',
+                    ),
                     joiningId == null ? () => _join(group) : null,
                     primary: true,
                   ),
