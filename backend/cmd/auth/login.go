@@ -31,12 +31,7 @@ func (s *server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var u user
-	var hash string
-	err := s.db.QueryRow(r.Context(), `
-		SELECT id,email,username,display_name,password_hash,created_at
-		FROM users WHERE email=$1`, email,
-	).Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &hash, &u.CreatedAt)
+	u, hash, err := s.accounts().passwordAccount(r.Context(), email)
 	if err != nil || bcrypt.CompareHashAndPassword([]byte(hash), []byte(body.Password)) != nil {
 		httpx.Error(w, http.StatusUnauthorized, "invalid email or password")
 		return
@@ -51,11 +46,8 @@ func (s *server) me(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusUnauthorized, "unauthorized")
 		return
 	}
-	var u user
-	if err := s.db.QueryRow(r.Context(), `
-		SELECT id,email,username,display_name,created_at FROM users WHERE id=$1`,
-		claims.UserID,
-	).Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.CreatedAt); err != nil {
+	u, err := s.accounts().userByID(r.Context(), claims.UserID)
+	if err != nil {
 		httpx.Error(w, http.StatusNotFound, "user not found")
 		return
 	}

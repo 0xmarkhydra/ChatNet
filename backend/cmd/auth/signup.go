@@ -91,11 +91,8 @@ func (s *server) registerStart(w http.ResponseWriter, r *http.Request) {
 
 	// Email-only requests reveal account existence only after mailbox verification.
 	if !emailOnly {
-		var exists bool
-		if err := s.db.QueryRow(r.Context(), `
-		SELECT EXISTS(SELECT 1 FROM users WHERE email=$1 OR username=$2)`,
-			email, username,
-		).Scan(&exists); err != nil {
+		exists, err := s.accounts().taken(r.Context(), email, username)
+		if err != nil {
 			httpx.Error(w, http.StatusInternalServerError, "unable to check account")
 			return
 		}
@@ -195,17 +192,7 @@ func (s *server) registerVerify(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var u user
-	query := `
-		INSERT INTO users(email,username,password_hash,display_name,email_verified_at)
-		VALUES($1,$2,$3,$4,NOW())`
-	if pending.EmailOnly {
-		query += ` ON CONFLICT (email) DO UPDATE SET email_verified_at=NOW()`
-	}
-	query += ` RETURNING id,email,username,display_name,created_at`
-	err = s.db.QueryRow(r.Context(), query,
-		pending.Email, pending.Username, pending.PasswordHash, pending.DisplayName,
-	).Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.CreatedAt)
+	u, err := s.accounts().createVerified(r.Context(), pending.Email, pending.Username, pending.PasswordHash, pending.DisplayName, pending.EmailOnly)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == "23505" {

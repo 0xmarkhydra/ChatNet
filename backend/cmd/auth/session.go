@@ -45,14 +45,7 @@ func (s *server) startSession(w http.ResponseWriter, r *http.Request, u user, st
 		httpx.Error(w, http.StatusInternalServerError, "cannot create session")
 		return
 	}
-	// Delete expired credentials without extending the lifetime of active ones.
-	var sessionID string
-	err = s.db.QueryRow(r.Context(), `
-		WITH expired AS (DELETE FROM auth_sessions WHERE expires_at <= NOW())
-		INSERT INTO auth_sessions(token_hash,user_id,expires_at,user_agent)
-		VALUES($1,$2,$3,LEFT($4,180))
-		RETURNING session_id::text`,
-		sessionHash(refresh), u.ID, time.Now().Add(sessionTTL), r.UserAgent()).Scan(&sessionID)
+	sessionID, err := s.sessions().create(r.Context(), u.ID, sessionHash(refresh), time.Now().Add(sessionTTL), r.UserAgent())
 	if err != nil {
 		httpx.Error(w, http.StatusServiceUnavailable, "cannot save session")
 		return
@@ -70,27 +63,13 @@ func (s *server) refresh(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var u user
-	var sessionID string
 	if refresh == "" {
 		// Do not mint new refresh credentials from a long-lived access token:
 		// otherwise logging out would be reversible while that JWT is valid.
 		httpx.Error(w, http.StatusUnauthorized, "session expired; please sign in again")
 		return
 	}
-	// Fixed-expiry refresh tokens support concurrent tabs/retries. Each valid
-	// refresh updates the last-seen timestamp without prolonging its 90-day TTL.
-	err := s.db.QueryRow(r.Context(), `
-		WITH current_session AS (
-			UPDATE auth_sessions
-			SET last_seen_at=NOW()
-			WHERE token_hash=$1 AND expires_at>NOW()
-			RETURNING user_id,session_id
-		)
-		SELECT u.id,u.email,u.username,u.display_name,u.created_at,s.session_id::text
-		FROM current_session s JOIN users u ON u.id=s.user_id
-	`, sessionHash(refresh)).
-		Scan(&u.ID, &u.Email, &u.Username, &u.DisplayName, &u.CreatedAt, &sessionID)
+	u, sessionID, err := s.sessions().refresh(r.Context(), sessionHash(refresh))
 	if err != nil {
 		sessionError(w, err)
 		return
@@ -117,9 +96,7 @@ func (s *server) logout(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if refresh != "" {
-		var userID int64
-		var sessionID string
-		err := s.db.QueryRow(r.Context(), "DELETE FROM auth_sessions WHERE token_hash=$1 RETURNING user_id,session_id::text", sessionHash(refresh)).Scan(&userID, &sessionID)
+		userID, sessionID, err := s.sessions().revokeByToken(r.Context(), sessionHash(refresh))
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			httpx.Error(w, http.StatusServiceUnavailable, "cannot revoke session")
 			return
