@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'core/theme/soco_dark_theme.dart';
 import 'core/widgets/app_icon.dart';
 import 'localization.dart';
 import 'theme.dart';
@@ -373,6 +374,9 @@ class _MarketScreenState extends State<MarketScreen> {
   /// Cart and orders live on their own page (opened from the header cart
   /// button), so the market tab bar only carries browsing and selling.
   Widget _subNav() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final inactive = dark ? SocoDarkColors.muted : socoMuted;
+    final selected = dark ? SocoDarkColors.accentText : socoBlue;
     final inCart =
         section == MarketSection.cart || section == MarketSection.orders;
     final tabs = inCart
@@ -393,9 +397,11 @@ class _MarketScreenState extends State<MarketScreen> {
       margin: const EdgeInsets.fromLTRB(20, 10, 20, 8),
       padding: const EdgeInsets.all(5),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: dark ? SocoDarkColors.surface : Colors.white,
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: const Color(0xFFEDF1F7)),
+        border: Border.all(
+          color: dark ? SocoDarkColors.line : const Color(0xFFEDF1F7),
+        ),
       ),
       child: Row(
         children: [
@@ -413,7 +419,7 @@ class _MarketScreenState extends State<MarketScreen> {
                   ),
                   decoration: BoxDecoration(
                     color: section == item.$1
-                        ? socoSoftBlue
+                        ? (dark ? SocoDarkColors.surfaceSoft : socoSoftBlue)
                         : Colors.transparent,
                     borderRadius: BorderRadius.circular(20),
                   ),
@@ -423,7 +429,7 @@ class _MarketScreenState extends State<MarketScreen> {
                       Icon(
                         item.$2,
                         size: 16,
-                        color: section == item.$1 ? socoBlue : socoMuted,
+                        color: section == item.$1 ? selected : inactive,
                       ),
                       const SizedBox(width: 4),
                       Flexible(
@@ -434,7 +440,7 @@ class _MarketScreenState extends State<MarketScreen> {
                           style: TextStyle(
                             fontSize: 12.5,
                             fontWeight: FontWeight.w800,
-                            color: section == item.$1 ? socoBlue : socoMuted,
+                            color: section == item.$1 ? selected : inactive,
                           ),
                         ),
                       ),
@@ -449,6 +455,8 @@ class _MarketScreenState extends State<MarketScreen> {
   }
 
   Widget _buildProductsView() {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final line = dark ? SocoDarkColors.line : socoLine;
     final items = _filteredProducts;
     return ListView(
       key: const ValueKey('market-products-list'),
@@ -462,7 +470,10 @@ class _MarketScreenState extends State<MarketScreen> {
             style: const TextStyle(fontSize: 13.5),
             decoration: InputDecoration(
               hintText: 'Tìm sản phẩm, đồ cũ...',
-              hintStyle: const TextStyle(fontSize: 13.5, color: socoMuted),
+              hintStyle: TextStyle(
+                fontSize: 13.5,
+                color: dark ? SocoDarkColors.muted : socoMuted,
+              ),
               prefixIcon: const Icon(
                 Icons.search_rounded,
                 size: 18,
@@ -470,15 +481,15 @@ class _MarketScreenState extends State<MarketScreen> {
               ),
               isDense: true,
               filled: true,
-              fillColor: Colors.white,
+              fillColor: dark ? SocoDarkColors.surface : Colors.white,
               contentPadding: const EdgeInsets.symmetric(vertical: 8),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(24),
-                borderSide: const BorderSide(color: socoLine),
+                borderSide: BorderSide(color: line),
               ),
               enabledBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(24),
-                borderSide: const BorderSide(color: socoLine),
+                borderSide: BorderSide(color: line),
               ),
             ),
           ),
