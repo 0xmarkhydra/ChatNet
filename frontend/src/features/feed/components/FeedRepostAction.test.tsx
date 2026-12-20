@@ -80,6 +80,58 @@ describe('Repost controls', () => {
     expect(onUpdated).not.toHaveBeenCalled()
   })
 
+  describe('when the reply is lost', () => {
+    async function setupLost(detail: Post | null) {
+      const request = vi.fn(async (path: string) => path.endsWith('/repost')
+        ? new Response(JSON.stringify({ error: 'gateway timeout' }), { status: 503 })
+        : detail ? new Response(JSON.stringify(detail), { status: 200 }) : new Response(null, { status: 404 }))
+      const onUpdated = vi.fn()
+      const onFeedback = vi.fn()
+      await act(async () => root.render(<FeedRepostAction post={source} request={request} onUpdated={onUpdated} onFeedback={onFeedback} />))
+      return { request, onUpdated, onFeedback, reposts: () => request.mock.calls.filter(([path]) => path.endsWith('/repost')) }
+    }
+    // The settle step reads the post after the failed write; let it finish.
+    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 0)) })
+
+    it('confirms a quick repost from the post itself and never resends it', async () => {
+      const { request, onUpdated, onFeedback, reposts } = await setupLost({ ...source, myRepostId: 61, repostCount: 1 })
+      await click('Chia sẻ bài viết')
+      await click('Đăng lại ngay')
+      await settle()
+      expect(reposts()).toHaveLength(1)
+      expect(request).toHaveBeenCalledWith('/api/posts/12?comments=none', { cache: 'no-store' })
+      expect(onUpdated).toHaveBeenCalledWith(expect.objectContaining({ id: 12, myRepostId: 61, repostCount: 1 }))
+      expect(onFeedback).toHaveBeenCalledWith(expect.stringContaining('Đã xác minh trạng thái đăng lại'), 'success')
+    })
+
+    it('says the repost is unconfirmed when the server shows none', async () => {
+      const { onUpdated, reposts } = await setupLost({ ...source, repostCount: 0 })
+      await click('Chia sẻ bài viết')
+      await click('Đăng lại ngay')
+      await settle()
+      expect(reposts()).toHaveLength(1)
+      expect(onUpdated).not.toHaveBeenCalled()
+      expect(host.querySelector('[role=alert]')?.textContent).toContain('Máy chủ chưa xác nhận thay đổi đăng lại')
+    })
+
+    it('does not guess for a quote, which could be posted twice', async () => {
+      const { request, onUpdated, reposts } = await setupLost(null)
+      await click('Chia sẻ bài viết')
+      await click('Đăng lại kèm lời')
+      const textarea = host.querySelector('textarea')!
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(textarea, 'Ý kiến')
+        textarea.dispatchEvent(new Event('input', { bubbles: true }))
+      })
+      await click('Đăng bài trích dẫn')
+      await settle()
+      expect(reposts()).toHaveLength(1)
+      expect(request.mock.calls.some(([path]) => path.includes('comments=none'))).toBe(false)
+      expect(host.querySelector('[role=alert]')?.textContent).toContain('Bài trích dẫn có thể đã được đăng')
+      expect(onUpdated).not.toHaveBeenCalled()
+    })
+  })
+
   it('removes the quick repost by source id', async () => {
     const { request, onRemoved } = await setup({ ...source, myRepostId: 60, repostCount: 1 }, new Response(null, { status: 204 }))
     await click('Chia sẻ bài viết')
