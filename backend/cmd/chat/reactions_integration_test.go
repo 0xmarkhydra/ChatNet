@@ -25,8 +25,7 @@ func TestMessageReactionsLocalIntegration(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 35*time.Second)
 	defer cancel()
-	const dsn = "postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable"
-	db, err := pgxpool.New(ctx, dsn)
+	db, err := pgxpool.New(ctx, envOr("CHATNET_TEST_DATABASE_URL", localComposeDSN))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,7 +33,7 @@ func TestMessageReactionsLocalIntegration(t *testing.T) {
 	if err := database.Migrate(ctx, db); err != nil {
 		t.Fatal(err)
 	}
-	rdb := redis.NewClient(&redis.Options{Addr: "127.0.0.1:6379"})
+	rdb := redis.NewClient(&redis.Options{Addr: envOr("CHATNET_TEST_REDIS_ADDR", "127.0.0.1:6379")})
 	defer rdb.Close()
 	if err := rdb.Ping(ctx).Err(); err != nil {
 		t.Fatal(err)
@@ -221,4 +220,15 @@ func TestMessageReactionsLocalIntegration(t *testing.T) {
 	}
 	call(1, "😡", 403)
 	listUsers(1, http.StatusForbidden)
+}
+
+// localComposeDSN is the docker-compose database used when no disposable test
+// database is supplied through CHATNET_TEST_DATABASE_URL.
+const localComposeDSN = "postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable"
+
+func envOr(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
 }

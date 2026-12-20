@@ -30,7 +30,7 @@ func TestP008LocalIntegration(t *testing.T) {
 	if getenv := strings.TrimSpace(os.Getenv("CHATNET_P008_LOCAL_E2E")); getenv != "1" {
 		t.Skip("set CHATNET_P008_LOCAL_E2E=1 to exercise local PostgreSQL + S3 simulator")
 	}
-	const dsn = "postgres://chatnet:chatnet@127.0.0.1:5432/chatnet?sslmode=disable"
+	dsn := envOr("CHATNET_TEST_DATABASE_URL", localComposeDSN)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	db, err := database.Open(ctx, dsn)

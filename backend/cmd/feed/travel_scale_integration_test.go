@@ -21,6 +21,9 @@ func TestTravelRealDataScaleIntegration(t *testing.T) {
 	if dsn == "" || addr == "" {
 		t.Skip("disposable PostgreSQL and Redis required")
 	}
+	if raceEnabled {
+		t.Skip("timing-based scale test; the race detector pushes it past its latency budget")
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	db, err := pgxpool.New(ctx, dsn)
