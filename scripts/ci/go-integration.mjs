@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// SOCCO-224: run every Go test, integration tests included, against
+// SOCCO-224: gofmt, go vet and every Go test, integration tests included, against
 // disposable PostgreSQL and Redis instances.
 //
 // Usage (from the repository root):
@@ -172,17 +172,21 @@ async function main() {
       CHATNET_REACTIONS_LOCAL_TEST: '1',
     };
     const vet = spawnSync('go', ['vet', './...'], { cwd: BACKEND, env, encoding: 'utf8' });
+    const fmt = spawnSync('gofmt', ['-l', '.'], { cwd: BACKEND, encoding: 'utf8' });
+    const unformatted = (fmt.stdout ?? '').split('\n').filter(Boolean);
     const args = ['test', '-p', '1', '-count=1', '-json', ...(opts.race ? ['-race'] : []), './...'];
     const test = spawnSync('go', args, { cwd: BACKEND, env, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     const summary = summarizeGoJson(test.stdout ?? '');
     let status = verdict(summary, test.status);
-    if (vet.status !== 0) status = 'FAIL';
+    if (vet.status !== 0 || fmt.status !== 0 || unformatted.length) status = 'FAIL';
     report = {
       task: 'SOCCO-224',
       status,
       race: opts.race,
       goVersion: execFileSync('go', ['version'], { encoding: 'utf8' }).trim(),
       vet: vet.status === 0 ? 'PASS' : 'FAIL',
+      gofmt: unformatted.length === 0 && fmt.status === 0 ? 'PASS' : 'FAIL',
+      unformatted,
       ...summary,
     };
   } catch (err) {
