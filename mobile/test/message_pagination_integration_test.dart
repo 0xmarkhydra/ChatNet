@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
@@ -69,9 +69,11 @@ void main() {
           await tester.pumpAndSettle();
         }
         expect(api.olderReads, hasLength(1));
-        final loading = find.widgetWithText(TextButton, 'Đang tải…');
+        final loading = find.text('Đang tải…');
         expect(loading, findsOneWidget);
-        expect(tester.widget<TextButton>(loading).onPressed, isNull);
+        await tester.tap(loading);
+        await tester.pumpAndSettle();
+        expect(api.olderReads, hasLength(1));
 
         api.olderResponse.complete(
           noProgress

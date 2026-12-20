@@ -56,91 +56,128 @@ class _SuggestionsMetadataApi extends DemoApi {
 
 void main() {
   for (final compact in [false, true]) {
-    testWidgets('Explore distinguishes shared groups and mutual friends: compact=$compact', (
-      tester,
-    ) async {
-      tester.view.physicalSize =
-          compact ? const Size(320, 730) : const Size(760, 860);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final api = _SuggestionsMetadataApi();
-      addTearDown(api.dispose);
-      await tester.pumpWidget(
-        UiTranslations(
-          locale: 'en',
-          messages: const {},
-          child: MaterialApp(
-            home: Scaffold(body: ExploreScreen(api: api, query: '')),
+    testWidgets(
+      'Explore distinguishes shared groups and mutual friends: compact=$compact',
+      (tester) async {
+        tester.view.physicalSize = compact
+            ? const Size(320, 730)
+            : const Size(760, 860);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final api = _SuggestionsMetadataApi();
+        addTearDown(api.dispose);
+        await tester.pumpWidget(
+          UiTranslations(
+            locale: 'en',
+            messages: const {},
+            child: MaterialApp(
+              home: Scaffold(
+                body: ExploreScreen(api: api, query: ''),
+              ),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-      if (!compact) {
-        final people = find.byKey(const ValueKey('explore-tab-people'));
-        await tester.ensureVisible(people);
-        await tester.tap(people);
+        );
         await tester.pumpAndSettle();
-      }
+        if (!compact) {
+          final people = find.byKey(const ValueKey('explore-tab-people'));
+          await tester.ensureVisible(people);
+          await tester.tap(people);
+          await tester.pumpAndSettle();
+        }
 
-      expect(find.textContaining('Shared groups: 2'), findsOneWidget);
-      expect(find.textContaining('Mutual friends: 3'), findsOneWidget);
-      expect(find.textContaining('Mutual friends: 2'), findsNothing);
-      expect(find.textContaining('Shared groups: 0'), findsNothing);
-      expect(find.textContaining('2 nhóm chung'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+        expect(find.textContaining('Shared groups: 2'), findsOneWidget);
+        expect(find.textContaining('Mutual friends: 3'), findsOneWidget);
+        expect(find.textContaining('Mutual friends: 2'), findsNothing);
+        expect(find.textContaining('Shared groups: 0'), findsNothing);
+        expect(find.textContaining('2 nhóm chung'), findsNothing);
+        for (final (locale, groups, friends) in [
+          ('vi', '2 nhóm chung', '3 bạn chung'),
+          ('zh', '共同群组：2', '共同好友：3'),
+          ('ja', '共通のグループ：2', '共通の友だち：3'),
+          ('ko', '공통 그룹 2개', '공통 친구 3명'),
+        ]) {
+          await tester.pumpWidget(
+            UiTranslations(
+              locale: locale,
+              messages: const {},
+              child: MaterialApp(
+                home: Scaffold(
+                  body: ExploreScreen(api: api, query: ''),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.textContaining(groups), findsOneWidget);
+          expect(find.textContaining(friends), findsOneWidget);
+          expect(
+            find.textContaining(friends.replaceFirst('3', '2')),
+            findsNothing,
+          );
+          expect(
+            find.textContaining(groups.replaceFirst('2', '0')),
+            findsNothing,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
 
-    testWidgets('Explore suggestion failure needs explicit retry: compact=$compact', (
-      tester,
-    ) async {
-      tester.view.physicalSize =
-          compact ? const Size(320, 730) : const Size(760, 860);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.reset);
-      final api = _SuggestionsRetryApi();
-      addTearDown(api.dispose);
-      await tester.pumpWidget(
-        UiTranslations(
-          locale: 'en',
-          messages: const {},
-          child: MaterialApp(
-            home: Scaffold(body: ExploreScreen(api: api, query: '')),
+    testWidgets(
+      'Explore suggestion failure needs explicit retry: compact=$compact',
+      (tester) async {
+        tester.view.physicalSize = compact
+            ? const Size(320, 730)
+            : const Size(760, 860);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final api = _SuggestionsRetryApi();
+        addTearDown(api.dispose);
+        await tester.pumpWidget(
+          UiTranslations(
+            locale: 'en',
+            messages: const {},
+            child: MaterialApp(
+              home: Scaffold(
+                body: ExploreScreen(api: api, query: ''),
+              ),
+            ),
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      if (!compact) {
-        final people = find.byKey(const ValueKey('explore-tab-people'));
-        await tester.ensureVisible(people);
-        await tester.tap(people);
+        );
         await tester.pumpAndSettle();
-      }
 
-      final error = find.text('Could not load connection suggestions.');
-      final empty = find.text(
-        compact
-            ? 'No connection suggestions yet. Try scanning in Nearby.'
-            : 'Chưa có gợi ý kết nối',
-      );
-      expect(api.suggestionReads, 1);
-      expect(error, findsOneWidget);
-      expect(empty, findsNothing);
-      expect(find.textContaining(_SuggestionsRetryApi.marker), findsNothing);
-      final retry = find.widgetWithText(OutlinedButton, 'Try again');
-      await tester.ensureVisible(retry);
-      // Both activations arrive before the retry button is rebuilt away.
-      await tester.tap(retry);
-      await tester.tap(retry);
-      final readsWhilePending = api.suggestionReads;
-      api.retryResponse.complete(<Json>[]);
-      await tester.pumpAndSettle();
+        if (!compact) {
+          final people = find.byKey(const ValueKey('explore-tab-people'));
+          await tester.ensureVisible(people);
+          await tester.tap(people);
+          await tester.pumpAndSettle();
+        }
 
-      expect(readsWhilePending, 2);
-      expect(error, findsNothing);
-      expect(retry, findsNothing);
-      expect(empty, findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
+        final error = find.text('Could not load connection suggestions.');
+        final empty = find.text(
+          compact
+              ? 'No connection suggestions yet. Try scanning in Nearby.'
+              : 'Chưa có gợi ý kết nối',
+        );
+        expect(api.suggestionReads, 1);
+        expect(error, findsOneWidget);
+        expect(empty, findsNothing);
+        expect(find.textContaining(_SuggestionsRetryApi.marker), findsNothing);
+        final retry = find.widgetWithText(OutlinedButton, 'Try again');
+        await tester.ensureVisible(retry);
+        // Both activations arrive before the retry button is rebuilt away.
+        await tester.tap(retry);
+        await tester.tap(retry);
+        final readsWhilePending = api.suggestionReads;
+        api.retryResponse.complete(<Json>[]);
+        await tester.pumpAndSettle();
+
+        expect(readsWhilePending, 2);
+        expect(error, findsNothing);
+        expect(retry, findsNothing);
+        expect(empty, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 }
