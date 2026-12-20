@@ -133,6 +133,7 @@ void main() {
         findsOneWidget,
       );
       expect(tester.widget<Text>(delivery).data, 'Đang gửi');
+      expect(find.byKey(const ValueKey('chat-delivery-retry')), findsNothing);
       await tester.enterText(input, 'Optimistic two');
       await tester.pump();
       await tester.tap(send);
@@ -185,8 +186,11 @@ void main() {
       api.reject = false;
       final retry = find.descendant(
         of: bubble,
-        matching: find.byTooltip('Thử lại'),
+        matching: find.byKey(const ValueKey('chat-delivery-retry')),
       );
+      expect(tester.getSize(retry).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(retry).height, greaterThanOrEqualTo(44));
+      expect(find.descendant(of: retry, matching: find.text('Thử lại')), findsOneWidget);
       await tester.tap(retry);
       await tester.pumpAndSettle();
       expect(api.sent.map((row) => row['clientId']).toList(), [client, client]);

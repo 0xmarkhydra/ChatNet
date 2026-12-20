@@ -35,6 +35,7 @@ import 'features/chat/presentation/widgets/chat_wallpaper_sheet.dart';
 import 'features/chat/presentation/widgets/composer_reply_preview.dart';
 import 'features/chat/presentation/widgets/composer_mention_suggestions.dart';
 import 'features/chat/presentation/widgets/pending_composer_attachment.dart';
+import 'features/chat/presentation/widgets/pending_message_delivery.dart';
 import 'presentation/conversation_photo_editor.dart';
 import 'presentation/chat_rich_actions.dart';
 import 'presentation/chat_rich_media.dart';
@@ -6629,6 +6630,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (showsTranslation) 'Đã dịch bằng AI',
     ].join(' · ');
     final showMetadata = metadata.isNotEmpty;
+    final deliveryKey = mine && !deleted
+        ? ValueKey('chat-delivery-${message['clientId'] ?? message['id']}')
+        : null;
     final content = Column(
       crossAxisAlignment: mine
           ? CrossAxisAlignment.end
@@ -6789,31 +6793,19 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         if (showMetadata)
           Padding(
             padding: const EdgeInsets.only(top: 3, left: 5, right: 5),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Flexible(
-                  child: Text(
+            child: pending != null
+                ? PendingMessageDelivery(
+                    label: metadata,
+                    labelKey: deliveryKey,
+                    failed: failed,
+                    retryLabel: tr(context, 'common.retry'),
+                    onRetry: failed ? () => _retryOutgoing(pending) : null,
+                  )
+                : Text(
                     metadata,
-                    key: mine && !deleted
-                        ? ValueKey(
-                            'chat-delivery-${message['clientId'] ?? message['id']}',
-                          )
-                        : null,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: failed ? SocoTokens.danger : null,
-                    ),
+                    key: deliveryKey,
+                    style: Theme.of(context).textTheme.bodySmall,
                   ),
-                ),
-                if (failed && pending != null)
-                  IconButton(
-                    tooltip: tr(context, 'common.retry'),
-                    onPressed: () => _retryOutgoing(pending),
-                    icon: const AppIcon(LucideIcons.refreshCw, size: 16),
-                    visualDensity: VisualDensity.compact,
-                  ),
-              ],
-            ),
           ),
       ],
     );
