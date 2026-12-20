@@ -332,11 +332,39 @@ class _GroupInvitesScreenState extends State<GroupInvitesScreen> {
     );
   }
 
+  AppBar _header() {
+    final title = t('group.invites.title');
+    final theme = Theme.of(context);
+    final viewport =
+        MediaQuery.sizeOf(context).width -
+        MediaQuery.paddingOf(context).horizontal;
+    final leadingWidth = Navigator.canPop(context) ? kToolbarHeight : 0.0;
+    const titleSpacing = NavigationToolbar.kMiddleSpacing;
+    final available = viewport - leadingWidth - 2 * titleSpacing;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: title,
+        style: theme.appBarTheme.titleTextStyle ?? theme.textTheme.titleLarge,
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout(maxWidth: available > 0 ? available : 1);
+    final needed = painter.height.ceilToDouble() + 16;
+    final lines = painter.computeLineMetrics().length;
+    painter.dispose();
+    return AppBar(
+      titleSpacing: titleSpacing,
+      toolbarHeight: needed > kToolbarHeight ? needed : kToolbarHeight,
+      title: Text(title, softWrap: true, maxLines: lines > 0 ? lines : 1),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = DateTime.now();
     return Scaffold(
-      appBar: AppBar(title: Text(t('group.invites.title'))),
+      appBar: _header(),
       body: loading
           ? const Center(child: CircularProgressIndicator())
           : RefreshIndicator(

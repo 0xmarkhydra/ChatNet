@@ -225,6 +225,58 @@ void main() {
     );
   }
 
+  testWidgets('MSG-007 app bar title fits compact large text with Back', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+    addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final api = _GovernanceApi();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      GroupInvitesScreen(api: api, conversationId: 7),
+                ),
+              ),
+              child: const Text('Open group invites'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open group invites'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.pump(const Duration(milliseconds: 180));
+    await tester.pump();
+    final appBar = find.byType(AppBar);
+    final title = find
+        .descendant(of: appBar, matching: find.byType(Text))
+        .first;
+    final rich = find.descendant(of: title, matching: find.byType(RichText));
+    final paragraph = tester.widget<RichText>(rich);
+    final painter = TextPainter(
+      text: paragraph.text,
+      textDirection: paragraph.textDirection ?? TextDirection.ltr,
+      textScaler: paragraph.textScaler,
+    )..layout(maxWidth: tester.getSize(rich).width);
+    addTearDown(painter.dispose);
+    expect(find.byType(BackButton), findsOneWidget);
+    expect(
+      tester.getSize(rich).height + 1,
+      greaterThanOrEqualTo(painter.height),
+      reason: 'All lines of the title must fit in the app bar',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final locale in ['vi', 'en', 'zh', 'ja', 'ko']) {
     testWidgets('MSG-007 copy exists in $locale', (tester) async {
       late BuildContext captured;
