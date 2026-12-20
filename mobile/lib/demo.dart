@@ -498,25 +498,19 @@ class DemoApi extends Api {
     }
     if (path == '/api/marketplace/products/mine') return {'products': <Json>[]};
     if (path == '/api/auth/sessions/list') {
+      final now = DateTime.now().toIso8601String();
       return [
-        {
-          'id': 'a',
-          'userAgent': 'iPhone 16 Pro · Mobile App',
-          'lastSeenAt': DateTime.now().toIso8601String(),
-          'current': true,
-        },
-        {
-          'id': 'b',
-          'userAgent': 'MacBook Pro · Electron Desktop',
-          'lastSeenAt': DateTime.now().toIso8601String(),
-          'current': false,
-        },
-        {
-          'id': 'c',
-          'userAgent': 'Chrome PWA · Windows',
-          'lastSeenAt': DateTime.now().toIso8601String(),
-          'current': false,
-        },
+        for (final (id, agent) in const [
+          ('a', 'iPhone 16 Pro · Mobile App'),
+          ('b', 'MacBook Pro · Electron Desktop'),
+          ('c', 'Chrome PWA · Windows'),
+        ])
+          {
+            'id': id,
+            'userAgent': agent,
+            'lastSeenAt': now,
+            'current': id == 'a',
+          },
       ];
     }
     if (path.startsWith('/api/auth/sessions/')) return <String, dynamic>{};
