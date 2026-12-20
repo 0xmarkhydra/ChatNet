@@ -206,6 +206,11 @@ const screenMessagesEn = <String, String>{
   'explore.noSuggestions':
       'No connection suggestions yet. Try scanning in Nearby.',
   'chat.details': 'Conversation info',
+  'chat.bubble.edited': 'Edited',
+  'chat.bubble.aiTranslated': 'Translated by AI',
+  'chat.bubble.forwarded': 'Forwarded message',
+  'chat.bubble.giphySticker': 'GIPHY sticker',
+  'chat.bubble.recalled': 'This message was unsent',
   'folders.title': 'Conversation folders',
   'folders.create': 'Create folder',
   'folders.manage': 'Manage folders',
