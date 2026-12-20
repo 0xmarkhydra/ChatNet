@@ -628,6 +628,10 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     }
   }
 
+  String _historyTimestamp(Json item) => DateTime.fromMillisecondsSinceEpoch(
+    item['time'] is int ? item['time'] as int : 0,
+  ).toLocal().toString().split('.').first;
+
   Future<void> _showHistory() async {
     await _stop();
     await _stopPlayback();
@@ -660,11 +664,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                           ),
                         for (final item in items.toList())
                           ListTile(
-                            title: Text(
-                              DateTime.fromMillisecondsSinceEpoch(
-                                item['time'] is int ? item['time'] as int : 0,
-                              ).toLocal().toString().split('.').first,
-                            ),
+                            title: Text(_historyTimestamp(item)),
                             onTap: () {
                               final raw = item['segments'];
                               if (raw is List) {
@@ -681,7 +681,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                               Navigator.of(dialogContext).pop();
                             },
                             trailing: IconButton(
-                              tooltip: t('common.clear'),
+                              tooltip:
+                                  '${t('common.clear')} · ${_historyTimestamp(item)}',
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () async {
                                 final key = _storageKey;

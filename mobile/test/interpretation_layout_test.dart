@@ -1,5 +1,8 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:soco/api.dart';
 import 'package:soco/app.dart';
 import 'package:soco/core/widgets/app_icon.dart';
@@ -18,6 +21,63 @@ class _NoInterpretationNetwork extends DemoApi {
 }
 
 void main() {
+  testWidgets(
+    'AI-09 local history delete identifies and removes only one entry',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final api = _NoInterpretationNetwork();
+      final key = 'chatnet.interpretation.history.${api.user['id']}';
+      const older = 1700000000000;
+      const newer = 1700000600000;
+      FlutterSecureStorage.setMockInitialValues({
+        key: jsonEncode([
+          {'time': newer, 'segments': const []},
+          {'time': older, 'segments': const []},
+        ]),
+      });
+      addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final history = find.byTooltip('Lịch sử');
+      final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+      await tester.scrollUntilVisible(
+        history,
+        130,
+        scrollable: find
+            .descendant(of: scroll, matching: find.byType(Scrollable))
+            .first,
+      );
+      await Scrollable.ensureVisible(tester.element(history), alignment: 0.5);
+      await tester.pumpAndSettle();
+      await tester.tap(history.hitTestable());
+      await tester.pumpAndSettle();
+
+      String stamp(int time) => DateTime.fromMillisecondsSinceEpoch(
+        time,
+      ).toLocal().toString().split('.').first;
+      final removeOlder = find.byTooltip('Xóa · ${stamp(older)}');
+      final removeNewer = find.byTooltip('Xóa · ${stamp(newer)}');
+      expect(removeOlder.hitTestable(), findsOneWidget);
+      expect(removeNewer, findsOneWidget);
+      await tester.tap(removeOlder);
+      await tester.pumpAndSettle();
+
+      expect(removeOlder, findsNothing);
+      expect(removeNewer, findsOneWidget);
+      final saved = jsonDecode((await api.storage.read(key: key))!) as List;
+      expect(saved.map((entry) => (entry as Map)['time']), [newer]);
+      expect(api.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('AI-03 reports idle state and fits talk controls at 180%', (
     tester,
   ) async {
