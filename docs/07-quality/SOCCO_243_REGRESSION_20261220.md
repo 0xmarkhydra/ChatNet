@@ -13,3 +13,17 @@ Các kết quả ban đầu dưới đây được chạy trước các thay đ�
 Các lần Flutter bị dừng thủ công sau khi tiến độ đứng lâu ở cùng test. Chưa có kết quả đầy đủ.
 Chưa có bằng chứng chạy PostgreSQL/Redis trong môi trường thử nghiệm hoặc CI trên SHA này.
 Giữ SOCCO-243 ở In Progress cho đến khi xử lý lỗi và hoàn tất các phần còn thiếu.
+
+
+## Lần đối chiếu bổ sung
+
+SHA `5deb2efe61101904b64c6aa1c6dea490b0d8512c` của refactor/solid, worktree riêng.
+
+| Phần | Kết quả | Bằng chứng |
+| --- | --- | --- |
+| Web | PASS | Vitest, 1.746 test đạt, 0 lỗi. |
+| Go | PASS đơn vị, BLOCKED tích hợp | `go test -json -count=1 -p 1 ./...`: 520 đạt, 75 skip gồm subtest. Chưa có PostgreSQL/Redis riêng. |
+| Flutter | PASS test, BLOCKED cài plugin | `flutter test --no-pub --concurrency=2 --timeout=30s --reporter=json`: 776 test hiển thị đạt. `flutter pub get --offline --enforce-lockfile` thoát 1 vì Windows thiếu quyền symlink. |
+| Desktop | PASS | `node --test --test-reporter=tap test/*.test.cjs`: 86 đạt, 1 skip. |
+
+Các kết quả trên chỉ áp dụng SHA solid đã ghi. Chưa xác minh test Go tích hợp với PostgreSQL/Redis. Không dùng kết quả này thay cho SHA main.
