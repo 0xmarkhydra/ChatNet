@@ -18,6 +18,58 @@ class _NoInterpretationNetwork extends DemoApi {
 }
 
 void main() {
+  testWidgets('AI-03 reports idle state and fits talk controls at 180%', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 490);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+    addTearDown(tester.view.reset);
+    final dispatch = tester.binding.platformDispatcher;
+    dispatch.textScaleFactorTestValue = 1.8;
+    addTearDown(dispatch.clearTextScaleFactorTestValue);
+    final api = _NoInterpretationNetwork();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final status = find.byKey(const ValueKey('interpretation-status-live'));
+    final statusWidget = tester.widget<Semantics>(status);
+    expect(statusWidget.container, isTrue);
+    expect(statusWidget.properties.liveRegion, isTrue);
+    expect(
+      find.descendant(of: status, matching: find.text('Sẵn sàng phiên dịch')),
+      findsOneWidget,
+    );
+    final start = find.widgetWithText(FilledButton, 'Bắt đầu phiên dịch');
+    expect(start.hitTestable(), findsOneWidget);
+    expect(tester.getSize(start).height, greaterThanOrEqualTo(44));
+
+    final conversation = find.byKey(
+      const ValueKey('interpretation-mode-conversation'),
+    );
+    await Scrollable.ensureVisible(
+      tester.element(conversation),
+      alignment: 0.35,
+    );
+    await tester.pumpAndSettle();
+    expect(conversation.hitTestable(), findsOneWidget);
+    await tester.tap(conversation);
+    await tester.pumpAndSettle();
+    final self = find.widgetWithText(FilledButton, 'Bạn');
+    final other = find.widgetWithText(OutlinedButton, 'Đối phương');
+    for (final button in [self, other]) {
+      expect(button.hitTestable(), findsOneWidget);
+      expect(tester.getSize(button).height, greaterThanOrEqualTo(44));
+    }
+    expect(find.text('Dừng nghe'), findsNothing);
+    expect(api.requests, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('AI-10 privacy disclosure is readable and closable at 180%', (
     tester,
   ) async {
