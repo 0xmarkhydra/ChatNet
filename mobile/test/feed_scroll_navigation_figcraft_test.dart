@@ -81,6 +81,32 @@ void main() {
         } else {
           await tester.drag(scroll, Offset(0, drag));
         }
+        if (drag == -110 && !reducedMotion) {
+          final expanded = find.byKey(
+            const ValueKey('feed-dock-expanded-opacity'),
+          );
+          final compact = find.byKey(
+            const ValueKey('feed-dock-collapsed-opacity'),
+          );
+          await tester.pump();
+          expect(expanded, findsOneWidget);
+          var sawExpandedFade = false;
+          var sawCompactFade = false;
+          for (var frame = 0; frame < 10; frame++) {
+            await tester.pump(const Duration(milliseconds: 32));
+            final expandedOpacity = tester.widget<Opacity>(expanded).opacity;
+            final compactOpacity = compact.evaluate().isEmpty
+                ? 0.0
+                : tester.widget<Opacity>(compact).opacity;
+            sawExpandedFade |= expandedOpacity > 0 && expandedOpacity < 1;
+            sawCompactFade |= compactOpacity > 0 && compactOpacity < 1;
+            expect(expandedOpacity * compactOpacity, 0);
+            expect(find.byKey(_feed).hitTestable(), findsNothing);
+          }
+          expect(sawExpandedFade, isTrue);
+          expect(sawCompactFade, isTrue);
+          expect(find.byKey(_pill).hitTestable(), findsOneWidget);
+        }
         await settleChrome();
       }
 
@@ -100,6 +126,25 @@ void main() {
       expect(find.bySemanticsLabel('Mở thanh điều hướng'), findsOneWidget);
 
       await tester.tap(pill);
+      if (!reducedMotion) {
+        await tester.pump();
+        final expanded = find.byKey(
+          const ValueKey('feed-dock-expanded-opacity'),
+        );
+        final compact = find.byKey(
+          const ValueKey('feed-dock-collapsed-opacity'),
+        );
+        for (var frame = 0; frame < 10; frame++) {
+          await tester.pump(const Duration(milliseconds: 32));
+          final expandedOpacity = tester.widget<Opacity>(expanded).opacity;
+          final compactOpacity = compact.evaluate().isEmpty
+              ? 0.0
+              : tester.widget<Opacity>(compact).opacity;
+          expect(expandedOpacity * compactOpacity, 0);
+          expect(pill.hitTestable(), findsNothing);
+        }
+        expect(tester.widget<Opacity>(expanded).opacity, 1);
+      }
       await settleChrome();
       expect(position(), closeTo(collapsedPosition, 0.1));
       expect(pill, findsNothing);
@@ -110,6 +155,11 @@ void main() {
       await move(drag: 72, signal: -30);
       expect(pill, findsNothing);
       expect(find.byKey(_feed).hitTestable(), findsOneWidget);
+      final feedTab = find.byKey(_feed);
+      final tabElement = tester.element(feedTab);
+      await tester.tap(find.byKey(const ValueKey('nav-contacts')).hitTestable());
+      await settleChrome();
+      expect(tester.element(feedTab), same(tabElement));
       expect(tester.takeException(), isNull);
     });
   }

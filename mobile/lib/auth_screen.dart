@@ -499,7 +499,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     error = '';
   });
 
-  String t2(String vi, String en) => locale == 'vi' ? vi : en;
+  String t2(String vi, String en) => switch (locale) {
+    'vi' => vi,
+    'en' => en,
+    _ => authMethodCopy[en]?[locale] ?? en,
+  };
 
   void _unavailable() => ScaffoldMessenger.of(
     context,
@@ -1270,6 +1274,14 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
+                  // Keep non-selected language labels out of the closed
+                  // button's layout; the menu still renders every native name.
+                  selectedItemBuilder: (_) => [
+                    for (final entry in authLanguages.entries)
+                      entry.key == locale
+                          ? Text(entry.value)
+                          : const SizedBox.shrink(),
+                  ],
                   items: authLanguages.entries
                       .map(
                         (e) => DropdownMenuItem(
@@ -1331,7 +1343,7 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
                     fit: StackFit.expand,
                     children: [
                       Image.asset(
-                        'assets/auth-hero.png',
+                        'assets/auth-hero.jpg',
                         fit: BoxFit.cover,
                         alignment: Alignment.topCenter,
                         errorBuilder: (_, _, _) =>

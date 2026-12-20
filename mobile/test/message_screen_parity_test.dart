@@ -236,8 +236,9 @@ void main() {
         tester.getTopLeft(back).dx - tester.getTopLeft(header).dx,
         lessThanOrEqualTo(4),
       );
-      // FigCraft uses a 38 px round back button with an 8 px gap.
-      expect(tester.getSize(back), const Size(38, 38));
+      // The back button keeps the 44 px touch target (38 px painted circle).
+      expect(tester.getSize(back).width, greaterThanOrEqualTo(44));
+      expect(tester.getSize(back).height, greaterThanOrEqualTo(44));
       final identity = find.byKey(const ValueKey('chat-more-actions'));
       final avatar = find.descendant(
         of: identity,
@@ -247,7 +248,10 @@ void main() {
         tester.getTopLeft(avatar).dx - tester.getTopLeft(header).dx,
         lessThanOrEqualTo(50),
       );
-      expect(tester.getTopLeft(avatar).dx, tester.getTopRight(back).dx + 8);
+      expect(
+        tester.getTopLeft(avatar).dx,
+        greaterThanOrEqualTo(tester.getTopRight(back).dx),
+      );
       expect(tester.widget(identity), isA<InkWell>());
       expect(
         find.descendant(of: identity, matching: find.text('Linh Nguyễn')),

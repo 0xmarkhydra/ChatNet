@@ -177,6 +177,8 @@ void main() {
       'attachments': [
         {
           'name': 'reply.png',
+          'sizeBytes': 2048,
+          'contentType': 'image/png',
           'kind': 'image',
           'url': 'https://example.com/reply.png',
         },
@@ -193,25 +195,13 @@ void main() {
       'commentCount': 12,
     });
     expect(post.commentCount, 12);
-    // Display-only input may omit media metadata; the DTO writes its defaults.
-    final canonicalComment = {
-      ...comment,
-      'attachments': [
-        {
-          'name': 'reply.png',
-          'sizeBytes': 0,
-          'contentType': '',
-          'kind': 'image',
-          'url': 'https://example.com/reply.png',
-        },
-      ],
-    };
-    expect(post.comments.single.toJson(), canonicalComment);
+    // Complete attachment metadata stays intact across the comment DTO.
+    expect(post.comments.single.toJson(), comment);
     expect(post.copyWith(likes: 1).commentCount, 12);
     expect(post.comments.single.copyWith(liked: false).threadReplyCount, 5);
     final roundTripped = FeedPost.fromJson(post.toJson());
     expect(roundTripped.commentCount, 12);
-    expect(roundTripped.comments.single.toJson(), canonicalComment);
+    expect(roundTripped.comments.single.toJson(), comment);
     final page = FeedCommentPage.fromJson({
       'items': [comment],
       'totalCount': 12,
@@ -234,6 +224,21 @@ void main() {
       }),
       throwsFormatException,
     );
+  });
+
+  test('display-only attachment defaults do not make it uploadable', () {
+    final incomplete = <String, dynamic>{
+      'name': 'preview.png',
+      'kind': 'image',
+      'url': 'https://example.invalid/preview.png',
+    };
+    final attachment = MediaAttachment.fromJson(incomplete);
+    expect(attachment.toJson(), {
+      ...incomplete,
+      'sizeBytes': 0,
+      'contentType': '',
+    });
+    expect(attachment.toUploadRequestJson, throwsFormatException);
   });
 
   test('friend, group channel and identity preserve types', () {

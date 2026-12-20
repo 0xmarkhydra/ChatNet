@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'api.dart';
+import 'localization.dart';
 import 'core/widgets/app_icon.dart';
 import 'media_viewer.dart';
 import 'theme.dart';
@@ -373,6 +374,7 @@ class _GroupSettingsSheetState extends State<_GroupSettingsSheet> {
                     ),
                   ),
                   IconButton(
+                    tooltip: tr(context, 'common.close'),
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close_rounded),
                   ),
@@ -615,6 +617,7 @@ class _SharedContentSheetState extends State<_SharedContentSheet>
                     ),
                   ),
                   IconButton(
+                    tooltip: tr(context, 'common.close'),
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.close_rounded),
                   ),

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -96,6 +97,70 @@ class _SocoAppState extends State<SocoApp> {
     return languageCatalog.containsKey(code) ? code : 'vi';
   }
 
+  static const _storedLocaleKey = 'app.locale';
+  static String _storedBundleKey(String locale) =>
+      'app.uiBundle.$locale.$uiBundleVersion';
+
+  // Demo and QA preview data never touch device storage.
+  Future<String?> _readStored(Api client, String key) async {
+    if (client.isDemo) return null;
+    try {
+      return await client.storage.read(key: key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _writeStored(Api client, String key, String value) async {
+    if (client.isDemo) return;
+    try {
+      await client.storage.write(key: key, value: value);
+    } catch (_) {}
+  }
+
+  Map<String, String>? _decodeBundle(String? raw) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! Map) return null;
+      return {
+        for (final entry in decoded.entries)
+          if (entry.key is String && entry.value is String)
+            entry.key as String: entry.value as String,
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Applies the last locale (and its translated bundle) saved on this
+  /// device, so the app opens in the chosen language before, or without,
+  /// a network round trip.
+  Future<void> _restoreStoredLocale(
+    Api client,
+    bool Function() isCurrent,
+  ) async {
+    final stored = await _readStored(client, _storedLocaleKey);
+    if (!isCurrent() ||
+        stored == null ||
+        stored == uiLocale ||
+        !languageCatalog.containsKey(stored)) {
+      return;
+    }
+    final bundle = stored == 'vi' || client.isDemo
+        ? null
+        : _decodeBundle(await _readStored(client, _storedBundleKey(stored)));
+    if (!isCurrent()) return;
+    setState(() {
+      uiLocale = stored;
+      messages = {
+        ...uiSourceMessages,
+        if (stored == 'en') ...demoEnglishBundle,
+        ...?bundle,
+      };
+    });
+  }
+
   Future<void> _loadLocale([String? preference]) async {
     final request = ++localeRequest;
     final client = api;
@@ -107,13 +172,24 @@ class _SocoAppState extends State<SocoApp> {
         generation == client.generation;
 
     try {
+      if (preference == null) await _restoreStoredLocale(client, isCurrent);
+      if (!isCurrent()) return;
       final prefs = preference == null
           ? object(await client.request('GET', '/api/preferences'))
           : null;
       if (!isCurrent()) return;
-      final locale = _effectiveLocale(
-        preference ?? prefs?['appLocale']?.toString() ?? 'auto',
-      );
+      var requested = preference ?? prefs?['appLocale']?.toString() ?? 'auto';
+      if (preference == null && requested.trim().toLowerCase() == 'auto') {
+        // Carry the language picked on the sign-in screen into the app
+        // when the account has no explicit language yet.
+        final signInLocale = await _readStored(client, 'auth.locale');
+        if (!isCurrent()) return;
+        if (signInLocale != null && languageCatalog.containsKey(signInLocale)) {
+          requested = signInLocale;
+        }
+      }
+      final locale = _effectiveLocale(requested);
+      unawaited(_writeStored(client, _storedLocaleKey, locale));
       final fallback = <String, String>{
         ...uiSourceMessages,
         if (locale == 'en') ...demoEnglishBundle,
@@ -135,6 +211,15 @@ class _SocoAppState extends State<SocoApp> {
       );
       if (result == null || !isCurrent()) return;
       setState(() => messages = result.messages);
+      if (result.failedBatches == 0) {
+        unawaited(
+          _writeStored(
+            client,
+            _storedBundleKey(locale),
+            jsonEncode(result.messages),
+          ),
+        );
+      }
       if (result.failedBatches > 0) {
         debugPrint(
           'UI localization: ${result.failedBatches} incomplete batches',

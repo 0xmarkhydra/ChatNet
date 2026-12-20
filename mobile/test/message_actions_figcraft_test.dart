@@ -69,6 +69,42 @@ Future<void> _chooseOwnAction(WidgetTester tester, String action) async {
 }
 
 void main() {
+  for (final (locale, pin, forward, reply, copy, edit, recall) in [
+    ('en', 'Pin / Unpin message', 'Forward', 'Reply', 'Copy', 'Edit', 'Recall'),
+    ('zh', '置顶 / 取消置顶消息', '转发', '回复', '复制', '编辑', '撤回'),
+    ('ja', 'メッセージのピン留め / 解除', '転送', '返信', 'コピー', '編集', '送信を取り消す'),
+    ('ko', '메시지 고정 / 해제', '전달', '답장', '복사', '수정', '회수'),
+  ]) {
+    testWidgets('CH-03a message action labels follow $locale and stay scoped', (
+      tester,
+    ) async {
+      final api = _MutationApi()..preferences['appLocale'] = locale;
+      await _open(tester, api, const Size(390, 720));
+      await tester.longPress(find.byKey(const ValueKey('chat-message-20')));
+      await tester.pumpAndSettle();
+      final sheet = find.byKey(const ValueKey('message-actions-sheet'));
+      Finder label(String value) =>
+          find.descendant(of: sheet, matching: find.text(value));
+      for (final value in [pin, forward, reply, copy]) {
+        expect(label(value), findsOneWidget);
+      }
+      expect(label(edit), findsNothing);
+      expect(label(recall), findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(sheet, findsNothing);
+
+      await tester.longPress(find.byKey(const ValueKey('chat-message-21')));
+      await tester.pumpAndSettle();
+      expect(label(edit), findsOneWidget);
+      expect(label(recall), findsOneWidget);
+      expect(api.mutations, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 300));
+    });
+  }
+
   testWidgets(
     'CH-03a incoming message keeps six reactions and allowed actions',
     (tester) async {

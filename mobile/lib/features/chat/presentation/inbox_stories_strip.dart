@@ -17,7 +17,11 @@ class InboxStoriesStrip extends ConsumerWidget {
     if (stories.isEmpty) return const SizedBox.shrink();
     final statuses = ref.watch(avatarStoryStatusesProvider);
     final authors = <String, String>{};
+    final now = DateTime.now();
     for (final story in stories) {
+      // Hide authors whose only stories have expired since the list loaded.
+      final expiry = DateTime.tryParse(story.expiresAt);
+      if (expiry != null && !expiry.isAfter(now)) continue;
       authors.putIfAbsent(
         story.author,
         () => story.authorDisplayName ?? story.author,

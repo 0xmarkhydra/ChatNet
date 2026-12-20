@@ -100,7 +100,7 @@ class _MessageActionsSheet extends StatelessWidget {
                 action(
                   'pin',
                   LucideIcons.pin,
-                  tr(context, 'chat.actions.pinToggle'),
+                  tr(context, 'chat.actions.pin'),
                 ),
                 action(
                   'forward',
@@ -125,8 +125,8 @@ class _MessageActionsSheet extends StatelessWidget {
                     tr(
                       context,
                       switch (translationAction) {
-                        'original' => 'chat.actions.viewOriginal',
-                        'translation' => 'chat.actions.viewTranslation',
+                        'original' => 'chat.actions.original',
+                        'translation' => 'chat.actions.translation',
                         _ => 'chat.actions.translate',
                       },
                     ),

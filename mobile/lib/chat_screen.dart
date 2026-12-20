@@ -2586,26 +2586,36 @@ class _ChatScreenState extends _ChatScreenBase
                             IconButton(
                               tooltip: 'Quay lại',
                               style: IconButton.styleFrom(
-                                backgroundColor: socoSoftBlue,
+                                backgroundColor: Colors.transparent,
                                 foregroundColor: socoBlue,
-                                fixedSize: const Size.square(38),
-                                minimumSize: const Size.square(38),
+                                fixedSize: const Size.square(SocoTokens.touch),
+                                minimumSize: const Size.square(SocoTokens.touch),
                                 padding: EdgeInsets.zero,
                                 tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                                 shape: const CircleBorder(),
                               ),
                               onPressed: _closeConversation,
-                              // The chevron's tip sits left of its box; nudge it
-                              // so the glyph looks centred in the circle.
-                              icon: Transform.translate(
-                                offset: const Offset(1, 0),
-                                child: const AppIcon(
-                                  LucideIcons.chevronLeft,
-                                  size: 24,
+                              // Enlarge the touch target without painting a larger circle.
+                              icon: SizedBox.square(
+                                dimension: 38,
+                                child: DecoratedBox(
+                                  decoration: const BoxDecoration(
+                                    color: socoSoftBlue,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Center(
+                                    child: Transform.translate(
+                                      offset: const Offset(1, 0),
+                                      child: const AppIcon(
+                                        LucideIcons.chevronLeft,
+                                        size: 24,
+                                      ),
+                                    ),
+                                  ),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            const SizedBox(width: 2),
                           ],
                           Expanded(
                             child: Tooltip(

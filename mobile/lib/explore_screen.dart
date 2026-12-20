@@ -31,6 +31,8 @@ class ExploreScreen extends StatefulWidget {
     this.onSearchScopeChanged,
     this.onInterpretation,
     this.onBack,
+    this.onSearchRequested,
+    this.headerSearch,
   });
 
   final Api api;
@@ -42,6 +44,14 @@ class ExploreScreen extends StatefulWidget {
   final VoidCallback? onSearchScopeChanged;
   final VoidCallback? onInterpretation;
   final VoidCallback? onBack;
+
+  /// Opens the shared header search on compact layouts, where the shell
+  /// hides its toolbar on this tab.
+  final VoidCallback? onSearchRequested;
+
+  /// The shell's expanded search field, shown in place of the title while
+  /// the shared search is open on compact layouts.
+  final Widget? headerSearch;
 
   @override
   State<ExploreScreen> createState() => _ExploreScreenState();
@@ -58,7 +68,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   bool suggestionsLoading = true;
   List<Json> trendingTopics = [];
   final _compactSearch = TextEditingController();
-  String suggestionsError = '';
+  bool suggestionsLoadFailed = false;
 
   List<Json> get peopleItems =>
       <int, Json>{
@@ -123,7 +133,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   Future<void> _loadSuggestions() async {
     setState(() {
       suggestionsLoading = true;
-      suggestionsError = '';
+      suggestionsLoadFailed = false;
     });
     try {
       final response = objects(
@@ -137,7 +147,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
       );
     } catch (_) {
       if (mounted) {
-        setState(() => suggestionsError = 'Không tải được gợi ý kết nối.');
+        setState(() => suggestionsLoadFailed = true);
       }
     } finally {
       if (mounted) setState(() => suggestionsLoading = false);
@@ -173,9 +183,9 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   String _friendLabel(Json user) => switch (_relationship(user)) {
     'accepted' => 'Nhắn tin',
-    'incoming' => 'Chấp nhận',
-    'outgoing' => 'Hủy lời mời',
-    _ => 'Kết bạn',
+    'incoming' => tr(context, 'explore.friendAccept'),
+    'outgoing' => tr(context, 'explore.friendCancel'),
+    _ => tr(context, 'explore.friendInvite'),
   };
 
   Future<void> _friend(Json user) async {
@@ -204,10 +214,10 @@ class _ExploreScreenState extends State<ExploreScreen> {
         }
         await _loadRelationships();
       }
-    } catch (cause) {
+    } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Không thể cập nhật kết bạn: $cause')),
+          SnackBar(content: Text(tr(context, 'explore.friendActionFailed'))),
         );
       }
     } finally {
@@ -269,9 +279,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
             )) {
           topic = null;
         }
-        notice = result['status'] == 'member'
-            ? 'Đã tham gia cộng đồng.'
-            : 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.';
+        notice = tr(
+          context,
+          result['status'] == 'member'
+              ? 'explore.communityJoined'
+              : 'explore.communityJoinRequested',
+        );
       });
     } catch (_) {
       if (mounted) {
@@ -395,8 +408,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
     if (view != 'all' && view != 'communities') return list;
     return RefreshIndicator(
       onRefresh: () async {
-        await (view == 'all' ? topicPreviewKey : topicListKey).currentState
-            ?.refresh();
+        await Future.wait([
+          (view == 'all' ? topicPreviewKey : topicListKey).currentState
+                  ?.refresh() ??
+              Future<void>.value(),
+          if (view == 'all') _loadSuggestions(),
+          _loadCommunities(),
+        ]);
       },
       child: NotificationListener<ScrollNotification>(
         onNotification: (notification) {
@@ -513,19 +531,23 @@ class _ExploreScreenState extends State<ExploreScreen> {
     ),
   );
 
+  Widget _suggestionsUnavailable() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(tr(context, 'explore.suggestionsLoadFailed')),
+      const SizedBox(height: 8),
+      _link(tr(context, 'explore.suggestionsRetry'), _loadSuggestions),
+    ],
+  );
+
   Widget _people({bool preview = false}) {
     if (suggestionsLoading && peopleItems.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
-    if (suggestionsError.isNotEmpty && peopleItems.isEmpty) {
+    if (suggestionsLoadFailed && peopleItems.isEmpty) {
       return _section(
         heading: 'Người nên kết nối',
-        child: Column(
-          children: [
-            Text(suggestionsError),
-            _link('Thử lại', _loadSuggestions),
-          ],
-        ),
+        child: _suggestionsUnavailable(),
       );
     }
     if (peopleItems.isEmpty) {
@@ -597,7 +619,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
   }
 
   Widget _communityList() {
-    if (loading) {
+    if (loading && communities.isEmpty) {
       return const Center(
         child: Padding(
           padding: EdgeInsets.all(20),
@@ -605,7 +627,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
         ),
       );
     }
-    if (communitiesLoadFailed) {
+    if (communitiesLoadFailed && communities.isEmpty) {
       return Column(
         children: [
           Text(
@@ -613,7 +635,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
             style: const TextStyle(color: muted),
           ),
           const SizedBox(height: 10),
-          _link('Thử lại', _loadCommunities),
+          _link(tr(context, 'common.retry'), _loadCommunities),
         ],
       );
     }
@@ -642,10 +664,24 @@ class _ExploreScreenState extends State<ExploreScreen> {
               child: Text(notice, style: const TextStyle(color: purple)),
             ),
           ),
+        // A failed refresh keeps the last loaded directory and offers Retry.
+        if (communitiesLoadFailed) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              tr(context, 'explore.communityDirectoryUnavailable'),
+              key: const ValueKey('explore-community-stale-error'),
+              style: const TextStyle(color: muted),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _link(tr(context, 'common.retry'), _loadCommunities),
+          const SizedBox(height: 12),
+        ],
         if (communities.isEmpty)
-          const Text(
-            'Chưa có cộng đồng gợi ý. Hiện chưa có cộng đồng công khai phù hợp.',
-            style: TextStyle(color: muted),
+          Text(
+            tr(context, 'explore.communityDirectoryEmpty'),
+            style: const TextStyle(color: muted),
           )
         else if (groups.isEmpty)
           Text(
@@ -659,7 +695,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               scrollDirection: Axis.horizontal,
               children: [
                 ChoiceChip(
-                  label: const Text('Tất cả'),
+                  label: Text(tr(context, 'explore.communityAllTopics')),
                   selected: topic == null,
                   onSelected: (_) {
                     if (topic == null) return;
@@ -735,12 +771,20 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   ],
                   const SizedBox(height: 8),
                   Text(
-                    '${group['memberCount'] ?? 0} thành viên',
+                    tr(context, 'explore.communityMemberCount').replaceAll(
+                      '{count}',
+                      (group['memberCount'] ?? 0).toString(),
+                    ),
                     style: const TextStyle(color: muted, fontSize: 12),
                   ),
                   const SizedBox(height: 8),
                   _link(
-                    joiningId == group['id'] ? 'Đang xử lý…' : 'Tham gia',
+                    tr(
+                      context,
+                      joiningId == group['id']
+                          ? 'explore.communityJoining'
+                          : 'explore.communityJoin',
+                    ),
                     joiningId == null ? () => _join(group) : null,
                     primary: true,
                   ),
@@ -837,7 +881,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
                   communities.isEmpty &&
                   peopleItems.isEmpty &&
                   !suggestionsLoading &&
-                  suggestionsError.isEmpty)
+                  !suggestionsLoadFailed)
                 _section(
                   heading: 'Bắt đầu khám phá Sovo',
                   child: Column(
@@ -874,7 +918,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
               ),
               if (peopleItems.isNotEmpty ||
                   suggestionsLoading ||
-                  suggestionsError.isNotEmpty)
+                  suggestionsLoadFailed)
                 _people(preview: true),
               _nearYou(),
               _section(
@@ -952,6 +996,7 @@ class _ExploreScreenState extends State<ExploreScreen> {
 
   Widget _compactHeader() => MobilePageHeader(
     title: tr(context, 'explore.title'),
+    search: widget.headerSearch,
     leading: _roundButton(
       LucideIcons.arrowLeft,
       'Quay lại',
@@ -959,6 +1004,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
       key: const ValueKey('explore-back'),
     ),
     actions: [
+      if (widget.onSearchRequested case final onSearch?)
+        _roundButton(
+          LucideIcons.search,
+          tr(context, 'common.search'),
+          onSearch,
+          key: const ValueKey('explore-search'),
+        ),
       _roundButton(
         LucideIcons.mapPin,
         tr(context, 'map.openMap'),
@@ -1065,38 +1117,46 @@ class _ExploreScreenState extends State<ExploreScreen> {
             ),
           ),
           const SizedBox(width: 8),
-          SizedBox(
-            height: 38,
-            child: Material(
-              color: filled ? socoBlue : Colors.white,
-              shape: StadiumBorder(
-                side: BorderSide(
-                  color: filled ? socoBlue : const Color(0xFFD5DDF0),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 38),
+              child: Material(
+                color: filled ? socoBlue : Colors.white,
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: filled ? socoBlue : const Color(0xFFD5DDF0),
+                  ),
                 ),
-              ),
-              child: InkWell(
-                key: ValueKey('explore-person-${user['id']}'),
-                customBorder: const StadiumBorder(),
-                onTap: friendBusyId != null ? null : () => _friend(user),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: busy
-                        ? SizedBox.square(
-                            dimension: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: filled ? Colors.white : socoBlue,
+                child: InkWell(
+                  key: ValueKey('explore-person-${user['id']}'),
+                  customBorder: const StadiumBorder(),
+                  onTap: friendBusyId != null ? null : () => _friend(user),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 6,
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      heightFactor: 1,
+                      child: busy
+                          ? SizedBox.square(
+                              dimension: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: filled ? Colors.white : socoBlue,
+                              ),
+                            )
+                          : Text(
+                              _friendLabel(user),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w800,
+                                color: filled ? Colors.white : socoBlue,
+                              ),
                             ),
-                          )
-                        : Text(
-                            _friendLabel(user),
-                            style: TextStyle(
-                              fontSize: 13.5,
-                              fontWeight: FontWeight.w800,
-                              color: filled ? Colors.white : socoBlue,
-                            ),
-                          ),
+                    ),
                   ),
                 ),
               ),
@@ -1222,6 +1282,13 @@ class _ExploreScreenState extends State<ExploreScreen> {
           const Padding(
             padding: EdgeInsets.all(24),
             child: Center(child: CircularProgressIndicator()),
+          )
+        else if (suggestionsLoadFailed && peopleItems.isEmpty)
+          Container(
+            key: const ValueKey('explore-compact-suggestions-error'),
+            padding: const EdgeInsets.all(18),
+            decoration: _card,
+            child: _suggestionsUnavailable(),
           )
         else if (people.isEmpty)
           Container(

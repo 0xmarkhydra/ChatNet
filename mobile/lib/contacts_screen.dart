@@ -14,6 +14,7 @@ import 'call_translation_settings_screen.dart';
 import 'feed_visitor_profile.dart';
 
 import 'api.dart';
+import 'localization.dart';
 import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
@@ -22,7 +23,6 @@ import 'presentation/mobile_header_search.dart';
 import 'theme.dart';
 import 'widgets.dart';
 import './core/widgets/app_icon.dart';
-import 'localization.dart';
 
 class ContactsScreen extends ConsumerStatefulWidget {
   const ContactsScreen({
@@ -666,7 +666,6 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   Widget _compactContactsHeader(List<String> tabs, int incomingCount) {
     final primary = contactTab == 0 || contactTab == 2;
-
     Widget segment(
       String label,
       int index, {
@@ -1822,10 +1821,25 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
 
   String _friendPresence(Json person) =>
       friendPresenceLabel(person, DateTime.now(), (key) => tr(context, key));
+  String _friendName(Json person) =>
+      (person['nickname']?.toString().isNotEmpty == true
+          ? person['nickname'].toString()
+          : person['displayName']?.toString()) ??
+      person['username']?.toString() ??
+      '';
 
   Widget _buildCompactFriends(List<Json> filtered) {
-    Widget action(Key key, IconData icon, bool soft, VoidCallback onTap) =>
-        SizedBox.square(
+    Widget action(
+      Key key,
+      IconData icon,
+      bool soft,
+      VoidCallback onTap,
+      String label,
+    ) => Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        child: SizedBox.square(
           dimension: 44,
           child: Material(
             type: MaterialType.transparency,
@@ -1851,7 +1865,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               ),
             ),
           ),
-        );
+        ),
+      ),
+    );
     return ColoredBox(
       color: socoCanvas,
       child: RefreshIndicator(
@@ -1972,12 +1988,20 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         LucideIcons.messageCircle,
                         true,
                         () => _message(person),
+                        tr(
+                          context,
+                          'contacts.messageFriend',
+                        ).replaceAll('{name}', _friendName(person)),
                       ),
                       action(
                         ValueKey('friend-call-${person['id']}'),
                         Icons.call_outlined,
                         false,
                         () => _show('Tính năng đang phát triển.'),
+                        tr(
+                          context,
+                          'contacts.callFriend',
+                        ).replaceAll('{name}', _friendName(person)),
                       ),
                     ],
                   ),

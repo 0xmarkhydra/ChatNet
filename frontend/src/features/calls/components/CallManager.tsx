@@ -260,7 +260,7 @@ export default function CallManager({
     <>
       {error && !active && (
         <div className="call-global-error" role="alert">
-          <ShieldCheck size={18} /><span>{error}</span><button type="button" onClick={() => setError('')}><X size={17} /></button>
+          <ShieldCheck size={18} /><span>{error}</span><button type="button" aria-label={trUi('common.closeNotice')} onClick={() => setError('')}><X size={17} aria-hidden="true" /></button>
         </div>
       )}
 

@@ -194,6 +194,9 @@ class HomeShellState extends ConsumerState<HomeShell> {
   SocoTab? _lastChromeTab;
   bool _lastConversationOpen = false;
   bool _chromeFramePending = false;
+  // The compact dock moves between wrappers when changing tabs. Keep the
+  // same navigation element so its active-tab animation can continue.
+  final _compactDockContentKey = GlobalKey(debugLabel: 'compact-dock-content');
   PointerScrollEvent? _feedWheel;
   late final TextEditingController searchController = TextEditingController();
 
@@ -642,6 +645,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
             onOpenConversation: _openChat,
             onViewPosts: () => _select(SocoTab.feed.index),
             onBack: () => _select(_discoverFrom.index),
+            onSearchRequested: _openMobileSearch,
+            headerSearch:
+                compact && tab == SocoTab.discover && _mobileSearchOpen
+                ? _expandedHeaderSearch()
+                : null,
             onSearchScopeChanged: _resetSearchScope,
             onOpenPost: openFeedPost,
           ),
@@ -1065,6 +1073,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
           suffixIcon: search.isEmpty
               ? null
               : IconButton(
+                  tooltip: tr(context, 'common.clearSearch'),
                   onPressed: () {
                     searchController.clear();
                   },
@@ -1152,6 +1161,11 @@ class HomeShellState extends ConsumerState<HomeShell> {
             ? const Duration(milliseconds: 540)
             : Duration.zero;
         const chromeCurve = Curves.easeInOutCubic;
+        final handoffFeedDock =
+            compact &&
+            _usesCollapsibleFeedNavigation &&
+            !_mobileSearchOpen &&
+            chromeDuration != Duration.zero;
         final safeInsets = MediaQuery.viewPaddingOf(context);
         final navBottom = (16 - safeInsets.bottom).clamp(0.0, 16.0).toDouble();
         final navLeft = (20 - safeInsets.left).clamp(0.0, 20.0).toDouble();
@@ -1260,6 +1274,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
                         _shortcut(headerHeight, compact ? navBottom + 90 : 88),
                       if (compact &&
                           _usesCollapsibleFeedNavigation &&
+                          !handoffFeedDock &&
                           _chromeHidden &&
                           !_mobileSearchOpen)
                         Positioned(
@@ -1287,25 +1302,34 @@ class HomeShellState extends ConsumerState<HomeShell> {
                           left: navLeft,
                           right: navRight,
                           height: 74,
-                          child: IgnorePointer(
-                            ignoring: _chromeHidden,
-                            child: AnimatedSlide(
-                              duration: chromeDuration,
-                              curve: chromeCurve,
-                              offset: _chromeHidden
-                                  ? Offset(0, 1 + (navBottom + 24) / 74)
-                                  : Offset.zero,
-                              child: AnimatedOpacity(
-                                duration: chromeDuration,
-                                curve: chromeCurve,
-                                opacity: _chromeHidden ? 0 : 1,
-                                child: ExcludeSemantics(
-                                  excluding: _chromeHidden,
-                                  child: _bottomNavigation(true),
+                          child: handoffFeedDock
+                              ? SocoFeedDockHandoff(
+                                  collapsed: _chromeHidden,
+                                  travel: 74 + navBottom + 24,
+                                  dock: _bottomNavigation(true),
+                                  onExpand: () {
+                                    if (_scrollChrome.reveal()) setState(() {});
+                                  },
+                                )
+                              : IgnorePointer(
+                                  ignoring: _chromeHidden,
+                                  child: AnimatedSlide(
+                                    duration: chromeDuration,
+                                    curve: chromeCurve,
+                                    offset: _chromeHidden
+                                        ? Offset(0, 1 + (navBottom + 24) / 74)
+                                        : Offset.zero,
+                                    child: AnimatedOpacity(
+                                      duration: chromeDuration,
+                                      curve: chromeCurve,
+                                      opacity: _chromeHidden ? 0 : 1,
+                                      child: ExcludeSemantics(
+                                        excluding: _chromeHidden,
+                                        child: _bottomNavigation(true),
+                                      ),
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ),
                         ),
                     ],
                   ),
@@ -1323,6 +1347,7 @@ class HomeShellState extends ConsumerState<HomeShell> {
     final username = user['username']?.toString() ?? '';
     final displayName = user['displayName']?.toString() ?? username;
     return SocoBottomNavigationBar(
+      key: compact ? _compactDockContentKey : null,
       compact: compact,
       selected: tab,
       unreadTotal: unreadTotal,
