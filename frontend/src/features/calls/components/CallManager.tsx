@@ -13,6 +13,7 @@ import { useLatest } from '../../../shared/hooks/useLatest'
 import type { CallLaunchDetail } from './CallHeaderActions'
 import { notifyDesktopCall, dismissDesktopCall } from '../../notifications'
 import { friendlyCallError } from '../lib/callErrors'
+import { useUiTranslation } from '@/shared/i18n/locale'
 import '../styles/call.css'
 
 type ConversationLite = { id: number; name: string; type: 'direct' | 'group'; otherUsername?: string; blocked?: boolean }
@@ -33,6 +34,7 @@ export { default as CallHeaderActions } from './CallHeaderActions'
 export default function CallManager({
   request, apiBase, token, sessionId, userId, sourceLanguage, targetLanguage, conversations,
 }: CallManagerProps) {
+  const trUi = useUiTranslation()
   const [incoming, setIncoming] = useState<CallView | null>(null)
   const [active, setActive] = useState<CallView | CallSession | null>(null)
   const [busy, setBusy] = useState(false)
@@ -225,7 +227,7 @@ export default function CallManager({
     <>
       {error && !active && (
         <div className="call-global-error" role="alert">
-          <ShieldCheck size={18} /><span>{error}</span><button type="button" onClick={() => setError('')}><X size={17} /></button>
+          <ShieldCheck size={18} /><span>{error}</span><button type="button" aria-label={trUi('common.closeNotice')} onClick={() => setError('')}><X size={17} aria-hidden="true" /></button>
         </div>
       )}
 

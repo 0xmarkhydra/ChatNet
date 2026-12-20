@@ -12,6 +12,7 @@ import 'call_translation_settings_screen.dart';
 import 'feed_visitor_profile.dart';
 
 import 'api.dart';
+import 'localization.dart';
 import 'call_history_screen.dart';
 import 'call_surface.dart';
 import 'presentation/conversation_avatar.dart';
@@ -664,19 +665,25 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Material(
-                    color: socoBlue,
-                    shape: const CircleBorder(),
-                    child: InkWell(
-                      key: const ValueKey('contacts-add-friend'),
-                      customBorder: const CircleBorder(),
-                      onTap: widget.onAddFriend,
-                      child: const SizedBox.square(
-                        dimension: 40,
-                        child: Icon(
-                          Icons.person_add_alt_1_rounded,
-                          size: 19,
-                          color: Colors.white,
+                  Tooltip(
+                    message: tr(context, 'contacts.addFriend'),
+                    child: Semantics(
+                      button: true,
+                      child: Material(
+                        color: socoBlue,
+                        shape: const CircleBorder(),
+                        child: InkWell(
+                          key: const ValueKey('contacts-add-friend'),
+                          customBorder: const CircleBorder(),
+                          onTap: widget.onAddFriend,
+                          child: const SizedBox.square(
+                            dimension: 40,
+                            child: Icon(
+                              Icons.person_add_alt_1_rounded,
+                              size: 19,
+                              color: Colors.white,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -1777,9 +1784,25 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
     );
   }
 
+  String _friendName(Json person) =>
+      (person['nickname']?.toString().isNotEmpty == true
+          ? person['nickname'].toString()
+          : person['displayName']?.toString()) ??
+      person['username']?.toString() ??
+      '';
+
   Widget _buildCompactFriends(List<Json> filtered) {
-    Widget action(Key key, IconData icon, bool soft, VoidCallback onTap) =>
-        SizedBox.square(
+    Widget action(
+      Key key,
+      IconData icon,
+      bool soft,
+      VoidCallback onTap,
+      String label,
+    ) => Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        child: SizedBox.square(
           dimension: 44,
           child: Material(
             type: MaterialType.transparency,
@@ -1805,7 +1828,9 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
               ),
             ),
           ),
-        );
+        ),
+      ),
+    );
     return ColoredBox(
       color: socoCanvas,
       child: RefreshIndicator(
@@ -1928,12 +1953,20 @@ class _ContactsScreenState extends ConsumerState<ContactsScreen> {
                         Icons.chat_bubble_outline_rounded,
                         true,
                         () => _message(person),
+                        tr(
+                          context,
+                          'contacts.messageFriend',
+                        ).replaceAll('{name}', _friendName(person)),
                       ),
                       action(
                         ValueKey('friend-call-${person['id']}'),
                         Icons.call_outlined,
                         false,
                         () => _show('Tính năng đang phát triển.'),
+                        tr(
+                          context,
+                          'contacts.callFriend',
+                        ).replaceAll('{name}', _friendName(person)),
                       ),
                     ],
                   ),

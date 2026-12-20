@@ -356,3 +356,91 @@ const authCopy = {
     'emailInvalid': '유효한 이메일 주소를 입력하세요.',
   },
 };
+
+/// zh/ja/ko copy for the sign-in method and sign-up screens, keyed by the
+/// English string passed to `_AuthScreenState.t2`.
+const authMethodCopy = <String, Map<String, String>>{
+  'Enter your name, a username (3-32 chars a-z, 0-9, . _ -), a valid email and a password of 8+ characters.':
+      {
+        'zh': '请填写姓名、用户名（3-32 个字符，a-z、0-9、. _ -）、有效邮箱和至少 8 位密码。',
+        'ja':
+            '氏名、ユーザー名（3〜32 文字、a-z・0-9・. _ -）、有効なメールアドレス、8 文字以上のパスワードを入力してください。',
+        'ko': '이름, 사용자 이름(3-32자, a-z, 0-9, . _ -), 올바른 이메일, 8자 이상 비밀번호를 입력하세요.',
+      },
+  'Welcome to Sovo': {
+    'zh': '欢迎来到 Sovo',
+    'ja': 'Sovo へようこそ',
+    'ko': 'Sovo에 오신 것을 환영합니다',
+  },
+  'Pick the fastest way to sign in.': {
+    'zh': '选择最快的登录方式。',
+    'ja': 'いちばん早いログイン方法を選んでください。',
+    'ko': '가장 빠른 로그인 방법을 선택하세요.',
+  },
+  'Continue with Gmail': {
+    'zh': '使用 Gmail 继续',
+    'ja': 'Gmail で続ける',
+    'ko': 'Gmail로 계속',
+  },
+  'Use your Google account': {
+    'zh': '使用你的 Google 账号',
+    'ja': 'Google アカウントを使用',
+    'ko': 'Google 계정 사용',
+  },
+  'Sign in with password': {
+    'zh': '使用密码登录',
+    'ja': 'パスワードでログイン',
+    'ko': '비밀번호로 로그인',
+  },
+  'Use email or username': {
+    'zh': '使用邮箱或用户名',
+    'ja': 'メールアドレスまたはユーザー名を使用',
+    'ko': '이메일 또는 사용자 이름 사용',
+  },
+  'Get an OTP by email': {
+    'zh': '通过邮箱获取验证码',
+    'ja': 'メールで認証コードを受け取る',
+    'ko': '이메일로 인증 코드 받기',
+  },
+  '6-digit code sent to your inbox': {
+    'zh': '6 位验证码将发送到你的邮箱',
+    'ja': '6 桁のコードを受信トレイに送信',
+    'ko': '받은편지함으로 6자리 코드 전송',
+  },
+  'Sign in with phone': {'zh': '使用手机号登录', 'ja': '電話番号でログイン', 'ko': '전화번호로 로그인'},
+  'Verify by SMS': {'zh': '通过短信验证', 'ja': 'SMS で認証', 'ko': 'SMS로 인증'},
+  'No account yet? ': {
+    'zh': '还没有账号？',
+    'ja': 'アカウントをお持ちでないですか？',
+    'ko': '아직 계정이 없나요? ',
+  },
+  'Create account': {'zh': '创建账号', 'ja': 'アカウントを作成', 'ko': '계정 만들기'},
+  'By continuing you agree to the Terms and Privacy Policy.': {
+    'zh': '继续即表示你同意服务条款和隐私政策。',
+    'ja': '続行すると、利用規約とプライバシーポリシーに同意したことになります。',
+    'ko': '계속하면 이용약관 및 개인정보처리방침에 동의하게 됩니다.',
+  },
+  'Create a new account': {
+    'zh': '创建新账号',
+    'ja': '新しいアカウントを作成',
+    'ko': '새 계정 만들기',
+  },
+  'Full name': {'zh': '姓名', 'ja': '氏名', 'ko': '이름'},
+  'Username': {'zh': '用户名', 'ja': 'ユーザー名', 'ko': '사용자 이름'},
+  'Strong': {'zh': '强', 'ja': '強い', 'ko': '강함'},
+  'Fair': {'zh': '中', 'ja': '普通', 'ko': '보통'},
+  'Weak': {'zh': '弱', 'ja': '弱い', 'ko': '약함'},
+  'Create Sovo account': {
+    'zh': '创建 Sovo 账号',
+    'ja': 'Sovo アカウントを作成',
+    'ko': 'Sovo 계정 만들기',
+  },
+  'or sign up quickly': {'zh': '或快速注册', 'ja': 'またはかんたん登録', 'ko': '또는 빠르게 가입'},
+  'Already have an account? ': {
+    'zh': '已有账号？',
+    'ja': 'アカウントをお持ちですか？',
+    'ko': '이미 계정이 있나요? ',
+  },
+  'Sign in': {'zh': '登录', 'ja': 'ログイン', 'ko': '로그인'},
+  'Other methods': {'zh': '其他方式', 'ja': '他の方法', 'ko': '다른 방법'},
+};

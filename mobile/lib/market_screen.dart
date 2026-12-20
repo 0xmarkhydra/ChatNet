@@ -1490,6 +1490,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 children: [
                   IconButton(
                     key: const ValueKey('market-cart-back'),
+                    tooltip: tr(context, 'common.back'),
                     onPressed: () =>
                         setState(() => section = MarketSection.products),
                     icon: const Icon(Icons.arrow_back_rounded, color: socoText),
@@ -1520,6 +1521,7 @@ class _MarketScreenState extends State<MarketScreen> {
                 children: [
                   IconButton(
                     key: const ValueKey('market-orders-back'),
+                    tooltip: tr(context, 'common.back'),
                     onPressed: () =>
                         setState(() => section = MarketSection.products),
                     icon: const Icon(Icons.arrow_back_rounded, color: socoText),
@@ -1636,21 +1638,24 @@ class _ProductCard extends StatelessWidget {
                 Positioned(
                   top: 8,
                   right: 8,
-                  child: InkWell(
-                    key: ValueKey('market-card-cart-${product['id']}'),
-                    onTap: onQuickCart,
-                    customBorder: const CircleBorder(),
-                    child: Container(
-                      width: 30,
-                      height: 30,
-                      decoration: const BoxDecoration(
-                        color: Colors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(
-                        Icons.add_shopping_cart_rounded,
-                        size: 16,
-                        color: socoBlue,
+                  child: Tooltip(
+                    message: tr(context, 'market.addToCart'),
+                    child: InkWell(
+                      key: ValueKey('market-card-cart-${product['id']}'),
+                      onTap: onQuickCart,
+                      customBorder: const CircleBorder(),
+                      child: Container(
+                        width: 30,
+                        height: 30,
+                        decoration: const BoxDecoration(
+                          color: Colors.white,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.add_shopping_cart_rounded,
+                          size: 16,
+                          color: socoBlue,
+                        ),
                       ),
                     ),
                   ),
@@ -1742,12 +1747,15 @@ class _QtyStepper extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          InkWell(
-            onTap: busy || value <= min ? null : () => onChanged(value - 1),
-            borderRadius: BorderRadius.circular(10),
-            child: const Padding(
-              padding: EdgeInsets.all(6),
-              child: Icon(Icons.remove_rounded, size: 15),
+          Tooltip(
+            message: tr(context, 'market.decreaseQuantity'),
+            child: InkWell(
+              onTap: busy || value <= min ? null : () => onChanged(value - 1),
+              borderRadius: BorderRadius.circular(10),
+              child: const Padding(
+                padding: EdgeInsets.all(6),
+                child: Icon(Icons.remove_rounded, size: 15),
+              ),
             ),
           ),
           Padding(
@@ -1757,12 +1765,15 @@ class _QtyStepper extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
             ),
           ),
-          InkWell(
-            onTap: busy ? null : () => onChanged(value + 1),
-            borderRadius: BorderRadius.circular(10),
-            child: const Padding(
-              padding: EdgeInsets.all(6),
-              child: Icon(Icons.add_rounded, size: 15, color: socoBlue),
+          Tooltip(
+            message: tr(context, 'market.increaseQuantity'),
+            child: InkWell(
+              onTap: busy ? null : () => onChanged(value + 1),
+              borderRadius: BorderRadius.circular(10),
+              child: const Padding(
+                padding: EdgeInsets.all(6),
+                child: Icon(Icons.add_rounded, size: 15, color: socoBlue),
+              ),
             ),
           ),
         ],

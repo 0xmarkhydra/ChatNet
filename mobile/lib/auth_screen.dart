@@ -496,7 +496,11 @@ class _AuthScreenState extends ConsumerState<AuthScreen> {
     error = '';
   });
 
-  String t2(String vi, String en) => locale == 'vi' ? vi : en;
+  String t2(String vi, String en) => switch (locale) {
+    'vi' => vi,
+    'en' => en,
+    _ => authMethodCopy[en]?[locale] ?? en,
+  };
 
   void _unavailable() => ScaffoldMessenger.of(
     context,
