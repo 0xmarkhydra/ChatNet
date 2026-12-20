@@ -706,6 +706,8 @@ const _localControlMessages = <String, Map<String, String>>{
         'Thử từ khóa khác hoặc đăng bán sản phẩm đầu tiên.',
     'explore.communityJoinFailed':
         'Không thể tham gia cộng đồng. Vui lòng thử lại.',
+    'explore.suggestionsLoadFailed': 'Không tải được gợi ý kết nối.',
+    'explore.suggestionsRetry': 'Thử lại',
     'explore.communityDirectoryUnavailable':
         'Không tải được cộng đồng công khai. Vui lòng thử lại.',
     'explore.noMatchingChatGroups': 'Không có nhóm chat khớp với bộ lọc.',
@@ -974,6 +976,8 @@ const _localControlMessages = <String, Map<String, String>>{
         'Try a different search or list the first product.',
     'explore.communityJoinFailed':
         'Could not join the community. Please try again.',
+    'explore.suggestionsLoadFailed': 'Could not load connection suggestions.',
+    'explore.suggestionsRetry': 'Try again',
     'explore.communityDirectoryUnavailable':
         'Public communities could not be loaded. Please try again.',
     'explore.noMatchingChatGroups': 'No chat groups match these filters.',
@@ -1231,6 +1235,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.catalogEmptyDemoHint': '请尝试其他分类，或发布第一件商品。',
     'market.catalogEmptySearchHint': '请尝试其他关键词，或发布第一件商品。',
     'explore.communityJoinFailed': '无法加入社区。请重试。',
+    'explore.suggestionsLoadFailed': '无法加载好友推荐。',
+    'explore.suggestionsRetry': '重试',
     'explore.communityDirectoryUnavailable': '无法加载公开社区。请重试。',
     'explore.noMatchingChatGroups': '没有符合筛选条件的聊天群组。',
     'feed.reportAuthRequired': '请重新登录后再提交举报。',
@@ -1478,6 +1484,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.catalogEmptyDemoHint': '別のカテゴリを選ぶか、最初の商品を出品してください。',
     'market.catalogEmptySearchHint': '別のキーワードで検索するか、最初の商品を出品してください。',
     'explore.communityJoinFailed': 'コミュニティに参加できませんでした。もう一度お試しください。',
+    'explore.suggestionsLoadFailed': 'つながりの候補を読み込めませんでした。',
+    'explore.suggestionsRetry': '再試行',
     'explore.communityDirectoryUnavailable': '公開コミュニティを読み込めませんでした。もう一度お試しください。',
     'explore.noMatchingChatGroups': '条件に一致するチャットグループはありません。',
     'feed.reportAuthRequired': '報告を送信するには再度ログインしてください。',
@@ -1728,6 +1736,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.catalogEmptyDemoHint': '다른 카테고리를 선택하거나 첫 상품을 등록해 보세요.',
     'market.catalogEmptySearchHint': '다른 검색어를 입력하거나 첫 상품을 등록해 보세요.',
     'explore.communityJoinFailed': '커뮤니티에 가입하지 못했습니다. 다시 시도해 주세요.',
+    'explore.suggestionsLoadFailed': '친구 추천을 불러오지 못했습니다.',
+    'explore.suggestionsRetry': '다시 시도',
     'explore.communityDirectoryUnavailable': '공개 커뮤니티를 불러오지 못했습니다. 다시 시도해 주세요.',
     'explore.noMatchingChatGroups': '필터에 맞는 채팅 그룹이 없습니다.',
     'feed.reportAuthRequired': '신고를 보내려면 다시 로그인해 주세요.',
