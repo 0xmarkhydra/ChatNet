@@ -5,7 +5,7 @@
 - Go: `go test -json -count=1 -p 1 ./...` from backend. Both exit 0. Main 512 results, solid 595, including subtests. Integration services were not configured.
 - Web: `node node_modules/vitest/vitest.mjs run --reporter=json --outputFile=<file> --maxWorkers=2 --no-cache`. Main 1,631 passed and 1 failed. Solid 1,746 passed and 0 failed.
 - Desktop: `node --test --test-reporter=tap test/*.test.cjs`. Both exit 0. Main 83 passed, 1 skipped. Solid 86 passed, 1 skipped.
-- Flutter: offline package resolution succeeded, but plugin setup requires Windows symlink support. The main test run stalled with pending timers and was interrupted. Candidate run is in progress.
+- Flutter: offline package resolution succeeded, but plugin setup requires Windows symlink support. Solid passed 776 visible tests. Main ran 57 files with 76 errors and 2 failures. The parity file stalled with pending timers. A filtered run produced 21 errors and 5 passes; two cases were excluded. Main did not pass.
 
 ## Test identity differences
 
@@ -227,3 +227,565 @@ Results are compared by package and test name for Go, file and test name for Web
 ## Remaining work
 
 Review changed or missing cases against source behavior. Run Flutter on a host with symlink support. Verify integration cases with isolated services. Record decisions or fix tasks for each difference before closing the issue.
+
+## Flutter test identity differences
+
+The main run combines 57 files and the filtered parity run. Two parity cases remain unmeasured. Solid ran the full suite. Errors can include framework and fixture failures; they do not establish product behavior changes.
+
+| Test | Main | Solid | Review |
+| --- | --- | --- | --- |
+| `test/auth_otp_figcraft_test.dart :: FigCraft OTP keeps masking, digits-only input and verification` | unmeasured | success | Pending |
+| `test/auth_otp_figcraft_test.dart :: expired OTP stays blocked on a narrow viewport; resend clears` | unmeasured | success | Pending |
+| `test/auth_screen_parity_test.dart :: auth artwork is bundled under its actual JPEG format` | unmeasured | success | Pending |
+| `test/auth_screen_parity_test.dart :: closed language menu does not lay out unselected scripts` | unmeasured | success | Pending |
+| `test/call_detail_localization_integration_test.dart :: Call detail uses locale while blocked call stays disabled` | unmeasured | success | Pending |
+| `test/call_history_figcraft_test.dart :: CL-07 call detail labels follow en without dialing` | unmeasured | success | Pending |
+| `test/call_history_figcraft_test.dart :: CL-07 call detail labels follow ja without dialing` | unmeasured | success | Pending |
+| `test/call_history_figcraft_test.dart :: CL-07 call detail labels follow ko without dialing` | unmeasured | success | Pending |
+| `test/call_history_figcraft_test.dart :: CL-07 call detail labels follow zh without dialing` | unmeasured | success | Pending |
+| `test/call_history_figcraft_test.dart :: CL-07 fits narrow rows and preserves missed filter and call block` | unmeasured | success | Pending |
+| `test/call_history_figcraft_test.dart :: CL-07 matches call row dimensions and opens existing details` | unmeasured | success | Pending |
+| `test/call_translation_settings_figcraft_test.dart :: CL-08 localizes consent and save controls: en` | unmeasured | success | Pending |
+| `test/call_translation_settings_figcraft_test.dart :: CL-08 localizes consent and save controls: ja` | unmeasured | success | Pending |
+| `test/call_translation_settings_figcraft_test.dart :: CL-08 localizes consent and save controls: ko` | unmeasured | success | Pending |
+| `test/call_translation_settings_figcraft_test.dart :: CL-08 localizes consent and save controls: zh` | unmeasured | success | Pending |
+| `test/call_translation_settings_figcraft_test.dart :: CL-08 saves exact local options without starting translation` | unmeasured | success | Pending |
+| `test/call_translation_settings_figcraft_test.dart :: CL-08 shows the saved language when the catalog is offline` | unmeasured | success | Pending |
+| `test/chat_audio_attachment_figcraft_test.dart :: CH-06a a real filename is independent of the voice label` | unmeasured | success | Pending |
+| `test/chat_audio_attachment_figcraft_test.dart :: CH-06a an absent voice filename does not add a second label (   )` | unmeasured | success | Pending |
+| `test/chat_audio_attachment_figcraft_test.dart :: CH-06a an absent voice filename does not add a second label (null)` | unmeasured | success | Pending |
+| `test/chat_audio_attachment_figcraft_test.dart :: CH-06a applying the UI does not bypass the audio URL guard (http://fixture.invalid/recording.wav)` | unmeasured | success | Pending |
+| `test/chat_audio_attachment_figcraft_test.dart :: CH-06a applying the UI does not bypass the audio URL guard (https://user@fixture.invalid/recording.wav)` | unmeasured | success | Pending |
+| `test/chat_audio_attachment_figcraft_test.dart :: CH-06a keeps the voice playback control usable at narrow width` | unmeasured | success | Pending |
+| `test/chat_cluster_figcraft_test.dart :: CH-02b: five minutes joins but five minutes and a second splits` | unmeasured | success | Pending |
+| `test/chat_cluster_figcraft_test.dart :: CH-02b: sender and local day boundaries split narrow bubbles` | unmeasured | success | Pending |
+| `test/chat_cluster_figcraft_test.dart :: CH-02c group sender label and avatar follow cluster boundaries at 320.0` | unmeasured | success | Pending |
+| `test/chat_cluster_figcraft_test.dart :: CH-02c group sender label and avatar follow cluster boundaries at 390.0` | unmeasured | success | Pending |
+| `test/chat_composer_figcraft_test.dart :: CH-02a composer keeps actions and sends at 320.0 px` | unmeasured | success | Pending |
+| `test/chat_composer_figcraft_test.dart :: CH-02a composer keeps actions and sends at 390.0 px` | unmeasured | success | Pending |
+| `test/chat_inbox_paging_test.dart :: inbox merge keeps raw room metadata and cached overlaps` | unmeasured | success | Pending |
+| `test/chat_inbox_paging_test.dart :: inbox paging keeps visible rooms and retries the same offset` | unmeasured | success | Pending |
+| `test/chat_local_state_test.dart :: restores first valid outbox row per client ID without sending` | unmeasured | success | Pending |
+| `test/chat_pins_figcraft_test.dart :: CH-02d pin controls follow en` | unmeasured | success | Pending |
+| `test/chat_pins_figcraft_test.dart :: CH-02d pin controls follow ja` | unmeasured | success | Pending |
+| `test/chat_pins_figcraft_test.dart :: CH-02d pin controls follow ko` | unmeasured | success | Pending |
+| `test/chat_pins_figcraft_test.dart :: CH-02d pin controls follow zh` | unmeasured | success | Pending |
+| `test/chat_pins_figcraft_test.dart :: CH-02d pinned panel expands, scrolls, and unpins real messages` | unmeasured | success | Pending |
+| `test/chat_reply_preview_figcraft_test.dart :: CH-02e existing reply preview preserves draft and message ID at 320.0` | unmeasured | success | Pending |
+| `test/chat_reply_preview_figcraft_test.dart :: CH-02e existing reply preview preserves draft and message ID at 390.0` | unmeasured | success | Pending |
+| `test/chat_rich_parity_test.dart :: composer tabs fit 320px at 1.0x` | unmeasured | success | Pending |
+| `test/chat_rich_parity_test.dart :: composer tabs fit 390px at 1.0x` | unmeasured | success | Pending |
+| `test/chat_rich_parity_test.dart :: composer tabs fit 390px at 2.0x` | unmeasured | success | Pending |
+| `test/chat_rich_parity_test.dart :: composer tabs fit 680px at 1.0x` | unmeasured | success | Pending |
+| `test/chat_room_compact_integration_test.dart :: compact chat stays inside its viewport before any wallpaper action` | unmeasured | success | Pending |
+| `test/chat_schedule_figcraft_test.dart :: CH-05f compact schedule retries in the same channel and confirms cancellation` | unmeasured | success | Pending |
+| `test/chat_schedule_figcraft_test.dart :: CH-05f schedule controls and error follow en` | unmeasured | success | Pending |
+| `test/chat_schedule_figcraft_test.dart :: CH-05f schedule controls and error follow ja` | unmeasured | success | Pending |
+| `test/chat_schedule_figcraft_test.dart :: CH-05f schedule controls and error follow ko` | unmeasured | success | Pending |
+| `test/chat_schedule_figcraft_test.dart :: CH-05f schedule controls and error follow zh` | unmeasured | success | Pending |
+| `test/chat_shared_content_figcraft_test.dart :: CH-06c file rows keep long names and open the original URL` | unmeasured | success | Pending |
+| `test/chat_shared_content_figcraft_test.dart :: CH-06c fits three columns on a narrow channel sheet` | unmeasured | success | Pending |
+| `test/chat_shared_content_figcraft_test.dart :: CH-06c formats only positive whole file sizes` | unmeasured | success | Pending |
+| `test/chat_shared_content_figcraft_test.dart :: CH-06c links preserve their exact destination on a narrow screen` | unmeasured | success | Pending |
+| `test/chat_shared_content_figcraft_test.dart :: CH-06c links state stays readable short and narrow (fails=false)` | unmeasured | success | Pending |
+| `test/chat_shared_content_figcraft_test.dart :: CH-06c links state stays readable short and narrow (fails=true)` | unmeasured | success | Pending |
+| `test/chat_shared_content_figcraft_test.dart :: CH-06c opens shared media and keeps the three real tabs` | unmeasured | success | Pending |
+| `test/chat_translation_settings_figcraft_test.dart :: ST-02b existing translation preferences stay reachable at 320.0` | unmeasured | success | Pending |
+| `test/chat_translation_settings_figcraft_test.dart :: ST-02b existing translation preferences stay reachable at 390.0` | unmeasured | success | Pending |
+| `test/chat_translation_settings_figcraft_test.dart :: ST-02b translation sheet follows app locale: en` | unmeasured | success | Pending |
+| `test/chat_translation_settings_figcraft_test.dart :: ST-02b translation sheet follows app locale: ja` | unmeasured | success | Pending |
+| `test/chat_translation_settings_figcraft_test.dart :: ST-02b translation sheet follows app locale: ko` | unmeasured | success | Pending |
+| `test/chat_translation_settings_figcraft_test.dart :: ST-02b translation sheet follows app locale: zh` | unmeasured | success | Pending |
+| `test/chat_wallpaper_figcraft_test.dart :: ST-02a previews five options and updates only room 2 at 320.0` | unmeasured | success | Pending |
+| `test/chat_wallpaper_figcraft_test.dart :: ST-02a previews five options and updates only room 2 at 390.0` | unmeasured | success | Pending |
+| `test/chat_wallpaper_figcraft_test.dart :: ST-02a wallpaper labels follow app locale: en` | unmeasured | success | Pending |
+| `test/chat_wallpaper_figcraft_test.dart :: ST-02a wallpaper labels follow app locale: ja` | unmeasured | success | Pending |
+| `test/chat_wallpaper_figcraft_test.dart :: ST-02a wallpaper labels follow app locale: ko` | unmeasured | success | Pending |
+| `test/chat_wallpaper_figcraft_test.dart :: ST-02a wallpaper labels follow app locale: zh` | unmeasured | success | Pending |
+| `test/comment_draft_editor_test.dart :: reopening with ACK blocks new send until explicit sync` | error | success | Pending |
+| `test/comment_draft_editor_test.dart :: reply settles only its own draft and preserves root composer` | error | success | Pending |
+| `test/composer_hint_contrast_integration_test.dart :: CH-02f compact composer hint has 4.5:1 contrast (dark=false)` | unmeasured | success | Pending |
+| `test/composer_hint_contrast_integration_test.dart :: CH-02f compact composer hint has 4.5:1 contrast (dark=true)` | unmeasured | success | Pending |
+| `test/composer_mention_suggestions_integration_test.dart :: CH-05d replaces the whole edited token and sends the exact text` | unmeasured | success | Pending |
+| `test/composer_mention_suggestions_integration_test.dart :: CH-05d scrolls real mention candidates above a short composer` | unmeasured | success | Pending |
+| `test/composer_mentions_figcraft_test.dart :: CH-05d replaces the whole edited token and sends the exact text` | unmeasured | success | Pending |
+| `test/composer_mentions_figcraft_test.dart :: CH-05d scrolls real mention candidates above a short composer` | unmeasured | success | Pending |
+| `test/composer_pending_attachment_integration_test.dart :: CH-02a discard only the selected attachment and keep the restored draft` | unmeasured | success | Pending |
+| `test/composer_pending_attachments_figcraft_test.dart :: CH-02a discard only the selected attachment and keep the restored draft` | unmeasured | success | Pending |
+| `test/composer_reply_preview_integration_test.dart :: CH-02e existing reply preview preserves draft and message ID at 320.0` | unmeasured | success | Pending |
+| `test/composer_reply_preview_integration_test.dart :: CH-02e existing reply preview preserves draft and message ID at 390.0` | unmeasured | success | Pending |
+| `test/contact_call_guard_test.dart :: unsupported real calls do not create conversations` | unmeasured | success | Pending |
+| `test/contact_friend_profile_figcraft_test.dart :: CT-03 compact profile preserves blocked call state` | unmeasured | success | Pending |
+| `test/contact_friend_profile_figcraft_test.dart :: CT-03 profile card keeps identity and existing message action` | unmeasured | success | Pending |
+| `test/contacts_repository_search_test.dart :: does not send an empty search` | unmeasured | success | Pending |
+| `test/contacts_repository_search_test.dart :: removes a leading at sign from a handle` | unmeasured | success | Pending |
+| `test/contacts_repository_search_test.dart :: sends an exact email search with reserved characters encoded` | unmeasured | success | Pending |
+| `test/contacts_screen_parity_test.dart :: FigCraft contact rows preserve actions and fit at 390 px` | unmeasured | success | Pending |
+| `test/contacts_screen_parity_test.dart :: Live interpretation is no longer a Contacts tab` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: PWA contacts navigation shows incoming invitation badge` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: call history has statistics, search and details` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: contacts subpages omit redundant page headers` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: directory has all six PWA subpages, including AI calls` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: friend discovery has stats and invitation summary` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: friend profile opens a centered PWA dialog` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: friend search shows the original Vietnamese spelling` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: group directory exposes voice and video shortcuts` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: header search stays in the active contact subpage` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: invitation subpage has incoming, sent, QR, and own QR card` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: mobile contacts keeps compact rows and search controls` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: nickname saves to server and favorite filter uses metadata` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: tap friend opens icon-only contact profile, never jumps to chat` | error | success | Pending |
+| `test/contacts_screen_parity_test.dart :: tapping a call opens a centered PWA popup` | error | success | Pending |
+| `test/data_models_test.dart :: display-only attachment defaults do not make it uploadable` | unmeasured | success | Pending |
+| `test/data_models_test.dart :: feed pagination and comment metadata survive DTO round trip` | failure | success | Pending |
+| `test/discover_screen_parity_test.dart :: AI-01 compact interpretation shortcut has a usable edge` | unmeasured | success | Pending |
+| `test/discover_screen_parity_test.dart :: DC-01 map header exposes the actual destination at 320px` | unmeasured | success | Pending |
+| `test/empty_chat_viewport_figcraft_test.dart :: CH-02a empty conversation stays usable after shortening the viewport` | unmeasured | success | Pending |
+| `test/empty_chat_viewport_integration_test.dart :: CH-02a empty conversation stays usable after shortening the viewport` | unmeasured | success | Pending |
+| `test/explore_community_error_integration_test.dart :: Community feedback stays safe, retry is explicit and failed join retains group` | unmeasured | success | Pending |
+| `test/explore_community_join_status_test.dart :: DC-05 clears a selected topic after its last group is joined` | unmeasured | success | Pending |
+| `test/explore_community_join_status_test.dart :: DC-05 directory failure has safe copy and a working retry` | unmeasured | success | Pending |
+| `test/explore_community_join_status_test.dart :: DC-05 failed join retains the group until explicit retry` | unmeasured | success | Pending |
+| `test/explore_community_join_status_test.dart :: DC-05 retains the last join result at 320.0 px` | unmeasured | success | Pending |
+| `test/explore_community_join_status_test.dart :: DC-05 retains the last join result at 390.0 px` | unmeasured | success | Pending |
+| `test/explore_community_join_status_test.dart :: DC-06 an unmatched group search explains the empty list` | unmeasured | success | Pending |
+| `test/explore_community_labels_integration_test.dart :: FigCraft community copy and terminal feedback: en` | unmeasured | success | Pending |
+| `test/explore_community_labels_integration_test.dart :: FigCraft community copy and terminal feedback: ja` | unmeasured | success | Pending |
+| `test/explore_community_labels_integration_test.dart :: FigCraft community copy and terminal feedback: ko` | unmeasured | success | Pending |
+| `test/explore_community_labels_integration_test.dart :: FigCraft community copy and terminal feedback: vi` | unmeasured | success | Pending |
+| `test/explore_community_labels_integration_test.dart :: FigCraft community copy and terminal feedback: zh` | unmeasured | success | Pending |
+| `test/explore_community_paging_retry_test.dart :: DC-06 retries the same topic post anchor without duplication` | unmeasured | success | Pending |
+| `test/explore_community_paging_retry_test.dart :: DC-06 retry keeps the topic page offset and existing topics` | unmeasured | success | Pending |
+| `test/explore_friend_feedback_integration_test.dart :: Explore compact Japanese cancel label fits at 320` | unmeasured | success | Pending |
+| `test/explore_friend_feedback_integration_test.dart :: Explore friend failure is safe: incoming` | unmeasured | success | Pending |
+| `test/explore_friend_feedback_integration_test.dart :: Explore friend failure is safe: none` | unmeasured | success | Pending |
+| `test/explore_friend_feedback_integration_test.dart :: Explore friend failure is safe: outgoing` | unmeasured | success | Pending |
+| `test/explore_friend_feedback_integration_test.dart :: Explore friend labels match relationship: en` | unmeasured | success | Pending |
+| `test/explore_friend_feedback_integration_test.dart :: Explore friend labels match relationship: ja` | unmeasured | success | Pending |
+| `test/explore_friend_feedback_integration_test.dart :: Explore friend labels match relationship: ko` | unmeasured | success | Pending |
+| `test/explore_friend_feedback_integration_test.dart :: Explore friend labels match relationship: vi` | unmeasured | success | Pending |
+| `test/explore_friend_feedback_integration_test.dart :: Explore friend labels match relationship: zh` | unmeasured | success | Pending |
+| `test/explore_suggestions_retry_integration_test.dart :: Explore distinguishes shared groups and mutual friends: compact=false` | unmeasured | success | Pending |
+| `test/explore_suggestions_retry_integration_test.dart :: Explore distinguishes shared groups and mutual friends: compact=true` | unmeasured | success | Pending |
+| `test/explore_suggestions_retry_integration_test.dart :: Explore suggestion failure needs explicit retry: compact=false` | unmeasured | success | Pending |
+| `test/explore_suggestions_retry_integration_test.dart :: Explore suggestion failure needs explicit retry: compact=true` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community directory localized controls: en` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community directory localized controls: ja` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community directory localized controls: ko` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community directory localized controls: zh` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community join feedback: en pending=false` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community join feedback: en pending=true` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community join feedback: ja pending=false` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community join feedback: ja pending=true` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community join feedback: ko pending=false` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community join feedback: ko pending=true` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community join feedback: zh pending=false` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Community join feedback: zh pending=true` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Joining respects remaining groups in the selected topic: false` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Joining respects remaining groups in the selected topic: true` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Last community keeps feedback: pending=false` | unmeasured | success | Pending |
+| `test/explore_topic_integration_test.dart :: Last community keeps feedback: pending=true` | unmeasured | success | Pending |
+| `test/feed_author_figcraft_test.dart :: FD-01b Feed card keeps actual author and detail destinations` | unmeasured | success | Pending |
+| `test/feed_author_figcraft_test.dart :: FD-01b stacked metadata survives large text on narrow width` | unmeasured | success | Pending |
+| `test/feed_create_queue_write_test.dart :: persists only changed failure state: 400 discard` | unmeasured | success | Pending |
+| `test/feed_create_queue_write_test.dart :: persists only changed failure state: 403 review` | unmeasured | success | Pending |
+| `test/feed_create_queue_write_test.dart :: persists only changed failure state: 429 unchanged` | unmeasured | success | Pending |
+| `test/feed_create_queue_write_test.dart :: persists only changed failure state: 429 with backoff` | unmeasured | success | Pending |
+| `test/feed_create_queue_write_test.dart :: persists only changed failure state: 500 unchanged` | unmeasured | success | Pending |
+| `test/feed_create_queue_write_test.dart :: still surfaces failed persistence for a required update` | unmeasured | success | Pending |
+| `test/feed_edit_location_permission_integration_test.dart :: Denied location preserves a nonpublic post and its edit` | unmeasured | success | Pending |
+| `test/feed_location_permission_figcraft_test.dart :: Denied location preserves a nonpublic post and its edit` | unmeasured | success | Pending |
+| `test/feed_location_permission_figcraft_test.dart :: Denied public location keeps draft and consent at 320.0 px` | unmeasured | success | Pending |
+| `test/feed_location_permission_figcraft_test.dart :: Denied public location keeps draft and consent at 390.0 px` | unmeasured | success | Pending |
+| `test/feed_location_permission_figcraft_test.dart :: temporary location error retains best accepted position` | unmeasured | success | Pending |
+| `test/feed_location_permission_integration_test.dart :: Denied public location keeps draft and consent at 320.0 px` | unmeasured | success | Pending |
+| `test/feed_location_permission_integration_test.dart :: Denied public location keeps draft and consent at 390.0 px` | unmeasured | success | Pending |
+| `test/feed_location_permission_integration_test.dart :: temporary location error retains best accepted position` | unmeasured | success | Pending |
+| `test/feed_newsfeed_parity_test.dart :: community header toggles native list and restores newsfeed` | error | success | Pending |
+| `test/feed_newsfeed_parity_test.dart :: nearby opens discovery at width 320.0 with large text` | error | success | Pending |
+| `test/feed_newsfeed_parity_test.dart :: nearby opens discovery at width 390.0 with large text` | error | success | Pending |
+| `test/feed_newsfeed_parity_test.dart :: post detail allows liking and unliking a comment` | error | success | Pending |
+| `test/feed_newsfeed_parity_test.dart :: post share can publish a quick repost with original preview` | error | success | Pending |
+| `test/feed_newsfeed_parity_test.dart :: quick repost can be undone without deleting original` | error | success | Pending |
+| `test/feed_newsfeed_parity_test.dart :: quoted repost keeps the original post visible as a preview` | error | success | Pending |
+| `test/feed_newsfeed_parity_test.dart :: share-to-chat sends the canonical post link to selected room` | error | success | Pending |
+| `test/feed_newsfeed_parity_test.dart :: story editor chooses text, publishes and opens text viewer` | error | success | Pending |
+| `test/feed_post_compose_figcraft_test.dart :: FD-05 composer keeps draft and confirmation at 320.0 px` | unmeasured | success | Pending |
+| `test/feed_post_compose_figcraft_test.dart :: FD-05 composer keeps draft and confirmation at 390.0 px` | unmeasured | success | Pending |
+| `test/feed_post_compose_figcraft_test.dart :: FD-05 post confirmation copy is localized in en` | unmeasured | success | Pending |
+| `test/feed_post_compose_figcraft_test.dart :: FD-05 post confirmation copy is localized in ja` | unmeasured | success | Pending |
+| `test/feed_post_compose_figcraft_test.dart :: FD-05 post confirmation copy is localized in ko` | unmeasured | success | Pending |
+| `test/feed_post_compose_figcraft_test.dart :: FD-05 post confirmation copy is localized in vi` | unmeasured | success | Pending |
+| `test/feed_post_compose_figcraft_test.dart :: FD-05 post confirmation copy is localized in zh` | unmeasured | success | Pending |
+| `test/feed_post_detail_thread_test.dart :: FigCraft thread keeps the reply indented and composer usable` | unmeasured | success | Pending |
+| `test/feed_post_detail_thread_test.dart :: quick repost has no separate discussion or like action` | error | success | Pending |
+| `test/feed_post_detail_thread_test.dart :: thread shows total comment count and heart reaction` | error | success | Pending |
+| `test/feed_post_media_refresh_test.dart :: a refreshed URL recovers an already failed image` | unmeasured | success | Pending |
+| `test/feed_post_media_refresh_test.dart :: an invalid rotation does not block a later valid URL` | unmeasured | success | Pending |
+| `test/feed_post_media_refresh_test.dart :: an old failure does not survive changing the storage ref` | unmeasured | success | Pending |
+| `test/feed_post_media_refresh_test.dart :: rotating a healthy image URL keeps the existing image` | unmeasured | success | Pending |
+| `test/feed_post_reaction_optimistic_test.dart :: post like renders optimistically and rolls back without replay on failure` | error | success | Pending |
+| `test/feed_reaction_figcraft_test.dart :: FD-04b six accessible choices retain selection and toggle it` | unmeasured | success | Pending |
+| `test/feed_recovery_sheet_test.dart :: only unsent items can be removed after confirmation` | error | success | Pending |
+| `test/feed_report_feedback_integration_test.dart :: FD-12 comment report feedback: 401` | unmeasured | success | Pending |
+| `test/feed_report_feedback_integration_test.dart :: FD-12 comment report feedback: 404` | unmeasured | success | Pending |
+| `test/feed_report_feedback_integration_test.dart :: FD-12 comment report feedback: 409` | unmeasured | success | Pending |
+| `test/feed_report_feedback_integration_test.dart :: FD-12 comment report feedback: 429` | unmeasured | success | Pending |
+| `test/feed_report_feedback_integration_test.dart :: FD-12 comment report feedback: 503` | unmeasured | success | Pending |
+| `test/feed_report_feedback_integration_test.dart :: FD-12 post report errors stay readable and retry stays explicit` | unmeasured | success | Pending |
+| `test/feed_report_feedback_test.dart :: FD-12 comment report feedback: 401` | unmeasured | success | Pending |
+| `test/feed_report_feedback_test.dart :: FD-12 comment report feedback: 404` | unmeasured | success | Pending |
+| `test/feed_report_feedback_test.dart :: FD-12 comment report feedback: 429` | unmeasured | success | Pending |
+| `test/feed_report_feedback_test.dart :: FD-12 comment report feedback: 503` | unmeasured | success | Pending |
+| `test/feed_report_feedback_test.dart :: FD-12 post report errors stay readable and retry stays explicit` | unmeasured | success | Pending |
+| `test/feed_scroll_navigation_figcraft_test.dart :: Feed navigation reopens after touch scroll at 320.0` | unmeasured | success | Pending |
+| `test/feed_scroll_navigation_figcraft_test.dart :: Feed navigation reopens after touch scroll at 390.0` | unmeasured | success | Pending |
+| `test/feed_scroll_navigation_figcraft_test.dart :: Feed navigation reopens after wheel scroll at 320.0` | unmeasured | success | Pending |
+| `test/feed_scroll_navigation_figcraft_test.dart :: Feed navigation reopens after wheel scroll at 390.0` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 choice layout at 320.0 px, scale 1.6` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 choice layout at 390.0 px, scale 1.0` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 story choices follow en` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 story choices follow ja` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 story choices follow ko` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 story choices follow zh` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 story editor copy follows en` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 story editor copy follows ja` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 story editor copy follows ko` | unmeasured | success | Pending |
+| `test/feed_story_create_sheet_test.dart :: FD-06 story editor copy follows zh` | unmeasured | success | Pending |
+| `test/feed_story_figcraft_test.dart :: FD-08 preserves content, dismiss, and reply availability` | unmeasured | success | Pending |
+| `test/feed_story_figcraft_test.dart :: Story expires during reply lookup (success: false)` | unmeasured | success | Pending |
+| `test/feed_story_figcraft_test.dart :: Story expires during reply lookup (success: true)` | unmeasured | success | Pending |
+| `test/feed_story_figcraft_test.dart :: Story navigation only exposes actions for actual neighboring stories` | unmeasured | success | Pending |
+| `test/feed_story_figcraft_test.dart :: Story reaction labels and selected state stay accurate in en` | unmeasured | success | Pending |
+| `test/feed_story_figcraft_test.dart :: Story reaction labels and selected state stay accurate in vi` | unmeasured | success | Pending |
+| `test/feed_story_figcraft_test.dart :: Story reply feedback matches retry availability (expired: false)` | unmeasured | success | Pending |
+| `test/feed_story_figcraft_test.dart :: Story reply feedback matches retry availability (expired: true)` | unmeasured | success | Pending |
+| `test/feed_story_figcraft_test.dart :: compact FD-08 leaves six reaction targets and the reply field` | unmeasured | success | Pending |
+| `test/feed_story_tray_figcraft_test.dart :: FD-01 compact story tray opens the existing flow at 320.0 px` | unmeasured | success | Pending |
+| `test/feed_story_tray_figcraft_test.dart :: FD-01 compact story tray opens the existing flow at 390.0 px` | unmeasured | success | Pending |
+| `test/feed_threads_and_media_test.dart :: reply opens comment detail and Back restores the previous draft` | error | success | Pending |
+| `test/figcraft_review_fixes_test.dart :: SOCCO-186 compact Explore exposes the shared search and filters Nearby` | unmeasured | success | Pending |
+| `test/figcraft_review_fixes_test.dart :: SOCCO-186 compact suggestions failure offers Retry` | unmeasured | success | Pending |
+| `test/figcraft_review_fixes_test.dart :: SOCCO-186 standalone Explore keeps the map-only header` | unmeasured | success | Pending |
+| `test/figcraft_review_fixes_test.dart :: SOCCO-198 new UI keys are bundled for en` | unmeasured | success | Pending |
+| `test/figcraft_review_fixes_test.dart :: SOCCO-198 new UI keys are bundled for ja` | unmeasured | success | Pending |
+| `test/figcraft_review_fixes_test.dart :: SOCCO-198 new UI keys are bundled for ko` | unmeasured | success | Pending |
+| `test/figcraft_review_fixes_test.dart :: SOCCO-198 new UI keys are bundled for vi` | unmeasured | success | Pending |
+| `test/figcraft_review_fixes_test.dart :: SOCCO-198 new UI keys are bundled for zh` | unmeasured | success | Pending |
+| `test/figcraft_review_fixes_test.dart :: SOCCO-198 sign-in method copy covers zh, ja and ko` | unmeasured | success | Pending |
+| `test/flutter_pwa_shell_parity_test.dart :: Chat footer reveals on reverse trackpad and edge drag Size(320.0, 568.0)` | error | success | Pending |
+| `test/flutter_pwa_shell_parity_test.dart :: Chat footer reveals on reverse trackpad and edge drag Size(375.0, 667.0)` | error | success | Pending |
+| `test/flutter_pwa_shell_parity_test.dart :: Chat inbox chrome tracks ONLY scroll on narrow Size(320.0, 568.0)` | error | success | Pending |
+| `test/flutter_pwa_shell_parity_test.dart :: Chat inbox chrome tracks ONLY scroll on narrow Size(375.0, 667.0)` | error | success | Pending |
+| `test/flutter_pwa_shell_parity_test.dart :: Explore categories stay above an independently scrolling body` | error | success | Pending |
+| `test/flutter_pwa_shell_parity_test.dart :: PWA scroll hides both bars and keeps Explore tabs` | error | success | Pending |
+| `test/flutter_pwa_shell_parity_test.dart :: all five Flutter tabs inherit identical PWA 52px header` | error | success | Pending |
+| `test/group_poll_figcraft_test.dart :: CH-06d a poll with no votes does not manufacture percentages` | unmeasured | success | Pending |
+| `test/group_poll_figcraft_test.dart :: CH-06d uses true shares and keeps single-vote replacement` | unmeasured | success | Pending |
+| `test/group_poll_results_integration_test.dart :: CH-06d a poll with no votes does not manufacture percentages` | unmeasured | success | Pending |
+| `test/group_poll_results_integration_test.dart :: CH-06d invalid counts do not affect the valid result` | unmeasured | success | Pending |
+| `test/group_poll_results_integration_test.dart :: CH-06d uses true shares and keeps single-vote replacement` | unmeasured | success | Pending |
+| `test/inbox_choices_figcraft_test.dart :: CH-01f narrow folder picker uses real choices and one write` | unmeasured | success | Pending |
+| `test/inbox_choices_figcraft_test.dart :: CH-01f timed mute keeps options and preserves group mentions` | unmeasured | success | Pending |
+| `test/inbox_contrast_integration_test.dart :: CH-01l text and unread counts are legible at 320px (dark=false)` | unmeasured | success | Pending |
+| `test/inbox_contrast_integration_test.dart :: CH-01l text and unread counts are legible at 320px (dark=true)` | unmeasured | success | Pending |
+| `test/inbox_contrast_integration_test.dart :: topic header grows for large text on the compact rail` | unmeasured | success | Pending |
+| `test/inbox_visual_parity_test.dart :: CH-01a inbox uses compact rows and keeps unread and topics` | unmeasured | success | Pending |
+| `test/inbox_visual_parity_test.dart :: CH-01l text and unread counts are legible at 320px (dark=false)` | unmeasured | success | Pending |
+| `test/inbox_visual_parity_test.dart :: CH-01l text and unread counts are legible at 320px (dark=true)` | unmeasured | success | Pending |
+| `test/inbox_visual_parity_test.dart :: avatar fallback matches PWA initials and group symbol` | error | success | Pending |
+| `test/inbox_visual_parity_test.dart :: personal avatars default to circles; group shape stays unchanged` | error | success | Pending |
+| `test/inchat_filter_localization_integration_test.dart :: Search filters use app locale on the integration branch` | unmeasured | success | Pending |
+| `test/inchat_search_figcraft_test.dart :: CH-06b compact dark input preserves search and clear targets` | unmeasured | success | Pending |
+| `test/inchat_search_figcraft_test.dart :: CH-06b search filter labels follow en` | unmeasured | success | Pending |
+| `test/inchat_search_figcraft_test.dart :: CH-06b search filter labels follow ja` | unmeasured | success | Pending |
+| `test/inchat_search_figcraft_test.dart :: CH-06b search filter labels follow ko` | unmeasured | success | Pending |
+| `test/inchat_search_figcraft_test.dart :: CH-06b search filter labels follow zh` | unmeasured | success | Pending |
+| `test/integrated_nav_unread_semantics_test.dart :: Chat exposes the exact unread count (compact: false)` | unmeasured | success | Pending |
+| `test/integrated_nav_unread_semantics_test.dart :: Chat exposes the exact unread count (compact: true)` | unmeasured | success | Pending |
+| `test/interpretation_layout_test.dart :: AI-03 reports idle state and fits talk controls at 180%` | unmeasured | success | Pending |
+| `test/interpretation_layout_test.dart :: AI-09 local history delete identifies and removes only one entry` | unmeasured | success | Pending |
+| `test/interpretation_layout_test.dart :: AI-10 privacy disclosure is readable and closable at 180%` | unmeasured | success | Pending |
+| `test/interpretation_layout_test.dart :: Face-to-face keeps both sides at 320.0` | unmeasured | success | Pending |
+| `test/interpretation_layout_test.dart :: Face-to-face keeps both sides at 390.0` | unmeasured | success | Pending |
+| `test/interpretation_layout_test.dart :: Large-text interpretation keeps the translation, source and close visible` | unmeasured | success | Pending |
+| `test/language_picker_figcraft_test.dart :: AU-02 language rows fit narrow text and keep catalog search` | unmeasured | success | Pending |
+| `test/language_picker_rows_integration_test.dart :: AU-02 language rows fit narrow text and keep catalog search` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: legacy SSE 401 renews once and honors confirmed revoke on new scope` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: legacy refresh rejects changed refresh credential before persisting or retrying` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: legacy refresh rejects invalid scope before persisting or retrying` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: legacy refresh rejects mismatched token account before persisting or retrying` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: legacy refresh rejects missing scope before persisting or retrying` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: legacy refresh rejects other account before persisting or retrying` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: mounted unbound chat holder retires on durable legacy promotion` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: online restore binds legacy credentials before callers use scoped data` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: open offline inbox promotes storage without copying the composer` | unmeasured | success | Pending |
+| `test/legacy_session_upgrade_test.dart :: timed out startup leaves legacy data unbound and ignores the late reply` | unmeasured | success | Pending |
+| `test/map_position_integration_test.dart :: Demo map does not read device position` | unmeasured | success | Pending |
+| `test/map_position_integration_test.dart :: Map keeps a last known marker only when permission is verified: false` | unmeasured | success | Pending |
+| `test/map_position_integration_test.dart :: Map keeps a last known marker only when permission is verified: true` | unmeasured | success | Pending |
+| `test/market_action_errors_integration_test.dart :: MK-01 add failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_action_errors_integration_test.dart :: MK-01 chat failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_action_errors_integration_test.dart :: MK-01 clear failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_action_errors_integration_test.dart :: MK-01 draft failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_action_errors_integration_test.dart :: MK-01 order failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_action_errors_integration_test.dart :: MK-01 publish failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_action_errors_integration_test.dart :: MK-01 quantity failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_catalog_contract_integration_test.dart :: MK-01 catalog does not imply nearby filtering` | unmeasured | success | Pending |
+| `test/market_catalog_contract_integration_test.dart :: MK-01 demo still supports sample categories` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-01 card only shows sample photos in demo: false` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-01 card only shows sample photos in demo: true` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-01 catalog does not imply nearby filtering` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-01 catalog shows a safe retry error and recovers` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-01 demo shop still shows the illustrative seller panel` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-01 demo still supports sample categories` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-01 real seller only shows supported data and actions` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-01 seller grid also uses the neutral photo state` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-02 manual draft does not imply uploads (demo: false)` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-02 manual draft does not imply uploads (demo: true)` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-02 market retry and stock follow en` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-02 market retry and stock follow ja` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-02 market retry and stock follow ko` | unmeasured | success | Pending |
+| `test/market_catalog_data_test.dart :: MK-02 market retry and stock follow zh` | unmeasured | success | Pending |
+| `test/market_listing_detail_data_test.dart :: MK-01 detail only shows illustrative claims in demo: false` | unmeasured | success | Pending |
+| `test/market_listing_detail_data_test.dart :: MK-01 detail only shows illustrative claims in demo: true` | unmeasured | success | Pending |
+| `test/market_listing_metadata_integration_test.dart :: detail only shows sample listing claims in demo: false` | unmeasured | success | Pending |
+| `test/market_listing_metadata_integration_test.dart :: detail only shows sample listing claims in demo: true` | unmeasured | success | Pending |
+| `test/market_listing_metadata_integration_test.dart :: shop shows only supported real seller metadata: false` | unmeasured | success | Pending |
+| `test/market_listing_metadata_integration_test.dart :: shop shows only supported real seller metadata: true` | unmeasured | success | Pending |
+| `test/market_localization_integration_test.dart :: Market localizes status and does not invent unknown stock` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: catalog card artwork is honest (demo: false)` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: catalog card artwork is honest (demo: true)` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: detail hero is illustrative only in demo: false` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: detail hero is illustrative only in demo: true` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: draft photos are not offered outside demo: false` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: draft photos are not offered outside demo: true` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: transaction image is honest in MarketSection.cart (demo: false)` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: transaction image is honest in MarketSection.cart (demo: true)` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: transaction image is honest in MarketSection.orders (demo: false)` | unmeasured | success | Pending |
+| `test/market_media_contract_integration_test.dart :: transaction image is honest in MarketSection.orders (demo: true)` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 add failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 chat failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 clear failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 draft failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 order failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 publish failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 quantity failure is readable and does not retry` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 transaction art (demo: false, section: MarketSection.cart)` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 transaction art (demo: false, section: MarketSection.orders)` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 transaction art (demo: true, section: MarketSection.cart)` | unmeasured | success | Pending |
+| `test/market_transaction_media_test.dart :: MK-01 transaction art (demo: true, section: MarketSection.orders)` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-02f chat text stays readable in a compact conversation (dark=false)` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-02f chat text stays readable in a compact conversation (dark=true)` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03a incoming message keeps six reactions and allowed actions` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03a message action labels follow en and stay scoped` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03a message action labels follow ja and stay scoped` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03a message action labels follow ko and stay scoped` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03a message action labels follow zh and stay scoped` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03a short viewport keeps own edit and recall scrollable` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03b edit cancels, ignores no-op, and saves only the selected message` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03b recall replaces only the selected bubble in a compact viewport` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03f long-press menu is readable and reachable (dark=false)` | unmeasured | success | Pending |
+| `test/message_actions_figcraft_test.dart :: CH-03f long-press menu is readable and reachable (dark=true)` | unmeasured | success | Pending |
+| `test/message_context_menu_test.dart :: blank layout and preview taps dismiss the context menu` | success | unmeasured | Menu and its tests were removed; confirm replacement and intended UX |
+| `test/message_context_menu_test.dart :: own message uses overlay and exposes edit and recall only in More` | success | unmeasured | Menu and its tests were removed; confirm replacement and intended UX |
+| `test/message_pagination_integration_test.dart :: older history merges by ID and stops: no progress=false` | unmeasured | success | Pending |
+| `test/message_pagination_integration_test.dart :: older history merges by ID and stops: no progress=true` | unmeasured | success | Pending |
+| `test/message_pin_badge_test.dart :: new pin settles and historical pin is static` | error | success | Pending |
+| `test/message_reaction_badges_figcraft_test.dart :: CH-04b narrow badges wrap and open the real emoji filter` | unmeasured | success | Pending |
+| `test/message_screen_parity_test.dart :: compact channel rename sends a PATCH only on save: false` | unmeasured | success | Pending |
+| `test/message_screen_parity_test.dart :: compact channel rename sends a PATCH only on save: true` | unmeasured | success | Pending |
+| `test/message_screen_parity_test.dart :: compact composer keeps draft, Like and Send stable with keyboard open` | error | unmeasured | Renamed and expanded; source reviewed |
+| `test/message_screen_parity_test.dart :: compact tools at 320.0 with large text and keyboard` | error | success | Pending |
+| `test/message_screen_parity_test.dart :: compact tools at 390.0 with large text and keyboard` | error | success | Pending |
+| `test/message_screen_parity_test.dart :: composer expands with keyboard or draft and retains the send slot` | unmeasured | success | Pending |
+| `test/message_screen_parity_test.dart :: composer exposes PWA separate file, media and emoji actions` | unmeasured | success | Pending |
+| `test/message_screen_parity_test.dart :: conversation chrome shares wallpaper and identity opens settings` | error | success | Pending |
+| `test/message_screen_parity_test.dart :: conversation history starts before slow preferences finish` | error | success | Pending |
+| `test/message_screen_parity_test.dart :: direct conversation opens information panel, not group menu` | error | success | Pending |
+| `test/message_screen_parity_test.dart :: failed outgoing bubble retains text and retries original clientId` | error | success | Pending |
+| `test/message_screen_parity_test.dart :: outbox renders optimistic bubbles and reconciles without duplicates` | error | success | Pending |
+| `test/message_screen_parity_test.dart :: plus menu opens existing emoji picker` | error | success | Pending |
+| `test/message_screen_parity_test.dart :: recent conversation remains visible during history revalidation` | error | success | Pending |
+| `test/message_screen_parity_test.dart :: reopening a direct chat reuses the friend snapshot` | error | success | Pending |
+| `test/mobile_parity_test.dart :: PWA mobile keeps avatar rail and channel picker on one sliding seam` | error | success | Pending |
+| `test/mobile_parity_test.dart :: a new group opens a normal chat until its owner creates a topic` | unmeasured | success | Pending |
+| `test/mobile_parity_test.dart :: ambiguous offline send retries with the same client ID without duplicating` | error | success | Pending |
+| `test/mobile_parity_test.dart :: chat searches sender text without leaving the conversation` | error | success | Pending |
+| `test/mobile_parity_test.dart :: comment author opens visitor, then messages the right user` | error | success | Pending |
+| `test/mobile_parity_test.dart :: contacts includes usable call history` | error | success | Pending |
+| `test/mobile_parity_test.dart :: drafts stay isolated between direct chats and group channels` | error | success | Pending |
+| `test/mobile_parity_test.dart :: expanded inbox badges align at the row center and right edge` | error | success | Pending |
+| `test/mobile_parity_test.dart :: feed story opens fullscreen native viewer and returns to feed` | error | success | Pending |
+| `test/mobile_parity_test.dart :: friends plus opens incoming friend invitations` | error | success | Pending |
+| `test/mobile_parity_test.dart :: group composer ports React mention suggestions to Dart` | error | success | Pending |
+| `test/mobile_parity_test.dart :: group inbox lists all topics on one ellipsized line` | unmeasured | success | Pending |
+| `test/mobile_parity_test.dart :: loads older history beyond the initial 200 messages` | error | success | Pending |
+| `test/mobile_parity_test.dart :: long press can pin and forward a direct message` | error | success | Pending |
+| `test/mobile_parity_test.dart :: mobile tabs initialize on first visit and retain their state` | error | success | Pending |
+| `test/mobile_parity_test.dart :: new main Feed post details retain actions and comment composer` | error | success | Pending |
+| `test/mobile_parity_test.dart :: older groups remain reachable beyond the first PWA page` | error | success | Pending |
+| `test/mobile_parity_test.dart :: post author opens visitor only after post detail closes` | error | success | Pending |
+| `test/mobile_parity_test.dart :: profile subpage saves bio city and server privacy` | error | success | Pending |
+| `test/mobile_parity_test.dart :: realtime ignores unrelated events and does not repeat read acknowledgements in hidden chat` | error | success | Pending |
+| `test/mobile_parity_test.dart :: switching groups retracts the previous picker and reveals the next` | error | success | Pending |
+| `test/mobile_parity_test.dart :: unread total covers chats outside the first conversation page` | error | success | Pending |
+| `test/mobile_parity_test.dart :: visitor timeline can open full native post details` | error | success | Pending |
+| `test/mobile_scroll_chrome_test.dart :: Feed override only collapses after crossing 48 logical pixels` | unmeasured | success | Pending |
+| `test/mobile_scroll_chrome_test.dart :: Feed wheel intent is still valid when lazy scroll range changes` | unmeasured | success | Pending |
+| `test/mobile_subtab_bar_test.dart :: Explore keeps category tabs fixed and isolates overview search` | unmeasured | success | Pending |
+| `test/mobile_subtab_bar_test.dart :: compact Contacts tabs stay usable while the list scrolls and swipes` | unmeasured | success | Pending |
+| `test/mobile_subtab_bar_test.dart :: contacts tabs stay visible and body swipe changes only the subpage` | error | unmeasured | Renamed and expanded; source reviewed |
+| `test/mobile_subtab_bar_test.dart :: explore swipe keeps tabs fixed and clears scoped search` | error | unmeasured | Renamed and expanded; source reviewed |
+| `test/mobile_topic_rail_figcraft_test.dart :: CH-01c topic rows preserve real badges and channel targets` | unmeasured | success | Pending |
+| `test/notification_parity_test.dart :: friend invitation can be accepted without stale fake toggles` | error | success | Pending |
+| `test/notification_parity_test.dart :: mention marks as read on server and navigates to post detail` | error | success | Pending |
+| `test/notification_parity_test.dart :: notification sheet loads real data and opens unread chat` | error | success | Pending |
+| `test/pending_message_delivery_test.dart :: failed delivery wraps on narrow bubbles at large text sizes` | unmeasured | success | Pending |
+| `test/pinned_messages_sheet_test.dart :: Pinned panel users see localized count for current channel` | unmeasured | success | Pending |
+| `test/pinned_messages_sheet_test.dart :: pinned panel scrolls to the last pin: 320.0 / 1.8` | unmeasured | success | Pending |
+| `test/pinned_messages_sheet_test.dart :: pinned panel scrolls to the last pin: 390.0 / 1.0` | unmeasured | success | Pending |
+| `test/presentation_step4_test.dart :: bottom navigation indicator moves smoothly without losing tabs` | error | success | Pending |
+| `test/presentation_step4_test.dart :: contacts query uses Riverpod search and opens discovery` | error | success | Pending |
+| `test/presentation_step4_test.dart :: friends presenter handles A-Z, online, favorites and username search` | failure | success | Pending |
+| `test/profile_appearance_figcraft_test.dart :: ST-01 applies and persists the actual appearance at 320.0` | unmeasured | success | Pending |
+| `test/profile_appearance_figcraft_test.dart :: ST-01 applies and persists the actual appearance at 390.0` | unmeasured | success | Pending |
+| `test/profile_avatar_design_test.dart :: own avatar is the change-image action and has no camera overlay` | error | success | Pending |
+| `test/profile_editor_figcraft_integration_test.dart :: PF-02 editor follows the en locale` | unmeasured | success | Pending |
+| `test/profile_editor_figcraft_integration_test.dart :: PF-02 editor follows the ja locale` | unmeasured | success | Pending |
+| `test/profile_editor_figcraft_integration_test.dart :: PF-02 editor follows the ko locale` | unmeasured | success | Pending |
+| `test/profile_editor_figcraft_integration_test.dart :: PF-02 editor follows the zh locale` | unmeasured | success | Pending |
+| `test/profile_editor_figcraft_integration_test.dart :: PF-02 keeps profile edit and save usable at 320.0 px` | unmeasured | success | Pending |
+| `test/profile_editor_figcraft_integration_test.dart :: PF-02 keeps profile edit and save usable at 390.0 px` | unmeasured | success | Pending |
+| `test/profile_editor_figcraft_test.dart :: PF-02 keeps profile edit and save usable at 320.0 px` | unmeasured | success | Pending |
+| `test/profile_editor_figcraft_test.dart :: PF-02 keeps profile edit and save usable at 390.0 px` | unmeasured | success | Pending |
+| `test/profile_masthead_test.dart :: PF-01 owner identity and Edit stay usable at 320.0 px` | unmeasured | success | Pending |
+| `test/profile_masthead_test.dart :: PF-01 owner identity and Edit stay usable at 390.0 px` | unmeasured | success | Pending |
+| `test/profile_masthead_test.dart :: profile masthead fits 320px and retains actions` | error | success | Pending |
+| `test/profile_masthead_test.dart :: profile masthead fits 390px and retains actions` | error | success | Pending |
+| `test/profile_qr_dialog_test.dart :: editing a checked profile link requires a fresh check` | unmeasured | success | Pending |
+| `test/profile_qr_figcraft_test.dart :: dark compact layout scrolls with large text without overflow` | unmeasured | success | Pending |
+| `test/profile_qr_figcraft_test.dart :: profile links still validate account and origin` | unmeasured | success | Pending |
+| `test/profile_qr_figcraft_test.dart :: renders the live account QR and copies the unchanged link` | unmeasured | success | Pending |
+| `test/profile_qr_permission_figcraft_test.dart :: QR offers the manual fallback after camera denial in en` | unmeasured | success | Pending |
+| `test/profile_qr_permission_figcraft_test.dart :: QR offers the manual fallback after camera denial in vi` | unmeasured | success | Pending |
+| `test/profile_saved_posts_figcraft_test.dart :: FD-10 ignores saved rows with bad ids (valid: false)` | unmeasured | success | Pending |
+| `test/profile_saved_posts_figcraft_test.dart :: FD-10 ignores saved rows with bad ids (valid: true)` | unmeasured | success | Pending |
+| `test/profile_saved_posts_figcraft_test.dart :: FD-10 leaves the regular profile timeline on full cards` | unmeasured | success | Pending |
+| `test/profile_saved_posts_figcraft_test.dart :: FD-10 previews the first available image, not a video URL` | unmeasured | success | Pending |
+| `test/profile_saved_posts_figcraft_test.dart :: FD-10 saved item opens real id at 320.0 px` | unmeasured | success | Pending |
+| `test/profile_saved_posts_figcraft_test.dart :: FD-10 saved item opens real id at 390.0 px` | unmeasured | success | Pending |
+| `test/profile_saved_posts_figcraft_test.dart :: FD-10 saved repost uses an authorized preview (own: false)` | unmeasured | success | Pending |
+| `test/profile_saved_posts_figcraft_test.dart :: FD-10 saved repost uses an authorized preview (own: true)` | unmeasured | success | Pending |
+| `test/profile_saved_posts_integration_test.dart :: FD-10 ignores saved rows with bad ids (valid: false)` | unmeasured | success | Pending |
+| `test/profile_saved_posts_integration_test.dart :: FD-10 ignores saved rows with bad ids (valid: true)` | unmeasured | success | Pending |
+| `test/profile_saved_posts_integration_test.dart :: FD-10 leaves the regular profile timeline on full cards` | unmeasured | success | Pending |
+| `test/profile_saved_posts_integration_test.dart :: FD-10 previews the first available image, not a video URL` | unmeasured | success | Pending |
+| `test/profile_saved_posts_integration_test.dart :: FD-10 saved item opens real id at 320.0 px` | unmeasured | success | Pending |
+| `test/profile_saved_posts_integration_test.dart :: FD-10 saved item opens real id at 390.0 px` | unmeasured | success | Pending |
+| `test/profile_saved_posts_integration_test.dart :: FD-10 saved repost uses an authorized preview (own: false)` | unmeasured | success | Pending |
+| `test/profile_saved_posts_integration_test.dart :: FD-10 saved repost uses an authorized preview (own: true)` | unmeasured | success | Pending |
+| `test/profile_timeline_parity_test.dart :: own profile has PWA sections and preserves account settings` | error | success | Pending |
+| `test/qa_preview_asset_test.dart :: QA Preview cover uses the true JPEG asset path` | unmeasured | success | Pending |
+| `test/qa_preview_asset_test.dart :: QA preview fixture media does not require unpackaged demo files` | unmeasured | success | Pending |
+| `test/reaction_participants_sheet_test.dart :: FigCraft chat sheet shows the actual count in a compact dock` | unmeasured | success | Pending |
+| `test/reaction_participants_sheet_test.dart :: Reaction sheet copy and retry follow en` | unmeasured | success | Pending |
+| `test/reaction_participants_sheet_test.dart :: Reaction sheet copy and retry follow ja` | unmeasured | success | Pending |
+| `test/reaction_participants_sheet_test.dart :: Reaction sheet copy and retry follow ko` | unmeasured | success | Pending |
+| `test/reaction_participants_sheet_test.dart :: Reaction sheet copy and retry follow zh` | unmeasured | success | Pending |
+| `test/realtime_wire_test.dart :: closes the transport when the consumer cancels on connect` | unmeasured | success | Pending |
+| `test/realtime_wire_test.dart :: observes SSE wire case consecutive` | unmeasured | success | Pending |
+| `test/realtime_wire_test.dart :: observes SSE wire case disconnect` | unmeasured | success | Pending |
+| `test/realtime_wire_test.dart :: observes SSE wire case eof` | unmeasured | success | Pending |
+| `test/realtime_wire_test.dart :: observes SSE wire case heartbeat` | unmeasured | success | Pending |
+| `test/realtime_wire_test.dart :: observes SSE wire case malformed` | unmeasured | success | Pending |
+| `test/realtime_wire_test.dart :: observes SSE wire case named-revoke` | unmeasured | success | Pending |
+| `test/realtime_wire_test.dart :: observes SSE wire case update` | unmeasured | success | Pending |
+| `test/realtime_wire_test.dart :: refreshes after a rejected SSE handshake and reconnects with the new token` | unmeasured | success | Pending |
+| `test/scroll_dock_motion_test.dart :: Pen hide collapses before sliding; show slides before detaching` | error | success | Pending |
+| `test/security_sessions_device_label_test.dart :: Devices use known labels and preserve revocation at 320.0` | unmeasured | success | Pending |
+| `test/security_sessions_device_label_test.dart :: Devices use known labels and preserve revocation at 390.0` | unmeasured | success | Pending |
+| `test/security_sessions_device_label_test.dart :: Empty session response shows no fake device or revoke action` | unmeasured | success | Pending |
+| `test/security_sessions_device_label_test.dart :: Failed security load hides raw details and retries on demand` | unmeasured | success | Pending |
+| `test/security_sessions_device_label_test.dart :: failed revoke shows safe copy and keeps the device listed` | unmeasured | success | Pending |
+| `test/session_credentials_test.dart :: a delayed old revocation never erases another session` | unmeasured | success | Pending |
+| `test/session_credentials_test.dart :: failed deletion leaves a durable marker without touching drafts` | unmeasured | success | Pending |
+| `test/session_credentials_test.dart :: overwrites the old credential if marker and deletion fail` | unmeasured | success | Pending |
+| `test/session_credentials_test.dart :: writes cannot pass a revocation and errors do not jam the queue` | unmeasured | success | Pending |
+| `test/session_revocation_api_test.dart :: SSE 401 refreshes once then reconnects with rotated access token` | unmeasured | success | Pending |
+| `test/session_revocation_api_test.dart :: a refresh response for another scope does not replace current credentials` | unmeasured | success | Pending |
+| `test/session_revocation_api_test.dart :: confirmed revocation mounts sign-in and one localized notice` | unmeasured | success | Pending |
+| `test/session_revocation_api_test.dart :: current complete frame fences and quarantines only original session` | unmeasured | success | Pending |
+| `test/session_revocation_api_test.dart :: delayed frame from previous generation cannot revoke replacement` | unmeasured | success | Pending |
+| `test/session_revocation_api_test.dart :: late refresh from A1 cannot overwrite A2 after an intervening B` | unmeasured | success | Pending |
+| `test/session_revocation_api_test.dart :: verified refresh 401 is terminal; service failure is not` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: accepts exact values with optional SSE spacing and JSON whitespace` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: detects the server frame only when its blank delimiter arrives` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: handles chunked UTF-8 and CRLF but never flushes partial EOF` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects bare data after valid data and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects data split across records and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects duplicate data and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects duplicate event and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects empty array and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects event name has extra whitespace and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects extra JSON and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects invalid JSON and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects name split across records and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects no data field and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects nonempty object and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects typed ordinary update and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects unnamed empty object and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects wrong event case and resets for the next record` | unmeasured | success | Pending |
+| `test/session_revocation_frame_test.dart :: rejects wrong event name and resets for the next record` | unmeasured | success | Pending |
+| `test/shared_file_metadata_integration_test.dart :: CH-06c does not suggest retry when files are forbidden` | unmeasured | success | Pending |
+| `test/shared_file_metadata_integration_test.dart :: CH-06c file card bounds a long name and opens the original` | unmeasured | success | Pending |
+| `test/shared_file_metadata_integration_test.dart :: CH-06c file tab loads while media is still pending` | unmeasured | success | Pending |
+| `test/shared_file_metadata_integration_test.dart :: CH-06c link cards preserve the original destination` | unmeasured | success | Pending |
+| `test/shared_file_metadata_integration_test.dart :: CH-06c localizes the shared content sheet in Japanese` | unmeasured | success | Pending |
+| `test/shared_file_metadata_integration_test.dart :: CH-06c reports real file sizes without printing URL query data` | unmeasured | success | Pending |
+| `test/shared_file_metadata_integration_test.dart :: CH-06c retries only the failed tab after an explicit tap` | unmeasured | success | Pending |
+| `test/shared_file_metadata_integration_test.dart :: CH-06c shows the empty state when shared messages contain no URL` | unmeasured | success | Pending |
+| `test/shared_media_grid_integration_test.dart :: CH-06c gallery fits the FigCraft grid at 320.0 px` | unmeasured | success | Pending |
+| `test/shared_media_grid_integration_test.dart :: CH-06c gallery fits the FigCraft grid at 390.0 px` | unmeasured | success | Pending |
+| `test/soco_bottom_navigation_figcraft_test.dart :: Chat exposes the exact unread count (compact: false)` | unmeasured | success | Pending |
+| `test/soco_bottom_navigation_figcraft_test.dart :: Chat exposes the exact unread count (compact: true)` | unmeasured | success | Pending |
+| `test/soco_bottom_navigation_figcraft_test.dart :: FigCraft dock labels and targets on 320.0` | unmeasured | success | Pending |
+| `test/soco_bottom_navigation_figcraft_test.dart :: FigCraft dock labels and targets on 390.0` | unmeasured | success | Pending |
+| `test/soco_map_data_mode_test.dart :: DC-01 keeps the last marker only for a temporary read failure` | unmeasured | success | Pending |
+| `test/soco_map_data_mode_test.dart :: DC-01 map data (demo: false, permission: LocationPermission.deniedForever)` | unmeasured | success | Pending |
+| `test/soco_map_data_mode_test.dart :: DC-01 map data (demo: false, permission: LocationPermission.whileInUse)` | unmeasured | success | Pending |
+| `test/soco_map_data_mode_test.dart :: DC-01 map data (demo: true, permission: LocationPermission.deniedForever)` | unmeasured | success | Pending |
+| `test/story_card_stack_test.dart :: drag displays adjacent card without rebuilding current content` | error | unmeasured | Renamed and expanded; source reviewed |
+| `test/story_card_stack_test.dart :: drag keeps the current card mounted (reduced motion: false)` | unmeasured | success | Pending |
+| `test/story_card_stack_test.dart :: drag keeps the current card mounted (reduced motion: true)` | unmeasured | success | Pending |
+| `test/story_navigation_accessibility_integration_test.dart :: last story exposes a localized finish action in English` | unmeasured | success | Pending |
+| `test/story_navigation_accessibility_integration_test.dart :: screen-reader story zones match pointer actions at both ends` | unmeasured | success | Pending |
+| `test/story_reaction_accessibility_integration_test.dart :: Story reaction labels and selected state stay accurate in en` | unmeasured | success | Pending |
+| `test/story_reaction_accessibility_integration_test.dart :: Story reaction labels and selected state stay accurate in vi` | unmeasured | success | Pending |
+| `test/story_reply_expiry_integration_test.dart :: Story reply lookup expiry: expires=false succeeds=false` | unmeasured | success | Pending |
+| `test/story_reply_expiry_integration_test.dart :: Story reply lookup expiry: expires=true succeeds=false` | unmeasured | success | Pending |
+| `test/story_reply_expiry_integration_test.dart :: Story reply lookup expiry: expires=true succeeds=true` | unmeasured | success | Pending |
+| `test/story_reply_reference_test.dart :: FigCraft Story reply is readable in a narrow chat at large text` | unmeasured | success | Pending |
+| `test/story_reply_reference_test.dart :: story reply keeps its timeline space while loading: 1.0` | unmeasured | success | Pending |
+| `test/story_reply_reference_test.dart :: story reply keeps its timeline space while loading: 1.8` | unmeasured | success | Pending |
+| `test/ui_bundle_loader_test.dart :: preserves exact wire batches with escaped text and Unicode` | unmeasured | success | Pending |
+| `test/video_viewer_test.dart :: FD-02 preview opens the corresponding Feed video` | unmeasured | success | Pending |
+| `test/video_viewer_test.dart :: FD-02 quick repost keeps only its existing viewer actions` | unmeasured | success | Pending |
+| `test/video_viewer_test.dart :: FD-02 video actions keep true counts and viewer callbacks` | unmeasured | success | Pending |
+| `test/voice_recorder_controls_test.dart :: preview, attach and retry are distinct explicit actions` | unmeasured | success | Pending |
+| `test/voice_recorder_controls_test.dart :: voice recorder copy and consent use en` | unmeasured | success | Pending |
+| `test/voice_recorder_controls_test.dart :: voice recorder copy and consent use ja` | unmeasured | success | Pending |
+| `test/voice_recorder_controls_test.dart :: voice recorder copy and consent use ko` | unmeasured | success | Pending |
+| `test/voice_recorder_controls_test.dart :: voice recorder copy and consent use vi` | unmeasured | success | Pending |
+| `test/voice_recorder_controls_test.dart :: voice recorder copy and consent use zh` | unmeasured | success | Pending |
+| `test/widget_test.dart :: contact message opens matching conversation` | error | success | Pending |
+| `test/widget_test.dart :: demo opens responsive Sovo shell` | error | success | Pending |
+| `test/widget_test.dart :: desktop keeps web appbar and bottom navigation` | error | success | Pending |
+| `test/widget_test.dart :: message long press supports copy` | error | success | Pending |
+| `test/widget_test.dart :: mobile chat exposes translation and shared content actions` | error | success | Pending |
+| `test/widget_test.dart :: mobile header search opens and closes across primary tabs` | error | success | Pending |
+| `test/widget_test.dart :: mobile inbox offers conversation filters` | error | success | Pending |
+| `test/widget_test.dart :: nearby places has offline demo results` | error | success | Pending |
+| `test/widget_test.dart :: tablet notification button opens preferences and activity` | error | success | Pending |
+| `test/widget_test.dart :: video call opens complete demo surface` | error | success | Pending |
+| `test/widget_test.dart :: web parity controls stay visible across primary tabs` | error | success | Pending |
