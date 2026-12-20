@@ -1,0 +1,74 @@
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:soco/api.dart';
+import 'package:soco/app.dart';
+import 'package:soco/demo.dart';
+
+class _MuteApi extends DemoApi {
+  final requests = <(String, String, Json?)>[];
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) {
+    if (path.endsWith('/notification-settings')) {
+      requests.add((method, path, body == null ? null : {...body}));
+    }
+    return super.request(method, path, body);
+  }
+}
+
+Future<void> _openMuteAction(WidgetTester tester, String label) async {
+  final room = find.byKey(const ValueKey('rail-room-2'));
+  await Scrollable.ensureVisible(tester.element(room), alignment: .3);
+  await tester.pumpAndSettle();
+  await tester.longPress(room.hitTestable());
+  await tester.pumpAndSettle();
+  final action = find.text(label);
+  await tester.scrollUntilVisible(
+    action,
+    90,
+    scrollable: find.byType(Scrollable).last,
+  );
+  await tester.pumpAndSettle();
+  await tester.tap(action.hitTestable());
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('direct chat mute and unmute each send one PUT without GET', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final api = _MuteApi()..stories.clear();
+    expect(api.rooms.firstWhere((room) => room['id'] == 2)['type'], 'direct');
+    await tester.pumpWidget(SocoApp(api: api));
+    await tester.pumpAndSettle();
+
+    await _openMuteAction(tester, 'Tắt thông báo hội thoại');
+    await tester.tap(find.text('Vô thời hạn'));
+    await tester.pumpAndSettle();
+    expect(api.requests, hasLength(1));
+    expect(api.requests.single.$1, 'PUT');
+    expect(
+      api.requests.single.$2,
+      '/api/conversations/2/notification-settings',
+    );
+    expect(api.requests.single.$3, {
+      'messageNotifications': false,
+      'mentionNotifications': false,
+    });
+
+    await _openMuteAction(tester, 'Bật thông báo hội thoại');
+    expect(api.requests, hasLength(2));
+    expect(api.requests.last.$1, 'PUT');
+    expect(api.requests.last.$2, '/api/conversations/2/notification-settings');
+    expect(api.requests.last.$3, {
+      'messageNotifications': true,
+      'mentionNotifications': true,
+    });
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(tester.takeException(), isNull);
+  });
+}
