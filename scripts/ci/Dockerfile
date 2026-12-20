@@ -10,7 +10,7 @@ FROM ${POSTGRES_IMAGE}
 COPY --from=node /usr/local/bin/node /usr/local/bin/node
 COPY --from=node /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
 COPY --from=go /usr/local/go /usr/local/go
-ARG FLUTTER_VERSION=3.44.0
+ARG FLUTTER_VERSION=3.50.0
 ARG FLUTTER_COMMIT
 ARG PLAYWRIGHT_VERSION=1.64.1
 ENV CI=true FLUTTER_SUPPRESS_ANALYTICS=true GOTOOLCHAIN=local \

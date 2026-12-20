@@ -30,13 +30,13 @@ node scripts/source-size-check.mjs origin/main HEAD
 
 ## Toolchain image
 
-`scripts/ci/Dockerfile` combines Node 24, Go 1.23, PostgreSQL 16, Redis, Flutter 3.44.0 and Playwright 1.64.1. It copies only tools between image stages, never the checkout. Base images must be pinned by digest; omitted references default to `scratch` so they cannot fall back to a mutable tag. The candidate pins below resolve the recipe's tags to official linux/amd64 manifests on 2026-12-18; they are not a security approval.
+`scripts/ci/Dockerfile` combines Node 24, Go 1.23, PostgreSQL 16, Redis, Flutter 3.50.0 and Playwright 1.64.1. It copies only tools between image stages, never the checkout. Base images must be pinned by digest; omitted references default to `scratch` so they cannot fall back to a mutable tag. The base image pins below resolve the recipe's tags to official linux/amd64 manifests on 2026-12-18, and the Flutter commit is the 3.50.0 tag on 2026-12-20; they are not a security approval.
 
 ```sh
 NODE_IMAGE=docker.io/library/node@sha256:2d5b39aa633d9bf2eab1c6fcff0d76f19f9780a26a51b2619f7c7c65abbacb3d
 GO_IMAGE=docker.io/library/golang@sha256:ac43acf601016c46c2ea23e2cdb0606fc4d378911f7edbea9bba5ed439bff86d
 POSTGRES_IMAGE=docker.io/library/postgres@sha256:3f9514d13b464ba211d65cc5b5da2d934fd76504ed9f798f84690fc43ad6c65e
-FLUTTER_COMMIT=559ffa3f75e7402d65a8def9c28389a9b2e6fe42
+FLUTTER_COMMIT=ab2912035e160d9cad6306df307576da6128ebdb
 
 docker build --platform linux/amd64 -f scripts/ci/Dockerfile \
   --build-arg "NODE_IMAGE=${NODE_IMAGE:?}" --build-arg "GO_IMAGE=${GO_IMAGE:?}" \
@@ -44,7 +44,7 @@ docker build --platform linux/amd64 -f scripts/ci/Dockerfile \
   -t chatnet-ci:local scripts/ci
 ```
 
-Run the image with the checkout mounted read-only into a fresh copy, as a non-root user, with no Docker socket, hooks, credentials or developer browser profiles. `mobile/Dockerfile` pins Flutter 3.50.0 for the Flutter Web image; aligning the two pins is an open decision.
+Run the image with the checkout mounted read-only into a fresh copy, as a non-root user, with no Docker socket, hooks, credentials or developer browser profiles. Flutter matches `mobile/Dockerfile` (3.50.0): `mobile/pubspec.lock` was resolved with that SDK, and Flutter 3.44 cannot satisfy it with `--enforce-lockfile`.
 
 ## Known gaps
 
