@@ -1,6 +1,18 @@
+---
+document_id: PRD-SOVO-MOB-001
+title: Sovo Mobile — Master Specification
+version: 1.0.0
+status: Draft
+owner: Product and Engineering
+baseline_commit: 0a3d88cf (refactor/solid)
+last_updated: 2026-12-20
+---
+
 # Sovo Mobile — Master Specification v1.0
 
-Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude review; chưa phê duyệt triển khai. Baseline quan sát: toan-nguyen-dev 293af19cc06f92c6bf7f75184aa90949925d0479; working tree có thay đổi sẵn. Không sửa code, không commit/push.
+Trạng thái: **Draft, đã trình duyệt** ngày 20/12/2026. Theo [Sổ duyệt](../../00-governance/APPROVAL_REGISTER.md), tài liệu chỉ chuyển sang In Review hoặc Approved khi hàng của nó có tên người duyệt, ngày và quyết định. Yêu cầu cấp cao đã được chủ sản phẩm nêu; tài liệu chưa được duyệt và **chưa phê duyệt triển khai**. Người duyệt, ngày và quyết định ghi ở hàng PRD-SOVO-MOB-001 của sổ. Theo quy tắc của sổ, người duyệt là owner hoặc người được owner ủy quyền, tác giả không tự duyệt.
+
+Baseline đối chiếu: `refactor/solid` tại `0a3d88cf` (đã gộp `main` `fc932eb0`, nhánh FigCraft `0dde2556` và nhánh integration `5e0d96a3`). Bản nháp trước dùng `toan-nguyen-dev` `293af19c` có working tree chưa commit, nên không còn dùng làm mốc. Các quyết định người duyệt cần chốt nằm ở mục [Quyết định cần chốt khi duyệt](#quyết-định-cần-chốt-khi-duyệt).
 
 ## Phạm vi và hình minh họa
 
@@ -8,14 +20,14 @@ Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude revie
 
 ![Kiến trúc mục tiêu](assets/architecture.svg)
 
-Ảnh là wireframe đề xuất, không phải screenshot AS-IS hay thiết kế figCraft đã duyệt. Màu/font minh họa không phải token chính thức.
+Ảnh là wireframe đề xuất, không phải screenshot AS-IS hay thiết kế FigCraft đã duyệt. Màu/font minh họa không phải token chính thức.
 
 ## 1. Product Vision
 
 - **PD-001** — Giao tiếp là trung tâm; kết hợp messaging, social, AI và travel.
 - **PD-002** — Mọi người, ưu tiên người thường xuyên du lịch; phục vụ đời sống hàng ngày.
 - **PD-003** — Nâng cấp toàn diện UI/UX, tính năng và kiến trúc; bảo toàn chức năng, dữ liệu và điều hướng hiện tại.
-- **PD-004** — Chỉ thiết kế mobile iOS/Android; không thiết kế web/desktop; figCraft thay Penpot.
+- **PD-004** — Bộ spec này chỉ thiết kế mobile iOS/Android, không thiết kế web/desktop; FigCraft thay Penpot cho Sovo Mobile. Ghi chú khi trình duyệt: PD-004 không thay phạm vi Phase 1 Web/PWA của SRS và `AGENTS.md`; phát hành lên store chưa được duyệt (xem quyết định D2). Penpot vẫn là chuẩn đối chiếu cho Web/PWA và màn hình mobile cũ chưa chuyển (`docs/engineering/FLUTTER_UI_STANDARDS.md`).
 
 ## 2. User Experience
 
@@ -29,7 +41,7 @@ Trạng thái: yêu cầu cấp cao đã chốt; kế hoạch chờ Claude revie
 
 ## 3. Navigation
 
-- **IA-001** — Giữ năm tab Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân đúng thứ tự và chức năng; thiết kế lại nội bộ.
+- **IA-001** — Giữ năm tab Chat, Danh bạ, Khám phá, Bảng tin, Cá nhân đúng thứ tự và chức năng; thiết kế lại nội bộ. Ghi chú khi trình duyệt: thanh tab trong code hiện là Tin nhắn, Bạn bè, Bảng tin, Chợ, Cá nhân (`mobile/lib/presentation/soco_bottom_navigation.dart`), Quanh đây mở từ header; IA-001 và "giữ điều hướng hiện tại" của PD-003 cần chốt một bản (quyết định D1).
 - **IA-002** — Header và thanh tab linh hoạt theo màn hình.
 - **IA-003** — Compact mặc định, tùy chỉnh mật độ.
 - **IA-004** — Tìm kiếm toàn cục và theo module.
@@ -46,7 +58,7 @@ Bảng [feature và tab](FEATURE-TAB-MAP.md) ghi phương án theo IA-001. Chủ
 
 - **DS-001** — Minimal chủ đạo, Travel Lifestyle cho nội dung du lịch.
 - **DS-002** — Giữ màu chủ đạo, tinh chỉnh màu phụ.
-- **DS-003** — Dùng Be Vietnam Pro trong thiết kế FigCraft. Với vi/en, ưu tiên font chính. Với zh/ja/ko hoặc ký tự thiếu glyph, dùng font hệ thống theo locale. Kiểm tra dấu tiếng Việt và độ rộng chữ trên từng nền tảng. Flutter hiện khai báo Be Vietnam Pro nhưng chưa đóng gói font trong pubspec.
+- **DS-003** — Dùng Be Vietnam Pro trong thiết kế FigCraft. Với vi/en, ưu tiên font chính. Với zh/ja/ko hoặc ký tự thiếu glyph, dùng font hệ thống theo locale. Kiểm tra dấu tiếng Việt và độ rộng chữ trên từng nền tảng. Flutter hiện khai báo Be Vietnam Pro (`mobile/lib/theme.dart`) nhưng chưa đóng gói font trong `mobile/pubspec.yaml` (kiểm tra lại ngày 20/12).
 - **DS-004** — Dùng Lucide outline. Trạng thái active có màu và nền chọn. Heart/Bookmark giữ glyph tô đặc hiện có. Chỉ dùng icon tô đặc mới khi có asset chung được duyệt.
 - **DS-005** — Radius vừa phải theo component.
 - **DS-006** — Phẳng, shadow nhẹ khi cần phân lớp.
@@ -55,7 +67,7 @@ Bảng [feature và tab](FEATURE-TAB-MAP.md) ghi phương án theo IA-001. Chủ
 - **DS-009** — Wallpaper có sẵn, ảnh cá nhân, tùy hội thoại.
 - **DS-010** — Skeleton, progressive loading, phản hồi tức thời phù hợp.
 - **DS-011** — Accessibility, screen reader, Reduce Motion, mục tiêu WCAG 2.2 AA phù hợp mobile.
-- **DS-012** — figCraft tokens, variants, interaction states, developer handoff.
+- **DS-012** — FigCraft tokens, variants, interaction states, developer handoff.
 
 ### DS-005 — Thang radius theo component
 
@@ -152,7 +164,7 @@ Giữ variant đã duyệt cho bubble và navigation. Ghi rõ ngoại lệ khi t
 - **ARC-001** — Refactor từng module, bảo toàn chức năng/dữ liệu.
 - **ARC-002** — Feature-first, Clean Architecture, SOLID, ranh giới rõ.
 - **ARC-003** — Riverpod, UI/domain/server state tách biệt.
-- **ARC-004** — Tokens tập trung, figCraft/Flutter đồng bộ.
+- **ARC-004** — Tokens tập trung, FigCraft/Flutter đồng bộ.
 - **ARC-005** — Typed routes, nested navigation, deep links, restore tab.
 - **ARC-006** — Local persistence thống nhất, repository cache/sync/lifecycle.
 - **ARC-007** — Reconnect, retry, dedup, queue thao tác phù hợp.
@@ -175,7 +187,7 @@ Giữ variant đã duyệt cho bubble và navigation. Ghi rõ ngoại lệ khi t
 ## 10. Release & Acceptance
 
 - **REL-001** — Kiểm kê mọi màn hình, feature, state, flow, API, dependency.
-- **REL-002** — figCraft toàn bộ mobile, màn hình phụ, dialog, sheet, ngoại lệ.
+- **REL-002** — FigCraft toàn bộ mobile, màn hình phụ, dialog, sheet, ngoại lệ.
 - **REL-003** — Wireframe, high fidelity, design system, interactive prototype.
 - **REL-004** — Light/dark đầy đủ.
 - **REL-005** — Responsive phone nhỏ/vừa/lớn, safe area, landscape khi cần.
@@ -185,7 +197,7 @@ Giữ variant đã duyệt cho bubble và navigation. Ghi rõ ngoại lệ khi t
 - **REL-009** — Flutter sau khi design, nghiệp vụ, contract module được duyệt.
 - **REL-010** — Roadmap dependency, flags, rollout từng đợt.
 - **REL-011** — Feature parity đầy đủ, không loại bỏ khi chưa duyệt.
-- **REL-012** — Đối chiếu figCraft, tokens, golden, responsive, accessibility.
+- **REL-012** — Đối chiếu FigCraft, tokens, golden, responsive, accessibility.
 - **REL-013** — Baseline, budgets, thiết bị đại diện, mạng, regression.
 - **REL-014** — Mọi locale hỗ trợ, RTL, scaling, nội dung dài, dịch ngữ cảnh.
 - **REL-015** — Usability, beta, feedback, cải tiến theo dữ liệu.
@@ -194,16 +206,16 @@ Giữ variant đã duyệt cho bubble và navigation. Ghi rõ ngoại lệ khi t
 - **REL-018** — Docs phân cấp, version control, ADR, traceability.
 - **REL-019** — DoD spec/design/code/tests/security/performance/docs/acceptance.
 - **REL-020** — Tự chủ trong phạm vi duyệt; xin xác nhận khi đổi nghiệp vụ, kiến trúc quan trọng hoặc rủi ro dữ liệu.
-- **REL-021** — figCraft thay Penpot xuyên suốt.
+- **REL-021** — FigCraft thay Penpot xuyên suốt.
 
 ## Kế hoạch vận hành (đề xuất, chưa duyệt)
 | Gate | Công việc | Bằng chứng để qua gate |
 |---|---|---|
-| S01 | Baseline spec, đối chiếu ADR hiện hành | Decision crosswalk, danh sách xung đột, Claude review |
+| S01 | Baseline spec, đối chiếu ADR hiện hành | Decision crosswalk, danh sách xung đột, Claude review (đã có: [tóm tắt](CLAUDE-REVIEW-SUMMARY.md), verdict APPROVE WITH CONDITIONS, chặn S06 trở đi tới khi xử lý P0) |
 | S02 | Audit chỉ đọc toàn bộ mobile và API | Inventory có file:line, route, screenshot, quyền, state, dependency; đánh dấu NOT RUN nếu chưa chạy |
 | S03 | Gap analysis | Feature parity từng chức năng; KEEP/IMPROVE/REFACTOR/EXTEND/NEW; không xóa nếu chưa duyệt |
 | S04 | IA và flows | Route graph, entry/exit, back/deep link, lỗi/offline, permission |
-| S05 | figCraft capability spike + foundations | Kiểm chứng tokens, variants, export, prototype, handoff; nếu thiếu báo blocker |
+| S05 | FigCraft capability spike + foundations | Kiểm chứng tokens, variants, export, prototype, handoff; nếu thiếu báo blocker |
 | S06 | App shell | 5 tab, state restoration, safe areas, iOS/Android, light/dark, duyệt |
 | S07 | Thiết kế từng module | Screen specs, high fidelity, states, accessibility, prototype, approval |
 | S08 | Design QA tích hợp | Parity coverage, usability, RTL, scaling, review |
@@ -222,7 +234,7 @@ Không thay thế roadmap refactor SOLID hiện có; phải đối chiếu gate 
 - Profile: profile/editor, passport, trips, itinerary, expenses, documents, journal, achievements, settings, privacy, notification, storage, language, theme.
 - AI: assistant, interpreter 3 modes, camera/gallery, history, phrasebook, quota, consent, translation controls.
 - Travel: mode, trip create/edit/member permissions, shared itinerary, location expiry, safety, utilities, offline packs.
-Mỗi screen: ID, feature, route, entry/exit, layout, components, gesture, business rules, permission, API/data, state, responsive, accessibility, localization, analytics, acceptance, figCraft/code/test refs. Audit phải bổ sung toàn bộ màn hình thực tế.
+Mỗi screen: ID, feature, route, entry/exit, layout, components, gesture, business rules, permission, API/data, state, responsive, accessibility, localization, analytics, acceptance, FigCraft/code/test refs. Audit phải bổ sung toàn bộ màn hình thực tế.
 
 ## Luồng và quy tắc nghiệm thu
 - Chat offline: draft → local pending (idempotency key) → reconnect/retry → server ACK → reconcile; không hiển thị sent trước ACK; lỗi vĩnh viễn có retry thủ công.
@@ -235,7 +247,30 @@ Mỗi screen: ID, feature, route, entry/exit, layout, components, gesture, busin
 - Performance đề xuất cần baseline: 60 FPS/16.67ms tại 60Hz, cold start ≤2.5s, warm ≤1s, cached tab ≤200ms, cached chat ≤300ms, local feedback ≤100ms, crash-free sessions ≥99.9%. Chưa phải SLA; chốt thiết bị, percentile, dữ liệu, mạng, RAM/pin trước nghiệm thu.
 
 ## Traceability và Definition of Done
-Mỗi yêu cầu → feature ID → screen ID → figCraft reference → API/ADR → code → test → evidence → approval. Trạng thái PASS/FAIL/BLOCKED/NOT RUN; không suy diễn PASS. DoD: spec, parity, design, tokens, code, tests, security, performance, accessibility, localization, migration nếu áp dụng, docs, acceptance. Không tự ý đổi nghiệp vụ, kiến trúc quan trọng, dữ liệu. Không commit/push hoặc deploy trong bước review.
+Mỗi yêu cầu → feature ID → screen ID → FigCraft reference → API/ADR → code → test → evidence → approval. Trạng thái PASS/FAIL/BLOCKED/NOT RUN; không suy diễn PASS. DoD: spec, parity, design, tokens, code, tests, security, performance, accessibility, localization, migration nếu áp dụng, docs, acceptance. Không tự ý đổi nghiệp vụ, kiến trúc quan trọng, dữ liệu. Không deploy trong bước review.
 
 ## Các quyết định còn mở
-AS-IS inventory; đối chiếu ADR/refactor; figCraft capability; font/màu/token thực; provider AI/map và chi phí/quota; E2EE protocol/key management; supported locales; device matrix; performance baseline; API schema/migrations; rollout thresholds. Tất cả cần bằng chứng trước khi chốt triển khai.
+AS-IS inventory; đối chiếu ADR/refactor; FigCraft capability; font/màu/token thực; provider AI/map và chi phí/quota; E2EE protocol/key management; supported locales; device matrix; performance baseline; API schema/migrations; rollout thresholds. Tất cả cần bằng chứng trước khi chốt triển khai.
+
+## Quyết định cần chốt khi duyệt
+
+Các mục dưới đây không được duyệt ngầm theo tài liệu. Người duyệt ghi quyết định cho từng mục ở cột ghi chú của sổ duyệt, hoặc ghi "giữ mở" kèm người chịu trách nhiệm. Nguồn: [rà soát SOCCO-253…288](../sovo-mobile-audit-20261220/README.md) và [Claude review](CLAUDE-REVIEW-SUMMARY.md).
+
+| ID | Quyết định | Liên quan | Ai quyết |
+| --- | --- | --- | --- |
+| D1 | Thanh tab chuẩn: bản trong code (có Chợ, Quanh đây ở header) hay IA-001 (có Khám phá); "điều hướng hiện tại" của PD-003 là bản nào | IA-001, PD-003, [bảng feature và tab](FEATURE-TAB-MAP.md) | Chủ sản phẩm |
+| D2 | PD-004 so với Phase 1 Web/PWA của SRS; phát hành store hay chỉ thiết kế trước; ký release Android (đang dùng khóa debug) | PD-004, REL-017, P1-1 | Chủ sản phẩm |
+| D3 | Thứ tự ưu tiên và các đợt phát hành; parity và nền tảng trước tính năng mới | P0-1, REL-010 | Chủ sản phẩm |
+| D4 | Thứ tự với refactor SOLID (Slice D, chat và shell) và crosswalk ADR/SRS | P0-2, ARC-001, ARC-022 | Chủ sản phẩm cùng kiến trúc |
+| D5 | Ma trận E2EE với AI, khóa hội thoại, tìm kiếm, đồng bộ; không tự hạ cấp E2EE | P0-3, ARC-012, MSG-013 | Bảo mật |
+| D6 | Phương án dự phòng nếu FigCraft không đạt ở S05; cập nhật các chuẩn còn ghi Penpot | P1-2, REL-021, [FigCraft spike](FIGCRAFT-SPIKE.md) | Chủ sản phẩm |
+| D7 | Ngưỡng tuổi, phạm vi companion, xóa và xuất tài khoản, thời hạn giữ vị trí | P1-6, TRV-007, TRV-008 | Sản phẩm cùng pháp chế |
+| D8 | Phiên bản app tối thiểu, header phiên bản client, chính sách ngừng hỗ trợ, kill switch | P1-5, ARC-019, ARC-020 | Sản phẩm, kỹ thuật |
+| D9 | Duyệt từng package mới (router, lưu cục bộ, LiveKit, crash reporting) theo ADR riêng | P1-3, ARC-005, ARC-006, ARC-009, ARC-017 | Chủ repo |
+| D10 | Nhà cung cấp AI, bản đồ, thời tiết, tỷ giá; quota, chi phí, điều khoản | P1-7, ARC-010, AI-016 | Sản phẩm, tài chính |
+| D11 | Danh sách locale hỗ trợ, có RTL hay không; ma trận thiết bị và percentile cho mục tiêu hiệu năng | P2-3, P3-4, ARC-014, REL-013 | Sản phẩm, QA |
+
+## Lịch sử thay đổi
+
+- 1.0.0 (2026-12-20) — Chuẩn bị trình duyệt: thêm metadata và mốc `refactor/solid`, làm rõ PD-004 và IA-001 so với code và SRS, thống nhất cách viết FigCraft, thêm bảng quyết định cần chốt. Không đổi nội dung yêu cầu.
+
