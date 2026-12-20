@@ -1077,13 +1077,17 @@ class _ExploreScreenState extends State<ExploreScreen> {
     final sharedGroups = user['mutualGroups'];
     final mutualFriends = user['mutualFriends'];
     if (sharedGroups is int && sharedGroups > 0) {
-      final count = tr(context, 'explore.sharedGroupsCount')
-          .replaceAll('{count}', '$sharedGroups');
+      final count = tr(
+        context,
+        'explore.sharedGroupsCount',
+      ).replaceAll('{count}', '$sharedGroups');
       return name.isEmpty ? count : '$name · $count';
     }
     if (mutualFriends is int && mutualFriends > 0) {
-      final count = tr(context, 'explore.mutualFriendsCount')
-          .replaceAll('{count}', '$mutualFriends');
+      final count = tr(
+        context,
+        'explore.mutualFriendsCount',
+      ).replaceAll('{count}', '$mutualFriends');
       return name.isEmpty ? count : '$name · $count';
     }
     return name;

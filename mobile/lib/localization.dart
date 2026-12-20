@@ -715,6 +715,8 @@ const _localControlMessages = <String, Map<String, String>>{
         'Không thể tham gia cộng đồng. Vui lòng thử lại.',
     'explore.suggestionsLoadFailed': 'Không tải được gợi ý kết nối.',
     'explore.suggestionsRetry': 'Thử lại',
+    'explore.sharedGroupsCount': '{count} nhóm chung',
+    'explore.mutualFriendsCount': '{count} bạn chung',
     'explore.friendInvite': 'Kết bạn',
     'explore.friendAccept': 'Chấp nhận',
     'explore.friendCancel': 'Hủy lời mời',
@@ -816,8 +818,6 @@ const _localControlMessages = <String, Map<String, String>>{
     'feed.refreshFailed':
         'Không làm mới được bảng tin. Đang hiện bài đã tải trước đó.',
     'explore.communityRetry': 'Thử lại',
-    'explore.sharedGroupsCount': '{count} nhóm chung',
-    'explore.mutualFriendsCount': '{count} bạn chung',
   },
   'en': {
     'story.previous': 'Previous story',
@@ -1002,6 +1002,8 @@ const _localControlMessages = <String, Map<String, String>>{
         'Could not join the community. Please try again.',
     'explore.suggestionsLoadFailed': 'Could not load connection suggestions.',
     'explore.suggestionsRetry': 'Try again',
+    'explore.sharedGroupsCount': 'Shared groups: {count}',
+    'explore.mutualFriendsCount': 'Mutual friends: {count}',
     'explore.friendInvite': 'Add friend',
     'explore.friendAccept': 'Accept',
     'explore.friendCancel': 'Cancel request',
@@ -1104,8 +1106,6 @@ const _localControlMessages = <String, Map<String, String>>{
     'feed.refreshFailed':
         'Could not refresh the feed. Showing the posts loaded earlier.',
     'explore.communityRetry': 'Try again',
-    'explore.sharedGroupsCount': 'Shared groups: {count}',
-    'explore.mutualFriendsCount': 'Mutual friends: {count}',
   },
   'zh': {
     'story.previous': '上一条动态',
@@ -1274,6 +1274,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityJoinFailed': '无法加入社区。请重试。',
     'explore.suggestionsLoadFailed': '无法加载好友推荐。',
     'explore.suggestionsRetry': '重试',
+    'explore.sharedGroupsCount': '共同群组：{count}',
+    'explore.mutualFriendsCount': '共同好友：{count}',
     'explore.friendInvite': '添加好友',
     'explore.friendAccept': '接受',
     'explore.friendCancel': '取消申请',
@@ -1367,8 +1369,6 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.increaseQuantity': '增加数量',
     'feed.refreshFailed': '无法刷新动态，正在显示之前加载的帖子。',
     'explore.communityRetry': '重试',
-    'explore.sharedGroupsCount': '共同群组：{count}',
-    'explore.mutualFriendsCount': '共同好友：{count}',
   },
   'ja': {
     'story.previous': '前のストーリー',
@@ -1538,6 +1538,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityJoinFailed': 'コミュニティに参加できませんでした。もう一度お試しください。',
     'explore.suggestionsLoadFailed': 'つながりの候補を読み込めませんでした。',
     'explore.suggestionsRetry': '再試行',
+    'explore.sharedGroupsCount': '共通のグループ：{count}',
+    'explore.mutualFriendsCount': '共通の友だち：{count}',
     'explore.friendInvite': '友だち追加',
     'explore.friendAccept': '承認',
     'explore.friendCancel': 'リクエストを取り消す',
@@ -1634,8 +1636,6 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.increaseQuantity': '数量を増やす',
     'feed.refreshFailed': 'フィードを更新できませんでした。以前に読み込んだ投稿を表示しています。',
     'explore.communityRetry': '再試行',
-    'explore.sharedGroupsCount': '共通のグループ：{count}',
-    'explore.mutualFriendsCount': '共通の友だち：{count}',
   },
   'ko': {
     'story.previous': '이전 스토리',
@@ -1805,6 +1805,8 @@ const _localControlMessages = <String, Map<String, String>>{
     'explore.communityJoinFailed': '커뮤니티에 가입하지 못했습니다. 다시 시도해 주세요.',
     'explore.suggestionsLoadFailed': '친구 추천을 불러오지 못했습니다.',
     'explore.suggestionsRetry': '다시 시도',
+    'explore.sharedGroupsCount': '공통 그룹 {count}개',
+    'explore.mutualFriendsCount': '공통 친구 {count}명',
     'explore.friendInvite': '친구 추가',
     'explore.friendAccept': '수락',
     'explore.friendCancel': '요청 취소',
@@ -1901,8 +1903,6 @@ const _localControlMessages = <String, Map<String, String>>{
     'market.increaseQuantity': '수량 늘리기',
     'feed.refreshFailed': '피드를 새로고침하지 못했습니다. 이전에 불러온 게시물을 표시합니다.',
     'explore.communityRetry': '다시 시도',
-    'explore.sharedGroupsCount': '공통 그룹 {count}개',
-    'explore.mutualFriendsCount': '공통 친구 {count}명',
   },
 };
 
