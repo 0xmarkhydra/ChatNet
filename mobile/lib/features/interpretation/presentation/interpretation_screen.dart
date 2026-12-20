@@ -643,6 +643,7 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         builder: (dialogContext) => StatefulBuilder(
           builder: (dialogContext, updateDialog) => AlertDialog(
             title: Text(t('calls.historyShort')),
+            scrollable: true,
             content: SizedBox(
               width: 360,
               child: Column(
@@ -650,67 +651,60 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 children: [
                   Text(t('calls.ambientLocalHistory')),
                   const SizedBox(height: 8),
-                  Flexible(
-                    child: ListView(
-                      shrinkWrap: true,
-                      children: [
-                        if (items.isEmpty)
-                          Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Text(
-                              t('calls.ambientNoHistory'),
-                              textAlign: TextAlign.center,
-                            ),
-                          ),
-                        for (final item in items.toList())
-                          ListTile(
-                            title: Text(_historyTimestamp(item)),
-                            onTap: () {
-                              final raw = item['segments'];
-                              if (raw is List) {
-                                _update(() {
-                                  _segments.clear();
-                                  _segments.addAll(
-                                    raw
-                                        .map(_Segment.fromJson)
-                                        .whereType<_Segment>()
-                                        .take(50),
-                                  );
-                                });
-                              }
-                              Navigator.of(dialogContext).pop();
-                            },
-                            trailing: IconButton(
-                              tooltip:
-                                  '${t('common.clear')} · ${_historyTimestamp(item)}',
-                              icon: const Icon(Icons.delete_outline),
-                              onPressed: () async {
-                                final key = _storageKey;
-                                if (key == null) return;
-                                final updated = items
-                                    .where((entry) => entry != item)
-                                    .toList();
-                                try {
-                                  await widget.api.storage.write(
-                                    key: key,
-                                    value: jsonEncode(updated),
-                                  );
-                                  if (dialogContext.mounted) {
-                                    updateDialog(() {
-                                      items.remove(item);
-                                    });
-                                  }
-                                } catch (_) {
-                                  _update(
-                                    () => _error = 'calls.ambientActionError',
-                                  );
-                                }
-                              },
-                            ),
-                          ),
-                      ],
+                  if (items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        t('calls.ambientNoHistory'),
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                  ),
+                  for (final item in items.toList())
+                    ListTile(
+                      title: Text(_historyTimestamp(item)),
+                      onTap: () {
+                        final raw = item['segments'];
+                        if (raw is List) {
+                          _update(() {
+                            _segments.clear();
+                            _segments.addAll(
+                              raw
+                                  .map(_Segment.fromJson)
+                                  .whereType<_Segment>()
+                                  .take(50),
+                            );
+                          });
+                        }
+                        Navigator.of(dialogContext).pop();
+                      },
+                      trailing: IconButton(
+                        tooltip:
+                            '${t('common.clear')} · ${_historyTimestamp(item)}',
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          final key = _storageKey;
+                          if (key == null) return;
+                          final updated = items
+                              .where((entry) => entry != item)
+                              .toList();
+                          try {
+                            await widget.api.storage.write(
+                              key: key,
+                              value: jsonEncode(updated),
+                            );
+                            if (dialogContext.mounted) {
+                              updateDialog(() {
+                                items.remove(item);
+                              });
+                            }
+                          } catch (_) {
+                            _update(
+                              () => _error = 'calls.ambientActionError',
+                            );
+                          }
+                        },
+                      ),
+                    ),
                 ],
               ),
             ),
@@ -1360,31 +1354,56 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                 _Segment? item, {
                 bool rotated = false,
                 bool showDraft = false,
-              }) => Expanded(
-                child: RotatedBox(
-                  quarterTurns: rotated ? 2 : 0,
-                  child: ColoredBox(
-                    color: rotated
-                        ? colors.surfaceContainerHighest
-                        : colors.primaryContainer,
-                    child: Center(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          showDraft && _partial.isNotEmpty
-                              ? (_draft?.translation ?? t('calls.translating'))
-                              : item?.translation ?? t('calls.ambientEmpty'),
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 26,
-                            fontWeight: FontWeight.bold,
-                          ),
+                String? audience,
+                String? fallbackLanguage,
+              }) {
+                final languageName =
+                    _languages[item?.target ?? fallbackLanguage]?.$2;
+                final translation = Text(
+                  showDraft && _partial.isNotEmpty
+                      ? (_draft?.translation ?? t('calls.translating'))
+                      : item?.translation ?? t('calls.ambientEmpty'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                  ),
+                );
+                return Expanded(
+                  child: RotatedBox(
+                    quarterTurns: rotated ? 2 : 0,
+                    child: ColoredBox(
+                      color: rotated
+                          ? colors.surfaceContainerHighest
+                          : colors.primaryContainer,
+                      child: Center(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(16),
+                          child: audience != null && languageName != null
+                              ? Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Semantics(
+                                      header: true,
+                                      child: Text(
+                                        '$audience · $languageName',
+                                        textAlign: TextAlign.center,
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.labelLarge,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                    translation,
+                                  ],
+                                )
+                              : translation,
                         ),
                       ),
                     ),
                   ),
-                ),
-              );
+                );
+              }
               return Column(
                 children: [
                   Row(
@@ -1392,19 +1411,31 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                       Expanded(
                         child: Padding(
                           padding: const EdgeInsets.all(12),
-                          child: Text(t('calls.ambientTitle')),
+                          child: Text(
+                            t(face ? 'calls.ambientFace' : 'calls.ambientTitle'),
+                          ),
                         ),
                       ),
                       IconButton(
+                        tooltip: face ? t('common.close') : null,
                         onPressed: () => Navigator.of(dialogContext).pop(),
                         icon: const Icon(Icons.close),
                       ),
                     ],
                   ),
                   if (face) ...[
-                    panel(_latest(true), rotated: true),
+                    panel(
+                      _latest(true),
+                      rotated: true,
+                      audience: t('calls.ambientOther'),
+                      fallbackLanguage: _target,
+                    ),
                     const Divider(),
-                    panel(_latest(false)),
+                    panel(
+                      _latest(false),
+                      audience: t('calls.ambientYou'),
+                      fallbackLanguage: _source,
+                    ),
                   ] else ...[
                     if (_partial.isNotEmpty)
                       Padding(

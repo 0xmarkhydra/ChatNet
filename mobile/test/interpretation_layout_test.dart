@@ -20,7 +20,152 @@ class _NoInterpretationNetwork extends DemoApi {
   }
 }
 
+Future<_NoInterpretationNetwork> _mountSavedInterpretation(
+  WidgetTester tester,
+  List<Map<String, Object>> segments,
+) async {
+  final api = _NoInterpretationNetwork();
+  FlutterSecureStorage.setMockInitialValues({
+    'chatnet.interpretation.history.${api.user['id']}': jsonEncode([
+      {'time': 1700000000000, 'segments': segments},
+    ]),
+  });
+  addTearDown(() => FlutterSecureStorage.setMockInitialValues({}));
+
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+    ),
+  );
+  await tester.pumpAndSettle();
+
+  final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+  final history = find.byTooltip('Lịch sử');
+  await tester.scrollUntilVisible(
+    history,
+    120,
+    scrollable: find
+        .descendant(of: scroll, matching: find.byType(Scrollable))
+        .first,
+  );
+  await tester.tap(history);
+  await tester.pumpAndSettle();
+  final historyDialog = find.byType(AlertDialog);
+  final record = find.descendant(
+    of: historyDialog,
+    matching: find.byType(ListTile),
+  );
+  await tester.scrollUntilVisible(
+    record,
+    150,
+    scrollable: find.descendant(
+      of: historyDialog,
+      matching: find.byType(Scrollable),
+    ),
+  );
+  await tester.ensureVisible(record);
+  await tester.pumpAndSettle();
+  expect(record.hitTestable(), findsOneWidget);
+  await tester.tap(record);
+  await tester.pumpAndSettle();
+  return api;
+}
+
 void main() {
+  for (final (size, scale) in [
+    (const Size(390, 844), 1.6),
+    (const Size(320, 490), 1.8),
+  ]) {
+    testWidgets('Face-to-face keeps both sides at ${size.width}', (
+      tester,
+    ) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 16);
+      addTearDown(tester.view.reset);
+      final dispatch = tester.binding.platformDispatcher;
+      dispatch.textScaleFactorTestValue = scale;
+      addTearDown(dispatch.clearTextScaleFactorTestValue);
+
+      const selfOriginal = 'Where is the museum entrance?';
+      const selfTranslation = 'Lối vào bảo tàng ở đâu?';
+      const otherOriginal = 'Cửa chính ở bên trái.';
+      const otherTranslation = 'The main entrance is on the left.';
+      final api = await _mountSavedInterpretation(tester, [
+        {
+          'original': selfOriginal,
+          'translation': selfTranslation,
+          'source': 'en',
+          'target': 'vi',
+          'self': true,
+        },
+        {
+          'original': otherOriginal,
+          'translation': otherTranslation,
+          'source': 'vi',
+          'target': 'en',
+          'self': false,
+        },
+      ]);
+
+      final face = find.byTooltip('Đối mặt');
+      await tester.ensureVisible(face);
+      expect(face.hitTestable(), findsOneWidget);
+      await tester.tap(face);
+      await tester.pumpAndSettle();
+      final dialog = find.byType(Dialog);
+      Finder inDialog(String label) =>
+          find.descendant(of: dialog, matching: find.text(label));
+      Finder section(String translation, String heading) {
+        final panel = find.ancestor(
+          of: inDialog(translation),
+          matching: find.byType(RotatedBox),
+        );
+        expect(panel, findsOneWidget);
+        final label = find.descendant(of: panel, matching: find.text(heading));
+        expect(label, findsOneWidget);
+        final semanticHeading = find.ancestor(
+          of: label,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is Semantics && widget.properties.header == true,
+          ),
+        );
+        expect(semanticHeading, findsOneWidget);
+        return panel;
+      }
+
+      expect(inDialog(selfOriginal), findsNothing);
+      expect(inDialog(otherOriginal), findsNothing);
+      expect(inDialog('Đối mặt'), findsOneWidget);
+      expect(
+        tester
+            .widget<RotatedBox>(
+              section(selfTranslation, 'Đối phương · Tiếng Việt'),
+            )
+            .quarterTurns,
+        2,
+      );
+      expect(
+        tester
+            .widget<RotatedBox>(
+              section(otherTranslation, 'Bạn · English'),
+            )
+            .quarterTurns,
+        0,
+      );
+      final close = find.descendant(
+        of: dialog,
+        matching: find.byTooltip('Đóng'),
+      );
+      expect(close.hitTestable(), findsOneWidget);
+      await tester.tap(close);
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(api.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets(
     'AI-09 local history delete identifies and removes only one entry',
     (tester) async {
