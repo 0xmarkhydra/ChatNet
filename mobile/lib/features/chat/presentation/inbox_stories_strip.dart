@@ -16,7 +16,11 @@ class InboxStoriesStrip extends ConsumerWidget {
     final stories = ref.watch(storiesProvider).value ?? const [];
     final statuses = ref.watch(avatarStoryStatusesProvider);
     final authors = <String, String>{};
+    final now = DateTime.now();
     for (final story in stories) {
+      // Hide authors whose only stories have expired since the list loaded.
+      final expiry = DateTime.tryParse(story.expiresAt);
+      if (expiry != null && !expiry.isAfter(now)) continue;
       authors.putIfAbsent(
         story.author,
         () => story.authorDisplayName ?? story.author,
@@ -62,30 +66,33 @@ class InboxStoriesStrip extends ConsumerWidget {
     );
   }
 
-  Widget _tile({required Key key, required String label, required Widget child}) =>
-      InkWell(
-        key: key,
-        onTap: onOpen,
-        borderRadius: BorderRadius.circular(12),
-        child: SizedBox(
-          width: 74,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              child,
-              const SizedBox(height: 4),
-              Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.w600,
-                  color: socoText,
-                ),
-              ),
-            ],
+  Widget _tile({
+    required Key key,
+    required String label,
+    required Widget child,
+  }) => InkWell(
+    key: key,
+    onTap: onOpen,
+    borderRadius: BorderRadius.circular(12),
+    child: SizedBox(
+      width: 74,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          child,
+          const SizedBox(height: 4),
+          Text(
+            label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              color: socoText,
+            ),
           ),
-        ),
-      );
+        ],
+      ),
+    ),
+  );
 }

@@ -268,6 +268,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     }
   }
 
+  /// Retry after a failed load: drop the cached failure and show progress.
+  void _retryLoad() {
+    ref.invalidate(profileProvider);
+    ref.invalidate(preferencesProvider);
+    setState(() {
+      loading = true;
+      error = '';
+    });
+    _load();
+  }
+
   void _resetProfileDraft() {
     final current = profile;
     if (current == null) return;
@@ -654,7 +665,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
         icon: Icons.cloud_off_outlined,
         title: 'Chưa tải được hồ sơ',
         description: error,
-        action: FilledButton(onPressed: _load, child: const Text('Thử lại')),
+        action: FilledButton(
+          onPressed: _retryLoad,
+          child: const Text('Thử lại'),
+        ),
       );
     }
     final username = profile?['username']?.toString() ?? '';
