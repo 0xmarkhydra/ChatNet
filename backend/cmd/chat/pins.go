@@ -18,6 +18,32 @@ type pinnedMessage struct {
 	PinnedByDisplayName string    `json:"pinnedByDisplayName,omitempty"`
 }
 
+type pinRow struct {
+	id               int64
+	at               time.Time
+	actorID          int64
+	actorUsername    string
+	actorDisplayName string
+}
+
+func loadPinnedMessages(pins []pinRow, load func(int64) (message, error)) ([]pinnedMessage, error) {
+	items := make([]pinnedMessage, 0, len(pins))
+	for _, pin := range pins {
+		m, err := load(pin.id)
+		// A message can disappear or become blocked after the pins query.
+		if errors.Is(err, pgx.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		if !m.Deleted {
+			items = append(items, pinnedMessage{Message: m, PinnedAt: pin.at, PinnedByID: pin.actorID, PinnedByUsername: pin.actorUsername, PinnedByDisplayName: pin.actorDisplayName})
+		}
+	}
+	return items, nil
+}
+
 // Conversation pins belong to one user, not the whole group.
 func (s *server) setConversationPin(w http.ResponseWriter, r *http.Request) {
 	claims, _ := authx.ClaimsFromContext(r.Context())
@@ -91,13 +117,6 @@ func (s *server) listPinnedMessages(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load pinned messages")
 		return
 	}
-	type pinRow struct {
-		id               int64
-		at               time.Time
-		actorID          int64
-		actorUsername    string
-		actorDisplayName string
-	}
 	pins := []pinRow{}
 	for rows.Next() {
 		var item pinRow
@@ -114,12 +133,12 @@ func (s *server) listPinnedMessages(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, http.StatusInternalServerError, "cannot load pinned messages")
 		return
 	}
-	items := make([]pinnedMessage, 0, len(pins))
-	for _, pin := range pins {
-		m, err := s.loadMessage(r.Context(), pin.id, claims.UserID)
-		if err == nil && !m.Deleted {
-			items = append(items, pinnedMessage{Message: m, PinnedAt: pin.at, PinnedByID: pin.actorID, PinnedByUsername: pin.actorUsername, PinnedByDisplayName: pin.actorDisplayName})
-		}
+	items, err := loadPinnedMessages(pins, func(id int64) (message, error) {
+		return s.loadMessage(r.Context(), id, claims.UserID)
+	})
+	if err != nil {
+		httpx.Error(w, http.StatusInternalServerError, "cannot load pinned messages")
+		return
 	}
 	httpx.JSON(w, http.StatusOK, items)
 }
