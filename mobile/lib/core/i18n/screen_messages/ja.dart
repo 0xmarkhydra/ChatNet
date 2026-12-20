@@ -211,6 +211,8 @@ const screenMessagesJa = <String, String>{
   'inbox.emptyHint': '名前で検索してみてください。',
   'inbox.loadMore': '会話をさらに読み込む',
   'inbox.loadingMore': 'さらに読み込み中…',
+  'chat.unreadDivider': '未読メッセージ',
+  'chat.jumpLatest': '最新のメッセージへ',
   'folders.title': '会話フォルダ',
   'folders.create': 'フォルダを作成',
   'folders.manage': 'フォルダを管理',

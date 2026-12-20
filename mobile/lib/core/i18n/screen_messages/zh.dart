@@ -209,6 +209,8 @@ const screenMessagesZh = <String, String>{
   'inbox.emptyHint': '试试按名称搜索。',
   'inbox.loadMore': '加载更多会话',
   'inbox.loadingMore': '正在加载更多…',
+  'chat.unreadDivider': '未读消息',
+  'chat.jumpLatest': '跳到最新消息',
   'folders.title': '会话文件夹',
   'folders.create': '新建文件夹',
   'folders.manage': '管理文件夹',

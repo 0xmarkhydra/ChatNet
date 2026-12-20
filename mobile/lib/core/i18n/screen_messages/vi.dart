@@ -223,6 +223,8 @@ const screenMessagesVi = <String, String>{
   'inbox.emptyHint': 'Thử tìm kiếm theo tên.',
   'inbox.loadMore': 'Tải thêm hội thoại',
   'inbox.loadingMore': 'Đang tải thêm…',
+  'chat.unreadDivider': 'Tin nhắn chưa đọc',
+  'chat.jumpLatest': 'Đến tin nhắn mới nhất',
   'folders.title': 'Thư mục hội thoại',
   'folders.create': 'Tạo thư mục',
   'folders.manage': 'Quản lý thư mục',

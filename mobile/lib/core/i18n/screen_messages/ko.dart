@@ -211,6 +211,8 @@ const screenMessagesKo = <String, String>{
   'inbox.emptyHint': '이름으로 검색해 보세요.',
   'inbox.loadMore': '대화 더 불러오기',
   'inbox.loadingMore': '더 불러오는 중…',
+  'chat.unreadDivider': '읽지 않은 메시지',
+  'chat.jumpLatest': '최신 메시지로 이동',
   'folders.title': '대화 폴더',
   'folders.create': '폴더 만들기',
   'folders.manage': '폴더 관리',

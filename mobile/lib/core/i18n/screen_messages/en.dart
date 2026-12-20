@@ -222,6 +222,8 @@ const screenMessagesEn = <String, String>{
   'inbox.emptyHint': 'Try searching by name.',
   'inbox.loadMore': 'Load more conversations',
   'inbox.loadingMore': 'Loading more…',
+  'chat.unreadDivider': 'Unread messages',
+  'chat.jumpLatest': 'Jump to latest message',
   'folders.title': 'Conversation folders',
   'folders.create': 'Create folder',
   'folders.manage': 'Manage folders',
