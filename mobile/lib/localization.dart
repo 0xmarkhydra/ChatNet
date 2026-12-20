@@ -618,6 +618,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'calls.detail.missingRoom':
         'Tải cuộc trò chuyện tương ứng trong Tin nhắn để gọi lại.',
     'story.replyUnavailable': 'Tin này không còn nhận phản hồi.',
+    'explore.communityJoined': 'Đã tham gia cộng đồng.',
+    'explore.communityJoinRequested': 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.',
     'explore.communityJoinFailed':
         'Không thể tham gia cộng đồng. Vui lòng thử lại.',
     'explore.communityDirectoryUnavailable':
@@ -809,6 +811,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'calls.detail.missingRoom':
         'Open the conversation in Messages before calling back.',
     'story.replyUnavailable': 'This story no longer accepts replies.',
+    'explore.communityJoined': 'You joined the community.',
+    'explore.communityJoinRequested': 'Request sent. Waiting for an admin to approve.',
     'explore.communityJoinFailed':
         'Could not join the community. Please try again.',
     'explore.communityDirectoryUnavailable':
@@ -996,6 +1000,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'calls.detail.chat': '打开消息',
     'calls.detail.missingRoom': '请先在消息中打开对应的会话，再回拨。',
     'story.replyUnavailable': '这条动态已无法回复。',
+    'explore.communityJoined': '已加入社区。',
+    'explore.communityJoinRequested': '已发送申请，等待管理员批准。',
     'explore.communityJoinFailed': '无法加入社区。请重试。',
     'explore.communityDirectoryUnavailable': '无法加载公开社区。请重试。',
     'market.catalogInterrupted': 'Sovo 市集暂时不可用',
@@ -1170,6 +1176,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'calls.detail.chat': 'メッセージを開く',
     'calls.detail.missingRoom': 'かけ直すには、メッセージで該当する会話を開いてください。',
     'story.replyUnavailable': 'このストーリーにはもう返信できません。',
+    'explore.communityJoined': 'コミュニティに参加しました。',
+    'explore.communityJoinRequested': 'リクエストを送信しました。管理者の承認をお待ちください。',
     'explore.communityJoinFailed': 'コミュニティに参加できませんでした。もう一度お試しください。',
     'explore.communityDirectoryUnavailable': '公開コミュニティを読み込めませんでした。もう一度お試しください。',
     'market.catalogInterrupted': 'Sovo マーケットは一時的に利用できません',
@@ -1345,6 +1353,8 @@ const _mediaControlMessages = <String, Map<String, String>>{
     'calls.detail.chat': '메시지 열기',
     'calls.detail.missingRoom': '다시 전화하려면 메시지에서 해당 대화를 여세요.',
     'story.replyUnavailable': '이 스토리에는 더 이상 답장할 수 없습니다.',
+    'explore.communityJoined': '커뮤니티에 가입했습니다.',
+    'explore.communityJoinRequested': '요청을 보냈습니다. 관리자 승인을 기다리고 있습니다.',
     'explore.communityJoinFailed': '커뮤니티에 가입하지 못했습니다. 다시 시도해 주세요.',
     'explore.communityDirectoryUnavailable': '공개 커뮤니티를 불러오지 못했습니다. 다시 시도해 주세요.',
     'market.catalogInterrupted': 'Sovo 마켓을 일시적으로 이용할 수 없습니다',

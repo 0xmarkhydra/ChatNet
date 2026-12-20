@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:soco/api.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/explore_screen.dart';
+import 'package:soco/localization.dart';
 
 class _TopicsIntegrationApi extends DemoApi {
   _TopicsIntegrationApi({required this.hasPeer});
@@ -49,6 +50,61 @@ class _TopicsIntegrationApi extends DemoApi {
 }
 
 void main() {
+
+  const localizedFeedback = {
+    'en': (
+      'You joined the community.',
+      'Request sent. Waiting for an admin to approve.',
+    ),
+    'zh': ('已加入社区。', '已发送申请，等待管理员批准。'),
+    'ja': ('コミュニティに参加しました。', 'リクエストを送信しました。管理者の承認をお待ちください。'),
+    'ko': ('커뮤니티에 가입했습니다.', '요청을 보냈습니다. 관리자 승인을 기다리고 있습니다.'),
+  };
+
+  for (final entry in localizedFeedback.entries) {
+    for (final pending in [false, true]) {
+      testWidgets(
+        'Community join feedback: ${entry.key} pending=$pending',
+        (tester) async {
+          tester.view.physicalSize = const Size(760, 860);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          final api = _TopicsIntegrationApi(hasPeer: pending);
+          addTearDown(api.dispose);
+          await tester.pumpWidget(
+            UiTranslations(
+              locale: entry.key,
+              messages: const {},
+              child: MaterialApp(
+                home: Scaffold(
+                  body: ExploreScreen(api: api, query: 'fixture'),
+                ),
+              ),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final tab = find.byKey(const ValueKey('explore-tab-communities'));
+          await tester.ensureVisible(tab);
+          await tester.tap(tab);
+          await tester.pumpAndSettle();
+          await tester.tap(find.widgetWithText(ChoiceChip, 'Study'));
+          await tester.pumpAndSettle();
+          final join = find.widgetWithText(OutlinedButton, 'Tham gia').first;
+          await tester.ensureVisible(join);
+          await tester.tap(join);
+          await tester.pumpAndSettle();
+
+          final (joined, requested) = entry.value;
+          expect(find.text(pending ? requested : joined), findsOneWidget);
+          expect(find.text(pending ? joined : requested), findsNothing);
+          expect(api.joins, ['/api/groups/701/join']);
+          expect(find.text('fixture first'), findsNothing);
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
   for (final sameTopicRemains in [false, true]) {
     testWidgets(
       'Joining respects remaining groups in the selected topic: $sameTopicRemains',

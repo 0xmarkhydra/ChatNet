@@ -270,9 +270,12 @@ class _ExploreScreenState extends State<ExploreScreen> {
             )) {
           topic = null;
         }
-        notice = result['status'] == 'member'
-            ? 'Đã tham gia cộng đồng.'
-            : 'Đã gửi yêu cầu, đang chờ quản trị viên duyệt.';
+        notice = tr(
+          context,
+          result['status'] == 'member'
+              ? 'explore.communityJoined'
+              : 'explore.communityJoinRequested',
+        );
       });
     } catch (_) {
       if (mounted) {
