@@ -111,6 +111,13 @@ void main() {
       final next = find.widgetWithText(FilledButton, 'Tiếp');
       await tester.tap(open.hitTestable());
       await tester.pumpAndSettle();
+      final nextKey = find.byKey(const ValueKey('feed-post-compose-next'));
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: nextKey),
+        findsOneWidget,
+        reason: 'the primary action stays in the composer header',
+      );
+      expect(find.byKey(const ValueKey('feed-post-compose-input')), findsOneWidget);
       final field = tester.widget<TextField>(text);
       expect(field.maxLength, 5000);
       expect(field.minLines, 5);
@@ -130,6 +137,8 @@ void main() {
               'private',
             }.contains(widget.initialValue),
       );
+      expect(find.byKey(const ValueKey('feed-post-compose-audience')), findsOneWidget);
+      expect(tester.getSize(audience).height, greaterThanOrEqualTo(44));
       await tester.tap(audience);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Chỉ mình tôi').last);

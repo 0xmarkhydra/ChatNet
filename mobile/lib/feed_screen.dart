@@ -2084,23 +2084,50 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
               ),
             );
 
+            Widget advanceButton() => ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 138),
+              child: FilledButton(
+                key: const ValueKey('feed-post-compose-next'),
+                onPressed: enabled && hasContent && topicsValid
+                    ? publish
+                    : null,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(76, 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(
+                  tr(
+                    sheetContext,
+                    posting ? 'feed.postCompose.posting' : 'feed.postCompose.next',
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            );
+
             return PopScope(
               canPop: enabled,
               child: Scaffold(
                 backgroundColor: socoCanvas,
                 appBar: AppBar(
                   automaticallyImplyLeading: false,
-                  centerTitle: true,
+                  centerTitle: false,
+                  actions: [advanceButton(), const SizedBox(width: 12)],
                   leading: IconButton(
-                    tooltip: 'Đóng',
+                    tooltip: tr(sheetContext, 'feed.postCompose.close'),
                     onPressed: enabled
                         ? () => Navigator.pop(sheetContext)
                         : null,
                     icon: const AppIcon(LucideIcons.x, size: 24),
                   ),
-                  title: const Text(
-                    'Bài viết mới',
-                    style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
+                  title: Text(
+                    tr(sheetContext, 'feed.postCompose.title'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 18),
                   ),
                 ),
                 body: SafeArea(
@@ -2115,7 +2142,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                             UserAvatar(
                               name: name,
                               username: widget.api.user['username']?.toString(),
-                              size: 44,
+                              size: 42,
                               circular: true,
                               fetchProfileImage: !widget.api.isDemo,
                             ),
@@ -2134,6 +2161,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   ),
                                   const SizedBox(height: 4),
                                   PopupMenuButton<String>(
+                                    key: const ValueKey('feed-post-compose-audience'),
                                     enabled: enabled && postTopic == null,
                                     initialValue: effectiveVisibility,
                                     onSelected: (value) {
@@ -2154,6 +2182,7 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                         ),
                                     ],
                                     child: Container(
+                                      constraints: const BoxConstraints(minHeight: 44),
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 8,
                                         vertical: 6,
@@ -2362,35 +2391,36 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                   },
                                 ),
                               const SizedBox(height: 12),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: socoLine),
+                              TextField(
+                                key: const ValueKey('feed-post-compose-input'),
+                                controller: postController,
+                                focusNode: postFocusNode,
+                                enabled: enabled,
+                                maxLines: null,
+                                minLines: 5,
+                                maxLength: 5000,
+                                onChanged: (_) => refreshSheet(() {}),
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  height: 1.2,
+                                  color: colors.onSurface,
                                 ),
-                                child: Padding(
-                                  padding: const EdgeInsets.all(16),
-                                  child: TextField(
-                                    controller: postController,
-                                    focusNode: postFocusNode,
-                                    enabled: enabled,
-                                    maxLines: null,
-                                    minLines: 5,
-                                    maxLength: 5000,
-                                    onChanged: (_) => refreshSheet(() {}),
-                                    style: TextStyle(
-                                      fontSize: 18,
-                                      color: colors.onSurface,
-                                    ),
-                                    decoration: const InputDecoration(
-                                      hintText: 'Bạn đang nghĩ gì?',
-                                      border: InputBorder.none,
-                                      enabledBorder: InputBorder.none,
-                                      focusedBorder: InputBorder.none,
-                                      filled: false,
-                                      contentPadding: EdgeInsets.zero,
-                                      counterText: '',
-                                    ),
+                                decoration: InputDecoration(
+                                  hintText: tr(sheetContext, 'feed.postCompose.placeholder'),
+                                  filled: true,
+                                  fillColor: colors.surface,
+                                  contentPadding: const EdgeInsets.all(14),
+                                  counterText: '',
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  enabledBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide(color: colors.outlineVariant),
+                                  ),
+                                  focusedBorder: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                    borderSide: BorderSide(color: colors.primary),
                                   ),
                                 ),
                               ),
@@ -2481,47 +2511,6 @@ class _FeedScreenState extends ConsumerState<FeedScreen> {
                                     strokeWidth: 2,
                                   ),
                                 ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Align(
-                                  alignment: AlignmentDirectional.centerEnd,
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: enabled && hasContent && topicsValid
-                                          ? socoGradient
-                                          : null,
-                                      borderRadius: BorderRadius.circular(24),
-                                    ),
-                                    child: FilledButton(
-                                      onPressed:
-                                          enabled && hasContent && topicsValid
-                                          ? publish
-                                          : null,
-                                      style: FilledButton.styleFrom(
-                                        backgroundColor: Colors.transparent,
-                                        disabledBackgroundColor: const Color(
-                                          0xFFE2E8F0,
-                                        ),
-                                        foregroundColor: Colors.white,
-                                        minimumSize: const Size(96, 44),
-                                        shape: const StadiumBorder(),
-                                      ),
-                                      child: Text(
-                                        tr(
-                                          sheetContext,
-                                          posting
-                                              ? 'feed.postCompose.posting'
-                                              : 'feed.postCompose.next',
-                                        ),
-                                        textAlign: TextAlign.center,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w800,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
                             ],
                           ),
                         ),
