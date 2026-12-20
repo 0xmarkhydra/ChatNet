@@ -1,10 +1,12 @@
 # Sovo Mobile — Đồng bộ thiết kế FigCraft (20/12/2026)
 
-Nguồn thiết kế chính: `docs/design/ChatNet-Mobile.figcraft` (13 trang, đối chiếu nhánh `task/sovo-mobile-figcraft-20261219` tại mốc `cbd47294`).
-Hai trang mới đã thêm (giữ nguyên toàn bộ trang 00–08):
+Nguồn thiết kế chính: `docs/design/ChatNet-Mobile.figcraft` (14 trang, đối chiếu nhánh `task/sovo-mobile-figcraft-20261219`).
+Các trang đã cập nhật/thêm mới:
 
+- **Page 03b (`03b — Gửi Danh thiếp (Contact Card)`)**: Chốt mẫu **`Gửi Danh thiếp 3` — Thẻ Doanh nhân (Executive Pass)** làm mẫu chính thức (giữ V1/V2 làm tham chiếu), bổ sung 3 màn Dark Mode đầy đủ trực quan: `CC-D1` (hội thoại 2 trạng thái chưa kết bạn / bạn bè), `CC-D2` (bottom sheet chọn bạn gửi danh thiếp có ảnh thật, tìm kiếm, lọc), `CC-D3` (modal xem trước live Thẻ Doanh nhân, công tắc SĐT/QR, ô lời nhắn, nút gửi).
 - **Page 09 (`09 — Cập nhật Android & Bổ sung Thiết kế`)**: 13 khung điện thoại (390×844 và 320×844) xử lý các mục 1–10 và 18.
 - **Page 10 (`10 — Hệ thống Thiết kế & Khắc phục Nợ`)**: 4 bảng kiểm toán/đặc tả, 1 khung Dark Mode xem trước, 1 thư viện Skeleton và 3 màn hình còn thiếu (`DS-008`, `DS-009`, `IA-003`) xử lý các mục 11–17.
+- **Page 11 (`11 — Đầy đủ 5 Tab Theme Tối (Full Dark Mode)`)**: Đầy đủ 5 tab chính + Chợ Sovo trong OLED Dark Mode thật (ảnh/avatar thật, Liquid Glass Dark bottom nav, biến `ChatNet Tokens` mode `Dark`): `DM-01` (Tab 1 Tin nhắn), `DM-02` (Tab 2 Danh bạ), `DM-03` (Tab 3 Khám phá), `DM-04` (Tab 4 Bảng tin), `DM-05` (Tab 5 Cá nhân), `DM-06` (Chợ Sovo AI mở từ Khám phá).
 
 Biến token mới đã bổ sung (không đổi tên/xóa 23 biến cũ):
 
@@ -96,3 +98,17 @@ Danh sách cần nâng lên `≥ 44×44px` trên nhánh `cbd47294` (`minimumSize
 - **`DS-17a` (`DS-008` Bảng màu nhấn):** 5 lựa chọn với biến `paletteAccentTextAA` đạt WCAG 2.2 AA (`SocCO Indigo #2563EB 5.17:1`, `Ocean Blue #0369A1 5.93:1`, `Emerald #047857 5.48:1`, `Sunset Coral #C2410C 5.18:1`, `Royal Violet #7C3AED 5.70:1`) kèm xem trước trực tiếp bong bóng/nút và `"Khôi phục mặc định"`.
 - **`DS-17b` (`DS-009` Hình nền ảnh cá nhân):** xem trước ảnh thật kèm scrim Dim (mặc định `35%`) + Blur (`2px`), chọn từ thư viện, áp dụng cho 1 hội thoại hoặc tất cả, khôi phục mặc định, xử lý từ chối quyền ảnh và nén ảnh `> 10MB` cục bộ.
 - **`DS-17c` (`IA-003` Mật độ hiển thị):** 3 mức `Gọn gàng (56px / Av 40 / Pad 8)`, `Cân bằng — Mặc định (68px / Av 44 / Pad 12)`, `Thoải mái (80px / Av 48 / Pad 16)`, lưu cục bộ `soco.ui.density`. Giữ chữ body `≥ 14px` và vùng chạm `≥ 44×44px` ở mọi mức.
+
+## 4. Gửi Danh thiếp — Thẻ Doanh nhân (Executive Pass) & Đầy đủ 5 Tab Theme Tối
+
+- **Mẫu danh thiếp chính thức (Page `03b`):** **`Gửi Danh thiếp 3` — Thẻ Doanh nhân (Executive Pass)** (`✓ CHỐT`). V1 (Zalo Classic) và V2 (Tối giản Sáng) chuyển thành `Tham chiếu`.
+  - **`CC-D1` (Dark Chat):** Hiển thị cả 2 biến thể *chưa kết bạn* (banner gradient indigo-violet + `Kết bạn / Nhắn tin / Lưu số`) và *đã kết bạn* (nền slate `#121B30` + viền `#23314E` + `Gọi điện / Nhắn tin / Hồ sơ`), đều có avatar thật và mã QR.
+  - **`CC-D2` (Dark Bottom Sheet — khớp `contact_card_picker.dart`):** Drag handle, tiêu đề `"Gửi danh thiếp"` + `"Mẫu: Thẻ Doanh nhân"`, ô tìm tên/`@username`, chip lọc (`Tất cả / Gần đây / Bạn bè`), 4 hàng bạn bè với avatar thật và trạng thái đã chọn, CTA `"Xem trước Thẻ Doanh nhân (1)"` (`48px`).
+  - **`CC-D3` (Dark Preview & Confirm Modal):** Nhúng trực tiếp bản sao live của thẻ Executive Pass trên nền `#080D1A`, nhãn emerald `"✓ Mẫu đã chọn: Thẻ Doanh nhân"`, công tắc `"Hiển thị số điện thoại trên thẻ"` / `"Đính kèm mã QR kết nối nhanh"`, ô lời nhắn, nút `"Gửi Thẻ Doanh nhân"` (`48px`) và `"Đổi người nhận"` (`44px`).
+- **Đầy đủ 5 Tab Theme Tối + Chợ Sovo (Page `11`, OLED Dark Mode):** toàn bộ đều dùng `Variable Mode: Dark` (`#080D1A` / `#121B30` / `#192644` / `#23314E` / `#F4F7FC` / `#A1B2CA` / `#2563EB` / `#60A5FA`), thanh `Sovo Liquid Glass Nav` bản tối (`#0F172A` opacity `0.86`, icon/chữ phụ `#94A3B8`, pill đang chọn phát sáng xanh):
+  - `DM-01` — Tab 1: **Tin nhắn** (Travel Mode banner, Stories, thư mục, hội thoại có trạng thái ghim/unread/mute, không có nút Khám phá trùng trên header).
+  - `DM-02` — Tab 2: **Danh bạ** (Bạn đồng hành, Liên hệ tin cậy tối xanh ngọc `#064E3B`, lời mời kết bạn, danh sách đang hoạt động với avatar thật).
+  - `DM-03` — Tab 3: **Khám phá** (lưới 4 ô với `Chợ AI` là lối vào chính thức của Chợ, hero ảnh Shibuya thật, thẻ eSIM/Tour thật).
+  - `DM-04` — Tab 4: **Bảng tin** (4 tab, Stories 24h, bài viết ảnh thật, tim `#FB7185`, nút `Dịch EN`).
+  - `DM-05` — Tab 5: **Cá nhân** (avatar thật + vòng cầu vồng, thẻ **Sovo Travel Passport**, tab chuyến đi/bài viết/đã lưu/giới thiệu, chuyến Tokyo — Kamakura 2026).
+  - `DM-06` — **Chợ Sovo AI** (mở từ Khám phá, lưới 2×2 ảnh thật, banner **AI Chat-to-List** nền tím đậm `#1E1B4B → #3B0764`).
