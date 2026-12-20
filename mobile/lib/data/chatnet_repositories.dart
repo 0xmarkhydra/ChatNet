@@ -132,6 +132,20 @@ class ChatRepository {
               result['mentionNotifications'] != true;
   }
 
+  /// Flips a group channel's mute from the server's current value, so two
+  /// devices never toggle from stale state. Returns the new muted value.
+  Future<bool> toggleChannelMute(int conversationId, int channelId) async {
+    final path =
+        '/api/conversations/$conversationId/channels/$channelId/notifications';
+    final current = object(await api.request('GET', path));
+    if (current['muted'] is! bool) {
+      throw const ApiError('Không đọc được trạng thái thông báo kênh.');
+    }
+    final muted = current['muted'] != true;
+    await api.request('PUT', path, {'muted': muted});
+    return muted;
+  }
+
   Future<List<GroupMember>> members(int conversationId) async {
     final result = objects(
       await api.request('GET', '/api/conversations/$conversationId/members'),

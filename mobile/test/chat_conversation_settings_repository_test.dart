@@ -27,6 +27,7 @@ class _SettingsApi extends Api {
 }
 
 void main() {
+  channelMuteTests();
   test('pinning uses PUT and unpinning uses DELETE', () async {
     final api = _SettingsApi();
     await ChatRepository(api).setPinned(4, true);
@@ -109,5 +110,44 @@ void main() {
       ChatRepository(api).setNotifications(2, group: false, mute: false),
       throwsA(isA<ApiError>()),
     );
+  });
+}
+
+class _ChannelApi extends Api {
+  _ChannelApi(this.current);
+  final Object? current;
+  final calls = <String>[];
+  Json? putBody;
+
+  @override
+  Future<dynamic> request(String method, String path, [Json? body]) async {
+    calls.add('$method $path');
+    if (method == 'PUT') putBody = body;
+    return {'muted': current};
+  }
+}
+
+void channelMuteTests() {
+  test('a channel mute flips the value the server holds now', () async {
+    final api = _ChannelApi(false);
+    expect(await ChatRepository(api).toggleChannelMute(1, 6), isTrue);
+    expect(api.calls, [
+      'GET /api/conversations/1/channels/6/notifications',
+      'PUT /api/conversations/1/channels/6/notifications',
+    ]);
+    expect(api.putBody, {'muted': true});
+    expect(
+      await ChatRepository(_ChannelApi(true)).toggleChannelMute(1, 6),
+      isFalse,
+    );
+  });
+
+  test('an unreadable channel state is not toggled', () async {
+    final api = _ChannelApi(null);
+    await expectLater(
+      ChatRepository(api).toggleChannelMute(1, 6),
+      throwsA(isA<ApiError>()),
+    );
+    expect(api.calls, hasLength(1));
   });
 }

@@ -90,21 +90,9 @@ mixin _ChatTopics on _ChatScreenBase {
     final channelId = (channel['id'] as num?)?.toInt();
     if (roomId == null || channelId == null) return;
     try {
-      final current = object(
-        await widget.api.request(
-          'GET',
-          '/api/conversations/$roomId/channels/$channelId/notifications',
-        ),
-      );
-      if (current['muted'] is! bool) {
-        throw const ApiError('Không đọc được trạng thái thông báo kênh.');
-      }
-      final muted = current['muted'] != true;
-      await widget.api.request(
-        'PUT',
-        '/api/conversations/$roomId/channels/$channelId/notifications',
-        {'muted': muted},
-      );
+      final muted = await ChatRepository(
+        widget.api,
+      ).toggleChannelMute(roomId, channelId);
       await _reloadGroupChannels(roomId);
       _show(muted ? 'Đã tắt thông báo kênh.' : 'Đã bật thông báo kênh.');
     } catch (error) {
