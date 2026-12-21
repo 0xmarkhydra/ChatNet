@@ -19,6 +19,7 @@ func (s *server) mountTravelPassport(mux *http.ServeMux) {
 	mount := func(pattern string, h http.HandlerFunc) {
 		mux.Handle(pattern, authx.CachedSessionMiddleware(s.jwtSecret, s.db, s.redis, h))
 	}
+	mount("GET /api/feed/travel/companions", s.travelCompanions)
 	mount("GET /api/feed/travel/catalog", s.travelCatalog)
 	mount("GET /api/feed/travel/passports/{username}/journal", s.travelNotes)
 	mount("PUT /api/feed/travel/me/journal/{id}", s.travelNoteWrite)
@@ -37,6 +38,8 @@ func (s *server) mountTravelPassport(mux *http.ServeMux) {
 	mount("PUT /api/feed/travel/me/settings", s.updateTravelVisibility)
 	mount("PUT /api/feed/travel/me/trips/{id}", s.putTravelTrip)
 	mount("DELETE /api/feed/travel/me/trips/{id}", s.deleteTravelTrip)
+	mount("PUT /api/feed/travel/me/trips/{id}/places/{place}", s.changeTripPlace)
+	mount("DELETE /api/feed/travel/me/trips/{id}/places/{place}", s.changeTripPlace)
 	mount("GET /api/feed/travel/me/memories", s.listTravelMemories)
 	mount("POST /api/feed/travel/me/memories", s.saveTravelMemories)
 	mount("DELETE /api/feed/travel/me/memories/{id}", s.deleteTravelMemory)
@@ -128,7 +131,10 @@ func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := tx.Query(ctx, `SELECT id::text,title,destination,start_date::text,end_date::text,shared,
  current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date,
- looking_for_companion AND current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date, cover
+ looking_for_companion AND current_trip AND end_date >= (NOW() AT TIME ZONE 'UTC')::date, cover,
+ CASE WHEN $2 THEN (SELECT jsonb_agg(jsonb_build_object('id',l.id,'name',l.name) ORDER BY x.added_at,l.id)
+ FROM travel_trip_places x JOIN places l ON l.id=x.place_id
+ WHERE x.user_id=travel_trips.user_id AND x.trip_id=travel_trips.id) END
  FROM travel_trips WHERE user_id=$1 AND ($2 OR shared) AND ($3::uuid IS NULL OR id>$3::uuid)
  AND ($5='' OR strpos(`+searchx.FoldSQL("title || ' ' || destination")+`,`+searchx.FoldSQL("$5")+`)>0)
  AND ($6::int=0 OR extract(year FROM start_date)=$6) ORDER BY id LIMIT $4`, userID, owner, after, limit+1, query, year)
@@ -136,11 +142,15 @@ func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
 		httpx.Error(w, 503, "travel trips unavailable")
 		return
 	}
-	items := []travelTrip{}
+	type listedTrip struct {
+		travelTrip
+		Stops []placeLabel `json:"stops,omitempty"`
+	}
+	items := []listedTrip{}
 	for rows.Next() {
-		var t travelTrip
+		var t listedTrip
 		var cover []byte
-		if err := rows.Scan(&t.ID, &t.Title, &t.Destination, &t.StartDate, &t.EndDate, &t.Shared, &t.Current, &t.LookingForCompanion, &cover); err != nil {
+		if err := rows.Scan(&t.ID, &t.Title, &t.Destination, &t.StartDate, &t.EndDate, &t.Shared, &t.Current, &t.LookingForCompanion, &cover, &t.Stops); err != nil {
 			rows.Close()
 			httpx.Error(w, 503, "travel trips unavailable")
 			return
@@ -165,4 +175,55 @@ func (s *server) listTravelTrips(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, 200, map[string]any{"trips": items, "nextCursor": next})
+}
+
+// A duplicate PUT is a no-op; the composite foreign key binds each stop to its owner.
+const addTripPlaceSQL = `INSERT INTO travel_trip_places(user_id,trip_id,place_id)
+ SELECT t.user_id,t.id,l.id FROM travel_trips t JOIN places l ON l.id=$3
+ WHERE t.user_id=$1 AND t.id=$2::uuid ON CONFLICT DO NOTHING`
+
+func (s *server) changeTripPlace(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	claims, ok := authx.ClaimsFromContext(r.Context())
+	if !ok {
+		httpx.Error(w, 401, "authentication required")
+		return
+	}
+	id, err := uuid.Parse(r.PathValue("id"))
+	place := r.PathValue("place")
+	if err != nil || id == uuid.Nil || place == "" || len(place) > 48 {
+		httpx.Error(w, 400, "invalid trip or place")
+		return
+	}
+	if !s.allowFeedWrite(w, r, "travel-trip", 30, time.Minute) {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+	tx, err := s.db.Begin(ctx)
+	if err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	defer tx.Rollback(ctx)
+	var found bool
+	err = tx.QueryRow(ctx, `SELECT true FROM travel_trips t JOIN places l ON l.id=$3
+ WHERE t.user_id=$1 AND t.id=$2::uuid FOR UPDATE OF t`, claims.UserID, id.String(), place).Scan(&found)
+	if errors.Is(err, pgx.ErrNoRows) {
+		httpx.Error(w, 404, "trip or place not found")
+		return
+	}
+	if err != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	statement := addTripPlaceSQL
+	if r.Method == http.MethodDelete {
+		statement = "DELETE FROM travel_trip_places WHERE user_id=$1 AND trip_id=$2::uuid AND place_id=$3"
+	}
+	if _, err = tx.Exec(ctx, statement, claims.UserID, id.String(), place); err != nil || tx.Commit(ctx) != nil {
+		httpx.Error(w, 503, "travel trip unavailable")
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

@@ -436,7 +436,7 @@ describe('Marketplace read fallback', () => {
       expect(review).toBeDefined()
       await act(async () => review?.click())
       expect(sent).toEqual([]) // reviewing pending status is GET-only, NEVER auto checkout
-      const pending = JSON.parse(window.sessionStorage.getItem(journalKey)!) as { idempotencyKey: string; state: string }[]
+      const pending = JSON.parse(window.localStorage.getItem(journalKey)!) as { idempotencyKey: string; state: string }[]
       expect(pending).toHaveLength(1)
       expect(pending[0].state).toBe('queued')
 
@@ -447,12 +447,13 @@ describe('Marketplace read fallback', () => {
       online = true
       await clickCheckout()
       expect(sent).toEqual([pending[0].idempotencyKey])
-      expect(window.sessionStorage.getItem(journalKey)).toBeNull()
+      expect(window.localStorage.getItem(journalKey)).toBeNull()
       expect(window.sessionStorage.getItem(intentKey)).toBeNull()
       expect(host.textContent).not.toContain('Có 1 yêu cầu đặt hàng đang chờ xác nhận')
       expect(host.textContent).toContain('Đã lưu yêu cầu #5001')
     } finally {
       network.mockRestore()
+      window.localStorage.removeItem(journalKey)
       window.sessionStorage.removeItem(journalKey)
       window.sessionStorage.removeItem(intentKey)
     }

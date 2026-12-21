@@ -8,6 +8,7 @@ import 'package:soco/models/feed_models.dart';
 class _Api extends Fake implements Api {
   @override
   Json get user => {'id': 7};
+  bool paged = false;
   final calls = <String>[];
   @override
   Future<dynamic> request(String method, String path, [Json? body]) async {
@@ -26,6 +27,18 @@ class _Api extends Fake implements Api {
         ],
         'hasMore': false,
       };
+    }
+    if (paged && !path.contains('offset=')) {
+      return List.generate(
+        80,
+        (i) => {
+          'id': 'poi-$i',
+          'name': 'Place $i',
+          'kind': 'poi',
+          'provinceCode': '01',
+          'province': 'Hà Nội',
+        },
+      );
     }
     return [
       {
@@ -111,6 +124,33 @@ void main() {
       expect(selection, {'id': 'wd-Q25281', 'name': 'Đà Lạt'});
     },
   );
+  testWidgets(
+    'a shared link resolves on a later page and rejects short feedback',
+    (tester) async {
+      final api = _Api()..paged = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: PlacePage(api: api, initialId: 'wd-Q25281'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(api.calls[1], contains('offset=80'));
+      expect(find.text('Trip'), findsOneWidget);
+      await tester.tap(find.byType(ExpansionTile));
+      await tester.pumpAndSettle();
+      final send = find.widgetWithText(TextButton, 'Gửi góp ý');
+      await tester.enterText(find.byType(TextField), '  abc  ');
+      await tester.pump();
+      expect(tester.widget<TextButton>(send).onPressed, isNull);
+      await tester.enterText(find.byType(TextField), 'A new name');
+      await tester.pump();
+      await tester.ensureVisible(send);
+      await tester.tap(send);
+      await tester.pumpAndSettle();
+      expect(api.calls.last, 'PUT /api/feed/places/wd-Q25281/feedback');
+    },
+  );
+
   testWidgets('list, save, destination and post navigation on mobile', (
     tester,
   ) async {

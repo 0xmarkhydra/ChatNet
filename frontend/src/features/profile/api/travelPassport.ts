@@ -7,6 +7,7 @@ export type GeographyStatus = 'ready' | 'partial' | 'unavailable' | 'limit_excee
 export type TravelVisit = { code: string; firstVisitedAt: string }
 export type TravelTrip = {
   id: string; title: string; destination: string; startDate: string; endDate: string
+  stops?: { id:string; name:string }[]
   shared: boolean; current: boolean; lookingForCompanion: boolean
 }
 export type TravelPassport = {
@@ -26,6 +27,7 @@ const visit = (value: unknown): value is TravelVisit =>
   isRecord(value) && typeof value.code === 'string' && typeof value.firstVisitedAt === 'string'
 const trip = (value: unknown): value is TravelTrip =>
   isRecord(value) && ['id', 'title', 'destination', 'startDate', 'endDate'].every(key => typeof value[key] === 'string') &&
+  (value.stops === undefined || (Array.isArray(value.stops) && value.stops.every(stop => isRecord(stop) && typeof stop.id === 'string' && typeof stop.name === 'string'))) &&
   ['shared', 'current', 'lookingForCompanion'].every(key => typeof value[key] === 'boolean')
 const array = <T,>(value: unknown, valid: (item: unknown) => item is T): T[] | null =>
   Array.isArray(value) && value.every(valid) ? value : null
@@ -91,9 +93,9 @@ export async function readTravelTrips(request: ProfileRequest, username: string,
   return { trips, nextCursor: raw.nextCursor }
 }
 
-export async function saveTravelTrip(request: ProfileRequest, value: TravelTrip, signal: AbortSignal) {
-  const response = await requireSuccess(await request('/api/feed/travel/me/trips/' + encodeURIComponent(value.id), {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(value), signal,
+export async function saveTravelTrip(request: ProfileRequest, value: TravelTrip, signal: AbortSignal, placeId?: string) {
+  const response = await requireSuccess(await request('/api/feed/travel/me/trips/' + encodeURIComponent(value.id) + (placeId ? '?place=' + encodeURIComponent(placeId) : ''), {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({...value, stops:undefined}), signal,
   }))
   const raw: unknown = await response.json()
   if (!trip(raw) || raw.id !== value.id || raw.title !== value.title.trim() ||
@@ -117,4 +119,10 @@ export async function saveTravelVisibility(request: ProfileRequest, visibility: 
   const raw: unknown = await response.json()
   if (!isRecord(raw) || raw.visibility !== visibility) throw new Error('Invalid visibility response')
   return visibility
+}
+
+export async function setTripStop(request: ProfileRequest, tripId: string, placeId: string, add: boolean, signal: AbortSignal) {
+  await requireSuccess(await request('/api/feed/travel/me/trips/' + encodeURIComponent(tripId) + '/places/' + encodeURIComponent(placeId), {
+    method: add ? 'PUT' : 'DELETE', signal,
+  }))
 }

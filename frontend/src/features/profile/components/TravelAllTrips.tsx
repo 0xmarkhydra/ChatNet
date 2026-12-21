@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { placeUrl } from '@/shared/api/places'
 import { useState } from 'react'
 import { ArrowLeft, CalendarDays, MapPin, Pencil, Plane, Plus } from 'lucide-react'
 import { Button } from '@/shared/ui/button'
@@ -51,6 +53,10 @@ export default function TravelAllTrips({request,username,sessionKey,passport,upl
       <TripStages key={selected.id+':'+(selection?.day??'')} initialDay={selection?.day??selected.startDate} request={request} trip={selected} username={username} upload={upload}/>
     </div>
     <aside className="grid min-w-0 gap-4 rounded-ui-xl border border-border-subtle bg-card p-4 sm:p-5">
+    {!!selected.stops?.length && <section className="grid gap-2">
+    <strong>{t('discover.privateStops')}</strong>
+    {selected.stops.map(stop => <Link key={stop.id} to={placeUrl(stop.id)} className="flex min-h-control-touch items-center gap-2 rounded-ui-md bg-secondary px-3 text-primary no-underline"><MapPin size={16}/>{stop.name}</Link>)}
+   </section>}
       <div className="grid gap-2">
         <span className="flex items-center gap-2 text-ui-label font-medium text-primary"><Plane size={18}/>{t(filters.find(([id])=>id===status(selected))![1])}</span>
         <strong className="flex items-start gap-2 text-ui-body"><CalendarDays size={18} className="shrink-0"/>{date(selected.startDate)} - {date(selected.endDate)}</strong>

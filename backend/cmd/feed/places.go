@@ -39,6 +39,7 @@ func (s *server) mountPlaces(mux *http.ServeMux) {
 		"GET /api/feed/moderation/places":       s.reviewPlaces,
 		"PUT /api/feed/moderation/places/{id}":  s.reviewPlaces,
 		"GET /api/feed/places":                  s.places,
+		"GET /api/feed/places/{place}/media":    s.placeMedia,
 		"GET /api/feed/places/{place}/posts":    s.placePosts,
 		"PUT /api/feed/places/{place}/save":     s.placeWrite,
 		"DELETE /api/feed/places/{place}/save":  s.placeWrite,
@@ -76,6 +77,15 @@ func (s *server) places(w http.ResponseWriter, r *http.Request) {
 	args := r.URL.Query()
 	q := strings.Join(strings.Fields(args.Get("q")), " ")
 	region := args.Get("province")
+	offset := 0
+	if args.Has("offset") {
+		n, err := strconv.Atoi(args.Get("offset"))
+		if err != nil || n < 0 || n > 8000 {
+			httpx.Error(w, 400, "invalid place offset")
+			return
+		}
+		offset = n
+	}
 	limit := 50
 	var err error
 	if args.Has("limit") {
@@ -83,6 +93,14 @@ func (s *server) places(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil || limit < 1 || limit > 80 || utf8.RuneCountInString(q) > 100 || (region != "" && !knownTravelProvince(region)) || (args.Has("saved") && args.Get("saved") != "1") {
 		httpx.Error(w, 400, "invalid place filter")
+		return
+	}
+	if args.Get("sort") == "discover" {
+		if args.Get("paged") != "1" && (region != "" || args.Has("saved")) {
+			httpx.Error(w, 400, "discovery does not accept search filters")
+			return
+		}
+		s.discoverPlaces(w, r, claims.UserID, limit, offset, q)
 		return
 	}
 	rows, err := s.db.Query(r.Context(), `
@@ -93,7 +111,7 @@ func (s *server) places(w http.ResponseWriter, r *http.Request) {
  AND ($1='' OR strpos(`+searchx.FoldSQL("l.name||' '||l.aliases||' '||region.name||' '||region.aliases")+`,`+searchx.FoldSQL("$1")+`)>0)
  ORDER BY CASE WHEN $1<>'' AND `+searchx.FoldSQL("l.name")+`=`+searchx.FoldSQL("$1")+` THEN 0
  WHEN $1<>'' AND strpos(`+searchx.FoldSQL("l.name||' '||l.aliases")+`,`+searchx.FoldSQL("$1")+`)>0 THEN 1
- WHEN l.kind<>'province' THEN 2 ELSE 3 END,l.name,l.id LIMIT $5`, q, claims.UserID, region, args.Get("saved") == "1", limit)
+ WHEN l.kind<>'province' THEN 2 ELSE 3 END,l.name,l.id LIMIT $5 OFFSET $6`, q, claims.UserID, region, args.Get("saved") == "1", limit, offset)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load places")
 		return
@@ -176,14 +194,16 @@ type placePost struct {
 	PlaceName   string    `json:"placeName"`
 }
 
+var placePostCategories = map[string][]string{
+	"": {}, "experience": {"travel", "guides", "life", "culture"}, "food": {"food"}, "stay": {"stay"}, "scenery": {"nature", "creative"}, "qa": {"qa"},
+}
+
 // Narrow projection deliberately omits publication coordinates, even for public posts.
 func (s *server) placePosts(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	claims, _ := authx.ClaimsFromContext(r.Context())
 	id := r.PathValue("place")
-	categories, ok := map[string][]string{
-		"": {}, "experience": {"travel", "guides", "life", "culture"}, "food": {"food"}, "stay": {"stay"}, "scenery": {"nature", "creative"}, "qa": {"qa"},
-	}[r.URL.Query().Get("kind")]
+	categories, ok := placePostCategories[r.URL.Query().Get("kind")]
 	var before int64
 	var err error
 	if r.URL.Query().Has("before") {
@@ -204,7 +224,7 @@ func (s *server) placePosts(w http.ResponseWriter, r *http.Request) {
  AND p.visibility='public' AND p.community_id IS NULL AND ($3::bigint=0 OR p.id<$3)
  AND (cardinality($4::text[])=0 OR EXISTS(SELECT 1 FROM post_topics pt JOIN topics t ON t.key=pt.topic_key
  WHERE pt.post_id=p.id AND t.category_key=ANY($4)))
- AND `+feedAccessSQL+` ORDER BY p.id DESC LIMIT 16`, id, claims.UserID, before, categories)
+ AND `+placeAllowedSQL+` AND `+feedAccessSQL+` ORDER BY p.id DESC LIMIT 16`, id, claims.UserID, before, categories)
 	if err != nil {
 		httpx.Error(w, 500, "cannot load place posts")
 		return

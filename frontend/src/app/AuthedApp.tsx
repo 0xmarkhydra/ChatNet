@@ -666,7 +666,7 @@ export default function AuthedApp({
       outletContext={{
         frameClassName: tab === "chat" && activeConversation ? "mobile-conversation-open" : "",
         ...createSecondaryPageSlots({
-          session, request: apiFetch, targetLanguage, tab, renderCommunities: feedPage.renderCommunities,
+          session, request: apiFetch, targetLanguage, tab, feedMutations, feedPage,
           searchState: { phoneSearchLayout, globalSearch, setGlobalSearch, mobileQuery, setMobileQuery },
           contacts: contactData, contactActions, friendSearch, routes, nearby: nearbyState, nearbyActions: { findNearby, stopNearby },
           notificationConversations, mentions: { postMentions, readPostMention, manageNotification, openMentionPost },

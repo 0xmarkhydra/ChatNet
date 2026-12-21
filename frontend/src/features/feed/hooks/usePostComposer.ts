@@ -101,6 +101,22 @@ export function usePostComposer({
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [postEditBusy, setPostEditBusy] = useState(false);
   const draftBeforeEdit = useRef<PostDraftSnapshot | null>(null);
+  const [lastCheckIn, setLastCheckIn] = useScopedState(session?.sessionId ?? "", 0);
+  function openPlaceCheckIn(place: NonNullable<Post["place"]>) {
+    if (pendingPost || postEditBusy || mediaUploading || editingPost || postText.trim() ||
+        postAttachments.length || postTaggedFriends.length || postFeelingId || postBackground || postTopic?.length ||
+        (feedCheckInOpen && feedCheckInLocation && (postPlace?.id !== place.id || postVisibility !== "public"))) {
+      setNotice(trUi("discover.draftBusy"), "error");
+      return;
+    }
+    setPostSubmitError("");
+    setPostTopic(null);
+    setPostPlace(place);
+    setFeedCheckInLocation(place.name);
+    setFeedCheckInOpen(true);
+    setPostVisibility("public");
+    setFeedComposerOpen(true);
+  }
   function openEditPost(post: Post) {
       if (post.author !== name || pendingPost || postEditBusy || mediaUploading) return;
       const extras = parsePostExtras(post.content);
@@ -250,7 +266,7 @@ export function usePostComposer({
             createdAt: new Date().toISOString(),
           }),
           request: async (idempotencyKey, withReplay) => {
-            const newsfeedPhoto = tab === 'feed' && attachments.some(item => item.kind === 'image');
+            const newsfeedPhoto = (tab === 'feed' || tab === 'discover') && attachments.some(item => item.kind === 'image');
             const cameraCapturedAt = newsfeedPhoto && attachments.length === 1 ? attachments[0].feedCameraCapturedAt : undefined;
             const photoSource = newsfeedPhoto ? (cameraCapturedAt ? 'camera' : 'library') : undefined;
             const publishLocation = visibility === 'public' || newsfeedPhoto ? await capturePublicPostLocation() : undefined;
@@ -275,6 +291,7 @@ export function usePostComposer({
           post,
           ...current.filter((item) => item.id !== post.id),
         ]);
+        if (place) setLastCheckIn(post.id);
         setPostText("");
         setPostTopic(null);
         setPostPlace(undefined);
@@ -314,6 +331,8 @@ export function usePostComposer({
     draftBeforeEdit,
     editingPost,
     openEditPost,
+    openPlaceCheckIn,
+    lastCheckIn,
     postAttachments,
     postBackground,
     postEditBusy,

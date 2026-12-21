@@ -1,20 +1,25 @@
-import { useEffect, useRef, useState } from 'react'
+import DiscoverLoading from './DiscoverLoading'
+import { useEffect, useId, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Flag, PencilLine } from 'lucide-react'
+import { ChevronDown, Flag, PencilLine, SlidersHorizontal } from 'lucide-react'
+import { Button } from '@/shared/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@/shared/ui/dropdown-menu'
+import { Textarea } from '@/shared/ui/textarea'
 import type { Place } from '@/shared/api/places'
 import { useLatest } from '@/shared/hooks/useLatest'
-import { useUiTranslation } from '@/shared/i18n/locale'
+import { formatUiDate, useUiLocale, useUiTranslation } from '@/shared/i18n/locale'
 import type { ApiRequest } from '@/shared/types/api'
 import { feedPostPath } from '@/shared/utils/feedPostPath'
+import { placeCategories, type PlaceCategory } from '../lib/placeCategories'
 import { parsePostExtras } from '../../feed'
 
 type Preview = {id:number; author:string; authorDisplayName:string; placeName:string; content:string; topics:string[]; createdAt:string}
 type Props = {request:ApiRequest; place:Place}
-const filters = ['experience','food','stay','scenery','qa'] as const
-const button = 'inline-flex min-h-control-touch items-center justify-center gap-1 rounded-xl bg-secondary px-3 text-sm font-medium text-primary hover:underline disabled:opacity-60'
+const action = 'h-auto min-h-control-touch whitespace-normal text-ui-label'
 
 function Contribution({request,place,post}:Props & {post?:Preview}) {
   const t = useUiTranslation()
+  const formId = useId()
   const [note, setNote] = useState('')
   const [open,setOpen] = useState(false)
   const [state,setState] = useState<'busy'|'done'|'failed'|'idle'>('idle')
@@ -30,22 +35,29 @@ function Contribution({request,place,post}:Props & {post?:Preview}) {
     } catch { setState('failed') }
   }
   if (state === 'done') return <small role="status">{t('discover.placeSent')}</small>
-  return <div className="grid gap-2">
-    <button type="button" aria-expanded={open} className="inline-flex min-h-9 items-center gap-1 justify-self-start text-xs text-muted-foreground hover:text-primary" onClick={() => setOpen(!open)}>
-      {post ? <Flag size={14}/> : <PencilLine size={14}/>}{t(post?'discover.unrelated':'discover.placeFeedback')}
-    </button>
-    {open && <form className="flex flex-wrap gap-2" onSubmit={event => {event.preventDefault(); void submit()}}>
-      {!post && <input required minLength={5} maxLength={500} className="min-h-control-touch min-w-0 flex-1 rounded-xl bg-muted px-3" disabled={busy}
-        aria-label={t('discover.placeNote')} placeholder={t('discover.placeNote')} value={note} onChange={e => setNote(e.target.value)}/>}
-      <button type="submit" className={button} disabled={busy || (!post && Array.from(note.trim()).length < 5)}>{t(post?'discover.unrelated':'discover.sendPlace')}</button>
-      <button type="button" className={button} disabled={busy} onClick={() => setOpen(false)}>{t('common.cancel')}</button>
-      {state === 'failed' && <span role="alert">{t('discover.placeFailure')}</span>}
+  return <div className={post ? 'grid min-w-0 gap-2' : 'grid min-w-0 gap-3 rounded-ui-lg border border-border bg-card p-3 sm:p-4'}>
+    <Button variant={post ? 'ghost' : 'outline'} className={action + ' justify-self-start'} disabled={busy}
+      aria-expanded={open} aria-controls={open ? formId : undefined} onClick={() => setOpen(!open)}>
+      {post ? <Flag size={16} aria-hidden="true"/> : <PencilLine size={16} aria-hidden="true"/>}
+      {t(post ? 'discover.unrelated' : 'discover.placeFeedback')}
+    </Button>
+    {open && <form id={formId} className="grid min-w-0 gap-3" onSubmit={event => {event.preventDefault(); void submit()}}>
+      {!post && <Textarea required minLength={5} maxLength={500} className="box-border min-h-24"
+        disabled={busy} aria-label={t('discover.placeNote')} placeholder={t('discover.placeNote')} value={note} onChange={e => setNote(e.target.value)}/>}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button variant="ghost" className={action} disabled={busy} onClick={() => setOpen(false)}>{t('common.cancel')}</Button>
+        <Button type="submit" className={action} disabled={busy || (!post && Array.from(note.trim()).length < 5)}>
+          {t(post ? 'discover.unrelated' : 'discover.sendPlace')}
+        </Button>
+      </div>
+      {state === 'failed' && <span className="text-ui-label text-destructive" role="alert">{t('discover.placeFailure')}</span>}
     </form>}
   </div>
 }
 
 function PublicPosts({request,place,kind}:Props & {kind:string}) {
   const t = useUiTranslation()
+  const locale = useUiLocale()
   const api = useLatest(request)
   const [posts,setPosts] = useState<Preview[]>([])
   const [before,setBefore] = useState(0)
@@ -83,28 +95,42 @@ function PublicPosts({request,place,kind}:Props & {kind:string}) {
     {posts.map(post => <article key={post.id} className="grid min-w-0 gap-2 rounded-xl border border-border bg-card p-4">
       <Link className="grid gap-2 text-foreground hover:text-primary" to={feedPostPath(post.id, post.author)}>
         <strong className="wrap-anywhere">{post.authorDisplayName || post.author}</strong>
-        <small className="text-muted-foreground">{post.placeName} · <time dateTime={post.createdAt}>{new Date(post.createdAt).toLocaleDateString()}</time></small>
+        <small className="text-muted-foreground">{post.placeName} · <time dateTime={post.createdAt}>{formatUiDate(post.createdAt, locale, {dateStyle:'medium'})}</time></small>
         <span className="line-clamp-4 whitespace-pre-wrap wrap-anywhere">{parsePostExtras(post.content).caption || t('discover.viewPost')}</span>
       </Link>
       <Contribution request={request} place={place} post={post}/>
     </article>)}
     {!posts.length && status === 'end' && <p className="rounded-xl bg-secondary p-5 text-center">{t('discover.noPlacePosts')}</p>}
-    {status === 'loading' && <p role="status">{t('common.loadingDots')}</p>}
-    {status === 'more' && <button type="button" className={button} onClick={() => {setStatus('loading'); setBefore(posts[posts.length-1].id)}}>{t('discover.loadPosts')}</button>}
-    {status === 'failed' && <button type="button" className={button} onClick={() => {setStatus('loading'); setRetry(n => n+1)}}>{t('discover.placeFailure')} · {t('common.retry')}</button>}
+    {status === 'loading' && <DiscoverLoading layout="list" count={posts.length?1:3}/>}
+    {status === 'more' && <Button variant="outline" className={action + ' justify-self-start'} onClick={() => {setStatus('loading'); setBefore(posts[posts.length-1].id)}}>{t('discover.loadPosts')}</Button>}
+    {status === 'failed' && <Button variant="outline" className={action + ' justify-self-start'} onClick={() => {setStatus('loading'); setRetry(n => n+1)}}>{t('discover.placeFailure')} · {t('common.retry')}</Button>}
   </>
 }
 
-export default function PlacePosts(props:Props) {
+export default function PlacePosts({initialCategory,...props}:Props & {initialCategory?:PlaceCategory}) {
   const t = useUiTranslation()
-  const [kind,setKind] = useState('')
+  const [kind, setKind] = useState<string>(initialCategory ?? '')
+  const selected = placeCategories.find(filter => filter === kind)
+  const label = selected ? t(`discover.${selected}`) : t('common.all')
   return <>
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <h3 className="font-bold">{t('discover.placePosts')}</h3>
-      <select className={button} aria-label={t('discover.placePosts')} value={kind} onChange={e => setKind(e.target.value)}>
-        <option value="">{t('common.all')}</option>
-        {filters.map(f => <option key={f} value={f}>{t(`discover.${f}` as const)}</option>)}
-      </select>
+    <div className="grid min-w-0 gap-2 rounded-ui-lg border border-border bg-card p-3 sm:flex sm:items-center sm:justify-between sm:px-4">
+      <h3 className="m-0 text-ui-subtitle font-semibold">{t('discover.placePosts')}</h3>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" className={action + ' w-full justify-start data-[state=open]:bg-secondary sm:w-auto'}
+            aria-label={t('discover.placePosts') + ' · ' + label}>
+            <SlidersHorizontal size={16} className="text-primary" aria-hidden="true"/>
+            {label}
+            <ChevronDown size={16} className="ml-auto text-muted-foreground" aria-hidden="true"/>
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" collisionPadding={12} className="max-h-(--radix-dropdown-menu-content-available-height) min-w-(--radix-dropdown-menu-trigger-width) overflow-y-auto">
+          <DropdownMenuRadioGroup value={kind} onValueChange={setKind}>
+            <DropdownMenuRadioItem value="">{t('common.all')}</DropdownMenuRadioItem>
+            {placeCategories.map(filter => <DropdownMenuRadioItem key={filter} value={filter}>{t(`discover.${filter}`)}</DropdownMenuRadioItem>)}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
     </div>
     <PublicPosts key={kind} {...props} kind={kind}/>
     <Contribution {...props}/>
