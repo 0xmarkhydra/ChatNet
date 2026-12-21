@@ -9,6 +9,7 @@ import 'package:soco/core/widgets/app_icon.dart';
 import 'package:soco/demo.dart';
 import 'package:soco/features/interpretation/data/interpretation_languages.dart';
 import 'package:soco/features/interpretation/presentation/interpretation_screen.dart';
+import 'package:soco/localization.dart';
 
 class _NoInterpretationNetwork extends DemoApi {
   final requests = <String>[];
@@ -558,6 +559,63 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('AI-09 history timestamps follow five UI languages', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final time = DateTime(2026, 3, 14, 16, 7, 9).millisecondsSinceEpoch;
+    const expected = {
+      'vi': '14/03/2026 16:07:09',
+      'en': '03/14/2026 16:07:09',
+      'zh': '2026/03/14 16:07:09',
+      'ja': '2026/03/14 16:07:09',
+      'ko': '2026. 03. 14. 16:07:09',
+    };
+    for (final entry in expected.entries) {
+      final api = _NoInterpretationNetwork();
+      FlutterSecureStorage.setMockInitialValues({
+        'chatnet.interpretation.history.${api.user['id']}': jsonEncode([
+          {'time': time, 'segments': const []},
+        ]),
+      });
+      await tester.pumpWidget(
+        UiTranslations(
+          locale: entry.key,
+          messages: const {'calls.historyShort': 'Fixture history'},
+          child: MaterialApp(
+            key: ValueKey(entry.key),
+            home: Scaffold(body: InterpretationScreen(api: api, visible: true)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scope = tester.element(find.byType(InterpretationScreen));
+      final history = find.byTooltip(tr(scope, 'calls.historyShort'));
+      final scroll = find.byKey(const ValueKey('interpretation-mobile-scroll'));
+      await tester.scrollUntilVisible(
+        history,
+        130,
+        scrollable: find
+            .descendant(of: scroll, matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.tap(history.hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text(entry.value), findsOneWidget);
+      expect(
+        find.byTooltip('${tr(scope, 'common.clear')} · ${entry.value}'),
+        findsOneWidget,
+      );
+      expect(api.requests, isEmpty);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      api.dispose();
+    }
+  });
+
   testWidgets(
     'AI-09 local history delete identifies and removes only one entry',
     (tester) async {
@@ -596,9 +654,13 @@ void main() {
       await tester.tap(history.hitTestable());
       await tester.pumpAndSettle();
 
-      String stamp(int time) => DateTime.fromMillisecondsSinceEpoch(
-        time,
-      ).toLocal().toString().split('.').first;
+      String stamp(int time) {
+        final local = DateTime.fromMillisecondsSinceEpoch(time);
+        String two(int value) => value.toString().padLeft(2, '0');
+        return '${two(local.day)}/${two(local.month)}/${local.year} '
+            '${two(local.hour)}:${two(local.minute)}:${two(local.second)}';
+      }
+
       final removeOlder = find.byTooltip('Xóa · ${stamp(older)}');
       final removeNewer = find.byTooltip('Xóa · ${stamp(newer)}');
       expect(removeOlder.hitTestable(), findsOneWidget);

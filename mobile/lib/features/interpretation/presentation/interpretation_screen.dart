@@ -629,9 +629,23 @@ class _InterpretationScreenState extends State<InterpretationScreen>
     }
   }
 
-  String _historyTimestamp(Json item) => DateTime.fromMillisecondsSinceEpoch(
-    item['time'] is int ? item['time'] as int : 0,
-  ).toLocal().toString().split('.').first;
+  String _historyTimestamp(Json item) {
+    final stored = item['time'];
+    final timestamp = DateTime.fromMillisecondsSinceEpoch(
+      stored is int ? stored : 0,
+    );
+    String two(int number) => number.toString().padLeft(2, '0');
+    final year = timestamp.year.toString().padLeft(4, '0');
+    final month = two(timestamp.month);
+    final day = two(timestamp.day);
+    final date = switch (UiTranslations.localeOf(context)) {
+      'en' => '$month/$day/$year',
+      'zh' || 'ja' => '$year/$month/$day',
+      'ko' => '$year. $month. $day.',
+      _ => '$day/$month/$year',
+    };
+    return '$date ${two(timestamp.hour)}:${two(timestamp.minute)}:${two(timestamp.second)}';
+  }
 
   Future<void> _showHistory() async {
     await _stop();
@@ -2281,7 +2295,9 @@ class _InterpretationScreenState extends State<InterpretationScreen>
         final wide = constraints.maxWidth >= 760;
         final compact = constraints.maxHeight < 620;
         final scrollHeader =
-            !wide && compact && MediaQuery.textScalerOf(context).scale(14) >= 21;
+            !wide &&
+            compact &&
+            MediaQuery.textScalerOf(context).scale(14) >= 21;
         final padding = wide ? 12.0 : 6.0;
         final header = _panel(
           Row(
@@ -2411,13 +2427,22 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                             const SizedBox(height: 8),
                                           ],
                                           OutlinedButton.icon(
-                                            key: const ValueKey('interpretation-settings-toggle'),
-                                            onPressed: () => _update(() =>
-                                                _settingsExpanded = !_settingsExpanded),
-                                            icon: Icon(_settingsExpanded
-                                                ? Icons.expand_less
-                                                : Icons.expand_more),
-                                            label: Text('${t('common.settings')} · ${_source.toUpperCase()} ↔ ${_target.toUpperCase()}'),
+                                            key: const ValueKey(
+                                              'interpretation-settings-toggle',
+                                            ),
+                                            onPressed: () => _update(
+                                              () => _settingsExpanded =
+                                                  !_settingsExpanded,
+                                            ),
+                                            icon: AppIcon(
+                                              _settingsExpanded
+                                                  ? Icons.expand_less
+                                                  : Icons.expand_more,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              '${t('common.settings')} · ${_source.toUpperCase()} ↔ ${_target.toUpperCase()}',
+                                            ),
                                           ),
                                           if (_settingsExpanded) ...[
                                             _settings(false, compact: true),
@@ -2426,11 +2451,8 @@ class _InterpretationScreenState extends State<InterpretationScreen>
                                           _transcriptPanel(
                                             false,
                                             embedded: true,
-                                            minBodyHeight:
-                                                (area.maxHeight - 90).clamp(
-                                                  220.0,
-                                                  700.0,
-                                                ),
+                                            minBodyHeight: (area.maxHeight - 90)
+                                                .clamp(220.0, 700.0),
                                           ),
                                         ],
                                       ),
